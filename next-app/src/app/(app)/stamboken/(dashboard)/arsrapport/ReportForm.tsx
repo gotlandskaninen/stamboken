@@ -39,6 +39,7 @@ import {
   wordForm,
   todayStockholm,
   autosaveAnswerKept,
+  saleIsProposal,
   type Completion,
   type DraftData,
   type Entry,
@@ -1110,13 +1111,15 @@ export function ReportForm({
       }}
     />
   );
-  // 5.9: a sale is a proposal while one is pending, or when the link makes it. A sale the report
-  // already holds without one was registered, and only the genebank manager changes it (FB5).
   const proposalFor = (id: number) =>
-    view.forslag.some(
-      (p) => p.individual_id === id && p.state === "foreslagen",
-    ) ||
-    (!view.can_sell && view.report?.submitted?.rabbits?.[id]?.val !== "sald");
+    saleIsProposal(
+      view.can_sell,
+      view.forslag.some(
+        (p) => p.individual_id === id && p.state === "foreslagen",
+      ),
+      state.rabbits[id]?.sald,
+      view.report?.submitted?.rabbits?.[id],
+    );
   const onNextWeight = React.useCallback((id: number) => {
     const ids = visibleIds.current;
     const s = stateRef.current;

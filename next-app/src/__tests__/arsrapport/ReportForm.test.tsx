@@ -1800,6 +1800,87 @@ describe("ReportForm", () => {
     expect(screen.getByText(PENDING_SALE_TEXT)).toBeTruthy();
   });
 
+  it("tells a role that may sell that Dra tillbaka undoes the report's sales (#329)", () => {
+    const shown = (v: ReturnType<typeof view>, link?: true) => {
+      render(
+        <ReportForm link={link} env="demo" view={v} actions={actions()} />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Dra tillbaka" }));
+      const text = screen.getByRole("dialog").textContent ?? "";
+      cleanup();
+      return text;
+    };
+    expect(shown(view({ report: submittedReport() }))).toContain(
+      "Försäljningar som skickades med rapporten ångras, och de som väntar tas bort.",
+    );
+    const link = shown(
+      view({ access: "code", can_sell: false, report: submittedReport() }),
+      true,
+    );
+    expect(link).toContain("Försäljningar som väntar tas bort.");
+    expect(link).not.toContain("ångras");
+  });
+
+  it("says an unchanged sale still waits after Ändra for a role that may sell (#329)", () => {
+    const sale = {
+      "1": {
+        val: "sald",
+        sald: { till: "G9002", ar: 2026, manad: 3, dag: null },
+      },
+    } as never;
+    render(
+      <ReportForm
+        env="demo"
+        view={view({
+          forslag: [
+            {
+              individual_id: 1,
+              to_herd: "G9002",
+              sale_date: "2026-03-31",
+              state: "foreslagen",
+            },
+          ],
+          report: { ...submittedReport(), submitted: { rabbits: sale } },
+        })}
+        actions={actions()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(within(row(1)).getByText(PENDING_SALE_TEXT)).toBeTruthy();
+  });
+
+  it("says a changed sale no longer waits for a role that may sell, since Skicka registers it (#329)", () => {
+    const sale = (dag: number | null) =>
+      ({
+        "1": { val: "sald", sald: { till: "G9002", ar: 2026, manad: 3, dag } },
+      }) as never;
+    render(
+      <ReportForm
+        env="demo"
+        view={view({
+          forslag: [
+            {
+              individual_id: 1,
+              to_herd: "G9002",
+              sale_date: "2026-03-31",
+              state: "foreslagen",
+            },
+          ],
+          report: { ...submittedReport(), submitted: { rabbits: sale(null) } },
+          draft: {
+            data: toDraft(fromBody({ rabbits: sale(15) })),
+            updated_at: "2027-01-04T10:00:00+00:00",
+            submission_key: null,
+            own: true,
+          },
+        })}
+        actions={actions()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt ändra" }));
+    expect(within(row(1)).queryByText(PENDING_SALE_TEXT)).toBeNull();
+  });
+
   it("says a sale waits from the receipt until the refresh, then from the view alone", async () => {
     // a retry after a timeout gets the first receipt, though the sale may have been approved meanwhile
     const a = actions();
