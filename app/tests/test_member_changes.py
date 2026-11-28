@@ -401,6 +401,16 @@ class TestLoggedIn(DetailsTest):
         self.assertEqual(self.skicka(ending_genbank=True).status_code, 403)
         self.ok(ending_genbank=False)
 
+    def test_a_stale_form_reloads_before_the_membership_rule(self):
+        # the main member changed the choice meanwhile: someone else's old form gets the 409 that reloads it
+        self.link_owner()
+        self.login("owner")
+        self.ok(ending_genbank=True, membership_after_end="kvar_utan_genbank")
+        self.ok(ending_genbank=True, membership_after_end="avsluta_medlemskap")
+        self.as_someone_else()
+        stale = self.skicka(ending_genbank=True, membership_after_end="kvar_utan_genbank", revision=0)
+        self.assertEqual(stale.status_code, 409)
+
     def test_someone_else_reports_the_ending_after_dra_tillbaka(self):
         self.link_owner()
         self.login("owner")
