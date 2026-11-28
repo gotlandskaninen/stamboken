@@ -31,6 +31,7 @@ import {
   forgetTabWrites,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
 import {
+  ENDS_MEMBERSHIP_MAIN_ONLY,
   PENDING_SALE_TEXT,
   fromBody,
   toDraft,
@@ -1132,6 +1133,51 @@ describe("ReportForm", () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText("Telefon")).toBeNull();
     expect(screen.queryByRole("link", { name: "Gå till profilen" })).toBeNull();
+  });
+
+  const endingChoice = (details: ReportView["member_details"]) => {
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ member_details: details })}
+        actions={actions()}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Jag avslutar min besättning" }),
+    );
+    const radio = screen.getByRole("radio", {
+      name: "Jag vill även avsluta mitt medlemskap",
+    }) as HTMLInputElement;
+    return {
+      disabled: radio.disabled,
+      note: !!screen.queryByText(ENDS_MEMBERSHIP_MAIN_ONLY),
+    };
+  };
+
+  it("locks the choice to end the membership for others than the main member (#330)", () => {
+    expect(endingChoice({ mode: "none" })).toEqual({
+      disabled: true,
+      note: true,
+    });
+  });
+
+  it("lets the main member choose to end the membership (#330)", () => {
+    expect(
+      endingChoice({
+        mode: "main",
+        contact: {
+          address: "",
+          postal_code: "",
+          city: "",
+          phone: "",
+          email: "",
+        },
+        publicering: null,
+        publicering_version: null,
+        konto: null,
+      }),
+    ).toEqual({ disabled: false, note: false });
   });
 
   it("counts done rabbits and keeps a row that became done under 'Inte klara'", () => {

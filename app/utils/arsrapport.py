@@ -1086,6 +1086,8 @@ def account_end(herd):
 
 
 NOT_MAIN = "Huvudmedlemmen ändrar kontaktuppgifterna, kontot för stödet och svaret om Koharen."
+# Jonas 2026-11-28 (#330): ending the membership is the membership's own choice, as its details are (D1)
+ENDS_MEMBERSHIP_MAIN_ONLY = "Bara huvudmedlemmen kan välja att avsluta medlemskapet."
 
 
 def _own_details(member, access, user):
@@ -3628,6 +3630,11 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
             raise ArsrapportError(403, NOT_MAIN)
         old_email = member.email if member is not None else None
         report = YearlyHerdReport.select().where(same & (YearlyHerdReport.status == "submitted")).for_update().first()
+        # #330: a new choice to end the membership is the main member's (the paper form is signed); kept, it stands
+        sent = (json.loads(report.data) if report else {}).get("membership_after_end")
+        ends = sub.report.get("membership_after_end") == "avsluta_medlemskap" and sent != "avsluta_medlemskap"
+        if ends and not paper and not _own_details(_main_member(herd), access, user):
+            raise ArsrapportError(403, ENDS_MEMBERSHIP_MAIN_ONLY)
         answered, open_choices = sub.rabbits, {}
         if completion:
             sub = merge_completion(report, sub)

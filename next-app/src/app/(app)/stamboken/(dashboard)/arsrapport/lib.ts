@@ -461,6 +461,8 @@ export const REFUSAL_TEXT: Record<string, string> = {
 };
 export const CONFLICT_TEXT = "Rapporten har ändrats på en annan enhet";
 // A sale through the link is a proposal (5.9).
+export const ENDS_MEMBERSHIP_MAIN_ONLY =
+  "Bara huvudmedlemmen kan välja att avsluta medlemskapet.";
 export const PENDING_SALE_TEXT =
   "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills den är godkänd.";
 export const PURCHASE_SENT_TEXT =

@@ -40,6 +40,7 @@ import {
   todayStockholm,
   autosaveAnswerKept,
   saleIsProposal,
+  ENDS_MEMBERSHIP_MAIN_ONLY,
   type Completion,
   type DraftData,
   type Entry,
@@ -1111,6 +1112,10 @@ export function ReportForm({
       }}
     />
   );
+  // #330: whether the membership ends is the main member's choice, as its details are (D1); the paper form is signed
+  const ownMembership = ["main", "link", "paper"].includes(
+    view.member_details?.mode ?? "",
+  );
   const proposalFor = (id: number) =>
     saleIsProposal(
       view.can_sell,
@@ -2045,11 +2050,15 @@ export function ReportForm({
                       type="radio"
                       name="membership"
                       checked={state.membership === v}
+                      disabled={!ownMembership}
                       onChange={() => edit((s) => ({ ...s, membership: v }))}
                     />
                     <span>{label}</span>
                   </label>
                 ))}
+                {!ownMembership && (
+                  <p className={styles.meta}>{ENDS_MEMBERSHIP_MAIN_ONLY}</p>
+                )}
               </div>
             )}
           </>
