@@ -946,6 +946,12 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
             choosing.update(submissions[-1].data.get("rabbits") or {})
         # After a buyback the rabbit is eligible again, but the draft still cannot replay the earlier sale.
         stored = _without_registered(herd, _pruned(stored, choosing))
+        if access.source != "paper" and not _own_details(_main_member(herd), access, user):
+            # #330: no one else leaves a membership choice for the main member to send, in either copy
+            stored = {**stored, "membership_after_end": held_membership(report, stored.get("ending_genbank"))}
+            if isinstance(stored.get("form"), dict):
+                form = stored["form"]
+                stored["form"] = {**form, "membership": held_membership(report, form.get("ending"))}
         stored, gone = _with_kept(stored, _kept_claims(draft.data) if draft is not None else {})
         if draft is None and updated_at is None and revision == (report.revision if report else None):
             try:
@@ -1086,8 +1092,14 @@ def account_end(herd):
 
 
 NOT_MAIN = "Huvudmedlemmen ändrar kontaktuppgifterna, kontot för stödet och svaret om Koharen."
-# Jonas 2026-11-28 (#330): ending the membership is the membership's own choice, as its details are (D1)
-ENDS_MEMBERSHIP_MAIN_ONLY = "Bara huvudmedlemmen kan välja att avsluta medlemskapet."
+# Jonas 2026-11-28 (#330): what becomes of the membership is the membership's own choice, as its details are (D1)
+ENDS_MEMBERSHIP_MAIN_ONLY = "Bara huvudmedlemmen väljer vad som händer med medlemskapet."
+
+
+def held_membership(report, ending):
+    """#330: the membership choice anyone but the main member keeps: the submitted report's, none once the herd does
+    not end. The paper form, which the member signed, is not held to it."""
+    return json.loads(report.data).get("membership_after_end") if report is not None and ending else None
 
 
 def _own_details(member, access, user):
@@ -3628,12 +3640,13 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
         membership, member = _lock_matrikel(herd) if matrikel is not None else (None, None)
         if not paper and matrikel is not None and not _own_details(member, access, user):  # D1 again, under the lock
             raise ArsrapportError(403, NOT_MAIN)
+        # #330: the membership choice is checked against the main member read under the same lock
+        asks = not paper and (sub.report.get("ending_genbank") or sub.report.get("membership_after_end") is not None)
+        holder = member if matrikel is not None else (_lock_matrikel(herd)[1] if asks else None)
         old_email = member.email if member is not None else None
         report = YearlyHerdReport.select().where(same & (YearlyHerdReport.status == "submitted")).for_update().first()
-        # #330: a new choice to end the membership is the main member's (the paper form is signed); kept, it stands
-        sent = (json.loads(report.data) if report else {}).get("membership_after_end")
-        ends = sub.report.get("membership_after_end") == "avsluta_medlemskap" and sent != "avsluta_medlemskap"
-        if ends and not paper and not _own_details(_main_member(herd), access, user):
+        held = held_membership(report, sub.report.get("ending_genbank"))
+        if asks and sub.report.get("membership_after_end") != held and not _own_details(holder, access, user):
             raise ArsrapportError(403, ENDS_MEMBERSHIP_MAIN_ONLY)
         answered, open_choices = sub.rabbits, {}
         if completion:

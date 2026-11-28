@@ -1162,6 +1162,43 @@ describe("ReportForm", () => {
     });
   });
 
+  it("sends the report's membership choice, not a draft's, for others than the main member (#330)", async () => {
+    // a draft from Dra tillbaka, or another person's, may hold a choice the radios no longer let this one change
+    const a = actions();
+    const data = toDraft(
+      fromBody({
+        rabbits: {} as never,
+        ending_genbank: true,
+        membership_after_end: "avsluta_medlemskap",
+      } as never),
+    );
+    render(
+      <ReportForm
+        env="demo"
+        view={view({
+          member_details: { mode: "none" },
+          draft: {
+            data,
+            updated_at: "2027-01-04T10:00:00+00:00",
+            submission_key: null,
+            own: true,
+          },
+        })}
+        actions={a}
+      />,
+    );
+    const ends = screen.getByRole("radio", {
+      name: "Jag vill även avsluta mitt medlemskap",
+    }) as HTMLInputElement;
+    expect(ends.checked).toBe(false);
+    fillAll();
+    await act(async () => send());
+    expect(a.dryRun.mock.calls[0][2]).toMatchObject({
+      ending_genbank: true,
+      membership_after_end: null,
+    });
+  });
+
   it("lets the main member choose to end the membership (#330)", () => {
     expect(
       endingChoice({

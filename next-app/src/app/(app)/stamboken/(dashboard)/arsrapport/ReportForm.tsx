@@ -1112,10 +1112,15 @@ export function ReportForm({
       }}
     />
   );
-  // #330: whether the membership ends is the main member's choice, as its details are (D1); the paper form is signed
-  const ownMembership = ["main", "link", "paper"].includes(
-    view.member_details?.mode ?? "",
-  );
+  // #330: what becomes of the membership is the main member's choice, as its details are (D1); the paper form is
+  // signed. Anyone else keeps the submitted report's choice, none once the herd does not end (held_membership).
+  const ownMembership =
+    isPaper || ["main", "link"].includes(view.member_details?.mode ?? "");
+  const heldMembership = (ending: boolean) =>
+    ending ? (view.report?.submitted?.membership_after_end ?? null) : null;
+  const shownMembership = ownMembership
+    ? state.membership
+    : heldMembership(state.ending);
   const proposalFor = (id: number) =>
     saleIsProposal(
       view.can_sell,
@@ -1267,6 +1272,11 @@ export function ReportForm({
       view.rabbits.map((r) => r.id),
       view.sales.map((s) => s.individual_id),
     );
+    if (!ownMembership)
+      body = {
+        ...body,
+        membership_after_end: heldMembership(body.ending_genbank),
+      };
     if (isPaper) {
       if (!receivedOn) return fail("Ange dagen blanketten kom in.");
       if (signedOn > receivedOn)
@@ -2049,7 +2059,7 @@ export function ReportForm({
                     <input
                       type="radio"
                       name="membership"
-                      checked={state.membership === v}
+                      checked={shownMembership === v}
                       disabled={!ownMembership}
                       onChange={() => edit((s) => ({ ...s, membership: v }))}
                     />
