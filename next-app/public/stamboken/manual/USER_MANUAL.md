@@ -1259,8 +1259,9 @@ gamla papper utan adress.
 4. Har du inget intyg att fotografera, klicka **Registrera utan foto** och skriv varför, till
    exempel att kaninen får digitalt intyg. Klicka **Fortsätt till registreringen**. Då öppnas
    samma dialog som **+ Lägg till kanin** på besättningens sida. Anledningen visas sedan i
-   kaninens **Ändringshistorik** som "Registrerad utan foto", i 13 månader. Därefter står
-   bara att anledningen är gallrad. Genbankshjälparen har bara fotovägen.
+   kaninens **Ändringshistorik** som "Registrerad utan foto", i högst 13 månader. Därefter
+   står bara att anledningen är borttagen. Skriv inga e-postadresser, telefonnummer eller
+   länkar i anledningen; de nekas. Genbankshjälparen har bara fotovägen.
 
 Besättningens sida med fliken **Kaniner** når du också från
 [Besättning – redigera](#besättning--redigera) med **Kaniner och registrering**.

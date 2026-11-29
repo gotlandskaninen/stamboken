@@ -103,7 +103,7 @@ export default function AuditTimeline({
     entry: AuditLogEntry;
   } | null>(null);
 
-  if (!entries.length) {
+  if (!entries.length && !withoutPhoto) {
     return (
       <Typography
         sx={{
@@ -231,10 +231,10 @@ export default function AuditTimeline({
               </Typography>
             )}
           </Box>
-          <Typography variant="body2" sx={{ mt: 1 }}>
+          <Typography variant="body2" sx={{ mt: 1, overflowWrap: "anywhere" }}>
             {withoutPhoto.reason
               ? `Anledning: ${withoutPhoto.reason}`
-              : "Anledningen är gallrad. Den sparas i 13 månader."}
+              : "Anledningen är borttagen. Den sparas högst 13 månader."}
           </Typography>
         </Paper>
       )}

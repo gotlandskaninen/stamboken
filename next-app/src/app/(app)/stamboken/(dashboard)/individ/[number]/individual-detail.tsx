@@ -762,7 +762,7 @@ export function IndividualDetail({
               />
               {(user?.is_admin ||
                 (user?.is_manager && user.is_manager.length > 0)) &&
-                auditEntries.length > 0 && (
+                (auditEntries.length > 0 || withoutPhoto) && (
                   <>
                     <Divider sx={{ my: 4 }} />
                     <Typography variant="h6" gutterBottom>

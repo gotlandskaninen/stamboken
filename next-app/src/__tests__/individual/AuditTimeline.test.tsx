@@ -68,8 +68,21 @@ describe("AuditTimeline", () => {
       />,
     );
     expect(
-      screen.getByText("Anledningen är gallrad. Den sparas i 13 månader."),
+      screen.getByText(
+        "Anledningen är borttagen. Den sparas högst 13 månader.",
+      ),
     ).toBeTruthy();
+    // The note alone, without audit rows: still shown.
+    rerender(
+      <AuditTimeline
+        tableName="individual"
+        recordId={1}
+        entries={[]}
+        withoutPhoto={note}
+      />,
+    );
+    expect(screen.getByText("Anledning: Pappret finns inte kvar")).toBeTruthy();
+    expect(screen.queryByText("Ingen ändringshistorik")).toBeNull();
     rerender(
       <AuditTimeline
         tableName="individual"

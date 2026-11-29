@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
+import { getInboxCount } from "@/lib/inkorg-server";
+import { NO_INBOX } from "@/lib/inkorg";
 import { UserProvider } from "@/lib/user-context";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { ModeProvider } from "@/lib/mode-context";
@@ -12,6 +14,8 @@ export default async function MedlemLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
+  // Administrera's Registrera kanin and the Inkorg link follow works_in_queue, as on /stamboken.
+  const inbox = await getInboxCount().catch(() => NO_INBOX);
   // DashboardShell's chrome calls useMode() — resolve the mode cookie
   // server-side exactly like stamboken/(dashboard)/layout.tsx does.
   const cookieStore = await cookies();
@@ -20,7 +24,7 @@ export default async function MedlemLayout({
     <ClientProviders>
       <UserProvider user={user}>
         <ModeProvider mode={mode}>
-          <DashboardShell>{children}</DashboardShell>
+          <DashboardShell inbox={inbox}>{children}</DashboardShell>
         </ModeProvider>
       </UserProvider>
     </ClientProviders>

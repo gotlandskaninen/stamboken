@@ -106,7 +106,9 @@ export function RegisterChoice({
                     />
                     <span className="sb-meta">
                       Till exempel: kaninen får digitalt intyg, eller pappret
-                      finns inte kvar.
+                      finns inte kvar. Genbanksansvariga ser anledningen i
+                      kaninens ändringshistorik i 13 månader, så skriv inga
+                      kontaktuppgifter.
                     </span>
                   </div>
                   <div className={styles.actions}>
