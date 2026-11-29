@@ -17,6 +17,7 @@ export type Buyer = {
   email_notice_only: boolean;
   purge_at: string;
   sales: {
+    withdrawn: boolean;
     number: string;
     name: string | null;
     date: string;
@@ -25,9 +26,11 @@ export type Buyer = {
 };
 
 const ERASE_BODY =
-  "Köparens namn, ort, postadress, e-post och telefon tas bort. " +
-  "Försäljningen och kaninernas historik står kvar, men utan köparens namn. " +
-  "Det går inte att ångra.";
+  "Köparens namn, ort, postadress, e-post och telefon tas bort för just den " +
+  "här försäljningen, och försäljningens bifogade original tas bort. " +
+  "Försäljningen och kaninens historik står kvar, men utan köparens namn. " +
+  "Har samma person köpt fler kaniner finns de uppgifterna kvar och " +
+  "tas bort var för sig. Det går inte att ångra.";
 
 export function BuyerList({
   buyers,
@@ -95,7 +98,10 @@ export function BuyerList({
                       {s.number}
                       {s.name ? ` ${s.name}` : ""}
                     </td>
-                    <td>{s.date}</td>
+                    <td>
+                      {s.date}
+                      {s.withdrawn ? " (återtagen rapport)" : ""}
+                    </td>
                     <td>{s.seller_herd ?? "—"}</td>
                   </tr>
                 ))}

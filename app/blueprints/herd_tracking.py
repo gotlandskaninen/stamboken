@@ -6,6 +6,7 @@ Errors are RFC 9457 Problem Details; 409 responses carry the offending `rows`.
 """
 
 import logging
+from datetime import date
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
@@ -132,7 +133,16 @@ def delete_buyer_contact(contact_id):
 @manager_required
 def list_buyer_contacts():
     keys = ("q", "number", "herd", "date_from", "date_to")
-    response = jsonify(search_buyers(_actor(), {k: request.args[k] for k in keys if request.args.get(k)}))
+    filters = {k: request.args[k].strip() for k in keys if request.args.get(k, "").strip()}
+    try:
+        for key in ("date_from", "date_to"):
+            if key in filters:
+                date.fromisoformat(filters[key])
+    except ValueError:
+        return problem(400, "Ogiltigt datum", "Ange datum som ÅÅÅÅ-MM-DD.")
+    if not filters:
+        return problem(400, "Ange en sökning", "Sök på namn, ort, kanin, besättning eller period.")
+    response = jsonify(search_buyers(_actor(), filters))
     response.headers["Cache-Control"] = "no-store"
     return response, 200
 

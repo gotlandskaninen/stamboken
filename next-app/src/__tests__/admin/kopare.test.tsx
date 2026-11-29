@@ -26,7 +26,13 @@ const buyer = {
   email_notice_only: true,
   purge_at: "2031-01-01T00:00:00+01:00",
   sales: [
-    { number: "G1-2111", name: null, date: "2026-01-01", seller_herd: "G1" },
+    {
+      number: "G1-2111",
+      name: null,
+      date: "2026-01-01",
+      seller_herd: "G1",
+      withdrawn: false,
+    },
   ],
 };
 
@@ -49,7 +55,7 @@ describe("BuyerList", () => {
     );
     expect(eraseBuyer).not.toHaveBeenCalled();
     expect(
-      screen.getByText(/Försäljningen och kaninernas historik står kvar/),
+      screen.getByText(/Försäljningen och kaninens historik står kvar/),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ta bort" }));
     await waitFor(() => expect(eraseBuyer).toHaveBeenCalledWith(7));

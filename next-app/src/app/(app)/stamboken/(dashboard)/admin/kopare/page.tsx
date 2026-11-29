@@ -20,7 +20,8 @@ export default async function BuyersPage({
   const sp = await searchParams;
   const qs = new URLSearchParams();
   for (const k of ["q", "number", "herd", "date_from", "date_to"]) {
-    if (sp[k]) qs.set(k, sp[k] as string);
+    const v = sp[k]?.trim();
+    if (v) qs.set(k, v);
   }
   // Utan sökvillkor visas inget: varje visad köpare loggas som en läsning.
   const searched = qs.size > 0;

@@ -12,7 +12,7 @@ from peewee import JOIN, SQL, Case, fn
 
 import utils.sale_proposal as sale_proposal
 from utils import settings
-from utils.buyer_mail import lock_buyer_addresses, queue_buyer_mails
+from utils.buyer_mail import _membership_current, lock_buyer_addresses, queue_buyer_mails  # pylint: disable=protected-access
 from utils.database import (
     DB_PROXY,
     MEMBERSHIP_OPTIN_FOR,
@@ -106,17 +106,15 @@ def search_buyers(user, filters):
         .join(Herd, on=(HerdTracking.herd == Herd.id))
         .switch(HerdTracking)
         .join(seller, JOIN.LEFT_OUTER, on=(HerdTracking.from_herd == seller.id))
-        .where(HerdTracking.voided_at.is_null())
-    )
+    )  # voided rows too: a withdrawn report keeps its buyer (ADR-0016), who must stay findable for erasure
     if not user.is_admin:
         query = query.where(Herd.genebank.in_(user.is_manager or []))
-    if filters.get("q"):
-        text = filters["q"].strip()
+    if text := (filters.get("q") or "").strip():
         query = query.where(BuyerContact.name.contains(text) | BuyerContact.town.contains(text))
-    if filters.get("number"):
-        query = query.where(Individual.number == filters["number"].strip())
-    if filters.get("herd"):
-        query = query.where(seller.herd == filters["herd"].strip().upper())
+    if number := (filters.get("number") or "").strip():
+        query = query.where(Individual.number == number)
+    if herd := (filters.get("herd") or "").strip():
+        query = query.where(seller.herd == herd.upper())
     if filters.get("date_from"):
         query = query.where(HerdTracking.herd_tracking_date >= filters["date_from"])
     if filters.get("date_to"):
@@ -133,10 +131,11 @@ def search_buyers(user, filters):
                 "name": contact.name,
                 "town": contact.town,
                 "postal_address": contact.postal_address,
-                "email": contact.email,
+                # a notice-only address is kept for the information mail alone, never for contact
+                "email": None if contact.email_notice_only else contact.email,
                 "phone": contact.phone,
                 "contact_consent": contact.contact_consent_at is not None,
-                "membership_optin": contact.membership_optin_at is not None,
+                "membership_optin": _membership_current(contact),
                 "email_notice_only": contact.email_notice_only,
                 "purge_at": contact.purge_at.isoformat(),
                 "sales": [],
@@ -147,6 +146,7 @@ def search_buyers(user, filters):
                 "number": row.individual.number,
                 "name": row.individual.name,
                 "date": row.herd_tracking_date.isoformat(),
+                "withdrawn": row.voided_at is not None,
                 "seller_herd": row.from_herd.herd if row.from_herd_id else None,
             }
         )

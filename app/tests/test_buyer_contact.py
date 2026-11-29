@@ -791,7 +791,9 @@ class TestErasure(BuyerBase):
         helper.add_role("helper", self.genebanks[0].id)
         for username, status in (("owner", 403), ("helper", 403)):
             self.assertEqual(self._search(username).status_code, status, username)
-        self.assertEqual(self._search("othermgr").get_json()["buyers"], [])  # another genebank's buyers are not found
+        self.assertEqual(
+            self._search("othermgr", "?q=Uniquebuyer").get_json()["buyers"], []
+        )  # another genebank's buyers are not found
         for username in ("man", "admin"):
             resp = self._search(username, "?q=Uniquebuyer")
             self.assertEqual(resp.status_code, 200, resp.get_json())
@@ -815,6 +817,33 @@ class TestErasure(BuyerBase):
         ):
             with self.subTest(query=query):
                 self.assertEqual(len(self._search("man", query).get_json()["buyers"]), found)
+
+    def test_search_rejects_blank_and_invalid_filters_without_logging_reads(self):
+        for query in ("", "?q=%20", "?date_from=2026-13-40"):
+            with self.subTest(query=query):
+                self.assertEqual(self._search("man", query).status_code, 400)
+        self.assertEqual(self._buyer_log(self.contact_id, "READ"), [])
+
+    def test_search_finds_a_buyer_whose_sale_was_withdrawn_and_hides_a_notice_only_address(self):
+        db.HerdTracking.update(
+            voided_at=NOW,
+            voided_by_user=self.manager,
+            voided_operation_id=new_operation_id(),
+            voided_reason="Rapport återtagen",
+        ).where(db.HerdTracking.id == self.sale.id).execute()
+        db.BuyerContact.update(
+            email_notice_only=True, contact_consent_at=None, membership_optin_at=None, phone=None
+        ).where(db.BuyerContact.id == self.contact_id).execute()
+        (buyer,) = self._search("man", "?q=Uniquebuyer").get_json()["buyers"]
+        self.assertTrue(buyer["sales"][0]["withdrawn"])
+        self.assertIsNone(buyer["email"])
+
+    def test_an_expired_membership_opt_in_is_not_shown_as_current(self):
+        db.BuyerContact.update(membership_optin_at=NOW - timedelta(days=400)).where(
+            db.BuyerContact.id == self.contact_id
+        ).execute()
+        (buyer,) = self._search("man", "?q=Uniquebuyer").get_json()["buyers"]
+        self.assertFalse(buyer["membership_optin"])
 
     def test_an_erased_buyer_is_not_found(self):
         self._erase("man")
