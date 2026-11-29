@@ -374,6 +374,67 @@ class TestLoggedIn(DetailsTest):
         self.ok(matrikel={"telefon": "0709-111 222", "adress": {"address": "Gamla vägen 1"}})
         self.assertFalse(db.MatrikelAudit.select().where(db.MatrikelAudit.action == "kontakt_andrad").exists())
 
+    def test_only_the_main_member_chooses_for_the_membership(self):
+        # #330 (Jonas 2026-11-28): the owner's account is not the main member's, so it keeps the report's choice
+        self.login("owner")
+        for choice in ("avsluta_medlemskap", "kvar_utan_genbank"):
+            response = self.skicka(ending_genbank=True, membership_after_end=choice)
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.get_json()["detail"], arsrapport.ENDS_MEMBERSHIP_MAIN_ONLY)
+        self.assertFalse(db.YearlyHerdReport.select().exists())
+        self.ok(ending_genbank=True)  # ending the herd is not the membership's choice
+        self.link_owner()
+        self.ok(ending_genbank=True, membership_after_end="avsluta_medlemskap")
+
+    def as_someone_else(self):
+        self.client.get("/api/logout")
+        db.Member.update(user=None).where(db.Member.id == self.member.id).execute()
+        self.login("owner")
+
+    def test_the_main_members_choice_stays_with_someone_elses_changes(self):
+        self.link_owner()
+        self.login("owner")
+        self.ok(ending_genbank=True, membership_after_end="avsluta_medlemskap")
+        self.as_someone_else()
+        self.ok(ending_genbank=True, membership_after_end="avsluta_medlemskap")
+        # nor can someone else take it back while the herd ends, only stop the ending itself
+        self.assertEqual(self.skicka(ending_genbank=True).status_code, 403)
+        self.ok(ending_genbank=False)
+
+    def test_a_stale_form_reloads_before_the_membership_rule(self):
+        # the main member changed the choice meanwhile: someone else's old form gets the 409 that reloads it
+        self.link_owner()
+        self.login("owner")
+        self.ok(ending_genbank=True, membership_after_end="kvar_utan_genbank")
+        self.ok(ending_genbank=True, membership_after_end="avsluta_medlemskap")
+        self.as_someone_else()
+        stale = self.skicka(ending_genbank=True, membership_after_end="kvar_utan_genbank", revision=0)
+        self.assertEqual(stale.status_code, 409)
+
+    def test_someone_else_reports_the_ending_after_dra_tillbaka(self):
+        self.link_owner()
+        self.login("owner")
+        self.ok(ending_genbank=True, membership_after_end="avsluta_medlemskap")
+        self.as_someone_else()
+        report = db.YearlyHerdReport.get(db.YearlyHerdReport.status == "submitted")
+        withdrawn = self.api("POST", f"{REPORT.format(herd='G9001')}/dra-tillbaka", revision=report.revision)
+        self.assertEqual(withdrawn.status_code, 200, withdrawn.get_data(as_text=True))
+        self.ok(ending_genbank=True)  # the withdrawn choice is no longer the report's, so none is held
+
+    def test_someone_elses_draft_holds_no_membership_choice(self):
+        self.login("owner")
+        data = arsrapport.stored_body(
+            {
+                **self.body(ending_genbank=True, membership_after_end="avsluta_medlemskap"),
+                "form": {"ending": True, "membership": "avsluta_medlemskap"},
+            }
+        )
+        saved = self.api("PUT", f"{REPORT.format(herd='G9001')}/utkast", data=data, updated_at=None, revision=None)
+        self.assertEqual(saved.status_code, 200, saved.get_data(as_text=True))
+        draft = db.YearlyReportDraft.get()
+        self.assertIsNone(draft.data["membership_after_end"])
+        self.assertIsNone(draft.data["form"]["membership"])
+
     def test_someone_else_cannot_change_the_details(self):
         self.login("owner")  # owns G9001, but the main member's account is not this one
         before = (self.membership().address, db.Member.get_by_id(self.member.id).phone)
@@ -408,6 +469,13 @@ class TestLink(DetailsTest):
     def submit_changes(self, matrikel, herd="G9001"):
         self.open_link(herd)
         return self.ok(herd=herd, matrikel=matrikel)
+
+    def test_the_link_ends_the_membership_for_its_member(self):
+        # #330: the invitation's link is the main member's, whom the code was mailed to
+        self.open_link()
+        receipt = self.ok(ending_genbank=True, membership_after_end="avsluta_medlemskap")
+        report = db.YearlyHerdReport.get_by_id(receipt["report_id"])
+        self.assertEqual(json.loads(report.data)["membership_after_end"], "avsluta_medlemskap")
 
     def test_only_the_logged_in_holder_can_replace_a_waiting_account(self):
         self.submit_changes({"konto": NEW_KONTO})

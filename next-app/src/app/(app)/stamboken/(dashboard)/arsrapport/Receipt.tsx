@@ -24,6 +24,10 @@ import styles from "./arsrapport.module.css";
 
 const WITHDRAW_TEXT =
   "Rapporten dras tillbaka. Kaninerna räknas inte som levande 31 december förrän du skickar igen. Försäljningar som väntar tas bort. Det du fyllt i finns kvar.";
+// A role that may sell also undoes the sales Skicka registered (withdraw: keep_sales is false); an approved proposal
+// is the manager's and stays. Jonas 2026-11-29, #329.
+const WITHDRAW_SELLER_TEXT =
+  "Rapporten dras tillbaka. Kaninerna räknas inte som levande 31 december förrän du skickar igen. Försäljningar som registrerades när rapporten skickades ångras, och de som väntar tas bort. Det du fyllt i finns kvar.";
 
 function summaryOf(view: ReportView): Summary {
   const s: Summary = { kvar: 0, doda: 0, salda: 0, ej_angivna: 0 };
@@ -242,7 +246,9 @@ export function Receipt({
       >
         <DialogTitle id="wd-title">Dra tillbaka rapporten</DialogTitle>
         <DialogContent className={styles.detail}>
-          <p style={{ margin: 0 }}>{WITHDRAW_TEXT}</p>
+          <p style={{ margin: 0 }}>
+            {view.can_sell ? WITHDRAW_SELLER_TEXT : WITHDRAW_TEXT}
+          </p>
           <p style={{ margin: 0 }}>
             Vill du bara rätta något? Använd Ändra i stället.
           </p>

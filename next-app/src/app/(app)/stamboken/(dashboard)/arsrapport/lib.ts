@@ -461,6 +461,8 @@ export const REFUSAL_TEXT: Record<string, string> = {
 };
 export const CONFLICT_TEXT = "Rapporten har ändrats på en annan enhet";
 // A sale through the link is a proposal (5.9).
+export const ENDS_MEMBERSHIP_MAIN_ONLY =
+  "Bara huvudmedlemmen väljer vad som händer med medlemskapet.";
 export const PENDING_SALE_TEXT =
   "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills den är godkänd.";
 export const PURCHASE_SENT_TEXT =
@@ -643,17 +645,36 @@ export function editClears(
   }
 }
 
+// The same buyer herd and date as entered, including an omitted day (the server's same_sale).
+export const sameSale = (
+  s: Pick<SaldState, "till" | "ar" | "manad" | "dag">,
+  submitted: BodyEntry["sald"] | null | undefined,
+): boolean =>
+  !!submitted &&
+  submitted.till === s.till &&
+  submitted.ar === s.ar &&
+  submitted.manad === s.manad &&
+  (submitted.dag ?? null) === s.dag;
+
 // The sale outside the genebank that the report's latest submission holds,
 // unchanged: its buyer is stored, so it needs none typed again.
 export const storedSale = (
   s: Pick<SaldState, "till" | "ar" | "manad" | "dag">,
   submitted: BodyEntry["sald"] | null | undefined,
-): boolean =>
-  s.till === "utanfor" &&
-  submitted?.till === "utanfor" &&
-  submitted.ar === s.ar &&
-  submitted.manad === s.manad &&
-  (submitted.dag ?? null) === s.dag;
+): boolean => s.till === "utanfor" && sameSale(s, submitted);
+
+// 5.9: the row's sale is, or becomes on Skicka, a proposal. A pending proposal stands only for the sale it was made
+// for, with no buyer typed (the server's _keeps); otherwise Skicka takes it back, and a role that may sell registers
+// the sale (_split_sale). A role that may not sell proposes every sale the report does not already hold (FB5).
+export function saleIsProposal(
+  canSell: boolean,
+  pending: boolean,
+  sale: SaldState | null | undefined,
+  submitted: BodyEntry | undefined,
+): boolean {
+  if (!canSell) return pending || submitted?.val !== "sald";
+  return pending && !!sale && !sale.kopare && sameSale(sale, submitted?.sald);
+}
 
 export function buyerRemoved(
   rabbit: Pick<RabbitView, "buyer_removed" | "removed_buyer_dates"> | undefined,

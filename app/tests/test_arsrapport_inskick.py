@@ -133,7 +133,7 @@ class InskickTest(ArsrapportTest):
         refused = self.skicka(self.body(self.kvar(a, vikt=2.8)))
         self.assertEqual(refused.status_code, 422)
         self.assertEqual([r["code"] for r in refused.get_json()["refusals"]], ["inte_klar"])
-        self.ok(self.body(self.kvar(a, vikt=2.8), ending_genbank=True, membership_after_end="kvar_utan_genbank"))
+        self.ok(self.body(self.kvar(a, vikt=2.8), ending_genbank=True))  # the owner is not the main member (#330)
         self.assertIn(a.id, held(self.gotland, self.h))
         self.assertFalse(
             db.HerdTracking.select()
