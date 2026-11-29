@@ -838,6 +838,24 @@ class TestErasure(BuyerBase):
         self.assertTrue(buyer["sales"][0]["withdrawn"])
         self.assertIsNone(buyer["email"])
 
+    def test_a_buyer_carried_over_by_a_correction_shows_one_active_sale(self):
+        old = self.sale
+        db.HerdTracking.create(  # the corrected sale's old row stays, voided, still naming the buyer
+            individual=old.individual,
+            herd=old.herd,
+            from_herd=old.from_herd,
+            herd_tracking_date=old.herd_tracking_date,
+            kind="TRANSFER",
+            operation_id=new_operation_id(),
+            holder_contact=old.holder_contact,
+            voided_at=NOW,
+            voided_by_user=self.manager,
+            voided_operation_id=new_operation_id(),
+            voided_reason="Rättad",
+        )
+        (buyer,) = self._search("man", "?q=Uniquebuyer").get_json()["buyers"]
+        self.assertEqual([s["withdrawn"] for s in buyer["sales"]], [False])
+
     def test_an_expired_membership_opt_in_is_not_shown_as_current(self):
         db.BuyerContact.update(membership_optin_at=NOW - timedelta(days=400)).where(
             db.BuyerContact.id == self.contact_id

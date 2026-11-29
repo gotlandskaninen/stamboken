@@ -24,9 +24,10 @@ const buyer = {
   contact_consent: false,
   membership_optin: false,
   email_notice_only: true,
-  purge_at: "2031-01-01T00:00:00+01:00",
+  purge_on: "2031-01-01",
   sales: [
     {
+      id: 1,
       number: "G1-2111",
       name: null,
       date: "2026-01-01",

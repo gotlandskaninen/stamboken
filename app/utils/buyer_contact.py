@@ -7,6 +7,7 @@ Registration, visibility and the deletion on a void live with the sale in utils.
 
 import logging
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from peewee import JOIN, SQL, Case, fn
 
@@ -112,44 +113,48 @@ def search_buyers(user, filters):
     if text := (filters.get("q") or "").strip():
         query = query.where(BuyerContact.name.contains(text) | BuyerContact.town.contains(text))
     if number := (filters.get("number") or "").strip():
-        query = query.where(Individual.number == number)
+        query = query.where(Individual.number == number.upper())
     if herd := (filters.get("herd") or "").strip():
         query = query.where(seller.herd == herd.upper())
     if filters.get("date_from"):
         query = query.where(HerdTracking.herd_tracking_date >= filters["date_from"])
     if filters.get("date_to"):
         query = query.where(HerdTracking.herd_tracking_date <= filters["date_to"])
-    buyers = {}
+    held = {}
     for row in query.order_by(BuyerContact.name, BuyerContact.id, HerdTracking.herd_tracking_date.desc()):
-        contact = row.holder_contact
-        if contact.id not in buyers and len(buyers) >= BUYER_SEARCH_MAX:
+        held.setdefault(row.holder_contact_id, []).append(row)
+    buyers = {}
+    for contact_id, rows in held.items():
+        # a voided row counts only when no active one holds the buyer: a withdrawn report keeps its buyer
+        # (ADR-0016), while a correction leaves the old row voided beside the new one that carries the buyer
+        rows = [r for r in rows if r.voided_at is None] or rows
+        if len(buyers) >= BUYER_SEARCH_MAX:
             return _logged_buyers(buyers, user, truncated=True)
-        entry = buyers.setdefault(
-            contact.id,
-            {
-                "id": contact.id,
-                "name": contact.name,
-                "town": contact.town,
-                "postal_address": contact.postal_address,
-                # a notice-only address is kept for the information mail alone, never for contact
-                "email": None if contact.email_notice_only else contact.email,
-                "phone": contact.phone,
-                "contact_consent": contact.contact_consent_at is not None,
-                "membership_optin": _membership_current(contact),
-                "email_notice_only": contact.email_notice_only,
-                "purge_at": contact.purge_at.isoformat(),
-                "sales": [],
-            },
-        )
-        entry["sales"].append(
-            {
-                "number": row.individual.number,
-                "name": row.individual.name,
-                "date": row.herd_tracking_date.isoformat(),
-                "withdrawn": row.voided_at is not None,
-                "seller_herd": row.from_herd.herd if row.from_herd_id else None,
-            }
-        )
+        contact = rows[0].holder_contact
+        buyers[contact_id] = {
+            "id": contact.id,
+            "name": contact.name,
+            "town": contact.town,
+            "postal_address": contact.postal_address,
+            # a notice-only address is kept for the information mail alone, never for contact
+            "email": None if contact.email_notice_only else contact.email,
+            "phone": contact.phone,
+            "contact_consent": contact.contact_consent_at is not None,
+            "membership_optin": _membership_current(contact),
+            "email_notice_only": contact.email_notice_only,
+            "purge_on": contact.purge_at.astimezone(ZoneInfo("Europe/Stockholm")).date().isoformat(),
+            "sales": [
+                {
+                    "id": row.id,
+                    "number": row.individual.number,
+                    "name": row.individual.name,
+                    "date": row.herd_tracking_date.isoformat(),
+                    "withdrawn": row.voided_at is not None,
+                    "seller_herd": row.from_herd.herd if row.from_herd_id else None,
+                }
+                for row in rows
+            ],
+        }
     return _logged_buyers(buyers, user, truncated=False)
 
 

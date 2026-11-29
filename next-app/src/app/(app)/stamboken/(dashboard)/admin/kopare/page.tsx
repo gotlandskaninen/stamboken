@@ -14,13 +14,14 @@ const FIELDS = [
 export default async function BuyersPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | undefined>>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireHerdAdmin();
   const sp = await searchParams;
   const qs = new URLSearchParams();
   for (const k of ["q", "number", "herd", "date_from", "date_to"]) {
-    const v = sp[k]?.trim();
+    const raw = sp[k];
+    const v = (Array.isArray(raw) ? raw[0] : raw)?.trim();
     if (v) qs.set(k, v);
   }
   // Utan sökvillkor visas inget: varje visad köpare loggas som en läsning.
@@ -38,15 +39,24 @@ export default async function BuyersPage({
         <h2 className={ds["ad-page-title"]}>Köpare</h2>
       </div>
       <p className={ds["ad-hint"]}>
-        Köpare utanför föreningen och kaninerna de har köpt. Varje köpare du ser
-        loggas. Namn och ort sparas i fem år efter försäljningen. E-post och
+        Köpare utanför föreningen och kaninerna de har köpt. Varje försäljning
+        har sin egen köpare, också när samma person köpt flera. Varje köpare du
+        ser loggas. Namn och ort sparas i fem år efter försäljningen. E-post och
         telefon finns bara om köparen har samtyckt.
       </p>
-      <form method="get" className={ds["ad-filters"]}>
+      <form
+        method="get"
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 12,
+          alignItems: "flex-end",
+        }}
+      >
         {FIELDS.map(([name, label]) => (
           <label key={name}>
             {label}
-            <input name={name} defaultValue={sp[name] ?? ""} />
+            <input name={name} defaultValue={String(sp[name] ?? "")} />
           </label>
         ))}
         <label>
@@ -54,12 +64,16 @@ export default async function BuyersPage({
           <input
             type="date"
             name="date_from"
-            defaultValue={sp.date_from ?? ""}
+            defaultValue={String(sp.date_from ?? "")}
           />
         </label>
         <label>
           Såld till
-          <input type="date" name="date_to" defaultValue={sp.date_to ?? ""} />
+          <input
+            type="date"
+            name="date_to"
+            defaultValue={String(sp.date_to ?? "")}
+          />
         </label>
         <button type="submit" className="sb-btn sb-btn-sm">
           Sök

@@ -15,8 +15,9 @@ export type Buyer = {
   contact_consent: boolean;
   membership_optin: boolean;
   email_notice_only: boolean;
-  purge_at: string;
+  purge_on: string;
   sales: {
+    id: number;
     withdrawn: boolean;
     number: string;
     name: string | null;
@@ -76,7 +77,7 @@ export function BuyerList({
                 ? "Får kontaktas om medlemskap."
                 : "Får inte kontaktas om medlemskap."}{" "}
               {b.email_notice_only &&
-                "Fick bara informationsmejlet: ingen adress eller telefon sparas, kontakta via säljaren."}
+                "Fick bara informationsmejlet: ingen e-post eller telefon visas, kontakta via säljaren."}
             </p>
             <p>
               {[b.postal_address, b.email, b.phone]
@@ -93,7 +94,7 @@ export function BuyerList({
               </thead>
               <tbody>
                 {b.sales.map((s) => (
-                  <tr key={`${s.number}-${s.date}`}>
+                  <tr key={s.id}>
                     <td>
                       {s.number}
                       {s.name ? ` ${s.name}` : ""}
@@ -107,9 +108,7 @@ export function BuyerList({
                 ))}
               </tbody>
             </table>
-            <p className={ds["ad-hint"]}>
-              Sparas till {b.purge_at.slice(0, 10)}.
-            </p>
+            <p className={ds["ad-hint"]}>Gallras {b.purge_on}.</p>
             <button
               type="button"
               className="sb-btn sb-btn-sm"
