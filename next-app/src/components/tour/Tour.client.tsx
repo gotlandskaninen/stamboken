@@ -9,6 +9,7 @@ import type { Driver } from "driver.js";
 import "driver.js/dist/driver.css";
 import "./tour.css";
 import { useOptionalUser } from "@/lib/user-context";
+import { useMode } from "@/lib/mode-context";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { startPage } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 import { answerOffer, shouldOffer, stepsFor, visibleTarget } from "./tour";
@@ -167,7 +168,10 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
           opener.isConnected &&
           opener !== document.body
             ? opener
-            : document.querySelector<HTMLElement>('[data-tour="user-menu"]');
+            : // The account button hides below 900 px; the menu button stands in.
+              (visibleTarget(
+                '[data-tour="user-menu"], [data-tour="menu"]',
+              ) as HTMLElement | null);
         // After driver.js's own focus call, which can land on the old popover.
         requestAnimationFrame(() => back?.focus());
       },
@@ -212,6 +216,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
 export function TourOffer() {
   const tour = React.useContext(TourContext);
   const user = useOptionalUser();
+  const mode = useMode();
   const pathname = usePathname();
   const { t } = useTranslation();
   // "No" on the server, so hydration matches.
@@ -222,7 +227,7 @@ export function TourOffer() {
   );
 
   if (!tour || !open || !user) return null;
-  if (pathname !== startPage(user)) return null;
+  if (pathname !== startPage(user, mode !== "prod")) return null;
 
   return (
     <Alert

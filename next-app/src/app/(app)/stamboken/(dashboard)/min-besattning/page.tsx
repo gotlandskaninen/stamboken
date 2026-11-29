@@ -1,6 +1,8 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
+import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { fetchApi } from "@/lib/api";
 import type { MyReport } from "../arsrapport/lib";
 import { startPage } from "../admin/_components/navConfig";
@@ -19,7 +21,8 @@ export default async function MinBesattningPage({
 
   // No herd: Min besättning has nothing to show, so land on the user's real start page.
   if (user && !params.herd && !user.is_owner?.length) {
-    redirect(startPage(user));
+    const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);
+    redirect(startPage(user, mode !== "prod"));
   }
 
   const userHerdNumber = params.herd || (user?.is_owner?.[0] ?? null);

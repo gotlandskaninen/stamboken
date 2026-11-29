@@ -17,6 +17,7 @@ import {
   useCloseWhenNarrow,
   useModeSwitch,
 } from "./useAccount";
+import { badgeLabel } from "./nav-items";
 import styles from "./topbar.module.css";
 
 /** The account menu (wide screens): the button with the user's name. */
@@ -45,7 +46,11 @@ export function AvatarMenu({ unread = 0 }: { unread?: number }) {
       <button
         type="button"
         className={styles.accountBtn}
-        aria-label={`Konto: ${displayName}`}
+        aria-label={
+          unread > 0
+            ? `Konto: ${displayName}, ${badgeLabel(unread)} olästa notiser`
+            : `Konto: ${displayName}`
+        }
         aria-haspopup="true"
         data-tour="user-menu"
         onClick={(e) => setAnchor(e.currentTarget)}
@@ -76,7 +81,7 @@ export function AvatarMenu({ unread = 0 }: { unread?: number }) {
         {displayName.split(" ")[0]}
         {unread > 0 && (
           <span className={styles.navBadge} aria-hidden="true">
-            {unread > 99 ? "99+" : unread}
+            {badgeLabel(unread)}
           </span>
         )}
         <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">

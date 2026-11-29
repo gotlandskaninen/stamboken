@@ -58,7 +58,13 @@ test.describe("Tyck till, inloggad", () => {
 
   test("opens from the mobile menu", async ({ page }) => {
     await page.goto(APP);
-    await page.getByRole("button", { name: "Meny" }).click();
+    // A click before React has hydrated the menu button is lost.
+    await page.waitForFunction(() =>
+      Object.keys(document.querySelector('[data-tour="menu"]') ?? {}).some(
+        (k) => k.startsWith("__reactFiber"),
+      ),
+    );
+    await page.getByRole("button", { name: /^Meny/ }).click();
     await page
       .getByRole("navigation", { name: "Mobilmeny" })
       .getByRole("button", { name: "Tyck till" })

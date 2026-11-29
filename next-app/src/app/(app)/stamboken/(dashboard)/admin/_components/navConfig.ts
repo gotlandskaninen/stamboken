@@ -126,10 +126,15 @@ export const NAV_CONFIG: AdminNavGroup[] = [
   },
 ];
 
-/** Where a user lands: Min besättning with a herd, else Adminpanelen for a role, else Alla kaniner (#333). */
-export function startPage(user: UserContext): string {
+/**
+ * Where a user lands: Min besättning with a herd, else Adminpanelen for a role,
+ * else Alla kaniner (#333). In testmiljön Adminpanelen only asks to switch, so not there.
+ */
+export function startPage(user: UserContext, demo: boolean): string {
   if (user.is_owner?.length) return "/stamboken/min-besattning";
-  return hasAnyVisible(user) ? "/stamboken/admin" : "/stamboken/alla-kaniner";
+  return hasAnyVisible(user) && !demo
+    ? "/stamboken/admin"
+    : "/stamboken/alla-kaniner";
 }
 
 /** Layout-level 404 + user-menu predicate. */

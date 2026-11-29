@@ -138,9 +138,14 @@ describe("AvatarMenu", () => {
     expect(screen.queryByText(/Inloggad som/)).not.toBeInTheDocument();
   });
 
-  it("shows the unread count on Notiser", () => {
+  it("shows the unread count on Notiser and says it in the button's name", () => {
     render(<AvatarMenu unread={4} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Konto/ }));
+    // The pip is aria-hidden, so the name carries the count (Mina inskick left the top bar).
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Konto: Test Owner, 4 olästa notiser",
+      }),
+    );
     expect(screen.getByText("Notiser (4)")).toBeInTheDocument();
   });
 
