@@ -163,17 +163,20 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
         running.destroy();
         if (tour.current !== running) return;
         tour.current = null;
-        const back =
-          opener instanceof HTMLElement &&
-          opener.isConnected &&
-          opener !== document.body
-            ? opener
-            : // The account button hides below 900 px; the menu button stands in.
-              (visibleTarget(
-                '[data-tour="user-menu"], [data-tour="menu"]',
-              ) as HTMLElement | null);
-        // After driver.js's own focus call, which can land on the old popover.
-        requestAnimationFrame(() => back?.focus());
+        // After driver.js's own focus call, which can land on the old popover;
+        // read then, since the width may have changed mid-tour.
+        requestAnimationFrame(() => {
+          const back =
+            opener instanceof HTMLElement &&
+            opener !== document.body &&
+            opener.getClientRects().length > 0 // connected and shown
+              ? opener
+              : // The account button hides below 900 px; the menu button stands in.
+                (visibleTarget(
+                  '[data-tour="user-menu"], [data-tour="menu"]',
+                ) as HTMLElement | null);
+          back?.focus();
+        });
       },
       onDestroyed: () => window.removeEventListener("resize", onResize),
     });

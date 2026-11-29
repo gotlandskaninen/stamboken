@@ -176,8 +176,8 @@ medlemsregistret).
 
 Logotypen **Stamboken** tar dig till din startsida, samma sida som du kommer till när du
 loggar in: Min besättning. Har du ingen besättning syns inte Min besättning, och
-startsidan är Adminpanelen om du har en roll, annars Alla kaniner. I testmiljön är den
-då alltid Alla kaniner.
+startsidan är Adminpanelen om du når den, annars Alla kaniner. I testmiljön är den då
+alltid Alla kaniner.
 
 Till höger finns:
 
@@ -213,7 +213,8 @@ guiden för matrikeln. Du startar rundturen med **Visa runt** i kontomenyn (på 
 - Rundturen visar bara det som finns på sidan. Starta den på Min besättning för att se
   flikarna, och på en kanins sida för att se foto och intyg.
 
-Första gången du kommer till Min besättning frågar Stamboken om du vill se rundturen.
+Första gången du kommer till din startsida (Min besättning, eller utan besättning
+Adminpanelen eller Alla kaniner) frågar Stamboken om du vill se rundturen.
 Svarar du **Nej tack**, eller har du redan sett rundturen, frågar den inte igen. Valet
 sparas i webbläsaren.
 
