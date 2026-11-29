@@ -44,6 +44,24 @@ class TestUpload(InboxTest):
         notified = sorted(n.user_id for n in db.Notice.select().where(db.Notice.kind == "ny_post"))
         self.assertEqual(notified, sorted([self.manager.id, self.helper.id]))  # not Mellerud's helper, not admin
 
+    def test_take_makes_the_item_the_senders_and_tells_no_one(self):  # Registrera kanin, #334
+        self.login("man")
+        resp = self.upload(take="1")
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(resp.get_json()["item"]["state"], "tagen")
+        item = db.InboxItem.get_by_id(resp.get_json()["item"]["id"])
+        self.assertEqual((item.assigned_to_id, item.sender_user_id), (self.manager.id, self.manager.id))
+        events = db.InboxEvent.select().where(db.InboxEvent.item == item).order_by(db.InboxEvent.id)
+        self.assertEqual([e.kind for e in events], ["inkommen", "tagen"])
+        self.assertFalse(db.Notice.select().where(db.Notice.kind == "ny_post").exists())
+
+    def test_take_only_in_a_genebank_the_sender_works(self):
+        self.login("mhjalp")  # Mellerud's helper may upload for G1, but not take it
+        resp = self.upload(take="1")
+        self.assertEqual(resp.status_code, 403, resp.get_json())
+        self.assertFalse(db.InboxItem.select().exists())
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "inkorg", "original")))
+
     def test_exif_and_gps_are_gone_and_the_photo_is_upright(self):
         exif = Image.Exif()
         exif[0x0110] = "SecretCam"  # camera model
@@ -241,6 +259,12 @@ class TestUploadRateLimit(InboxTest):
         self.assertEqual(resp.get_json()["type"], "rate-limit-exceeded")
         self.login("man")  # another user has an hour of their own
         self.assertEqual(self.upload(small, accept_warnings="1").status_code, 201)
+
+    def test_a_queue_worker_has_no_limit_of_twenty(self):  # Registrera kanin, #334
+        small = ("x.jpg", encoded(photo((200, 200))))
+        self.login("hjalp")
+        codes = [self.upload(small, accept_warnings="1").status_code for _ in range(21)]
+        self.assertEqual(codes, [201] * 21)
 
     def test_sixty_requests_an_hour_per_user_whatever_their_answer(self):
         small = ("x.jpg", encoded(photo((200, 200))))
