@@ -780,6 +780,46 @@ class TestErasure(BuyerBase):
         self.assertIsNotNone(body["contact_consent_at"])
         self.assertEqual([r.changed_by for r in self._buyer_log(self.contact_id, "READ")], ["man"])
 
+    def _search(self, username, query=""):
+        self._login(username)
+        return self.client.get(f"/api/v2/buyer-contacts{query}")
+
+    def test_search_finds_buyers_with_their_rabbits_for_admin_and_the_genebanks_manager_and_logs_the_read(self):
+        other = da.register_user("othermgr", "pass")
+        other.add_role("manager", self.genebanks[1].id)
+        helper = da.register_user("helper", "pass")
+        helper.add_role("helper", self.genebanks[0].id)
+        for username, status in (("owner", 403), ("helper", 403)):
+            self.assertEqual(self._search(username).status_code, status, username)
+        self.assertEqual(self._search("othermgr").get_json()["buyers"], [])  # another genebank's buyers are not found
+        for username in ("man", "admin"):
+            resp = self._search(username, "?q=Uniquebuyer")
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+            self.assertEqual(resp.headers["Cache-Control"], "no-store")
+            (buyer,) = resp.get_json()["buyers"]
+            self.assertEqual((buyer["name"], buyer["town"], buyer["email"]), (NAME, "Visby", "z@example.org"))
+            self.assertEqual([s["number"] for s in buyer["sales"]], [RABBIT])
+            self.assertEqual(buyer["sales"][0]["seller_herd"], "G1")
+        self.assertEqual([r.changed_by for r in self._buyer_log(self.contact_id, "READ")], ["man", "admin"])
+
+    def test_search_by_rabbit_seller_town_and_period(self):
+        for query, found in (
+            (f"?number={RABBIT}", 1),
+            ("?number=G9-9999", 0),
+            ("?herd=g1", 1),
+            ("?herd=G2", 0),
+            ("?q=visby", 1),
+            ("?q=Slite", 0),
+            (f"?date_from={SALE_DATE}&date_to={SALE_DATE}", 1),
+            (f"?date_from={on(1)}", 0),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(len(self._search("man", query).get_json()["buyers"]), found)
+
+    def test_an_erased_buyer_is_not_found(self):
+        self._erase("man")
+        self.assertEqual(self._search("man", "?q=Uniquebuyer").get_json()["buyers"], [])
+
     def test_the_row_holding_the_buyer_decides_not_the_current_herd(self):
         record_herd_tracking(self.rabbit, self.herds[2], on(214), "TRANSFER", self.admin)  # now in Mellerud
         other = da.register_user("othermgr", "pass")

@@ -8,7 +8,7 @@ Registration, visibility and the deletion on a void live with the sale in utils.
 import logging
 from datetime import datetime, timedelta, timezone
 
-from peewee import SQL, Case, fn
+from peewee import JOIN, SQL, Case, fn
 
 import utils.sale_proposal as sale_proposal
 from utils import settings
@@ -84,6 +84,79 @@ def read_buyer_contact(contact_id, user):
     log_buyer_read(contact.id, user)
     values = {name: getattr(contact, name) for name in CONTACT_FIELDS}
     return {"id": contact.id, **{k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in values.items()}}
+
+
+BUYER_SEARCH_MAX = 100  # buyers per answer; every one is a logged read, so the list is cut rather than paged
+
+
+def search_buyers(user, filters):
+    """
+    GET /api/v2/buyer-contacts: the buyers outside the association with the rabbits they bought, for admin and the
+    managers of the genebank of the sale (ADR-0014). `filters`: q (name or town), number (a rabbit), herd (the
+    seller's herd), date_from and date_to (the sale's date). Only buyers with a kept contact; an erased one has no
+    row to find. Every buyer returned is a logged read, as read_buyer_contact.
+    """
+    seller = Herd.alias()
+    query = (
+        HerdTracking.select(HerdTracking, BuyerContact, Individual, Herd, seller)
+        .join(BuyerContact, on=(HerdTracking.holder_contact == BuyerContact.id))
+        .switch(HerdTracking)
+        .join(Individual, on=(HerdTracking.individual == Individual.id))
+        .switch(HerdTracking)
+        .join(Herd, on=(HerdTracking.herd == Herd.id))
+        .switch(HerdTracking)
+        .join(seller, JOIN.LEFT_OUTER, on=(HerdTracking.from_herd == seller.id))
+        .where(HerdTracking.voided_at.is_null())
+    )
+    if not user.is_admin:
+        query = query.where(Herd.genebank.in_(user.is_manager or []))
+    if filters.get("q"):
+        text = filters["q"].strip()
+        query = query.where(BuyerContact.name.contains(text) | BuyerContact.town.contains(text))
+    if filters.get("number"):
+        query = query.where(Individual.number == filters["number"].strip())
+    if filters.get("herd"):
+        query = query.where(seller.herd == filters["herd"].strip().upper())
+    if filters.get("date_from"):
+        query = query.where(HerdTracking.herd_tracking_date >= filters["date_from"])
+    if filters.get("date_to"):
+        query = query.where(HerdTracking.herd_tracking_date <= filters["date_to"])
+    buyers = {}
+    for row in query.order_by(BuyerContact.name, BuyerContact.id, HerdTracking.herd_tracking_date.desc()):
+        contact = row.holder_contact
+        if contact.id not in buyers and len(buyers) >= BUYER_SEARCH_MAX:
+            return _logged_buyers(buyers, user, truncated=True)
+        entry = buyers.setdefault(
+            contact.id,
+            {
+                "id": contact.id,
+                "name": contact.name,
+                "town": contact.town,
+                "postal_address": contact.postal_address,
+                "email": contact.email,
+                "phone": contact.phone,
+                "contact_consent": contact.contact_consent_at is not None,
+                "membership_optin": contact.membership_optin_at is not None,
+                "email_notice_only": contact.email_notice_only,
+                "purge_at": contact.purge_at.isoformat(),
+                "sales": [],
+            },
+        )
+        entry["sales"].append(
+            {
+                "number": row.individual.number,
+                "name": row.individual.name,
+                "date": row.herd_tracking_date.isoformat(),
+                "seller_herd": row.from_herd.herd if row.from_herd_id else None,
+            }
+        )
+    return _logged_buyers(buyers, user, truncated=False)
+
+
+def _logged_buyers(buyers, user, truncated):
+    for contact_id in buyers:
+        log_buyer_read(contact_id, user)
+    return {"buyers": list(buyers.values()), "truncated": truncated}
 
 
 def _email_reviews(user):
