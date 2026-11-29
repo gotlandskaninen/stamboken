@@ -1,0 +1,76 @@
+import { fetchApi } from "@/lib/api";
+import { requireHerdAdmin } from "../_lib/requireAdmin";
+import ds from "@/styles/ds-admin.module.css";
+import { BuyerList, type Buyer } from "./BuyerList";
+
+export const dynamic = "force-dynamic";
+
+const FIELDS = [
+  ["q", "Namn eller ort"],
+  ["number", "Kanin (nummer)"],
+  ["herd", "Säljarens besättning"],
+] as const;
+
+export default async function BuyersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  await requireHerdAdmin();
+  const sp = await searchParams;
+  const qs = new URLSearchParams();
+  for (const k of ["q", "number", "herd", "date_from", "date_to"]) {
+    if (sp[k]) qs.set(k, sp[k] as string);
+  }
+  // Utan sökvillkor visas inget: varje visad köpare loggas som en läsning.
+  const searched = qs.size > 0;
+  const result = searched
+    ? await fetchApi<{ buyers: Buyer[]; truncated: boolean }>(
+        `/v2/buyer-contacts?${qs.toString()}`,
+        { forceProd: true },
+      )
+    : null;
+
+  return (
+    <>
+      <div className={ds["ad-page-head"]}>
+        <h2 className={ds["ad-page-title"]}>Köpare</h2>
+      </div>
+      <p className={ds["ad-hint"]}>
+        Köpare utanför föreningen och kaninerna de har köpt. Varje köpare du ser
+        loggas. Namn och ort sparas i fem år efter försäljningen. E-post och
+        telefon finns bara om köparen har samtyckt.
+      </p>
+      <form method="get" className={ds["ad-filters"]}>
+        {FIELDS.map(([name, label]) => (
+          <label key={name}>
+            {label}
+            <input name={name} defaultValue={sp[name] ?? ""} />
+          </label>
+        ))}
+        <label>
+          Såld från
+          <input
+            type="date"
+            name="date_from"
+            defaultValue={sp.date_from ?? ""}
+          />
+        </label>
+        <label>
+          Såld till
+          <input type="date" name="date_to" defaultValue={sp.date_to ?? ""} />
+        </label>
+        <button type="submit" className="sb-btn sb-btn-sm">
+          Sök
+        </button>
+      </form>
+      {result === null ? (
+        <p className={ds["ad-hint"]}>
+          Sök på ett namn, en ort, en kanin eller en besättning.
+        </p>
+      ) : (
+        <BuyerList buyers={result.buyers} truncated={result.truncated} />
+      )}
+    </>
+  );
+}

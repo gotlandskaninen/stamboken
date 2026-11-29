@@ -1,0 +1,129 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { ConfirmDialog } from "../_components/ConfirmDialog";
+import ds from "@/styles/ds-admin.module.css";
+import { eraseBuyer } from "./actions";
+
+export type Buyer = {
+  id: number;
+  name: string;
+  town: string;
+  postal_address: string | null;
+  email: string | null;
+  phone: string | null;
+  contact_consent: boolean;
+  membership_optin: boolean;
+  email_notice_only: boolean;
+  purge_at: string;
+  sales: {
+    number: string;
+    name: string | null;
+    date: string;
+    seller_herd: string | null;
+  }[];
+};
+
+const ERASE_BODY =
+  "Köparens namn, ort, postadress, e-post och telefon tas bort. " +
+  "Försäljningen och kaninernas historik står kvar, men utan köparens namn. " +
+  "Det går inte att ångra.";
+
+export function BuyerList({
+  buyers,
+  truncated,
+}: {
+  buyers: Buyer[];
+  truncated: boolean;
+}) {
+  const [target, setTarget] = useState<Buyer | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  if (buyers.length === 0)
+    return <p className={ds["ad-hint"]}>Inga köpare hittades.</p>;
+
+  const confirm = () =>
+    start(async () => {
+      const res = await eraseBuyer(target!.id);
+      if (res?.error) setError(res.error);
+      else setError(null);
+      setTarget(null);
+    });
+
+  return (
+    <>
+      {error && <p role="alert">{error}</p>}
+      {truncated && (
+        <p className={ds["ad-hint"]}>
+          Bara de första {buyers.length} köparna visas. Avgränsa sökningen.
+        </p>
+      )}
+      <ul>
+        {buyers.map((b) => (
+          <li key={b.id} data-testid="buyer">
+            <h3>
+              {b.name}, {b.town}
+            </h3>
+            <p>
+              {b.contact_consent
+                ? "Har samtyckt till kontakt."
+                : "Har inte samtyckt till kontakt."}{" "}
+              {b.membership_optin
+                ? "Får kontaktas om medlemskap."
+                : "Får inte kontaktas om medlemskap."}{" "}
+              {b.email_notice_only &&
+                "Fick bara informationsmejlet: ingen adress eller telefon sparas, kontakta via säljaren."}
+            </p>
+            <p>
+              {[b.postal_address, b.email, b.phone]
+                .filter(Boolean)
+                .join(" · ") || "Inga kontaktuppgifter sparade."}
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Kanin</th>
+                  <th>Såld</th>
+                  <th>Säljare</th>
+                </tr>
+              </thead>
+              <tbody>
+                {b.sales.map((s) => (
+                  <tr key={`${s.number}-${s.date}`}>
+                    <td>
+                      {s.number}
+                      {s.name ? ` ${s.name}` : ""}
+                    </td>
+                    <td>{s.date}</td>
+                    <td>{s.seller_herd ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className={ds["ad-hint"]}>
+              Sparas till {b.purge_at.slice(0, 10)}.
+            </p>
+            <button
+              type="button"
+              className="sb-btn sb-btn-sm"
+              onClick={() => setTarget(b)}
+            >
+              Ta bort köparens uppgifter
+            </button>
+          </li>
+        ))}
+      </ul>
+      <ConfirmDialog
+        open={target !== null}
+        title={target ? `Ta bort uppgifterna om ${target.name}?` : ""}
+        body={ERASE_BODY}
+        confirmLabel="Ta bort"
+        confirmColor="error"
+        busy={pending}
+        onConfirm={confirm}
+        onClose={() => setTarget(null)}
+      />
+    </>
+  );
+}
