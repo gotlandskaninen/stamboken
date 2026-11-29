@@ -491,11 +491,15 @@ test("6. Typ D: avslutar besättningen", async ({ page, context }) => {
   await page
     .getByRole("checkbox", { name: "Jag avslutar min besättning" })
     .check();
-  await page
-    .getByRole("radio", {
-      name: "Jag vill vara kvar i föreningen som medlem utan besättning",
-    })
-    .check();
+  // The owner is not M9004's main member: only the main member chooses whether the membership ends (#330)
+  await expect(
+    page.getByRole("radio", { name: "Jag vill även avsluta mitt medlemskap" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText(
+      "Bara huvudmedlemmen väljer vad som händer med medlemskapet.",
+    ),
+  ).toBeVisible();
   await shot(page, "typ-d-formular");
   await page.getByRole("button", { name: SEND }).click();
   await submitted(page);
@@ -853,7 +857,8 @@ test("11. Genbanksansvarig ser rätt status för alla typer", async ({
   for (const herd of ["M9005", "M9006", "M9102"])
     await expect(row(page, herd)).toContainText(/Inskickad\s*blankett/);
   await expect(row(page, "M9004")).toContainText("Avslutar");
-  await expect(row(page, "M9004")).toContainText("Medlemskapet består");
+  // test 6's owner is not M9004's main member, so the report holds no membership choice (#330)
+  await expect(row(page, "M9004")).not.toContainText("Medlemskapet");
   await shot(page, "status-efter-rapporter");
 
   await page.goto("/stamboken/arsrapport/status/2025?filter=att_ringa");

@@ -39,6 +39,8 @@ import {
   wordForm,
   todayStockholm,
   autosaveAnswerKept,
+  saleIsProposal,
+  ENDS_MEMBERSHIP_MAIN_ONLY,
   type Completion,
   type DraftData,
   type Entry,
@@ -1110,13 +1112,24 @@ export function ReportForm({
       }}
     />
   );
-  // 5.9: a sale is a proposal while one is pending, or when the link makes it. A sale the report
-  // already holds without one was registered, and only the genebank manager changes it (FB5).
+  // #330: what becomes of the membership is the main member's choice, as its details are (D1); the paper form is
+  // signed. Anyone else keeps the submitted report's choice, none once the herd does not end (held_membership).
+  const ownMembership =
+    isPaper || ["main", "link"].includes(view.member_details?.mode ?? "");
+  const heldMembership = (ending: boolean) =>
+    ending ? (view.report?.submitted?.membership_after_end ?? null) : null;
+  const shownMembership = ownMembership
+    ? state.membership
+    : heldMembership(state.ending);
   const proposalFor = (id: number) =>
-    view.forslag.some(
-      (p) => p.individual_id === id && p.state === "foreslagen",
-    ) ||
-    (!view.can_sell && view.report?.submitted?.rabbits?.[id]?.val !== "sald");
+    saleIsProposal(
+      view.can_sell,
+      view.forslag.some(
+        (p) => p.individual_id === id && p.state === "foreslagen",
+      ),
+      state.rabbits[id]?.sald,
+      view.report?.submitted?.rabbits?.[id],
+    );
   const onNextWeight = React.useCallback((id: number) => {
     const ids = visibleIds.current;
     const s = stateRef.current;
@@ -1259,6 +1272,11 @@ export function ReportForm({
       view.rabbits.map((r) => r.id),
       view.sales.map((s) => s.individual_id),
     );
+    if (!ownMembership)
+      body = {
+        ...body,
+        membership_after_end: heldMembership(body.ending_genbank),
+      };
     if (isPaper) {
       if (!receivedOn) return fail("Ange dagen blanketten kom in.");
       if (signedOn > receivedOn)
@@ -2041,12 +2059,16 @@ export function ReportForm({
                     <input
                       type="radio"
                       name="membership"
-                      checked={state.membership === v}
+                      checked={shownMembership === v}
+                      disabled={!ownMembership}
                       onChange={() => edit((s) => ({ ...s, membership: v }))}
                     />
                     <span>{label}</span>
                   </label>
                 ))}
+                {!ownMembership && (
+                  <p className={styles.meta}>{ENDS_MEMBERSHIP_MAIN_ONLY}</p>
+                )}
               </div>
             )}
           </>

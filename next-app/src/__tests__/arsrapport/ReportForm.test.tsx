@@ -31,6 +31,7 @@ import {
   forgetTabWrites,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
 import {
+  ENDS_MEMBERSHIP_MAIN_ONLY,
   PENDING_SALE_TEXT,
   fromBody,
   toDraft,
@@ -1134,6 +1135,90 @@ describe("ReportForm", () => {
     expect(screen.queryByRole("link", { name: "Gå till profilen" })).toBeNull();
   });
 
+  const endingChoice = (details: ReportView["member_details"]) => {
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ member_details: details })}
+        actions={actions()}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Jag avslutar min besättning" }),
+    );
+    // both choices, locked together (Jonas 2026-11-29)
+    const radios = [
+      "Jag vill vara kvar i föreningen som medlem utan besättning",
+      "Jag vill även avsluta mitt medlemskap",
+    ].map((name) => screen.getByRole("radio", { name }) as HTMLInputElement);
+    return {
+      disabled: radios.map((r) => r.disabled),
+      note: !!screen.queryByText(ENDS_MEMBERSHIP_MAIN_ONLY),
+    };
+  };
+
+  it("locks the choice to end the membership for others than the main member (#330)", () => {
+    expect(endingChoice({ mode: "none" })).toEqual({
+      disabled: [true, true],
+      note: true,
+    });
+  });
+
+  it("sends the report's membership choice, not a draft's, for others than the main member (#330)", async () => {
+    // a draft from Dra tillbaka, or another person's, may hold a choice the radios no longer let this one change
+    const a = actions();
+    const data = toDraft(
+      fromBody({
+        rabbits: {} as never,
+        ending_genbank: true,
+        membership_after_end: "avsluta_medlemskap",
+      } as never),
+    );
+    render(
+      <ReportForm
+        env="demo"
+        view={view({
+          member_details: { mode: "none" },
+          draft: {
+            data,
+            updated_at: "2027-01-04T10:00:00+00:00",
+            submission_key: null,
+            own: true,
+          },
+        })}
+        actions={a}
+      />,
+    );
+    const ends = screen.getByRole("radio", {
+      name: "Jag vill även avsluta mitt medlemskap",
+    }) as HTMLInputElement;
+    expect(ends.checked).toBe(false);
+    fillAll();
+    await act(async () => send());
+    expect(a.dryRun.mock.calls[0][2]).toMatchObject({
+      ending_genbank: true,
+      membership_after_end: null,
+    });
+  });
+
+  it("lets the main member choose to end the membership (#330)", () => {
+    expect(
+      endingChoice({
+        mode: "main",
+        contact: {
+          address: "",
+          postal_code: "",
+          city: "",
+          phone: "",
+          email: "",
+        },
+        publicering: null,
+        publicering_version: null,
+        konto: null,
+      }),
+    ).toEqual({ disabled: [false, false], note: false });
+  });
+
   it("counts done rabbits and keeps a row that became done under 'Inte klara'", () => {
     render(<ReportForm env="demo" view={view()} actions={actions()} />);
     expect(screen.getByText("0 av 2 klara")).toBeTruthy();
@@ -1798,6 +1883,87 @@ describe("ReportForm", () => {
     );
     expect(screen.getByRole("button", { name: "Dra tillbaka" })).toBeTruthy();
     expect(screen.getByText(PENDING_SALE_TEXT)).toBeTruthy();
+  });
+
+  it("tells a role that may sell that Dra tillbaka undoes the report's sales (#329)", () => {
+    const shown = (v: ReturnType<typeof view>, link?: true) => {
+      render(
+        <ReportForm link={link} env="demo" view={v} actions={actions()} />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Dra tillbaka" }));
+      const text = screen.getByRole("dialog").textContent ?? "";
+      cleanup();
+      return text;
+    };
+    expect(shown(view({ report: submittedReport() }))).toContain(
+      "Försäljningar som registrerades när rapporten skickades ångras, och de som väntar tas bort.",
+    );
+    const link = shown(
+      view({ access: "code", can_sell: false, report: submittedReport() }),
+      true,
+    );
+    expect(link).toContain("Försäljningar som väntar tas bort.");
+    expect(link).not.toContain("ångras");
+  });
+
+  it("says an unchanged sale still waits after Ändra for a role that may sell (#329)", () => {
+    const sale = {
+      "1": {
+        val: "sald",
+        sald: { till: "G9002", ar: 2026, manad: 3, dag: null },
+      },
+    } as never;
+    render(
+      <ReportForm
+        env="demo"
+        view={view({
+          forslag: [
+            {
+              individual_id: 1,
+              to_herd: "G9002",
+              sale_date: "2026-03-31",
+              state: "foreslagen",
+            },
+          ],
+          report: { ...submittedReport(), submitted: { rabbits: sale } },
+        })}
+        actions={actions()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(within(row(1)).getByText(PENDING_SALE_TEXT)).toBeTruthy();
+  });
+
+  it("says a changed sale no longer waits for a role that may sell, since Skicka registers it (#329)", () => {
+    const sale = (dag: number | null) =>
+      ({
+        "1": { val: "sald", sald: { till: "G9002", ar: 2026, manad: 3, dag } },
+      }) as never;
+    render(
+      <ReportForm
+        env="demo"
+        view={view({
+          forslag: [
+            {
+              individual_id: 1,
+              to_herd: "G9002",
+              sale_date: "2026-03-31",
+              state: "foreslagen",
+            },
+          ],
+          report: { ...submittedReport(), submitted: { rabbits: sale(null) } },
+          draft: {
+            data: toDraft(fromBody({ rabbits: sale(15) })),
+            updated_at: "2027-01-04T10:00:00+00:00",
+            submission_key: null,
+            own: true,
+          },
+        })}
+        actions={actions()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt ändra" }));
+    expect(within(row(1)).queryByText(PENDING_SALE_TEXT)).toBeNull();
   });
 
   it("says a sale waits from the receipt until the refresh, then from the view alone", async () => {
