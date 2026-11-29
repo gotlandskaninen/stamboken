@@ -37,6 +37,7 @@ const FALLBACK_NAV_LINKS = [
     ],
   },
   { label: "Historik", href: "/historik" },
+  { label: "Stamboken", href: "/stamboken-online" },
   { label: "Forum", href: "/medlemsforum" },
 ];
 
@@ -145,7 +146,7 @@ export async function PublicNav() {
       {/* Right: Stamboken CTA */}
       <Box sx={{ display: "flex", alignItems: "center", gap: 3 }}>
         <LinkButton
-          href="/stamboken-online"
+          href="/stamboken/min-besattning"
           variant="contained"
           size="small"
           startIcon={
@@ -168,11 +169,11 @@ export async function PublicNav() {
           }
           sx={{ display: { xs: "none", md: "inline-flex" } }}
         >
-          Stamboken
+          Logga in
         </LinkButton>
         <MobileDrawer
           links={NAV_LINKS}
-          cta={{ label: "Stamboken", href: "/stamboken-online" }}
+          cta={{ label: "Logga in", href: "/stamboken/min-besattning" }}
         />
       </Box>
     </Box>
