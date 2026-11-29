@@ -34,10 +34,11 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
     [Verifiera intyg](#verifiera-intyg), [Ta bort köparens uppgifter](#ta-bort-köparens-uppgifter)
 - [Del 2 – Genbanksansvarig](#del-2--genbanksansvarig)
   - Så gör du: [rätta en kanin](#rätta-en-kanin-i-en-annan-besättning),
+    [registrera en kanin](#registrera-en-kanin-i-en-annan-besättning),
     [korrigera historik](#korrigera-besättningshistorik), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
     [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan),
     [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [inkorgen](#arbeta-i-inkorgen)
-  - Skärmarna: [Genetik](#genetik), [Adminpanelen för genbanksansvarig](#adminpanelen-för-genbanksansvarig),
+  - Skärmarna: [Genetik](#genetik), [Registrera kanin](#registrera-kanin), [Adminpanelen för genbanksansvarig](#adminpanelen-för-genbanksansvarig),
     [Inkorg](#inkorg), [Inkorg – ärende](#inkorg--ärende)
 - [Del 3 – Administratör](#del-3--administratör)
   - Så gör du: [hitta användare](#hitta-en-användare), [roller](#ge-eller-ta-bort-en-roll),
@@ -170,9 +171,9 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 Högst upp finns menyn med länkarna **Min besättning**, **Alla kaniner**, **Genetik**,
 **Provparning** och **Årsrapport**. Arbetar du med inläsningen av intyg finns också
 **Inkorg**. Under **Resurser** finns **Färgatlas** och **Avelsråd**. Har du en roll i
-föreningen finns **Administrera**, med **Adminpanel** (om du har rollen) och
-**Medlemsansökningar**, **Matrikel** och **Statistik** (om du hanterar
-medlemsregistret).
+föreningen finns **Administrera**, med **Registrera kanin** (om du arbetar i inkorgen),
+**Adminpanel** (om du har rollen) och **Medlemsansökningar**, **Matrikel** och
+**Statistik** (om du hanterar medlemsregistret).
 
 Logotypen **Stamboken** tar dig till din startsida, samma sida som du kommer till när du
 loggar in: Min besättning. Har du ingen besättning syns inte Min besättning, och
@@ -1247,6 +1248,24 @@ kan du också sälja vidare till GX1/MX1, när en köpare utanför föreningen s
 en annan. När du säljer till GX1/MX1 är **Postadress** frivillig, till exempel för
 gamla papper utan adress.
 
+### Registrera en kanin i en annan besättning
+
+1. Välj **Administrera → Registrera kanin** i menyn. Administratören och genbankshjälparen har
+   samma val.
+2. Välj **Besättning**. Du ser besättningarna i din genbank.
+3. Fotografera intyget eller välj filer, och klicka **Skicka**. Inskicket blir ditt i
+   [inkorgen](#arbeta-i-inkorgen), och arbetsvyn öppnas. Där registrerar du kaninen
+   från bilden, och en kopia av intyget sparas på kaninen.
+4. Har du inget intyg att fotografera, klicka **Registrera utan foto** och skriv varför, till
+   exempel att kaninen får digitalt intyg. Klicka **Fortsätt till registreringen**. Då öppnas
+   samma dialog som **+ Lägg till kanin** på besättningens sida. Anledningen visas sedan i
+   kaninens **Ändringshistorik** som "Registrerad utan foto", i högst 13 månader. Därefter
+   står bara att anledningen är borttagen. Skriv inga e-postadresser, telefonnummer eller
+   länkar i anledningen; de nekas. Genbankshjälparen har bara fotovägen.
+
+Besättningens sida med fliken **Kaniner** når du också från
+[Besättning – redigera](#besättning--redigera) med **Kaniner och registrering**.
+
 ### Korrigera besättningshistorik
 
 När en flytt registrerats fel eller saknas rättar du historiken på kaninens sida.
@@ -1273,7 +1292,9 @@ text som innehåller e-postadress eller telefonnummer.
 
 Längst ned på kaninens sida finns **Ändringshistorik**: varje ändring med tidpunkt,
 vem som gjorde den och vilka fält som ändrades (gammalt värde överstruket, nytt
-värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken".
+värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
+registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
+som gallras efter 13 månader.
 
 - **Ångra** på en post tar tillbaka just de fält som ändrades då. Bekräfta i rutan
   "Ångra ändring?".
@@ -1526,6 +1547,16 @@ sidan men får ingen genbank att välja. Se [Använda genetiksidan](#använda-ge
 ![Genetik, avelsprioritet](genetik-prioriteringar-desktop.png)
 
 ![Genetik, parningsförslag](genetik-parningsforslag-desktop.png)
+
+#### Registrera kanin
+
+<!-- route: /stamboken/registrera -->
+
+Rubriken **Registrera kanin** och fältet **Besättning**. När du har valt besättning visas
+**Fotografera eller ladda upp intyget** med **Ta foto eller välj filer** och **Skicka**,
+och under det länken **Registrera utan foto**, som först frågar "Varför finns inget foto av
+intyget?". Sidan finns för genbanksansvarig, genbankshjälpare och administratör;
+genbankshjälparen ser inte **Registrera utan foto**. Se [Registrera en kanin i en annan besättning](#registrera-en-kanin-i-en-annan-besättning).
 
 #### Adminpanelen för genbanksansvarig
 
@@ -1856,6 +1887,8 @@ besättningsnumret för att redigera.
 
 <!-- route: /stamboken/admin/besattningar/[herdId] -->
 
+Knappen **Kaniner och registrering** överst öppnar besättningens sida med fliken
+**Kaniner**, där **+ Lägg till kanin** finns.
 Kortet **Kontakt för besättningen** med **Redigera**: samma kontaktuppgifter och samma
 redigering som på Min besättning, se
 [Uppdatera besättningsuppgifter](#uppdatera-besättningsuppgifter). Under det

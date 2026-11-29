@@ -43,6 +43,56 @@ describe("AuditTimeline", () => {
     expect(screen.queryByText("Gamla Stamboken")).toBeNull();
   });
 
+  it("shows why a rabbit was registered without a photo, and that the reason is purged in time (#334)", () => {
+    const note = {
+      reason: "Pappret finns inte kvar",
+      created_at: "2026-11-29T09:00:00+00:00",
+      changed_by: "anna",
+    };
+    const { rerender } = render(
+      <AuditTimeline
+        tableName="individual"
+        recordId={1}
+        entries={[entry("public")]}
+        withoutPhoto={note}
+      />,
+    );
+    expect(screen.getByText("Registrerad utan foto")).toBeTruthy();
+    expect(screen.getByText("Anledning: Pappret finns inte kvar")).toBeTruthy();
+    rerender(
+      <AuditTimeline
+        tableName="individual"
+        recordId={1}
+        entries={[entry("public")]}
+        withoutPhoto={{ ...note, reason: null }}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Anledningen är borttagen. Den sparas högst 13 månader.",
+      ),
+    ).toBeTruthy();
+    // The note alone, without audit rows: still shown.
+    rerender(
+      <AuditTimeline
+        tableName="individual"
+        recordId={1}
+        entries={[]}
+        withoutPhoto={note}
+      />,
+    );
+    expect(screen.getByText("Anledning: Pappret finns inte kvar")).toBeTruthy();
+    expect(screen.queryByText("Ingen ändringshistorik")).toBeNull();
+    rerender(
+      <AuditTimeline
+        tableName="individual"
+        recordId={1}
+        entries={[entry("public")]}
+      />,
+    );
+    expect(screen.queryByText("Registrerad utan foto")).toBeNull();
+  });
+
   it("marks history imported from the old Stamboken and hides undo/restore", () => {
     render(
       <AuditTimeline

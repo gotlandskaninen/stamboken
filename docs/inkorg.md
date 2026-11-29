@@ -410,8 +410,9 @@ ur `detail`. Händelsen står kvar.
 
 **Vem:** inloggad ägare eller skötare av besättningen (den finns bland användarens besättningar),
 eller vem som helst som arbetar i kön, för vilken besättning som helst. Högst 20 sparade inskick i
-timmen per användare (429 efter det); ett anrop som nekas, också 409 nedan, räknas inte där. Alla
-anrop till uppladdningen, nekade också, räknas i en andra gräns på 60 i timmen per användare.
+timmen per användare (429 efter det); ett anrop som nekas, också 409 nedan, räknas inte där. Den
+som arbetar i kön har inte den gränsen (Registrera kanin, #334). Alla anrop till uppladdningen,
+nekade också, räknas i en andra gräns på 60 i timmen per användare.
 
 **Begäran:** `multipart/form-data`:
 
@@ -421,6 +422,7 @@ anrop till uppladdningen, nekade också, räknas i en andra gräns på 60 i timm
 | `files` | krävs, upprepas | 1–10 filer: JPEG, PNG, WebP, HEIC eller PDF, högst 25 MB styck och 50 MB allt som allt (se nedan) |
 | `message` | valfritt | uppladdarens meddelande, högst 2000 tecken |
 | `accept_warnings` | valfritt | `1` eller `true`: spara också när någon bild har en varning |
+| `take` | valfritt | `1` eller `true`: posten blir avsändarens direkt, i läget `tagen`, och kön får ingen notis om den (Registrera kanin). Bara för den som arbetar i besättningens genbank |
 
 Filtypen avgörs av filens innehåll, inte av namnet. Varje bild avkodas, vrids efter telefonens
 orientering och sparas om som JPEG utan EXIF och GPS. En PDF blir en bild per sida (200 dpi,
@@ -481,7 +483,7 @@ aldrig kopplas kan skrotas, och uppfödaren får då ladda upp det igen.
 | Status | `detail` |
 |---|---|
 | 400 | `Välj besättning.` (saknas eller okänd), `Ingen fil bifogad.`, `Högst 10 bilder per inskick. En PDF räknas sida för sida.`, `Meddelandet får vara högst 2000 tecken.` |
-| 403 | `Du kan bara skicka in för dina egna besättningar.` |
+| 403 | `Du kan bara skicka in för dina egna besättningar.`, `Du arbetar inte i besättningens genbank, så du kan inte ta posten.` (med `take`) |
 | 413 | `Inskicket är för stort. …` (hela begäran över 50 MB), `Filen är för stor. Max 25 MB.`, `Bilden har för många pixlar. Max 40 megapixlar.` |
 | 415 | `Otillåten filtyp. Bara JPEG, PNG, WebP, HEIC och PDF.` |
 | 422 | `Filen kunde inte läsas. Den kan vara skadad.` |

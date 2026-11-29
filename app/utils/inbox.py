@@ -254,7 +254,9 @@ def handlers():
     return sorted((_person(w.id, names) for w in workers), key=lambda p: p["name"].casefold())
 
 
-def create_upload(user, herd, message, stored, *, kind="upload", ref_type=None, held=None, member=None, **detail):
+def create_upload(
+    user, herd, message, stored, *, kind="upload", ref_type=None, held=None, member=None, notify_workers=True, **detail
+):
     """
     The item of an upload: one document per stored image ((path, sha256, quality)), and its notices; `member` is the
     person who sent it, recorded as it comes in (the report's Ärenden lists the herd's main member's). The report's
@@ -262,6 +264,7 @@ def create_upload(user, herd, message, stored, *, kind="upload", ref_type=None, 
     (access_code_id), as an account would be named. Its notices wait for its rabbit (bind_report_photo). A photo
     `held` for a purchase (PURPOSES) or for a rabbit (HELD_RABBIT), kept in `ref_data`, is not read while it is held
     (unread) nor listed as the queue's work: its documents are off from the start, so no reading claims them.
+    Without `notify_workers` the queue hears nothing: the sender takes the item at once.
     """
     item = InboxItem.create(
         kind=kind,
@@ -285,7 +288,7 @@ def create_upload(user, herd, message, stored, *, kind="upload", ref_type=None, 
         for path, sha256, quality in stored
     ]
     log_event(item, user, "inkommen", documents=len(documents), **detail)
-    if not report_photo(item):
+    if notify_workers and not report_photo(item):
         _notify_workers(item, user)
     return item, documents
 

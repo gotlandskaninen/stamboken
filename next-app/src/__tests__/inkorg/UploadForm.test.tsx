@@ -82,6 +82,48 @@ describe("UploadForm", () => {
     );
   });
 
+  it("with onSent sends for the given herd and leaves the item to onSent (Registrera kanin, #334)", async () => {
+    uploadIntyg.mockResolvedValueOnce({ ok: true, documents: [], itemId: 15 });
+    const onSent = vi.fn().mockResolvedValue(undefined);
+    render(<UploadForm herds={["G9001"]} onSent={onSent} />);
+    expect(screen.queryByLabelText("Besättning")).toBeNull();
+    expect(screen.queryByLabelText("Meddelande (valfritt)")).toBeNull();
+    pick();
+    fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(onSent).toHaveBeenCalledWith(15));
+    expect(push).not.toHaveBeenCalled();
+    const form = uploadIntyg.mock.calls[0][0] as FormData;
+    expect(form.get("herd")).toBe("G9001");
+    expect(form.has("message")).toBe(false);
+    expect(form.get("take")).toBe("1");
+  });
+
+  it("keeps the chosen files while a send runs", async () => {
+    let finish: (r: unknown) => void = () => {};
+    uploadIntyg.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    render(<UploadForm herds={["G9001"]} />);
+    pick();
+    fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+    try {
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Ta foto eller välj filer" }),
+        ).toBeDisabled(),
+      );
+      expect(
+        screen.getByRole("button", { name: "Ta bort intyg.pdf" }),
+      ).toBeDisabled();
+    } finally {
+      // Settle the send: React entangles a pending async transition with later ones.
+      finish({ ok: false, error: "Avbrutet" });
+    }
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Ta foto eller välj filer" }),
+      ).toBeEnabled(),
+    );
+  });
+
   it.each(["demo", "prod"] as const)(
     "sends the files once from the %s form",
     async (mode) => {
@@ -102,6 +144,10 @@ describe("UploadForm", () => {
       expect(
         (uploadIntyg.mock.calls[0][0] as FormData).has("accept_warnings"),
       ).toBe(false);
+      // A member's or queue worker's upload waits in the queue: only Registrera kanin takes it.
+      expect((uploadIntyg.mock.calls[0][0] as FormData).has("take")).toBe(
+        false,
+      );
     },
   );
 

@@ -92,7 +92,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
             hasHerd={!!user?.is_owner?.length}
           />
           <span className={styles.wideOnly}>
-            <AdminMenu />
+            <AdminMenu worksInQueue={inbox.works_in_queue} />
           </span>
         </div>
         <div className={styles.right}>

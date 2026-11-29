@@ -28,12 +28,17 @@ import {
   revertAuditEntry,
   restoreRecord,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-actions";
-import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
+import type {
+  AuditLogEntry,
+  WithoutPhotoNote,
+} from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 
 interface AuditTimelineProps {
   tableName: string;
   recordId: string | number;
   entries: AuditLogEntry[];
+  /** An individual registered without a photo of its certificate (#334): shown last, with the registration. */
+  withoutPhoto?: WithoutPhotoNote | null;
   revalidatePath?: string;
 }
 
@@ -87,6 +92,7 @@ export default function AuditTimeline({
   tableName,
   recordId,
   entries,
+  withoutPhoto,
   revalidatePath: revalidate,
 }: AuditTimelineProps) {
   const [isPending, startTransition] = useTransition();
@@ -97,7 +103,7 @@ export default function AuditTimeline({
     entry: AuditLogEntry;
   } | null>(null);
 
-  if (!entries.length) {
+  if (!entries.length && !withoutPhoto) {
     return (
       <Typography
         sx={{
@@ -212,6 +218,26 @@ export default function AuditTimeline({
           )}
         </Paper>
       ))}
+      {withoutPhoto && (
+        <Paper sx={{ p: 2, mb: 1 }} variant="outlined">
+          <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+            <Chip label="Registrerad utan foto" size="small" />
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+              {formatDate(withoutPhoto.created_at)}
+            </Typography>
+            {withoutPhoto.changed_by && (
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                av {withoutPhoto.changed_by}
+              </Typography>
+            )}
+          </Box>
+          <Typography variant="body2" sx={{ mt: 1, overflowWrap: "anywhere" }}>
+            {withoutPhoto.reason
+              ? `Anledning: ${withoutPhoto.reason}`
+              : "Anledningen är borttagen. Den sparas högst 13 månader."}
+          </Typography>
+        </Paper>
+      )}
 
       <Dialog open={!!confirmDialog} onClose={() => setConfirmDialog(null)}>
         <DialogTitle>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
@@ -12,7 +12,7 @@ import { uploadIntyg } from "./actions";
 import { prepare } from "./prepare";
 import styles from "../inskick.module.css";
 
-// nginx cuts the request at 50 MiB on this page only (a location in nginx/production/*.conf),
+// nginx cuts the request at 50 MiB on the upload pages only (inskick/ny and registrera, a location in nginx/production/*.conf),
 // multipart overhead included (docs/inkorg.md), so the files get a little less.
 const MAX_TOTAL = 48 * 1024 * 1024;
 // The server's limit for one file (MAX_FILE_SIZE in app/blueprints/uploads.py).
@@ -21,13 +21,20 @@ const MAX_FILE = 25 * 1024 * 1024;
 /**
  * `herds` are the user's own. Someone who works in the queue may upload for
  * any herd, so they get `herdOptions` to search instead (as SalePanel's buyer).
+ * With `onSent` the sender works the item herself (Registrera kanin): the herd
+ * is herds[0], there is no message to the queue, the API makes the item hers
+ * (take=1), and `onSent` opens it. `onPending` hears when a send starts and ends.
  */
 export function UploadForm({
   herds,
   herdOptions,
+  onSent,
+  onPending,
 }: {
   herds: string[];
   herdOptions?: GenebankHerd[];
+  onSent?: (itemId: number | null) => Promise<void>;
+  onPending?: (pending: boolean) => void;
 }) {
   const router = useRouter();
   const mode = useMode();
@@ -43,6 +50,7 @@ export function UploadForm({
     null,
   );
   const [pending, start] = useTransition();
+  useEffect(() => onPending?.(pending), [pending, onPending]);
 
   const addFiles = (picked: FileList | null) => {
     if (!picked) return;
@@ -80,6 +88,7 @@ export function UploadForm({
     fd.set("herd", herd.trim().split(/\s/)[0].toUpperCase());
     prepared.forEach((f) => fd.append("files", f));
     if (message.trim()) fd.set("message", message.trim());
+    if (onSent) fd.set("take", "1");
     return fd;
   };
 
@@ -104,6 +113,7 @@ export function UploadForm({
           byFile[d.file] = [...(byFile[d.file] ?? []), ...d.warnings];
         return setWarnings(byFile);
       }
+      if (onSent) return onSent(res.itemId);
       showSnackbar("Tack, intygen är skickade", "success");
       router.push(
         res.itemId
@@ -127,44 +137,46 @@ export function UploadForm({
             {error}
           </div>
         )}
-        <div className={styles.field}>
-          {herdOptions ? (
-            <Autocomplete
-              freeSolo
-              options={herdOptions.map((h) => h.herd)}
-              getOptionLabel={(h) => {
-                const name = herdOptions.find((o) => o.herd === h)?.herd_name;
-                return name ? `${h} – ${name}` : h;
-              }}
-              inputValue={herd}
-              onInputChange={(_, v) => setHerd(v)}
-              renderInput={(params) => (
-                <TextField {...params} label="Besättning" size="small" />
-              )}
-            />
-          ) : (
-            <>
-              <label className="sb-label" htmlFor="inskick-herd">
-                Besättning
-              </label>
-              <select
-                id="inskick-herd"
-                className="sb-input"
-                value={herd}
-                onChange={(e) => setHerd(e.target.value)}
-              >
-                {herds.length !== 1 && (
-                  <option value="">Välj besättning</option>
+        {!onSent && (
+          <div className={styles.field}>
+            {herdOptions ? (
+              <Autocomplete
+                freeSolo
+                options={herdOptions.map((h) => h.herd)}
+                getOptionLabel={(h) => {
+                  const name = herdOptions.find((o) => o.herd === h)?.herd_name;
+                  return name ? `${h} – ${name}` : h;
+                }}
+                inputValue={herd}
+                onInputChange={(_, v) => setHerd(v)}
+                renderInput={(params) => (
+                  <TextField {...params} label="Besättning" size="small" />
                 )}
-                {herds.map((h) => (
-                  <option key={h} value={h}>
-                    {h}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-        </div>
+              />
+            ) : (
+              <>
+                <label className="sb-label" htmlFor="inskick-herd">
+                  Besättning
+                </label>
+                <select
+                  id="inskick-herd"
+                  className="sb-input"
+                  value={herd}
+                  onChange={(e) => setHerd(e.target.value)}
+                >
+                  {herds.length !== 1 && (
+                    <option value="">Välj besättning</option>
+                  )}
+                  {herds.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+          </div>
+        )}
         <input
           ref={inputRef}
           type="file"
@@ -187,6 +199,7 @@ export function UploadForm({
                     <button
                       type="button"
                       className="sb-btn sb-btn-secondary sb-btn-sm"
+                      disabled={pending}
                       onClick={() => retake(i)}
                     >
                       Ta om
@@ -196,6 +209,7 @@ export function UploadForm({
                     type="button"
                     className="sb-btn sb-btn-ghost sb-btn-sm"
                     aria-label={`Ta bort ${f.name}`}
+                    disabled={pending}
                     onClick={() => removeFile(i)}
                   >
                     Ta bort
@@ -214,6 +228,8 @@ export function UploadForm({
           <button
             type="button"
             className={`sb-btn sb-btn-secondary ${styles.bigBtn}`}
+            // The files of a running send are fixed: a photo added now would never be sent.
+            disabled={pending}
             onClick={() => inputRef.current?.click()}
           >
             Ta foto eller välj filer
@@ -223,19 +239,21 @@ export function UploadForm({
             inskick.
           </span>
         </div>
-        <div className={styles.field}>
-          <label className="sb-label" htmlFor="inskick-message">
-            Meddelande (valfritt)
-          </label>
-          <textarea
-            id="inskick-message"
-            className="sb-input"
-            rows={3}
-            maxLength={2000}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-          />
-        </div>
+        {!onSent && (
+          <div className={styles.field}>
+            <label className="sb-label" htmlFor="inskick-message">
+              Meddelande (valfritt)
+            </label>
+            <textarea
+              id="inskick-message"
+              className="sb-input"
+              rows={3}
+              maxLength={2000}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+          </div>
+        )}
         <div className={styles.actions}>
           {warnings ? (
             <button

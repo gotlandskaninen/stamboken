@@ -1,7 +1,5 @@
-import { fetchApi } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
-import { getInboxCount } from "@/lib/inkorg-server";
-import type { GenebankHerd } from "@/utils/saleRules";
+import { getInboxCount, searchableHerds } from "@/lib/inkorg-server";
 import { Masthead } from "@/components/shell/Masthead";
 import { UploadForm } from "./UploadForm";
 import styles from "../inskick.module.css";
@@ -9,21 +7,6 @@ import styles from "../inskick.module.css";
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Ladda upp intyg" };
-
-/** Every herd the user can see, for someone who works in the queue (the API lets them upload for any herd). */
-async function searchableHerds(): Promise<GenebankHerd[]> {
-  const { genebanks } = await fetchApi<{ genebanks: { id: number }[] }>(
-    "/genebanks",
-  ).catch(() => ({ genebanks: [] }));
-  const lists = await Promise.all(
-    genebanks.map((g) =>
-      fetchApi<{ herds: GenebankHerd[] }>(`/v2/genebank/${g.id}/herds`)
-        .then((r) => r.herds)
-        .catch(() => []),
-    ),
-  );
-  return lists.flat();
-}
 
 export default async function NyttInskickPage() {
   // is_owner is every herd the upload takes from a member (effective_herd_ids):

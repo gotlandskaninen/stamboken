@@ -220,8 +220,12 @@ def certificate_upload_refusal():
 @inbox_bp.route("/inkorg/upload", methods=["POST"])
 @json_login_required
 # Only a stored upload counts: a refusal, also the 409 that asks to accept the warnings, spends nothing.
+# A queue worker is exempt (Registrera kanin, #334): staff register from photos one certificate at a time.
 @limiter.limit(
-    "20 per hour", key_func=lambda: str(current_user.id), deduct_when=lambda response: response.status_code == 201
+    "20 per hour",
+    key_func=lambda: str(current_user.id),
+    deduct_when=lambda response: response.status_code == 201,
+    exempt_when=lambda: inbox.works_in_queue(current_user),
 )
 # Every request counts here, refused or not: a refused upload is decoded all the same.
 @limiter.limit("60 per hour", key_func=lambda: str(current_user.id))
@@ -235,6 +239,10 @@ def upload():
         return problem(400, "Bad Request", "Välj besättning.")
     if not (inbox.works_in_queue(current_user) or herd.id in current_user.effective_herd_ids()):
         return problem(403, "Forbidden", "Du kan bara skicka in för dina egna besättningar.")
+    # take=1: the sender works the item herself (Registrera kanin), so it is hers from the start.
+    take = request.form.get("take") in ("1", "true")
+    if take and not inbox.can_handle(current_user, herd.genebank_id):
+        return problem(403, "Forbidden", "Du arbetar inte i besättningens genbank, så du kan inte ta posten.")
     message = (request.form.get("message") or "").strip() or None
     if message and len(message) > MAX_MESSAGE:
         return problem(400, "Bad Request", f"Meddelandet får vara högst {MAX_MESSAGE} tecken.")
@@ -265,8 +273,15 @@ def upload():
         with DB_PROXY.atomic():
             # who sent it, as of now: the report's "Ärenden" lists the herd's main member's uploads, never a grant's
             item, documents = inbox.create_upload(
-                current_user, herd, message, stored, member=resolve_own_membership(current_user)
+                current_user,
+                herd,
+                message,
+                stored,
+                member=resolve_own_membership(current_user),
+                notify_workers=not take,
             )
+            if take:
+                inbox.take(item, current_user, over=False)
     except _Refused as refused:
         inbox.remove_files(path for path, _, _ in stored)
         return refused.response

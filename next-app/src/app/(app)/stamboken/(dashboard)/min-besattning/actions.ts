@@ -263,6 +263,7 @@ export async function registerIndividual(
     resolution?: NumberResolution;
     litter_size6w?: number | null;
     position?: number | null;
+    without_photo_reason?: string;
   },
 ): Promise<
   | {

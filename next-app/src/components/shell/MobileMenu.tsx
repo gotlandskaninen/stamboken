@@ -115,11 +115,18 @@ export function MobileMenu({
           );
         })}
       </ul>
-      {(panel || member) && (
+      {(panel || member || worksInQueue) && (
         <>
           <h2 className={styles.mobileNavRubrik}>
             {t("sidebar.administrera")}
           </h2>
+          {worksInQueue &&
+            link(
+              "registrera",
+              "/stamboken/registrera",
+              "camera",
+              "Registrera kanin",
+            )}
           {panel && link("admin", "/stamboken/admin", "cog", "Adminpanel")}
           {member && (
             <>

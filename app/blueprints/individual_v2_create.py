@@ -15,8 +15,8 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from peewee import DataError, DoesNotExist, IntegrityError
 from utils.database import DATABASE, Breeding, Color, Herd, Individual, lock_individuals, not_voided
-from utils.herd_tracking import record_herd_tracking
-from utils.individual_commands import GESTATION_DAYS, lock_mother_litters
+from utils.herd_tracking import HerdTrackingInvalid, record_herd_tracking, reject_contact_details
+from utils.individual_commands import GESTATION_DAYS, lock_mother_litters, record_without_photo
 from utils.individual_number_v2 import (
     HARD_CEILING,
     LITTER_BORN_BEFORE_NUMBERED,
@@ -60,7 +60,25 @@ def create_individual():
     form = request.get_json(silent=True)
     if not form or not isinstance(form, dict):
         return problem(400, "Bad Request", "Request body must be a JSON object")
-    return register_individual(form)
+    if "without_photo_reason" not in form:
+        return register_individual(form)
+    # Registrera utan foto (#334): why the certificate is not photographed, kept with the registration.
+    reason = form.pop("without_photo_reason")
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not reason or len(reason) > MAX_WITHOUT_PHOTO_REASON:
+        detail = f"Skriv varför det inte finns något foto av intyget, högst {MAX_WITHOUT_PHOTO_REASON} tecken."
+        return problem(400, "Bad Request", detail, field="without_photo_reason")
+    try:  # the change history shows it to the genebank's managers: no one's e-mail or phone number
+        reject_contact_details(reason, links=True)
+    except HerdTrackingInvalid:
+        detail = "Skriv inte e-postadresser, telefonnummer eller länkar i anledningen."
+        return problem(400, "Bad Request", detail, field="without_photo_reason")
+    return register_individual(
+        form, created=lambda individual: record_without_photo(individual, current_user.id, reason)
+    )
+
+
+MAX_WITHOUT_PHOTO_REASON = 500
 
 
 def register_individual(form, may_register=None, created=None):
