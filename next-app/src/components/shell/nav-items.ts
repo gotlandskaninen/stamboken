@@ -1,5 +1,8 @@
 import type { SbIconName } from "./SbIcon";
 
+// From this width the top links show; below it the drawer (topbar.module.css).
+export const WIDE_NAV = "(min-width:1280px)";
+
 // Single source of truth for the dashboard's primary nav (topbar + mobile).
 // i18nKey reuses the existing sidebar.* keys (messages/*.json) so the copy and
 // the i18n e2e assertions stay valid after the template sidebar's removal.

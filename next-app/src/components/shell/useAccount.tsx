@@ -19,6 +19,7 @@ import { logout, setMode } from "@/app/(app)/(auth)/actions";
 import { apiSlice } from "@/redux/api/apiSlice";
 import { usePendingMemberApplicationCountQuery } from "@/redux/api/memberApplicationsEndpoints";
 import { useAppDispatch } from "@/hooks/useAppDispatch";
+import { WIDE_NAV } from "./nav-items";
 
 /** Name, initials and picture shown for the signed-in user in both menus. */
 export function useAccount() {
@@ -51,9 +52,9 @@ export async function signOut() {
   window.location.href = "/";
 }
 
-/** Closes a top-bar menu when the layout drops below 900 px and its button hides. */
+/** Closes a top-bar menu when the layout drops below WIDE_NAV and its button hides. */
 export function useCloseWhenNarrow(open: boolean, close: () => void) {
-  const wide = useMediaQuery("(min-width:900px)");
+  const wide = useMediaQuery(WIDE_NAV);
   const [wasWide, setWasWide] = React.useState(wide);
   if (wide !== wasWide) {
     setWasWide(wide);

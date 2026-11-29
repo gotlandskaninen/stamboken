@@ -15,7 +15,7 @@ export async function startTourFromMenu(page: Page) {
     undefined,
     { timeout: 60_000 },
   );
-  // From 900 px the account menu has the item; below that the drawer (#333).
+  // From 1280 px the account menu has the item; below that the drawer (#333).
   const account = page.getByRole("button", { name: /^Konto/ });
   if (await account.isVisible()) {
     await account.click();

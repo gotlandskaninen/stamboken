@@ -1,9 +1,9 @@
 /* Inkorgen: the queue list and the working view. Desktop-first surfaces for
    queue workers (ADR-0010 §2); below the breakpoints everything stacks. */
 .container {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 20px 16px 64px;
+  max-width: none;
+  margin: 0;
+  padding: 20px var(--sb-page-pad) 64px;
   display: flex;
   flex-direction: column;
   gap: 16px;

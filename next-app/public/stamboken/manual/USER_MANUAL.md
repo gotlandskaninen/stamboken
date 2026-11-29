@@ -189,7 +189,8 @@ Till höger finns:
   **Visa runt** (en [rundtur](#visa-runt)), **Tyck till**, **Byt till testmiljön** /
   **Byt till riktiga stamboken** och **Logga ut**.
 
-På mobilen finns allt i en enda meny bakom menyknappen (tre streck) längst till vänster:
+På mobilen och på skärmar smalare än 1280 pixlar finns allt i en enda meny bakom
+menyknappen (tre streck) längst till vänster:
 först sidorna, sedan **Resurser**, **Administrera** och **Hjälp och konto**, där det som
 annars finns i kontomenyn ligger. Menyn stängs när du väljer något, när du trycker
 utanför den och med **✕**.

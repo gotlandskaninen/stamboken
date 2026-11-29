@@ -101,14 +101,55 @@ test.describe("bilder för granskningen", () => {
     });
   }
 
+  // The top bar as numbers: the space left between the links and the
+  // right-hand group, and each shown item's width (for the roles the test
+  // users lack, e.g. a genbanksansvarig with a herd and Inkorg).
+  async function measure(page: Page) {
+    return page.evaluate(() => {
+      const inner = document.querySelector(
+        'header:has([data-tour="menu"]) > div',
+      ) as HTMLElement;
+      const [left, right] = Array.from(inner.children);
+      const shown = Array.from(left.querySelectorAll("a, button")).filter(
+        (e) => e.getClientRects().length > 0,
+      );
+      const lastRight = Math.max(
+        ...shown.map((e) => e.getBoundingClientRect().right),
+      );
+      return {
+        width: window.innerWidth,
+        gap: Math.round(right.getBoundingClientRect().left - lastRight),
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        items: shown.map((e) => [
+          (e.textContent ?? "").trim() || e.getAttribute("aria-label"),
+          Math.round(e.getBoundingClientRect().width),
+        ]),
+        right: Math.round(right.getBoundingClientRect().width),
+      };
+    });
+  }
+
+  test.describe("medlem på datorn", () => {
+    test.use({ storageState: "e2e/.auth/gk-owner.json", hasTouch: false });
+    test("dator 1600 px, Min besättning", async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1600, height: 900 });
+      await page.goto(APP);
+      await shoot(page, testInfo, "dator-1600-medlem.png");
+      await testInfo.attach("toppraden-medlem.json", {
+        body: JSON.stringify(await measure(page), null, 2),
+        contentType: "application/json",
+      });
+    });
+  });
+
   test.describe("admin på datorn", () => {
     test.use({ storageState: "e2e/.auth/admin.json", hasTouch: false });
 
-    for (const width of [1000, 1280]) {
+    for (const width of [1280, 1920]) {
       test(`dator ${width} px, Administrera och kontomenyn`, async ({
         page,
       }, testInfo) => {
-        await page.setViewportSize({ width, height: 800 });
+        await page.setViewportSize({ width, height: 900 });
         await page.goto("/stamboken/alla-kaniner");
         await shoot(page, testInfo, `dator-${width}-stangd.png`);
         await page.getByRole("button", { name: "Administrera" }).click();
@@ -125,38 +166,16 @@ test.describe("bilder för granskningen", () => {
       });
     }
 
-    test("toppraden 900-1200 px", async ({ page }, testInfo) => {
-      await page.setViewportSize({ width: 1200, height: 800 });
+    test("toppraden får plats från 1280 px", async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto("/stamboken/alla-kaniner");
       await expect(
         page.getByRole("button", { name: "Administrera" }),
       ).toBeVisible();
-      const rows: unknown[] = [];
-      for (let width = 900; width <= 1200; width += 50) {
+      const rows = [];
+      for (const width of [1280, 1366, 1440, 1600]) {
         await page.setViewportSize({ width, height: 800 });
-        // gap: space between the last link or button on the left and the
-        // right-hand group; below 0 they overlap.
-        rows.push(
-          await page.evaluate(() => {
-            const inner = document.querySelector(
-              'header:has([data-tour="menu"]) > div',
-            ) as HTMLElement;
-            const [left, right] = Array.from(inner.children);
-            const shown = Array.from(left.querySelectorAll("a, button")).filter(
-              (e) => e.getClientRects().length > 0,
-            );
-            const lastRight = Math.max(
-              ...shown.map((e) => e.getBoundingClientRect().right),
-            );
-            return {
-              width: window.innerWidth,
-              gap: Math.round(right.getBoundingClientRect().left - lastRight),
-              innerOverflow: inner.scrollWidth > inner.clientWidth,
-              pageOverflow:
-                document.documentElement.scrollWidth > window.innerWidth,
-            };
-          }),
-        );
+        rows.push(await measure(page));
         await testInfo.attach(`toppraden-${width}.png`, {
           body: await page
             .locator('header:has([data-tour="menu"])')
@@ -168,6 +187,10 @@ test.describe("bilder för granskningen", () => {
         body: JSON.stringify(rows, null, 2),
         contentType: "application/json",
       });
+      // At the breakpoint the links and the right-hand group must not meet,
+      // and the page must not scroll sideways (#335).
+      expect(rows[0].gap).toBeGreaterThanOrEqual(8);
+      expect(rows[0].pageOverflow).toBe(false);
     });
   });
 });

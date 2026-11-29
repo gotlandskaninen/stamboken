@@ -25,7 +25,7 @@ import {
   adminRoleLine,
   isMemberAdmin,
 } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
-import { badgeLabel } from "./nav-items";
+import { badgeLabel, WIDE_NAV } from "./nav-items";
 import { TyckTillDialog } from "@/components/tyck-till/TyckTillDialog.client";
 import { SbIcon } from "./SbIcon";
 import { NO_INBOX, type InboxCount } from "@/lib/inkorg";
@@ -42,8 +42,8 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   // does not pull focus out of the tour.
   const tourAfterClose = useRef(false);
   const unreadLabel = badgeLabel(inbox.unread);
-  // From 900 px the top links show and the menu button hides; a drawer left open closes.
-  const wide = useMediaQuery("(min-width:900px)");
+  // From WIDE_NAV the top links show and the menu button hides; a drawer left open closes.
+  const wide = useMediaQuery(WIDE_NAV);
   // Closed for good, not just hidden: narrowing again must not reopen it.
   if (wide && mobileOpen) setMobileOpen(false);
 

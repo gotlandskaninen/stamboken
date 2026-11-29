@@ -171,7 +171,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
             opener !== document.body &&
             opener.getClientRects().length > 0 // connected and shown
               ? opener
-              : // The account button hides below 900 px; the menu button stands in.
+              : // The account button hides below 1280 px; the menu button stands in.
                 (visibleTarget(
                   '[data-tour="user-menu"], [data-tour="menu"]',
                 ) as HTMLElement | null);

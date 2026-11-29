@@ -4,9 +4,9 @@
    specifikt för matrikeln. Desktop-first med läsbar mobilreserv (ADR-0010). */
 
 .container {
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 24px 16px 64px;
+  max-width: none;
+  margin: 0;
+  padding: 24px var(--sb-page-pad) 64px;
 }
 
 .mono {

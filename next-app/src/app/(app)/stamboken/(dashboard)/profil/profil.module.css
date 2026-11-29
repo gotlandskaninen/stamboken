@@ -1,9 +1,9 @@
 /* Unified profil — .ad-detail-grid recipe, breeder-facing
    (ADR-0010): single column below 980px, persons table folds below 640px. */
 .container {
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 24px 16px 64px;
+  max-width: none;
+  margin: 0;
+  padding: 24px var(--sb-page-pad) 64px;
 }
 .grid {
   display: grid;

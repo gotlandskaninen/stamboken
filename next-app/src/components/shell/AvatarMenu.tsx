@@ -78,7 +78,7 @@ export function AvatarMenu({ unread = 0 }: { unread?: number }) {
         ) : (
           <AccountCircleIcon aria-hidden="true" />
         )}
-        {displayName.split(" ")[0]}
+        <span className={styles.accountName}>{displayName.split(" ")[0]}</span>
         {unread > 0 && (
           <span className={styles.navBadge} aria-hidden="true">
             {badgeLabel(unread)}
