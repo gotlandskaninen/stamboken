@@ -1146,18 +1146,20 @@ describe("ReportForm", () => {
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Jag avslutar min besättning" }),
     );
-    const radio = screen.getByRole("radio", {
-      name: "Jag vill även avsluta mitt medlemskap",
-    }) as HTMLInputElement;
+    // both choices, locked together (Jonas 2026-11-29)
+    const radios = [
+      "Jag vill vara kvar i föreningen som medlem utan besättning",
+      "Jag vill även avsluta mitt medlemskap",
+    ].map((name) => screen.getByRole("radio", { name }) as HTMLInputElement);
     return {
-      disabled: radio.disabled,
+      disabled: radios.map((r) => r.disabled),
       note: !!screen.queryByText(ENDS_MEMBERSHIP_MAIN_ONLY),
     };
   };
 
   it("locks the choice to end the membership for others than the main member (#330)", () => {
     expect(endingChoice({ mode: "none" })).toEqual({
-      disabled: true,
+      disabled: [true, true],
       note: true,
     });
   });
@@ -1214,7 +1216,7 @@ describe("ReportForm", () => {
         publicering_version: null,
         konto: null,
       }),
-    ).toEqual({ disabled: false, note: false });
+    ).toEqual({ disabled: [false, false], note: false });
   });
 
   it("counts done rabbits and keeps a row that became done under 'Inte klara'", () => {
@@ -1894,7 +1896,7 @@ describe("ReportForm", () => {
       return text;
     };
     expect(shown(view({ report: submittedReport() }))).toContain(
-      "Försäljningar som skickades med rapporten ångras, och de som väntar tas bort.",
+      "Försäljningar som registrerades när rapporten skickades ångras, och de som väntar tas bort.",
     );
     const link = shown(
       view({ access: "code", can_sell: false, report: submittedReport() }),
