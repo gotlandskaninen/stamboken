@@ -100,6 +100,26 @@ describe("MobileMenu", () => {
     expect(within(nav).getByRole("link", { name: "Statistik" })).toBeVisible();
   });
 
+  it("shows Administrera with Registrera kanin to a helper who works in the queue (#334)", () => {
+    mocks.user = userFixture({ is_owner: null });
+    const nav = renderMenu({ worksInQueue: true });
+
+    expect(within(nav).getByText("Administrera")).toBeInTheDocument();
+    expect(
+      within(nav).getByRole("link", { name: "Registrera kanin" }),
+    ).toHaveAttribute("href", "/stamboken/registrera");
+    expect(within(nav).queryByRole("link", { name: "Matrikel" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "Adminpanel" })).toBeNull();
+  });
+
+  it("leaves Registrera kanin out for a member admin outside the queue", () => {
+    mocks.user = userFixture({ is_matrikel_admin: true });
+    const nav = renderMenu();
+    expect(
+      within(nav).queryByRole("link", { name: "Registrera kanin" }),
+    ).toBeNull();
+  });
+
   it("leaves out Min besättning for a user without a herd", () => {
     mocks.user = userFixture({ is_owner: [] });
     const nav = renderMenu();

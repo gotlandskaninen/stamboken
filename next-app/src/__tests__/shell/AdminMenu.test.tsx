@@ -72,8 +72,8 @@ function userFixture(overrides: Partial<UserContext> = {}): UserContext {
   };
 }
 
-function openMenu() {
-  render(<AdminMenu />);
+function openMenu(worksInQueue = false) {
+  render(<AdminMenu worksInQueue={worksInQueue} />);
   fireEvent.click(screen.getByRole("button", { name: /Administrera/ }));
 }
 
@@ -119,6 +119,20 @@ describe("AdminMenu", () => {
     expect(
       screen.queryByRole("button", { name: /Administrera/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers Registrera kanin first to those who work in the queue, a helper included (#334)", () => {
+    mocks.user = userFixture({ is_owner: null }); // a helper: no panel, no member register
+    openMenu(true);
+    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    expect(items).toEqual(["Registrera kanin"]);
+    fireEvent.click(screen.getByText("Registrera kanin"));
+    expect(mocks.push).toHaveBeenCalledWith("/stamboken/registrera");
+
+    cleanup();
+    mocks.user = userFixture({ is_matrikel_admin: true }); // works in no queue
+    openMenu();
+    expect(screen.queryByText("Registrera kanin")).not.toBeInTheDocument();
   });
 
   it("renders the pending member application count and navigates", () => {

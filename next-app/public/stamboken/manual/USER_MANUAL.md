@@ -171,9 +171,9 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 Högst upp finns menyn med länkarna **Min besättning**, **Alla kaniner**, **Genetik**,
 **Provparning** och **Årsrapport**. Arbetar du med inläsningen av intyg finns också
 **Inkorg**. Under **Resurser** finns **Färgatlas** och **Avelsråd**. Har du en roll i
-föreningen finns **Administrera**, med **Adminpanel** (om du har rollen) och
-**Medlemsansökningar**, **Matrikel** och **Statistik** (om du hanterar
-medlemsregistret).
+föreningen finns **Administrera**, med **Registrera kanin** (om du arbetar i inkorgen),
+**Adminpanel** (om du har rollen) och **Medlemsansökningar**, **Matrikel** och
+**Statistik** (om du hanterar medlemsregistret).
 
 Logotypen **Stamboken** tar dig till din startsida, samma sida som du kommer till när du
 loggar in: Min besättning. Har du ingen besättning syns inte Min besättning, och

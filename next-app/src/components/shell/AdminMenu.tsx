@@ -12,8 +12,15 @@ import {
 import { useCloseWhenNarrow, usePendingCount } from "./useAccount";
 import styles from "./topbar.module.css";
 
-/** "Administrera": role-gated pages (Adminpanel, medlemsregistret) in a menu of their own. */
-export function AdminMenu() {
+/**
+ * "Administrera": role-gated pages in a menu of their own: Registrera kanin for
+ * those who work in the queue (#334), Adminpanel and medlemsregistret.
+ */
+export function AdminMenu({
+  worksInQueue = false,
+}: {
+  worksInQueue?: boolean;
+}) {
   const [anchor, setAnchor] = React.useState<null | HTMLElement>(null);
   const { t } = useTranslation();
   const router = useRouter();
@@ -23,16 +30,23 @@ export function AdminMenu() {
   useCloseWhenNarrow(Boolean(anchor), () => setAnchor(null));
   const panel = user ? hasAnyVisible(user) : false;
   const member = user ? isMemberAdmin(user) : false;
-  if (!panel && !member) return null;
+  if (!panel && !member && !worksInQueue) return null;
 
   const active =
-    pathname.startsWith("/stamboken/admin") || pathname.startsWith("/medlem");
+    pathname.startsWith("/stamboken/admin") ||
+    pathname.startsWith("/stamboken/registrera") ||
+    pathname.startsWith("/medlem");
   const go = (href: string) => () => {
     setAnchor(null);
     router.push(href);
   };
   // Array (not Fragment) children: MUI Menu walks direct children for focus.
   const items = [
+    worksInQueue && (
+      <MenuItem key="registrera" onClick={go("/stamboken/registrera")}>
+        Registrera kanin
+      </MenuItem>
+    ),
     panel && (
       <MenuItem key="admin" onClick={go("/stamboken/admin")}>
         Adminpanel
