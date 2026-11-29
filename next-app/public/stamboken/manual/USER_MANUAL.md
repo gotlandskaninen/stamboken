@@ -184,7 +184,8 @@ Till höger finns:
 - **SV / EN** – byter språk.
 - Klockan **Notiser** – meddelanden från systemet medan du arbetar, till exempel
   bekräftelser och fel.
-- Knappen med ditt namn – kontomenyn med **Profil**, **Notiser** (sidan med dina
+- Knappen med ditt namn (på skärmar smalare än 1440 pixlar bara dina initialer) –
+  kontomenyn med **Profil**, **Notiser** (sidan med dina
   notiser, se [Notiser](#notiser)), **Mina inskick**, **Manual** (den här manualen),
   **Visa runt** (en [rundtur](#visa-runt)), **Tyck till**, **Byt till testmiljön** /
   **Byt till riktiga stamboken** och **Logga ut**.

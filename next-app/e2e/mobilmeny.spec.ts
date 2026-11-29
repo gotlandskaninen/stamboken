@@ -187,10 +187,24 @@ test.describe("bilder för granskningen", () => {
         body: JSON.stringify(rows, null, 2),
         contentType: "application/json",
       });
-      // At the breakpoint the links and the right-hand group must not meet,
-      // and the page must not scroll sideways (#335).
-      expect(rows[0].gap).toBeGreaterThanOrEqual(8);
+      // At the breakpoint the admin's bar must leave room for what a
+      // genbanksansvarig with a herd also has: Min besättning (115 px) and two
+      // unread badges (about 30 px each), plus 8 px; no sideways scroll (#335).
+      expect(rows[0].gap).toBeGreaterThanOrEqual(185);
       expect(rows[0].pageOverflow).toBe(false);
+    });
+
+    test("under 1280 px finns Administrera i menyn", async ({ page }) => {
+      await page.setViewportSize({ width: 1279, height: 800 });
+      await page.goto("/stamboken/alla-kaniner");
+      await expect(page.getByRole("button", { name: /^Konto/ })).toBeHidden();
+      await open(page);
+      await expect(
+        menu(page).getByRole("link", { name: "Matrikel" }),
+      ).toBeVisible();
+      await expect(
+        menu(page).getByRole("button", { name: "Logga ut" }),
+      ).toBeVisible();
     });
   });
 });

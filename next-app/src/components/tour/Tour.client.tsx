@@ -237,7 +237,13 @@ export function TourOffer() {
       severity="info"
       role="region"
       aria-label={t("tour.offerLabel")}
-      sx={{ borderRadius: 0, alignItems: "center", flexWrap: "wrap" }}
+      sx={{
+        borderRadius: 0,
+        alignItems: "center",
+        flexWrap: "wrap",
+        // Icon in line with the logo and the page (#335).
+        px: "var(--sb-page-pad)",
+      }}
       action={
         <span className="sb-tour-offer-actions">
           <button

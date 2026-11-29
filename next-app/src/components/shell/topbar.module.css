@@ -359,8 +359,8 @@
 /* 375px viewports (ADR-0010, 375-px-kravet): the emblem + bell additions must not
    push the topbar past the viewport — compress chrome below 480px. */
 @media (max-width: 480px) {
+  /* Padding stays the shared gutter, so the logo lines up with the page. */
   .inner {
-    padding: 0 12px;
     gap: 8px;
   }
 
@@ -395,13 +395,9 @@
 }
 
 /* 320px (WCAG 1.4.10): the row was 22px too wide, so below 360px the bar gives up
-   padding, the gap after the menu button, 4px between the right-hand buttons and
-   3px of the wordmark. */
+   the gap after the menu button, 4px between the right-hand buttons and 3px of
+   the wordmark. The avatar moved into the drawer (#335), so the gutter stays. */
 @media (max-width: 359px) {
-  .inner {
-    padding: 0 8px;
-  }
-
   .left {
     gap: 0;
   }
@@ -506,4 +502,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Until 1440 px the button shows the initials only: a genbanksansvarig with a
+   herd, Inkorg and unread counts needs the room at 1280 px. The name stays in
+   the button's label. */
+@media (max-width: 1439px) {
+  .accountName {
+    display: none;
+  }
 }
