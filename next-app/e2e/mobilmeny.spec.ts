@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type TestInfo } from "@playwright/test";
 
 // The mobile menu is a MUI Drawer (#333): a tap outside, Escape and ✕ close it,
 // like the public site's menu. Runs as the owner from the project's storageState.
@@ -68,4 +68,106 @@ test("the account button is hidden; the drawer holds help and account", async ({
   await expect(nav.getByRole("button", { name: "Logga ut" })).toBeVisible();
   // The owner has no role, so no Administrera group.
   await expect(nav.getByRole("link", { name: "Matrikel" })).toHaveCount(0);
+});
+
+// Pictures for the review of #335, attached to the HTML report. They assert
+// nothing; the top-bar measurement is attached as numbers.
+async function shoot(page: Page, testInfo: TestInfo, name: string) {
+  await testInfo.attach(name, {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+}
+
+test.describe("bilder för granskningen", () => {
+  const ROLES = [
+    ["medlem", "e2e/.auth/gk-owner.json"],
+    ["genbanksansvarig", "e2e/.auth/gk-manager.json"],
+    ["admin", "e2e/.auth/admin.json"],
+  ] as const;
+  for (const [role, storageState] of ROLES) {
+    test.describe(role, () => {
+      test.use({ storageState, viewport: { width: 390, height: 844 } });
+      test(`mobil 390 px, öppen meny (${role})`, async ({ page }, testInfo) => {
+        await page.goto("/stamboken/alla-kaniner");
+        await open(page);
+        await page.waitForTimeout(400); // the drawer's slide-in
+        await shoot(page, testInfo, `mobil-390-${role}-overst.png`);
+        await menu(page).evaluate((nav) =>
+          nav.closest(".MuiDrawer-paper")?.scrollTo(0, nav.scrollHeight),
+        );
+        await shoot(page, testInfo, `mobil-390-${role}-nederst.png`);
+      });
+    });
+  }
+
+  test.describe("admin på datorn", () => {
+    test.use({ storageState: "e2e/.auth/admin.json", hasTouch: false });
+
+    for (const width of [1000, 1280]) {
+      test(`dator ${width} px, Administrera och kontomenyn`, async ({
+        page,
+      }, testInfo) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto("/stamboken/alla-kaniner");
+        await shoot(page, testInfo, `dator-${width}-stangd.png`);
+        await page.getByRole("button", { name: "Administrera" }).click();
+        await expect(
+          page.getByRole("menuitem", { name: "Matrikel" }),
+        ).toBeVisible();
+        await shoot(page, testInfo, `dator-${width}-administrera.png`);
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: /^Konto/ }).click();
+        await expect(
+          page.getByRole("menuitem", { name: "Logga ut" }),
+        ).toBeVisible();
+        await shoot(page, testInfo, `dator-${width}-konto.png`);
+      });
+    }
+
+    test("toppraden 900-1200 px", async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1200, height: 800 });
+      await page.goto("/stamboken/alla-kaniner");
+      await expect(
+        page.getByRole("button", { name: "Administrera" }),
+      ).toBeVisible();
+      const rows: unknown[] = [];
+      for (let width = 900; width <= 1200; width += 50) {
+        await page.setViewportSize({ width, height: 800 });
+        // gap: space between the last link or button on the left and the
+        // right-hand group; below 0 they overlap.
+        rows.push(
+          await page.evaluate(() => {
+            const inner = document.querySelector(
+              'header:has([data-tour="menu"]) > div',
+            ) as HTMLElement;
+            const [left, right] = Array.from(inner.children);
+            const shown = Array.from(left.querySelectorAll("a, button")).filter(
+              (e) => e.getClientRects().length > 0,
+            );
+            const lastRight = Math.max(
+              ...shown.map((e) => e.getBoundingClientRect().right),
+            );
+            return {
+              width: window.innerWidth,
+              gap: Math.round(right.getBoundingClientRect().left - lastRight),
+              innerOverflow: inner.scrollWidth > inner.clientWidth,
+              pageOverflow:
+                document.documentElement.scrollWidth > window.innerWidth,
+            };
+          }),
+        );
+        await testInfo.attach(`toppraden-${width}.png`, {
+          body: await page
+            .locator('header:has([data-tour="menu"])')
+            .screenshot(),
+          contentType: "image/png",
+        });
+      }
+      await testInfo.attach("toppraden.json", {
+        body: JSON.stringify(rows, null, 2),
+        contentType: "application/json",
+      });
+    });
+  });
 });
