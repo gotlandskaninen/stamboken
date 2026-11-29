@@ -4,6 +4,15 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  Box,
+  Drawer,
+  IconButton,
+  Typography,
+  useMediaQuery,
+  type Theme,
+} from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
 import { TopbarNav } from "./TopbarNav";
 import { MobileMenu } from "./MobileMenu";
 import { LanguageToggle } from "./LanguageToggle";
@@ -18,6 +27,8 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [tyckTillOpen, setTyckTillOpen] = useState(false);
   const pathname = usePathname();
+  // From 900 px the top links show and the menu button hides; a drawer left open closes.
+  const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"));
 
   // Close the mobile menu whenever the route changes.
   useEffect(() => {
@@ -59,7 +70,33 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           <AvatarMenu unread={inbox.unread} />
         </div>
       </div>
-      {mobileOpen && (
+      {/* MUI Drawer: closes on a tap outside, on Escape and with ✕, and
+          returns focus to the menu button; same as the public site's menu. */}
+      <Drawer
+        anchor="left"
+        open={mobileOpen && !wide}
+        onClose={() => setMobileOpen(false)}
+        slotProps={{ paper: { sx: { width: 300, bgcolor: "paper.main" } } }}
+      >
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            p: 2,
+            borderBottom: 1,
+            borderColor: "line.main",
+          }}
+        >
+          <Typography sx={{ fontWeight: 600, pl: 1 }}>Meny</Typography>
+          <IconButton
+            aria-label="Stäng menyn"
+            onClick={() => setMobileOpen(false)}
+            sx={{ width: 44, height: 44, color: "ink.main" }}
+          >
+            <CloseIcon />
+          </IconButton>
+        </Box>
         <MobileMenu
           onNavigate={() => setMobileOpen(false)}
           onTyckTill={() => {
@@ -69,7 +106,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           worksInQueue={inbox.works_in_queue}
           unread={inbox.unread}
         />
-      )}
+      </Drawer>
       <TyckTillDialog
         open={tyckTillOpen}
         onClose={() => setTyckTillOpen(false)}

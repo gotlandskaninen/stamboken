@@ -1,0 +1,47 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// The mobile menu is a MUI Drawer (#333): a tap outside, Escape and ✕ close it,
+// like the public site's menu. Runs as the owner from the project's storageState.
+test.use({ viewport: { width: 375, height: 740 }, hasTouch: true });
+
+const APP = "/stamboken/min-besattning";
+const menu = (page: Page) =>
+  page.getByRole("navigation", { name: "Mobilmeny" });
+
+async function open(page: Page) {
+  await page.getByRole("button", { name: "Meny" }).click();
+  await expect(menu(page)).toBeVisible();
+}
+
+test("Escape closes the menu and focus returns to the menu button", async ({
+  page,
+}) => {
+  await page.goto(APP);
+  await open(page);
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Meny" })).toBeFocused();
+});
+
+test("a tap outside the menu closes it", async ({ page }) => {
+  await page.goto(APP);
+  await open(page);
+  // The drawer is 300 px wide from the left; the backdrop takes the rest.
+  await page.mouse.click(350, 400);
+  await expect(menu(page)).toBeHidden();
+});
+
+test("✕ closes the menu", async ({ page }) => {
+  await page.goto(APP);
+  await open(page);
+  await page.getByRole("button", { name: "Stäng menyn" }).click();
+  await expect(menu(page)).toBeHidden();
+});
+
+test("choosing a page closes the menu", async ({ page }) => {
+  await page.goto(APP);
+  await open(page);
+  await menu(page).getByRole("link", { name: "Alla kaniner" }).click();
+  await expect(page).toHaveURL(/\/stamboken\/alla-kaniner/);
+  await expect(menu(page)).toBeHidden();
+});

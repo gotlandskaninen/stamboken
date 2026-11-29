@@ -305,7 +305,6 @@
 }
 
 .mobileNav {
-  border-top: 1px solid var(--sb-line-faint);
   padding: 8px 8px 10px;
   display: flex;
   flex-direction: column;
