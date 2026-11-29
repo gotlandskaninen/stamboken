@@ -775,6 +775,11 @@ button.confirmDanger:hover:not(:disabled) {
   color: var(--sb-ink-2);
   font-weight: 500;
 }
+/* Under "Ändra datum" MUI's box-sizing: inherit picks up the <details> content box's content-box, and the
+   fields grew 26 px past their labels into the next one. */
+.dates input {
+  box-sizing: border-box;
+}
 .tableError {
   color: var(--sb-danger);
   font-size: 16px;
