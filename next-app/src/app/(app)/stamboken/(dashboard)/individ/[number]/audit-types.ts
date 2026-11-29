@@ -11,9 +11,18 @@ export interface AuditLogEntry {
   transaction_id: number | null;
 }
 
+/** Registrera utan foto (#334): why the certificate was not photographed; `reason` is null once purged (13 months). */
+export interface WithoutPhotoNote {
+  reason: string | null;
+  created_at: string;
+  changed_by: string | null;
+}
+
 export interface AuditLogResponse {
   status: string;
   data: AuditLogEntry[];
+  /** Only for an individual. */
+  without_photo?: WithoutPhotoNote | null;
   total: number;
   page: number;
   per_page: number;

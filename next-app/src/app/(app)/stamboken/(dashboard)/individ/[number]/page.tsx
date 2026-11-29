@@ -64,6 +64,7 @@ export default async function IndividualPage({
         pedigree={pedigreeData}
         history={history}
         auditEntries={auditData?.data ?? []}
+        withoutPhoto={auditData?.without_photo ?? null}
         hasPaperCertificate={hasPaperCertificate}
         geneticsSlot={
           <Suspense fallback={<GeneticsSkeleton />}>
