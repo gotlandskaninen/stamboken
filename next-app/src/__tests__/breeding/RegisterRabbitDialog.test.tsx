@@ -156,6 +156,84 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
     const payload = registerIndividual.mock.calls[0][0];
     expect(payload).not.toHaveProperty("breeding_id");
+    expect(payload.without_photo_reason).toBeUndefined();
+    expect(payload).toMatchObject({
+      mother: "G1-1911",
+      father: "G2-1711",
+      birth_date: "2025-05-10",
+      litter_size: 5,
+      litter_size6w: 4,
+      certificate_type: "digital",
+    });
+    const certificate = await screen.findByRole("link", { name: "Visa intyg" });
+    expect(certificate.getAttribute("href")).toBe(
+      "/api/v2/certificates/G1-2511",
+    );
+  }, 20000); // the full MUI dialog renders slowly under the parallel suite
+
+  it("sends the reason of Registrera utan foto with the registration (#334)", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: suggestion,
+    });
+    registerIndividual.mockResolvedValue({
+      success: true,
+      data: {
+        individual: { number: "G1-2511", name: null },
+        certificate: "100500",
+        certificate_error: null,
+      },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+        withoutPhotoReason="Pappret finns inte kvar"
+      />,
+    );
+
+    expect(
+      screen.getByRole("dialog", { name: "Lägg till kanin" }),
+    ).toBeDefined();
+    expect(screen.getByRole("group", { name: /Födelsedatum/ })).toBeDefined();
+    expect(selectShowing("Digitalt")).toBeDefined();
+
+    pick(/^Mor/, /Saga/);
+    pick(/^Far/, /Storm/);
+    const birth = screen
+      .getByRole("group", { name: /Födelsedatum/ })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(birth, { target: { value: "2025-05-10" } });
+
+    await waitFor(() =>
+      expect(suggestIndividualNumber).toHaveBeenCalledWith({
+        mother: "G1-1911",
+        father: "G2-1711",
+        birth_date: "2025-05-10",
+      }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Registrera kanin — G1-2511" }),
+    ).toBeDefined();
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Antal födda/ }), {
+      target: { value: "5" },
+    });
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: /Levande i kullen/ }),
+      { target: { value: "4" } },
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    const payload = registerIndividual.mock.calls[0][0];
+    expect(payload).not.toHaveProperty("breeding_id");
+    expect(payload.without_photo_reason).toBe("Pappret finns inte kvar");
     expect(payload).toMatchObject({
       mother: "G1-1911",
       father: "G2-1711",

@@ -9,17 +9,21 @@ import {
 } from "@testing-library/react";
 import type { UserContext } from "@/lib/user-context";
 
-const { getUser, notFound, fetchApi, push, sent } = vi.hoisted(() => ({
-  getUser: vi.fn(),
-  notFound: vi.fn(() => {
-    throw new Error("notFound");
+const { requireUser, notFound, fetchApi, push, sent, queue } = vi.hoisted(
+  () => ({
+    requireUser: vi.fn(),
+    notFound: vi.fn(() => {
+      throw new Error("notFound");
+    }),
+    fetchApi: vi.fn(),
+    push: vi.fn(),
+    sent: { itemId: 15 as number | null },
+    // What /v2/inkorg/notiser/antal and /v2/inkorg say about the user.
+    queue: { works: true, mine: [1] as number[] },
   }),
-  fetchApi: vi.fn(),
-  push: vi.fn(),
-  sent: { itemId: 15 as number | null },
-}));
+);
 
-vi.mock("@/lib/auth", () => ({ getUser }));
+vi.mock("@/lib/auth", () => ({ requireUser }));
 vi.mock("@/lib/api", () => ({ fetchApi }));
 vi.mock("next/navigation", () => ({ notFound, useRouter: () => ({ push }) }));
 vi.mock("@/components/shell/Masthead", () => ({ Masthead: () => null }));
@@ -45,11 +49,14 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inskick/ny/UploadForm", () => ({
   ),
 }));
 vi.mock("next/dynamic", () => ({
-  default: () => (p: { herdId: string; genebankId: number }) => (
-    <div role="dialog">
-      Lägg till kanin i {p.herdId}, genbank {p.genebankId}
-    </div>
-  ),
+  default:
+    () =>
+    (p: { herdId: string; genebankId: number; withoutPhotoReason: string }) => (
+      <div role="dialog">
+        Lägg till kanin i {p.herdId}, genbank {p.genebankId}:{" "}
+        {p.withoutPhotoReason}
+      </div>
+    ),
 }));
 
 import RegistreraPage from "@/app/(app)/stamboken/(dashboard)/registrera/page";
@@ -74,7 +81,12 @@ const herd = (code: string, genebank_id = 1) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   sent.itemId = 15;
+  queue.works = true;
+  queue.mine = [1];
   fetchApi.mockImplementation(async (path: string) => {
+    if (path === "/v2/inkorg/notiser/antal")
+      return { unread: 0, works_in_queue: queue.works };
+    if (path === "/v2/inkorg?limit=1") return { my_genebanks: queue.mine };
     if (path === "/genebanks") return { genebanks: [{ id: 1 }, { id: 2 }] };
     const id = Number(path.split("/")[3]);
     const codes = id === 1 ? ["G1", "GX1"] : ["M1", "MX1"];
@@ -92,46 +104,70 @@ function options() {
   return screen.getAllByRole("option").map((o) => o.textContent);
 }
 
+const choose = async (label: string) => {
+  fireEvent.change(screen.getByRole("combobox", { name: "Besättning" }), {
+    target: { value: label.slice(0, 1) },
+  });
+  fireEvent.click(await screen.findByText(label));
+};
+
 describe("Registrera kanin, the page", () => {
+  it("is not found for someone who does not work in the queue (a matrikel admin)", async () => {
+    requireUser.mockResolvedValue(user({ is_matrikel_admin: true }));
+    queue.works = false;
+    await expect(RegistreraPage()).rejects.toThrow("notFound");
+    expect(fetchApi).not.toHaveBeenCalledWith("/genebanks");
+  });
+
   it("says so when no herd could be fetched", async () => {
-    getUser.mockResolvedValue(user({ is_manager: [1] }));
-    fetchApi.mockRejectedValue(new Error("API down"));
+    requireUser.mockResolvedValue(user({ is_manager: [1] }));
+    const answer = fetchApi.getMockImplementation()!;
+    fetchApi.mockImplementation(async (path: string) =>
+      path === "/genebanks" ? Promise.reject(new Error("down")) : answer(path),
+    );
     render(await RegistreraPage());
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Det gick inte att hämta besättningarna.",
     );
   });
 
-  it("is not found for a matrikel admin without a genebank", async () => {
-    getUser.mockResolvedValue(user({ is_matrikel_admin: true }));
-    await expect(RegistreraPage()).rejects.toThrow("notFound");
-    expect(fetchApi).not.toHaveBeenCalled();
-  });
-
   it("offers a manager the herds of her genebank, without GX1", async () => {
-    getUser.mockResolvedValue(user({ is_manager: [1] }));
+    requireUser.mockResolvedValue(user({ is_manager: [1] }));
     render(await RegistreraPage());
     expect(fetchApi).not.toHaveBeenCalledWith("/v2/genebank/2/herds");
     expect(options()).toEqual(["G1"]);
   });
 
   it("offers an admin every genebank's herds", async () => {
-    getUser.mockResolvedValue(user({ is_admin: true }));
+    requireUser.mockResolvedValue(user({ is_admin: true }));
     render(await RegistreraPage());
+    expect(fetchApi).not.toHaveBeenCalledWith("/v2/inkorg?limit=1");
     expect(options()).toEqual(["G1", "M1"]);
+  });
+
+  it("offers a helper the photo only: the API registers without one for managers and admins", async () => {
+    requireUser.mockResolvedValue(user({}));
+    queue.mine = [2];
+    render(await RegistreraPage());
+    expect(options()).toEqual(["M1"]);
+    await choose("M1");
+    expect(
+      screen.getByRole("button", { name: "Skicka för M1" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Registrera utan foto" }),
+    ).toBeNull();
   });
 });
 
 describe("Registrera kanin, the choice", () => {
-  const choose = async (label: string) => {
-    fireEvent.change(screen.getByRole("combobox", { name: "Besättning" }), {
-      target: { value: label.slice(0, 1) },
-    });
-    fireEvent.click(await screen.findByText(label));
-  };
-
   it("opens the work view of the uploaded item", async () => {
-    render(<RegisterChoice herds={[herd("G1"), herd("M1", 2)]} />);
+    render(
+      <RegisterChoice
+        herds={[herd("G1"), herd("M1", 2)]}
+        withoutPhotoIn={[1, 2]}
+      />,
+    );
     expect(
       screen.queryByText("Fotografera eller ladda upp intyget"),
     ).toBeNull();
@@ -143,7 +179,7 @@ describe("Registrera kanin, the choice", () => {
   });
 
   it("locks the herd and Registrera utan foto while a send runs", async () => {
-    render(<RegisterChoice herds={[herd("G1")]} />);
+    render(<RegisterChoice herds={[herd("G1")]} withoutPhotoIn={[1]} />);
     await choose("G1");
     fireEvent.click(screen.getByRole("button", { name: "Börja skicka" }));
     expect(screen.getByRole("combobox", { name: "Besättning" })).toBeDisabled();
@@ -152,14 +188,23 @@ describe("Registrera kanin, the choice", () => {
     ).toBeDisabled();
   });
 
-  it("without a photo opens the form of + Lägg till kanin for the herd", async () => {
-    render(<RegisterChoice herds={[herd("M1", 2)]} />);
+  it("without a photo asks why, then opens + Lägg till kanin with the reason", async () => {
+    render(<RegisterChoice herds={[herd("M1", 2)]} withoutPhotoIn={[2]} />);
     await choose("M1");
     fireEvent.click(
       screen.getByRole("button", { name: "Registrera utan foto" }),
     );
+    const go = screen.getByRole("button", {
+      name: "Fortsätt till registreringen",
+    });
+    const why = screen.getByLabelText("Varför finns inget foto av intyget?");
+    fireEvent.change(why, { target: { value: "   " } });
+    expect(go).toBeDisabled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.change(why, { target: { value: " Pappret finns inte kvar " } });
+    fireEvent.click(go);
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Lägg till kanin i M1, genbank 2",
+      "Lägg till kanin i M1, genbank 2: Pappret finns inte kvar",
     );
   });
 });

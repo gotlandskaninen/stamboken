@@ -1,7 +1,8 @@
-import { searchableHerds } from "@/lib/inkorg-server";
+import { fetchApi } from "@/lib/api";
+import { requireUser } from "@/lib/auth";
+import { requireQueueWorker, searchableHerds } from "@/lib/inkorg-server";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { Masthead } from "@/components/shell/Masthead";
-import { requireHerdAdmin } from "../admin/_lib/requireAdmin";
 import { RegisterChoice } from "./RegisterChoice";
 import styles from "../inskick/inskick.module.css";
 
@@ -9,24 +10,32 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Registrera kanin" };
 
-/** Registrera kanin for admins and genebank managers, as in the old app (#334). */
+/** Registrera kanin for those who work in the queue: admins, genebank managers and helpers (#334). */
 export default async function RegistreraPage() {
-  const user = await requireHerdAdmin();
-  // Only the genebanks the user may register and work items in (_can_register_in_herd, inbox.can_handle).
+  const user = await requireUser();
+  await requireQueueWorker();
+  // The genebanks the user works items in (inbox.can_handle); the queue list answers with them.
+  const mine = user.is_admin
+    ? null
+    : await fetchApi<{ my_genebanks?: number[] }>("/v2/inkorg?limit=1")
+        .then((r) => r.my_genebanks ?? [])
+        .catch(() => []);
   const herds = (
-    await searchableHerds(
-      (id) => user.is_admin || Boolean(user.is_manager?.includes(id)),
-    )
+    await searchableHerds((id) => mine === null || mine.includes(id))
   ).filter((h) => !isOutsideGenebankHerd(h.herd));
+  // Without a photo the API registers for admins and managers only (_can_register_in_herd), not helpers.
+  const withoutPhotoIn = user.is_admin
+    ? herds.map((h) => h.genebank_id)
+    : (user.is_manager ?? []);
 
   return (
     <>
       <Masthead eyebrow="Administrera" title="Registrera kanin" />
       <div className={styles.container}>
         {herds.length ? (
-          <RegisterChoice herds={herds} />
+          <RegisterChoice herds={herds} withoutPhotoIn={withoutPhotoIn} />
         ) : (
-          // A manager's genebank always has herds: an empty list is a failed fetch.
+          // A worker's genebank always has herds: an empty list is a failed fetch.
           <p className={styles.note} role="alert">
             Det gick inte att hämta besättningarna. Ladda om sidan om en stund.
           </p>

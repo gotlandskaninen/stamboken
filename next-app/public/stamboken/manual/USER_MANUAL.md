@@ -1236,13 +1236,16 @@ gamla papper utan adress.
 
 ### Registrera en kanin i en annan besättning
 
-1. Välj **Administrera → Registrera kanin** i menyn. Administratören har samma val.
+1. Välj **Administrera → Registrera kanin** i menyn. Administratören och genbankshjälparen har
+   samma val.
 2. Välj **Besättning**. Du ser besättningarna i din genbank.
 3. Fotografera intyget eller välj filer, och klicka **Skicka**. Inskicket blir ditt i
    [inkorgen](#arbeta-i-inkorgen), och arbetsvyn öppnas. Där registrerar du kaninen
    från bilden, och en kopia av intyget sparas på kaninen.
-4. Har du inget intyg att fotografera, klicka **Registrera utan foto**. Då öppnas samma
-   dialog som **+ Lägg till kanin** på besättningens sida.
+4. Har du inget intyg att fotografera, klicka **Registrera utan foto** och skriv varför, till
+   exempel att kaninen får digitalt intyg. Klicka **Fortsätt till registreringen**. Då öppnas
+   samma dialog som **+ Lägg till kanin** på besättningens sida, och anledningen sparas med
+   registreringen. Genbankshjälparen har bara fotovägen.
 
 Besättningens sida med fliken **Kaniner** når du också från
 [Besättning – redigera](#besättning--redigera) med **Kaniner och registrering**.
@@ -1533,8 +1536,9 @@ sidan men får ingen genbank att välja. Se [Använda genetiksidan](#använda-ge
 
 Rubriken **Registrera kanin** och fältet **Besättning**. När du har valt besättning visas
 **Fotografera eller ladda upp intyget** med **Ta foto eller välj filer** och **Skicka**,
-och under det länken **Registrera utan foto**. Sidan finns för genbanksansvarig och
-administratör. Se [Registrera en kanin i en annan besättning](#registrera-en-kanin-i-en-annan-besättning).
+och under det länken **Registrera utan foto**, som först frågar "Varför finns inget foto av
+intyget?". Sidan finns för genbanksansvarig, genbankshjälpare och administratör;
+genbankshjälparen ser inte **Registrera utan foto**. Se [Registrera en kanin i en annan besättning](#registrera-en-kanin-i-en-annan-besättning).
 
 #### Adminpanelen för genbanksansvarig
 

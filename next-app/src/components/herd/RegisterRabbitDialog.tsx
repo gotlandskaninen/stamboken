@@ -83,6 +83,8 @@ interface RegisterRabbitDialogProps {
   herdId: string;
   /** Needed by the parent pickers when there is no `breeding`. */
   genebankId?: number | null;
+  /** Registrera utan foto (#334): why the certificate is not photographed, sent with each registration. */
+  withoutPhotoReason?: string;
 }
 
 interface SuccessData {
@@ -106,6 +108,7 @@ export function RegisterRabbitDialog({
   breeding,
   herdId,
   genebankId,
+  withoutPhotoReason,
 }: RegisterRabbitDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -372,6 +375,7 @@ export function RegisterRabbitDialog({
         litter_size6w: litterSize6w ? parseInt(litterSize6w) : undefined,
         // A paper certificate takes the paper's position (the API decides)
         position: unlocked && !paper ? selectedPosition : undefined,
+        without_photo_reason: withoutPhotoReason,
       });
       if (result.success) {
         setConflict(null);

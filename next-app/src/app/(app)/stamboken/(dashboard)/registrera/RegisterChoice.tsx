@@ -21,13 +21,22 @@ const label = (h: HerdOption) =>
 
 /**
  * Choose a herd, then photograph the certificate: the upload becomes the
- * sender's item in the queue and its work view opens. Without a photo, the
- * form of "+ Lägg till kanin" for the herd. Nothing changes while a send runs.
+ * sender's item in the queue and its work view opens. Without a photo (in the
+ * genebanks of `withoutPhotoIn`), the reason first, then the form of
+ * "+ Lägg till kanin" for the herd. Nothing changes while a send runs.
  */
-export function RegisterChoice({ herds }: { herds: HerdOption[] }) {
+export function RegisterChoice({
+  herds,
+  withoutPhotoIn,
+}: {
+  herds: HerdOption[];
+  withoutPhotoIn: number[];
+}) {
   const router = useRouter();
   const [herd, setHerd] = useState<HerdOption | null>(null);
-  const [withoutPhoto, setWithoutPhoto] = useState(false);
+  // null: not asked; "": asked, not answered; text: the dialog is open.
+  const [reason, setReason] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [sending, setSending] = useState(false);
 
   const openItem = async (itemId: number | null) =>
@@ -41,7 +50,10 @@ export function RegisterChoice({ herds }: { herds: HerdOption[] }) {
             options={herds}
             value={herd}
             disabled={sending}
-            onChange={(_, h) => setHerd(h)}
+            onChange={(_, h) => {
+              setHerd(h);
+              setReason(null);
+            }}
             getOptionLabel={label}
             isOptionEqualToValue={(a, b) => a.herd === b.herd}
             renderInput={(params) => (
@@ -61,23 +73,66 @@ export function RegisterChoice({ herds }: { herds: HerdOption[] }) {
             onSent={openItem}
             onPending={setSending}
           />
-          <p className={styles.note}>
-            Inget intyg att fotografera?{" "}
-            <button
-              type="button"
-              className="sb-btn sb-btn-ghost sb-btn-sm"
-              disabled={sending}
-              onClick={() => setWithoutPhoto(true)}
-            >
-              Registrera utan foto
-            </button>
-          </p>
-          {withoutPhoto && (
+          {withoutPhotoIn.includes(herd.genebank_id) &&
+            (reason === null ? (
+              <p className={styles.note}>
+                Inget intyg att fotografera?{" "}
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-ghost sb-btn-sm"
+                  disabled={sending}
+                  onClick={() => setReason("")}
+                >
+                  Registrera utan foto
+                </button>
+              </p>
+            ) : (
+              <section className="sb-card">
+                <div className={styles.cardBody}>
+                  <div className={styles.field}>
+                    <label className="sb-label" htmlFor="utan-foto-anledning">
+                      Varför finns inget foto av intyget?
+                    </label>
+                    <textarea
+                      id="utan-foto-anledning"
+                      className="sb-input"
+                      rows={2}
+                      maxLength={500}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                    <span className="sb-meta">
+                      Till exempel: kaninen får digitalt intyg, eller pappret
+                      finns inte kvar.
+                    </span>
+                  </div>
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      className="sb-btn"
+                      disabled={sending || !reason.trim()}
+                      onClick={() => setDialogOpen(true)}
+                    >
+                      Fortsätt till registreringen
+                    </button>
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn-ghost"
+                      onClick={() => setReason(null)}
+                    >
+                      Avbryt
+                    </button>
+                  </div>
+                </div>
+              </section>
+            ))}
+          {dialogOpen && reason?.trim() && (
             <RegisterRabbitDialog
               open
-              onClose={() => setWithoutPhoto(false)}
+              onClose={() => setDialogOpen(false)}
               herdId={herd.herd}
               genebankId={herd.genebank_id}
+              withoutPhotoReason={reason.trim()}
             />
           )}
         </>

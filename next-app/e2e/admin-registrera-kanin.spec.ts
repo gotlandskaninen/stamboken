@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // Registrera kanin (#334) as the seeded admin (storageState admin.json): choose a herd, photograph
 // the certificate, and land in the work view as the item's handler. Synthetic data only: the
@@ -73,10 +74,39 @@ test("Registrera kanin: fotot blir mitt ärende och arbetsvyn öppnas", async ({
   await expect(facts).toContainText("Test Admin");
 });
 
-test("Registrera utan foto öppnar Lägg till kanin för besättningen", async ({
+test("Registrera utan foto frågar varför och öppnar Lägg till kanin", async ({
   page,
 }) => {
   await chooseHerd(page);
   await page.getByRole("button", { name: "Registrera utan foto" }).click();
+  const go = page.getByRole("button", { name: "Fortsätt till registreringen" });
+  await expect(go).toBeDisabled();
+  await page
+    .getByLabel("Varför finns inget foto av intyget?")
+    .fill("Kaninen får digitalt intyg");
+  await go.click();
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("Hjälparen får fotovägen men inte Registrera utan foto", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  try {
+    await loginInline(page, context, TEST_USERS.helper);
+    await context.addCookies([
+      { name: "sb_mode", value: "prod", url: baseURL! },
+    ]);
+    await chooseHerd(page);
+    await expect(
+      page.getByRole("button", { name: "Ta foto eller välj filer" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Registrera utan foto" }),
+    ).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });
