@@ -475,222 +475,227 @@ export default function RabbitExplorer({
         meta={t("explorer.subtitle", "Utforska alla kaniner i genbanken")}
       />
 
-      <Card>
-        <CardContent>
-          {/* Filters row */}
-          <Box
-            sx={{
-              display: "flex",
-              gap: 2,
-              mb: 3,
-              flexWrap: "wrap",
-              alignItems: "center",
-            }}
-          >
-            {/* Gene bank toggle */}
-            <div style={{ display: "flex", gap: 8 }}>
-              {GENEBANK_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  title={t("explorer.genebank", "Genbank")}
-                  aria-pressed={selectedGenebank === opt.value}
-                  className={
-                    selectedGenebank === opt.value
-                      ? "sb-btn sb-btn-sm"
-                      : "sb-btn sb-btn-sm sb-btn-secondary"
-                  }
-                  onClick={() => handleGenebankChange(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Search field */}
-            <div style={{ flex: 1, minWidth: 250 }}>
-              <input
-                type="search"
-                className="sb-input"
-                placeholder={t(
-                  "explorer.search",
-                  "Sök på individnummer eller namn...",
-                )}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label={t(
-                  "explorer.search",
-                  "Sök på individnummer eller namn...",
-                )}
-              />
-            </div>
-
-            {/* Status filter */}
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <InputLabel>{t("explorer.status", "Status")}</InputLabel>
-              <Select
-                value={selectedStatus}
-                onChange={(e) => handleStatusChange(e.target.value)}
-                label={t("explorer.status", "Status")}
-              >
-                {STATUS_OPTIONS.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            {/* Sex filter */}
-            <FormControl size="small" sx={{ minWidth: 120 }}>
-              <InputLabel>{t("explorer.sex", "Kön")}</InputLabel>
-              <Select
-                value={selectedSex}
-                onChange={(e) => handleSexChange(e.target.value)}
-                label={t("explorer.sex", "Kön")}
-              >
-                {SEX_OPTIONS.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            {/* Coat filter */}
-            <FormControl size="small" sx={{ minWidth: 120 }}>
-              <InputLabel id="explorer-coat-label">
-                {t("coat.label")}
-              </InputLabel>
-              <Select
-                labelId="explorer-coat-label"
-                value={selectedCoat}
-                onChange={(e) => handleCoatChange(e.target.value)}
-                label={t("coat.label")}
-              >
-                {COAT_OPTIONS.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Box>
-
-          {/* Result count */}
-          {displayData && (
+      <div className="sb-page">
+        <Card>
+          <CardContent>
+            {/* Filters row */}
             <Box
               sx={{
-                mb: 2,
+                display: "flex",
+                gap: 2,
+                mb: 3,
+                flexWrap: "wrap",
+                alignItems: "center",
               }}
             >
-              <span className="sb-meta">
-                {displayData.total_count.toLocaleString("sv-SE")} kaniner
-                {isFetching && !isLoading && " (laddar...)"}
-              </span>
-            </Box>
-          )}
-
-          {/* Mobile list (<900px) */}
-          <div className={styles["ex-list"]} data-testid="explorer-mobile-list">
-            {mobileList.items.map((rabbit) => (
-              <ExplorerMobileRow key={rabbit.number} rabbit={rabbit} />
-            ))}
-            {mobileList.source && mobileList.items.length === 0 && (
-              <p className={styles["ex-empty"]}>Inga kaniner hittades</p>
-            )}
-            {mobileList.page < mobileList.totalPages && (
-              <div className={styles["ex-more"]}>
-                <button
-                  type="button"
-                  className="sb-btn sb-btn-secondary"
-                  onClick={handleShowMore}
-                  disabled={isFetching}
-                >
-                  {isFetching ? "Laddar..." : "Visa fler"}
-                </button>
+              {/* Gene bank toggle */}
+              <div style={{ display: "flex", gap: 8 }}>
+                {GENEBANK_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    title={t("explorer.genebank", "Genbank")}
+                    aria-pressed={selectedGenebank === opt.value}
+                    className={
+                      selectedGenebank === opt.value
+                        ? "sb-btn sb-btn-sm"
+                        : "sb-btn sb-btn-sm sb-btn-secondary"
+                    }
+                    onClick={() => handleGenebankChange(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
-            )}
-          </div>
 
-          {/* Server-side DataGrid (≥900px) */}
-          <Box
-            className={styles["ex-grid"]}
-            sx={{ height: 650, width: "100%" }}
-          >
-            {isDesktop && (
-              <DataGrid
-                rows={displayData?.items || []}
-                columns={columns}
-                rowCount={displayData?.total_count || 0}
-                paginationMode="server"
-                sortingMode="server"
-                filterMode="server"
-                disableColumnFilter
-                slots={{ toolbar: ExplorerToolbar }}
-                paginationModel={paginationModel}
-                onPaginationModelChange={handlePaginationModelChange}
-                sortModel={sortModel}
-                onSortModelChange={handleSortModelChange}
-                pageSizeOptions={[25, 50, 100]}
-                initialState={{
-                  columns: {
-                    columnVisibilityModel: {
-                      litter_size6w: false,
-                    },
-                  },
-                }}
-                getRowId={(row) => row.number}
-                loading={isFetching}
-                onRowClick={handleRowClick}
-                disableRowSelectionOnClick
+              {/* Search field */}
+              <div style={{ flex: 1, minWidth: 250 }}>
+                <input
+                  type="search"
+                  className="sb-input"
+                  placeholder={t(
+                    "explorer.search",
+                    "Sök på individnummer eller namn...",
+                  )}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  aria-label={t(
+                    "explorer.search",
+                    "Sök på individnummer eller namn...",
+                  )}
+                />
+              </div>
+
+              {/* Status filter */}
+              <FormControl size="small" sx={{ minWidth: 150 }}>
+                <InputLabel>{t("explorer.status", "Status")}</InputLabel>
+                <Select
+                  value={selectedStatus}
+                  onChange={(e) => handleStatusChange(e.target.value)}
+                  label={t("explorer.status", "Status")}
+                >
+                  {STATUS_OPTIONS.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              {/* Sex filter */}
+              <FormControl size="small" sx={{ minWidth: 120 }}>
+                <InputLabel>{t("explorer.sex", "Kön")}</InputLabel>
+                <Select
+                  value={selectedSex}
+                  onChange={(e) => handleSexChange(e.target.value)}
+                  label={t("explorer.sex", "Kön")}
+                >
+                  {SEX_OPTIONS.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              {/* Coat filter */}
+              <FormControl size="small" sx={{ minWidth: 120 }}>
+                <InputLabel id="explorer-coat-label">
+                  {t("coat.label")}
+                </InputLabel>
+                <Select
+                  labelId="explorer-coat-label"
+                  value={selectedCoat}
+                  onChange={(e) => handleCoatChange(e.target.value)}
+                  label={t("coat.label")}
+                >
+                  {COAT_OPTIONS.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Box>
+
+            {/* Result count */}
+            {displayData && (
+              <Box
                 sx={{
-                  "& .MuiDataGrid-row": {
-                    cursor: "pointer",
-                  },
-                  "& .MuiDataGrid-cell": {
-                    display: "flex",
-                    alignItems: "center",
-                  },
+                  mb: 2,
                 }}
-                localeText={{
-                  toolbarColumns: "Kolumner",
-                  toolbarColumnsLabel: "Välj kolumner",
-                  columnsManagementSearchTitle: "Sök",
-                  columnsManagementShowHideAllText: "Visa/dölj alla",
-                  columnsManagementReset: "Återställ",
-                  noRowsLabel: "Inga kaniner hittades",
-                  noResultsOverlayLabel: "Inga resultat hittades",
-                  columnMenuLabel: "Meny",
-                  columnMenuShowColumns: "Visa kolumner",
-                  columnMenuManageColumns: "Hantera kolumner",
-                  columnMenuHideColumn: "Dölj",
-                  columnMenuUnsort: "Ta bort sortering",
-                  columnMenuSortAsc: "Sortera stigande",
-                  columnMenuSortDesc: "Sortera fallande",
-                  columnHeaderSortIconLabel: "Sortera",
-                  paginationRowsPerPage: "Rader per sida:",
-                  paginationItemAriaLabel: (type) =>
-                    type === "first"
-                      ? "Gå till första sidan"
-                      : type === "last"
-                        ? "Gå till sista sidan"
-                        : type === "next"
-                          ? "Gå till nästa sida"
-                          : "Gå till föregående sida",
-                  paginationDisplayedRows: ({ from, to, count }) =>
-                    `${from}–${to} av ${count !== -1 ? count : `fler än ${to}`}`,
-                  footerRowSelected: (count) =>
-                    count !== 1
-                      ? `${count.toLocaleString()} rader valda`
-                      : `${count.toLocaleString()} rad vald`,
-                }}
-                showToolbar
-              />
+              >
+                <span className="sb-meta">
+                  {displayData.total_count.toLocaleString("sv-SE")} kaniner
+                  {isFetching && !isLoading && " (laddar...)"}
+                </span>
+              </Box>
             )}
-          </Box>
-        </CardContent>
-      </Card>
+
+            {/* Mobile list (<900px) */}
+            <div
+              className={styles["ex-list"]}
+              data-testid="explorer-mobile-list"
+            >
+              {mobileList.items.map((rabbit) => (
+                <ExplorerMobileRow key={rabbit.number} rabbit={rabbit} />
+              ))}
+              {mobileList.source && mobileList.items.length === 0 && (
+                <p className={styles["ex-empty"]}>Inga kaniner hittades</p>
+              )}
+              {mobileList.page < mobileList.totalPages && (
+                <div className={styles["ex-more"]}>
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-secondary"
+                    onClick={handleShowMore}
+                    disabled={isFetching}
+                  >
+                    {isFetching ? "Laddar..." : "Visa fler"}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Server-side DataGrid (≥900px) */}
+            <Box
+              className={styles["ex-grid"]}
+              sx={{ height: 650, width: "100%" }}
+            >
+              {isDesktop && (
+                <DataGrid
+                  rows={displayData?.items || []}
+                  columns={columns}
+                  rowCount={displayData?.total_count || 0}
+                  paginationMode="server"
+                  sortingMode="server"
+                  filterMode="server"
+                  disableColumnFilter
+                  slots={{ toolbar: ExplorerToolbar }}
+                  paginationModel={paginationModel}
+                  onPaginationModelChange={handlePaginationModelChange}
+                  sortModel={sortModel}
+                  onSortModelChange={handleSortModelChange}
+                  pageSizeOptions={[25, 50, 100]}
+                  initialState={{
+                    columns: {
+                      columnVisibilityModel: {
+                        litter_size6w: false,
+                      },
+                    },
+                  }}
+                  getRowId={(row) => row.number}
+                  loading={isFetching}
+                  onRowClick={handleRowClick}
+                  disableRowSelectionOnClick
+                  sx={{
+                    "& .MuiDataGrid-row": {
+                      cursor: "pointer",
+                    },
+                    "& .MuiDataGrid-cell": {
+                      display: "flex",
+                      alignItems: "center",
+                    },
+                  }}
+                  localeText={{
+                    toolbarColumns: "Kolumner",
+                    toolbarColumnsLabel: "Välj kolumner",
+                    columnsManagementSearchTitle: "Sök",
+                    columnsManagementShowHideAllText: "Visa/dölj alla",
+                    columnsManagementReset: "Återställ",
+                    noRowsLabel: "Inga kaniner hittades",
+                    noResultsOverlayLabel: "Inga resultat hittades",
+                    columnMenuLabel: "Meny",
+                    columnMenuShowColumns: "Visa kolumner",
+                    columnMenuManageColumns: "Hantera kolumner",
+                    columnMenuHideColumn: "Dölj",
+                    columnMenuUnsort: "Ta bort sortering",
+                    columnMenuSortAsc: "Sortera stigande",
+                    columnMenuSortDesc: "Sortera fallande",
+                    columnHeaderSortIconLabel: "Sortera",
+                    paginationRowsPerPage: "Rader per sida:",
+                    paginationItemAriaLabel: (type) =>
+                      type === "first"
+                        ? "Gå till första sidan"
+                        : type === "last"
+                          ? "Gå till sista sidan"
+                          : type === "next"
+                            ? "Gå till nästa sida"
+                            : "Gå till föregående sida",
+                    paginationDisplayedRows: ({ from, to, count }) =>
+                      `${from}–${to} av ${count !== -1 ? count : `fler än ${to}`}`,
+                    footerRowSelected: (count) =>
+                      count !== 1
+                        ? `${count.toLocaleString()} rader valda`
+                        : `${count.toLocaleString()} rad vald`,
+                  }}
+                  showToolbar
+                />
+              )}
+            </Box>
+          </CardContent>
+        </Card>
+      </div>
     </React.Fragment>
   );
 }

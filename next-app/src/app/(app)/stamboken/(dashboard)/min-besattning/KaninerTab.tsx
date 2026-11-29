@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import type { Individual } from "@/redux/api/apiSlice";
@@ -197,6 +198,9 @@ export default function KaninerTab({
         >
           {t("addRabbit.shortcutButton")}
         </button>
+        <Link href="/stamboken/inskick/ny" className="sb-btn sb-btn-sm">
+          Ladda upp intyg
+        </Link>
       </div>
 
       <div className={styles["mb-toolbar"]}>

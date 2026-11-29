@@ -26,20 +26,18 @@ afterEach(() => {
 });
 
 describe("TopbarNav", () => {
-  it("exports exactly the five breeder dashboard destinations in order", () => {
+  it("exports exactly the four breeder dashboard destinations in order", () => {
     expect(NAV_ITEMS.map((item) => item.href)).toEqual([
       "/stamboken/min-besattning",
       "/stamboken/alla-kaniner",
       "/stamboken/genetik",
       "/stamboken/provparning",
-      "/stamboken/profil",
     ]);
     expect(NAV_ITEMS.map((item) => item.i18nKey)).toEqual([
       "sidebar.minBesattning",
       "sidebar.allaKaniner",
       "sidebar.genetik",
       "sidebar.provparning",
-      "sidebar.profil",
     ]);
   });
 
@@ -64,7 +62,7 @@ describe("TopbarNav", () => {
     ).toBe(true);
   });
 
-  it("renders the five Swedish dashboard links, Mina inskick and Årsrapport in navigation order", () => {
+  it("renders the Swedish dashboard links and Årsrapport in navigation order", () => {
     render(<TopbarNav />);
 
     const navigation = screen.getByRole("navigation", {
@@ -83,10 +81,14 @@ describe("TopbarNav", () => {
       { name: "Alla kaniner", href: "/stamboken/alla-kaniner" },
       { name: "Genetik", href: "/stamboken/genetik" },
       { name: "Provparning", href: "/stamboken/provparning" },
-      { name: "Profil", href: "/stamboken/profil" },
-      { name: "Mina inskick", href: "/stamboken/inskick" },
       { name: "Årsrapport", href: "/stamboken/arsrapport" },
     ]);
+  });
+
+  it("leaves out Min besättning for a user without a herd", () => {
+    render(<TopbarNav hasHerd={false} />);
+    expect(screen.queryByRole("link", { name: "Min besättning" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Alla kaniner" })).toBeVisible();
   });
 
   it("marks the current dashboard link as the active page", () => {

@@ -160,7 +160,7 @@ export default async function StatusPage({
           </div>
         }
       />
-      <div className={`${inkorg.container} ${styles.statusContainer}`}>
+      <div className={inkorg.container}>
         <RoundPanel
           key={`${genebank.id}-${env}-${view?.round.start_date}-${view?.round.deadline}-${view?.round.end_date}`}
           year={Number(year)}

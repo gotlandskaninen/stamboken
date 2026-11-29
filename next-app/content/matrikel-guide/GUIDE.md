@@ -19,14 +19,16 @@ Bilderna är tagna med påhittade personer.
 - **Riktiga stamboken.** När du loggar in hamnar du i riktiga stamboken, om
   ditt konto har tillgång till den. Ser du en gul rad överst med "TESTMILJÖ" är
   du i testmiljön: ändra inget där, utan be administratören om tillgång till
-  riktiga stamboken. Vill du öva väljer du **Byt till testmiljön** i menyn
-  under din bild. Allt du gör i testmiljön försvinner nästa natt.
-- **Hitta sidorna.** Klicka på din bild uppe till höger. Längre ner i menyn
-  finns **Medlemsansökningar**, **Matrikel** och **Statistik**. Står
+  riktiga stamboken. Vill du öva väljer du **Byt till testmiljön** i
+  kontomenyn, knappen med ditt namn uppe till höger (på mobilen i menyn). Allt
+  du gör i testmiljön försvinner nästa natt.
+- **Hitta sidorna.** Klicka på **Administrera** i menyn högst upp. Där finns
+  **Medlemsansökningar**, **Matrikel** och **Statistik**. På mobilen ligger
+  de under rubriken Administrera i menyn bakom de tre strecken. Står
   det en siffra efter Medlemsansökningar väntar så många ansökningar. Överst på
   de tre sidorna finns länken **Guide** hit.
 
-![Menyn under din bild](meny.png)
+![Menyn Administrera](meny.png)
 
 ## Ansökningar
 

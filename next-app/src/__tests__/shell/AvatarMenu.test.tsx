@@ -89,19 +89,7 @@ function userFixture(overrides: Partial<UserContext> = {}): UserContext {
 
 function openMenu() {
   render(<AvatarMenu />);
-  fireEvent.click(screen.getByRole("button", { name: "Account" }));
-}
-
-function expectMemberItems() {
-  expect(screen.getByText("Medlemsansökningar")).toBeInTheDocument();
-  expect(screen.getByText("Matrikel")).toBeInTheDocument();
-  expect(screen.getByText("Statistik")).toBeInTheDocument();
-}
-
-function expectNoMemberItems() {
-  expect(screen.queryByText("Medlemsansökningar")).not.toBeInTheDocument();
-  expect(screen.queryByText("Matrikel")).not.toBeInTheDocument();
-  expect(screen.queryByText("Statistik")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /^Konto/ }));
 }
 
 afterEach(() => {
@@ -117,64 +105,48 @@ beforeEach(() => {
 });
 
 describe("AvatarMenu", () => {
-  it("shows Adminpanel exactly when hasAnyVisible permits it", () => {
-    mocks.user = userFixture({ is_admin: true });
-    mocks.hasAnyVisible.mockReturnValue(false);
-
-    openMenu();
-
-    expect(screen.queryByText("Adminpanel")).not.toBeInTheDocument();
-    expect(mocks.hasAnyVisible).toHaveBeenCalledWith(mocks.user);
-
-    cleanup();
-    mocks.user = userFixture();
-    mocks.hasAnyVisible.mockReturnValue(true);
-
-    openMenu();
-
-    expect(screen.getByText("Adminpanel")).toBeInTheDocument();
-    expect(mocks.hasAnyVisible).toHaveBeenLastCalledWith(mocks.user);
+  it("names the button after the user and keeps the name inside the label", () => {
+    render(<AvatarMenu />);
+    expect(
+      screen.getByRole("button", { name: "Konto: Test Owner" }),
+    ).toHaveTextContent("Test");
   });
 
-  it("shows member administration items for an admin", () => {
-    mocks.user = userFixture({ is_admin: true });
-
-    openMenu();
-
-    expectMemberItems();
-  });
-
-  it("shows member administration items for a genebank manager", () => {
-    mocks.user = userFixture({ is_manager: [1] });
-
-    openMenu();
-
-    expectMemberItems();
-  });
-
-  it("shows member administration items for a matrikel admin", () => {
-    mocks.user = userFixture({ is_matrikel_admin: true });
-
-    openMenu();
-
-    expectMemberItems();
-  });
-
-  it("hides Adminpanel and member administration items for a plain owner", () => {
-    openMenu();
-
-    expect(screen.queryByText("Adminpanel")).not.toBeInTheDocument();
-    expectNoMemberItems();
-    expect(screen.getByText("Logga ut")).toBeInTheDocument();
-  });
-
-  it("renders the pending member application count", () => {
+  it("has the account items, with Mina inskick, and no admin items", () => {
     mocks.user = userFixture({ is_admin: true });
     mocks.pendingCount = 3;
-
     openMenu();
 
-    expect(screen.getByText("Medlemsansökningar (3)")).toBeInTheDocument();
+    for (const name of ["Profil", "Mina inskick", "Manual", "Logga ut"])
+      expect(screen.getByRole("menuitem", { name })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Mina inskick" }),
+    ).toBeInTheDocument();
+    for (const text of [
+      "Adminpanel",
+      "Medlemsansökningar",
+      "Matrikel",
+      "Statistik",
+    ])
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    // The role line is shown for member admins only.
+    expect(screen.getByText("Inloggad som administratör")).toBeInTheDocument();
+  });
+
+  it("shows no role line to a plain owner", () => {
+    openMenu();
+    expect(screen.queryByText(/Inloggad som/)).not.toBeInTheDocument();
+  });
+
+  it("shows the unread count on Notiser and says it in the button's name", () => {
+    render(<AvatarMenu unread={4} />);
+    // The pip is aria-hidden, so the name carries the count (Mina inskick left the top bar).
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Konto: Test Owner, 4 olästa notiser",
+      }),
+    );
+    expect(screen.getByText("Notiser (4)")).toBeInTheDocument();
   });
 
   it("shows the mode toggle only for users with production access", () => {

@@ -9,7 +9,9 @@ import type { Driver } from "driver.js";
 import "driver.js/dist/driver.css";
 import "./tour.css";
 import { useOptionalUser } from "@/lib/user-context";
+import { useMode } from "@/lib/mode-context";
 import { useSnackbar } from "@/components/SnackbarProvider";
+import { startPage } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 import { answerOffer, shouldOffer, stepsFor, visibleTarget } from "./tour";
 
 interface Tour {
@@ -161,14 +163,20 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
         running.destroy();
         if (tour.current !== running) return;
         tour.current = null;
-        const back =
-          opener instanceof HTMLElement &&
-          opener.isConnected &&
-          opener !== document.body
-            ? opener
-            : document.querySelector<HTMLElement>('[data-tour="user-menu"]');
-        // After driver.js's own focus call, which can land on the old popover.
-        requestAnimationFrame(() => back?.focus());
+        // After driver.js's own focus call, which can land on the old popover;
+        // read then, since the width may have changed mid-tour.
+        requestAnimationFrame(() => {
+          const back =
+            opener instanceof HTMLElement &&
+            opener !== document.body &&
+            opener.getClientRects().length > 0 // connected and shown
+              ? opener
+              : // The account button hides below 1280 px; the menu button stands in.
+                (visibleTarget(
+                  '[data-tour="user-menu"], [data-tour="menu"]',
+                ) as HTMLElement | null);
+          back?.focus();
+        });
       },
       onDestroyed: () => window.removeEventListener("resize", onResize),
     });
@@ -204,11 +212,14 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The offer after the first login, on Min besättning only, where a new user
- * lands. It stays until the user answers, and never starts the tour itself.
+ * The offer after the first login, on the page where the user lands (Min
+ * besättning, or without a herd Adminpanelen or Alla kaniner). It stays until
+ * the user answers, and never starts the tour itself.
  */
 export function TourOffer() {
   const tour = React.useContext(TourContext);
+  const user = useOptionalUser();
+  const mode = useMode();
   const pathname = usePathname();
   const { t } = useTranslation();
   // "No" on the server, so hydration matches.
@@ -218,15 +229,21 @@ export function TourOffer() {
     () => false,
   );
 
-  if (!tour || !open) return null;
-  if (!pathname.startsWith("/stamboken/min-besattning")) return null;
+  if (!tour || !open || !user) return null;
+  if (pathname !== startPage(user, mode !== "prod")) return null;
 
   return (
     <Alert
       severity="info"
       role="region"
       aria-label={t("tour.offerLabel")}
-      sx={{ borderRadius: 0, alignItems: "center", flexWrap: "wrap" }}
+      sx={{
+        borderRadius: 0,
+        alignItems: "center",
+        flexWrap: "wrap",
+        // Icon in line with the logo and the page (#335).
+        px: "var(--sb-page-pad)",
+      }}
       action={
         <span className="sb-tour-offer-actions">
           <button

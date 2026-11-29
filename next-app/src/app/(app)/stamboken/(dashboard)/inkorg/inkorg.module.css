@@ -1,9 +1,9 @@
 /* Inkorgen: the queue list and the working view. Desktop-first surfaces for
    queue workers (ADR-0010 §2); below the breakpoints everything stacks. */
 .container {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 20px 16px 64px;
+  max-width: none;
+  margin: 0;
+  padding: 20px var(--sb-page-pad) 64px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -164,10 +164,7 @@
   }
 }
 @media (min-width: 1200px) {
-  /* Photo and form side by side need the room: wider than the queue list, and the form as wide as the photo. */
-  .container:has(> .work[data-documents="true"]) {
-    max-width: 1920px;
-  }
+  /* Photo and form side by side need the room, so the form is as wide as the photo. */
   .work[data-documents="true"] {
     grid-template-columns: minmax(18rem, 0.8fr) minmax(0, 1.4fr) minmax(
         26rem,
@@ -755,7 +752,8 @@
 .inbox {
   min-height: calc(100dvh - 56px);
   background: var(--sb-paper);
-  padding: 0 max(16px, calc((100% - 1440px) / 2)) var(--sb-s-8);
+  /* Full width with the shared gutter (#335). */
+  padding: 0 var(--sb-page-pad) var(--sb-s-8);
 }
 .inboxHeader {
   display: flex;
@@ -1333,9 +1331,6 @@
   .queueGrid {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-  }
-  .inbox {
-    padding-inline: 12px;
   }
   .queueSidebar,
   .queueList,

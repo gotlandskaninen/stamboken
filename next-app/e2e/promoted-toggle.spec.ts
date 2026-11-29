@@ -44,7 +44,7 @@ test.describe("Promoted user — prod default + demo/prod toggle", () => {
     await expect(page.getByText(BANNER_TEXT)).toHaveCount(0);
 
     // The promoted-only toggle is present in the user menu (new terminology).
-    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("button", { name: /^Konto/ }).click();
     const toggle = page.getByRole("menuitem", { name: "Byt till testmiljön" });
     await expect(toggle).toBeVisible();
 
@@ -61,7 +61,7 @@ test.describe("Promoted user — prod default + demo/prod toggle", () => {
     // CONFIRM. The banner must appear WITHOUT bouncing through the sign-in
     // page (setMode + router.refresh re-reads the mode server-side; no
     // re-authentication).
-    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("button", { name: /^Konto/ }).click();
     await page.getByRole("menuitem", { name: "Byt till testmiljön" }).click();
     await page
       .getByRole("dialog", { name: "Byta till testmiljön?" })
@@ -114,7 +114,7 @@ test.describe("Promoted user — prod default + demo/prod toggle", () => {
     const clientProdReq = page.waitForRequest(/\/api\/individuals/, {
       timeout: 15000,
     });
-    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("button", { name: /^Konto/ }).click();
     await page
       .getByRole("menuitem", { name: "Byt till riktiga stamboken" })
       .click();

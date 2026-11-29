@@ -47,8 +47,10 @@ async function fillIn(
 
 test.describe("Tyck till, inloggad", () => {
   test("opens from the account menu", async ({ page }) => {
+    // The account button shows from 1280 px; below that the drawer holds it.
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(APP);
-    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("button", { name: /^Konto/ }).click();
     await page.getByRole("menuitem", { name: "Tyck till" }).click();
     await expect(dialog(page)).toBeVisible();
     await noHorizontalScroll(page);
@@ -56,7 +58,13 @@ test.describe("Tyck till, inloggad", () => {
 
   test("opens from the mobile menu", async ({ page }) => {
     await page.goto(APP);
-    await page.getByRole("button", { name: "Meny" }).click();
+    // A click before React has hydrated the menu button is lost.
+    await page.waitForFunction(() =>
+      Object.keys(document.querySelector('[data-tour="menu"]') ?? {}).some(
+        (k) => k.startsWith("__reactFiber"),
+      ),
+    );
+    await page.getByRole("button", { name: /^Meny/ }).click();
     await page
       .getByRole("navigation", { name: "Mobilmeny" })
       .getByRole("button", { name: "Tyck till" })

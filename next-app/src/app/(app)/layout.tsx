@@ -6,6 +6,7 @@ import { Source_Serif_4, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import { RootThemeProvider } from "./root-theme-provider";
 import { CLEAR_HASH_SCRIPT } from "./rapport/clearHash";
 import "@/styles/tokens.css";
+import "@/styles/layout.css";
 
 // Stamboken design-system fonts (ADR-0009), hoisted from (public)/layout.tsx
 // and (auth)/layout.tsx so the tokens.css font variables resolve on every

@@ -646,139 +646,141 @@ export function IndividualDetail({
         }
       />
 
-      {justSold && undoableSale && (
-        <div
-          role="status"
-          className="sb-card"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 12,
-            alignItems: "center",
-            padding: "var(--sb-s-4)",
-            marginBottom: "var(--sb-s-4)",
-          }}
-        >
-          <span>
-            {t("individual.sell.moved", {
-              name: displayName,
-              herd: undoableSale.herd.label,
-            })}
-          </span>
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            style={{ minHeight: 44 }}
-            onClick={() => openVoid(undoableSale, "undoSale")}
-          >
-            {t("individual.history.undoSale")}
-          </button>
-        </div>
-      )}
-
-      <Grid container spacing={6}>
-        {/* Sidebar / Header card */}
-        <Grid size={{ xs: 12, lg: 4 }} data-tour="rabbit-card">
-          <IndividualCard
-            individual={individual}
-            geneticsSlot={geneticsSlot}
-            certificateSlot={<DigitalCertificate individual={individual} />}
-            actions={
-              canEdit || testMateHref || undoableSale ? (
-                <CardActions
-                  canEdit={!!canEdit}
-                  isEditing={isEditing}
-                  onToggleEdit={handleToggleEdit}
-                  isAlive={individual.alive}
-                  onReportDeath={() => setDeathDialogOpen(true)}
-                  onUndoDeath={handleUndoDeath}
-                  canSell={canSell}
-                  onSell={() => {
-                    setSellError(null);
-                    setSellDialogOpen(true);
-                  }}
-                  testMateHref={testMateHref}
-                  deathReportHref={
-                    history?.death_report && !history.viewer.can_manage
-                      ? reportHref(history.death_report)
-                      : null
-                  }
-                  onUndoSale={
-                    undoableSale
-                      ? () => openVoid(undoableSale, "undoSale")
-                      : null
-                  }
-                />
-              ) : undefined
-            }
-            onPhotoUpload={
-              canEdit ? (
-                <PhotoUpload individualNumber={individual.number || ""} />
-              ) : undefined
-            }
-          />
-        </Grid>
-        {/* Main content */}
-        <Grid size={{ xs: 12, lg: 8 }}>
-          <Box
-            sx={{
+      <div className="sb-page">
+        {justSold && undoableSale && (
+          <div
+            role="status"
+            className="sb-card"
+            style={{
               display: "flex",
-              flexDirection: "column",
-              gap: 3,
+              flexWrap: "wrap",
+              gap: 12,
+              alignItems: "center",
+              padding: "var(--sb-s-4)",
+              marginBottom: "var(--sb-s-4)",
             }}
           >
-            <IdentitySection
+            <span>
+              {t("individual.sell.moved", {
+                name: displayName,
+                herd: undoableSale.herd.label,
+              })}
+            </span>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              style={{ minHeight: 44 }}
+              onClick={() => openVoid(undoableSale, "undoSale")}
+            >
+              {t("individual.history.undoSale")}
+            </button>
+          </div>
+        )}
+
+        <Grid container spacing={6}>
+          {/* Sidebar / Header card */}
+          <Grid size={{ xs: 12, lg: 4 }} data-tour="rabbit-card">
+            <IndividualCard
               individual={individual}
-              isEditing={isEditing}
-              formData={formData}
-              onFieldChange={handleFieldChange}
-            />
-            <PedigreeSection
-              individual={individual}
-              pedigree={pedigree ?? null}
-            />
-            <HealthSection individual={individual} />
-            <HerdHistorySection
-              history={history}
-              onVoid={(row) =>
-                openVoid(row, row.can_undo_sale ? "undoSale" : "void")
-              }
-              onUndoOperation={(row) => openVoid(row, "undoOperation")}
-              onCorrect={() => {
-                setCorrectionError(null);
-                setCorrectionConflict(undefined);
-                setCorrectionOpen(true);
-              }}
-            />
-            {individual.number && hasPaperCertificate && (
-              <PaperCertificate number={individual.number} />
-            )}
-            <NotesSection
-              individual={individual}
-              isEditing={isEditing}
-              formData={formData}
-              onFieldChange={handleFieldChange}
-            />
-            {(user?.is_admin ||
-              (user?.is_manager && user.is_manager.length > 0)) &&
-              auditEntries.length > 0 && (
-                <>
-                  <Divider sx={{ my: 4 }} />
-                  <Typography variant="h6" gutterBottom>
-                    Ändringshistorik
-                  </Typography>
-                  <AuditTimeline
-                    tableName="individual"
-                    recordId={individual.id!}
-                    entries={auditEntries}
-                    withoutPhoto={withoutPhoto}
-                    revalidatePath={`/stamboken/individ/${individual.number}`}
+              geneticsSlot={geneticsSlot}
+              certificateSlot={<DigitalCertificate individual={individual} />}
+              actions={
+                canEdit || testMateHref || undoableSale ? (
+                  <CardActions
+                    canEdit={!!canEdit}
+                    isEditing={isEditing}
+                    onToggleEdit={handleToggleEdit}
+                    isAlive={individual.alive}
+                    onReportDeath={() => setDeathDialogOpen(true)}
+                    onUndoDeath={handleUndoDeath}
+                    canSell={canSell}
+                    onSell={() => {
+                      setSellError(null);
+                      setSellDialogOpen(true);
+                    }}
+                    testMateHref={testMateHref}
+                    deathReportHref={
+                      history?.death_report && !history.viewer.can_manage
+                        ? reportHref(history.death_report)
+                        : null
+                    }
+                    onUndoSale={
+                      undoableSale
+                        ? () => openVoid(undoableSale, "undoSale")
+                        : null
+                    }
                   />
-                </>
+                ) : undefined
+              }
+              onPhotoUpload={
+                canEdit ? (
+                  <PhotoUpload individualNumber={individual.number || ""} />
+                ) : undefined
+              }
+            />
+          </Grid>
+          {/* Main content */}
+          <Grid size={{ xs: 12, lg: 8 }}>
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 3,
+              }}
+            >
+              <IdentitySection
+                individual={individual}
+                isEditing={isEditing}
+                formData={formData}
+                onFieldChange={handleFieldChange}
+              />
+              <PedigreeSection
+                individual={individual}
+                pedigree={pedigree ?? null}
+              />
+              <HealthSection individual={individual} />
+              <HerdHistorySection
+                history={history}
+                onVoid={(row) =>
+                  openVoid(row, row.can_undo_sale ? "undoSale" : "void")
+                }
+                onUndoOperation={(row) => openVoid(row, "undoOperation")}
+                onCorrect={() => {
+                  setCorrectionError(null);
+                  setCorrectionConflict(undefined);
+                  setCorrectionOpen(true);
+                }}
+              />
+              {individual.number && hasPaperCertificate && (
+                <PaperCertificate number={individual.number} />
               )}
-          </Box>
+              <NotesSection
+                individual={individual}
+                isEditing={isEditing}
+                formData={formData}
+                onFieldChange={handleFieldChange}
+              />
+              {(user?.is_admin ||
+                (user?.is_manager && user.is_manager.length > 0)) &&
+                auditEntries.length > 0 && (
+                  <>
+                    <Divider sx={{ my: 4 }} />
+                    <Typography variant="h6" gutterBottom>
+                      Ändringshistorik
+                    </Typography>
+                    <AuditTimeline
+                      tableName="individual"
+                      recordId={individual.id!}
+                      entries={auditEntries}
+                      withoutPhoto={withoutPhoto}
+                      revalidatePath={`/stamboken/individ/${individual.number}`}
+                    />
+                  </>
+                )}
+            </Box>
+          </Grid>
         </Grid>
-      </Grid>
+      </div>
 
       {isEditing && (
         <EditSaveBar

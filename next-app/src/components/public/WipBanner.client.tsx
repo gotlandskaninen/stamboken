@@ -37,7 +37,13 @@ export function WipBanner() {
       <Alert
         severity="info"
         onClose={dismiss}
-        sx={{ borderRadius: 0, justifyContent: "center", displayPrint: "none" }}
+        sx={{
+          borderRadius: 0,
+          justifyContent: "center",
+          displayPrint: "none",
+          // Icon in line with the logo and the page (#335).
+          px: "var(--sb-page-pad)",
+        }}
       >
         Detta är nya Stamboken (beta). <TyckTillLink /> Den gamla versionen
         finns kvar på{" "}

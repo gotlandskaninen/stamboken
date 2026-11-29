@@ -15,7 +15,6 @@ describe("NAV_ITEMS translations", () => {
       "Alla kaniner",
       "Genetik",
       "Provparning",
-      "Profil",
     ]);
   });
 
@@ -27,7 +26,6 @@ describe("NAV_ITEMS translations", () => {
       "All Rabbits",
       "Genetics",
       "Test mating",
-      "Profile",
     ]);
 
     await i18n.changeLanguage("sv");
