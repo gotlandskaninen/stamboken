@@ -4,12 +4,13 @@ isort:skip_file
 """
 
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import utils.database as db  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
+from utils.individual_commands import purge_command_free_text  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
@@ -96,6 +97,22 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             (row.individual.number, row.actor_id, row.reason, row.after),
             (number, self.manager.id, "Kaninen får digitalt intyg", {"number": number}),
         )
+
+    def test_the_change_history_shows_the_reason_until_it_is_purged(self):  # Jonas, #334
+        self._login("man")
+        response = self.client.post(URL, json=self._body(without_photo_reason="Pappret finns inte kvar"))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        individual_id = response.get_json()["individual"]["id"]
+        note = self.client.get(f"/api/audit-log/individual/{individual_id}").get_json()["without_photo"]
+        self.assertEqual((note["reason"], note["changed_by"]), ("Pappret finns inte kvar", "man"))
+
+        # The command log's free text goes after 13 months: the line stays, without its reason.
+        purge_command_free_text(datetime.now(timezone.utc) + timedelta(days=397))
+        note = self.client.get(f"/api/audit-log/individual/{individual_id}").get_json()["without_photo"]
+        self.assertEqual((note["reason"], note["changed_by"]), (None, "man"))
+
+        other = self.individuals[0].id  # registered with a photo, or before Registrera kanin
+        self.assertIsNone(self.client.get(f"/api/audit-log/individual/{other}").get_json()["without_photo"])
 
     def test_without_photo_needs_a_reason_and_writes_nothing_without_one(self):
         self._login("man")

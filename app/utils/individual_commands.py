@@ -1414,6 +1414,43 @@ def own_recent_commands(user, individual_id):
     ]
 
 
+WITHOUT_PHOTO = "RegisterWithoutPhoto"  # Registrera utan foto (#334)
+
+
+def record_without_photo(individual, actor_id, reason):
+    """Why a registration has no photo of its certificate; purge_command_free_text removes the reason in time."""
+    IndividualCommand.create(
+        operation_id=uuid.uuid4(),
+        request_id=uuid.uuid4(),
+        command=WITHOUT_PHOTO,
+        individual=individual,
+        actor=actor_id,
+        after={"number": individual.number},
+        reason=reason,
+    )
+
+
+def without_photo_note(individual_id):
+    """
+    The change history's line for a registration without a photo, or None: the reason (None once purged after
+    FREE_TEXT_RETENTION or with the actor's data), when, and the actor as audit_log names users.
+    """
+    row = (
+        IndividualCommand.select()
+        .where(IndividualCommand.individual == individual_id, IndividualCommand.command == WITHOUT_PHOTO)
+        .order_by(IndividualCommand.id.desc())
+        .first()
+    )
+    if row is None:
+        return None
+    actor = row.actor
+    return {
+        "reason": row.reason,
+        "created_at": row.created_at.isoformat(),
+        "changed_by": (actor.username or actor.email) if actor is not None else None,
+    }
+
+
 def purge_command_free_text(now, *, actor_id=None) -> int:
     """
     Removes the free text from old command log rows (FREE_TEXT_RETENTION), or with `actor_id` from every

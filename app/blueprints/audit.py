@@ -12,6 +12,7 @@ import utils.data_access as da
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from utils.database import AUDITED_TABLES, account_end
+from utils.individual_commands import without_photo_note
 
 from blueprints.common import check_genebank_access, json_login_required, manager_required, problem
 
@@ -93,6 +94,8 @@ def get_audit_log(table_name, record_id):
         from_date=from_date,
         to_date=to_date,
     )
+    if table_name == "individual":  # the reason of Registrera utan foto (#334), shown with the history
+        result["without_photo"] = without_photo_note(int(record_id))
     # Snapshots from before migration 58 hold the account: whole only for admin and matrikel_admin (U2).
     if table_name == "herd" and not (current_user.is_admin or current_user.is_matrikel_admin):
         for entry in result["data"]:
