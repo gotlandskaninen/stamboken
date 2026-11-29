@@ -7,6 +7,7 @@ See ADR-0007 for blueprint conventions.
 
 import logging
 import re
+import uuid
 from datetime import date as date_type
 from datetime import timedelta
 
@@ -14,7 +15,16 @@ import utils.data_access as da
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from peewee import DataError, DoesNotExist, IntegrityError
-from utils.database import DATABASE, Breeding, Color, Herd, Individual, lock_individuals, not_voided
+from utils.database import (
+    DATABASE,
+    Breeding,
+    Color,
+    Herd,
+    Individual,
+    IndividualCommand,
+    lock_individuals,
+    not_voided,
+)
 from utils.herd_tracking import record_herd_tracking
 from utils.individual_commands import GESTATION_DAYS, lock_mother_litters
 from utils.individual_number_v2 import (
@@ -60,7 +70,30 @@ def create_individual():
     form = request.get_json(silent=True)
     if not form or not isinstance(form, dict):
         return problem(400, "Bad Request", "Request body must be a JSON object")
-    return register_individual(form)
+    if "without_photo_reason" not in form:
+        return register_individual(form)
+    # Registrera utan foto (#334): why the certificate is not photographed, kept with the registration.
+    reason = form.pop("without_photo_reason")
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > MAX_WITHOUT_PHOTO_REASON:
+        detail = f"Skriv varför det inte finns något foto av intyget, högst {MAX_WITHOUT_PHOTO_REASON} tecken."
+        return problem(400, "Bad Request", detail, field="without_photo_reason")
+    return register_individual(form, created=lambda individual: _record_without_photo(individual, reason.strip()))
+
+
+MAX_WITHOUT_PHOTO_REASON = 500
+
+
+def _record_without_photo(individual, reason):
+    """The reason in ADR-0017's table, which purges its free text after 13 months and with the actor's data."""
+    IndividualCommand.create(
+        operation_id=uuid.uuid4(),
+        request_id=uuid.uuid4(),
+        command="RegisterWithoutPhoto",
+        individual=individual,
+        actor=current_user.id,
+        after={"number": individual.number},
+        reason=reason,
+    )
 
 
 def register_individual(form, may_register=None, created=None):

@@ -56,6 +56,9 @@ class ShortcutMixin:
             **fields,
         )
 
+    def _without_photo_rows(self):
+        return db.IndividualCommand.select().where(db.IndividualCommand.command == "RegisterWithoutPhoto")
+
     def _written(self):
         """Litters and rabbits in the database: unchanged after a refusal."""
         return db.Breeding.select().count(), db.Individual.select().count()
@@ -82,6 +85,33 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             ("G1", "G1-1911", "G2-1711", date(2025, 5, 10), date(2025, 4, 9), 5, 4),
         )
         self.assertEqual((data["individual"]["number"], data["individual"]["certificate"]), ("G1-2511", "SC-1"))
+
+    def test_without_photo_keeps_the_reason_with_the_registration(self):  # Registrera utan foto, #334
+        self._login("man")  # the genebank's manager, as on Registrera kanin
+        response = self.client.post(URL, json=self._body(without_photo_reason="  Kaninen får digitalt intyg  "))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        number = response.get_json()["individual"]["number"]
+        row = db.IndividualCommand.get(db.IndividualCommand.command == "RegisterWithoutPhoto")
+        self.assertEqual(
+            (row.individual.number, row.actor_id, row.reason, row.after),
+            (number, self.manager.id, "Kaninen får digitalt intyg", {"number": number}),
+        )
+
+    def test_without_photo_needs_a_reason_and_writes_nothing_without_one(self):
+        self._login("man")
+        before = self._written()
+        for reason in ("   ", None, 7, "x" * 501):
+            with self.subTest(reason=reason):
+                response = self.client.post(URL, json=self._body(without_photo_reason=reason))
+                self.assertEqual(response.status_code, 400, response.get_json())
+                self.assertEqual(response.get_json()["field"], "without_photo_reason")
+        self.assertEqual(self._written(), before)
+        self.assertFalse(self._without_photo_rows().exists())
+
+    def test_a_registration_without_the_field_records_no_reason(self):
+        self._login()
+        self.assertEqual(self.client.post(URL, json=self._body()).status_code, 201)
+        self.assertFalse(self._without_photo_rows().exists())
 
     def test_an_explicit_mating_date_is_kept(self):
         self._login()
