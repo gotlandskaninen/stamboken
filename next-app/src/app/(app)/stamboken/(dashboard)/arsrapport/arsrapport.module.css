@@ -775,9 +775,9 @@ button.confirmDanger:hover:not(:disabled) {
   color: var(--sb-ink-2);
   font-weight: 500;
 }
-/* Under "Ändra datum" MUI's box-sizing: inherit picks up the <details> content box's content-box, and the
-   fields grew 26 px past their labels into the next one. */
-.dates input {
+/* Under "Ändra datum" MUI's box-sizing: inherit picks up the <details> content box's content-box: the date
+   fields grew 26 px past their labels into the next one, and "Spara datum" stood 74 px tall. */
+.roundCard details > * {
   box-sizing: border-box;
 }
 .tableError {
