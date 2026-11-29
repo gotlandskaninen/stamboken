@@ -1,7 +1,8 @@
 .container {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 24px 16px 64px;
+  /* No cap: the colour cards fill the width; the texts keep 64ch (#335). */
+  max-width: none;
+  margin: 0;
+  padding: 24px var(--sb-page-pad) 64px;
 }
 .intro {
   max-width: 64ch;

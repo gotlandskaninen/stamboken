@@ -72,7 +72,7 @@ describe("OnboardingChecklist", () => {
     const step = screen.getAllByRole("listitem")[3];
     expect(step).toHaveTextContent("Prova i testmiljön");
     expect(step).toHaveTextContent(
-      "Byt till testmiljön i menyn under din bild.",
+      "Byt till testmiljön i kontomenyn (knappen med ditt namn) eller i menyn på mobilen.",
     );
     expect(step).not.toHaveTextContent("Klart");
     expect(screen.getByRole("link", { name: "Om testmiljön" })).toHaveAttribute(

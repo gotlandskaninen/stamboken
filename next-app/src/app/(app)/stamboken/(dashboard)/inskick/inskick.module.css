@@ -1,7 +1,7 @@
 .container {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 24px 16px 64px;
+  max-width: calc(720px + 2 * var(--sb-page-pad));
+  margin: 0;
+  padding: 24px var(--sb-page-pad) 64px;
   display: flex;
   flex-direction: column;
   gap: 16px;

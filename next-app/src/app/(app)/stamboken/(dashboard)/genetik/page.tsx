@@ -114,37 +114,42 @@ function GenetikPage() {
         }
       />
 
-      {!genebankId ? (
-        // Until the user has loaded, the page cannot tell which genebanks are theirs.
-        user && (
-          <Alert severity="info">
-            Välj en genbank för att visa genetikdata.
-          </Alert>
-        )
-      ) : (
-        <>
-          <Tabs value={activeTab} onChange={handleTabChange}>
-            <Tab label="Översikt" value="oversikt" />
-            <Tab label="Avelsprioritet" value="prioriteringar" />
-            <Tab label="Parningsförslag" value="parningsforslag" />
-          </Tabs>
+      <div className="sb-page">
+        {!genebankId ? (
+          // Until the user has loaded, the page cannot tell which genebanks are theirs.
+          user && (
+            <Alert severity="info">
+              Välj en genbank för att visa genetikdata.
+            </Alert>
+          )
+        ) : (
+          <>
+            <Tabs value={activeTab} onChange={handleTabChange}>
+              <Tab label="Översikt" value="oversikt" />
+              <Tab label="Avelsprioritet" value="prioriteringar" />
+              <Tab label="Parningsförslag" value="parningsforslag" />
+            </Tabs>
 
-          <TabPanel value={activeTab} index="oversikt">
-            {/* keyed so no number from the previous genebank survives a switch */}
-            <OverviewTab key={genebankId} genebankId={genebankId} />
-          </TabPanel>
+            <TabPanel value={activeTab} index="oversikt">
+              {/* keyed so no number from the previous genebank survives a switch */}
+              <OverviewTab key={genebankId} genebankId={genebankId} />
+            </TabPanel>
 
-          <TabPanel value={activeTab} index="prioriteringar">
-            {/* keyed: the previous genebank's rabbits, filters and export message never carry over */}
-            <PrioritiesTab key={genebankId} genebankId={genebankId} />
-          </TabPanel>
+            <TabPanel value={activeTab} index="prioriteringar">
+              {/* keyed: the previous genebank's rabbits, filters and export message never carry over */}
+              <PrioritiesTab key={genebankId} genebankId={genebankId} />
+            </TabPanel>
 
-          <TabPanel value={activeTab} index="parningsforslag">
-            {/* keyed so the form resets when the genebank changes */}
-            <BreedingSuggestionsTab key={genebankId} genebankId={genebankId} />
-          </TabPanel>
-        </>
-      )}
+            <TabPanel value={activeTab} index="parningsforslag">
+              {/* keyed so the form resets when the genebank changes */}
+              <BreedingSuggestionsTab
+                key={genebankId}
+                genebankId={genebankId}
+              />
+            </TabPanel>
+          </>
+        )}
+      </div>
     </React.Fragment>
   );
 }

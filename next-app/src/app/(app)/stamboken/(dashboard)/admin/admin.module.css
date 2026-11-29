@@ -8,14 +8,14 @@
 
 .ad-container {
   width: 100%;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0 24px;
+  max-width: none;
+  margin: 0;
+  padding: 0 var(--sb-page-pad);
   box-sizing: border-box;
 }
 
 .ad-main {
-  padding: 24px 24px 64px;
+  padding: 24px var(--sb-page-pad) 64px;
 }
 
 /* Masthead (handoff rad 25-27) — kompaktare än besättningssidan */
@@ -275,14 +275,7 @@
   padding: 4px 20px 20px;
 }
 
-/* Mobil (handoff rad 142-145) — 16px gutters < 640px, ADR-0010 läsbar reserv */
-@media (max-width: 639px) {
-  .ad-container,
-  .ad-main {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-}
+/* Mobil: 16px sidmarginal kommer från --sb-page-pad (ADR-0010 läsbar reserv) */
 
 /* ============ system-undersidor ============ */
 

@@ -1,9 +1,9 @@
 /* Provparning — breeder-facing, mobile-first (ADR-0010): one column on phones,
    form + results side by side from 900px. */
 .container {
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 20px 16px 64px;
+  max-width: none;
+  margin: 0;
+  padding: 20px var(--sb-page-pad) 64px;
 }
 .layout {
   display: grid;

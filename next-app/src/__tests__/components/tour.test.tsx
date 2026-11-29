@@ -84,6 +84,19 @@ describe("stepsFor", () => {
     expect(inkorg.target).toBe('[data-tour="nav-inkorg"], [data-tour="menu"]');
   });
 
+  it("points Profil and mode at the account menu and roles at Administrera", () => {
+    const targets = (user: UserContext, id: string) => step(user, id)!.target;
+    expect(targets(member, "profil")).toBe(
+      '[data-tour="user-menu"], [data-tour="menu"]',
+    );
+    expect(targets(manager, "mode")).toBe(
+      '[data-tour="user-menu"], [data-tour="menu"]',
+    );
+    expect(targets(manager, "roles")).toBe(
+      '[data-tour="admin-menu"], [data-tour="menu"]',
+    );
+  });
+
   it("skips steps whose target is not on the page, in order", () => {
     const onPage = new Set(['[data-tour="rabbit-card"]']);
     const find = (sel: string) => (onPage.has(sel) ? document.body : null);

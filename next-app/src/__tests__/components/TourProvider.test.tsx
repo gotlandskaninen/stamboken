@@ -13,13 +13,15 @@ import { SnackbarProvider } from "@/components/SnackbarProvider";
 
 const mocks = vi.hoisted(() => ({
   pathname: "/stamboken/min-besattning",
-  user: { id: 7 } as unknown,
+  user: { id: 7, is_owner: ["G1"] } as unknown,
+  mode: "prod",
   steps: [] as unknown[],
   importFails: false,
   drive: vi.fn(),
   driverConfig: null as null | Record<string, unknown>,
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => mocks.mode }));
 vi.mock("@/lib/user-context", () => ({ useOptionalUser: () => mocks.user }));
 vi.mock("@/components/tour/tour", async (original) => ({
   ...(await original<typeof import("@/components/tour/tour")>()),
@@ -83,6 +85,8 @@ beforeEach(() => {
   window.matchMedia = vi.fn(() => ({ matches: false })) as never;
   localStorage.clear();
   mocks.pathname = "/stamboken/min-besattning";
+  mocks.user = { id: 7, is_owner: ["G1"] };
+  mocks.mode = "prod";
   mocks.steps = [STEP];
   mocks.importFails = false;
   mocks.drive.mockClear();
@@ -133,6 +137,34 @@ describe("the offer", () => {
     mocks.pathname = "/stamboken/arsrapport";
     renderShell();
     expect(screen.queryByRole("region", OFFER)).toBeNull();
+  });
+
+  // Without a herd Min besättning redirects (#333), so the offer follows the user.
+  it("shows on Adminpanelen for a matrikeladmin without a herd", () => {
+    mocks.user = { id: 7, is_owner: null, is_matrikel_admin: true };
+    mocks.pathname = "/stamboken/admin";
+    renderShell();
+    expect(screen.getByRole("region", OFFER)).toBeInTheDocument();
+  });
+
+  it("shows on Alla kaniner for a member without a herd or a role", () => {
+    mocks.user = { id: 7, is_owner: null };
+    mocks.pathname = "/stamboken/alla-kaniner";
+    const { unmount } = renderShell();
+    expect(screen.getByRole("region", OFFER)).toBeInTheDocument();
+    unmount();
+    mocks.pathname = "/stamboken/admin";
+    renderShell();
+    expect(screen.queryByRole("region", OFFER)).toBeNull();
+  });
+
+  // In testmiljön Adminpanelen only asks to switch, so a role without a herd lands on Alla kaniner.
+  it("shows on Alla kaniner for a matrikeladmin without a herd in testmiljön", () => {
+    mocks.user = { id: 7, is_owner: null, is_matrikel_admin: true };
+    mocks.mode = "demo";
+    mocks.pathname = "/stamboken/alla-kaniner";
+    renderShell();
+    expect(screen.getByRole("region", OFFER)).toBeInTheDocument();
   });
 
   // A context change while the page hydrates makes React client-render a

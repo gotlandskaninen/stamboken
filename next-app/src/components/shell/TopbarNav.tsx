@@ -4,24 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { badgeKey, badgeLabel, navItemsFor, RESURSER } from "./nav-items";
+import { badgeLabel, navItemsFor, RESURSER } from "./nav-items";
 import styles from "./topbar.module.css";
 
 export function TopbarNav({
   worksInQueue = false,
   unread = 0,
+  hasHerd = true,
 }: {
   worksInQueue?: boolean;
   unread?: number;
+  hasHerd?: boolean;
 }) {
   const pathname = usePathname();
   const { t } = useTranslation();
   return (
     <nav className={styles.nav} aria-label="Huvudmeny">
-      {navItemsFor(worksInQueue).map((item) => {
+      {navItemsFor(worksInQueue, hasHerd).map((item) => {
         const active = pathname.startsWith(item.href);
-        const badge =
-          item.key === badgeKey(worksInQueue) ? badgeLabel(unread) : null;
+        const badge = item.key === "inkorg" ? badgeLabel(unread) : null;
         return (
           <Link
             key={item.key}

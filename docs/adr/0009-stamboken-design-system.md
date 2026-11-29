@@ -45,10 +45,16 @@ och ingen ny kod får följa Mira-mönster.
    flervariant-teman, temaväljare, sidebar- och navbar-skal.
 4. **Bara ljust tema.** Ett framtida mörkt läge är en utökning av
    token-lagret, inte ett andra temaobjekt.
-5. **Appskal** utan sidebar: sticky topbar med inline-navigering (≥900 px) /
-   hamburgermeny (<900 px), masthead, sticky flikar och EU-sidfot
-   (`next-app/src/components/shell/`). Rollstyrda val (t.ex. Admin) ligger i
-   avatarmenyn.
+5. **Appskal** utan sidebar: sticky topbar med inline-navigering (≥1280 px) /
+   hamburgermeny (<1280 px), masthead, sticky flikar och EU-sidfot
+   (`next-app/src/components/shell/`). Rollstyrda val ligger under
+   Administrera, en egen meny i toppraden (≥1280 px) och en grupp i
+   hamburgermenyn (<1280 px); kontot, notiserna, Mina inskick och hjälpen
+   ligger i kontomenyn (knappen med namnet), och under 1280 px finns allt i
+   hamburgermenyn med samma grupper (#333). Toppraden och sidorna går över
+   hela bredden, vänsterställda, med sidmarginalen i
+   `next-app/src/styles/layout.css` (16, 24 och 40 px, som den publika sidan); smala formulär behåller sin bredd men
+   ställs till vänster (#335).
 6. **Min besättning** har fyra flikar — Översikt, Kaniner, Kullar & parningar
    och Släktträd — definierade i `MB_TABS`
    (`next-app/src/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning-ui.tsx`)

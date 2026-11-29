@@ -15,8 +15,18 @@ export async function startTourFromMenu(page: Page) {
     undefined,
     { timeout: 60_000 },
   );
-  await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("menuitem", { name: "Visa runt" }).click();
+  // From 1280 px the account menu has the item; below that the drawer (#333).
+  const account = page.getByRole("button", { name: /^Konto/ });
+  if (await account.isVisible()) {
+    await account.click();
+    await page.getByRole("menuitem", { name: "Visa runt" }).click();
+  } else {
+    await page.getByRole("button", { name: /^Meny/ }).click();
+    await page
+      .getByRole("navigation", { name: "Mobilmeny" })
+      .getByRole("button", { name: "Visa runt" })
+      .click();
+  }
   await expect(tourPopover(page)).toBeVisible();
 }
 

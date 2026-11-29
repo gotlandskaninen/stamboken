@@ -99,21 +99,22 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "profil",
-    target: nav("profil"),
+    // Profil is in the account menu (wide) or the drawer (narrow).
+    target: '[data-tour="user-menu"], [data-tour="menu"]',
     href: `${MANUAL_PATH}#uppdatera-din-profil`,
   },
   {
     id: "mode",
-    target: '[data-tour="user-menu"]',
+    target: '[data-tour="user-menu"], [data-tour="menu"]',
     href: `${MANUAL_PATH}#testmiljön-och-riktiga-stamboken`,
     // The switch is in the menu only for those with access to the real stamboken.
     when: (user) => user.v2_prod_access,
   },
   {
     id: "roles",
-    target: '[data-tour="user-menu"]',
+    target: '[data-tour="admin-menu"], [data-tour="menu"]',
     href: adminHref,
-    // Everyone who sees Adminpanelen in the menu (admin, genbanksansvarig,
+    // Everyone who sees Adminpanelen under Administrera (admin, genbanksansvarig,
     // matrikeladmin) also sees Matrikel there.
     when: isMemberAdmin,
   },

@@ -8,11 +8,7 @@ import {
   warningText,
   type InskickStatus,
 } from "@/lib/inkorg";
-import {
-  badgeKey,
-  badgeLabel,
-  navItemsFor,
-} from "@/components/shell/nav-items";
+import { badgeLabel, navItemsFor } from "@/components/shell/nav-items";
 
 describe("statusText", () => {
   it.each<[InskickStatus, string]>([
@@ -105,30 +101,32 @@ describe("noticeHref", () => {
 });
 
 describe("nav visibility and badge", () => {
-  const keys = (w: boolean) => navItemsFor(w).map((i) => i.key);
+  const keys = (w: boolean, herd = true) =>
+    navItemsFor(w, herd).map((i) => i.key);
 
-  it("shows Mina inskick to everyone and no Inkorg to non-workers", () => {
-    expect(keys(false)).toContain("inskick");
+  it("keeps Mina inskick and Profil out of the nav, and Inkorg from non-workers", () => {
+    expect(keys(false)).not.toContain("inskick");
+    expect(keys(false)).not.toContain("profil");
     expect(keys(false)).not.toContain("inkorg");
+  });
+
+  it("shows Min besättning only to those with a herd", () => {
+    expect(keys(false, true)).toContain("min-besattning");
+    expect(keys(false, false)).not.toContain("min-besattning");
   });
 
   it("shows Årsrapport to everyone", () => {
     expect(keys(false)).toContain("arsrapport");
-    expect(navItemsFor(false).find((i) => i.key === "arsrapport")?.href).toBe(
-      "/stamboken/arsrapport",
-    );
+    expect(
+      navItemsFor(false, true).find((i) => i.key === "arsrapport")?.href,
+    ).toBe("/stamboken/arsrapport");
   });
 
-  it("shows Inkorg to queue workers", () => {
-    expect(keys(true)).toContain("inskick");
-    expect(navItemsFor(true).find((i) => i.key === "inkorg")?.href).toBe(
+  it("shows Inkorg to queue workers, last", () => {
+    expect(keys(true).at(-1)).toBe("inkorg");
+    expect(navItemsFor(true, true).find((i) => i.key === "inkorg")?.href).toBe(
       "/stamboken/inkorg",
     );
-  });
-
-  it("puts the badge on Inkorg for workers and on Mina inskick otherwise", () => {
-    expect(badgeKey(true)).toBe("inkorg");
-    expect(badgeKey(false)).toBe("inskick");
   });
 
   it("formats the unread count", () => {

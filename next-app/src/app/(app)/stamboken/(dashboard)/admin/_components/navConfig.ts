@@ -29,7 +29,7 @@ const isAdminOrManager = (ctx: NavCtx) => isAdmin(ctx) || isManager(ctx);
 /**
  * Medlemsregistret (/medlem/matrikel, /medlem/ansokningar,
  * /medlem/statistik) ligger utanför adminpanelens layout och får därför
- * ingen flik i NAV_CONFIG — men landningskortet, avatar-menyn och
+ * ingen flik i NAV_CONFIG — men landningskortet, Administrera-menyn och
  * layout-gaten delar detta predikat (samma trio som API:ets
  * check_matrikel_access: admin, genbanksansvarig eller matrikeladmin).
  */
@@ -125,6 +125,17 @@ export const NAV_CONFIG: AdminNavGroup[] = [
     ],
   },
 ];
+
+/**
+ * Where a user lands: Min besättning with a herd, else Adminpanelen for a role,
+ * else Alla kaniner (#333). In testmiljön Adminpanelen only asks to switch, so not there.
+ */
+export function startPage(user: UserContext, demo: boolean): string {
+  if (user.is_owner?.length) return "/stamboken/min-besattning";
+  return hasAnyVisible(user) && !demo
+    ? "/stamboken/admin"
+    : "/stamboken/alla-kaniner";
+}
 
 /** Layout-level 404 + user-menu predicate. */
 export function hasAnyVisible(user: UserContext): boolean {

@@ -168,26 +168,37 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 ### Hitta i Stamboken
 
 Högst upp finns menyn med länkarna **Min besättning**, **Alla kaniner**, **Genetik**,
-**Provparning**, **Profil**, **Mina inskick** och **Årsrapport**. Arbetar du med
-inläsningen av intyg finns också **Inkorg**. Under **Resurser** finns
-**Färgatlas** och **Avelsråd**. På mobilen ligger länkarna bakom
-menyknappen (tre streck) längst till vänster, och där finns också **Tyck till**.
-Logotypen **Stamboken** tar dig alltid till Min besättning.
+**Provparning** och **Årsrapport**. Arbetar du med inläsningen av intyg finns också
+**Inkorg**. Under **Resurser** finns **Färgatlas** och **Avelsråd**. Har du en roll i
+föreningen finns **Administrera**, med **Adminpanel** (om du har rollen) och
+**Medlemsansökningar**, **Matrikel** och **Statistik** (om du hanterar
+medlemsregistret).
+
+Logotypen **Stamboken** tar dig till din startsida, samma sida som du kommer till när du
+loggar in: Min besättning. Har du ingen besättning syns inte Min besättning, och
+startsidan är Adminpanelen om du når den, annars Alla kaniner. I testmiljön är den då
+alltid Alla kaniner.
 
 Till höger finns:
 
 - **SV / EN** – byter språk.
 - Klockan **Notiser** – meddelanden från systemet medan du arbetar, till exempel
   bekräftelser och fel.
-- Din avatar (initialer eller bild) – menyn med **Profil**, **Notiser** (sidan med dina
-  notiser, se [Notiser](#notiser)), **Manual** (den här manualen), **Visa runt**
-  (en [rundtur](#visa-runt)), **Tyck till**,
-  **Adminpanel** (om du har rollen), **Medlemsansökningar**, **Matrikel** och **Statistik**
-  (om du hanterar medlemsregistret), **Byt till testmiljön** / **Byt till riktiga
-  stamboken** och **Logga ut**.
+- Knappen med ditt namn (på skärmar smalare än 1440 pixlar bara dina initialer) –
+  kontomenyn med **Profil**, **Notiser** (sidan med dina
+  notiser, se [Notiser](#notiser)), **Mina inskick**, **Manual** (den här manualen),
+  **Visa runt** (en [rundtur](#visa-runt)), **Tyck till**, **Byt till testmiljön** /
+  **Byt till riktiga stamboken** och **Logga ut**.
 
-Har du olästa notiser står antalet vid **Notiser** i avatarmenyn och vid **Mina inskick**
-(eller **Inkorg**) i menyn.
+På mobilen och på skärmar smalare än 1280 pixlar finns allt i en enda meny bakom
+menyknappen (tre streck) längst till vänster:
+först sidorna, sedan **Resurser**, **Administrera** och **Hjälp och konto**, där det som
+annars finns i kontomenyn ligger. Menyn stängs när du väljer något, när du trycker
+utanför den och med **✕**.
+
+Har du olästa notiser står antalet på knappen med ditt namn, vid **Notiser** i
+kontomenyn och på menyknappen på mobilen. Arbetar du med inläsningen står det också vid
+**Inkorg**.
 
 Den blå rutan "Detta är nya Stamboken (beta)" stänger du med **Stäng**. Valet sparas
 i webbläsaren.
@@ -196,7 +207,7 @@ i webbläsaren.
 
 Rundturen pekar ut de viktigaste delarna av sidan du är på, en i taget. Varje steg har
 en kort text. De flesta steg har också en länk **Läs mer** hit till manualen, eller till
-guiden för matrikeln. Du startar rundturen med **Visa runt** i avatarmenyn, eller i rutan
+guiden för matrikeln. Du startar rundturen med **Visa runt** i kontomenyn (på mobilen i menyn), eller i rutan
 "Kom igång med din besättning" på Min besättning.
 
 - **Nästa** och **Tillbaka** flyttar mellan stegen.
@@ -204,14 +215,15 @@ guiden för matrikeln. Du startar rundturen med **Visa runt** i avatarmenyn, ell
 - Rundturen visar bara det som finns på sidan. Starta den på Min besättning för att se
   flikarna, och på en kanins sida för att se foto och intyg.
 
-Första gången du kommer till Min besättning frågar Stamboken om du vill se rundturen.
+Första gången du kommer till din startsida (Min besättning, eller utan besättning
+Adminpanelen eller Alla kaniner) frågar Stamboken om du vill se rundturen.
 Svarar du **Nej tack**, eller har du redan sett rundturen, frågar den inte igen. Valet
 sparas i webbläsaren.
 
 #### Tyck till
 
 Fungerar något inte, eller saknar du något? Klicka **Tyck till**. Fliken **Tyck till**
-sitter på högra kanten av varje sida. Samma val finns i avatarmenyn, i mobilens meny,
+sitter på högra kanten av varje sida. Samma val finns i kontomenyn, i mobilens meny,
 i den blå rutan och längst ned på sidan.
 
 1. Välj under **Vad gäller det?**: **Något fungerar inte** eller **Jag önskar något**.
@@ -242,7 +254,7 @@ Stamboken finns i två utgåvor med samma utseende:
   "TESTMILJÖ – här kan du öva fritt. Allt återställs varje natt.", visar att du är där.
 
 När du loggar in hamnar du i riktiga stamboken. Vill du prova något utan att
-ändra på riktigt byter du till testmiljön i avatarmenyn: **Byt till testmiljön**,
+ändra på riktigt byter du till testmiljön i kontomenyn (på mobilen i menyn): **Byt till testmiljön**,
 bekräfta med **Ja, byt till testmiljön**. Där kan du klicka runt fritt. Samma väg
 tillbaka: **Byt till riktiga stamboken**.
 
@@ -546,7 +558,8 @@ sparas bilden i webbläsaren och laddas upp när nätet är tillbaka.
 Har du pappersintyg som ska in i Stamboken kan du fotografera dem och skicka in
 fotona. De som arbetar med inläsningen lägger in kaninerna åt dig.
 
-1. Välj **Mina inskick** i menyn och klicka **Ladda upp intyg**.
+1. Klicka **Ladda upp intyg** under fliken **Kaniner** på Min besättning. Du hittar
+   knappen också på sidan **Mina inskick** i kontomenyn.
 2. Välj **Besättning**. Har du bara en är den redan vald. Arbetar du med inläsningen
    är **Besättning** ett sökfält där du kan välja vilken besättning som helst.
 3. Klicka **Ta foto eller välj filer**. På telefonen kan du välja kameran eller
@@ -739,7 +752,7 @@ medlemskapet. En familjemedlem eller skötare loggar sedan in med sin egen
 e-postadress och en kod, och kan sköta besättningen när du har gett personen
 åtkomst.
 
-1. Öppna avatarmenyn och klicka **Profil**. Du kommer till sidan **Min profil**. Gå till rutan **Personer i medlemskapet**.
+1. Öppna kontomenyn (på mobilen menyn) och klicka **Profil**. Du kommer till sidan **Min profil**. Gå till rutan **Personer i medlemskapet**.
 2. Klicka **Lägg till person**.
 3. Fyll i **Förnamn**, **Efternamn** och **E-post** (personens egen adress). Utan
    e-post kan personen inte logga in med kod. **Telefon** är valfritt.
@@ -794,11 +807,12 @@ under rubriken. Sidan har fyra flikar.
   den första parningen och **Prova i testmiljön**) som bockas av när de är gjorda.
   Startdjuren räknas som klara när besättningen har en levande, okastrerad hane och
   hona. Steget **Prova i testmiljön** säger "Vill du prova utan att ändra något på
-  riktigt? Byt till testmiljön i menyn under din bild. Där kan du klicka runt fritt, och
+  riktigt? Byt till testmiljön i kontomenyn (knappen med ditt namn) eller i menyn på
+  mobilen. Där kan du klicka runt fritt, och
   allt återställs varje natt." Länken **Om testmiljön** leder till
   [Testmiljön och riktiga stamboken](#testmiljön-och-riktiga-stamboken). Steget visas
   för konton med tillgång till riktiga stamboken, och det bockas av när du har bytt till
-  testmiljön i menyn under din bild i den här webbläsaren. Knappen **Ny parning** visas
+  testmiljön i den här webbläsaren. Knappen **Ny parning** visas
   när besättningen har en levande hona; hanen kan vara lånad. **Stäng** döljer rutan i
   den här webbläsaren, för testmiljön och riktiga stamboken var för sig.
 - Fyra siffror: **Aktiva kaniner**, **Avelsdjur** (aktiva, okastrerade honor och
@@ -1153,8 +1167,8 @@ på den. Vart den leder beror på vad den gäller:
 - en notis om att ditt inskick är klart leder till **Mina inskick**;
 - övriga notiser leder till ärendet i inkorgen.
 
-**Markera alla som lästa** läser alla. Antalet olästa visas i menyn, vid **Mina inskick** (eller **Inkorg**) och
-vid **Notiser** under kontomenyn.
+**Markera alla som lästa** läser alla. Antalet olästa visas på knappen med ditt namn, vid **Notiser** i
+kontomenyn och på menyknappen på mobilen, och vid **Inkorg** om du arbetar med inläsningen.
 
 #### Kontrollera köparens e-postadress
 
@@ -1338,7 +1352,7 @@ fram, laddar du om sidan om en stund.
 
 ### Skapa och redigera besättningar i din genbank
 
-Via avatarmenyn **Adminpanel** når du **Besättningar i Gotlandskanin** (eller din
+Via **Administrera** → **Adminpanel** når du **Besättningar i Gotlandskanin** (eller din
 genbank) och **Genbanker**. Här skapar du nya besättningar och rättar
 kontaktuppgifter; stegen är samma som för administratör, se
 [Skapa en besättning](#skapa-en-besättning) och [Besättning – redigera](#besättning--redigera).
@@ -1612,7 +1626,7 @@ adminpanelen.
 
 ## Del 3 – Administratör
 
-Adminpanelen öppnas från avatarmenyn **Adminpanel** och finns bara i riktiga stamboken.
+Adminpanelen öppnas från **Administrera** → **Adminpanel** och finns bara i riktiga stamboken.
 Flikarna är **Översikt**, **Användare**, **Besättningar**, **Genbanker**, **Utskick** och
 **System**.
 Ändringar sparas när du klickar **Spara** eller slår om ett reglage. Det kommer inget
@@ -1675,7 +1689,7 @@ I kortet **Status och åtkomst** på användarens sida:
 - **Tillgång till den riktiga stamboken i den nya versionen** – är på för alla aktiva
   konton, och ett konto som en medlem skapar själv får den direkt. Med tillgång hamnar
   användaren i riktiga stamboken vid inloggningen och byter till testmiljön i
-  avatarmenyn. Utan tillgång hamnar kontot i testmiljön och har inget val **Byt till
+  kontomenyn. Utan tillgång hamnar kontot i testmiljön och har inget val **Byt till
   riktiga stamboken**.
 - **Webbkurs genomförd (validerad)** – i produktion frågar nya Stamboken inte efter den.
   Gamla Stamboken kräver den, både vid Google-inloggning och för att visa kaninerna
