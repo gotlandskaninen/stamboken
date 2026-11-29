@@ -98,6 +98,32 @@ describe("UploadForm", () => {
     expect(form.get("take")).toBe("1");
   });
 
+  it("keeps the chosen files while a send runs", async () => {
+    let finish: (r: unknown) => void = () => {};
+    uploadIntyg.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    render(<UploadForm herds={["G9001"]} />);
+    pick();
+    fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+    try {
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Ta foto eller välj filer" }),
+        ).toBeDisabled(),
+      );
+      expect(
+        screen.getByRole("button", { name: "Ta bort intyg.pdf" }),
+      ).toBeDisabled();
+    } finally {
+      // Settle the send: React entangles a pending async transition with later ones.
+      finish({ ok: false, error: "Avbrutet" });
+    }
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Ta foto eller välj filer" }),
+      ).toBeEnabled(),
+    );
+  });
+
   it.each(["demo", "prod"] as const)(
     "sends the files once from the %s form",
     async (mode) => {

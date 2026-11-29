@@ -199,6 +199,7 @@ export function UploadForm({
                     <button
                       type="button"
                       className="sb-btn sb-btn-secondary sb-btn-sm"
+                      disabled={pending}
                       onClick={() => retake(i)}
                     >
                       Ta om
@@ -208,6 +209,7 @@ export function UploadForm({
                     type="button"
                     className="sb-btn sb-btn-ghost sb-btn-sm"
                     aria-label={`Ta bort ${f.name}`}
+                    disabled={pending}
                     onClick={() => removeFile(i)}
                   >
                     Ta bort
@@ -226,6 +228,8 @@ export function UploadForm({
           <button
             type="button"
             className={`sb-btn sb-btn-secondary ${styles.bigBtn}`}
+            // The files of a running send are fixed: a photo added now would never be sent.
+            disabled={pending}
             onClick={() => inputRef.current?.click()}
           >
             Ta foto eller välj filer
