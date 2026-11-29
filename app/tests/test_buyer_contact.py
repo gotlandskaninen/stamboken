@@ -873,6 +873,15 @@ class TestErasure(BuyerBase):
         )
         self.assertEqual(self._search("man", f"?date_to={on(-1)}").get_json()["buyers"], [])
 
+    def test_an_address_without_a_current_permission_is_not_shown_and_a_compact_date_compares_as_a_date(self):
+        db.BuyerContact.update(contact_consent_at=None, membership_optin_at=NOW - timedelta(days=400)).where(
+            db.BuyerContact.id == self.contact_id
+        ).execute()
+        (buyer,) = self._search("man", "?q=Uniquebuyer").get_json()["buyers"]
+        self.assertIsNone(buyer["email"])
+        compact = (SALE + timedelta(days=-1)).strftime("%Y%m%d")  # parses as a date, once compared as text
+        self.assertEqual(self._search("man", f"?date_to={compact}").get_json()["buyers"], [])
+
     def test_an_expired_membership_opt_in_is_not_shown_as_current(self):
         db.BuyerContact.update(membership_optin_at=NOW - timedelta(days=400)).where(
             db.BuyerContact.id == self.contact_id

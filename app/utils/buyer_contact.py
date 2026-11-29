@@ -132,7 +132,7 @@ def search_buyers(user, filters):
     for contact_id, rows in held.items():
         # The sale holding the buyer is chosen before the sale filters: the active row, else the latest voided one
         # (a withdrawn report keeps its buyer, ADR-0016); a correction's old row never stands for the buyer.
-        rows = [r for r in rows if r.voided_at is None] or [max(rows, key=lambda r: r.id)]
+        rows = [r for r in rows if r.voided_at is None] or [max(rows, key=lambda r: (r.voided_at, r.id))]
         if not any(matches(r) for r in rows):
             continue
         if len(buyers) >= BUYER_SEARCH_MAX:
@@ -143,8 +143,12 @@ def search_buyers(user, filters):
             "name": contact.name,
             "town": contact.town,
             "postal_address": contact.postal_address,
-            # a notice-only address is kept for the information mail alone, never for contact
-            "email": None if contact.email_notice_only else contact.email,
+            # an address kept for the information mail alone, or not yet checked, is not shown for contact
+            "email": None
+            if contact.email_notice_only
+            or contact.email_review_pending
+            or not (contact.contact_consent_at or _membership_current(contact))
+            else contact.email,
             "phone": contact.phone,
             "contact_consent": contact.contact_consent_at is not None,
             "membership_optin": _membership_current(contact),

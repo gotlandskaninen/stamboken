@@ -137,7 +137,7 @@ def list_buyer_contacts():
     try:
         for key in ("date_from", "date_to"):
             if key in filters:
-                date.fromisoformat(filters[key])
+                filters[key] = date.fromisoformat(filters[key]).isoformat()  # "20260101" parses but compares as text
     except ValueError:
         return problem(400, "Ogiltigt datum", "Ange datum som ÅÅÅÅ-MM-DD.")
     if not filters:

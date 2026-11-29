@@ -122,7 +122,11 @@ export function BuyerList({
       </ul>
       <ConfirmDialog
         open={target !== null}
-        title={target ? `Ta bort uppgifterna om ${target.name}?` : ""}
+        title={
+          target
+            ? `Ta bort uppgifterna om ${target.name}, ${target.sales.map((s) => `${s.number} ${s.date}`).join(", ")}?`
+            : ""
+        }
         body={ERASE_BODY}
         confirmLabel="Ta bort"
         confirmColor="error"
