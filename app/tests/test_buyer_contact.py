@@ -856,6 +856,23 @@ class TestErasure(BuyerBase):
         (buyer,) = self._search("man", "?q=Uniquebuyer").get_json()["buyers"]
         self.assertEqual([s["withdrawn"] for s in buyer["sales"]], [False])
 
+    def test_an_old_date_filter_never_returns_a_corrected_sales_voided_row(self):
+        old = self.sale
+        db.HerdTracking.create(
+            individual=old.individual,
+            herd=old.herd,
+            from_herd=old.from_herd,
+            herd_tracking_date=on(-5),
+            kind="TRANSFER",
+            operation_id=new_operation_id(),
+            holder_contact=old.holder_contact,
+            voided_at=NOW,
+            voided_by_user=self.manager,
+            voided_operation_id=new_operation_id(),
+            voided_reason="Rättad",
+        )
+        self.assertEqual(self._search("man", f"?date_to={on(-1)}").get_json()["buyers"], [])
+
     def test_an_expired_membership_opt_in_is_not_shown_as_current(self):
         db.BuyerContact.update(membership_optin_at=NOW - timedelta(days=400)).where(
             db.BuyerContact.id == self.contact_id

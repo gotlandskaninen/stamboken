@@ -112,22 +112,29 @@ def search_buyers(user, filters):
         query = query.where(Herd.genebank.in_(user.is_manager or []))
     if text := (filters.get("q") or "").strip():
         query = query.where(BuyerContact.name.contains(text) | BuyerContact.town.contains(text))
-    if number := (filters.get("number") or "").strip():
-        query = query.where(Individual.number == number.upper())
-    if herd := (filters.get("herd") or "").strip():
-        query = query.where(seller.herd == herd.upper())
-    if filters.get("date_from"):
-        query = query.where(HerdTracking.herd_tracking_date >= filters["date_from"])
-    if filters.get("date_to"):
-        query = query.where(HerdTracking.herd_tracking_date <= filters["date_to"])
+    number = (filters.get("number") or "").strip().upper()
+    herd = (filters.get("herd") or "").strip().upper()
+    date_from, date_to = filters.get("date_from"), filters.get("date_to")
+
+    def matches(row):
+        day = row.herd_tracking_date.isoformat()
+        return (
+            (not number or row.individual.number == number)
+            and (not herd or (row.from_herd_id and row.from_herd.herd == herd))
+            and (not date_from or day >= date_from)
+            and (not date_to or day <= date_to)
+        )
+
     held = {}
     for row in query.order_by(BuyerContact.name, BuyerContact.id, HerdTracking.herd_tracking_date.desc()):
         held.setdefault(row.holder_contact_id, []).append(row)
     buyers = {}
     for contact_id, rows in held.items():
-        # a voided row counts only when no active one holds the buyer: a withdrawn report keeps its buyer
-        # (ADR-0016), while a correction leaves the old row voided beside the new one that carries the buyer
-        rows = [r for r in rows if r.voided_at is None] or rows
+        # The sale holding the buyer is chosen before the sale filters: the active row, else the latest voided one
+        # (a withdrawn report keeps its buyer, ADR-0016); a correction's old row never stands for the buyer.
+        rows = [r for r in rows if r.voided_at is None] or [max(rows, key=lambda r: r.id)]
+        if not any(matches(r) for r in rows):
+            continue
         if len(buyers) >= BUYER_SEARCH_MAX:
             return _logged_buyers(buyers, user, truncated=True)
         contact = rows[0].holder_contact

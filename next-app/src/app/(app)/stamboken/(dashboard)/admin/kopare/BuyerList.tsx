@@ -28,7 +28,8 @@ export type Buyer = {
 
 const ERASE_BODY =
   "Köparens namn, ort, postadress, e-post och telefon tas bort för just den " +
-  "här försäljningen, och försäljningens bifogade original tas bort. " +
+  "här försäljningen. Allt original i samma inlämning tas också bort: " +
+  "bevis och fritext för kaninen, och alla sidor i en kopplad pappersrapport. " +
   "Försäljningen och kaninens historik står kvar, men utan köparens namn. " +
   "Har samma person köpt fler kaniner finns de uppgifterna kvar och " +
   "tas bort var för sig. Det går inte att ångra.";

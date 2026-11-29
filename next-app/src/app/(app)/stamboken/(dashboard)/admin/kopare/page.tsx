@@ -1,5 +1,6 @@
 import { fetchApi } from "@/lib/api";
 import { requireHerdAdmin } from "../_lib/requireAdmin";
+import { requireAdminProdMode } from "../_lib/requireAdminProdMode";
 import ds from "@/styles/ds-admin.module.css";
 import { BuyerList, type Buyer } from "./BuyerList";
 
@@ -17,6 +18,7 @@ export default async function BuyersPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireHerdAdmin();
+  await requireAdminProdMode(); // in demo the layout asks to switch; no read may be logged in prod meanwhile
   const sp = await searchParams;
   const qs = new URLSearchParams();
   for (const k of ["q", "number", "herd", "date_from", "date_to"]) {
