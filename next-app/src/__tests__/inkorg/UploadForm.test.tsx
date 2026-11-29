@@ -82,6 +82,21 @@ describe("UploadForm", () => {
     );
   });
 
+  it("with onSent sends for the given herd and leaves the item to onSent (Registrera kanin, #334)", async () => {
+    uploadIntyg.mockResolvedValueOnce({ ok: true, documents: [], itemId: 15 });
+    const onSent = vi.fn().mockResolvedValue(undefined);
+    render(<UploadForm herds={["G9001"]} onSent={onSent} />);
+    expect(screen.queryByLabelText("Besättning")).toBeNull();
+    expect(screen.queryByLabelText("Meddelande (valfritt)")).toBeNull();
+    pick();
+    fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(onSent).toHaveBeenCalledWith(15));
+    expect(push).not.toHaveBeenCalled();
+    const form = uploadIntyg.mock.calls[0][0] as FormData;
+    expect(form.get("herd")).toBe("G9001");
+    expect(form.has("message")).toBe(false);
+  });
+
   it.each(["demo", "prod"] as const)(
     "sends the files once from the %s form",
     async (mode) => {

@@ -21,13 +21,17 @@ const MAX_FILE = 25 * 1024 * 1024;
 /**
  * `herds` are the user's own. Someone who works in the queue may upload for
  * any herd, so they get `herdOptions` to search instead (as SalePanel's buyer).
+ * With `onSent` the sender works the item herself (Registrera kanin): the herd
+ * is herds[0], there is no message to the queue, and `onSent` opens the item.
  */
 export function UploadForm({
   herds,
   herdOptions,
+  onSent,
 }: {
   herds: string[];
   herdOptions?: GenebankHerd[];
+  onSent?: (itemId: number | null) => Promise<void>;
 }) {
   const router = useRouter();
   const mode = useMode();
@@ -104,6 +108,7 @@ export function UploadForm({
           byFile[d.file] = [...(byFile[d.file] ?? []), ...d.warnings];
         return setWarnings(byFile);
       }
+      if (onSent) return onSent(res.itemId);
       showSnackbar("Tack, intygen är skickade", "success");
       router.push(
         res.itemId
@@ -127,44 +132,46 @@ export function UploadForm({
             {error}
           </div>
         )}
-        <div className={styles.field}>
-          {herdOptions ? (
-            <Autocomplete
-              freeSolo
-              options={herdOptions.map((h) => h.herd)}
-              getOptionLabel={(h) => {
-                const name = herdOptions.find((o) => o.herd === h)?.herd_name;
-                return name ? `${h} – ${name}` : h;
-              }}
-              inputValue={herd}
-              onInputChange={(_, v) => setHerd(v)}
-              renderInput={(params) => (
-                <TextField {...params} label="Besättning" size="small" />
-              )}
-            />
-          ) : (
-            <>
-              <label className="sb-label" htmlFor="inskick-herd">
-                Besättning
-              </label>
-              <select
-                id="inskick-herd"
-                className="sb-input"
-                value={herd}
-                onChange={(e) => setHerd(e.target.value)}
-              >
-                {herds.length !== 1 && (
-                  <option value="">Välj besättning</option>
+        {!onSent && (
+          <div className={styles.field}>
+            {herdOptions ? (
+              <Autocomplete
+                freeSolo
+                options={herdOptions.map((h) => h.herd)}
+                getOptionLabel={(h) => {
+                  const name = herdOptions.find((o) => o.herd === h)?.herd_name;
+                  return name ? `${h} – ${name}` : h;
+                }}
+                inputValue={herd}
+                onInputChange={(_, v) => setHerd(v)}
+                renderInput={(params) => (
+                  <TextField {...params} label="Besättning" size="small" />
                 )}
-                {herds.map((h) => (
-                  <option key={h} value={h}>
-                    {h}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-        </div>
+              />
+            ) : (
+              <>
+                <label className="sb-label" htmlFor="inskick-herd">
+                  Besättning
+                </label>
+                <select
+                  id="inskick-herd"
+                  className="sb-input"
+                  value={herd}
+                  onChange={(e) => setHerd(e.target.value)}
+                >
+                  {herds.length !== 1 && (
+                    <option value="">Välj besättning</option>
+                  )}
+                  {herds.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+          </div>
+        )}
         <input
           ref={inputRef}
           type="file"
@@ -223,19 +230,21 @@ export function UploadForm({
             inskick.
           </span>
         </div>
-        <div className={styles.field}>
-          <label className="sb-label" htmlFor="inskick-message">
-            Meddelande (valfritt)
-          </label>
-          <textarea
-            id="inskick-message"
-            className="sb-input"
-            rows={3}
-            maxLength={2000}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-          />
-        </div>
+        {!onSent && (
+          <div className={styles.field}>
+            <label className="sb-label" htmlFor="inskick-message">
+              Meddelande (valfritt)
+            </label>
+            <textarea
+              id="inskick-message"
+              className="sb-input"
+              rows={3}
+              maxLength={2000}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+          </div>
+        )}
         <div className={styles.actions}>
           {warnings ? (
             <button
