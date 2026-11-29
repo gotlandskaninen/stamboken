@@ -23,7 +23,14 @@ export default async function RegistreraPage() {
     <>
       <Masthead eyebrow="Administrera" title="Registrera kanin" />
       <div className={styles.container}>
-        <RegisterChoice herds={herds} />
+        {herds.length ? (
+          <RegisterChoice herds={herds} />
+        ) : (
+          // A manager's genebank always has herds: an empty list is a failed fetch.
+          <p className={styles.note} role="alert">
+            Det gick inte att hämta besättningarna. Ladda om sidan om en stund.
+          </p>
+        )}
       </div>
     </>
   );

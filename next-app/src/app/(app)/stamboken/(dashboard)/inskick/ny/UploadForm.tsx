@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
@@ -12,7 +12,7 @@ import { uploadIntyg } from "./actions";
 import { prepare } from "./prepare";
 import styles from "../inskick.module.css";
 
-// nginx cuts the request at 50 MiB on this page only (a location in nginx/production/*.conf),
+// nginx cuts the request at 50 MiB on the upload pages only (inskick/ny and registrera, a location in nginx/production/*.conf),
 // multipart overhead included (docs/inkorg.md), so the files get a little less.
 const MAX_TOTAL = 48 * 1024 * 1024;
 // The server's limit for one file (MAX_FILE_SIZE in app/blueprints/uploads.py).
@@ -22,16 +22,19 @@ const MAX_FILE = 25 * 1024 * 1024;
  * `herds` are the user's own. Someone who works in the queue may upload for
  * any herd, so they get `herdOptions` to search instead (as SalePanel's buyer).
  * With `onSent` the sender works the item herself (Registrera kanin): the herd
- * is herds[0], there is no message to the queue, and `onSent` opens the item.
+ * is herds[0], there is no message to the queue, the API makes the item hers
+ * (take=1), and `onSent` opens it. `onPending` hears when a send starts and ends.
  */
 export function UploadForm({
   herds,
   herdOptions,
   onSent,
+  onPending,
 }: {
   herds: string[];
   herdOptions?: GenebankHerd[];
   onSent?: (itemId: number | null) => Promise<void>;
+  onPending?: (pending: boolean) => void;
 }) {
   const router = useRouter();
   const mode = useMode();
@@ -47,6 +50,7 @@ export function UploadForm({
     null,
   );
   const [pending, start] = useTransition();
+  useEffect(() => onPending?.(pending), [pending, onPending]);
 
   const addFiles = (picked: FileList | null) => {
     if (!picked) return;
@@ -84,6 +88,7 @@ export function UploadForm({
     fd.set("herd", herd.trim().split(/\s/)[0].toUpperCase());
     prepared.forEach((f) => fd.append("files", f));
     if (message.trim()) fd.set("message", message.trim());
+    if (onSent) fd.set("take", "1");
     return fd;
   };
 

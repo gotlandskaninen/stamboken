@@ -9,38 +9,39 @@ import {
 } from "@testing-library/react";
 import type { UserContext } from "@/lib/user-context";
 
-const { getUser, notFound, fetchApi, push, takeItem, sent } = vi.hoisted(
-  () => ({
-    getUser: vi.fn(),
-    notFound: vi.fn(() => {
-      throw new Error("notFound");
-    }),
-    fetchApi: vi.fn(),
-    push: vi.fn(),
-    takeItem: vi.fn(),
-    sent: { itemId: 15 as number | null },
+const { getUser, notFound, fetchApi, push, sent } = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  notFound: vi.fn(() => {
+    throw new Error("notFound");
   }),
-);
+  fetchApi: vi.fn(),
+  push: vi.fn(),
+  sent: { itemId: 15 as number | null },
+}));
 
 vi.mock("@/lib/auth", () => ({ getUser }));
 vi.mock("@/lib/api", () => ({ fetchApi }));
 vi.mock("next/navigation", () => ({ notFound, useRouter: () => ({ push }) }));
 vi.mock("@/components/shell/Masthead", () => ({ Masthead: () => null }));
-vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
-  takeItem,
-}));
 // The upload itself is UploadForm's (its own tests): here only what follows it.
 vi.mock("@/app/(app)/stamboken/(dashboard)/inskick/ny/UploadForm", () => ({
   UploadForm: ({
     herds,
     onSent,
+    onPending,
   }: {
     herds: string[];
     onSent: (id: number | null) => Promise<void>;
+    onPending: (pending: boolean) => void;
   }) => (
-    <button type="button" onClick={() => onSent(sent.itemId)}>
-      Skicka för {herds[0]}
-    </button>
+    <>
+      <button type="button" onClick={() => onSent(sent.itemId)}>
+        Skicka för {herds[0]}
+      </button>
+      <button type="button" onClick={() => onPending(true)}>
+        Börja skicka
+      </button>
+    </>
   ),
 }));
 vi.mock("next/dynamic", () => ({
@@ -73,7 +74,6 @@ const herd = (code: string, genebank_id = 1) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   sent.itemId = 15;
-  takeItem.mockResolvedValue({ ok: true, data: {} });
   fetchApi.mockImplementation(async (path: string) => {
     if (path === "/genebanks") return { genebanks: [{ id: 1 }, { id: 2 }] };
     const id = Number(path.split("/")[3]);
@@ -93,6 +93,15 @@ function options() {
 }
 
 describe("Registrera kanin, the page", () => {
+  it("says so when no herd could be fetched", async () => {
+    getUser.mockResolvedValue(user({ is_manager: [1] }));
+    fetchApi.mockRejectedValue(new Error("API down"));
+    render(await RegistreraPage());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Det gick inte att hämta besättningarna.",
+    );
+  });
+
   it("is not found for a matrikel admin without a genebank", async () => {
     getUser.mockResolvedValue(user({ is_matrikel_admin: true }));
     await expect(RegistreraPage()).rejects.toThrow("notFound");
@@ -121,7 +130,7 @@ describe("Registrera kanin, the choice", () => {
     fireEvent.click(await screen.findByText(label));
   };
 
-  it("takes the uploaded item and opens its work view", async () => {
+  it("opens the work view of the uploaded item", async () => {
     render(<RegisterChoice herds={[herd("G1"), herd("M1", 2)]} />);
     expect(
       screen.queryByText("Fotografera eller ladda upp intyget"),
@@ -131,24 +140,23 @@ describe("Registrera kanin, the choice", () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/stamboken/inkorg/15"),
     );
-    expect(takeItem).toHaveBeenCalledWith(15);
   });
 
-  it("opens the work view also when the take fails", async () => {
-    takeItem.mockRejectedValueOnce(new Error("connection dropped"));
+  it("locks the herd and Registrera utan foto while a send runs", async () => {
     render(<RegisterChoice herds={[herd("G1")]} />);
     await choose("G1");
-    fireEvent.click(screen.getByRole("button", { name: "Skicka för G1" }));
-    await waitFor(() =>
-      expect(push).toHaveBeenCalledWith("/stamboken/inkorg/15"),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Börja skicka" }));
+    expect(screen.getByRole("combobox", { name: "Besättning" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Registrera utan foto" }),
+    ).toBeDisabled();
   });
 
-  it("without a certificate opens the form of + Lägg till kanin for the herd", async () => {
+  it("without a photo opens the form of + Lägg till kanin for the herd", async () => {
     render(<RegisterChoice herds={[herd("M1", 2)]} />);
     await choose("M1");
     fireEvent.click(
-      screen.getByRole("button", { name: "Registrera utan intyg" }),
+      screen.getByRole("button", { name: "Registrera utan foto" }),
     );
     expect(screen.getByRole("dialog")).toHaveTextContent(
       "Lägg till kanin i M1, genbank 2",

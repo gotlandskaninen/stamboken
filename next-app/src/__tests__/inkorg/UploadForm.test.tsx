@@ -95,6 +95,7 @@ describe("UploadForm", () => {
     const form = uploadIntyg.mock.calls[0][0] as FormData;
     expect(form.get("herd")).toBe("G9001");
     expect(form.has("message")).toBe(false);
+    expect(form.get("take")).toBe("1");
   });
 
   it.each(["demo", "prod"] as const)(
@@ -117,6 +118,10 @@ describe("UploadForm", () => {
       expect(
         (uploadIntyg.mock.calls[0][0] as FormData).has("accept_warnings"),
       ).toBe(false);
+      // A member's or queue worker's upload waits in the queue: only Registrera kanin takes it.
+      expect((uploadIntyg.mock.calls[0][0] as FormData).has("take")).toBe(
+        false,
+      );
     },
   );
 

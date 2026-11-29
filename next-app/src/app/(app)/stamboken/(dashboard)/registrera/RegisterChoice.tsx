@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { Autocomplete, TextField } from "@mui/material";
 import type { HerdOption } from "@/lib/inkorg-server";
 import { UploadForm } from "../inskick/ny/UploadForm";
-import { takeItem } from "../inkorg/actions";
 import styles from "../inskick/inskick.module.css";
 
 const RegisterRabbitDialog = dynamic(
@@ -22,20 +21,17 @@ const label = (h: HerdOption) =>
 
 /**
  * Choose a herd, then photograph the certificate: the upload becomes the
- * sender's item in the queue and its work view opens. Without a certificate,
- * the form of "+ Lägg till kanin" for the herd.
+ * sender's item in the queue and its work view opens. Without a photo, the
+ * form of "+ Lägg till kanin" for the herd. Nothing changes while a send runs.
  */
 export function RegisterChoice({ herds }: { herds: HerdOption[] }) {
   const router = useRouter();
   const [herd, setHerd] = useState<HerdOption | null>(null);
-  const [withoutCertificate, setWithoutCertificate] = useState(false);
+  const [withoutPhoto, setWithoutPhoto] = useState(false);
+  const [sending, setSending] = useState(false);
 
-  const openItem = async (itemId: number | null) => {
-    if (itemId === null) return router.push("/stamboken/inkorg");
-    // The photos are stored either way: on a refused or dropped take the work view says who has the item.
-    await takeItem(itemId).catch(() => null);
-    router.push(`/stamboken/inkorg/${itemId}`);
-  };
+  const openItem = async (itemId: number | null) =>
+    router.push(itemId ? `/stamboken/inkorg/${itemId}` : "/stamboken/inkorg");
 
   return (
     <>
@@ -44,6 +40,7 @@ export function RegisterChoice({ herds }: { herds: HerdOption[] }) {
           <Autocomplete
             options={herds}
             value={herd}
+            disabled={sending}
             onChange={(_, h) => setHerd(h)}
             getOptionLabel={label}
             isOptionEqualToValue={(a, b) => a.herd === b.herd}
@@ -58,21 +55,27 @@ export function RegisterChoice({ herds }: { herds: HerdOption[] }) {
           <h2 className="sb-h6" style={{ margin: 0 }}>
             Fotografera eller ladda upp intyget
           </h2>
-          <UploadForm key={herd.herd} herds={[herd.herd]} onSent={openItem} />
+          <UploadForm
+            key={herd.herd}
+            herds={[herd.herd]}
+            onSent={openItem}
+            onPending={setSending}
+          />
           <p className={styles.note}>
             Inget intyg att fotografera?{" "}
             <button
               type="button"
               className="sb-btn sb-btn-ghost sb-btn-sm"
-              onClick={() => setWithoutCertificate(true)}
+              disabled={sending}
+              onClick={() => setWithoutPhoto(true)}
             >
-              Registrera utan intyg
+              Registrera utan foto
             </button>
           </p>
-          {withoutCertificate && (
+          {withoutPhoto && (
             <RegisterRabbitDialog
               open
-              onClose={() => setWithoutCertificate(false)}
+              onClose={() => setWithoutPhoto(false)}
               herdId={herd.herd}
               genebankId={herd.genebank_id}
             />

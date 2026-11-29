@@ -1241,7 +1241,7 @@ gamla papper utan adress.
 3. Fotografera intyget eller välj filer, och klicka **Skicka**. Inskicket blir ditt i
    [inkorgen](#arbeta-i-inkorgen), och arbetsvyn öppnas. Där registrerar du kaninen
    från bilden, och en kopia av intyget sparas på kaninen.
-4. Har du inget intyg att fotografera, klicka **Registrera utan intyg**. Då öppnas samma
+4. Har du inget intyg att fotografera, klicka **Registrera utan foto**. Då öppnas samma
    dialog som **+ Lägg till kanin** på besättningens sida.
 
 Besättningens sida med fliken **Kaniner** når du också från
@@ -1533,7 +1533,7 @@ sidan men får ingen genbank att välja. Se [Använda genetiksidan](#använda-ge
 
 Rubriken **Registrera kanin** och fältet **Besättning**. När du har valt besättning visas
 **Fotografera eller ladda upp intyget** med **Ta foto eller välj filer** och **Skicka**,
-och under det länken **Registrera utan intyg**. Sidan finns för genbanksansvarig och
+och under det länken **Registrera utan foto**. Sidan finns för genbanksansvarig och
 administratör. Se [Registrera en kanin i en annan besättning](#registrera-en-kanin-i-en-annan-besättning).
 
 #### Adminpanelen för genbanksansvarig

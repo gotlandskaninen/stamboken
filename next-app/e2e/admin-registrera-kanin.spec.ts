@@ -73,10 +73,10 @@ test("Registrera kanin: fotot blir mitt ärende och arbetsvyn öppnas", async ({
   await expect(facts).toContainText("Test Admin");
 });
 
-test("Registrera utan intyg öppnar Lägg till kanin för besättningen", async ({
+test("Registrera utan foto öppnar Lägg till kanin för besättningen", async ({
   page,
 }) => {
   await chooseHerd(page);
-  await page.getByRole("button", { name: "Registrera utan intyg" }).click();
+  await page.getByRole("button", { name: "Registrera utan foto" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
