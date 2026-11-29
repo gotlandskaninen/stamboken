@@ -117,7 +117,15 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
     def test_without_photo_needs_a_reason_and_writes_nothing_without_one(self):
         self._login("man")
         before = self._written()
-        for reason in ("   ", None, 7, "x" * 501, " " + "x" * 501):
+        for reason in (
+            "   ",
+            None,
+            7,
+            "x" * 501,
+            " " + "x" * 501,
+            "Köparen har det, ring 070-123 45 67",
+            "Fråga köparen på kopare@example.com",
+        ):
             with self.subTest(reason=reason):
                 response = self.client.post(URL, json=self._body(without_photo_reason=reason))
                 self.assertEqual(response.status_code, 400, response.get_json())

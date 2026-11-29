@@ -15,7 +15,7 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from peewee import DataError, DoesNotExist, IntegrityError
 from utils.database import DATABASE, Breeding, Color, Herd, Individual, lock_individuals, not_voided
-from utils.herd_tracking import record_herd_tracking
+from utils.herd_tracking import HerdTrackingInvalid, record_herd_tracking, reject_contact_details
 from utils.individual_commands import GESTATION_DAYS, lock_mother_litters, record_without_photo
 from utils.individual_number_v2 import (
     HARD_CEILING,
@@ -67,6 +67,11 @@ def create_individual():
     reason = reason.strip() if isinstance(reason, str) else ""
     if not reason or len(reason) > MAX_WITHOUT_PHOTO_REASON:
         detail = f"Skriv varför det inte finns något foto av intyget, högst {MAX_WITHOUT_PHOTO_REASON} tecken."
+        return problem(400, "Bad Request", detail, field="without_photo_reason")
+    try:  # the change history shows it to the genebank's managers: no one's e-mail or phone number
+        reject_contact_details(reason, links=True)
+    except HerdTrackingInvalid:
+        detail = "Skriv inte e-postadresser, telefonnummer eller länkar i anledningen."
         return problem(400, "Bad Request", detail, field="without_photo_reason")
     return register_individual(
         form, created=lambda individual: record_without_photo(individual, current_user.id, reason)
