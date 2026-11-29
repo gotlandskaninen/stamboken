@@ -46,7 +46,7 @@ test.describe("Rundtur för en vanlig medlem", () => {
     // An ordinary member has no role step.
     expect(titles).not.toContain("Din roll");
     // The offer's button is gone, so focus goes to the menu.
-    await expect(page.getByRole("button", { name: "Account" })).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Konto/ })).toBeFocused();
 
     // Answered: the offer does not come back by itself.
     await page.reload();
@@ -92,7 +92,7 @@ test.describe("Rundtur för en vanlig medlem", () => {
       .click();
     await page.keyboard.press("Escape");
     await expect(tourPopover(page)).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Account" })).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Konto/ })).toBeFocused();
 
     // Started again it begins from the first step.
     await startTourFromMenu(page);

@@ -69,7 +69,7 @@ export function onboardingSteps(
     ...steps,
     {
       title: "Prova i testmiljön",
-      text: "Vill du prova utan att ändra något på riktigt? Byt till testmiljön i menyn under din bild. Där kan du klicka runt fritt, och allt återställs varje natt.",
+      text: "Vill du prova utan att ändra något på riktigt? Byt till testmiljön i kontomenyn (knappen med ditt namn) eller i menyn på mobilen. Där kan du klicka runt fritt, och allt återställs varje natt.",
       done: triedDemo,
       manual: "#testmiljön-och-riktiga-stamboken",
       more: "Om testmiljön",
@@ -107,7 +107,7 @@ export default function OnboardingChecklist({
   // localStorage here cannot cause a markup mismatch.
   const [closedKey, setClosedKey] = React.useState<string | null>(null);
   let dismissed = closedKey === key;
-  // Set by the avatar menu when the user switches to the test environment.
+  // Set by the account menu when the user switches to the test environment.
   let triedDemo = false;
   try {
     dismissed ||= localStorage.getItem(key) === "1";

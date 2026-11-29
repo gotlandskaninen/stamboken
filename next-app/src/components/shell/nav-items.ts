@@ -3,9 +3,8 @@ import type { SbIconName } from "./SbIcon";
 // Single source of truth for the dashboard's primary nav (topbar + mobile).
 // i18nKey reuses the existing sidebar.* keys (messages/*.json) so the copy and
 // the i18n e2e assertions stay valid after the template sidebar's removal.
-// Deliberately breeder-facing only: role-gated surfaces —
-// Adminpanel and the /medlem section — live in AvatarMenu (Task A6),
-// never as topbar links.
+// Deliberately breeder-facing only: role-gated surfaces (Adminpanel, /medlem)
+// live under Administrera (AdminMenu / the drawer group), the account in AvatarMenu.
 export const NAV_ITEMS: {
   key: string;
   i18nKey: string;
@@ -36,12 +35,6 @@ export const NAV_ITEMS: {
     href: "/stamboken/provparning",
     icon: "heart",
   },
-  {
-    key: "profil",
-    i18nKey: "sidebar.profil",
-    href: "/stamboken/profil",
-    icon: "user",
-  },
 ];
 
 export type NavItem = (typeof NAV_ITEMS)[number];
@@ -67,17 +60,14 @@ export const RESURSER: (NavItem & { extern?: boolean })[] = [
   },
 ];
 
-// "Mina inskick" and "Årsrapport" are for every logged-in user; "Inkorg" only for those who work
+// "Min besättning" only for those who own a herd; "Inkorg" only for those who work
 // in the intake queue (works_in_queue from /v2/inkorg/notiser/antal).
-export function navItemsFor(worksInQueue: boolean): NavItem[] {
+export function navItemsFor(
+  worksInQueue: boolean,
+  hasHerd: boolean,
+): NavItem[] {
   return [
-    ...NAV_ITEMS,
-    {
-      key: "inskick",
-      i18nKey: "sidebar.minaInskick",
-      href: "/stamboken/inskick",
-      icon: "camera",
-    },
+    ...NAV_ITEMS.filter((i) => hasHerd || i.key !== "min-besattning"),
     {
       key: "arsrapport",
       i18nKey: "sidebar.arsrapport",
@@ -95,12 +85,6 @@ export function navItemsFor(worksInQueue: boolean): NavItem[] {
         ]
       : []),
   ];
-}
-
-// The unread-notice count is shown on Inkorg for queue workers (their notices
-// are queue work) and on Mina inskick for everyone else ("klart" notices).
-export function badgeKey(worksInQueue: boolean): string {
-  return worksInQueue ? "inkorg" : "inskick";
 }
 
 export function badgeLabel(unread: number): string | null {

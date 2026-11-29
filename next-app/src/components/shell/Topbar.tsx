@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Avatar,
   Box,
   Drawer,
   IconButton,
@@ -18,6 +19,14 @@ import { MobileMenu } from "./MobileMenu";
 import { LanguageToggle } from "./LanguageToggle";
 import { NotificationBell } from "./NotificationBell";
 import { AvatarMenu } from "./AvatarMenu";
+import { AdminMenu } from "./AdminMenu";
+import { useAccount, useModeSwitch } from "./useAccount";
+import { useStartTour } from "@/components/tour/Tour.client";
+import {
+  adminRoleLine,
+  isMemberAdmin,
+} from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
+import { badgeLabel } from "./nav-items";
 import { TyckTillDialog } from "@/components/tyck-till/TyckTillDialog.client";
 import { SbIcon } from "./SbIcon";
 import { NO_INBOX, type InboxCount } from "@/lib/inkorg";
@@ -27,6 +36,13 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [tyckTillOpen, setTyckTillOpen] = useState(false);
   const pathname = usePathname();
+  const { user, displayName, initials, profilePicture } = useAccount();
+  const modeSwitch = useModeSwitch();
+  const startTour = useStartTour();
+  // The tour starts once the drawer has finished closing, so its focus return
+  // does not pull focus out of the tour.
+  const tourAfterClose = useRef(false);
+  const unreadLabel = badgeLabel(inbox.unread);
   // From 900 px the top links show and the menu button hides; a drawer left open closes.
   const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"));
 
@@ -42,12 +58,22 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           <button
             type="button"
             className={styles.menuBtn}
-            aria-label="Meny"
+            aria-label={
+              unreadLabel ? `Meny, ${unreadLabel} olästa notiser` : "Meny"
+            }
             data-tour="menu"
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((v) => !v)}
           >
             <SbIcon name="menu" size={22} />
+            {unreadLabel && (
+              <span
+                className={`${styles.navBadge} ${styles.menuPip}`}
+                aria-hidden="true"
+              >
+                {unreadLabel}
+              </span>
+            )}
           </button>
           <Link href="/stamboken/min-besattning" className={styles.wordmark}>
             <Image
@@ -62,12 +88,18 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           <TopbarNav
             worksInQueue={inbox.works_in_queue}
             unread={inbox.unread}
+            hasHerd={!!user?.is_owner?.length}
           />
+          <span className={styles.wideOnly}>
+            <AdminMenu />
+          </span>
         </div>
         <div className={styles.right}>
           <LanguageToggle />
           <NotificationBell />
-          <AvatarMenu unread={inbox.unread} />
+          <span className={styles.wideOnly}>
+            <AvatarMenu unread={inbox.unread} />
+          </span>
         </div>
       </div>
       {/* MUI Drawer: closes on a tap outside, on Escape and with ✕, and
@@ -76,7 +108,15 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
         anchor="left"
         open={mobileOpen && !wide}
         onClose={() => setMobileOpen(false)}
-        slotProps={{ paper: { sx: { width: 300, bgcolor: "paper.main" } } }}
+        slotProps={{
+          paper: { sx: { width: 300, bgcolor: "paper.main" } },
+          transition: {
+            onExited: () => {
+              if (tourAfterClose.current) startTour?.();
+              tourAfterClose.current = false;
+            },
+          },
+        }}
       >
         <Box
           sx={{
@@ -88,7 +128,42 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
             borderColor: "line.main",
           }}
         >
-          <Typography sx={{ fontWeight: 600, pl: 1 }}>Meny</Typography>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: 1.5,
+              minWidth: 0,
+            }}
+          >
+            <Avatar
+              src={profilePicture || undefined}
+              alt=""
+              sx={{
+                width: 36,
+                height: 36,
+                bgcolor: "var(--sb-skog)",
+                color: "#fff",
+                fontFamily: "var(--sb-mono)",
+                fontSize: 14,
+              }}
+            >
+              {initials}
+            </Avatar>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography noWrap sx={{ fontWeight: 600 }}>
+                {displayName}
+              </Typography>
+              {user && isMemberAdmin(user) && (
+                <Typography
+                  variant="caption"
+                  sx={{ display: "block", color: "ink.main", opacity: 0.7 }}
+                >
+                  {adminRoleLine(user)}
+                </Typography>
+              )}
+            </Box>
+          </Box>
           <IconButton
             aria-label="Stäng menyn"
             onClick={() => setMobileOpen(false)}
@@ -103,10 +178,24 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
             setMobileOpen(false);
             setTyckTillOpen(true);
           }}
+          onTour={
+            startTour
+              ? () => {
+                  tourAfterClose.current = true;
+                  setMobileOpen(false);
+                }
+              : undefined
+          }
+          modeLabel={modeSwitch.label}
+          onModeSwitch={() => {
+            setMobileOpen(false);
+            modeSwitch.ask();
+          }}
           worksInQueue={inbox.works_in_queue}
           unread={inbox.unread}
         />
       </Drawer>
+      {modeSwitch.dialog}
       <TyckTillDialog
         open={tyckTillOpen}
         onClose={() => setTyckTillOpen(false)}

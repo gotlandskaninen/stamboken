@@ -308,7 +308,7 @@ Kod: `Individual`, `Bunny.fate` (`registered`) · Legacy-manual: "Registrerade d
 Riktiga stamboken är den som gäller; det du sparar där syns för alla. Testmiljön är en kopia där du
 kan öva fritt. Den skrivs över varje natt, och en gul rad överst visar att du är där. Ett konto med
 tillgång till riktiga stamboken hamnar där vid inloggning (alla aktiva konton fick den 2026-11-25) och
-når testmiljön i avatarmenyn; ett konto utan tillgång hamnar i testmiljön. Testmiljön har egen adress, sb.gotlandskaninen.se, och där
+når testmiljön i kontomenyn (knappen med ditt namn) eller i menyn på mobilen; ett konto utan tillgång hamnar i testmiljön. Testmiljön har egen adress, sb.gotlandskaninen.se, och där
 är du alltid i testmiljön.\
 Kod: `sb_mode` (`prod`, `demo`), `v2_prod_access` · Legacy-manual: "den skarpa sidan", "Testsystemet" · Legacy: "TESTSYSTEMET" · Nytt UI: "riktiga stamboken", "testmiljön"
 
@@ -451,7 +451,7 @@ ordet i `scripts/check-ui-terms.sh`, med datum om det beslutades 2026-10-30 (se 
 | Släktskap | "släkt" (manual:61) | "Genomsnittligt släktskap/ Mean Kinship" (individual_view.tsx:255) | "MK — Genomsnittlig medelkinship", "kinship-koefficienten" (GeneticsInfoPanel.tsx:34, 80) | "Medelsläktskap (MK)" (GeneticsInfoPanel.tsx:57), "kinship-koefficienten" (GeneticsInfoPanel.tsx:106, Parningsförslag) | Öppen fråga |
 | Testmiljön | "Testsystemet", "den skarpa sidan" (manual:238–239) | "OBS DETTA ÄR TESTSYSTEMET!" (navigation.tsx:345) | samma som nu | "testmiljön", "riktiga stamboken" (AvatarMenu.tsx:199–200), "TESTMILJÖ" (DemoBanner.client.tsx:21), "Demosynkronisering" (SystemPillNav.tsx:23) | Öppen fråga |
 | Webbkurs | – | "Validerad" (userForm.tsx:353) | samma som nu | "Webbkurs genomförd (validerad)" (UserEditClient.tsx:366) | Öppen fråga |
-| Administrationen | – | "Administrera" (navigation.tsx:259) | samma som nu | "Administration" (`sidebar.adminSection`) | Öppen fråga |
+| Administrationen | – | "Administrera" (navigation.tsx:259) | samma som nu | "Administrera" (menyn, #333), "Administration" (`sidebar.adminSection`) | Öppen fråga |
 | Medlemsregistret | "medlemsregistret" (manual:91) | "medlemsmatrikeln" (herdForm.tsx:472) | samma som nu | "Matrikel" (`sidebar.matrikel`), "Medlemsmatrikel" (matrikel/page.tsx:61) | Öppen fråga |
 | Raserna i löptext | "gotlandskaninen och mellerudskaninen" (manual:17), "Gotlandskaninen" (manual:62), "Gotlandkanin" (manual:219) | "genbanksbesättning för Gotlandskanin" (static_pages.tsx:215) | "Gotlandskanin och Mellerudskanin" (`landing.heroSubtitle`) | "gotlandskanin och mellerudskanin" (`landing.heroSubtitle`) | gemener i löptext |
 

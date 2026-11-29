@@ -18,7 +18,7 @@ test.describe("i18n - default Swedish language", () => {
     await waitForTopbar(page);
     await expect(page.getByText("Min besättning").first()).toBeVisible();
     await expect(page.getByText("Genetik").first()).toBeVisible();
-    await expect(page.getByText("Profil").first()).toBeVisible();
+    await expect(page.getByText("Provparning").first()).toBeVisible();
   });
 });
 
@@ -31,6 +31,6 @@ test.describe("i18n - language switching (SV/EN toggle)", () => {
 
     await expect(page.getByText("My Herd").first()).toBeVisible();
     await expect(page.getByText("Genetics").first()).toBeVisible();
-    await expect(page.getByText("Profile").first()).toBeVisible();
+    await expect(page.getByText("Test mating").first()).toBeVisible();
   });
 });

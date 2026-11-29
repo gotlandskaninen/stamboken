@@ -172,6 +172,8 @@
     "stamboken": "Stamboken",
     "allaKaniner": "Alle Kaninchen",
     "adminSection": "Verwaltung",
+    "administrera": "Verwaltung",
+    "hjalpOchKonto": "Hilfe und Konto",
     "medlemsansokningar": "Mitgliedsanträge",
     "matrikel": "Mitgliederverzeichnis",
     "medlemsstatistik": "Statistik"
@@ -728,7 +730,7 @@
       },
       "roles": {
         "title": "Ihre Rolle",
-        "text": "Sie haben eine Rolle im Verein. Deshalb erreichen Sie den Adminbereich und das Mitgliederverzeichnis über Ihr Menü."
+        "text": "Sie haben eine Rolle im Verein. Deshalb erreichen Sie den Adminbereich und das Mitgliederverzeichnis unter Verwaltung."
       },
       "tyckTill": {
         "title": "Tyck till",

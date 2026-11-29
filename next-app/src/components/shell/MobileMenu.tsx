@@ -1,52 +1,96 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { badgeKey, badgeLabel, navItemsFor, RESURSER } from "./nav-items";
-import { SbIcon } from "./SbIcon";
+import { useUser } from "@/lib/user-context";
+import {
+  hasAnyVisible,
+  isMemberAdmin,
+} from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
+import { badgeLabel, navItemsFor, RESURSER } from "./nav-items";
+import { SbIcon, type SbIconName } from "./SbIcon";
+import { signOut, usePendingCount } from "./useAccount";
 import styles from "./topbar.module.css";
 
 export function MobileMenu({
   onNavigate,
   onTyckTill,
+  onTour,
+  modeLabel = null,
+  onModeSwitch,
   worksInQueue = false,
   unread = 0,
 }: {
   onNavigate: () => void;
   onTyckTill: () => void;
+  /** Absent when the tour is not available. */
+  onTour?: () => void;
+  modeLabel?: string | null;
+  onModeSwitch?: () => void;
   worksInQueue?: boolean;
   unread?: number;
 }) {
   const pathname = usePathname();
   const { t } = useTranslation();
+  const user = useUser();
+  const pending = usePendingCount();
+  const hasHerd = !!user?.is_owner?.length;
+  const panel = user ? hasAnyVisible(user) : false;
+  const member = user ? isMemberAdmin(user) : false;
+  const bellBadge = badgeLabel(unread);
+
+  const badge = (label: string | null) =>
+    label && (
+      <span className={styles.navBadge} aria-label={`${label} olästa notiser`}>
+        {label}
+      </span>
+    );
+  const link = (
+    key: string,
+    href: string,
+    icon: SbIconName,
+    label: string,
+    extra?: ReactNode,
+  ) => {
+    const active = pathname.startsWith(href);
+    return (
+      <Link
+        key={key}
+        href={href}
+        onClick={onNavigate}
+        className={`${styles.mobileNavItem} ${active ? styles.mobileNavItemActive : ""}`}
+        aria-current={active ? "page" : undefined}
+      >
+        <SbIcon name={icon} size={18} />
+        {label}
+        {extra}
+      </Link>
+    );
+  };
+  const action = (icon: SbIconName, label: string, onClick: () => void) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`${styles.mobileNavItem} ${styles.mobileNavButton}`}
+    >
+      <SbIcon name={icon} size={18} />
+      {label}
+    </button>
+  );
+
   return (
     <nav className={styles.mobileNav} aria-label="Mobilmeny">
-      {navItemsFor(worksInQueue).map((item) => {
-        const active = pathname.startsWith(item.href);
-        const badge =
-          item.key === badgeKey(worksInQueue) ? badgeLabel(unread) : null;
-        return (
-          <Link
-            key={item.key}
-            href={item.href}
-            onClick={onNavigate}
-            className={`${styles.mobileNavItem} ${active ? styles.mobileNavItemActive : ""}`}
-            aria-current={active ? "page" : undefined}
-          >
-            <SbIcon name={item.icon} size={18} />
-            {t(item.i18nKey)}
-            {badge && (
-              <span
-                className={styles.navBadge}
-                aria-label={`${badge} olästa notiser`}
-              >
-                {badge}
-              </span>
-            )}
-          </Link>
-        );
-      })}
+      {navItemsFor(worksInQueue, hasHerd).map((item) =>
+        link(
+          item.key,
+          item.href,
+          item.icon,
+          t(item.i18nKey),
+          item.key === "inkorg" && badge(bellBadge),
+        ),
+      )}
       <p className={styles.mobileNavRubrik} id="mobil-resurser">
         {t("sidebar.resurser")}
       </p>
@@ -69,14 +113,52 @@ export function MobileMenu({
           );
         })}
       </ul>
-      <button
-        type="button"
-        onClick={onTyckTill}
-        className={`${styles.mobileNavItem} ${styles.mobileNavButton}`}
-      >
-        <SbIcon name="message" size={18} />
-        Tyck till
-      </button>
+      {(panel || member) && (
+        <>
+          <p className={styles.mobileNavRubrik}>{t("sidebar.administrera")}</p>
+          {panel && link("admin", "/stamboken/admin", "cog", "Adminpanel")}
+          {member && (
+            <>
+              {link(
+                "ansokningar",
+                "/medlem/ansokningar",
+                "users",
+                pending > 0
+                  ? `Medlemsansökningar (${pending})`
+                  : "Medlemsansökningar",
+              )}
+              {link("matrikel", "/medlem/matrikel", "book", "Matrikel")}
+              {link("statistik", "/medlem/statistik", "chart", "Statistik")}
+            </>
+          )}
+        </>
+      )}
+      <p className={styles.mobileNavRubrik}>{t("sidebar.hjalpOchKonto")}</p>
+      {link("profil", "/stamboken/profil", "user", t("sidebar.profil"))}
+      {link(
+        "notiser",
+        "/stamboken/notiser",
+        "bell",
+        "Notiser",
+        badge(bellBadge),
+      )}
+      {link(
+        "inskick",
+        "/stamboken/inskick",
+        "camera",
+        t("sidebar.minaInskick"),
+      )}
+      {link("manual", "/stamboken-online/manual", "book", "Manual")}
+      {onTour && action("star", t("tour.start"), onTour)}
+      {action("message", "Tyck till", onTyckTill)}
+      {modeLabel && onModeSwitch && (
+        <>
+          <hr className={styles.mobileSep} />
+          {action("globe", modeLabel, onModeSwitch)}
+        </>
+      )}
+      <hr className={styles.mobileSep} />
+      {action("logout", "Logga ut", signOut)}
     </nav>
   );
 }

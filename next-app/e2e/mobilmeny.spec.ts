@@ -45,3 +45,18 @@ test("choosing a page closes the menu", async ({ page }) => {
   await expect(page).toHaveURL(/\/stamboken\/alla-kaniner/);
   await expect(menu(page)).toBeHidden();
 });
+
+test("the account button is hidden; the drawer holds help and account", async ({
+  page,
+}) => {
+  await page.goto(APP);
+  await expect(page.getByRole("button", { name: /^Konto/ })).toBeHidden();
+  await open(page);
+  const nav = menu(page);
+  await expect(nav.getByText("Hjälp och konto")).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Profil" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Mina inskick" })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Logga ut" })).toBeVisible();
+  // The owner has no role, so no Administrera group.
+  await expect(nav.getByRole("link", { name: "Matrikel" })).toHaveCount(0);
+});

@@ -11,28 +11,24 @@ beforeAll(async () => {
 afterEach(cleanup);
 
 describe("TopbarNav intake links", () => {
-  it("shows Mina inskick with the count to a non-worker, no Inkorg", () => {
-    render(<TopbarNav unread={3} />);
-    const link = screen.getByRole("link", { name: /Mina inskick/ });
-    expect(link).toHaveAttribute("href", "/stamboken/inskick");
-    expect(link).toHaveTextContent("3");
-    expect(screen.queryByRole("link", { name: /Inkorg/ })).toBeNull();
-  });
-
   it("shows Inkorg with the count to a queue worker", () => {
     render(<TopbarNav worksInQueue unread={5} />);
     const inkorg = screen.getByRole("link", { name: /Inkorg/ });
     expect(inkorg).toHaveAttribute("href", "/stamboken/inkorg");
     expect(inkorg).toHaveTextContent("5");
-    expect(
-      screen.getByRole("link", { name: /Mina inskick/ }),
-    ).not.toHaveTextContent("5");
+    expect(screen.queryByRole("link", { name: /Mina inskick/ })).toBeNull();
+  });
+
+  it("shows no Inkorg and no count to a non-worker", () => {
+    render(<TopbarNav unread={3} />);
+    expect(screen.queryByRole("link", { name: /Inkorg/ })).toBeNull();
+    expect(screen.queryByText("3")).toBeNull();
   });
 
   it("shows no badge at zero", () => {
-    render(<TopbarNav unread={0} />);
-    expect(
-      screen.getByRole("link", { name: /Mina inskick/ }),
-    ).toHaveTextContent(/^Mina inskick$/);
+    render(<TopbarNav worksInQueue unread={0} />);
+    expect(screen.getByRole("link", { name: /Inkorg/ })).toHaveTextContent(
+      /^Inkorg$/,
+    );
   });
 });

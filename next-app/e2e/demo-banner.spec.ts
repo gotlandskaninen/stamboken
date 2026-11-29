@@ -50,7 +50,7 @@ test.describe("Demo banner — non-promoted user", () => {
     await expect(bannerAlert.locator("button")).toHaveCount(0);
 
     // Open the user dropdown — a non-promoted user must NOT see the mode toggle.
-    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("button", { name: /^Konto/ }).click();
     // Menu is open (a known item is visible)...
     await expect(
       page.getByRole("menuitem", { name: "Logga ut" }),

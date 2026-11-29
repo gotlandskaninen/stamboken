@@ -79,7 +79,7 @@ test("ansökan granskas och godkänns", async ({ page }) => {
   ).toBeVisible();
   await shot(page, "ansokningar");
 
-  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("button", { name: "Administrera" }).click();
   await expect(page.getByRole("menuitem", { name: "Matrikel" })).toBeVisible();
   await shot(page, "meny");
   await page.keyboard.press("Escape");

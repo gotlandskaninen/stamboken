@@ -29,7 +29,7 @@ const isAdminOrManager = (ctx: NavCtx) => isAdmin(ctx) || isManager(ctx);
 /**
  * Medlemsregistret (/medlem/matrikel, /medlem/ansokningar,
  * /medlem/statistik) ligger utanför adminpanelens layout och får därför
- * ingen flik i NAV_CONFIG — men landningskortet, avatar-menyn och
+ * ingen flik i NAV_CONFIG — men landningskortet, Administrera-menyn och
  * layout-gaten delar detta predikat (samma trio som API:ets
  * check_matrikel_access: admin, genbanksansvarig eller matrikeladmin).
  */
