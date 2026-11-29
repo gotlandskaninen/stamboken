@@ -3,6 +3,7 @@ import { fetchApi } from "@/lib/api";
 import { requireHerdAdmin } from "../../_lib/requireAdmin";
 import ds from "@/styles/ds-admin.module.css";
 import { AdminBackLink } from "../../_components/AdminBackLink";
+import { LinkButton } from "../../_components/AdminLink";
 import type { Contact } from "@/components/herd-contact/contactTypes";
 import { HerdEditClient } from "./HerdEditClient";
 
@@ -62,6 +63,13 @@ export default async function HerdDetailPage({
           </h2>
           <div className={ds["ad-page-sub"]}>{herd.genebank_name}</div>
         </div>
+        {/* The herd's own page, where its rabbits are and "+ Lägg till kanin" registers (#334). */}
+        <LinkButton
+          href={`/stamboken/min-besattning?herd=${encodeURIComponent(herd.herd)}&tab=individuals`}
+          variant="outlined"
+        >
+          Kaniner och registrering
+        </LinkButton>
       </div>
       <HerdEditClient herd={herd} />
     </>
