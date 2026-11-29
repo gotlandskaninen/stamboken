@@ -10,6 +10,7 @@ import "driver.js/dist/driver.css";
 import "./tour.css";
 import { useOptionalUser } from "@/lib/user-context";
 import { useSnackbar } from "@/components/SnackbarProvider";
+import { startPage } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 import { answerOffer, shouldOffer, stepsFor, visibleTarget } from "./tour";
 
 interface Tour {
@@ -204,11 +205,13 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The offer after the first login, on Min besättning only, where a new user
- * lands. It stays until the user answers, and never starts the tour itself.
+ * The offer after the first login, on the page where the user lands (Min
+ * besättning, or without a herd Adminpanelen or Alla kaniner). It stays until
+ * the user answers, and never starts the tour itself.
  */
 export function TourOffer() {
   const tour = React.useContext(TourContext);
+  const user = useOptionalUser();
   const pathname = usePathname();
   const { t } = useTranslation();
   // "No" on the server, so hydration matches.
@@ -218,8 +221,8 @@ export function TourOffer() {
     () => false,
   );
 
-  if (!tour || !open) return null;
-  if (!pathname.startsWith("/stamboken/min-besattning")) return null;
+  if (!tour || !open || !user) return null;
+  if (pathname !== startPage(user)) return null;
 
   return (
     <Alert

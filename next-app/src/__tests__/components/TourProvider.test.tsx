@@ -13,7 +13,7 @@ import { SnackbarProvider } from "@/components/SnackbarProvider";
 
 const mocks = vi.hoisted(() => ({
   pathname: "/stamboken/min-besattning",
-  user: { id: 7 } as unknown,
+  user: { id: 7, is_owner: ["G1"] } as unknown,
   steps: [] as unknown[],
   importFails: false,
   drive: vi.fn(),
@@ -83,6 +83,7 @@ beforeEach(() => {
   window.matchMedia = vi.fn(() => ({ matches: false })) as never;
   localStorage.clear();
   mocks.pathname = "/stamboken/min-besattning";
+  mocks.user = { id: 7, is_owner: ["G1"] };
   mocks.steps = [STEP];
   mocks.importFails = false;
   mocks.drive.mockClear();
@@ -131,6 +132,25 @@ describe("the offer", () => {
 
   it("stays away from other pages, where the user is at work", () => {
     mocks.pathname = "/stamboken/arsrapport";
+    renderShell();
+    expect(screen.queryByRole("region", OFFER)).toBeNull();
+  });
+
+  // Without a herd Min besättning redirects (#333), so the offer follows the user.
+  it("shows on Adminpanelen for a matrikeladmin without a herd", () => {
+    mocks.user = { id: 7, is_owner: null, is_matrikel_admin: true };
+    mocks.pathname = "/stamboken/admin";
+    renderShell();
+    expect(screen.getByRole("region", OFFER)).toBeInTheDocument();
+  });
+
+  it("shows on Alla kaniner for a member without a herd or a role", () => {
+    mocks.user = { id: 7, is_owner: null };
+    mocks.pathname = "/stamboken/alla-kaniner";
+    const { unmount } = renderShell();
+    expect(screen.getByRole("region", OFFER)).toBeInTheDocument();
+    unmount();
+    mocks.pathname = "/stamboken/admin";
     renderShell();
     expect(screen.queryByRole("region", OFFER)).toBeNull();
   });

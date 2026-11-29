@@ -11,7 +11,6 @@ import {
   IconButton,
   Typography,
   useMediaQuery,
-  type Theme,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import { TopbarNav } from "./TopbarNav";
@@ -44,7 +43,9 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   const tourAfterClose = useRef(false);
   const unreadLabel = badgeLabel(inbox.unread);
   // From 900 px the top links show and the menu button hides; a drawer left open closes.
-  const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"));
+  const wide = useMediaQuery("(min-width:900px)");
+  // Closed for good, not just hidden: narrowing again must not reopen it.
+  if (wide && mobileOpen) setMobileOpen(false);
 
   // Close the mobile menu whenever the route changes.
   useEffect(() => {
@@ -106,10 +107,14 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
           returns focus to the menu button; same as the public site's menu. */}
       <Drawer
         anchor="left"
-        open={mobileOpen && !wide}
+        open={mobileOpen}
         onClose={() => setMobileOpen(false)}
         slotProps={{
-          paper: { sx: { width: 300, bgcolor: "paper.main" } },
+          paper: {
+            role: "dialog",
+            "aria-label": "Meny",
+            sx: { width: 300, bgcolor: "paper.main" },
+          },
           transition: {
             onExited: () => {
               if (tourAfterClose.current) startTour?.();

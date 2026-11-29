@@ -11,7 +11,12 @@ import {
   isMemberAdmin,
 } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 import { useStartTour } from "@/components/tour/Tour.client";
-import { signOut, useAccount, useModeSwitch } from "./useAccount";
+import {
+  signOut,
+  useAccount,
+  useCloseWhenNarrow,
+  useModeSwitch,
+} from "./useAccount";
 import styles from "./topbar.module.css";
 
 /** The account menu (wide screens): the button with the user's name. */
@@ -28,6 +33,7 @@ export function AvatarMenu({ unread = 0 }: { unread?: number }) {
   const modeSwitch = useModeSwitch();
 
   const closeMenu = () => setAnchor(null);
+  useCloseWhenNarrow(Boolean(anchor), closeMenu);
   const go = (href: string) => () => {
     closeMenu();
     router.push(href);

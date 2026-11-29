@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  useMediaQuery,
 } from "@mui/material";
 import { useUser } from "@/lib/user-context";
 import { useMode } from "@/lib/mode-context";
@@ -48,6 +49,16 @@ export async function signOut() {
   }
   await logout();
   window.location.href = "/";
+}
+
+/** Closes a top-bar menu when the layout drops below 900 px and its button hides. */
+export function useCloseWhenNarrow(open: boolean, close: () => void) {
+  const wide = useMediaQuery("(min-width:900px)");
+  const [wasWide, setWasWide] = React.useState(wide);
+  if (wide !== wasWide) {
+    setWasWide(wide);
+    if (!wide && open) close();
+  }
 }
 
 /** Pending member applications, polled only for those who may see them. */

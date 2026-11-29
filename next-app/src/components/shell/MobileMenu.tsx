@@ -82,6 +82,8 @@ export function MobileMenu({
 
   return (
     <nav className={styles.mobileNav} aria-label="Mobilmeny">
+      {/* Headings, so a screen reader can jump between the groups. */}
+      <h2 className={styles.mobileNavRubrik}>{t("sidebar.stamboken")}</h2>
       {navItemsFor(worksInQueue, hasHerd).map((item) =>
         link(
           item.key,
@@ -91,9 +93,9 @@ export function MobileMenu({
           item.key === "inkorg" && badge(bellBadge),
         ),
       )}
-      <p className={styles.mobileNavRubrik} id="mobil-resurser">
+      <h2 className={styles.mobileNavRubrik} id="mobil-resurser">
         {t("sidebar.resurser")}
-      </p>
+      </h2>
       <ul className={styles.mobileNavLista} aria-labelledby="mobil-resurser">
         {RESURSER.map((r) => {
           const active = !r.extern && pathname.startsWith(r.href);
@@ -115,7 +117,9 @@ export function MobileMenu({
       </ul>
       {(panel || member) && (
         <>
-          <p className={styles.mobileNavRubrik}>{t("sidebar.administrera")}</p>
+          <h2 className={styles.mobileNavRubrik}>
+            {t("sidebar.administrera")}
+          </h2>
           {panel && link("admin", "/stamboken/admin", "cog", "Adminpanel")}
           {member && (
             <>
@@ -133,7 +137,7 @@ export function MobileMenu({
           )}
         </>
       )}
-      <p className={styles.mobileNavRubrik}>{t("sidebar.hjalpOchKonto")}</p>
+      <h2 className={styles.mobileNavRubrik}>{t("sidebar.hjalpOchKonto")}</h2>
       {link("profil", "/stamboken/profil", "user", t("sidebar.profil"))}
       {link(
         "notiser",

@@ -8,8 +8,17 @@ const APP = "/stamboken/min-besattning";
 const menu = (page: Page) =>
   page.getByRole("navigation", { name: "Mobilmeny" });
 
+// /^Meny/: the name grows with the unread count, and "Stäng menyn" must not match.
+const menuButton = (page: Page) => page.getByRole("button", { name: /^Meny/ });
+
 async function open(page: Page) {
-  await page.getByRole("button", { name: "Meny" }).click();
+  // A click before React has hydrated the menu button is lost.
+  await page.waitForFunction(() =>
+    Object.keys(document.querySelector('[data-tour="menu"]') ?? {}).some((k) =>
+      k.startsWith("__reactFiber"),
+    ),
+  );
+  await menuButton(page).click();
   await expect(menu(page)).toBeVisible();
 }
 
@@ -20,7 +29,7 @@ test("Escape closes the menu and focus returns to the menu button", async ({
   await open(page);
   await page.keyboard.press("Escape");
   await expect(menu(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: "Meny" })).toBeFocused();
+  await expect(menuButton(page)).toBeFocused();
 });
 
 test("a tap outside the menu closes it", async ({ page }) => {

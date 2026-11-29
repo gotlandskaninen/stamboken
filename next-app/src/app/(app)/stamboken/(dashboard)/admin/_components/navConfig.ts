@@ -126,6 +126,12 @@ export const NAV_CONFIG: AdminNavGroup[] = [
   },
 ];
 
+/** Where a user lands: Min besättning with a herd, else Adminpanelen for a role, else Alla kaniner (#333). */
+export function startPage(user: UserContext): string {
+  if (user.is_owner?.length) return "/stamboken/min-besattning";
+  return hasAnyVisible(user) ? "/stamboken/admin" : "/stamboken/alla-kaniner";
+}
+
 /** Layout-level 404 + user-menu predicate. */
 export function hasAnyVisible(user: UserContext): boolean {
   return (

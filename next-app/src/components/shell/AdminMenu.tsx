@@ -9,7 +9,7 @@ import {
   hasAnyVisible,
   isMemberAdmin,
 } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
-import { usePendingCount } from "./useAccount";
+import { useCloseWhenNarrow, usePendingCount } from "./useAccount";
 import styles from "./topbar.module.css";
 
 /** "Administrera": role-gated pages (Adminpanel, medlemsregistret) in a menu of their own. */
@@ -20,6 +20,7 @@ export function AdminMenu() {
   const pathname = usePathname();
   const user = useUser();
   const pending = usePendingCount();
+  useCloseWhenNarrow(Boolean(anchor), () => setAnchor(null));
   const panel = user ? hasAnyVisible(user) : false;
   const member = user ? isMemberAdmin(user) : false;
   if (!panel && !member) return null;

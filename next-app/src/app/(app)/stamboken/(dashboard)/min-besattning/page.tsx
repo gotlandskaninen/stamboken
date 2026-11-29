@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { fetchApi } from "@/lib/api";
 import type { MyReport } from "../arsrapport/lib";
-import { hasAnyVisible } from "../admin/_components/navConfig";
+import { startPage } from "../admin/_components/navConfig";
 import MinBesattningContent from "./min-besattning-content";
 
 export const dynamic = "force-dynamic";
@@ -19,9 +19,7 @@ export default async function MinBesattningPage({
 
   // No herd: Min besättning has nothing to show, so land on the user's real start page.
   if (user && !params.herd && !user.is_owner?.length) {
-    redirect(
-      hasAnyVisible(user) ? "/stamboken/admin" : "/stamboken/alla-kaniner",
-    );
+    redirect(startPage(user));
   }
 
   const userHerdNumber = params.herd || (user?.is_owner?.[0] ?? null);

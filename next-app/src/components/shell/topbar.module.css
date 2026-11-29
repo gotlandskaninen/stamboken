@@ -325,6 +325,8 @@
 
 .mobileNavRubrik {
   margin: 12px 12px 0;
+  font-family: inherit;
+  line-height: inherit;
   font-size: 13px;
   font-weight: 600;
   color: var(--sb-ink-2);
