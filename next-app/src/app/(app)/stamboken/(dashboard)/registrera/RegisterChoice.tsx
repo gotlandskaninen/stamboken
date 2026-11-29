@@ -34,7 +34,7 @@ export function RegisterChoice({
 }) {
   const router = useRouter();
   const [herd, setHerd] = useState<HerdOption | null>(null);
-  // null: not asked; "": asked, not answered; text: the dialog is open.
+  // null: not asked; otherwise the reason as typed (the card shows).
   const [reason, setReason] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [sending, setSending] = useState(false);
@@ -98,6 +98,9 @@ export function RegisterChoice({
                       className="sb-input"
                       rows={2}
                       maxLength={500}
+                      // The button that opened the card is gone: the field takes the focus.
+                      autoFocus
+                      disabled={sending}
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
                     />
@@ -118,6 +121,7 @@ export function RegisterChoice({
                     <button
                       type="button"
                       className="sb-btn sb-btn-ghost"
+                      disabled={sending}
                       onClick={() => setReason(null)}
                     >
                       Avbryt

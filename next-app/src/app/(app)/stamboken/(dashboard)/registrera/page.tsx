@@ -23,7 +23,8 @@ export default async function RegistreraPage() {
   const herds = (
     await searchableHerds((id) => mine === null || mine.includes(id))
   ).filter((h) => !isOutsideGenebankHerd(h.herd));
-  // Without a photo the API registers for admins and managers only (_can_register_in_herd), not helpers.
+  // Without a photo the API registers for admins and managers, and owners in their own herd, not helpers
+  // (_can_register_in_herd); an owner has "+ Lägg till kanin" on Min besättning for that.
   const withoutPhotoIn = user.is_admin
     ? herds.map((h) => h.genebank_id)
     : (user.is_manager ?? []);

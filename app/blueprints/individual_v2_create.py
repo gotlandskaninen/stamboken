@@ -74,10 +74,11 @@ def create_individual():
         return register_individual(form)
     # Registrera utan foto (#334): why the certificate is not photographed, kept with the registration.
     reason = form.pop("without_photo_reason")
-    if not isinstance(reason, str) or not reason.strip() or len(reason) > MAX_WITHOUT_PHOTO_REASON:
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not reason or len(reason) > MAX_WITHOUT_PHOTO_REASON:
         detail = f"Skriv varför det inte finns något foto av intyget, högst {MAX_WITHOUT_PHOTO_REASON} tecken."
         return problem(400, "Bad Request", detail, field="without_photo_reason")
-    return register_individual(form, created=lambda individual: _record_without_photo(individual, reason.strip()))
+    return register_individual(form, created=lambda individual: _record_without_photo(individual, reason))
 
 
 MAX_WITHOUT_PHOTO_REASON = 500

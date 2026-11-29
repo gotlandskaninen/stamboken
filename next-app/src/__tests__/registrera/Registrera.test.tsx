@@ -158,6 +158,25 @@ describe("Registrera kanin, the page", () => {
       screen.queryByRole("button", { name: "Registrera utan foto" }),
     ).toBeNull();
   });
+
+  it("offers utan foto only where the user is the manager, not where she helps", async () => {
+    requireUser.mockResolvedValue(user({ is_manager: [1] }));
+    queue.mine = [1, 2];
+    render(await RegistreraPage());
+    expect(options()).toEqual(["G1", "M1"]);
+    await choose("G1");
+    expect(
+      screen.getByRole("button", { name: "Registrera utan foto" }),
+    ).toBeInTheDocument();
+    expect(options()).toContain("M1");
+    fireEvent.click(screen.getByRole("option", { name: "M1" }));
+    expect(
+      screen.getByRole("button", { name: "Skicka för M1" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Registrera utan foto" }),
+    ).toBeNull();
+  });
 });
 
 describe("Registrera kanin, the choice", () => {

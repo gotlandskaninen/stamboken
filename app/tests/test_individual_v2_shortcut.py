@@ -100,13 +100,19 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
     def test_without_photo_needs_a_reason_and_writes_nothing_without_one(self):
         self._login("man")
         before = self._written()
-        for reason in ("   ", None, 7, "x" * 501):
+        for reason in ("   ", None, 7, "x" * 501, " " + "x" * 501):
             with self.subTest(reason=reason):
                 response = self.client.post(URL, json=self._body(without_photo_reason=reason))
                 self.assertEqual(response.status_code, 400, response.get_json())
                 self.assertEqual(response.get_json()["field"], "without_photo_reason")
         self.assertEqual(self._written(), before)
         self.assertFalse(self._without_photo_rows().exists())
+
+    def test_without_photo_counts_the_reason_once_trimmed(self):
+        self._login("man")
+        response = self.client.post(URL, json=self._body(without_photo_reason="x" * 500 + "   "))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(self._without_photo_rows().get().reason, "x" * 500)
 
     def test_a_registration_without_the_field_records_no_reason(self):
         self._login()
