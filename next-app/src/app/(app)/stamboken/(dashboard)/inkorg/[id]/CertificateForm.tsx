@@ -22,6 +22,7 @@ import {
   type Reconciliation,
   type RowKey,
   type SaveMode,
+  trialLines,
   type TrialSave,
 } from "../lib";
 import { missingRows, ReconcileTable } from "./ReconcileTable";
@@ -137,7 +138,8 @@ export function CertificateForm({
   const [answer, setAnswer] = useState<{
     version: number;
     result: Reconciliation;
-    trial: TrialSave | null;
+    /** Undefined when the form was not complete; null when the trial failed. */
+    trial?: TrialSave | null;
   } | null>(null);
   const [failed, setFailed] = useState(false);
   const typed = useRef({
@@ -156,18 +158,24 @@ export function CertificateForm({
     inFlight.current = true;
     let sent = typed.current;
     let result: Reconciliation | null = null;
-    let trial: TrialSave | null = null;
+    let trial: TrialSave | null | undefined;
     try {
       do {
         dirty.current = false;
         sent = typed.current;
+        trial = undefined;
         try {
           result = await reconcileDocument(itemId, doc.id, sent.values);
-          trial = sent.payload
-            ? await trySave(itemId, doc.id, sent.payload)
-            : null;
         } catch {
           result = null; // the request never reached the API
+        }
+        // The trial takes the save's locks: never beside a save, nor for values already changed.
+        if (result && sent.payload && !saving.current && !dirty.current) {
+          try {
+            trial = await trySave(itemId, doc.id, sent.payload);
+          } catch {
+            trial = null;
+          }
         }
       } while (dirty.current && !saving.current);
     } finally {
@@ -189,7 +197,7 @@ export function CertificateForm({
     return () => clearTimeout(timer);
   }, [version, mode, form, grandparents, latest, ask, complete, rex]);
   const shown = answer?.version === version ? answer.result : null;
-  const trial = answer?.version === version ? answer.trial : null;
+  const trial = answer?.version === version ? answer.trial : undefined;
 
   return (
     <RegisterFromCertificate
@@ -315,20 +323,24 @@ export function CertificateForm({
             </p>
           )}
           {shown && <ProposalChecks checks={shown.checks} />}
-          {complete && trial?.plan.length ? (
+          {complete && trial !== undefined && (
             <section
               className={styles.plan}
               aria-label="När du sparar"
-              data-refused={trial.refused || undefined}
+              data-refused={trial?.refused || undefined}
             >
               <h3>När du sparar</h3>
               <ul>
-                {trial.plan.map((line) => (
+                {(
+                  trialLines(trial) ?? [
+                    "Stamboken kunde inte prova sparandet just nu. Rutan visas igen när du ändrar något.",
+                  ]
+                ).map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
             </section>
-          ) : null}
+          )}
         </>
       }
       buttons={

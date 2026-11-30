@@ -64,11 +64,12 @@ class TestNothingIsKept(TrialTest):
                 "paper_certificate": "C-G9001-2411",
             },
         }
+        refused = {"a new litter": False, "a refusal": True, "the number dialog": True}
         before = self.state()
         with mock.patch("utils.cache_invalidation.trigger_invalidation") as rebuild:
             for name, body in bodies.items():
                 with self.subTest(name):
-                    self.trial(body)
+                    self.assertEqual(self.trial(body)["refused"], refused.get(name, False))  # the writes were made
                     self.assertEqual(self.state(), before)
         rebuild.assert_not_called()
 
@@ -113,9 +114,8 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
 
     def test_a_refusal_is_the_saves_own(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=3)
-        self.assertEqual(
-            self.trial(self.body()), {"plan": ["Spara avvisas: Kullen har 3 födda i Stamboken."], "refused": True}
-        )
+        refusal = {"title": "Ogiltig begäran", "detail": "Kullen har 3 födda i Stamboken."}
+        self.assertEqual(self.trial(self.body()), {"plan": [], "refused": True, "problem": refusal})
         saved = self.call("spara", self.body())
         self.assertEqual((saved.status_code, saved.get_json()["detail"]), (400, "Kullen har 3 födda i Stamboken."))
 
@@ -123,9 +123,34 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
         # The parents' litter born two days off: a second one within 35 days is refused, not created.
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 12), [], size=5)
         trial = self.trial(self.body())
-        self.assertTrue(trial["refused"])
-        self.assertTrue(trial["plan"][0].startswith("Spara avvisas: "), trial)
-        self.assertEqual(self.call("spara", self.body()).status_code, 400)
+        saved = self.call("spara", self.body())
+        self.assertEqual(saved.status_code, 400)
+        self.assertEqual(trial["problem"]["detail"], saved.get_json()["detail"])
+
+    def test_a_rule_key_comes_as_the_problem_the_form_words(self):
+        # A litter whose confirmed count alive at 6 weeks is used up by certified rabbits: a bare rule key.
+        litter = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
+        db.Breeding.update(litter_size6w=1).where(db.Breeding.id == litter.id).execute()
+        db.Individual.create(
+            origin_herd=self.h["G9001"], breeding=litter, number="G9001-2512", sex="male", certificate="SYN-900"
+        )
+        trial = self.trial(self.body(litter_size6w=1))
+        self.assertEqual((trial["plan"], trial["refused"]), ([], True))
+        saved = self.call("spara", self.body(litter_size6w=1))
+        self.assertEqual(trial["problem"]["detail"], saved.get_json()["detail"])
+
+    def test_a_litter_without_parents_in_stamboken_is_named_without_them(self):
+        litter = db.Breeding.create(
+            breeding_herd_id=self.h["G9001"],
+            birth_date=date(2025, 5, 10),
+            breed_date=date(2025, 4, 9),
+            litter_size=5,
+            litter_size6w=4,
+            litter_number=1,
+        )
+        trial = self.trial(self.body(breeding_id=litter.id))  # never the 500 of a missing parent
+        self.assertFalse(trial["refused"], trial)
+        self.assertIn("mor okänd, far okänd", trial["plan"][1])
 
     def test_a_number_the_litter_does_not_give_opens_the_dialog(self):
         trial = self.trial(self.body(paper_number="G9001-2521"))
@@ -176,11 +201,13 @@ class TestAPaperCertificate(TrialTest):
                 self.assertEqual(self.plan(number, certificate), {"plan": [line, SAME, AFTER_SAVE], "refused": False})
 
     def test_what_the_save_refuses(self):
-        # Another rabbit's number on the paper, a number another rabbit holds, and a helper replacing a certificate.
-        self.assertTrue(self.plan("G9001-2412", "SYN-801", paper="G9001-2419")["refused"])
+        # Another rabbit's number on the paper: the save refuses, and no dialog opens for a rabbit in Stamboken.
+        trial = self.plan("G9001-2412", "SYN-801", paper="G9001-2419")
+        self.assertEqual((trial["refused"], trial["plan"]), (True, []))
+        # A number another rabbit holds, and a helper replacing a certificate.
         self.assertTrue(self.plan("G9001-2412", "SYN-777")["refused"])
         db.InboxItem.update(assigned_to=self.helper).where(db.InboxItem.id == self.queue_item.id).execute()
         self.login("hjalp")
         trial = self.plan("G9001-2411", "SYN-803")
         self.assertTrue(trial["refused"], trial)
-        self.assertTrue(trial["plan"][0].startswith("Spara avvisas: "), trial)
+        self.assertTrue(trial["problem"]["detail"], trial)

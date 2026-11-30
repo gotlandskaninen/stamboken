@@ -27,7 +27,7 @@ from extensions import limiter
 from flask import Blueprint, current_app, jsonify, request, send_file
 from flask_login import current_user
 from itsdangerous import BadData, SignatureExpired, URLSafeTimedSerializer
-from peewee import fn
+from peewee import OperationalError, fn
 from PIL import Image, ImageOps
 from utils.database import (
     DB_PROXY,
@@ -1037,36 +1037,48 @@ def try_save(item_id, document_id):
     body, user = _body(), User.get_by_id(current_user.id)
     try:
         with DB_PROXY.atomic():
+            # A trial never waits long behind another write: it would hold the item, and the herd's litters, meanwhile.
+            DB_PROXY.execute_sql("SET LOCAL lock_timeout = '2s'")
             before = _certificates_before(body)
             result, _, _, grant = _save(item_id, document_id, body, user, invalidate=False)
-            raise _Trial(_written(body, result, before, grant))
+            raise _Trial(_written(body, result, before, grant, user))
     except _Trial as trial:
         return jsonify({"plan": trial.args[0], "refused": False})
     except _Refused as refused:
-        return jsonify({"plan": [_refusal(refused.response[0].get_json())], "refused": True})
+        return jsonify(_refusal(refused.response[0].get_json(), body.get("action")))
     except inbox.InboxError as exc:
-        return jsonify({"plan": [f"Spara avvisas: {exc.detail}"], "refused": True})
+        return jsonify(_refusal({"title": exc.title, "detail": exc.detail}, body.get("action")))
+    except OperationalError:  # the lock timeout: someone else is writing in the herd right now
+        return jsonify({"plan": [], "refused": False, "busy": True})
 
 
 def _certificates_before(body):
     """A paper certificate's rabbit before the trial: its paper and digital certificate, or None."""
-    rabbit = body.get("action") == "pappersintyg" and Individual.get_or_none(
-        (Individual.number == body.get("individual")) & not_voided()
+    number = body.get("individual")
+    rabbit = (
+        body.get("action") == "pappersintyg"
+        and isinstance(number, str)
+        and Individual.get_or_none((Individual.number == number) & not_voided())
     )
     return (rabbit.certificate, rabbit.digital_certificate) if rabbit else None
 
 
-def _refusal(answer):
-    """A refusal of the trial in words: the number dialog Spara opens, or what it refuses."""
-    if answer.get("title") == "number_conflict":
+def _refusal(answer, action):
+    """
+    A refusal of the trial: the number dialog Spara opens for a new rabbit, or the save's own refusal (`problem`, for
+    the form to word as it words Spara's).
+    """
+    if answer.get("title") == "number_conflict" and action == "ny_kanin":
         given = answer.get("stamboken_number")
         theirs = f" Stamboken ger {given}." if given else ""
-        return f"Individnumret på pappret är inte det Stamboken ger.{theirs} När du sparar öppnas rutan där du väljer."
-    return f"Spara avvisas: {answer.get('detail')}"
+        line = f"Individnumret på pappret är inte det Stamboken ger.{theirs} När du sparar öppnas rutan där du väljer."
+        return {"plan": [line], "refused": True}
+    return {"plan": [], "refused": True, "problem": {"title": answer.get("title"), "detail": answer.get("detail")}}
 
 
-def _written(body, result, before, grant):
-    """What the trial wrote, read back before the rollback."""
+def _written(body, result, before, grant, user):
+    """What the trial wrote, read back before the rollback; a parent the user may not read is not named."""
+    view = inbox_reconcile.View(user)
     rabbit = Individual.get_by_id(result[1].id)
     if body.get("action") == "pappersintyg":
         old, digital = before
@@ -1080,7 +1092,8 @@ def _written(body, result, before, grant):
             lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}."]
         return [*lines, "Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen.", AFTER_SAVE]
     litter = Breeding.get_by_id(rabbit.breeding_id)
-    parents = f"mor {litter.mother.number}, far {litter.father.number}, född {litter.birth_date}"
+    mother, father = (view.number(parent) for parent in (litter.mother, litter.father))
+    parents = f"mor {mother}, far {father}, född {litter.birth_date}"
     herd = litter.breeding_herd_id.herd
     named = (
         f"kull {litter.litter_number} år {litter.birth_date:%Y} i {herd}"

@@ -403,11 +403,12 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(plan).not.toHaveAttribute("data-refused");
   });
 
-  it("marks a refusal the save would give", async () => {
+  it("words a refusal as Spara words it, and says when the trial failed", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
-    vi.mocked(trySave).mockResolvedValue({
-      plan: ["Spara avvisas: Kullen har 3 födda i Stamboken."],
+    vi.mocked(trySave).mockResolvedValueOnce({
+      plan: [],
       refused: true,
+      problem: { title: "Bad Request", detail: "certificate_quota_exceeded" },
     });
     show(doc());
     type("Intygsnummer", "P-1");
@@ -415,9 +416,41 @@ describe("CertificateForm's table for a new rabbit", () => {
     type("Födelsedatum", "2025-05-10");
     fillPaper();
     await wait(250);
+    const plan = screen.getByRole("region", { name: "När du sparar" });
+    expect(plan).toHaveTextContent(
+      "Spara avvisas: Kullen har inga intyg kvar att ge (antal levande efter 6 veckor).",
+    );
+    expect(plan).toHaveAttribute("data-refused", "true");
+    vi.mocked(trySave).mockResolvedValueOnce(null); // a 500 or a timeout
+    type("Namn", "Testa");
+    await wait(250);
     expect(
       screen.getByRole("region", { name: "När du sparar" }),
-    ).toHaveAttribute("data-refused", "true");
+    ).toHaveTextContent("Stamboken kunde inte prova sparandet just nu.");
+    expect(
+      screen.queryByText("Kontrollerna kunde inte räknas om just nu."),
+    ).toBeNull(); // the table's answer stands
+  });
+
+  it("tries exactly the body Spara then sends", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({ plan: ["…"], refused: false });
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: true,
+      data: { item: {} as never, document: doc() },
+    });
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "g9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    type("Kön", "unknown");
+    await wait(250);
+    fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+    await wait(0);
+    const tried = vi.mocked(trySave).mock.lastCall?.[2];
+    expect(tried).toEqual(vi.mocked(saveCertificate).mock.lastCall?.[2]);
+    expect(tried).toMatchObject({ sex: null, father: "G9002-2311" });
   });
 
   it("a number already in the registry offers its rabbit, and the switch keeps the paper", async () => {

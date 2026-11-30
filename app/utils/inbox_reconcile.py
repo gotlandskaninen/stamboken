@@ -152,6 +152,13 @@ class _View:
     def named(self, rabbit):
         return _named(rabbit) if self.sees(rabbit) else HIDDEN
 
+    def number(self, rabbit):
+        """A rabbit's number for the user: "okänd" for none, HIDDEN for one they may not read."""
+        return "okänd" if rabbit is None else rabbit.number if self.sees(rabbit) else HIDDEN
+
+
+View = _View  # also for …/provspara, which names a litter's parents by the same rule
+
 
 def reconcile(item, document, body, user):
     """

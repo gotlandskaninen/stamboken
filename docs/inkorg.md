@@ -938,14 +938,21 @@ byggs om.
   - kullens antal efter sparandet.
 - **`pappersintyg`:** om kaninen får intyget, om det ersätter ett digitalt eller ett annat pappersintyg,
   eller om inget ändras och fotot bara kopplas.
-- **Avvisar sparandet:** `refused` är `true` och `plan` har en rad med sparandets eget besked:
-  `"Spara avvisas: Kullen har 3 födda i Stamboken."`.
-- **Nummerkonflikt:** vid `number_conflict` säger raden att rutan för olika individnummer öppnas.
+- **Avvisar sparandet** är `refused` `true` och `plan` tom, och `problem` är sparandets eget besked
+  (`title`, `detail`). Gränssnittet skriver det som det skriver Spara-felet, också en regelnyckel som
+  `certificate_quota_exceeded`. Det gäller också åtkomst (sparandets 403) och en post som inte finns
+  (404).
+- **Nummerkonflikt:** vid `number_conflict` för `ny_kanin` har `plan` en rad om att rutan för olika
+  individnummer öppnas. För `pappersintyg` öppnas ingen ruta, och svaret är ett avslag som ovan.
+- **`busy`** är `true` när provet fick vänta mer än 2 sekunder på ett lås, alltså när någon annan skriver
+  i samma besättning just då. Inget visas förrän handläggaren ändrar något.
 
-Anropet tar samma lås som sparandet och förbrukar id:n i databasen. Gränssnittet frågar bara när inget
-obligatoriskt fält saknas och handläggaren har ärendet, och aldrig medan ett sparande pågår.
+Anropet tar samma lås som sparandet och förbrukar id:n i databasen. Ett intygsnummer som redan finns
+loggas som vid sparandet. Gränssnittet frågar bara när inget obligatoriskt fält saknas och handläggaren
+har ärendet, och aldrig medan ett sparande pågår. Planen är en ögonblicksbild: sparandet prövar allt
+igen.
 
-**Fel:** 403 för den som inte arbetar i postens genbank, och 429 vid för många anrop.
+**Fel:** 403 för den som inte arbetar i kön, och 429 vid för många anrop.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/spara`
 
