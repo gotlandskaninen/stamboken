@@ -105,9 +105,10 @@ const fold = (s: string) => s.toLowerCase().replace(/[\s\-‐-―−]/g, "");
 
 /* Every word of the query must match the number, name, a parent, the colour or the certificate. */
 export function rabbitMatches(ind: Individual, query: string): boolean {
-  // Digits on both sides of a space are one number: G9001 2312 must not match G9001-2501 by its father G9002-2312
+  // Digits on both sides of spaces or a dash are one number: G9001 2312 and G9001 - 2312
+  // must not match G9001-2501 by its father G9002-2312
   const words = query
-    .replace(/(\d)\s+(?=\d)/g, "$1")
+    .replace(/(\d)[\s\-‐-―−]+(?=\d)/g, "$1")
     .split(/\s+/)
     .map(fold)
     .filter(Boolean);

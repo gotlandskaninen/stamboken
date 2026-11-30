@@ -49,6 +49,9 @@ function hasCert(ind: Individual): boolean {
 
 const isActive = (ind: Individual) => rabbitStatus(ind) === "Aktiv";
 
+const toFilter = (f: string | null): KaninFilter =>
+  f === "all" || f === "cert" ? f : "active";
+
 const IN_FILTER: Record<KaninFilter, (ind: Individual) => boolean> = {
   active: isActive,
   all: () => true,
@@ -150,10 +153,20 @@ export default function KaninerTab({
   const [addOpen, setAddOpen] = useState(false);
   const params = useSearchParams();
   const [search, setSearch] = useState(() => params.get("q") ?? "");
-  const [filter, setFilter] = useState<KaninFilter>(() => {
-    const f = params.get("filter");
-    return f === "all" || f === "cert" ? f : "active";
-  });
+  const [filter, setFilter] = useState<KaninFilter>(() =>
+    toFilter(params.get("filter")),
+  );
+
+  // Back and Forward between two searches in this tab: the address wins
+  useEffect(() => {
+    const onPop = () => {
+      const p = new URLSearchParams(window.location.search);
+      setSearch(p.get("q") ?? "");
+      setFilter(toFilter(p.get("filter")));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const [view, setView] = useState<KaninView>("cards");
 
   // Persisted view preference (handoff README).

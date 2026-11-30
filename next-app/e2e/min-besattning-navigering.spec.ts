@@ -44,9 +44,12 @@ test("Min besättning: Bakåt, + Lägg till kanin på Översikt och sökningen",
   });
 
   await test.step("4. Sökningen finns kvar när man går tillbaka från en kanin", async () => {
-    await page.getByRole("tab", { name: "Kaniner" }).click();
+    // via "Alla kaniner →" on Översikt: the address names the tab before the first keystroke
+    await page.getByRole("button", { name: "Alla kaniner →" }).click();
     await page.getByRole("button", { name: /^Alla \(/ }).click();
     await page.getByRole("searchbox").fill("1274 2113");
+    await expect(page).toHaveURL(/tab=individuals/);
+    await expect(page).toHaveURL(/q=1274\+2113/);
     await page.getByText(RABBIT, { exact: true }).first().click();
     await expect(page).toHaveURL(/\/stamboken\/individ\//);
     await page.goBack();

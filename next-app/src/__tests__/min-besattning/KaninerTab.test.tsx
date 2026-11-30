@@ -1,6 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import "@/i18n";
 
 const nav = vi.hoisted(() => ({ search: "" }));
@@ -116,8 +122,22 @@ describe("KaninerTab search", () => {
       number: "G9001-2501",
       father: { number: "G9002-2312", name: "Kalle" },
     });
-    renderTab([...herd, cousin]);
-    search("G9001 2312");
+    for (const q of ["G9001 2312", "G9001 - 2312", "G9001 – 2312"]) {
+      renderTab([...herd, cousin]);
+      search(q);
+      expect(shown(), q).toEqual([expect.stringContaining("G9001-2312")]);
+      cleanup();
+    }
+  });
+
+  it("follows the address on Back between two searches", () => {
+    renderTab();
+    search("Pelle");
+    window.history.replaceState(null, "", "/?tab=individuals&q=Stina");
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByRole("searchbox")).toHaveValue("Stina");
     expect(shown()).toEqual([expect.stringContaining("G9001-2312")]);
   });
 
