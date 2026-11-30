@@ -400,7 +400,7 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(plan).toHaveTextContent(
       "Kaninen registreras som G9001-2511 med pappersintyg P-1.",
     );
-    expect(plan).not.toHaveAttribute("data-refused");
+    expect(plan).not.toHaveAttribute("data-state");
   });
 
   it("words a refusal as Spara words it, and says when the trial failed", async () => {
@@ -420,7 +420,7 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(plan).toHaveTextContent(
       "Spara avvisas: Kullen har inga intyg kvar att ge (antal levande efter 6 veckor).",
     );
-    expect(plan).toHaveAttribute("data-refused", "true");
+    expect(plan).toHaveAttribute("data-state", "refused");
     vi.mocked(trySave).mockResolvedValueOnce(null); // a 500 or a timeout
     type("Namn", "Testa");
     await wait(250);
@@ -428,8 +428,53 @@ describe("CertificateForm's table for a new rabbit", () => {
       screen.getByRole("region", { name: "När du sparar" }),
     ).toHaveTextContent("Stamboken kunde inte prova sparandet just nu.");
     expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveAttribute("data-state", "unknown"); // never the green of a plan
+    expect(
       screen.queryByText("Kontrollerna kunde inte räknas om just nu."),
     ).toBeNull(); // the table's answer stands
+  });
+
+  it("keeps the plan through a refused save that cut a trial short, then tries again", async () => {
+    let pending: (answer: Reconciliation) => void = () => undefined;
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({
+      plan: ["Kaninen registreras som G9001-2511 med pappersintyg P-1."],
+      refused: false,
+    });
+    let refuse: (
+      result: Awaited<ReturnType<typeof saveCertificate>>,
+    ) => void = () => undefined;
+    vi.mocked(saveCertificate).mockImplementationOnce(
+      () => new Promise((result) => (refuse = result)),
+    );
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await wait(250);
+    expect(trySave).toHaveBeenCalledTimes(1);
+    vi.mocked(reconcileDocument).mockImplementationOnce(
+      () => new Promise((answer) => (pending = answer)),
+    );
+    type("Namn", "Testa");
+    await wait(250); // the recompute waits on the table
+    fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+    await wait(0);
+    expect(saveCertificate).toHaveBeenCalledTimes(1);
+    const refused = { status: 400, title: "Ogiltig begäran", detail: "Nej." };
+    try {
+      await act(async () => pending({ rows: {}, checks: [] })); // while Spara saves: no trial
+      expect(trySave).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => refuse({ ok: false, problem: refused })); // never leave the save pending
+    }
+    await wait(250);
+    expect(trySave).toHaveBeenCalledTimes(2); // asked again once the save was refused
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toBeInTheDocument();
   });
 
   it("tries exactly the body Spara then sends", async () => {

@@ -169,8 +169,10 @@ export function CertificateForm({
         } catch {
           result = null; // the request never reached the API
         }
-        // The trial takes the save's locks: never beside a save, nor for values already changed.
-        if (result && sent.payload && !saving.current && !dirty.current) {
+        // The trial takes the save's locks: never beside a save, nor for values already changed. One skipped for a
+        // save is asked again if the save is refused (onSave), and the trial shown meanwhile stays.
+        if (result && sent.payload && saving.current) dirty.current = true;
+        else if (result && sent.payload && !dirty.current) {
           try {
             trial = await trySave(itemId, doc.id, sent.payload);
           } catch {
@@ -327,7 +329,13 @@ export function CertificateForm({
             <section
               className={styles.plan}
               aria-label="När du sparar"
-              data-refused={trial?.refused || undefined}
+              data-state={
+                trial === null || trial.busy
+                  ? "unknown"
+                  : trial.refused
+                    ? "refused"
+                    : undefined
+              }
             >
               <h3>När du sparar</h3>
               <ul>
@@ -335,8 +343,8 @@ export function CertificateForm({
                   trialLines(trial) ?? [
                     "Stamboken kunde inte prova sparandet just nu. Rutan visas igen när du ändrar något.",
                   ]
-                ).map((line) => (
-                  <li key={line}>{line}</li>
+                ).map((line, i) => (
+                  <li key={`${i}-${line}`}>{line}</li>
                 ))}
               </ul>
             </section>
