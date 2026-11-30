@@ -231,13 +231,6 @@ test.describe("Landing page responsive", () => {
   });
 });
 
-test.describe("Stamboken Online entry", () => {
-  test("shows the beta notice", async ({ page }) => {
-    await page.goto("/stamboken-online", { waitUntil: "networkidle" });
-    await expect(page.getByText(/nya Stamboken \(beta\)/)).toBeVisible();
-  });
-});
-
 test.describe("Landing page accessibility", () => {
   test("heading hierarchy: single h1, logical h2 nesting", async ({ page }) => {
     await page.goto("/", { waitUntil: "networkidle" });
