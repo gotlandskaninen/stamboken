@@ -1074,9 +1074,11 @@ def _refusal(answer, action):
     """
     if answer.get("title") == "number_conflict" and action == "ny_kanin":
         given = answer.get("stamboken_number")
-        theirs = f" Stamboken ger {given}." if given else ""
-        line = f"Individnumret på pappret är inte det Stamboken ger.{theirs} När du sparar öppnas rutan där du väljer."
-        return {"plan": [line], "refused": True}
+        if given and given != answer.get("paper_number"):
+            line = f"Individnumret på pappret är inte det Stamboken ger. Stamboken ger {given}."
+        else:  # the same number: the conflict is another (a certificate number taken, a sibling without one)
+            line = "Pappret och Stamboken stämmer inte överens."
+        return {"plan": [f"{line} När du sparar öppnas rutan där du väljer."], "refused": True}
     return {"plan": [], "refused": True, "problem": {"title": answer.get("title"), "detail": answer.get("detail")}}
 
 

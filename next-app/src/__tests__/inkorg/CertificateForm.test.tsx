@@ -478,6 +478,64 @@ describe("CertificateForm's table for a new rabbit", () => {
     ).toBeInTheDocument();
   });
 
+  it("never tries values changed while the table was asked", async () => {
+    let pending: (answer: Reconciliation) => void = () => undefined;
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({ plan: ["…"], refused: false });
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    vi.mocked(reconcileDocument).mockImplementationOnce(
+      () => new Promise((answer) => (pending = answer)),
+    );
+    await wait(250); // the complete form is asked, and the table waits
+    type("Intygsnummer", ""); // emptied meanwhile
+    await act(async () => pending({ rows: {}, checks: [] }));
+    expect(trySave).not.toHaveBeenCalled();
+    await wait(250);
+    expect(trySave).not.toHaveBeenCalled(); // no longer complete
+  });
+
+  it("asks the trial again when Spara is refused, so no green plan stays beside the refusal", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave)
+      .mockResolvedValueOnce({
+        plan: ["Kaninen registreras som G9001-2511 med pappersintyg P-1."],
+        refused: false,
+      })
+      .mockResolvedValueOnce({
+        plan: [],
+        refused: true,
+        problem: { title: "Bad Request", detail: "certificate_quota_exceeded" },
+      });
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: false,
+      problem: {
+        status: 400,
+        title: "Bad Request",
+        detail: "certificate_quota_exceeded",
+      },
+    });
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await wait(250);
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveTextContent("Kaninen registreras");
+    fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+    await wait(0);
+    await wait(0);
+    expect(trySave).toHaveBeenCalledTimes(2);
+    const plan = screen.getByRole("region", { name: "När du sparar" });
+    expect(plan).not.toHaveTextContent("Kaninen registreras");
+    expect(plan).toHaveAttribute("data-state", "refused");
+  });
+
   it("tries exactly the body Spara then sends", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
     vi.mocked(trySave).mockResolvedValue({ plan: ["…"], refused: false });

@@ -172,7 +172,7 @@ export function CertificateForm({
         // The trial takes the save's locks: never beside a save, nor for values already changed. One skipped for a
         // save is asked again if the save is refused (onSave), and the trial shown meanwhile stays.
         if (result && sent.payload && saving.current) dirty.current = true;
-        else if (result && sent.payload && !dirty.current) {
+        else if (result && sent.payload && sent === typed.current) {
           try {
             trial = await trySave(itemId, doc.id, sent.payload);
           } catch {
@@ -221,7 +221,7 @@ export function CertificateForm({
           saving.current = false;
         }
         if (res.ok) onSaved(res.data.document);
-        else if (dirty.current) void ask();
+        else void ask(); // a refusal: the plan shown may be stale, so the trial is asked again
         return res;
       }}
       header={

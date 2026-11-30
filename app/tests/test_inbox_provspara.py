@@ -189,6 +189,22 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
             },
         )
 
+    def test_a_conflict_of_the_same_number_does_not_say_the_numbers_differ(self):
+        # The paper's number is the one Stamboken gives; a sibling in the litter has none: the dialog still opens.
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2512", "male", "Bror")], size=5)
+        db.Individual.update(certificate=None).where(db.Individual.number == "G9001-2512").execute()
+        trial = self.trial(self.body())
+        saved = self.call("spara", self.body())
+        self.assertEqual((saved.status_code, saved.get_json()["title"]), (409, "number_conflict"))
+        self.assertEqual(saved.get_json()["stamboken_number"], "G9001-2511")
+        self.assertEqual(
+            trial,
+            {
+                "plan": ["Pappret och Stamboken stämmer inte överens. När du sparar öppnas rutan där du väljer."],
+                "refused": True,
+            },
+        )
+
 
 class TestAPaperCertificate(TrialTest):
     def setUp(self):
