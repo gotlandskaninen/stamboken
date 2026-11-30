@@ -856,13 +856,17 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
 - `"stämmer med registret"` och `"skiljer sig från registret"`: det inskrivna jämfördes med
   registrets värde.
 - `"finns i registret"` och `"finns inte i registret"`: numret slogs bara upp. Det gäller kaninen
-  vid `pappersintyg` och mor och far vid `ny_kanin`. `"är en hane i registret"` eller `"är en hona i
+  vid `pappersintyg` och mor och far vid `ny_kanin`. `"finns inte i registret"` står också vid en
+  far- eller morförälder, eller en förälder vid `pappersintyg`, som inte finns när registret inte har
+  något annat att jämföra med. `"är en hane i registret"` eller `"är en hona i
   registret"` står för en förälder av fel kön.
 - `"passar kullen"` och `"passar inte kullen"`: en ny kanins individnummer prövat mot kullen.
   `registry` är då `"Stamboken ger G1-2512"`, aldrig ett nummer för sig, eftersom det läses som en
   kanin som redan finns. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
-  kontrollerna. `"finns redan i registret"`: numret har redan en kanin, och får anroparen se den står dess
-  nummer i `existing`, så att gränssnittet kan byta till den.
+  kontrollerna. `"finns redan i registret"`: numret har redan en kanin, också när pappret skriver
+  kullnumret med en nolla (G1-25011 hittar G1-2511). Får anroparen se kaninen står dess nummer i
+  `existing`, så att gränssnittet kan byta till den. `"numret är redan använt"`: kullen ger numret,
+  men en makulerad kanin har haft det.
 - `"ledigt"`, `"används redan"`, `"ersätter det digitala"` och `"för långt"` för intygsnumret, och
   `"finns i färglistan"`, `"finns inte i färglistan"` och `"stavas annorlunda i färglistan"` för en ny
   kanins färg. `"kullen finns i registret"` står vid en ny kanins födelsedatum när mor och far har en

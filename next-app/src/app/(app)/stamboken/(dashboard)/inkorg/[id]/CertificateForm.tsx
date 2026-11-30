@@ -270,7 +270,7 @@ export function CertificateForm({
             errors={errors}
             onExisting={(number) => {
               setMode("pappersintyg");
-              if (!form.individual.trim()) set("individual", number);
+              set("individual", number); // the button names this rabbit, whatever was there before
             }}
           />
           {mode === "ny_kanin" && (

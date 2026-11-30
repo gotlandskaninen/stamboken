@@ -397,6 +397,25 @@ describe("CertificateForm's table for a new rabbit", () => {
     ).toHaveAttribute("aria-pressed", "true");
     expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2411");
     expect(input("Individnummer på pappret")).toHaveValue("G9001-2411");
+    // Back to a new rabbit, another number already there: the switch takes that one.
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: {
+        paper_number: {
+          registry: "finns redan: G9001-2412 Ebbe",
+          status: "skiljer",
+          note: "finns redan i registret",
+          existing: "G9001-2412",
+        },
+      },
+      checks: [],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ny kanin" }));
+    type("Individnummer på pappret", "G9001-2412");
+    await wait(250);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Byt till kanin som finns" }),
+    );
+    expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2412");
   });
 
   it("offers the genebank's spelling of a colour in another case", async () => {

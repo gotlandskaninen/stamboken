@@ -104,8 +104,10 @@ const WORD: Record<RowStatus, string> = {
   ingen: "inget att jämföra",
 };
 const LEGEND =
-  "Grön: raden stämmer med registret, eller numret finns, är ledigt eller passar kullen. " +
-  "Orange: raden skiljer sig från registret, eller numret finns inte, används redan eller passar inte. " +
+  "Grön: raden stämmer med registret, eller så finns mor, far eller kaninen, intygsnumret är ledigt, " +
+  "numret passar kullen eller färgen finns i listan. " +
+  "Orange: raden skiljer sig från registret, eller så finns numret inte, finns redan, används redan " +
+  "eller passar inte kullen. " +
   "Gul: tolkningen läste något här, men du har inte skrivit av det. " +
   "Grå: registret har inget att jämföra med.";
 const SEX: Record<string, string> = {

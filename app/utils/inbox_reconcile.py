@@ -136,8 +136,9 @@ class _View:
         self._seen = {}
 
     def sees(self, rabbit):
-        if rabbit.id not in self._seen:
-            self._seen[rabbit.id] = rabbit.current_herd.genebank_id in self.genebanks
+        if rabbit.id not in self._seen:  # a rabbit without a current herd (a transfer to none) is no one's
+            herd = rabbit.current_herd
+            self._seen[rabbit.id] = herd is not None and herd.genebank_id in self.genebanks
         return self._seen[rabbit.id]
 
     def rabbit(self, rabbit):
@@ -155,9 +156,9 @@ class _View:
 def reconcile(item, document, body, user):
     """
     The rows and checks for what was typed (`body`, untrusted: the form's fields as strings or numbers, `mode` and,
-    for a paper certificate on a rabbit in Stamboken, `individual`): {"rows": {key: {registry, status, near?}},
-    "checks": [{ok, text}]}. The document's stored proposal says only which rows were read. Only what `user` may read
-    is named; the number check names what they would see in the 409 from …/spara.
+    for a paper certificate on a rabbit in Stamboken, `individual`): {"rows": {key: {registry, status, note?,
+    existing?, near?}}, "checks": [{ok, text}]}. The document's stored proposal says only which rows were read. Only
+    what `user` may read is named; the number check names what they would see in the 409 from …/spara.
     """
     body = body if isinstance(body, dict) else {}
     existing = body.get("mode") == "pappersintyg"
@@ -330,7 +331,10 @@ def reconcile(item, document, body, user):
     else:
         rows["color"] = empty("color", None)
     for key in ("litter_size", "litter_size6w"):
-        rows[key] = compare(key, getattr(litter, key) if litter else None, lambda text, theirs: _count(text) == theirs)
+        theirs = getattr(litter, key) if litter else None
+        if key == "litter_size6w" and litter and litter.litter_size6w_preliminary:
+            theirs = None  # a copy of the count born, not confirmed: nothing to compare with (as in the proposal)
+        rows[key] = compare(key, theirs, lambda text, theirs: _count(text) == theirs)
 
     return {"rows": {key: rows[key] for key in order}, "checks": checks}
 
@@ -342,7 +346,9 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     if paper is None:
         checks.append(_check(False, PAPER_NUMBER_REQUIRED))
         return {"registry": None, "status": NOTHING}
-    taken = registry.rabbit(paper)
+    herd, year, litter_number, position = parse_number(paper)
+    own = f"{herd}-{year}{litter_number}{position}"  # as registration writes it (G1-25012 is G1-2512)
+    taken = registry.rabbit(paper) or registry.rabbit(own)
     if taken is not None:
         checks.append(_check(False, f"{paper} finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."))
         row = {"registry": f"finns redan: {view.named(taken)}", "status": DIFFERS, "note": TAKEN}
@@ -355,13 +361,13 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     scratch = {}
     _number_against_litter(registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user)
     # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
-    field = scratch["paper_number"]
+    field, given = scratch["paper_number"], scratch["paper_number"].get("registry")
+    if field["source"] == DEVIATES and given == own:  # the litter gives it, but a voided rabbit had it
+        return {"registry": USED, "status": DIFFERS, "note": "numret är redan använt"}
     if field["source"] == DEVIATES:
-        given = field.get("registry")
         return {"registry": given and f"Stamboken ger {given}", "status": DIFFERS, "note": MISFITS}
-    if field["source"] == READ:  # the litter gives the paper's number: as registration writes it (G1-25012 is G1-2512)
-        herd, year, litter_number, position = parse_number(paper)
-        return {"registry": f"Stamboken ger {herd}-{year}{litter_number}{position}", "status": MATCH, "note": FITS}
+    if field["source"] == READ:  # the litter gives the paper's number
+        return {"registry": f"Stamboken ger {own}", "status": MATCH, "note": FITS}
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with
 
 

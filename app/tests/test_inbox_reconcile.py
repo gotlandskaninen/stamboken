@@ -113,6 +113,33 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "finns redan: G9003-2312 Mats"))
         self.assertEqual(self.note(answer, "paper_number"), "finns redan i registret")
         self.assertEqual(answer["rows"]["paper_number"]["existing"], "G9003-2312")  # to switch to
+        answer = self.answer(paper_number="G9003-23012")  # the litter number written with a zero
+        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "finns redan: G9003-2312 Mats"))
+        self.assertEqual(answer["rows"]["paper_number"]["existing"], "G9003-2312")
+
+    def test_a_number_a_voided_rabbit_had_is_used_not_misfitting(self):
+        other = self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 6, 1), [], size=1)[0]
+        db.Individual.create(origin_herd=self.h["G9001"], breeding=other, number="G9001-2511", voided=True)
+        answer = self.answer()  # the new litter would give G9001-2511 itself
+        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "används redan"))
+        self.assertEqual(self.note(answer, "paper_number"), "numret är redan använt")
+        self.assertNotIn("existing", answer["rows"]["paper_number"])
+
+    def test_an_unconfirmed_count_at_six_weeks_is_not_compared(self):
+        litter = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
+        db.Breeding.update(litter_size6w_preliminary=True).where(db.Breeding.id == litter.id).execute()
+        for typed in ("4", "5"):
+            self.assertEqual(self.row(self.answer(litter_size6w=typed), "litter_size6w"), ("ingen", None), typed)
+
+    def test_a_rabbit_without_a_current_herd_is_no_ones(self):
+        # A transfer to no herd: the rabbit is not named, and the table is still answered.
+        rabbit = self.r["G9003-2312"]
+        ht_row(
+            "TRANSFER", from_herd=self.h["G9003"], herd=None, individual=rabbit, herd_tracking_date=date(2025, 1, 10)
+        )
+        answer = self.answer(paper_number="G9003-2312")
+        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", f"finns redan: {HIDDEN}"))
+        self.assertNotIn("existing", answer["rows"]["paper_number"])
 
     def test_each_green_row_says_what_it_was_checked_against(self):
         # Jonas 2026-11-30: a new rabbit's number "stämmer" read as a rabbit already in the registry.
