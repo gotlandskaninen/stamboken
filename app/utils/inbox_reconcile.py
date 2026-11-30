@@ -46,7 +46,7 @@ MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
 # då?"). A green row is equal to the registry's value, or a number that exists, is free or fits its litter.
 SAME, OTHER = "stämmer med registret", "skiljer sig från registret"
 EXISTS, ABSENT, TAKEN = "finns i registret", "finns inte i registret", "finns redan i registret"
-FITS, MISFITS = "ny, passar kullen", "passar inte kullen"
+FITS, MISFITS = "passar kullen", "passar inte kullen"
 FREE, USED = "ledigt", "används redan"
 LISTED, UNLISTED, SPELLED = "finns i färglistan", "finns inte i färglistan", "stavas annorlunda i färglistan"
 LITTER = "kullen finns i registret"

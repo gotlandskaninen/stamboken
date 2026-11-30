@@ -119,7 +119,7 @@ class TestNewRabbit(ReconcileTest):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
         answer = self.answer()
         notes = {
-            "paper_number": "ny, passar kullen",
+            "paper_number": "passar kullen",
             "paper_certificate": "ledigt",
             "birth_date": "kullen finns i registret",
             "color": "finns i färglistan",

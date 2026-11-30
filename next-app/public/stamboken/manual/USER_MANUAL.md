@@ -1413,7 +1413,7 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    **Pappret** (det du skriver av från fotot) och **Registret** (det Stamboken har), och en
    status i ord som säger vad raden prövades mot:
    - grön: **stämmer med registret**, eller numret **finns i registret**, är **ledigt** eller är
-     **ny, passar kullen**;
+     **passar kullen**;
    - orange: **skiljer sig från registret**, eller numret **finns inte i registret**, **finns
      redan i registret**, **används redan** eller **passar inte kullen**;
    - gul: **osäker** (inget ifyllt, men tolkningen läste något där);
@@ -1425,7 +1425,7 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    bara för att jämföra; de sparas inte.
    - **Ny kanin**: Registret visar mor och far med namn och deras föräldrar. Har mor och far en
      kull född den dagen visas kullens antal. Vid **Individnummer på pappret** står "Stamboken ger"
-     och numret kaninen skulle få; kaninen finns inte i Stamboken än. Finns numret redan står
+     och numret kaninen skulle få. Finns numret redan står
      **finns redan i registret** och knappen **Byt till kanin som finns**, som byter läge och fyller
      i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i

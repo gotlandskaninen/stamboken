@@ -858,9 +858,10 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
 - `"finns i registret"` och `"finns inte i registret"`: numret slogs bara upp. Det gäller kaninen
   vid `pappersintyg` och mor och far vid `ny_kanin`. `"är en hane i registret"` eller `"är en hona i
   registret"` står för en förälder av fel kön.
-- `"ny, passar kullen"` och `"passar inte kullen"`: en ny kanins individnummer prövat mot kullen.
-  `registry` är då `"Stamboken ger G1-2512"`, aldrig ett nummer för sig, eftersom kaninen inte finns
-  än. `"finns redan i registret"`: numret har redan en kanin, och får anroparen se den står dess
+- `"passar kullen"` och `"passar inte kullen"`: en ny kanins individnummer prövat mot kullen.
+  `registry` är då `"Stamboken ger G1-2512"`, aldrig ett nummer för sig, eftersom det läses som en
+  kanin som redan finns. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
+  kontrollerna. `"finns redan i registret"`: numret har redan en kanin, och får anroparen se den står dess
   nummer i `existing`, så att gränssnittet kan byta till den.
 - `"ledigt"`, `"används redan"`, `"ersätter det digitala"` och `"för långt"` för intygsnumret, och
   `"finns i färglistan"`, `"finns inte i färglistan"` och `"stavas annorlunda i färglistan"` för en ny

@@ -330,7 +330,7 @@ describe("CertificateForm's table for a new rabbit", () => {
         paper_number: {
           registry: "Stamboken ger G9001-2511",
           status: "stammer",
-          note: "ny, passar kullen",
+          note: "passar kullen",
         },
         paper_certificate: {
           registry: "ledigt",
@@ -353,7 +353,7 @@ describe("CertificateForm's table for a new rabbit", () => {
     show(doc());
     await wait(250);
     const paper = within(rowOf("Individnummer på pappret"));
-    expect(paper.getByText("ny, passar kullen")).toBeTruthy();
+    expect(paper.getByText("passar kullen")).toBeTruthy();
     expect(registryOf("Individnummer på pappret")).toHaveTextContent(
       "Stamboken ger G9001-2511",
     );
