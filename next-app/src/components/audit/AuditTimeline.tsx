@@ -59,7 +59,9 @@ const isImported = (entry: AuditLogEntry) =>
   (entry.schema_name ?? "public") !== "public";
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString("sv-SE");
+  return new Date(iso).toLocaleString("sv-SE", {
+    timeZone: "Europe/Stockholm",
+  });
 }
 
 function FieldChanges({ entry }: { entry: AuditLogEntry }) {
