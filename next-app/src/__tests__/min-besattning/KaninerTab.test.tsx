@@ -110,6 +110,25 @@ describe("KaninerTab search", () => {
     },
   );
 
+  it("reads a number with a space as one number, not as two fields", () => {
+    // the herd part matches this rabbit's number and 2312 its father's
+    const cousin = rabbit({
+      number: "G9001-2501",
+      father: { number: "G9002-2312", name: "Kalle" },
+    });
+    renderTab([...herd, cousin]);
+    search("G9001 2312");
+    expect(shown()).toEqual([expect.stringContaining("G9001-2312")]);
+  });
+
+  it("does not count an empty certificate number as a certificate", () => {
+    renderTab([rabbit({ number: "G9001-1801", certificate: "" })]);
+    expect(
+      screen.getByRole("button", { name: /Med intyg \(0\)/ }),
+    ).toBeVisible();
+    expect(screen.queryByText(/^Intyg/)).not.toBeInTheDocument();
+  });
+
   it("matches a digital certificate, which is a number", () => {
     renderTab();
     search("789");

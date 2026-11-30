@@ -42,8 +42,9 @@ function photoUrl(ind: Individual): string | null {
   return `/uppladdningar/kaniner/${ind.number}.jpg${v}`;
 }
 
+// An old registration can have certificate "": no certificate, as is_registered says
 function hasCert(ind: Individual): boolean {
-  return ind.certificate != null || ind.digital_certificate != null;
+  return !!(ind.certificate || ind.digital_certificate);
 }
 
 const isActive = (ind: Individual) => rabbitStatus(ind) === "Aktiv";
@@ -91,7 +92,7 @@ function MbRabbitCard({
 }) {
   const status = rabbitStatus(ind);
   const digital = ind.digital_certificate != null;
-  const cert = ind.digital_certificate ?? ind.certificate;
+  const cert = ind.digital_certificate || ind.certificate;
   const originHerd =
     typeof ind.origin_herd === "object" ? ind.origin_herd?.herd : null;
   const bought = originHerd && originHerd !== herdNumber ? originHerd : null;
@@ -112,7 +113,7 @@ function MbRabbitCard({
         </div>
         <div className={styles["mb-chip-row"]} style={{ marginTop: 8 }}>
           <MbStatus status={status} />
-          {cert != null && (
+          {!!cert && (
             <span
               className={`sb-badge${digital ? " sb-badge-skog" : ""}`}
               title={

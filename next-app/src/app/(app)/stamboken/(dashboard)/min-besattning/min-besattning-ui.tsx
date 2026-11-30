@@ -105,7 +105,12 @@ const fold = (s: string) => s.toLowerCase().replace(/[\s\-‐-―−]/g, "");
 
 /* Every word of the query must match the number, name, a parent, the colour or the certificate. */
 export function rabbitMatches(ind: Individual, query: string): boolean {
-  const words = query.split(/\s+/).map(fold).filter(Boolean);
+  // Digits on both sides of a space are one number: G9001 2312 must not match G9001-2501 by its father G9002-2312
+  const words = query
+    .replace(/(\d)\s+(?=\d)/g, "$1")
+    .split(/\s+/)
+    .map(fold)
+    .filter(Boolean);
   const fields = [
     ind.number,
     ind.name,
@@ -216,7 +221,7 @@ export function MbRabbitRow({
   onClick: () => void;
 }) {
   const status = rabbitStatus(ind);
-  const cert = ind.digital_certificate ?? ind.certificate;
+  const cert = ind.digital_certificate || ind.certificate; // "" is no certificate
   return (
     <div className={styles["mb-rabbit-row"]} {...mbPressable(onClick)}>
       <div className={styles["mb-row-id"]}>
@@ -231,7 +236,7 @@ export function MbRabbitRow({
       </div>
       <div className={styles["mb-row-badges"]}>
         <MbStatus status={status} />
-        {cert != null && (
+        {!!cert && (
           <span className={`sb-badge ${styles["mb-hide-sm"]}`}>
             Intyg {cert}
           </span>

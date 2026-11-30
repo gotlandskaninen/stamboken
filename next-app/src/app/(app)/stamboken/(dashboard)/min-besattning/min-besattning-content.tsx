@@ -63,15 +63,15 @@ export default function MinBesattningContent({
       : "overview",
   );
 
+  // A missing tab is Översikt, also when Back returns to the plain address
   React.useEffect(() => {
-    if (
-      tabParam === "overview" ||
+    setActiveTab(
       tabParam === "individuals" ||
-      tabParam === "breeding" ||
-      tabParam === "pedigree"
-    ) {
-      setActiveTab(tabParam);
-    }
+        tabParam === "breeding" ||
+        tabParam === "pedigree"
+        ? tabParam
+        : "overview",
+    );
   }, [tabParam]);
 
   const { addNotification } = useNotifications();
@@ -467,6 +467,7 @@ export default function MinBesattningContent({
         </TabPanel>
         <TabPanel value={activeTab} index="individuals">
           <KaninerTab
+            key={userHerdId} // another herd starts without the last herd's search
             individuals={herdData?.individuals || []}
             herdNumber={userHerdId}
             genebankId={genebankId}

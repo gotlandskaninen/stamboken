@@ -85,8 +85,13 @@ export function BreedingList({
   openId,
 }: BreedingListProps) {
   const { t } = useTranslation();
-  // shortcut: openId is read on mount only; a to-do's link always mounts the Kullar tab afresh
   const [expandedId, setExpandedId] = useState<number | null>(openId ?? null);
+  // A new openId (Back to another to-do's link) opens that card, also while the tab is shown
+  const [openedFor, setOpenedFor] = useState(openId);
+  if (openId !== openedFor) {
+    setOpenedFor(openId);
+    if (openId != null) setExpandedId(openId);
+  }
 
   React.useEffect(() => {
     if (openId == null) return;

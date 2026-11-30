@@ -248,4 +248,24 @@ describe("BreedingList opened from a to-do", () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(scrollIntoView.mock.instances[0]).toBe(card);
   });
+
+  it("opens another card when the link changes while the list is shown", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const { rerender } = renderWithTheme(
+      <BreedingList breedings={mockBreedings} isLoading={false} openId={2} />,
+    );
+    rerender(
+      <ThemeProvider theme={theme}>
+        <BreedingList breedings={mockBreedings} isLoading={false} openId={1} />
+      </ThemeProvider>,
+    );
+    const [first, second] = ["Emma", "Charlie"].map((n) =>
+      screen
+        .getByText(new RegExp(n))
+        .closest('[data-testid="breeding-card"]')!
+        .querySelector("[aria-expanded]"),
+    );
+    expect(first?.getAttribute("aria-expanded")).toBe("true");
+    expect(second?.getAttribute("aria-expanded")).toBe("false");
+  });
 });
