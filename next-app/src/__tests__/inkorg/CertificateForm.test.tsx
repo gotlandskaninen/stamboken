@@ -364,7 +364,7 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(screen.queryByText("stämmer")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Förklaring" }),
-    ).toBeInTheDocument(); // the colours' legend at Status
+    ).toBeInTheDocument(); // the colours' legend, also in a narrow pane
   });
 
   it("a number already in the registry offers its rabbit, and the switch keeps the paper", async () => {

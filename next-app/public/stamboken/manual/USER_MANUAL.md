@@ -1419,7 +1419,7 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    - gul: **osäker** (inget ifyllt, men tolkningen läste något där);
    - grå: **inget att jämföra**.
 
-   Frågetecknet vid **Status** förklarar färgerna. Statusen räknas om medan du skriver, och
+   Frågetecknet ovanför tabellen förklarar färgerna. Statusen räknas om medan du skriver, och
    överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Under **Mor**
    står **Morfar** och **Mormor**, under **Far** **Farfar** och **Farmor**. Dem skriver du av
    bara för att jämföra; de sparas inte.

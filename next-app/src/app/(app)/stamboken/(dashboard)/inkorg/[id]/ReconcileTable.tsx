@@ -254,7 +254,10 @@ export function ReconcileTable({
       <p className={styles.muted}>
         Inläst är det bildtolkningen läste. Pappret skriver du av från fotot.
         Registret är det Stamboken har; för en ny kanin det nummer Stamboken
-        skulle ge den. Status säger vad raden jämfördes med.
+        skulle ge den.{" "}
+        <HelpTooltip tooltip={LEGEND}>
+          Status säger vad raden jämfördes med.
+        </HelpTooltip>
       </p>
       <p className={styles.reconcileSummary} aria-live="polite">
         {answer
@@ -271,9 +274,7 @@ export function ReconcileTable({
               <th scope="col">Inläst</th>
               <th scope="col">Pappret</th>
               <th scope="col">Registret</th>
-              <th scope="col">
-                <HelpTooltip tooltip={LEGEND}>Status</HelpTooltip>
-              </th>
+              <th scope="col">Status</th>
             </tr>
           </thead>
           <tbody>
