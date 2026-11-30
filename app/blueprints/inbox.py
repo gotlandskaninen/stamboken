@@ -29,6 +29,7 @@ from flask_login import current_user
 from itsdangerous import BadData, SignatureExpired, URLSafeTimedSerializer
 from peewee import OperationalError, fn
 from PIL import Image, ImageOps
+from psycopg2.errors import LockNotAvailable
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
@@ -1048,7 +1049,10 @@ def try_save(item_id, document_id):
         return jsonify(_refusal(refused.response[0].get_json(), body.get("action")))
     except inbox.InboxError as exc:
         return jsonify(_refusal({"title": exc.title, "detail": exc.detail}, body.get("action")))
-    except OperationalError:  # the lock timeout: someone else is writing in the herd right now
+    except OperationalError as exc:
+        # Only the lock timeout (someone else writes in the herd right now) is busy; any other error is the 500 it is.
+        if not any(isinstance(e, LockNotAvailable) for e in (exc, exc.__cause__, exc.__context__)):
+            raise
         return jsonify({"plan": [], "refused": False, "busy": True})
 
 
@@ -1081,7 +1085,7 @@ def _written(body, result, before, grant, user):
     view = inbox_reconcile.View(user)
     rabbit = Individual.get_by_id(result[1].id)
     if body.get("action") == "pappersintyg":
-        old, digital = before
+        old, digital = before or (None, None)  # renumbered between the look and the save's lock
         if not grant.traced:
             lines = [f"{rabbit.number} har redan intyget {old}. Inget ändras på kaninen, men fotot kopplas till den."]
         elif digital is not None:

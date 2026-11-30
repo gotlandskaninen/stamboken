@@ -6,9 +6,11 @@ POST …/provspara: what …/spara would write, from the save itself run and rol
 from datetime import date
 from unittest import mock
 
+import peewee
 import utils.database as db
 import utils.inbox as inbox
 from blueprints.inbox import AFTER_SAVE
+from psycopg2.errors import LockNotAvailable
 
 from tests.test_inbox_reconcile import TYPED, ReconcileTest
 
@@ -72,6 +74,28 @@ class TestNothingIsKept(TrialTest):
                     self.assertEqual(self.trial(body)["refused"], refused.get(name, False))  # the writes were made
                     self.assertEqual(self.state(), before)
         rebuild.assert_not_called()
+
+
+class TestBusy(TrialTest):
+    def test_a_lock_held_elsewhere_is_waited_on_two_seconds_then_busy(self):
+        waited = []
+
+        def blocked(*args, **kwargs):
+            waited.append(db.DB_PROXY.execute_sql("SHOW lock_timeout").fetchone()[0])
+            try:
+                raise LockNotAvailable("canceling statement due to lock timeout")
+            except LockNotAvailable as exc:
+                raise peewee.OperationalError(exc) from exc  # as peewee wraps psycopg2's
+
+        with mock.patch("blueprints.inbox._save", side_effect=blocked):
+            self.assertEqual(self.trial(self.body()), {"plan": [], "refused": False, "busy": True})
+        self.assertEqual(waited, ["2s"])
+        self.assertNotEqual(db.DB_PROXY.execute_sql("SHOW lock_timeout").fetchone()[0], "2s")  # SET LOCAL only
+
+    def test_another_database_error_is_not_called_busy(self):
+        with mock.patch("blueprints.inbox._save", side_effect=peewee.OperationalError("server closed")):
+            with self.assertRaises(peewee.OperationalError):
+                self.call("provspara", self.body())
 
 
 class TestTheTrialSaysWhatSparaWrites(TrialTest):
