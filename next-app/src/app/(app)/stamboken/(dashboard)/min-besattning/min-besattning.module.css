@@ -300,6 +300,8 @@
 }
 .mb-breeding-card {
   overflow: visible;
+  /* a to-do's link scrolls here: clear the sticky top bar and tabs */
+  scroll-margin-top: 120px;
 }
 .mb-breeding-card.is-mating {
   border-left: 3px solid var(--sb-lera);

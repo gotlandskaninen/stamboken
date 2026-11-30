@@ -66,6 +66,8 @@ interface BreedingListProps {
   onConfirmCount?: (breedingId: number, count: number) => Promise<boolean>;
   canEdit?: boolean;
   herdId?: string;
+  /** Open this breeding's card and scroll to it (a to-do's link on Översikt) */
+  openId?: number | null;
 }
 
 /** Pending matings first, then litters grouped by birth year, as expandable cards */
@@ -80,9 +82,18 @@ export function BreedingList({
   onConfirmCount,
   canEdit,
   herdId,
+  openId,
 }: BreedingListProps) {
   const { t } = useTranslation();
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  // shortcut: openId is read on mount only; a to-do's link always mounts the Kullar tab afresh
+  const [expandedId, setExpandedId] = useState<number | null>(openId ?? null);
+
+  React.useEffect(() => {
+    if (openId == null) return;
+    const card = document.getElementById(`breeding-${openId}`);
+    card?.scrollIntoView({ block: "start" });
+    card?.focus({ preventScroll: true });
+  }, [openId]);
   const [birthFormId, setBirthFormId] = useState<number | null>(null);
   const [birthDate, setBirthDate] = useState<Date | null>(new Date());
   const [litterSize, setLitterSize] = useState("");
@@ -371,6 +382,8 @@ export function BreedingList({
     return (
       <article
         key={b.id}
+        id={`breeding-${b.id}`}
+        tabIndex={-1}
         data-testid="breeding-card"
         className={`sb-card ${styles["mb-breeding-card"]}${
           isMatingOnly ? ` ${styles["is-mating"]}` : ""

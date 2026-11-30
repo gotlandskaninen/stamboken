@@ -450,6 +450,7 @@ export default function MinBesattningContent({
             herd={herdData}
             breedings={breedingList}
             herdNumber={userHerdId}
+            genebankId={genebankId}
             reportTodo={reportTodo}
             onGoTab={goTab}
             onNewLitter={() => {
@@ -476,6 +477,7 @@ export default function MinBesattningContent({
             breedings={breedingList}
             userHerdId={userHerdId}
             genebankId={genebankId}
+            openBreedingId={Number(searchParams.get("breeding")) || null}
             showLitterForm={showLitterForm}
             showMatingForm={showMatingForm}
             isSubmittingLitter={isSubmittingLitter}

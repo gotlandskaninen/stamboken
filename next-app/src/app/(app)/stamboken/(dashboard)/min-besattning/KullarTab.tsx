@@ -11,6 +11,8 @@ export interface KullarTabProps {
   breedings: any[] | null;
   userHerdId: string;
   genebankId: number | null;
+  /** The litter or mating a to-do on Översikt links to: opened and scrolled to */
+  openBreedingId?: number | null;
   showLitterForm: boolean;
   showMatingForm: boolean;
   isSubmittingLitter: boolean;
@@ -54,6 +56,7 @@ export default function KullarTab({
   breedings,
   userHerdId,
   genebankId,
+  openBreedingId,
   showLitterForm,
   showMatingForm,
   isSubmittingLitter,
@@ -128,6 +131,7 @@ export default function KullarTab({
         isLoading={false}
         canEdit={!!userHerdId}
         herdId={userHerdId || undefined}
+        openId={openBreedingId}
         onDelete={onDeleteBreeding}
         isDeletingId={deletingBreedingId}
         onRegisterFirst={() => onShowMatingForm(true)}

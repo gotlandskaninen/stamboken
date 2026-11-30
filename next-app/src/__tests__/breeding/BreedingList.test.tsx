@@ -233,3 +233,19 @@ describe("BreedingList's register button", () => {
     );
   });
 });
+
+describe("BreedingList opened from a to-do", () => {
+  it("opens and scrolls to the breeding the link names", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderWithTheme(
+      <BreedingList breedings={mockBreedings} isLoading={false} openId={2} />,
+    );
+    const card = screen
+      .getByText(/Charlie/)
+      .closest('[data-testid="breeding-card"]');
+    expect(screen.getByText("Stor kull")).toBeDefined();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.instances[0]).toBe(card);
+  });
+});
