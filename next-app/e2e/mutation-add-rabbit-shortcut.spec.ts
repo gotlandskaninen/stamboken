@@ -105,7 +105,7 @@ test("Lägga till en kanin utan registrerad kull", async ({ page }) => {
   });
   await test.step("7. Kaninen finns i listan", async () => {
     await page.getByRole("button", { name: /^Alla \(/ }).click();
-    await page.getByLabel("Sök nummer eller namn").fill(number);
+    await page.getByLabel("Sök kanin").fill(number);
     await expect(page.getByText(number, { exact: true })).toBeVisible({
       timeout: 15000,
     });

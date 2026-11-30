@@ -1,8 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslation } from "react-i18next";
 import type { Individual } from "@/redux/api/apiSlice";
 import {
   MbCard,
@@ -19,10 +21,19 @@ import { fmtDate, type MyReport } from "../arsrapport/lib";
 import OnboardingChecklist from "./OnboardingChecklist";
 import styles from "./min-besattning.module.css";
 
+const RegisterRabbitDialog = dynamic(
+  () =>
+    import("@/components/herd/RegisterRabbitDialog").then(
+      (m) => m.RegisterRabbitDialog,
+    ),
+  { ssr: false },
+);
+
 interface OversiktTabProps {
   herd: any;
   breedings: BreedingRecord[] | null;
   herdNumber: string;
+  genebankId: number | null;
   reportTodo?: MyReport | null;
   onGoTab: (tab: TabValue) => void;
   onNewLitter: () => void;
@@ -40,12 +51,15 @@ export default function OversiktTab({
   herd,
   breedings,
   herdNumber,
+  genebankId,
   reportTodo,
   onGoTab,
   onNewLitter,
   onNewMating,
 }: OversiktTabProps) {
   const router = useRouter();
+  const { t } = useTranslation();
+  const [addOpen, setAddOpen] = useState(false);
   const individuals: Individual[] = herd?.individuals || [];
 
   const active = individuals.filter((i) => rabbitStatus(i) === "Aktiv");
@@ -75,6 +89,13 @@ export default function OversiktTab({
   // rationale as the mb* date helpers in min-besattning-ui.tsx).
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
+  // A to-do opens its litter or mating under Kullar och parningar (#169)
+  const breedingHref = (id: number) =>
+    `/stamboken/min-besattning?${new URLSearchParams({
+      tab: "breeding",
+      herd: herdNumber,
+      breeding: String(id),
+    })}`;
   const todos: Todo[] = [];
   if (reportTodo)
     todos.push({
@@ -99,6 +120,7 @@ export default function OversiktTab({
         text: `${b.mother_name || b.mother}s kull${
           b.litter_number != null ? ` (Kull ${b.litter_number})` : ""
         } har passerat 6 veckor — registrera eller markera ungarnas öde.`,
+        href: breedingHref(b.id),
       });
     }
   }
@@ -113,6 +135,7 @@ export default function OversiktTab({
         text: `${b.mother_name || b.mother} × ${
           b.father_name || b.father
         } — dag ${day} utan registrerad födsel. Registrera födsel eller ta bort parningen.`,
+        href: breedingHref(b.id),
       });
     }
   }
@@ -243,19 +266,9 @@ export default function OversiktTab({
                 type="button"
                 className="sb-btn sb-btn-secondary"
                 style={{ width: "100%" }}
-                disabled
-                title="Kommer snart"
+                onClick={() => setAddOpen(true)}
               >
-                Skapa genbanksintyg
-              </button>
-              <button
-                type="button"
-                className="sb-btn sb-btn-secondary"
-                style={{ width: "100%" }}
-                title="Kaniner registreras via kullistan under Kullar och parningar"
-                onClick={() => onGoTab("breeding")}
-              >
-                Registrera ny kanin
+                {t("addRabbit.shortcutButton")}
               </button>
             </div>
           </MbCard>
@@ -264,6 +277,15 @@ export default function OversiktTab({
           <KontaktCard herd={herd} herdNumber={herdNumber} />
         </div>
       </div>
+
+      {addOpen && (
+        <RegisterRabbitDialog
+          open
+          onClose={() => setAddOpen(false)}
+          herdId={herdNumber}
+          genebankId={genebankId}
+        />
+      )}
     </div>
   );
 }

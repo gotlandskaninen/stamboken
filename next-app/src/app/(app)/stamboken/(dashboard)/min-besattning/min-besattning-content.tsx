@@ -63,15 +63,15 @@ export default function MinBesattningContent({
       : "overview",
   );
 
+  // A missing tab is Översikt, also when Back returns to the plain address
   React.useEffect(() => {
-    if (
-      tabParam === "overview" ||
+    setActiveTab(
       tabParam === "individuals" ||
-      tabParam === "breeding" ||
-      tabParam === "pedigree"
-    ) {
-      setActiveTab(tabParam);
-    }
+        tabParam === "breeding" ||
+        tabParam === "pedigree"
+        ? tabParam
+        : "overview",
+    );
   }, [tabParam]);
 
   const { addNotification } = useNotifications();
@@ -450,6 +450,7 @@ export default function MinBesattningContent({
             herd={herdData}
             breedings={breedingList}
             herdNumber={userHerdId}
+            genebankId={genebankId}
             reportTodo={reportTodo}
             onGoTab={goTab}
             onNewLitter={() => {
@@ -476,6 +477,7 @@ export default function MinBesattningContent({
             breedings={breedingList}
             userHerdId={userHerdId}
             genebankId={genebankId}
+            openBreedingId={Number(searchParams.get("breeding")) || null}
             showLitterForm={showLitterForm}
             showMatingForm={showMatingForm}
             isSubmittingLitter={isSubmittingLitter}

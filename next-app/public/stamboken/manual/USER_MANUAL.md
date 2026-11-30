@@ -406,7 +406,8 @@ dagar** eller **6 veckor passerade — kan registreras**. Gränsen är 42 dagar 
 födseln.
 
 Under **Att göra** på fliken **Översikt** påminner Stamboken om kullar som passerat
-sex veckor utan att alla ungar registrerats eller fått ett öde.
+sex veckor utan att alla ungar registrerats eller fått ett öde. Klicka raden, så öppnas
+kullens kort med kullistan.
 
 ![Kullistan](kullista-mobil.png)
 
@@ -417,8 +418,7 @@ så att den får sitt individnummer. Samtidigt väljer du intyg; utan intyg går
 att registrera. **Digitalt intyg utfärdas härifrån**, från ungens rad i kullistan, eller
 med **+ Lägg till kanin** för en kanin vars kull inte finns i Stamboken (se
 [Lägga till en kanin utan registrerad kull](#lägga-till-en-kanin-utan-registrerad-kull)).
-Knappen **Registrera kanin** på kullens kort och **Skapa genbanksintyg** på översikten
-kan inte utfärda digitala intyg.
+Knappen **Registrera kanin** på kullens kort kan inte utfärda digitala intyg.
 
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut kullens kort
    med **Detaljer**.
@@ -822,9 +822,10 @@ under rubriken. Sidan har fyra flikar.
 - **Att göra** – påminnelser: årsrapporten när en runda är öppen och du inte har skickat
   den (märke **Årsrapport**, med året och sista dagen; raden öppnar rapporten), kullar
   som passerat sex veckor (märke **Kullista**) och parningar som gått mer än 35 dagar utan
-  födsel (märke **Parning**).
-- **Snabbåtgärder** – **+ Registrera kull**, **Ny parning**, **Skapa genbanksintyg**
-  (inte klar än) och **Registrera ny kanin** (leder till kullistan).
+  födsel (märke **Parning**). Klicka raden, så öppnas kullens eller parningens kort
+  under **Kullar och parningar**.
+- **Snabbåtgärder** – **+ Registrera kull**, **Ny parning** och **+ Lägg till kanin**
+  (samma formulär som på fliken Kaniner).
 - **Din besättning** – namn, ort, hemsida och fast telefon. **Kontakt för besättningen**
   – kontaktperson, e-post, mobil och adress, hämtade från medlemskapet eller egna för
   besättningen. Båda har knappen **Redigera**, se
@@ -834,9 +835,12 @@ under rubriken. Sidan har fyra flikar.
 
 **Kaniner**
 
-Alla dina kaniner som kort eller lista (**Kort** / **Lista**). Sök i **Sök nummer eller
-namn**. Filtren **Aktiva (N)**, **Alla (N)** och **Med intyg (N)** visar antalet i
-varje grupp. På varje kort står nummer, namn, kön, ålder, status (Aktiv, Inaktiv, Såld,
+Alla dina kaniner som kort eller lista (**Kort** / **Lista**). Sökrutan söker i nummer,
+namn, mor, far, färg och intyg. Mellanslag och bindestreck i numret spelar ingen roll,
+och skriver du flera ord måste alla stämma, till exempel nummer och namn. Filtren
+**Aktiva (N)**, **Alla (N)** och **Med intyg (N)** visar antalet träffar i varje grupp.
+Finns kaninen bara under ett annat filter, erbjuder sidan **Visa alla**. Sökningen och
+filtret finns kvar när du går tillbaka från en kanins sida. På varje kort står nummer, namn, kön, ålder, status (Aktiv, Inaktiv, Såld,
 Död), intyg (märket **✓ Intyg** för digitalt, **Intyg** för papper), **Köpt** från
 annan besättning och föräldrarnas nummer. Klicka kortet för kaninens sida.
 **+ Lägg till kanin** registrerar en kanin vars kull inte finns i Stamboken, se

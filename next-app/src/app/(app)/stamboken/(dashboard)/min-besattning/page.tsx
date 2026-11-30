@@ -72,6 +72,7 @@ export default async function MinBesattningPage({
   return (
     <Suspense>
       <MinBesattningContent
+        key={userHerdNumber} // another herd starts afresh: no open form, dialog or search from the last one
         herd={herd}
         breedings={breedings}
         herdNumber={userHerdNumber}
