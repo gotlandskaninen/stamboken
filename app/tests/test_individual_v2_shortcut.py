@@ -57,6 +57,12 @@ class ShortcutMixin:
             **fields,
         )
 
+    def _mating(self, breed_date):
+        """A registered mating of the body's parents without a birth yet."""
+        return db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.parents[1], breed_date=breed_date
+        )
+
     def _without_photo_rows(self):
         return db.IndividualCommand.select().where(db.IndividualCommand.command == "RegisterWithoutPhoto")
 
@@ -162,6 +168,48 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self.assertEqual(data["breeding"], {"id": litter.id, "litter_number": 1, "created": False})
         self.assertEqual(data["individual"]["number"], "G1-2512")
         self.assertEqual(db.Breeding.select().count(), before)
+
+    def test_an_open_mating_gets_the_birth_and_the_rabbit(self):  # #352, as legacy's "En parning är funnen"
+        # Mated 35 days before the birth: over 31, within the 26–38 days of a gestation.
+        mating = self._mating(date(2025, 4, 5))
+        before = db.Breeding.select().count()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        data = response.get_json()
+        self.assertEqual(data["breeding"], {"id": mating.id, "litter_number": 1, "created": False})
+        self.assertEqual(db.Breeding.select().count(), before)
+        litter = db.Breeding.get_by_id(mating.id)
+        self.assertEqual(
+            (litter.breed_date, litter.birth_date, litter.litter_size, litter.litter_size6w, litter.litter_number),
+            (date(2025, 4, 5), date(2025, 5, 10), 5, 4, 1),
+        )
+        self.assertEqual(db.Individual.get(db.Individual.number == "G1-2511").breeding_id, mating.id)
+
+    def test_an_open_mating_outside_a_gestation_still_refuses_a_second_mating(self):
+        # Mated 41 days before the birth: not this litter's mating, and the default mating date
+        # (9 April) falls in its gestation.
+        self._mating(date(2025, 3, 30))
+        before = self._written()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]), (400, "Honan är redan dräktig under detta datum")
+        )
+        self.assertEqual(self._written(), before)
+
+    def test_a_mating_dated_before_an_open_mating_is_refused(self):
+        # Mated 25 days before the birth, too short for this litter: the default mating date (9 April) lies
+        # before it, and a second mating within a gestation is refused in both directions (#352).
+        self._mating(date(2025, 4, 15))
+        before = self._written()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]),
+            (400, "Honan har en parning 2025-04-15 inom dräktighetstiden"),
+        )
+        self.assertEqual(self._written(), before)
 
     def test_the_litter_number_follows_the_years_litters(self):
         # Litters 1 and 3 earlier in the year (2 was deleted): the new one is 4, not the colliding 3.
@@ -307,6 +355,15 @@ class TestShortcutSuggestion(ShortcutMixin, DatabaseTest):
         self._login()
         data = self._suggest().get_json()
         self.assertEqual((data["suggested"], data["breeding_id"], data["litter_number"]), ("G1-2511", litter.id, 1))
+
+    def test_names_the_open_mating_that_gets_the_birth(self):  # #352: the dialog says so before saving
+        mating = self._mating(date(2025, 4, 5))
+        self._login()
+        data = self._suggest().get_json()
+        self.assertEqual(
+            (data["suggested"], data["breeding_id"], data["open_mating"]),
+            ("G1-2511", None, {"id": mating.id, "breed_date": "2025-04-05"}),
+        )
 
     def test_refusals_match_the_registration(self):
         self._litter(date(2025, 8, 1), 1)

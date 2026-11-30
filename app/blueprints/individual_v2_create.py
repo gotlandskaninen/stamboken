@@ -295,7 +295,11 @@ def _register(form, actor, may, created, genebank=None):
         "individual": individual.as_dict(),
         "certificate": certificate,
         "certificate_error": certificate_error,
-        "breeding": {"id": breeding.id, "litter_number": breeding.litter_number, "created": new_litter is not None},
+        "breeding": {
+            "id": breeding.id,
+            "litter_number": breeding.litter_number,
+            "created": new_litter is not None and new_litter["mating"] is None,
+        },
     }
 
     # Cache invalidation (best-effort)
@@ -338,7 +342,8 @@ def number_suggestion(args, may, genebank=None):
         mother, father, birth_date = key
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
         if breeding is None:
-            return _new_litter_suggestion(mother.current_herd, father, birth_date, may)
+            herd = mother.current_herd
+            return _new_litter_suggestion(herd, father, birth_date, may, _open_mating(herd, mother, father, birth_date))
     else:
         return problem(400, "Bad Request", "breeding_id query parameter is required")
 
@@ -683,7 +688,8 @@ def _shortcut_litter(form, may, genebank=None):
 
     The body names the litter by mother, father and birth_date, unique in the litter table: an existing litter
     is reused (legacy's "Kull hittad"). Otherwise the new litter, in the mother's herd, is validated here before
-    anything is written. Returns (existing_breeding, new_litter_fields, refusal) with exactly one set.
+    anything is written; an open mating of the parents gets it as its birth (legacy's "En parning är funnen",
+    #352). Returns (existing_breeding, new_litter_fields, refusal) with exactly one set.
     """
     key, refusal = _litter_key(form, genebank)
     if refusal:
@@ -705,11 +711,14 @@ def _shortcut_litter(form, may, genebank=None):
         return None, None, problem(400, "Bad Request", "Ange antal levande vid 6 veckor (minst 1).")
     if litter_size6w is not None and litter_size6w > litter_size:
         return None, None, problem(400, "Bad Request", LITTER_SIZE6W_ABOVE_BORN)
+    mating = _open_mating(herd, mother, father, birth_date)
     try:
         # Rabbit gestation is 26–38 days: without a mating date, the mating is put 31 days before the birth
         # (the same default as "+ Ny kull").
         breed_date = (
-            date_type.fromisoformat(form["breed_date"])
+            mating.breed_date
+            if mating is not None
+            else date_type.fromisoformat(form["breed_date"])
             if form.get("breed_date")
             else birth_date - timedelta(days=GESTATION_DAYS)
         )
@@ -717,7 +726,12 @@ def _shortcut_litter(form, may, genebank=None):
         return None, None, problem(400, "Bad Request", "Parningsdatum måste anges som ÅÅÅÅ-MM-DD.")
     # The same rules as a mating plus a birth: dates, parent ages and sexes, gestation, overlapping litters.
     errors, _warnings = da.validate_breeding_dates(
-        breed_date=breed_date, birth_date=birth_date, mother=mother, father=father, litter_size=litter_size
+        breed_date=breed_date,
+        birth_date=birth_date,
+        mother=mother,
+        father=father,
+        litter_size=litter_size,
+        exclude_breeding_id=mating.id if mating is not None else None,
     )
     if errors:
         return None, None, problem(400, "Bad Request", " ".join(errors))
@@ -729,14 +743,33 @@ def _shortcut_litter(form, may, genebank=None):
         "breed_date": breed_date,
         "litter_size": litter_size,
         "litter_size6w": litter_size6w,
+        "mating": mating,
     }
     return None, new_litter, None
 
 
-def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, litter_size6w):
+def _open_mating(herd, mother, father, birth_date):
     """
-    Create the litter validated by _shortcut_litter, a count alive at 6 weeks of None as the count born, preliminary.
-    Call inside the registration's transaction.
+    The parents' mating in `herd` without a birth, 26–38 days (a gestation) before `birth_date`, the one nearest
+    31 days; or None.
+    """
+    matings = Breeding.select().where(
+        (Breeding.breeding_herd_id == herd)
+        & (Breeding.mother == mother)
+        & (Breeding.father == father)
+        & Breeding.birth_date.is_null()
+        & Breeding.breed_date.between(
+            birth_date - timedelta(days=da.MAX_GESTATION_DAYS), birth_date - timedelta(days=da.MIN_GESTATION_DAYS)
+        )
+    )
+    return min(matings, key=lambda b: abs((birth_date - b.breed_date).days - GESTATION_DAYS), default=None)
+
+
+def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None):
+    """
+    Create the litter validated by _shortcut_litter, a count alive at 6 weeks of None as the count born, preliminary;
+    or, with `mating`, write it as that mating's birth. Call inside the registration's transaction, which holds the
+    mother's litters (lock_mother_litters).
     """
     litter_number = new_litter_number(herd, birth_date, lock=True)
     # Breeding rows before Individual rows (the global lock order); the parents re-read under their lock,
@@ -747,33 +780,49 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
         raise RosterActionError(409, "Conflict", "Mor eller far ändrades samtidigt. Försök igen.")
     # _shortcut_litter looked before any lock: a litter of the mother's (35-day rule) or a parent may have changed
     errors, _warnings = da.validate_breeding_dates(
-        breed_date=breed_date, birth_date=birth_date, mother=mother_now, father=father_now, litter_size=litter_size
+        breed_date=breed_date,
+        birth_date=birth_date,
+        mother=mother_now,
+        father=father_now,
+        litter_size=litter_size,
+        exclude_breeding_id=mating.id if mating is not None else None,
     )
     if errors:
         raise ValueError(" ".join(errors))
     if litter_number is None:
         raise RosterActionError(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED)
-    return Breeding.create(
-        breeding_herd_id=herd,
-        mother=mother,
-        father=father,
-        breed_date=breed_date,
-        birth_date=birth_date,
-        litter_size=litter_size,
-        litter_size6w=litter_size if litter_size6w is None else litter_size6w,
-        litter_size6w_preliminary=litter_size6w is None,
-        litter_number=litter_number,
-    )
+    birth = {
+        "birth_date": birth_date,
+        "litter_size": litter_size,
+        "litter_size6w": litter_size if litter_size6w is None else litter_size6w,
+        "litter_size6w_preliminary": litter_size6w is None,
+        "litter_number": litter_number,
+    }
+    if mating is None:
+        return Breeding.create(breeding_herd_id=herd, mother=mother, father=father, breed_date=breed_date, **birth)
+    litter = Breeding.get_by_id(mating.id)  # held by lock_mother_litters
+    if litter.birth_date is not None or litter.birth_notes:
+        raise RosterActionError(409, "Conflict", "Födseln registrerades samtidigt. Försök igen.")
+    for field, value in birth.items():
+        setattr(litter, field, value)
+    litter.save()
+    return litter
 
 
-def _new_litter_suggestion(herd, father, birth_date, may):
-    """The number suggestion for the first rabbit of a litter not created yet: position 1 of the year's next."""
+def _new_litter_suggestion(herd, father, birth_date, may, mating=None):
+    """
+    The number suggestion for the first rabbit of a litter not created yet: position 1 of the year's next. With
+    `mating`, the open mating that will get the birth, named so the dialog says so before saving (#352).
+    """
     if refusal := _new_litter_refusal(herd, father, birth_date, may):
         return refusal
     litter_number = new_litter_number(herd, birth_date, lock=False)
     if litter_number is None:
         return problem(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED)
-    return jsonify(_first_slot_suggestion(herd, birth_date, litter_number)), 200
+    suggestion = _first_slot_suggestion(herd, birth_date, litter_number)
+    if mating is not None:
+        suggestion["open_mating"] = {"id": mating.id, "breed_date": str(mating.breed_date)}
+    return jsonify(suggestion), 200
 
 
 def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):

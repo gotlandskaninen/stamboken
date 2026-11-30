@@ -281,10 +281,11 @@ class TestRegisterLitter(LitterTest):
 
     def test_legacy_birth_waits_for_the_mothers_litter_lock(self):
         """Opus L5: a birth on a pending mating takes the mother's lock first and decides its dates under it."""
+        # Mated more than a gestation after A's mating (a mating within it is refused, #352), born 34 days after A
         mating = db.Breeding.create(
-            breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN - timedelta(days=29)
+            breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN + timedelta(days=8)
         )
-        form = {"id": mating.id, "date": str(BORN + timedelta(days=2)), "litter_size": 4}
+        form = {"id": mating.id, "date": str(BORN + timedelta(days=34)), "litter_size": 4}
         result, blocked, first = self.overlap(lambda: da.register_birth(form, self.owner.uuid))
         self.assertTrue(blocked, "B was not waiting for the lock while A held it")
         self.assertIsInstance(first, db.Breeding)
