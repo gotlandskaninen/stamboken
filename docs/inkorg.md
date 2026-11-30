@@ -825,10 +825,11 @@ nummer i Stamboken.
 ```json
 {
   "rows": {
-    "mother": {"registry": "G1-1911 Stina", "status": "stammer"},
+    "mother": {"registry": "G1-1911 Stina", "status": "stammer", "note": "finns i registret"},
     "father": {
       "registry": "finns inte",
       "status": "skiljer",
+      "note": "finns inte i registret",
       "near": [{"number": "G2-1711", "name": "Olle", "sex": "male"}]
     },
     "birth_date": {"registry": null, "status": "osaker"}
@@ -849,6 +850,23 @@ värde för raden: ett nummer med kaninens namn, ett datum ÅÅÅÅ-MM-DD, ett a
 - `osaker`: inget är inskrivet, men tolkningen läste något där (`read` i dokumentets `proposal`).
 - `ingen`: registret har inget att jämföra med, eller inget är inskrivet eller läst.
 
+En rad med `stammer` eller `skiljer` har också `note`, som säger i ord vad raden prövades mot. Grönt
+betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?"):
+
+- `"stämmer med registret"` och `"skiljer sig från registret"`: det inskrivna jämfördes med
+  registrets värde.
+- `"finns i registret"` och `"finns inte i registret"`: numret slogs bara upp. Det gäller kaninen
+  vid `pappersintyg` och mor och far vid `ny_kanin`. `"är en hane i registret"` eller `"är en hona i
+  registret"` står för en förälder av fel kön.
+- `"ny, passar kullen"` och `"passar inte kullen"`: en ny kanins individnummer prövat mot kullen.
+  `registry` är då `"Stamboken ger G1-2512"`, aldrig ett nummer för sig, eftersom kaninen inte finns
+  än. `"finns redan i registret"`: numret har redan en kanin, och får anroparen se den står dess
+  nummer i `existing`, så att gränssnittet kan byta till den.
+- `"ledigt"`, `"används redan"`, `"ersätter det digitala"` och `"för långt"` för intygsnumret, och
+  `"finns i färglistan"`, `"finns inte i färglistan"` och `"stavas annorlunda i färglistan"` för en ny
+  kanins färg. `"kullen finns i registret"` står vid en ny kanins födelsedatum när mor och far har en
+  kull född den dagen.
+
 Bara det inskrivna slås upp, aldrig det tolkningen läste: en förälder som bara är läst väljer aldrig
 en kull. Ett nummer slås upp med bokstaven som den skrivits. Allt söks i postens genbank. En post utan
 genbank söker i den genbank vars besättningar börjar med bokstaven i det inskrivna numret
@@ -865,8 +883,8 @@ tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
   `"digitalt intyg"`, och en kontroll säger att pappersintyget ersätter det digitala när det sparas.
 - `ny_kanin`: mor och far är kaninerna med de inskrivna numren, och far- och morföräldrarna är deras
   föräldrar i registret. Har mor och far rätt kön och är födelsedatumet helt prövas `paper_number` som
-  vid registreringen: `registry` är numret Stamboken ger, skrivet som registreringen skriver det
-(G1-25012 är G1-2512). Födelsedatum och antal kommer från deras
+  vid registreringen: `registry` är `"Stamboken ger "` och numret Stamboken ger, skrivet som
+  registreringen skriver det (G1-25012 är G1-2512). Födelsedatum och antal kommer från deras
   kull född samma dag, om den finns. `paper_certificate` stämmer med `registry: "ledigt"` när
   intygsnumret är ledigt. En kanin i genbanken som redan har det står som `registry`; finns det i en
   annan genbank står `"används redan"`. `color` stämmer när färgen finns i genbankens färglista.

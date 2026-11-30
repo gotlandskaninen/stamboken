@@ -58,6 +58,9 @@ class ReconcileTest(InboxTest, ProposalTest):
         found = answer["rows"][key]
         return found["status"], found["registry"]
 
+    def note(self, answer, key):
+        return answer["rows"][key].get("note")
+
     def near(self, answer, key):
         return [rabbit["number"] for rabbit in answer["rows"][key].get("near", [])]
 
@@ -77,7 +80,7 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(self.row(answer, "father"), ("stammer", "G9003-2311 Max"))
         for key, number in (("morfar", "G9004-2011"), ("mormor", "G9004-2112"), ("farfar", "G9003-2011")):
             self.assertEqual(self.row(answer, key), ("stammer", number), key)
-        self.assertEqual(self.row(answer, "paper_number"), ("stammer", "G9001-2511"))  # as its new litter gives it
+        self.assertEqual(self.row(answer, "paper_number"), ("stammer", "Stamboken ger G9001-2511"))  # its new litter
         self.assertEqual(self.row(answer, "paper_certificate"), ("stammer", "ledigt"))
         self.assertEqual(self.row(answer, "color"), ("stammer", "bleighe"))
         for key in ("name", "sex", "birth_date", "litter_size", "litter_size6w"):  # no litter in Stamboken yet
@@ -90,7 +93,7 @@ class TestNewRabbit(ReconcileTest):
         answer = self.answer(mother="g9001 2211", father=" G9003 - 2311", paper_number="g9001 2511")
         self.assertEqual(self.row(answer, "mother"), ("stammer", "G9001-2211 Mira"))
         self.assertEqual(self.row(answer, "father"), ("stammer", "G9003-2311 Max"))
-        self.assertEqual(self.row(answer, "paper_number"), ("stammer", "G9001-2511"))
+        self.assertEqual(self.row(answer, "paper_number"), ("stammer", "Stamboken ger G9001-2511"))
 
     def test_the_litter_in_stamboken_gives_the_date_and_counts(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=3)
@@ -101,12 +104,40 @@ class TestNewRabbit(ReconcileTest):
 
     def test_a_number_its_litter_does_not_give_differs(self):
         answer = self.answer(paper_number="G9001-2521")  # the year's first litter, not its second
-        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "G9001-2511"))
+        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "Stamboken ger G9001-2511"))
+        self.assertEqual(self.note(answer, "paper_number"), "passar inte kullen")
         self.assertIn("Individnumret stämmer inte med kullen. Stamboken ger G9001-2511.", self.texts(answer, False))
 
     def test_a_number_already_in_stamboken_differs(self):
         answer = self.answer(paper_number="G9003-2312")
         self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "finns redan: G9003-2312 Mats"))
+        self.assertEqual(self.note(answer, "paper_number"), "finns redan i registret")
+        self.assertEqual(answer["rows"]["paper_number"]["existing"], "G9003-2312")  # to switch to
+
+    def test_each_green_row_says_what_it_was_checked_against(self):
+        # Jonas 2026-11-30: a new rabbit's number "stämmer" read as a rabbit already in the registry.
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
+        answer = self.answer()
+        notes = {
+            "paper_number": "ny, passar kullen",
+            "paper_certificate": "ledigt",
+            "birth_date": "kullen finns i registret",
+            "color": "finns i färglistan",
+            "litter_size": "stämmer med registret",
+            "mother": "finns i registret",
+            "father": "finns i registret",
+            "morfar": "stämmer med registret",
+            "farmor": "stämmer med registret",
+        }
+        for key, note in notes.items():
+            self.assertEqual((self.row(answer, key)[0], self.note(answer, key)), ("stammer", note), key)
+        self.assertNotIn("existing", answer["rows"]["paper_number"])
+        answer = self.answer(farfar="G9002-2011", color="Bleighe", mother="G9001-2219", morfar="", mormor="")
+        self.assertEqual(self.note(answer, "farfar"), "skiljer sig från registret")
+        self.assertEqual(self.note(answer, "color"), "stavas annorlunda i färglistan")
+        self.assertEqual(self.note(answer, "mother"), "finns inte i registret")
+        self.assertEqual(self.note(self.answer(color="lila"), "color"), "finns inte i färglistan")
+        self.assertEqual(self.note(self.answer(mother="G9003-2311"), "mother"), "är en hane i registret")
 
     def test_the_number_waits_for_mother_father_and_a_whole_date(self):
         for changes in ({"father": ""}, {"birth_date": "2025-05"}):
@@ -132,7 +163,8 @@ class TestNewRabbit(ReconcileTest):
 
     def test_a_zero_padded_litter_number_is_shown_as_registration_writes_it(self):
         # G9001-25011 is the year's first litter, written with a zero: registration gives it as G9001-2511.
-        self.assertEqual(self.row(self.answer(paper_number="G9001-25011"), "paper_number"), ("stammer", "G9001-2511"))
+        answer = self.answer(paper_number="G9001-25011")
+        self.assertEqual(self.row(answer, "paper_number"), ("stammer", "Stamboken ger G9001-2511"))
 
     def test_a_certificate_number_too_long_to_save_differs(self):
         answer = self.answer(paper_certificate="X" * 21)
@@ -261,6 +293,10 @@ class TestExistingRabbit(ReconcileTest):
             self.assertEqual(self.row(answer, key)[0], "stammer", key)
         self.assertEqual(self.row(answer, "birth_date"), ("skiljer", "2024-04-20"))
         self.assertEqual(self.row(answer, "mother"), ("skiljer", "G9001-2211 Mira"))  # Sara, her sister
+        self.assertEqual(self.note(answer, "individual"), "finns i registret")
+        for key in ("paper_number", "name", "father", "farmor"):
+            self.assertEqual(self.note(answer, key), "stämmer med registret", key)
+        self.assertEqual(self.note(answer, "mother"), "skiljer sig från registret")
         self.assertIn("Intygsnumret är kaninens.", self.texts(answer, True))
         self.assertEqual(self.row(self.existing(color="Bleighe"), "color"), ("skiljer", "bleighe"))
         answer = self.existing(paper_certificate="SYN-778")
@@ -274,6 +310,7 @@ class TestExistingRabbit(ReconcileTest):
     def test_a_number_not_in_stamboken(self):
         answer = self.existing(individual="G9001-2419", name="Elsa")
         self.assertEqual(self.row(answer, "individual"), ("skiljer", "finns inte"))
+        self.assertEqual(self.note(answer, "individual"), "finns inte i registret")
         self.assertEqual(self.row(answer, "name"), ("ingen", None))
         self.assertIn("G9001-2419 finns inte i Stamboken.", self.texts(answer, False))
         answer = self.existing(individual="")
@@ -391,10 +428,10 @@ class TestNumberCheckNames(ReconcileTest):
 
 
 def rows_of(order, **changes):
-    """Every row of an answer: nothing to compare with, unless `changes` says otherwise."""
+    """Every row of an answer: nothing to compare with, unless `changes` (status, registry[, note]) says otherwise."""
     rows = {key: {"registry": None, "status": "ingen"} for key in order}
-    for key, (status, registry) in changes.items():
-        rows[key] = {"registry": registry, "status": status}
+    for key, (status, registry, *note) in changes.items():
+        rows[key] = {"registry": registry, "status": status} | ({"note": note[0]} if note else {})
     return rows
 
 
@@ -449,11 +486,11 @@ class TestWhatTheUserMayRead(ReconcileTest):
         )
         self.login("hjalp")
         seen = {
-            "paper_certificate": ("stammer", "ledigt"),
-            "color": ("stammer", "bleighe"),
-            "mother": ("stammer", "G9001-2211 Mira"),
-            "morfar": ("stammer", "G9004-2011"),
-            "mormor": ("stammer", "G9004-2112"),
+            "paper_certificate": ("stammer", "ledigt", "ledigt"),
+            "color": ("stammer", "bleighe", "finns i färglistan"),
+            "mother": ("stammer", "G9001-2211 Mira", "finns i registret"),
+            "morfar": ("stammer", "G9004-2011", "stämmer med registret"),
+            "mormor": ("stammer", "G9004-2112", "stämmer med registret"),
             "farfar": ("ingen", "G9003-2011"),  # not compared: his son is not hers to see
             "farmor": ("ingen", "G9003-2112"),
         }
@@ -471,9 +508,9 @@ class TestWhatTheUserMayRead(ReconcileTest):
         # One character off, his certificate, his number: never his number or name.
         answer = self.answer(father="G9013-2311", paper_certificate="C-G9003-2311", paper_number="G9003-2311")
         changed = {
-            "father": ("skiljer", "finns inte"),  # no "near": he is the only one one character off
-            "paper_number": ("skiljer", f"finns redan: {HIDDEN}"),
-            "paper_certificate": ("skiljer", "används redan"),
+            "father": ("skiljer", "finns inte", "finns inte i registret"),  # no "near": only he is one off
+            "paper_number": ("skiljer", f"finns redan: {HIDDEN}", "finns redan i registret"),  # no "existing"
+            "paper_certificate": ("skiljer", "används redan", "används redan"),
         }
         expected_rows = rows_of(NEW_ROWS, **(seen | changed))
         self.assertEqual(answer["rows"], expected_rows)

@@ -292,6 +292,7 @@ describe("CertificateForm's table for a new rabbit", () => {
         father: {
           registry: "finns inte",
           status: "skiljer",
+          note: "finns inte i registret",
           near: [
             { number: "G9002-2311", name: "Max", sex: "male" },
             { number: "G9003-2311", name: "Max", sex: "male" },
@@ -314,11 +315,88 @@ describe("CertificateForm's table for a new rabbit", () => {
         mother: "G9001-2211",
       }),
     );
-    expect(within(rowOf("Far")).getByText("skiljer sig")).toBeTruthy();
+    expect(
+      within(rowOf("Far")).getByText("finns inte i registret"),
+    ).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: "G9003-2311 Max (hane)" }),
     );
     expect(input("Far")).toHaveValue("G9003-2311");
+  });
+
+  it("says what each green row was checked against, never a bare stämmer", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: {
+        paper_number: {
+          registry: "Stamboken ger G9001-2511",
+          status: "stammer",
+          note: "ny, passar kullen",
+        },
+        paper_certificate: {
+          registry: "ledigt",
+          status: "stammer",
+          note: "ledigt",
+        },
+        mother: {
+          registry: "G9001-2211 Mira",
+          status: "stammer",
+          note: "finns i registret",
+        },
+        morfar: {
+          registry: "G9004-2011",
+          status: "stammer",
+          note: "stämmer med registret",
+        },
+      },
+      checks: [],
+    });
+    show(doc());
+    await wait(250);
+    const paper = within(rowOf("Individnummer på pappret"));
+    expect(paper.getByText("ny, passar kullen")).toBeTruthy();
+    expect(registryOf("Individnummer på pappret")).toHaveTextContent(
+      "Stamboken ger G9001-2511",
+    );
+    expect(within(rowOf("Mor")).getByText("finns i registret")).toBeTruthy();
+    expect(
+      within(rowOf("Morfar")).getByText("stämmer med registret"),
+    ).toBeTruthy();
+    expect(screen.queryByText("stämmer")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Förklaring" }),
+    ).toBeInTheDocument(); // the colours' legend at Status
+  });
+
+  it("a number already in the registry offers its rabbit, and the switch keeps the paper", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: {
+        paper_number: {
+          registry: "finns redan: G9001-2411 Elsa",
+          status: "skiljer",
+          note: "finns redan i registret",
+          existing: "G9001-2411",
+        },
+      },
+      checks: [],
+    });
+    show(doc());
+    type("Individnummer på pappret", "G9001-2411");
+    await wait(250);
+    expect(
+      within(rowOf("Individnummer på pappret")).getByText(
+        "finns redan i registret",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Byt till kanin som finns" }),
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2411");
+    expect(input("Individnummer på pappret")).toHaveValue("G9001-2411");
   });
 
   it("offers the genebank's spelling of a colour in another case", async () => {
@@ -500,16 +578,20 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     expect(rowOf("Intygsnummer")).toHaveTextContent("SYN 777"); // Inläst
     expect(screen.getByLabelText("Intygsnummer")).toHaveValue("SYN-777");
     expect(registryOf("Intygsnummer")).toHaveTextContent("SYN-778");
-    expect(within(rowOf("Intygsnummer")).getByText("skiljer sig")).toBeTruthy();
     expect(
-      within(rowOf("Individnummer på pappret")).getByText("stämmer"),
+      within(rowOf("Intygsnummer")).getByText("skiljer sig från registret"),
+    ).toBeTruthy();
+    expect(
+      within(rowOf("Individnummer på pappret")).getByText(
+        "stämmer med registret",
+      ),
     ).toBeTruthy();
     expect(registryOf("Kön")).toHaveTextContent("Hona");
     expect(within(rowOf("Namn")).getByText("inget att jämföra")).toBeTruthy();
     expect(registryOf("Farmor")).toHaveTextContent("–");
     expect(
       screen.getByText(
-        "1 stämmer · 1 osäker · 1 skiljer sig · 2 utan jämförelse",
+        "1 i ordning · 1 osäker · 1 avviker · 2 utan jämförelse",
       ),
     ).toBeInTheDocument();
     const checks = screen.getByRole("list", { name: "Kontroller" });
@@ -597,16 +679,18 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       .mockResolvedValueOnce(null);
     show(doc({ proposal: FOUND }));
     await wait(250);
-    expect(screen.getAllByText("stämmer").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("stämmer med registret").length).toBeGreaterThan(
+      0,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Ny kanin" }));
     expect(screen.getByText("Jämför med registret …")).toBeInTheDocument();
-    expect(screen.queryByText("stämmer")).toBeNull();
+    expect(screen.queryByText("stämmer med registret")).toBeNull();
     expect(screen.queryByRole("list", { name: "Kontroller" })).toBeNull();
     await wait(250); // the new mode's recompute fails
     expect(
       screen.getByText("Kontrollerna kunde inte räknas om just nu."),
     ).toBeInTheDocument();
-    expect(screen.queryByText("stämmer")).toBeNull();
+    expect(screen.queryByText("stämmer med registret")).toBeNull();
     expect(screen.queryByText("Jämför med registret …")).toBeNull();
     expect(screen.queryByText(/utan jämförelse/)).toBeNull();
   });
@@ -620,15 +704,19 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     await wait(250);
     const failed = "Kontrollerna kunde inte räknas om just nu.";
     expect(screen.queryByText(failed)).toBeNull();
-    expect(within(rowOf("Intygsnummer")).getByText("skiljer sig")).toBeTruthy();
+    expect(
+      within(rowOf("Intygsnummer")).getByText("skiljer sig från registret"),
+    ).toBeTruthy();
     type("Namn", "Elsa");
     await wait(250);
     expect(screen.getByText(failed)).toBeInTheDocument();
-    expect(screen.queryByText("skiljer sig")).toBeNull();
+    expect(screen.queryByText("skiljer sig från registret")).toBeNull();
     type("Namn", "Elsa B");
     await wait(250);
     expect(screen.queryByText(failed)).toBeNull();
-    expect(within(rowOf("Intygsnummer")).getByText("skiljer sig")).toBeTruthy();
+    expect(
+      within(rowOf("Intygsnummer")).getByText("skiljer sig från registret"),
+    ).toBeTruthy();
   });
 
   it("a request the network rejects shows the error line, and the next change asks again", async () => {
@@ -643,7 +731,9 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     type("Namn", "Elsa");
     await wait(250);
     expect(reconcileDocument).toHaveBeenCalledTimes(2);
-    expect(within(rowOf("Intygsnummer")).getByText("skiljer sig")).toBeTruthy();
+    expect(
+      within(rowOf("Intygsnummer")).getByText("skiljer sig från registret"),
+    ).toBeTruthy();
   });
 
   it("never shows an answer beside a number it was not asked for", async () => {

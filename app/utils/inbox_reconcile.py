@@ -12,6 +12,10 @@ registry's value and a status:
 - osaker: nothing typed, but the image reading saw something there;
 - ingen: the registry has nothing to compare with, or nothing was typed or read.
 
+A stammer or skiljer row also has a `note` in words, since green is not always "equal": a parent typed for a new
+rabbit is green when it exists, a certificate number when it is free, and a new rabbit's number when it fits its
+litter. A new rabbit's number is never shown bare in `registry`, which would read as a rabbit already there.
+
 A rabbit or litter is named only to someone who may read it (GET /v2/individual/<number>: its herd's genebank is one
 of theirs); any other is "en kanin i en annan genbank", and nothing is compared with it.
 """
@@ -38,6 +42,14 @@ from utils.inbox_proposal import (
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
 
 MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
+# A row's `note`: what its status was checked against, for the status column (Jonas 2026-11-30: "stämmer med vad
+# då?"). A green row is equal to the registry's value, or a number that exists, is free or fits its litter.
+SAME, OTHER = "stämmer med registret", "skiljer sig från registret"
+EXISTS, ABSENT, TAKEN = "finns i registret", "finns inte i registret", "finns redan i registret"
+FITS, MISFITS = "ny, passar kullen", "passar inte kullen"
+FREE, USED = "ledigt", "används redan"
+LISTED, UNLISTED, SPELLED = "finns i färglistan", "finns inte i färglistan", "stavas annorlunda i färglistan"
+LITTER = "kullen finns i registret"
 NOT_FOUND = "finns inte"
 HIDDEN = "en kanin i en annan genbank"
 DIGITAL = "digitalt intyg"
@@ -189,28 +201,38 @@ def reconcile(item, document, body, user):
     theirs_of = {role: _parents(view.litter(_litter_of(view.rabbit(parents[role])))) for role in ("mother", "father")}
     grand = {gp: theirs_of[role][which] for gp, (role, which) in _GRANDPARENTS.items()}
 
-    def compare(key, theirs, same):
-        """A row the registry has `theirs` for (None: nothing to compare with)."""
+    def compare(key, theirs, same, match=SAME):
+        """A row the registry has `theirs` for (None: nothing to compare with); `match` notes agreeing."""
         if not typed[key]:
             return empty(key, theirs)
         if theirs is None:
             return {"registry": None, "status": NOTHING}
-        return {"registry": theirs, "status": MATCH if same(typed[key], theirs) else DIFFERS}
+        if same(typed[key], theirs):
+            return {"registry": theirs, "status": MATCH, "note": match}
+        return {"registry": theirs, "status": DIFFERS, "note": OTHER}
 
-    def rabbit_row(key, theirs):
-        """A number row whose rabbit in the registry is `theirs` (None: nothing to compare with)."""
+    def rabbit_row(key, theirs, looked_up=False):
+        """
+        A number row whose rabbit in the registry is `theirs` (None: nothing to compare with). `looked_up`: `theirs`
+        is the rabbit typed, so the row says only whether it is in the registry.
+        """
         if not typed[key]:
             return empty(key, theirs and view.named(theirs))
         if theirs is not None and not view.sees(theirs):
             return {"registry": HIDDEN, "status": NOTHING}
         typed_rabbit = found[key]
         if typed_rabbit is not None and not view.sees(typed_rabbit):
-            return {"registry": _named(theirs) if theirs else HIDDEN, "status": DIFFERS if theirs else NOTHING}
+            if theirs is None:
+                return {"registry": HIDDEN, "status": NOTHING}
+            return {"registry": _named(theirs), "status": DIFFERS, "note": OTHER}
         row = {"registry": _named(theirs or typed_rabbit) if theirs or typed_rabbit else NOT_FOUND}
         if typed_rabbit is None or (theirs is not None and typed_rabbit.id != theirs.id):
             row["status"] = DIFFERS
+            row["note"] = ABSENT if looked_up or theirs is None else OTHER
+        elif theirs is not None:
+            row["status"], row["note"] = MATCH, EXISTS if looked_up else SAME
         else:
-            row["status"] = MATCH if theirs is not None else NOTHING
+            row["status"] = NOTHING
         parts = re.fullmatch(r"[A-Z]+(\d+)-(\d+)", numbers[key] or "")
         near = [r for r in registry.near(parts[1], parts[2]) if view.sees(r)] if typed_rabbit is None and parts else []
         if near:
@@ -244,7 +266,7 @@ def reconcile(item, document, body, user):
             checks.append(_check(False, f"{numbers['individual'] or typed['individual']} finns inte i Stamboken."))
         else:
             checks.append(_check(None, "Skriv kaninens nummer i Stamboken för att jämföra."))
-        rows["individual"] = rabbit_row("individual", found["individual"])
+        rows["individual"] = rabbit_row("individual", found["individual"], looked_up=True)
         rows["paper_number"] = compare("paper_number", rabbit and rabbit.number, lambda _, theirs: paper == theirs)
         for role in ("mother", "father"):
             rows[role] = rabbit_row(role, parents[role])
@@ -252,7 +274,7 @@ def reconcile(item, document, body, user):
         problems = []
         for role in ("mother", "father"):
             label, typed_rabbit = _LABELS[role], found[role]
-            rows[role] = rabbit_row(role, typed_rabbit)
+            rows[role] = rabbit_row(role, typed_rabbit, looked_up=True)
             if not typed[role]:
                 problems.append(f"{label} saknas.")
             elif typed_rabbit is None:
@@ -263,7 +285,11 @@ def reconcile(item, document, body, user):
                 sex = "en hona" if typed_rabbit.sex == "female" else "en hane"
                 problems.append(f"{label} {typed_rabbit.number} är {sex} i Stamboken.")
                 word = "hona" if typed_rabbit.sex == "female" else "hane"
-                rows[role] = {"registry": f"{_named(typed_rabbit)} ({word})", "status": DIFFERS}
+                rows[role] = {
+                    "registry": f"{_named(typed_rabbit)} ({word})",
+                    "status": DIFFERS,
+                    "note": f"är en {word} i registret",
+                }
         checks.extend(_check(False, text) for text in problems)
         if not problems:
             checks.append(_check(True, "Mor och far finns i Stamboken."))
@@ -281,15 +307,26 @@ def reconcile(item, document, body, user):
     rows["name"] = compare("name", rabbit.name if rabbit else None, lambda a, b: a.casefold() == b.casefold())
     rows["sex"] = compare("sex", _sex(rabbit.sex) if rabbit else None, lambda text, theirs: _typed_sex(text) == theirs)
     born = litter.birth_date.isoformat() if litter and litter.birth_date else None
+    # A new rabbit's litter is found by its parents and this date: that it is found is what agrees.
     rows["birth_date"] = compare(
-        "birth_date", born, lambda text, theirs: (d := _date(text)) and d.isoformat() == theirs
+        "birth_date",
+        born,
+        lambda text, theirs: (d := _date(text)) and d.isoformat() == theirs,
+        SAME if existing else LITTER,
     )
     # A colour only as it is spelled in the genebank's list: registration looks it up as typed.
     if existing:
         rows["color"] = compare("color", rabbit.color.name if rabbit and rabbit.color_id else None, operator.eq)
     elif typed["color"]:
         listed = next((c for c in registry.colors if c.casefold() == typed["color"].casefold()), None)
-        rows["color"] = {"registry": listed or NOT_FOUND, "status": MATCH if listed == typed["color"] else DIFFERS}
+        if listed == typed["color"]:
+            rows["color"] = {"registry": listed, "status": MATCH, "note": LISTED}
+        else:
+            rows["color"] = {
+                "registry": listed or NOT_FOUND,
+                "status": DIFFERS,
+                "note": SPELLED if listed else UNLISTED,
+            }
     else:
         rows["color"] = empty("color", None)
     for key in ("litter_size", "litter_size6w"):
@@ -308,18 +345,23 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     taken = registry.rabbit(paper)
     if taken is not None:
         checks.append(_check(False, f"{paper} finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."))
-        return {"registry": f"finns redan: {view.named(taken)}", "status": DIFFERS}
+        row = {"registry": f"finns redan: {view.named(taken)}", "status": DIFFERS, "note": TAKEN}
+        if view.sees(taken):
+            row["existing"] = taken.number  # the client offers to switch to it
+        return row
     if not (fit["mother"] and fit["father"] and birth):
         checks.append(_check(None, "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum."))
         return {"registry": None, "status": NOTHING}
     scratch = {}
     _number_against_litter(registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user)
+    # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
     field = scratch["paper_number"]
     if field["source"] == DEVIATES:
-        return {"registry": field.get("registry"), "status": DIFFERS}
+        given = field.get("registry")
+        return {"registry": given and f"Stamboken ger {given}", "status": DIFFERS, "note": MISFITS}
     if field["source"] == READ:  # the litter gives the paper's number: as registration writes it (G1-25012 is G1-2512)
         herd, year, litter_number, position = parse_number(paper)
-        return {"registry": f"{herd}-{year}{litter_number}{position}", "status": MATCH}
+        return {"registry": f"Stamboken ger {herd}-{year}{litter_number}{position}", "status": MATCH, "note": FITS}
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with
 
 
@@ -356,21 +398,21 @@ def _certificate(view, typed, rabbit, empty, checks):
         return empty("paper_certificate", own or (DIGITAL if digital else None))
     if len(value) > Individual.certificate.max_length:
         checks.append(_check(False, f"Intygsnumret är för långt: högst {Individual.certificate.max_length} tecken."))
-        return {"registry": None, "status": DIFFERS}
+        return {"registry": None, "status": DIFFERS, "note": "för långt"}
     if own:
         if value == own:
             checks.append(_check(True, "Intygsnumret är kaninens."))
-            return {"registry": own, "status": MATCH}
+            return {"registry": own, "status": MATCH, "note": SAME}
         checks.append(_check(False, f"{rabbit.number} har redan intyg {own} i Stamboken."))
-        return {"registry": own, "status": DIFFERS}
+        return {"registry": own, "status": DIFFERS, "note": OTHER}
     holder = Individual.get_or_none(Individual.certificate == value)
-    if holder is None and digital:
-        return {"registry": DIGITAL, "status": DIFFERS}  # its check says what saving does
+    if holder is None and digital:  # its check says what saving does
+        return {"registry": DIGITAL, "status": DIFFERS, "note": "ersätter det digitala"}
     if holder is None:
         checks.append(_check(True, "Intygsnumret är ledigt."))
-        return {"registry": "ledigt", "status": MATCH}
+        return {"registry": FREE, "status": MATCH, "note": FREE}
     if not view.sees(holder):
         checks.append(_check(False, f"Intygsnumret {value} används redan."))
-        return {"registry": "används redan", "status": DIFFERS}
+        return {"registry": USED, "status": DIFFERS, "note": USED}
     checks.append(_check(False, f"Intygsnumret {value} finns redan på {holder.number}."))
-    return {"registry": holder.number, "status": DIFFERS}
+    return {"registry": holder.number, "status": DIFFERS, "note": USED}

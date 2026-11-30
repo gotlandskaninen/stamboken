@@ -268,6 +268,10 @@ export function CertificateForm({
             waiting={!shown && !failed}
             colors={colors}
             errors={errors}
+            onExisting={(number) => {
+              setMode("pappersintyg");
+              if (!form.individual.trim()) set("individual", number);
+            }}
           />
           {mode === "ny_kanin" && (
             <CoatChoice
