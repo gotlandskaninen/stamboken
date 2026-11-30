@@ -201,9 +201,6 @@ Har du olästa notiser står antalet på knappen med ditt namn, vid **Notiser** 
 kontomenyn och på menyknappen på mobilen. Arbetar du med inläsningen står det också vid
 **Inkorg**.
 
-Den blå rutan "Detta är nya Stamboken (beta)" stänger du med **Stäng**. Valet sparas
-i webbläsaren.
-
 #### Visa runt
 
 Rundturen pekar ut de viktigaste delarna av sidan du är på, en i taget. Varje steg har

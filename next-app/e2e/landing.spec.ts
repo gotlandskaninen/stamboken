@@ -24,9 +24,6 @@ test.describe("Landing page sections", () => {
       hero.getByRole("link", { name: "Medlemsforum" }),
     ).toHaveAttribute("href", "/medlemsforum");
 
-    // The "nya Stamboken (beta)" notice is scoped to /stamboken-online and
-    // the app; the association's landing page must not show it.
-    await expect(page.getByText(/nya Stamboken \(beta\)/)).toHaveCount(0);
     await expect(
       page.getByRole("link", { name: /bli medlem/i }).first(),
     ).toBeVisible();

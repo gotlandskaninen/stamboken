@@ -23,10 +23,6 @@ test.use({ viewport: { width: 1280, height: 800 } });
 test.beforeEach(async ({ page }) => {
   await hideTyckTillWhileClicking(page);
   await answerTourOffer(page);
-  // The beta banner takes room on every picture; mark it closed as a reader would.
-  await page.addInitScript(() =>
-    localStorage.setItem("herdbook-wip-banner-dismissed", "1"),
-  );
 });
 
 async function shot(page: Page, name: string, fullPage = false) {
