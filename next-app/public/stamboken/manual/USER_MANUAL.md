@@ -201,9 +201,6 @@ Har du olästa notiser står antalet på knappen med ditt namn, vid **Notiser** 
 kontomenyn och på menyknappen på mobilen. Arbetar du med inläsningen står det också vid
 **Inkorg**.
 
-Den blå rutan "Detta är nya Stamboken (beta)" stänger du med **Stäng**. Valet sparas
-i webbläsaren.
-
 #### Visa runt
 
 Rundturen pekar ut de viktigaste delarna av sidan du är på, en i taget. Varje steg har
@@ -224,8 +221,8 @@ sparas i webbläsaren.
 #### Tyck till
 
 Fungerar något inte, eller saknar du något? Klicka **Tyck till**. Fliken **Tyck till**
-sitter på högra kanten av varje sida. Samma val finns i kontomenyn, i mobilens meny,
-i den blå rutan och längst ned på sidan.
+sitter på högra kanten av varje sida. Samma val finns i kontomenyn, i mobilens meny
+och längst ned på sidan.
 
 1. Välj under **Vad gäller det?**: **Något fungerar inte** eller **Jag önskar något**.
 2. Skriv i rutan **Beskriv med egna ord**.
@@ -1846,7 +1843,7 @@ Använd detta om du misstänker att någon obehörig kommit åt ett konto.
 <!-- route: /stamboken/admin -->
 
 Startsidan med ett kort per avsnitt och antal: **Användare**, **Besättningar**,
-**Genbanker**, **Utskick** ("Status för utgående e-post, med omförsök och stopp."),
+**Genbanker**, **Köpare**, **Utskick** ("Status för utgående e-post, med omförsök och stopp."),
 **Medlemsregister** (leder till matrikeln under /medlem) och **System**.
 Rollraden visar "Inloggad som administratör". Uppfödare som skriver adressen själva
 får "Sidan kunde inte hittas".
@@ -1892,6 +1889,16 @@ eller **Inaktiv**. Kortet **Sessioner** har två knappar:
   (**Återställ lösenord**). Har kontot en roll går Google-inloggningen inte att ta bort.
 
 ![Användare, redigera](admin-anvandare-detalj-desktop.png)
+
+#### Köpare
+
+<!-- route: /stamboken/admin/kopare -->
+
+Sök köpare utanför föreningen på namn eller ort, kanin, säljarens besättning och
+period, och se vilka kaniner de har köpt, när och av vem. Varje köpare du ser loggas.
+Knappen **Ta bort köparens uppgifter** raderar uppgifterna för den försäljningen, efter
+en bekräftelse. Försäljningen står kvar. Bara administratör och genbanksansvarig ser
+sidan.
 
 #### Besättningar
 

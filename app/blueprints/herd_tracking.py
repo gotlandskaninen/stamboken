@@ -6,11 +6,18 @@ Errors are RFC 9457 Problem Details; 409 responses carry the offending `rows`.
 """
 
 import logging
+from datetime import date
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from utils import herd_tracking as ht
-from utils.buyer_contact import buyer_email_reviews, erase_buyer_contact, read_buyer_contact, review_buyer_email
+from utils.buyer_contact import (
+    buyer_email_reviews,
+    erase_buyer_contact,
+    read_buyer_contact,
+    review_buyer_email,
+    search_buyers,
+)
 from utils.database import HerdTracking, Individual, User, not_voided
 
 from .common import check_genebank_access, json_login_required, manager_required, problem
@@ -118,6 +125,26 @@ def delete_buyer_contact(contact_id):
     except ht.HerdTrackingError as exc:
         return _error(exc)
     return "", 204
+
+
+# [Next.js] Search the buyers outside the association and the rabbits they bought; each buyer shown is a logged read.
+@herd_tracking_bp.get("/v2/buyer-contacts")
+@json_login_required
+@manager_required
+def list_buyer_contacts():
+    keys = ("q", "number", "herd", "date_from", "date_to")
+    filters = {k: request.args[k].strip() for k in keys if request.args.get(k, "").strip()}
+    try:
+        for key in ("date_from", "date_to"):
+            if key in filters:
+                filters[key] = date.fromisoformat(filters[key]).isoformat()  # "20260101" parses but compares as text
+    except ValueError:
+        return problem(400, "Ogiltigt datum", "Ange datum som ÅÅÅÅ-MM-DD.")
+    if not filters:
+        return problem(400, "Ange en sökning", "Sök på namn, ort, kanin, besättning eller period.")
+    response = jsonify(search_buyers(_actor(), filters))
+    response.headers["Cache-Control"] = "no-store"
+    return response, 200
 
 
 # [Next.js] The buyer's kept contact details, for the genebank's managers and admin; each read is logged.

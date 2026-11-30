@@ -780,6 +780,119 @@ class TestErasure(BuyerBase):
         self.assertIsNotNone(body["contact_consent_at"])
         self.assertEqual([r.changed_by for r in self._buyer_log(self.contact_id, "READ")], ["man"])
 
+    def _search(self, username, query=""):
+        self._login(username)
+        return self.client.get(f"/api/v2/buyer-contacts{query}")
+
+    def test_search_finds_buyers_with_their_rabbits_for_admin_and_the_genebanks_manager_and_logs_the_read(self):
+        other = da.register_user("othermgr", "pass")
+        other.add_role("manager", self.genebanks[1].id)
+        helper = da.register_user("helper", "pass")
+        helper.add_role("helper", self.genebanks[0].id)
+        for username, status in (("owner", 403), ("helper", 403)):
+            self.assertEqual(self._search(username).status_code, status, username)
+        self.assertEqual(
+            self._search("othermgr", "?q=Uniquebuyer").get_json()["buyers"], []
+        )  # another genebank's buyers are not found
+        for username in ("man", "admin"):
+            resp = self._search(username, "?q=Uniquebuyer")
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+            self.assertEqual(resp.headers["Cache-Control"], "no-store")
+            (buyer,) = resp.get_json()["buyers"]
+            self.assertEqual((buyer["name"], buyer["town"], buyer["email"]), (NAME, "Visby", "z@example.org"))
+            self.assertEqual([s["number"] for s in buyer["sales"]], [RABBIT])
+            self.assertEqual(buyer["sales"][0]["seller_herd"], "G1")
+        self.assertEqual([r.changed_by for r in self._buyer_log(self.contact_id, "READ")], ["man", "admin"])
+
+    def test_search_by_rabbit_seller_town_and_period(self):
+        for query, found in (
+            (f"?number={RABBIT}", 1),
+            ("?number=G9-9999", 0),
+            ("?herd=g1", 1),
+            ("?herd=G2", 0),
+            ("?q=visby", 1),
+            ("?q=Slite", 0),
+            (f"?date_from={SALE_DATE}&date_to={SALE_DATE}", 1),
+            (f"?date_from={on(1)}", 0),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(len(self._search("man", query).get_json()["buyers"]), found)
+
+    def test_search_rejects_blank_and_invalid_filters_without_logging_reads(self):
+        for query in ("", "?q=%20", "?date_from=2026-13-40"):
+            with self.subTest(query=query):
+                self.assertEqual(self._search("man", query).status_code, 400)
+        self.assertEqual(self._buyer_log(self.contact_id, "READ"), [])
+
+    def test_search_finds_a_buyer_whose_sale_was_withdrawn_and_hides_a_notice_only_address(self):
+        db.HerdTracking.update(
+            voided_at=NOW,
+            voided_by_user=self.manager,
+            voided_operation_id=new_operation_id(),
+            voided_reason="Rapport återtagen",
+        ).where(db.HerdTracking.id == self.sale.id).execute()
+        db.BuyerContact.update(
+            email_notice_only=True, contact_consent_at=None, membership_optin_at=None, phone=None
+        ).where(db.BuyerContact.id == self.contact_id).execute()
+        (buyer,) = self._search("man", "?q=Uniquebuyer").get_json()["buyers"]
+        self.assertTrue(buyer["sales"][0]["withdrawn"])
+        self.assertIsNone(buyer["email"])
+
+    def test_a_buyer_carried_over_by_a_correction_shows_one_active_sale(self):
+        old = self.sale
+        db.HerdTracking.create(  # the corrected sale's old row stays, voided, still naming the buyer
+            individual=old.individual,
+            herd=old.herd,
+            from_herd=old.from_herd,
+            herd_tracking_date=old.herd_tracking_date,
+            kind="TRANSFER",
+            operation_id=new_operation_id(),
+            holder_contact=old.holder_contact,
+            voided_at=NOW,
+            voided_by_user=self.manager,
+            voided_operation_id=new_operation_id(),
+            voided_reason="Rättad",
+        )
+        (buyer,) = self._search("man", "?q=Uniquebuyer").get_json()["buyers"]
+        self.assertEqual([s["withdrawn"] for s in buyer["sales"]], [False])
+
+    def test_an_old_date_filter_never_returns_a_corrected_sales_voided_row(self):
+        old = self.sale
+        db.HerdTracking.create(
+            individual=old.individual,
+            herd=old.herd,
+            from_herd=old.from_herd,
+            herd_tracking_date=on(-5),
+            kind="TRANSFER",
+            operation_id=new_operation_id(),
+            holder_contact=old.holder_contact,
+            voided_at=NOW,
+            voided_by_user=self.manager,
+            voided_operation_id=new_operation_id(),
+            voided_reason="Rättad",
+        )
+        self.assertEqual(self._search("man", f"?date_to={on(-1)}").get_json()["buyers"], [])
+
+    def test_an_address_without_a_current_permission_is_not_shown_and_a_compact_date_compares_as_a_date(self):
+        db.BuyerContact.update(contact_consent_at=None, membership_optin_at=NOW - timedelta(days=400)).where(
+            db.BuyerContact.id == self.contact_id
+        ).execute()
+        (buyer,) = self._search("man", "?q=Uniquebuyer").get_json()["buyers"]
+        self.assertIsNone(buyer["email"])
+        compact = (SALE + timedelta(days=-1)).strftime("%Y%m%d")  # parses as a date, once compared as text
+        self.assertEqual(self._search("man", f"?date_to={compact}").get_json()["buyers"], [])
+
+    def test_an_expired_membership_opt_in_is_not_shown_as_current(self):
+        db.BuyerContact.update(membership_optin_at=NOW - timedelta(days=400)).where(
+            db.BuyerContact.id == self.contact_id
+        ).execute()
+        (buyer,) = self._search("man", "?q=Uniquebuyer").get_json()["buyers"]
+        self.assertFalse(buyer["membership_optin"])
+
+    def test_an_erased_buyer_is_not_found(self):
+        self._erase("man")
+        self.assertEqual(self._search("man", "?q=Uniquebuyer").get_json()["buyers"], [])
+
     def test_the_row_holding_the_buyer_decides_not_the_current_herd(self):
         record_herd_tracking(self.rabbit, self.herds[2], on(214), "TRANSFER", self.admin)  # now in Mellerud
         other = da.register_user("othermgr", "pass")
