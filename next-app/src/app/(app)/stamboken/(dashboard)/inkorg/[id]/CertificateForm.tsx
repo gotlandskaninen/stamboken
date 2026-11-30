@@ -292,6 +292,23 @@ export function CertificateForm({
             </p>
           )}
           {shown && <ProposalChecks checks={shown.checks} />}
+          {shown?.plan?.length ? (
+            <section className={styles.plan} aria-label="När du sparar">
+              <h3>När du sparar</h3>
+              <ul>
+                {shown.plan.map((line) => (
+                  <li
+                    key={line}
+                    data-refused={
+                      line.startsWith("Spara avvisas:") || undefined
+                    }
+                  >
+                    {line}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </>
       }
       buttons={

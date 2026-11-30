@@ -22,6 +22,7 @@ of theirs); any other is "en kanin i en annan genbank", and nothing is compared 
 
 import operator
 import re
+from datetime import timedelta
 
 from utils.database import Breeding, Individual
 from utils.inbox import can_handle
@@ -39,6 +40,7 @@ from utils.inbox_proposal import (
     _Registry,
     _sex,
 )
+from utils.individual_commands import GESTATION_DAYS
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
 
 MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
@@ -46,10 +48,13 @@ MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
 # då?"). A green row is equal to the registry's value, or a number that exists, is free or fits its litter.
 SAME, OTHER = "stämmer med registret", "skiljer sig från registret"
 EXISTS, ABSENT, TAKEN = "finns i registret", "finns inte i registret", "finns redan i registret"
-FITS, MISFITS = "passar kullen", "passar inte kullen"
+FITS, FITS_NEW, MISFITS = "passar kullen", "passar en ny kull", "passar inte kullen"
 FREE, USED = "ledigt", "används redan"
 LISTED, UNLISTED, SPELLED = "finns i färglistan", "finns inte i färglistan", "stavas annorlunda i färglistan"
 LITTER = "kullen finns i registret"
+USED_NUMBER = "numret är redan använt"
+# What Spara does next (docs/inkorg.md, "Spara det intyget visar"): the document stays open for its copy and sale.
+AFTER = "Efter Spara stannar du på intyget: gör kopian till kaninen, och registrera försäljningen om intyget visar en."
 NOT_FOUND = "finns inte"
 HIDDEN = "en kanin i en annan genbank"
 DIGITAL = "digitalt intyg"
@@ -180,7 +185,7 @@ def reconcile(item, document, body, user):
         genebank = _genebank_of_letter({"genbanksnr": typed["individual"] or typed["paper_number"]})
         if genebank is None or not can_handle(user, genebank):
             rows = {key: empty(key, None) if not typed[key] else {"registry": None, "status": NOTHING} for key in order}
-            return {"rows": rows, "checks": [_check(None, NOT_SEARCHED)]}
+            return {"rows": rows, "checks": [_check(None, NOT_SEARCHED)], "plan": []}
     registry = _Registry(genebank)
     found = {key: registry.rabbit(numbers[key]) if numbers[key] else None for key in _RABBITS}
     birth = _date(typed["birth_date"]) if typed["birth_date"] else None
@@ -336,7 +341,11 @@ def reconcile(item, document, body, user):
             theirs = None  # a copy of the count born, not confirmed: nothing to compare with (as in the proposal)
         rows[key] = compare(key, theirs, lambda text, theirs: _count(text) == theirs)
 
-    return {"rows": {key: rows[key] for key in order}, "checks": checks}
+    if existing:
+        plan = _plan_certificate(typed, rabbit, rows)
+    else:
+        plan = _plan_new(view, typed, fit, birth, rows)
+    return {"rows": {key: rows[key] for key in order}, "checks": checks, "plan": plan}
 
 
 def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user):
@@ -367,12 +376,113 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     if field["source"] == DEVIATES and Individual.select().where(Individual.number.in_([paper, own])).exists():
         # No live rabbit here has it (taken above), but a voided one had it: a retired number is never reissued.
         theirs = f"Stamboken ger {given}" if given and given != own else USED
-        return {"registry": theirs, "status": DIFFERS, "note": "numret är redan använt"}
+        return {"registry": theirs, "status": DIFFERS, "note": USED_NUMBER}
     if field["source"] == DEVIATES:
         return {"registry": given and f"Stamboken ger {given}", "status": DIFFERS, "note": MISFITS}
-    if field["source"] == READ:  # the litter gives the paper's number
-        return {"registry": f"Stamboken ger {own}", "status": MATCH, "note": FITS}
+    if field["source"] == READ:  # the litter gives the paper's number; with no litter yet, the one saving creates
+        new = _saved_litter(fit, birth) is None
+        return {"registry": f"Stamboken ger {own}", "status": MATCH, "note": FITS_NEW if new else FITS}
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with
+
+
+def _saved_litter(fit, birth):
+    """The litter saving puts a new rabbit in: the parents' litter born that day, as registration looks it up."""
+    return Breeding.get_or_none(mother=fit["mother"].id, father=fit["father"].id, birth_date=birth)
+
+
+def _plan_new(view, typed, fit, birth, rows):
+    """
+    What Spara will write for a new rabbit, in words: its litter (found, or created as registration creates it), the
+    counts it gives that litter, and its number. A line that starts "Spara avvisas:" is a refusal the save will give.
+    Only what `view` may read is named; the save itself decides, and may still refuse what this cannot see.
+    """
+    if not (fit["mother"] and fit["father"] and birth):
+        return ["Vad Spara gör visas när mor och far finns i Stamboken och födelsedatumet är ifyllt."]
+    mother, father = fit["mother"], fit["father"]
+    born, alive = _count(typed["litter_size"]), _count(typed["litter_size6w"])
+    lines = []
+    paper = rows["paper_number"]
+    if paper.get("note") in (FITS, FITS_NEW):
+        number = paper["registry"].removeprefix("Stamboken ger ")
+        certificate = typed["paper_certificate"]
+        given = f" med pappersintyg {certificate}" if certificate else ""
+        lines.append(f"Kaninen registreras som {number}{given}.")
+    elif paper.get("note") in (MISFITS, USED_NUMBER):
+        lines.append("Numret på pappret passar inte kullen. När du sparar visas rutan för olika individnummer.")
+    elif paper.get("note") == TAKEN:
+        lines.append("Numret finns redan i Stamboken. Välj Pappersintyg på en kanin som finns.")
+    if rows["paper_certificate"].get("note") == USED:
+        lines.append("Spara avvisas: intygsnumret används redan.")
+
+    litter = _saved_litter(fit, birth)
+    parents = f"mor {mother.number}, far {father.number}, född {birth}"
+    if litter is not None and view.litter(litter) is None:
+        lines.append(f"Kaninen läggs i kullen efter {parents}. Ingen ny kull skapas.")
+    elif litter is not None:
+        lines.append(f"Kaninen läggs i kullen i {litter.breeding_herd_id.herd} efter {parents}. Ingen ny kull skapas.")
+        lines.extend(_counts_kept(litter, born, alive))
+    else:
+        lines.extend(_new_litter(mother, father, birth, born, alive, parents))
+    return [*lines, AFTER]
+
+
+def _counts_kept(litter, born, alive):
+    """An existing litter's counts as saving leaves them (blueprints/inbox.py, _as_on_paper)."""
+    lines = []
+    if litter.litter_size is None and born:
+        lines.append(f"Kullen får {born} födda.")
+    elif born and litter.litter_size != born:
+        lines.append(f"Spara avvisas: kullen har {litter.litter_size} födda i Stamboken.")
+    if alive and (litter.litter_size6w is None or litter.litter_size6w_preliminary):
+        lines.append(f"Kullen får {alive} levande efter 6 veckor.")
+    elif alive and litter.litter_size6w != alive:
+        lines.append(f"Spara avvisas: kullen har {litter.litter_size6w} levande efter 6 veckor i Stamboken.")
+    return lines
+
+
+def _new_litter(mother, father, birth, born, alive, parents):
+    """The litter registration creates when the parents have none born that day (_shortcut_litter)."""
+    # pylint: disable-next=import-outside-toplevel  # the blueprint imports utils
+    from blueprints.individual_v2_create import _new_litter_refusal
+
+    herd = mother.current_herd
+    refusal = _new_litter_refusal(herd, father, birth, lambda _herd: True)  # the herd right is the save's to judge
+    if refusal is not None:
+        return [f"Spara avvisas: {refusal[0].get_json()['detail']}"]
+    mated = birth - timedelta(days=GESTATION_DAYS)
+    counts = f", {born} födda och {alive} levande efter 6 veckor" if born and alive else ""
+    return [
+        f"En ny kull skapas i {herd.herd}: {parents}{counts}. Parningsdatum blir {mated}, "
+        f"{GESTATION_DAYS} dagar före födelsen."
+    ]
+
+
+def _plan_certificate(typed, rabbit, rows):
+    """What Spara will write for a paper certificate on a rabbit in Stamboken (AssignPaperCertificate)."""
+    if rabbit is None:  # its check says why: not typed, not found, or not theirs to see
+        return []
+    certificate = typed["paper_certificate"]
+    if not certificate:
+        return ["Skriv intygsnumret, så visas vad Spara gör."]
+    lines = []
+    if rows["paper_number"]["status"] == DIFFERS and (rabbit.certificate or rabbit.digital_certificate is not None):
+        lines.append(f"Spara avvisas: numret på pappret är inte {rabbit.number}.")
+    if rows["paper_certificate"].get("note") == USED:
+        lines.append("Spara avvisas: intygsnumret används redan.")
+    elif certificate == rabbit.certificate:
+        lines.append(
+            f"{rabbit.number} har redan intyget {certificate}. Inget ändras på kaninen, men fotot kopplas till den."
+        )
+    elif rabbit.certificate:
+        lines.append(
+            f"{rabbit.number} har intyg {rabbit.certificate} i Stamboken. Sparar du ersätts det av {certificate}."
+        )
+    elif rabbit.digital_certificate is not None:
+        lines.append(f"{rabbit.number} får pappersintyget {certificate}, som ersätter det digitala intyget.")
+    else:
+        lines.append(f"{rabbit.number} får pappersintyget {certificate}.")
+    lines.append("Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen.")
+    return [*lines, AFTER]
 
 
 def _litters(view, fit):

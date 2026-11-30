@@ -11,7 +11,7 @@ from unittest import mock
 import utils.database as db
 import utils.inbox as inbox
 import utils.inbox_proposal as inbox_proposal
-from utils.inbox_reconcile import HIDDEN, NOT_SEARCHED
+from utils.inbox_reconcile import AFTER, HIDDEN, NOT_SEARCHED
 
 from tests.ht_helpers import ht_row, make_individual
 from tests.inbox_fixtures import InboxTest
@@ -497,7 +497,9 @@ class TestWhatTheUserMayRead(ReconcileTest):
         self.litter("M9005", "M9005-2112", "M9005-2399", date(2025, 5, 10), [("M9005-2512", "female", "Syster")])
         typed = {"paper_number": "M9005-2511", "mother": "M9005-2112", "father": "M9005-2399", "farfar": "M9005-2511"}
         answer = self.answer(**typed)
-        self.assertEqual(answer, {"rows": rows_of(NEW_ROWS), "checks": [{"ok": None, "text": NOT_SEARCHED}]})
+        self.assertEqual(
+            answer, {"rows": rows_of(NEW_ROWS), "checks": [{"ok": None, "text": NOT_SEARCHED}], "plan": []}
+        )
         self.login("admin")  # an admin works every genebank
         self.assertEqual(self.row(self.answer(**typed), "mother"), ("stammer", "M9005-2112"))
 
@@ -507,7 +509,9 @@ class TestWhatTheUserMayRead(ReconcileTest):
         db.InboxItem.update(genebank=None).where(db.InboxItem.id == self.queue_item.id).execute()
         typed = {"paper_number": "M9005-2511", "father": "M9005-2399", "farfar": "", "farmor": ""}
         answer = self.answer(**typed)
-        self.assertEqual(answer, {"rows": rows_of(NEW_ROWS), "checks": [{"ok": None, "text": NOT_SEARCHED}]})
+        self.assertEqual(
+            answer, {"rows": rows_of(NEW_ROWS), "checks": [{"ok": None, "text": NOT_SEARCHED}], "plan": []}
+        )
 
     def test_a_rabbit_moved_to_another_genebank_is_never_named(self):
         # Max, the father, now lives in a Mellerud herd: Gotland's helper may no longer read him.
@@ -564,6 +568,7 @@ class TestWhatTheUserMayRead(ReconcileTest):
             {
                 "rows": rows_of(("individual", *NEW_ROWS), individual=("ingen", HIDDEN)),
                 "checks": [{"ok": False, "text": f"G9003-2311 är {HIDDEN}."}],
+                "plan": [],
             },
         )
 
@@ -662,3 +667,94 @@ class TestTheStoredProposalShown(ReconcileTest):
                 "checks": [],
             },
         )
+
+
+class TestWhatSparaDoes(ReconcileTest):
+    """The plan says what …/spara then writes: the same litter, the same counts, the same refusal."""
+
+    PARENTS = "mor G9001-2211, far G9003-2311, född 2025-05-10"
+
+    def save(self):
+        inbox.take(self.queue_item, self.manager, over=False)
+        keys = ("paper_number", "paper_certificate", "name", "sex", "birth_date", "color", "mother", "father")
+        body = {key: TYPED[key] for key in keys} | {"action": "ny_kanin", "litter_size": 5, "litter_size6w": 4}
+        return self.post(f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **body)
+
+    def test_a_new_litter_is_said_and_created(self):
+        answer = self.answer()
+        self.assertEqual(self.note(answer, "paper_number"), "passar en ny kull")
+        new = (
+            f"En ny kull skapas i G9001: {self.PARENTS}, 5 födda och 4 levande efter 6 veckor. "
+            "Parningsdatum blir 2025-04-09, 31 dagar före födelsen."
+        )
+        self.assertEqual(answer["plan"], ["Kaninen registreras som G9001-2511 med pappersintyg SYN-501.", new, AFTER])
+        litters = db.Breeding.select().count()
+        saved = self.save()
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        self.assertEqual(db.Breeding.select().count(), litters + 1)
+        rabbit = db.Individual.get(db.Individual.number == "G9001-2511")
+        litter = db.Breeding.get_by_id(rabbit.breeding_id)
+        self.assertEqual(rabbit.certificate, "SYN-501")
+        self.assertEqual(
+            (litter.breeding_herd_id.herd, litter.breed_date, litter.litter_size, litter.litter_size6w),
+            ("G9001", date(2025, 4, 9), 5, 4),
+        )
+
+    def test_an_existing_litter_takes_the_rabbit_and_the_count_it_lacks(self):
+        litter = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
+        db.Breeding.update(litter_size6w_preliminary=True).where(db.Breeding.id == litter.id).execute()
+        answer = self.answer()
+        self.assertEqual(self.note(answer, "paper_number"), "passar kullen")
+        self.assertEqual(
+            answer["plan"],
+            [
+                "Kaninen registreras som G9001-2511 med pappersintyg SYN-501.",
+                f"Kaninen läggs i kullen i G9001 efter {self.PARENTS}. Ingen ny kull skapas.",
+                "Kullen får 4 levande efter 6 veckor.",
+                AFTER,
+            ],
+        )
+        litters = db.Breeding.select().count()
+        saved = self.save()
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        self.assertEqual(db.Breeding.select().count(), litters)
+        self.assertEqual(db.Individual.get(db.Individual.number == "G9001-2511").breeding_id, litter.id)
+        self.assertEqual(db.Breeding.get_by_id(litter.id).litter_size6w, 4)
+
+    def test_a_refusal_is_said_before_the_click(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=3)
+        answer = self.answer()
+        self.assertIn("Spara avvisas: kullen har 3 födda i Stamboken.", answer["plan"])
+        saved = self.save()
+        self.assertEqual(saved.status_code, 400)
+        self.assertEqual(saved.get_json()["detail"], "Kullen har 3 födda i Stamboken.")
+
+    def test_only_the_parents_typed_and_visible_give_a_plan(self):
+        self.assertEqual(
+            self.answer(father="")["plan"],
+            ["Vad Spara gör visas när mor och far finns i Stamboken och födelsedatumet är ifyllt."],
+        )
+
+    def test_a_paper_certificate_on_a_rabbit_in_stamboken(self):
+        rabbits = [
+            ("G9001-2411", "female", "Elsa", {"certificate": "SYN-777"}),
+            ("G9001-2412", "male", "Ebbe", {"certificate": None}),
+        ]
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), rabbits)
+        same = "Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen."
+        cases = (
+            ("G9001-2412", "SYN-801", "G9001-2412 får pappersintyget SYN-801."),
+            (
+                "G9001-2411",
+                "SYN-777",
+                "G9001-2411 har redan intyget SYN-777. Inget ändras på kaninen, men fotot kopplas till den.",
+            ),
+            ("G9001-2411", "SYN-801", "G9001-2411 har intyg SYN-777 i Stamboken. Sparar du ersätts det av SYN-801."),
+        )
+        for individual, certificate, line in cases:
+            with self.subTest(individual=individual, certificate=certificate):
+                typed = {"mode": "pappersintyg", "individual": individual, "paper_number": individual}
+                answer = self.reconcile(**typed, paper_certificate=certificate).get_json()
+                self.assertEqual(answer["plan"], [line, same, AFTER])
+        answer = self.reconcile(mode="pappersintyg", individual="G9001-2419").get_json()
+        self.assertEqual(answer["plan"], [])  # its check says it is not in Stamboken

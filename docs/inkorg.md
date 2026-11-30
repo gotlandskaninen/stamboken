@@ -897,6 +897,23 @@ tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
   intygsnumret är ledigt. En kanin i genbanken som redan har det står som `registry`; finns det i en
   annan genbank står `"används redan"`. `color` stämmer när färgen finns i genbankens färglista.
 
+`plan` säger i ord vad `…/spara` kommer att skriva, så att handläggaren ser det före klicket
+(Jonas 2026-11-30):
+
+- **`ny_kanin`:** vilket nummer kaninen får och med vilket intyg. Den läggs i mor och fars kull född
+  den dagen, och kullen får papprets antal där den saknar dem. Har mor och far ingen sådan kull
+  skapas en ny i moderns besättning, med parningsdatum 31 dagar före födelsen. Raden visas när mor
+  och far finns och födelsedatumet är ifyllt.
+- **`pappersintyg`:** om kaninen får intyget, om det ersätter ett digitalt eller ett annat
+  pappersintyg, eller om inget ändras och fotot bara kopplas. De andra raderna ändrar inget på
+  kaninen.
+
+En rad som börjar "Spara avvisas:" är ett avslag som sparandet kommer att ge, till exempel "kullen
+har 3 födda i Stamboken". Sista raden säger att dokumentet står kvar för kopian och försäljningen.
+`plan` nämner bara det anroparen får se, och sparandet avgör ändå. Det kan avvisa sådant `plan`
+inte ser, till exempel en besättning där anroparen inte får registrera. `"passar en ny kull"`
+står i stället för `"passar kullen"` när kullen skapas när man sparar.
+
 Kontrollerna säger bland annat om individnumrets bokstav inte är genbankens, om dess besättning inte
 finns, om årssiffrorna inte stämmer med födelsedatumet, om en far- eller morförälder har samma nummer
 som föräldern, om mor och far finns, om numret stämmer med kullen och om intygsnumret är ledigt. Har

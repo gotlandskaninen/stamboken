@@ -367,6 +367,26 @@ describe("CertificateForm's table for a new rabbit", () => {
     ).toBeInTheDocument(); // the colours' legend, also in a narrow pane
   });
 
+  it("says above Spara what saving will write, refusals marked", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: {},
+      checks: [],
+      plan: [
+        "Kaninen registreras som G9001-2511 med pappersintyg SYN-501.",
+        "Spara avvisas: kullen har 3 födda i Stamboken.",
+      ],
+    });
+    show(doc());
+    await wait(250);
+    const plan = screen.getByRole("region", { name: "När du sparar" });
+    expect(plan).toHaveTextContent(
+      "Kaninen registreras som G9001-2511 med pappersintyg SYN-501.",
+    );
+    expect(
+      within(plan).getByText("Spara avvisas: kullen har 3 födda i Stamboken."),
+    ).toHaveAttribute("data-refused", "true");
+  });
+
   it("a number already in the registry offers its rabbit, and the switch keeps the paper", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue({
       rows: {
