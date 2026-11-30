@@ -130,6 +130,11 @@
 *::after {
   box-sizing: border-box;
 }
+/* MUI CssBaseline's box-sizing: inherit beats the rule above, and a <details> element's content box is
+   content-box, so fields and buttons inside one grew by their padding and border. */
+details > * {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
