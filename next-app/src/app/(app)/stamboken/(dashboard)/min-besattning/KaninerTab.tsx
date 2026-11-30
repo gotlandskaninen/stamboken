@@ -187,6 +187,9 @@ export default function KaninerTab({
   // history.replaceState updates useSearchParams without a server round trip (App Router).
   const remember = (q: string, f: KaninFilter) => {
     const p = new URLSearchParams(window.location.search);
+    // set here too: after "Alla kaniner →" the tab's own router.replace may not have landed yet
+    p.set("tab", "individuals");
+    p.set("herd", herdNumber);
     if (q) p.set("q", q);
     else p.delete("q");
     if (f === "active") p.delete("filter");

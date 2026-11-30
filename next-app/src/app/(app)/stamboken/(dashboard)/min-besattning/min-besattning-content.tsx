@@ -346,18 +346,15 @@ export default function MinBesattningContent({
   };
 
   // Programmatic tab change (quick actions, "Se alla kaniner →" links) — same
-  // URL contract as the old MUI Tabs onChange. replaceState sets the address at
-  // once, without a server round trip, so a search typed right after keeps the tab.
+  // URL contract as the old MUI Tabs onChange
   const goTab = (tab: TabValue) => {
     setActiveTab(tab);
     const params = new URLSearchParams();
     params.set("tab", tab);
     if (userHerdId) params.set("herd", userHerdId);
-    window.history.replaceState(
-      null,
-      "",
-      `/stamboken/min-besattning?${params.toString()}`,
-    );
+    router.replace(`/stamboken/min-besattning?${params.toString()}`, {
+      scroll: false,
+    });
   };
 
   const makeTabHref = (key: string) => {
@@ -447,10 +444,7 @@ export default function MinBesattningContent({
         }
       />
       {tabBar}
-      <div
-        key={userHerdId} // another herd starts afresh: no open dialog or search from the last one
-        className={`${styles["mb-container"]} ${styles["mb-main"]}`}
-      >
+      <div className={`${styles["mb-container"]} ${styles["mb-main"]}`}>
         <TabPanel value={activeTab} index="overview">
           <OversiktTab
             herd={herdData}

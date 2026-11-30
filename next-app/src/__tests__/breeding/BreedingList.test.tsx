@@ -261,7 +261,7 @@ describe("BreedingList opened from a to-do", () => {
     );
     const [first, second] = ["Emma", "Charlie"].map((n) =>
       screen
-        .getByText(new RegExp(n))
+        .getByText(n, { exact: false })
         .closest('[data-testid="breeding-card"]')!
         .querySelector("[aria-expanded]"),
     );

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useRouter } from "next/navigation";
 import { Box } from "@mui/material";
 import { LitterRegistrationForm } from "@/components/herd/LitterRegistrationForm";
 import { MatingRegistrationForm } from "@/components/herd/MatingRegistrationForm";
@@ -71,7 +72,26 @@ export default function KullarTab({
   onUpdateBreeding,
   onConfirmCount,
 }: KullarTabProps) {
+  const router = useRouter();
   const breedingList = breedings;
+
+  // Without the list the litter form cannot find the open mating and would register a second one
+  if (breedingList === null)
+    return (
+      <div className={styles["mb-empty"]} role="alert">
+        <p style={{ margin: "0 0 12px" }}>
+          Kullar och parningar kunde inte hämtas, så inget kan registreras just
+          nu.
+        </p>
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary"
+          onClick={() => router.refresh()}
+        >
+          Försök igen
+        </button>
+      </div>
+    );
 
   return (
     <div>

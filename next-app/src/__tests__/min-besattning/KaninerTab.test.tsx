@@ -185,6 +185,15 @@ describe("KaninerTab search", () => {
     expect(params.get("herd")).toBe("G9001");
   });
 
+  it("names the tab and herd in the address even if the tab's own navigation is late", () => {
+    window.history.replaceState(null, "", "/?tab=overview");
+    renderTab();
+    search("Stina");
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("tab")).toBe("individuals");
+    expect(params.get("herd")).toBe("G9001");
+  });
+
   it("starts from the search and filter in the address", () => {
     nav.search = "tab=individuals&q=Gammelmor&filter=all";
     renderTab();
