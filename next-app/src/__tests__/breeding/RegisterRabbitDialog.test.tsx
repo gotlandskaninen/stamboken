@@ -171,6 +171,34 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     );
   }, 20000); // the full MUI dialog renders slowly under the parallel suite
 
+  it("says before saving that an open mating gets the birth (#352)", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, open_mating: { id: 7, breed_date: "2025-04-05" } },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+      />,
+    );
+    pick(/^Mor/, /Saga/);
+    pick(/^Far/, /Storm/);
+    const birth = screen
+      .getByRole("group", { name: /Födelsedatum/ })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(birth, { target: { value: "2025-05-10" } });
+
+    expect(
+      await screen.findByText(/en parning från 5 april 2025 utan födsel/),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: "Registrera födsel och kanin" }),
+    ).toBeDefined();
+  }, 20000);
+
   it("sends the reason of Registrera utan foto with the registration (#334)", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,

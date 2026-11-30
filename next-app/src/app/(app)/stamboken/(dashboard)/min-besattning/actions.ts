@@ -326,6 +326,8 @@ export interface IndividualNumberSuggestion {
   /** The litter the number belongs to; null for a litter not created yet. */
   breeding_id: number | null;
   litter_number: number | null;
+  /** Lägg till kanin: the parents' open mating that will get the birth (#352). */
+  open_mating?: { id: number; breed_date: string };
 }
 
 export async function suggestIndividualNumber(

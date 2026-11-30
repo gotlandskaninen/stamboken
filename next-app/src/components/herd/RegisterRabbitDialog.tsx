@@ -675,6 +675,19 @@ export function RegisterRabbitDialog({
                     })}
                   </Typography>
                 )}
+                {suggestion?.open_mating && (
+                  <Alert severity="info">
+                    {t("addRabbit.shortcutMatingFound", {
+                      date: new Date(
+                        suggestion.open_mating.breed_date,
+                      ).toLocaleDateString("sv-SE", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      }),
+                    })}
+                  </Alert>
+                )}
               </LocalizationProvider>
             )}
 
@@ -1081,7 +1094,11 @@ export function RegisterRabbitDialog({
             fullWidth={isMobile}
             size={isMobile ? "large" : "medium"}
           >
-            {isPending ? t("addRabbit.saving") : t("addRabbit.save")}
+            {isPending
+              ? t("addRabbit.saving")
+              : suggestion?.open_mating
+                ? t("addRabbit.saveWithBirth")
+                : t("addRabbit.save")}
           </Button>
         </DialogActions>
       )}
