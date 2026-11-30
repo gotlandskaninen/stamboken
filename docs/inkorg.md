@@ -862,11 +862,14 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   registret"` står för en förälder av fel kön.
 - `"passar kullen"` och `"passar inte kullen"`: en ny kanins individnummer prövat mot kullen.
   `registry` är då `"Stamboken ger G1-2512"`, aldrig ett nummer för sig, eftersom det läses som en
-  kanin som redan finns. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
+  kanin som redan finns. Ger kullen inget nummer (en full kull, eller ett kullnummer som inte går)
+  är `registry` `null`. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
   kontrollerna. `"finns redan i registret"`: numret har redan en kanin, också när pappret skriver
-  kullnumret med en nolla (G1-25011 hittar G1-2511). Får anroparen se kaninen står dess nummer i
-  `existing`, så att gränssnittet kan byta till den. `"numret är redan använt"`: kullen ger numret,
-  men en makulerad kanin har haft det.
+  kullnumret med en nolla (G1-25011 hittar G1-2511). Får anroparen se kaninen, och är numret skrivet
+  exakt som kaninens, står dess nummer i `existing`, så att gränssnittet kan byta till den; att spara
+  ett pappersintyg kräver samma skrivsätt. `"numret är redan använt"`: en makulerad kanin har haft
+  numret, och det ges aldrig igen. `registry` är då numret Stamboken ger i stället, eller
+  `"används redan"`.
 - `"ledigt"`, `"används redan"`, `"ersätter det digitala"` och `"för långt"` för intygsnumret, och
   `"finns i färglistan"`, `"finns inte i färglistan"` och `"stavas annorlunda i färglistan"` för en ny
   kanins färg. `"kullen finns i registret"` står vid en ny kanins födelsedatum när mor och far har en

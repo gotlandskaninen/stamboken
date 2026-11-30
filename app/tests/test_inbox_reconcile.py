@@ -113,9 +113,10 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "finns redan: G9003-2312 Mats"))
         self.assertEqual(self.note(answer, "paper_number"), "finns redan i registret")
         self.assertEqual(answer["rows"]["paper_number"]["existing"], "G9003-2312")  # to switch to
-        answer = self.answer(paper_number="G9003-23012")  # the litter number written with a zero
+        # The litter number written with a zero finds him, but offers no switch: saving takes the number as written.
+        answer = self.answer(paper_number="G9003-23012")
         self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "finns redan: G9003-2312 Mats"))
-        self.assertEqual(answer["rows"]["paper_number"]["existing"], "G9003-2312")
+        self.assertNotIn("existing", answer["rows"]["paper_number"])
 
     def test_a_number_a_voided_rabbit_had_is_used_not_misfitting(self):
         other = self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 6, 1), [], size=1)[0]
@@ -124,6 +125,12 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "används redan"))
         self.assertEqual(self.note(answer, "paper_number"), "numret är redan använt")
         self.assertNotIn("existing", answer["rows"]["paper_number"])
+        # As it usually is, in the very litter: Stamboken gives the next free place.
+        litter = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
+        db.Individual.update(breeding=litter).where(db.Individual.number == "G9001-2511").execute()
+        answer = self.answer()
+        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "Stamboken ger G9001-2512"))
+        self.assertEqual(self.note(answer, "paper_number"), "numret är redan använt")
 
     def test_an_unconfirmed_count_at_six_weeks_is_not_compared(self):
         litter = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]

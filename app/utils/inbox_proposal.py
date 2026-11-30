@@ -588,6 +588,11 @@ def _number_beside(registry, fields, key, text, parsed, theirs):
         fields[key] = _field(UNSURE, read=text)
 
 
+def _confirmed_alive(litter):
+    """The litter's count alive at six weeks, or None while it is a preliminary copy of the count born."""
+    return None if litter is None or litter.litter_size6w_preliminary else litter.litter_size6w
+
+
 def _beside(registry, raw, struck, rabbit, litter, fields):
     """
     The fields of the rabbit's certificate read beside the rabbit as registered, where `fields` has none yet: its
@@ -608,7 +613,8 @@ def _beside(registry, raw, struck, rabbit, litter, fields):
     for key, raw_key, parse, theirs in (
         ("birth_date", "fodelsedatum", lambda text: iso(_date(text)), iso(litter and litter.birth_date)),
         ("litter_size", "fodda_i_kullen", _count, litter and litter.litter_size),
-        ("litter_size6w", "levande_efter_6_veckor", _count, litter and litter.litter_size6w),
+        # A preliminary count alive is a copy of the count born, not confirmed: nothing to set a reading against.
+        ("litter_size6w", "levande_efter_6_veckor", _count, _confirmed_alive(litter)),
     ):
         text = _text(raw.get(raw_key))
         value = None if raw_key in struck else parse(text)

@@ -1413,11 +1413,13 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    **Pappret** (det du skriver av från fotot) och **Registret** (det Stamboken har), och en
    status i ord som säger vad raden prövades mot:
    - grön: raden **stämmer med registret**. Eller så **finns** mor, far eller kaninen **i
-     registret**, intygsnumret är **ledigt**, numret **passar kullen** eller färgen **finns i
-     färglistan**.
+     registret**, intygsnumret är **ledigt**, numret **passar kullen**, **kullen finns i
+     registret** eller färgen **finns i färglistan**.
    - orange: raden **skiljer sig från registret**. Eller så **finns** numret **inte i
-     registret**, det **finns redan i registret**, **används redan** eller **passar inte kullen**.
-     Det gäller också en förälder av fel kön och en färg som inte finns i listan;
+     registret**, det **finns redan i registret**, **används redan**, **numret är redan
+     använt** (av en makulerad kanin) eller **passar inte kullen**. Det gäller också en förälder
+     av fel kön, en färg som inte finns i listan eller stavas annorlunda, och ett intygsnummer
+     som är för långt eller ersätter ett digitalt intyg;
    - gul: **osäker** (inget ifyllt, men tolkningen läste något där);
    - grå: **inget att jämföra**.
 
@@ -1428,8 +1430,8 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    - **Ny kanin**: Registret visar mor och far med namn och deras föräldrar. Har mor och far en
      kull född den dagen visas kullens antal. Vid **Individnummer på pappret** står "Stamboken ger"
      och numret kaninen skulle få. Finns numret redan står **finns redan i registret**. Får
-     du se den kaninen står också knappen **Byt till kanin som finns**, som byter läge och fyller
-     i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
+     du se den kaninen, och är numret skrivet precis som kaninens, står också knappen **Byt till
+     kanin som finns**, som byter läge och fyller i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i
      Stamboken**. Då visar Registret det Stamboken har om kaninen, rad för rad, så att du ser om
      pappret stämmer med den. Bara de tre numren överst sparas.

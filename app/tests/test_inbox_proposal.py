@@ -468,6 +468,11 @@ class TestExistingRabbit(ProposalTest):
         proposal = self.propose(self.existing("2424", genbanksnr="G9003", kon="Hona", namn="", fodelsedatum="240601"))
         self.assertNotIn("G9003-2424 finns redan med digitalt intyg.", self.texts(proposal))
 
+    def test_a_preliminary_count_alive_is_not_set_against_the_reading(self):
+        db.Breeding.update(litter_size6w_preliminary=True).where(db.Breeding.birth_date == date(2024, 4, 20)).execute()
+        proposal = self.propose(self.existing("2411", namn="Elsa", levande_efter_6_veckor="1"))  # 2 preliminary
+        self.assertEqual(self.source(proposal, "litter_size6w"), ("läst", 1))
+
     def test_a_paper_certificate_for_a_rabbit_in_stamboken(self):
         proposal = self.propose(self.existing("2411", namn="Elsa"))
         self.assertEqual(self.source(proposal, "individual"), ("läst", "G9001-2411"))

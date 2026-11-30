@@ -348,12 +348,14 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
         return {"registry": None, "status": NOTHING}
     herd, year, litter_number, position = parse_number(paper)
     own = f"{herd}-{year}{litter_number}{position}"  # as registration writes it (G1-25012 is G1-2512)
-    taken = registry.rabbit(paper) or registry.rabbit(own)
+    exact = registry.rabbit(paper)
+    taken = exact or registry.rabbit(own)
     if taken is not None:
-        checks.append(_check(False, f"{paper} finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."))
+        named = paper if exact is not None else own  # the number the rabbit has
+        checks.append(_check(False, f"{named} finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."))
         row = {"registry": f"finns redan: {view.named(taken)}", "status": DIFFERS, "note": TAKEN}
-        if view.sees(taken):
-            row["existing"] = taken.number  # the client offers to switch to it
+        if exact is not None and view.sees(exact):  # saving a paper certificate takes only the number as written
+            row["existing"] = exact.number  # the client offers to switch to it
         return row
     if not (fit["mother"] and fit["father"] and birth):
         checks.append(_check(None, "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum."))
@@ -362,8 +364,10 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     _number_against_litter(registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user)
     # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
     field, given = scratch["paper_number"], scratch["paper_number"].get("registry")
-    if field["source"] == DEVIATES and given == own:  # the litter gives it, but a voided rabbit had it
-        return {"registry": USED, "status": DIFFERS, "note": "numret är redan använt"}
+    if field["source"] == DEVIATES and Individual.select().where(Individual.number.in_([paper, own])).exists():
+        # No live rabbit here has it (taken above), but a voided one had it: a retired number is never reissued.
+        theirs = f"Stamboken ger {given}" if given and given != own else USED
+        return {"registry": theirs, "status": DIFFERS, "note": "numret är redan använt"}
     if field["source"] == DEVIATES:
         return {"registry": given and f"Stamboken ger {given}", "status": DIFFERS, "note": MISFITS}
     if field["source"] == READ:  # the litter gives the paper's number
