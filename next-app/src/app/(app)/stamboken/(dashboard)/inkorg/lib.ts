@@ -587,6 +587,29 @@ export type Reconciliation = {
   rows: Partial<Record<RowKey, ReconciledRow>>;
   checks: Proposal["checks"];
 };
+/**
+ * What Spara would write, from the save itself run and rolled back
+ * (…/provspara): its lines, or the save's own refusal (`problem`, worded as
+ * Spara's), or `busy` when another write in the herd held it up.
+ */
+export type TrialSave = {
+  plan: string[];
+  refused: boolean;
+  busy?: boolean;
+  problem?: { title: string; detail: string };
+};
+
+/** The lines of "När du sparar"; null for a trial that could not be had. */
+export function trialLines(trial: TrialSave | null): string[] | null {
+  if (trial === null) return null;
+  if (trial.busy)
+    return [
+      "Stamboken väntade på en annan ändring i samma besättning. Rutan visas igen när du ändrar något.",
+    ];
+  if (trial.problem)
+    return [`Spara avvisas: ${problemText({ status: 400, ...trial.problem })}`];
+  return trial.plan;
+}
 
 /** "g1 2511" as the registry writes it, "G1-2511"; null for another shape. */
 export function normalNumber(text: string): string | null {

@@ -46,7 +46,7 @@ MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
 # då?"). A green row is equal to the registry's value, or a number that exists, is free or fits its litter.
 SAME, OTHER = "stämmer med registret", "skiljer sig från registret"
 EXISTS, ABSENT, TAKEN = "finns i registret", "finns inte i registret", "finns redan i registret"
-FITS, MISFITS = "passar kullen", "passar inte kullen"
+FITS, FITS_NEW, MISFITS = "passar kullen", "passar en ny kull", "passar inte kullen"
 FREE, USED = "ledigt", "används redan"
 LISTED, UNLISTED, SPELLED = "finns i färglistan", "finns inte i färglistan", "stavas annorlunda i färglistan"
 LITTER = "kullen finns i registret"
@@ -151,6 +151,13 @@ class _View:
 
     def named(self, rabbit):
         return _named(rabbit) if self.sees(rabbit) else HIDDEN
+
+    def number(self, rabbit):
+        """A rabbit's number for the user: "okänd" for none, HIDDEN for one they may not read."""
+        return "okänd" if rabbit is None else rabbit.number if self.sees(rabbit) else HIDDEN
+
+
+View = _View  # also for …/provspara, which names a litter's parents by the same rule
 
 
 def reconcile(item, document, body, user):
@@ -374,8 +381,8 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
         return {"registry": theirs, "status": DIFFERS, "note": "numret är redan använt"}
     if field["source"] == DEVIATES:
         return {"registry": given and f"Stamboken ger {given}", "status": DIFFERS, "note": MISFITS}
-    if field["source"] == READ:  # the litter gives the paper's number
-        return {"registry": f"Stamboken ger {own}", "status": MATCH, "note": FITS}
+    if field["source"] == READ:  # the litter gives the paper's number: one in Stamboken they may see, or a new one
+        return {"registry": f"Stamboken ger {own}", "status": MATCH, "note": FITS if litter else FITS_NEW}
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with
 
 

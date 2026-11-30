@@ -897,6 +897,10 @@ tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
   intygsnumret är ledigt. En kanin i genbanken som redan har det står som `registry`; finns det i en
   annan genbank står `"används redan"`. `color` stämmer när färgen finns i genbankens färglista.
 
+`"passar en ny kull"` står i stället för `"passar kullen"` när anroparen inte ser någon kull efter mor och
+far född den dagen. Sparandet skapar då en ny kull, eller avvisar om kullen finns i en genbank anroparen
+inte arbetar i.
+
 Kontrollerna säger bland annat om individnumrets bokstav inte är genbankens, om dess besättning inte
 finns, om årssiffrorna inte stämmer med födelsedatumet, om en far- eller morförälder har samma nummer
 som föräldern, om mor och far finns, om numret stämmer med kullen och om intygsnumret är ledigt. Har
@@ -907,6 +911,48 @@ skulle se i 409-svaret från `…/spara`; andra står utan nummer ("En kanin i k
 inte hör till den; 429 vid för många anrop.
 
 ## Spara det intyget visar
+
+### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
+
+Vad `…/spara` skulle skriva, i ord, så att handläggaren ser det före klicket (Jonas 2026-11-30: "vad är
+det som kommer hända när jag trycker på vidare"). Kroppen är densamma som till `…/spara`. Sparandet körs
+med samma kod och samma kontroller, läses av och rullas sedan tillbaka. Inget sparas, och ingen cache
+byggs om.
+
+```json
+{
+  "plan": [
+    "Kaninen registreras som G1-2512 med pappersintyg 1234.",
+    "En ny kull skapas, kull 1 år 2025 i G1: mor G1-1911, far G2-1711, född 2025-05-10. Parningsdatum blir 2025-04-09.",
+    "Kullen har sedan 5 födda och 4 levande efter 6 veckor.",
+    "Efter Spara stannar du på intyget: gör kopian till kaninen, och registrera försäljningen om intyget visar en."
+  ],
+  "refused": false
+}
+```
+
+- **`ny_kanin`:**
+  - vilket nummer och intyg kaninen får;
+  - om den läggs i en kull som finns, eller om en ny kull skapas, med besättning, kullnummer och
+    parningsdatum;
+  - kullens antal efter sparandet.
+- **`pappersintyg`:** om kaninen får intyget, om det ersätter ett digitalt eller ett annat pappersintyg,
+  eller om inget ändras och fotot bara kopplas.
+- **Avvisar sparandet** är `refused` `true` och `plan` tom, och `problem` är sparandets eget besked
+  (`title`, `detail`). Gränssnittet skriver det som det skriver Spara-felet, också en regelnyckel som
+  `certificate_quota_exceeded`. Det gäller också åtkomst (sparandets 403) och en post som inte finns
+  (404).
+- **Nummerkonflikt:** vid `number_conflict` för `ny_kanin` har `plan` en rad om att rutan för olika
+  individnummer öppnas. För `pappersintyg` öppnas ingen ruta, och svaret är ett avslag som ovan.
+- **`busy`** är `true` när provet fick vänta mer än 2 sekunder på ett lås, alltså när någon annan skriver
+  i samma besättning just då. Inget visas förrän handläggaren ändrar något.
+
+Anropet tar samma lås som sparandet och förbrukar id:n i databasen. Ett intygsnummer som redan finns
+loggas som vid sparandet. Gränssnittet frågar bara när inget obligatoriskt fält saknas och handläggaren
+har ärendet, och aldrig medan ett sparande pågår. Planen är en ögonblicksbild: sparandet prövar allt
+igen.
+
+**Fel:** 403 för den som inte arbetar i kön, och 429 vid för många anrop.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/spara`
 

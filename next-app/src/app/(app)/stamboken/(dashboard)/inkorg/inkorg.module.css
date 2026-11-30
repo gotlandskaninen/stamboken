@@ -452,6 +452,39 @@
 .checks [data-ok="false"] > span {
   color: var(--sb-danger);
 }
+/* What Spara will write: read before the click. */
+.plan {
+  border: 1px solid var(--sb-line);
+  border-left: 3px solid var(--sb-skog);
+  border-radius: var(--sb-r-3);
+  background: var(--sb-card);
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.plan h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sb-ink-3);
+}
+.plan ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
+.plan[data-state="unknown"] {
+  border-left-color: var(--sb-line-strong);
+}
+.plan[data-state="refused"] {
+  border-left-color: var(--sb-lera);
+}
+.plan[data-state="refused"] li {
+  color: color-mix(in srgb, var(--sb-lera) 70%, var(--sb-ink));
+  font-weight: 600;
+}
 .segment {
   display: flex;
   flex-wrap: wrap;

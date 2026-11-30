@@ -81,13 +81,13 @@ def create_individual():
 MAX_WITHOUT_PHOTO_REASON = 500
 
 
-def register_individual(form, may_register=None, created=None):
+def register_individual(form, may_register=None, created=None, invalidate=True):
     """
     POST /v2/individual's registration; returns its response. The intake queue registers through it with
     `may_register(herd)`, the herds the caller may register in (its grant), and `created(individual)`, called
-    in the transaction once the rabbit exists.
+    in the transaction once the rabbit exists. `invalidate=False`: no cache rebuild, for a trial the caller rolls back.
     """
-    return _register(form, current_user, lambda herd: _may_register(herd, may_register), created)
+    return _register(form, current_user, lambda herd: _may_register(herd, may_register), created, invalidate=invalidate)
 
 
 # The report's member never reads NO_LITTER_NUMBER: an older litter without a number that has rabbits (option 1).
@@ -124,7 +124,7 @@ def may_register_in(actor, herd):
     return may
 
 
-def _register(form, actor, may, created, genebank=None):
+def _register(form, actor, may, created, genebank=None, invalidate=True):
     """
     A registration with `actor` as the signer and `may(herd)` deciding every herd it writes in; with `genebank`, the
     parents and the litter are looked up in that genebank only (_in_genebank).
@@ -298,11 +298,11 @@ def _register(form, actor, may, created, genebank=None):
         "breeding": {"id": breeding.id, "litter_number": breeding.litter_number, "created": new_litter is not None},
     }
 
-    # Cache invalidation (best-effort)
+    # Cache invalidation (best-effort); never for a trial: the only write outside the transaction
     try:
         from utils.cache_invalidation import get_genebank_id_for_herd, trigger_invalidation
 
-        for gid in get_genebank_id_for_herd(herd.herd):
+        for gid in get_genebank_id_for_herd(herd.herd) if invalidate else ():
             trigger_invalidation(gid)
     except Exception:
         logger.warning("Cache invalidation failed for individual %s", individual.number)

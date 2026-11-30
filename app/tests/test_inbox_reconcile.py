@@ -81,6 +81,7 @@ class TestNewRabbit(ReconcileTest):
         for key, number in (("morfar", "G9004-2011"), ("mormor", "G9004-2112"), ("farfar", "G9003-2011")):
             self.assertEqual(self.row(answer, key), ("stammer", number), key)
         self.assertEqual(self.row(answer, "paper_number"), ("stammer", "Stamboken ger G9001-2511"))  # its new litter
+        self.assertEqual(self.note(answer, "paper_number"), "passar en ny kull")
         self.assertEqual(self.row(answer, "paper_certificate"), ("stammer", "ledigt"))
         self.assertEqual(self.row(answer, "color"), ("stammer", "bleighe"))
         for key in ("name", "sex", "birth_date", "litter_size", "litter_size6w"):  # no litter in Stamboken yet
@@ -172,7 +173,7 @@ class TestNewRabbit(ReconcileTest):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
         answer = self.answer()
         notes = {
-            "paper_number": "passar kullen",
+            "paper_number": "passar kullen",  # the litter born that day is in Stamboken
             "paper_certificate": "ledigt",
             "birth_date": "kullen finns i registret",
             "color": "finns i färglistan",
