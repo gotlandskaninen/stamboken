@@ -475,7 +475,10 @@
   display: grid;
   gap: 2px;
 }
-.plan [data-refused] {
+.plan[data-refused] {
+  border-left-color: var(--sb-lera);
+}
+.plan[data-refused] li {
   color: color-mix(in srgb, var(--sb-lera) 70%, var(--sb-ink));
   font-weight: 600;
 }

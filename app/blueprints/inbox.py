@@ -898,14 +898,14 @@ def _as_on_paper(body, individual):
         raise inbox.InboxError(400, f"Kullen har {litter.litter_size6w} levande efter 6 veckor i Stamboken.")
 
 
-def _register_new(body, user, grant):
+def _register_new(body, user, grant, invalidate=True):
     """A new rabbit from the certificate, as POST /v2/individual registers it, with a paper certificate."""
     if missing := _missing_from_paper(body):
         raise inbox.InboxError(400, missing)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
     form["certificate_type"] = "paper"
     created = []
-    response = register_individual(form, lambda herd: grant.allows(user, herd), created.append)
+    response = register_individual(form, lambda herd: grant.allows(user, herd), created.append, invalidate)
     if not created:
         raise _Refused(response)
     individual = created[0]
@@ -976,36 +976,127 @@ def _with_item(body_and_individual, item, document):
     return {**body, "item": inbox.items_json([item])[0], "document": inbox.documents_json([document])[0]}
 
 
+def _save(item_id, document_id, body, user, invalidate=True):
+    """
+    The save of a certificate document, in the caller's transaction: (result, item, document, grant). Raises the
+    refusal (_Refused, InboxError). `invalidate=False` for a trial the caller rolls back (…/provspara).
+    """
+    action = body.get("action")
+    item = inbox.lock_item(item_id)
+    document = inbox.document_of(item, document_id)
+    inbox.require_saving(item, document, user)
+    if document.doc_type != "intyg" or document.individual_id is not None:
+        raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
+    grant = inbox.InboxGrant(item, user, document)
+    if action == "ny_kanin":
+        inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
+        result = _register_new(body, user, grant, invalidate)
+    elif action == "pappersintyg":
+        result = _assign_certificate(body, user, grant, document)
+    else:
+        raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
+    inbox.saved(item, document, user, result[1], action, body.get("paper_number"))
+    return result, item, document, grant
+
+
 # [Next.js] Save what a certificate shows: a new rabbit, or the paper certificate on one that exists.
 @inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>/spara", methods=["POST"])
 @json_login_required
 @_queue_worker
 def save_document(item_id, document_id):
     body, user = _body(), User.get_by_id(current_user.id)
-    action = body.get("action")
     try:
         with DB_PROXY.atomic():
-            item = inbox.lock_item(item_id)
-            document = inbox.document_of(item, document_id)
-            inbox.require_saving(item, document, user)
-            if document.doc_type != "intyg" or document.individual_id is not None:
-                raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
-            grant = inbox.InboxGrant(item, user, document)
-            if action == "ny_kanin":
-                inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
-                result = _register_new(body, user, grant)
-            elif action == "pappersintyg":
-                result = _assign_certificate(body, user, grant, document)
-            else:
-                raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
-            inbox.saved(item, document, user, result[1], action, body.get("paper_number"))
+            result, item, document, _ = _save(item_id, document_id, body, user)
             answer = _with_item(result, item, document)
     except _Refused as refused:
         return _placed(refused.response)
     except inbox.InboxError as exc:
         return _placed(problem(exc.status, exc.title, exc.detail))
     _invalidate(result[1])
-    return jsonify(answer), 201 if action == "ny_kanin" else 200
+    return jsonify(answer), 201 if body.get("action") == "ny_kanin" else 200
+
+
+class _Trial(Exception):
+    """Raised inside the trial's transaction, so that everything it wrote is rolled back."""
+
+
+# What Spara leaves the document waiting for (docs/inkorg.md, "Spara det intyget visar").
+AFTER_SAVE = (
+    "Efter Spara stannar du på intyget: gör kopian till kaninen, och registrera försäljningen om intyget visar en."
+)
+
+
+# [Next.js] What Spara would write, in words: the save itself, run and rolled back (Jonas 2026-11-30: "vad är det
+# som kommer hända när jag trycker på vidare"). Same body as …/spara; nothing is kept, no cache is rebuilt.
+@inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>/provspara", methods=["POST"])
+@json_login_required
+@_queue_worker
+@limiter.limit("600 per minute", key_func=lambda: str(current_user.id))  # asked as the handler pauses typing
+def try_save(item_id, document_id):
+    body, user = _body(), User.get_by_id(current_user.id)
+    try:
+        with DB_PROXY.atomic():
+            before = _certificates_before(body)
+            result, _, _, grant = _save(item_id, document_id, body, user, invalidate=False)
+            raise _Trial(_written(body, result, before, grant))
+    except _Trial as trial:
+        return jsonify({"plan": trial.args[0], "refused": False})
+    except _Refused as refused:
+        return jsonify({"plan": [_refusal(refused.response[0].get_json())], "refused": True})
+    except inbox.InboxError as exc:
+        return jsonify({"plan": [f"Spara avvisas: {exc.detail}"], "refused": True})
+
+
+def _certificates_before(body):
+    """A paper certificate's rabbit before the trial: its paper and digital certificate, or None."""
+    rabbit = body.get("action") == "pappersintyg" and Individual.get_or_none(
+        (Individual.number == body.get("individual")) & not_voided()
+    )
+    return (rabbit.certificate, rabbit.digital_certificate) if rabbit else None
+
+
+def _refusal(answer):
+    """A refusal of the trial in words: the number dialog Spara opens, or what it refuses."""
+    if answer.get("title") == "number_conflict":
+        given = answer.get("stamboken_number")
+        theirs = f" Stamboken ger {given}." if given else ""
+        return f"Individnumret på pappret är inte det Stamboken ger.{theirs} När du sparar öppnas rutan där du väljer."
+    return f"Spara avvisas: {answer.get('detail')}"
+
+
+def _written(body, result, before, grant):
+    """What the trial wrote, read back before the rollback."""
+    rabbit = Individual.get_by_id(result[1].id)
+    if body.get("action") == "pappersintyg":
+        old, digital = before
+        if not grant.traced:
+            lines = [f"{rabbit.number} har redan intyget {old}. Inget ändras på kaninen, men fotot kopplas till den."]
+        elif digital is not None:
+            lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}, som ersätter det digitala intyget."]
+        elif old:
+            lines = [f"{rabbit.number} har intyg {old} i Stamboken. Det ersätts av {rabbit.certificate}."]
+        else:
+            lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}."]
+        return [*lines, "Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen.", AFTER_SAVE]
+    litter = Breeding.get_by_id(rabbit.breeding_id)
+    parents = f"mor {litter.mother.number}, far {litter.father.number}, född {litter.birth_date}"
+    herd = litter.breeding_herd_id.herd
+    named = (
+        f"kull {litter.litter_number} år {litter.birth_date:%Y} i {herd}"
+        if litter.litter_number
+        else f"kullen i {herd}"
+    )
+    if result[0]["breeding"]["created"]:
+        where = f"En ny kull skapas, {named}: {parents}. Parningsdatum blir {litter.breed_date}."
+    else:
+        where = f"Kaninen läggs i {named}: {parents}. Ingen ny kull skapas."
+    return [
+        f"Kaninen registreras som {rabbit.number} med pappersintyg {rabbit.certificate}.",
+        where,
+        f"Kullen har sedan {litter.litter_size} födda och {litter.litter_size6w} levande efter 6 veckor.",
+        AFTER_SAVE,
+    ]
 
 
 # [Next.js] Register a sale shown by a document; without a proof (bevis) the item is marked "bevis saknas".

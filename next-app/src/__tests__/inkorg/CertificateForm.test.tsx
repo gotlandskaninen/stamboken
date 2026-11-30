@@ -14,12 +14,14 @@ import {
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   reconcileDocument: vi.fn(async () => null),
   saveCertificate: vi.fn(),
+  trySave: vi.fn(async () => null),
 }));
 
 import { CertificateForm } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/CertificateForm";
 import {
   reconcileDocument,
   saveCertificate,
+  trySave,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/actions";
 import type {
   InboxDocument,
@@ -32,6 +34,8 @@ afterEach(() => {
   vi.mocked(saveCertificate).mockReset();
   vi.mocked(reconcileDocument).mockReset();
   vi.mocked(reconcileDocument).mockResolvedValue(null);
+  vi.mocked(trySave).mockReset();
+  vi.mocked(trySave).mockResolvedValue(null);
 });
 
 // A synthetic reading: the number read, the mother one character off, the
@@ -367,23 +371,52 @@ describe("CertificateForm's table for a new rabbit", () => {
     ).toBeInTheDocument(); // the colours' legend, also in a narrow pane
   });
 
-  it("says above Spara what saving will write, refusals marked", async () => {
-    vi.mocked(reconcileDocument).mockResolvedValue({
-      rows: {},
-      checks: [],
-      plan: [
-        "Kaninen registreras som G9001-2511 med pappersintyg SYN-501.",
-        "Spara avvisas: kullen har 3 födda i Stamboken.",
-      ],
+  it("tries the save once nothing is left, and says above Spara what it writes", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({
+      plan: ["Kaninen registreras som G9001-2511 med pappersintyg P-1."],
+      refused: false,
     });
     show(doc());
     await wait(250);
+    expect(trySave).not.toHaveBeenCalled(); // mandatory rows still empty
+    expect(screen.queryByRole("region", { name: "När du sparar" })).toBeNull();
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await wait(250);
+    expect(trySave).toHaveBeenLastCalledWith(
+      12,
+      31,
+      expect.objectContaining({
+        action: "ny_kanin",
+        father: "G9002-2311",
+        litter_size: 5,
+        litter_size6w: 4,
+      }),
+    );
     const plan = screen.getByRole("region", { name: "När du sparar" });
     expect(plan).toHaveTextContent(
-      "Kaninen registreras som G9001-2511 med pappersintyg SYN-501.",
+      "Kaninen registreras som G9001-2511 med pappersintyg P-1.",
     );
+    expect(plan).not.toHaveAttribute("data-refused");
+  });
+
+  it("marks a refusal the save would give", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({
+      plan: ["Spara avvisas: Kullen har 3 födda i Stamboken."],
+      refused: true,
+    });
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await wait(250);
     expect(
-      within(plan).getByText("Spara avvisas: kullen har 3 födda i Stamboken."),
+      screen.getByRole("region", { name: "När du sparar" }),
     ).toHaveAttribute("data-refused", "true");
   });
 

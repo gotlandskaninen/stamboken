@@ -7,8 +7,9 @@ import {
   RegisterFromCertificate,
   type Lookup,
 } from "@/components/register/RegisterFromCertificate";
-import { reconcileDocument, saveCertificate } from "../actions";
+import { reconcileDocument, saveCertificate, trySave } from "../actions";
 import {
+  buildSavePayload,
   initialCertForm,
   initialGrandparents,
   initialSaveMode,
@@ -21,6 +22,7 @@ import {
   type Reconciliation,
   type RowKey,
   type SaveMode,
+  type TrialSave,
 } from "../lib";
 import { missingRows, ReconcileTable } from "./ReconcileTable";
 import styles from "../inkorg.module.css";
@@ -118,12 +120,31 @@ export function CertificateForm({
   // only for the version of the values it was asked for; until the current
   // one has its answer the table waits. A failed recompute, or one the
   // network rejected, shows the error line, and the next change asks again.
+  // Spara waits until nothing mandatory is left, as in "Registrera kanin" (Jonas 2026-11-27).
+  const letter = form.paper_number.trim().charAt(0).toUpperCase();
+  const colors =
+    colorsByLetter === undefined
+      ? itemColors
+      : (colorsByLetter?.[letter] ?? []);
+  // No list to choose from: the fetch failed, or an item without a genebank has no number to tell it yet.
+  const noList = mode === "ny_kanin" && colors.length === 0;
+  const unfetched = colorsByLetter === undefined || colorsByLetter === null;
+  const lacking = missingRows(mode, { ...form, ...grandparents }, colors);
+  // With nothing left to fill in, the same recompute also runs the save and
+  // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
+  const complete = canSave && lacking.length === 0;
+
   const [answer, setAnswer] = useState<{
     version: number;
     result: Reconciliation;
+    trial: TrialSave | null;
   } | null>(null);
   const [failed, setFailed] = useState(false);
-  const typed = useRef({ version: 0, values: {} as Record<string, string> });
+  const typed = useRef({
+    version: 0,
+    values: {} as Record<string, string>,
+    payload: null as Record<string, unknown> | null,
+  });
   const inFlight = useRef(false);
   const saving = useRef(false);
   const dirty = useRef(false);
@@ -135,12 +156,16 @@ export function CertificateForm({
     inFlight.current = true;
     let sent = typed.current;
     let result: Reconciliation | null = null;
+    let trial: TrialSave | null = null;
     try {
       do {
         dirty.current = false;
         sent = typed.current;
         try {
           result = await reconcileDocument(itemId, doc.id, sent.values);
+          trial = sent.payload
+            ? await trySave(itemId, doc.id, sent.payload)
+            : null;
         } catch {
           result = null; // the request never reached the API
         }
@@ -150,24 +175,21 @@ export function CertificateForm({
     }
     if (dirty.current) return; // asked again once the save is done
     setFailed(result === null);
-    if (result) setAnswer({ version: sent.version, result });
+    if (result) setAnswer({ version: sent.version, result, trial });
   }, [itemId, doc.id]);
   useEffect(() => {
-    typed.current = { version, values: { mode, ...form, ...grandparents } };
+    typed.current = {
+      version,
+      values: { mode, ...form, ...grandparents },
+      payload: complete
+        ? asMatched(buildSavePayload(mode, form, undefined, rex))
+        : null,
+    };
     const timer = setTimeout(ask, RECOMPUTE_MS);
     return () => clearTimeout(timer);
-  }, [version, mode, form, grandparents, latest, ask]);
+  }, [version, mode, form, grandparents, latest, ask, complete, rex]);
   const shown = answer?.version === version ? answer.result : null;
-  // Spara waits until nothing mandatory is left, as in "Registrera kanin" (Jonas 2026-11-27).
-  const letter = form.paper_number.trim().charAt(0).toUpperCase();
-  const colors =
-    colorsByLetter === undefined
-      ? itemColors
-      : (colorsByLetter?.[letter] ?? []);
-  // No list to choose from: the fetch failed, or an item without a genebank has no number to tell it yet.
-  const noList = mode === "ny_kanin" && colors.length === 0;
-  const unfetched = colorsByLetter === undefined || colorsByLetter === null;
-  const lacking = missingRows(mode, { ...form, ...grandparents }, colors);
+  const trial = answer?.version === version ? answer.trial : null;
 
   return (
     <RegisterFromCertificate
@@ -278,6 +300,7 @@ export function CertificateForm({
               rex={rex}
               onChange={(value) => {
                 setTouched(true);
+                setVersion((v) => v + 1); // the trial save sends it
                 setRex(value);
               }}
             />
@@ -292,19 +315,16 @@ export function CertificateForm({
             </p>
           )}
           {shown && <ProposalChecks checks={shown.checks} />}
-          {shown?.plan?.length ? (
-            <section className={styles.plan} aria-label="När du sparar">
+          {complete && trial?.plan.length ? (
+            <section
+              className={styles.plan}
+              aria-label="När du sparar"
+              data-refused={trial.refused || undefined}
+            >
               <h3>När du sparar</h3>
               <ul>
-                {shown.plan.map((line) => (
-                  <li
-                    key={line}
-                    data-refused={
-                      line.startsWith("Spara avvisas:") || undefined
-                    }
-                  >
-                    {line}
-                  </li>
+                {trial.plan.map((line) => (
+                  <li key={line}>{line}</li>
                 ))}
               </ul>
             </section>

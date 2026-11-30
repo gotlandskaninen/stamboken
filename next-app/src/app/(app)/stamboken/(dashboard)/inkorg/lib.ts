@@ -586,9 +586,9 @@ export type ReconciledRow = {
 export type Reconciliation = {
   rows: Partial<Record<RowKey, ReconciledRow>>;
   checks: Proposal["checks"];
-  /** What Spara will write, in words; a line "Spara avvisas: …" is a refusal it will give. */
-  plan?: string[];
 };
+/** What Spara would write, from the save itself run and rolled back (…/provspara), or why it refuses. */
+export type TrialSave = { plan: string[]; refused: boolean };
 
 /** "g1 2511" as the registry writes it, "G1-2511"; null for another shape. */
 export function normalNumber(text: string): string | null {

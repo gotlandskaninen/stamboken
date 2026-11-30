@@ -897,22 +897,9 @@ tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
   intygsnumret är ledigt. En kanin i genbanken som redan har det står som `registry`; finns det i en
   annan genbank står `"används redan"`. `color` stämmer när färgen finns i genbankens färglista.
 
-`plan` säger i ord vad `…/spara` kommer att skriva, så att handläggaren ser det före klicket
-(Jonas 2026-11-30):
-
-- **`ny_kanin`:** vilket nummer kaninen får och med vilket intyg. Den läggs i mor och fars kull född
-  den dagen, och kullen får papprets antal där den saknar dem. Har mor och far ingen sådan kull
-  skapas en ny i moderns besättning, med parningsdatum 31 dagar före födelsen. Raden visas när mor
-  och far finns och födelsedatumet är ifyllt.
-- **`pappersintyg`:** om kaninen får intyget, om det ersätter ett digitalt eller ett annat
-  pappersintyg, eller om inget ändras och fotot bara kopplas. De andra raderna ändrar inget på
-  kaninen.
-
-En rad som börjar "Spara avvisas:" är ett avslag som sparandet kommer att ge, till exempel "kullen
-har 3 födda i Stamboken". Sista raden säger att dokumentet står kvar för kopian och försäljningen.
-`plan` nämner bara det anroparen får se, och sparandet avgör ändå. Det kan avvisa sådant `plan`
-inte ser, till exempel en besättning där anroparen inte får registrera. `"passar en ny kull"`
-står i stället för `"passar kullen"` när kullen skapas när man sparar.
+`"passar en ny kull"` står i stället för `"passar kullen"` när anroparen inte ser någon kull efter mor och
+far född den dagen. Sparandet skapar då en ny kull, eller avvisar om kullen finns i en genbank anroparen
+inte arbetar i.
 
 Kontrollerna säger bland annat om individnumrets bokstav inte är genbankens, om dess besättning inte
 finns, om årssiffrorna inte stämmer med födelsedatumet, om en far- eller morförälder har samma nummer
@@ -924,6 +911,41 @@ skulle se i 409-svaret från `…/spara`; andra står utan nummer ("En kanin i k
 inte hör till den; 429 vid för många anrop.
 
 ## Spara det intyget visar
+
+### `POST /api/v2/inkorg/{id}/dokument/{dok}/provspara`
+
+Vad `…/spara` skulle skriva, i ord, så att handläggaren ser det före klicket (Jonas 2026-11-30: "vad är
+det som kommer hända när jag trycker på vidare"). Kroppen är densamma som till `…/spara`. Sparandet körs
+med samma kod och samma kontroller, läses av och rullas sedan tillbaka. Inget sparas, och ingen cache
+byggs om.
+
+```json
+{
+  "plan": [
+    "Kaninen registreras som G1-2512 med pappersintyg 1234.",
+    "En ny kull skapas, kull 1 år 2025 i G1: mor G1-1911, far G2-1711, född 2025-05-10. Parningsdatum blir 2025-04-09.",
+    "Kullen har sedan 5 födda och 4 levande efter 6 veckor.",
+    "Efter Spara stannar du på intyget: gör kopian till kaninen, och registrera försäljningen om intyget visar en."
+  ],
+  "refused": false
+}
+```
+
+- **`ny_kanin`:**
+  - vilket nummer och intyg kaninen får;
+  - om den läggs i en kull som finns, eller om en ny kull skapas, med besättning, kullnummer och
+    parningsdatum;
+  - kullens antal efter sparandet.
+- **`pappersintyg`:** om kaninen får intyget, om det ersätter ett digitalt eller ett annat pappersintyg,
+  eller om inget ändras och fotot bara kopplas.
+- **Avvisar sparandet:** `refused` är `true` och `plan` har en rad med sparandets eget besked:
+  `"Spara avvisas: Kullen har 3 födda i Stamboken."`.
+- **Nummerkonflikt:** vid `number_conflict` säger raden att rutan för olika individnummer öppnas.
+
+Anropet tar samma lås som sparandet och förbrukar id:n i databasen. Gränssnittet frågar bara när inget
+obligatoriskt fält saknas och handläggaren har ärendet, och aldrig medan ett sparande pågår.
+
+**Fel:** 403 för den som inte arbetar i postens genbank, och 429 vid för många anrop.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/spara`
 
