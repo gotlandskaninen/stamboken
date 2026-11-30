@@ -32,6 +32,7 @@ from utils.individual_number_v2 import (
     RosterActionError,
     RosterAliveExceeds6w,
     _create_individual_record,
+    birth_litter_number,
     conflict_extensions,
     herd_year,
     lock_herd_year,
@@ -732,6 +733,9 @@ def _shortcut_litter(form, may, genebank=None):
     # A given mating date (a certificate's) takes only a mating of that date; another one in the gestation is refused
     # by the date rules below, as any second mating.
     mating = open_mating(herd, mother, father, birth_date, breed_date=given)
+    # The dialog sends the mating it named (or null for none): another one now is a 409, not a silent other litter
+    if "open_mating_id" in form and form["open_mating_id"] != (mating.id if mating is not None else None):
+        return None, None, problem(409, "mating_changed", MATING_CHANGED)
     # Rabbit gestation is 26–38 days: without a mating date, the mating is put 31 days before the birth
     # (the same default as "+ Ny kull").
     breed_date = mating.breed_date if mating is not None else given or birth_date - timedelta(days=GESTATION_DAYS)
@@ -759,6 +763,9 @@ def _shortcut_litter(form, may, genebank=None):
     return None, new_litter, None
 
 
+MATING_CHANGED = "Parningen har ändrats sedan formuläret öppnades. Kontrollera uppgifterna och registrera igen."
+
+
 def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None):
     """
     Create the litter validated by _shortcut_litter, a count alive at 6 weeks of None as the count born, preliminary;
@@ -768,7 +775,7 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     # The open mating, locked with the year (_register): still open, with the same parents, herd and date
     if mating is not None and not mating_unchanged(Breeding.get_or_none(Breeding.id == mating.id), mating):
         raise RosterActionError(409, "Conflict", "Parningen ändrades samtidigt. Försök igen.")
-    litter_number = new_litter_number(herd, birth_date, lock=True, exclude=mating.id if mating else None)
+    litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating)
     # Breeding rows before Individual rows (the global lock order); the parents re-read under their lock,
     # as "Ny parning" does (a sale or an unpromote may have changed them since the check).
     lock_individuals([mother.id, father.id])
@@ -808,7 +815,7 @@ def _new_litter_suggestion(herd, father, birth_date, may, mating=None):
     """
     if refusal := _new_litter_refusal(herd, father, birth_date, may):
         return refusal
-    litter_number = new_litter_number(herd, birth_date, lock=False, exclude=mating.id if mating else None)
+    litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating)
     if litter_number is None:
         return problem(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED)
     suggestion = _first_slot_suggestion(herd, birth_date, litter_number)

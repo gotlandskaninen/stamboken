@@ -65,6 +65,7 @@ from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
     RosterAliveExceeds6w,
     conflict_extensions,
+    kept_litter_number,
     litter_mismatch,
     number_check,
     parse_number,
@@ -1188,8 +1189,9 @@ class RegisterLitter(PolicyCommand):
         from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
 
         mating = self._mating()
-        if mating is not None and not (
-            mating.mother_id == ctx.individual.id
+        if self.mating_id is not None and not (
+            mating is not None
+            and mating.mother_id == ctx.individual.id
             and mating.father_id == self.father_id
             and mating.breeding_herd_id_id == self._herd().id
             and mating_unchanged(mating, mating)
@@ -1222,8 +1224,10 @@ class RegisterLitter(PolicyCommand):
                 breed_date=self.birth_date - timedelta(days=GESTATION_DAYS),
                 **birth,
             )
-        else:  # the open mating gets the birth; its number, if a renumber gave it one, stays
-            Breeding.update(**birth).where(Breeding.id == self.mating_id).execute()
+        else:  # the open mating gets the birth; a number a renumber gave it stays only where it still fits
+            mating = Breeding.get_by_id(self.mating_id)
+            number = kept_litter_number(mating, self.birth_date)
+            Breeding.update(**birth, litter_number=number).where(Breeding.id == self.mating_id).execute()
             breeding = Breeding.get_by_id(self.mating_id)
         after = {"breeding": breeding.id, "birth_date": self.birth_date.isoformat()}
         ctx.record(type(self).__name__, None, {**after, "litter_size": self.litter_size, "preliminary": preliminary})
@@ -1323,15 +1327,13 @@ def register_litter(user, mother_id, father_id, birth_date, litter_size, litter_
     """
     with DATABASE.atomic():
         lock_mother_litters(mother_id)
-        # An open mating of the parents gets the birth (#352): its row locked now, before the individuals
+        # An open mating of the parents gets the birth (#352): execute locks its row with the mother's own litter, in
+        # id order before the individuals, and check_litter decides it again under that lock
         litter_herd = Herd.get_or_none(Herd.herd == herd)
         mating = open_mating(litter_herd, mother_id, father_id, birth_date) if litter_herd is not None else None
-        if mating is not None:
-            Breeding.select().where(Breeding.id == mating.id).for_update().get()
-        command = RegisterLitter(
-            father_id, birth_date, litter_size, litter_size6w, herd, year, mating.id if mating else None
-        )
-        execute(user, mother_id, lambda ctx: [command], grant=grant, lock_also=(father_id,))
+        mating_id = mating.id if mating is not None else None
+        command = RegisterLitter(father_id, birth_date, litter_size, litter_size6w, herd, year, mating_id)
+        execute(user, mother_id, lambda ctx: [command], grant=grant, lock_also=(father_id,), target_breeding=mating_id)
         return Breeding.get(
             Breeding.mother == mother_id, Breeding.father == father_id, Breeding.birth_date == birth_date
         )

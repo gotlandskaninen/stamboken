@@ -156,6 +156,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
     const payload = registerIndividual.mock.calls[0][0];
     expect(payload).not.toHaveProperty("breeding_id");
+    expect(payload.open_mating_id).toBeNull(); // the dialog named no mating
     expect(payload.without_photo_reason).toBeUndefined();
     expect(payload).toMatchObject({
       mother: "G1-1911",
@@ -194,9 +195,29 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     expect(
       await screen.findByText(/en parning från 5 april 2025 utan födsel/),
     ).toBeDefined();
-    expect(
+    registerIndividual.mockResolvedValue({
+      success: false,
+      error: "Parningen har ändrats sedan formuläret öppnades.",
+      errorTitle: "mating_changed",
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Antal födda/ }), {
+      target: { value: "5" },
+    });
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: /Levande i kullen/ }),
+      { target: { value: "4" } },
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    fireEvent.click(
       screen.getByRole("button", { name: "Registrera födsel och kanin" }),
-    ).toBeDefined();
+    );
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    expect(registerIndividual.mock.calls[0][0].open_mating_id).toBe(7);
+    // the API found another mating: the dialog asks for the current one before showing why
+    await screen.findByText(/Parningen har ändrats/);
+    expect(suggestIndividualNumber).toHaveBeenCalledTimes(2);
   }, 20000);
 
   it("drops the last answer's mating while the next one is fetched", async () => {

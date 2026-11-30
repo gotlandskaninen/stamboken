@@ -291,6 +291,26 @@ class TestRegisterLitter(LitterTest):
             (BORN - timedelta(days=28), BORN, 5, True),
         )
 
+    def test_a_mating_whose_number_belongs_to_another_year_is_left_unnumbered(self):
+        # Mated 3 December 2024: counted in 2025 (mating + 30 days) and numbered 1 there. Born 31 December 2024,
+        # it is a 2024 litter, where 1 is taken: the report's litter is left unnumbered, as a new one is.
+        db.Breeding.create(
+            breeding_herd_id=self.g1,
+            mother=self.buck,
+            father=self.doe,
+            birth_date=date(2024, 6, 1),
+            litter_number=1,
+        )
+        mating = db.Breeding.create(
+            breeding_herd_id=self.g1,
+            mother=self.doe,
+            father=self.buck,
+            breed_date=date(2024, 12, 3),
+            litter_number=1,
+        )
+        litter = self.add(born=date(2024, 12, 31))
+        self.assertEqual((litter.id, litter.litter_number), (mating.id, None))
+
     def test_legacy_birth_waits_for_the_mothers_litter_lock(self):
         """Opus L5: a birth on a pending mating takes the mother's lock first and decides its dates under it."""
         # Mated more than a gestation after A's mating (a mating within it is refused, #352), born 34 days after A

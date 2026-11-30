@@ -264,6 +264,8 @@ export async function registerIndividual(
     litter_size6w?: number | null;
     position?: number | null;
     without_photo_reason?: string;
+    /** Lägg till kanin: the open mating the dialog named, null for none (#352) */
+    open_mating_id?: number | null;
   },
 ): Promise<
   | {
@@ -274,7 +276,12 @@ export async function registerIndividual(
         certificate_error: string | null;
       };
     }
-  | { success: false; error: string; numberCheck?: NumberCheck }
+  | {
+      success: false;
+      error: string;
+      errorTitle?: string;
+      numberCheck?: NumberCheck;
+    }
 > {
   try {
     const result = await fetchApi<{
@@ -298,6 +305,7 @@ export async function registerIndividual(
       return {
         success: false,
         error: e.detail,
+        errorTitle: e.title,
         numberCheck: numberConflict(e),
       };
     }

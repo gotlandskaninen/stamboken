@@ -359,6 +359,8 @@ export function RegisterRabbitDialog({
             father: fatherNumber!,
             birth_date: birthDateIso!,
             litter_size: parseInt(litterSize),
+            // the mating the dialog named, or none: another one at the API is a 409 (#352)
+            open_mating_id: suggestion?.open_mating?.id ?? null,
           };
       const result = await registerIndividual({
         ...litter,
@@ -395,6 +397,8 @@ export function RegisterRabbitDialog({
         setConflict(result.numberCheck);
       } else {
         setConflict(null);
+        // the mating changed since it was named: show the current one before the user saves again
+        if (result.errorTitle === "mating_changed") await fetchSuggestion();
         setError(translateBackendError(result.error));
       }
     });

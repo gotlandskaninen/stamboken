@@ -228,6 +228,33 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["breeding"], {"id": mating.id, "litter_number": 1, "created": False})
 
+    def test_the_mating_the_dialog_named_must_be_the_one_found(self):
+        mating = self._mating(date(2025, 4, 5))
+        self._login()
+        before = self._written()
+        for named in (None, mating.id + 1000):  # the dialog showed none, or another one since deleted
+            with self.subTest(named=named):
+                response = self.client.post(URL, json=self._body(open_mating_id=named))
+                self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
+        self.assertEqual(self._written(), before)
+        response = self.client.post(URL, json=self._body(open_mating_id=mating.id))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["id"], mating.id)
+
+    def test_a_numbered_mating_keeps_a_number_that_still_fits(self):
+        # Litters 1 and 7 of the year around it: the mating's 6 keeps the order, so it stays (not max + 1 = 8)
+        self._litter(date(2025, 1, 5), 1)
+        self._litter(date(2025, 8, 1), 7)
+        mating = self._mating(date(2025, 4, 5))
+        db.Breeding.update(litter_number=6).where(db.Breeding.id == mating.id).execute()
+        self._login()
+        response = self.client.post(URL, json=self._body(paper_number="G1-2561"))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(
+            (response.get_json()["breeding"]["litter_number"], response.get_json()["individual"]["number"]),
+            (6, "G1-2561"),
+        )
+
     def test_a_mating_changed_before_the_lock_is_refused(self):
         from unittest import mock
 

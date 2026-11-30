@@ -913,6 +913,36 @@ def new_litter_number(herd, birth_date, *, lock, exclude=None):
     return max((b.litter_number for b in numbered), default=0) + 1
 
 
+def kept_litter_number(mating, birth_date):
+    """
+    The number an open `mating` already has (a renumber gave it one) when it still fits its birth on `birth_date`:
+    no other litter of the birth year has it, and the year's other numbered litters stay in birth order. Else None.
+    """
+    number = mating.litter_number
+    if number is None:
+        return None
+    for other in herd_year(mating.breeding_herd_id, birth_date.year).where(Breeding.id != mating.id):
+        if other.litter_number is None:
+            continue
+        born = other.birth_date or other.breed_date + timedelta(days=30)
+        if other.litter_number == number or (born > birth_date) != (other.litter_number > number):
+            return None
+    return number
+
+
+def birth_litter_number(herd, birth_date, *, lock, mating=None):
+    """
+    new_litter_number for a litter born on `birth_date`; written on an open `mating` (#352), its own number when it
+    still fits (kept_litter_number), else the year's next without counting the mating itself. With `lock`, the herd/
+    year rows are locked first.
+    """
+    if mating is not None and (kept := kept_litter_number(mating, birth_date)) is not None:
+        if lock:
+            lock_herd_year(herd, birth_date.year)
+        return kept
+    return new_litter_number(herd, birth_date, lock=lock, exclude=mating.id if mating is not None else None)
+
+
 def number_from_certificate(breeding, paper_number):
     """
     The litter number an unnumbered litter takes from the paper certificate's individual number (spec 5.8, L4): the
@@ -1029,7 +1059,7 @@ def number_check(
         if unnumbered:
             litter_number, later_litter = number_from_certificate(breeding, paper_number)
         else:
-            litter_number = new_litter_number(herd, birth_date, lock=False, exclude=mating.id if mating else None)
+            litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating)
             if litter_number is None:
                 born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as new_litter_number counts
                 later_litter = (
