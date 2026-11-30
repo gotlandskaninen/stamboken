@@ -7,12 +7,13 @@ Registration, visibility and the deletion on a void live with the sale in utils.
 
 import logging
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-from peewee import SQL, Case, fn
+from peewee import JOIN, SQL, Case, fn
 
 import utils.sale_proposal as sale_proposal
 from utils import settings
-from utils.buyer_mail import lock_buyer_addresses, queue_buyer_mails
+from utils.buyer_mail import _membership_current, lock_buyer_addresses, queue_buyer_mails  # pylint: disable=protected-access
 from utils.database import (
     DB_PROXY,
     MEMBERSHIP_OPTIN_FOR,
@@ -84,6 +85,94 @@ def read_buyer_contact(contact_id, user):
     log_buyer_read(contact.id, user)
     values = {name: getattr(contact, name) for name in CONTACT_FIELDS}
     return {"id": contact.id, **{k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in values.items()}}
+
+
+BUYER_SEARCH_MAX = 100  # buyers per answer; every one is a logged read, so the list is cut rather than paged
+
+
+def search_buyers(user, filters):
+    """
+    GET /api/v2/buyer-contacts: the buyers outside the association with the rabbits they bought, for admin and the
+    managers of the genebank of the sale (ADR-0014). `filters`: q (name or town), number (a rabbit), herd (the
+    seller's herd), date_from and date_to (the sale's date). Only buyers with a kept contact; an erased one has no
+    row to find. Every buyer returned is a logged read, as read_buyer_contact.
+    """
+    seller = Herd.alias()
+    query = (
+        HerdTracking.select(HerdTracking, BuyerContact, Individual, Herd, seller)
+        .join(BuyerContact, on=(HerdTracking.holder_contact == BuyerContact.id))
+        .switch(HerdTracking)
+        .join(Individual, on=(HerdTracking.individual == Individual.id))
+        .switch(HerdTracking)
+        .join(Herd, on=(HerdTracking.herd == Herd.id))
+        .switch(HerdTracking)
+        .join(seller, JOIN.LEFT_OUTER, on=(HerdTracking.from_herd == seller.id))
+    )  # voided rows too: a withdrawn report keeps its buyer (ADR-0016), who must stay findable for erasure
+    if not user.is_admin:
+        query = query.where(Herd.genebank.in_(user.is_manager or []))
+    if text := (filters.get("q") or "").strip():
+        query = query.where(BuyerContact.name.contains(text) | BuyerContact.town.contains(text))
+    number = (filters.get("number") or "").strip().upper()
+    herd = (filters.get("herd") or "").strip().upper()
+    date_from, date_to = filters.get("date_from"), filters.get("date_to")
+
+    def matches(row):
+        day = row.herd_tracking_date.isoformat()
+        return (
+            (not number or row.individual.number == number)
+            and (not herd or (row.from_herd_id and row.from_herd.herd == herd))
+            and (not date_from or day >= date_from)
+            and (not date_to or day <= date_to)
+        )
+
+    held = {}
+    for row in query.order_by(BuyerContact.name, BuyerContact.id, HerdTracking.herd_tracking_date.desc()):
+        held.setdefault(row.holder_contact_id, []).append(row)
+    buyers = {}
+    for contact_id, rows in held.items():
+        # The sale holding the buyer is chosen before the sale filters: the active row, else the latest voided one
+        # (a withdrawn report keeps its buyer, ADR-0016); a correction's old row never stands for the buyer.
+        rows = [r for r in rows if r.voided_at is None] or [max(rows, key=lambda r: (r.voided_at, r.id))]
+        if not any(matches(r) for r in rows):
+            continue
+        if len(buyers) >= BUYER_SEARCH_MAX:
+            return _logged_buyers(buyers, user, truncated=True)
+        contact = rows[0].holder_contact
+        buyers[contact_id] = {
+            "id": contact.id,
+            "name": contact.name,
+            "town": contact.town,
+            "postal_address": contact.postal_address,
+            # an address kept for the information mail alone, or not yet checked, is not shown for contact
+            "email": None
+            if contact.email_notice_only
+            or contact.email_review_pending
+            or not (contact.contact_consent_at or _membership_current(contact))
+            else contact.email,
+            "phone": contact.phone,
+            "contact_consent": contact.contact_consent_at is not None,
+            "membership_optin": _membership_current(contact),
+            "email_notice_only": contact.email_notice_only,
+            "purge_on": contact.purge_at.astimezone(ZoneInfo("Europe/Stockholm")).date().isoformat(),
+            "sales": [
+                {
+                    "id": row.id,
+                    "number": row.individual.number,
+                    "name": row.individual.name,
+                    "date": row.herd_tracking_date.isoformat(),
+                    "withdrawn": row.voided_at is not None,
+                    "seller_herd": row.from_herd.herd if row.from_herd_id else None,
+                }
+                for row in rows
+            ],
+        }
+    return _logged_buyers(buyers, user, truncated=False)
+
+
+def _logged_buyers(buyers, user, truncated):
+    for contact_id in buyers:
+        log_buyer_read(contact_id, user)
+    return {"buyers": list(buyers.values()), "truncated": truncated}
 
 
 def _email_reviews(user):

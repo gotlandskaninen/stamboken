@@ -126,6 +126,14 @@ export default async function AdminLandingPage() {
             icon: "rabbit",
           },
           {
+            href: "/stamboken/admin/kopare",
+            title: "Köpare",
+            description:
+              "Sök köpare utanför föreningen och kaninerna de köpt, och ta bort uppgifter.",
+            countLabel: null,
+            icon: "users",
+          },
+          {
             href: "/stamboken/admin/utskick",
             title: "Utskick",
             description: "Status för utgående e-post, med omförsök och stopp.",

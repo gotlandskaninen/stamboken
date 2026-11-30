@@ -90,6 +90,16 @@ export const NAV_CONFIG: AdminNavGroup[] = [
     ],
   },
   {
+    label: "KÖPARE",
+    items: [
+      {
+        href: "/stamboken/admin/kopare",
+        label: () => "Köpare",
+        show: isAdminOrManager,
+      },
+    ],
+  },
+  {
     label: "UTSKICK",
     items: [
       {
