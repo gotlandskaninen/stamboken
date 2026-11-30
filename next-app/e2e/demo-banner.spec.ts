@@ -43,7 +43,7 @@ test.describe("Demo banner — non-promoted user", () => {
     await expect(banner).toBeVisible();
 
     // ...and unmissable: the DemoBanner MUI Alert carries no dismiss/close
-    // control (contrast the dismissible WipBanner rendered right after it).
+    // control.
     const bannerAlert = page.locator(".MuiAlert-root", {
       hasText: BANNER_TEXT,
     });

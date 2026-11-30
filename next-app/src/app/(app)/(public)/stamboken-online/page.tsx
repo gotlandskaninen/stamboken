@@ -1,7 +1,6 @@
 import { Box, Link, Typography } from "@mui/material";
 import { LinkButton } from "@/components/public/LinkButton";
 import { PageHeader } from "@/components/public/PageHeader";
-import { WipBanner } from "@/components/public/WipBanner.client";
 import { TyckTillLink } from "@/components/tyck-till/TyckTillDialog.client";
 import type { Metadata } from "next";
 
@@ -10,8 +9,6 @@ export const metadata: Metadata = { title: "Stamboken Online" };
 export default function StambokenOnlinePage() {
   return (
     <>
-      {/* Beta notice belongs to the Stamboken entry + app, not the association site. */}
-      <WipBanner />
       <PageHeader
         section="Stamboken Online"
         title="Stamboken Online"

@@ -312,10 +312,6 @@ async function act(page: Page, action: string) {
 test.beforeEach(async ({ page }) => {
   await hideTyckTillWhileClicking(page);
   await answerTourOffer(page);
-  // The beta banner takes room on every picture; closed as a reader would.
-  await page.addInitScript(() =>
-    localStorage.setItem("herdbook-wip-banner-dismissed", "1"),
-  );
 });
 
 for (const shot of SHOTS) {
