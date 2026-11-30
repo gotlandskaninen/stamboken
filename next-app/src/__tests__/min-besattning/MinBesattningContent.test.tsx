@@ -86,7 +86,7 @@ describe("+ Ny kull when the birth is refused (#352)", () => {
       await screen.findByRole("button", { name: "Spara kullen" }),
     );
     await vi.waitFor(() =>
-      expect(actions.deleteBreeding).toHaveBeenCalledWith(77),
+      expect(actions.deleteBreeding).toHaveBeenCalledWith(77, true),
     );
   });
 

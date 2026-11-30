@@ -232,14 +232,40 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         mating = self._mating(date(2025, 4, 5))
         self._login()
         before = self._written()
-        for named in (None, mating.id + 1000):  # the dialog showed none, or another one since deleted
-            with self.subTest(named=named):
-                response = self.client.post(URL, json=self._body(open_mating_id=named))
-                self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
+        # the dialog named a mating since deleted: a 409, not a new litter
+        response = self.client.post(URL, json=self._body(open_mating_id=mating.id + 1000))
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
         self.assertEqual(self._written(), before)
         response = self.client.post(URL, json=self._body(open_mating_id=mating.id))
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["breeding"]["id"], mating.id)
+
+    def test_a_named_mating_replaced_by_a_litter_is_refused(self):
+        mating = self._mating(date(2025, 4, 5))
+        # a correction meanwhile: the parents' litter of that birth date is another row
+        self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.parents[1])
+        self._login()
+        response = self.client.post(URL, json=self._body(open_mating_id=mating.id))
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
+
+    def test_without_a_named_mating_the_open_one_is_still_used(self):
+        # The dialog sends null when it named none (a number conflict hid the suggestion): no loop of 409s
+        mating = self._mating(date(2025, 4, 5))
+        self._login()
+        response = self.client.post(URL, json=self._body(open_mating_id=None))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["id"], mating.id)
+
+    def test_a_mating_keeps_its_number_before_a_litter_born_the_same_day(self):
+        # The mating (the lower id) is 1, a litter of other parents born the same day 2: by birth date, then id,
+        # as check_litter_order, the mating's 1 still fits
+        mating = self._mating(date(2025, 4, 5))
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == mating.id).execute()
+        self._litter(date(2025, 5, 10), 2)
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["litter_number"], 1)
 
     def test_a_numbered_mating_keeps_a_number_that_still_fits(self):
         # Litters 1 and 7 of the year around it: the mating's 6 keeps the order, so it stays (not max + 1 = 8)
@@ -266,9 +292,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self._login()
         with mock.patch("blueprints.individual_v2_create.open_mating", return_value=seen):
             response = self.client.post(URL, json=self._body())
-        self.assertEqual(
-            (response.status_code, response.get_json()["detail"]), (409, "Parningen ändrades samtidigt. Försök igen.")
-        )
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
         self.assertEqual(self._written(), before)
         self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
 

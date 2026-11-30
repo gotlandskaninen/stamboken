@@ -908,7 +908,9 @@ def new_litter_number(herd, birth_date, *, lock, exclude=None):
     query = herd_year(herd, birth_date.year).order_by(Breeding.id)
     rows = query.for_update() if lock else query
     numbered = [b for b in rows if b.litter_number is not None and b.id != exclude]
-    if any((b.birth_date or b.breed_date + timedelta(days=30)) > birth_date for b in numbered):
+    # born the same day: ordered by row id, as check_litter_order; a new row comes after every one
+    own = (birth_date, exclude if exclude is not None else float("inf"))
+    if any((b.birth_date or b.breed_date + timedelta(days=30), b.id) > own for b in numbered):
         return None
     return max((b.litter_number for b in numbered), default=0) + 1
 
@@ -921,11 +923,12 @@ def kept_litter_number(mating, birth_date):
     number = mating.litter_number
     if number is None:
         return None
+    own = (birth_date, mating.id)  # born the same day: ordered by row id, as check_litter_order
     for other in herd_year(mating.breeding_herd_id, birth_date.year).where(Breeding.id != mating.id):
         if other.litter_number is None:
             continue
-        born = other.birth_date or other.breed_date + timedelta(days=30)
-        if other.litter_number == number or (born > birth_date) != (other.litter_number > number):
+        later = (other.birth_date or other.breed_date + timedelta(days=30), other.id) > own
+        if other.litter_number == number or later != (other.litter_number > number):
             return None
     return number
 

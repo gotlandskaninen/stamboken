@@ -210,6 +210,11 @@ def _register(form, actor, may, created, genebank=None):
                 mating = new_litter["mating"]
                 # the open mating's row in the same ascending call: its mating date may count in another year
                 lock_herd_year(new_litter["herd"], new_litter["birth_date"].year, also=mating.id if mating else None)
+                if mating is not None:  # the locked row decides the rest: still the open mating, and its number now
+                    locked = Breeding.get_or_none(Breeding.id == mating.id)
+                    if not mating_unchanged(locked, mating):
+                        raise RosterActionError(409, "mating_changed", MATING_CHANGED)
+                    new_litter = {**new_litter, "mating": locked}
                 if certificate_type == "paper":
                     litter = {key: new_litter[key] for key in ("herd", "birth_date", "mother", "father", "mating")}
                     check = number_check(actor, paper_number, paper_certificate=checked_certificate, **litter)
@@ -710,8 +715,12 @@ def _shortcut_litter(form, may, genebank=None):
     if refusal:
         return None, None, refusal
     mother, father, birth_date = key
+    # The mating the dialog named must be the one written on: deleted, or since a litter of other dates, is a 409
+    named = form.get("open_mating_id")
     existing = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
     if existing is not None:
+        if named is not None and named != existing.id:
+            return None, None, problem(409, "mating_changed", MATING_CHANGED)
         return existing, None, None
 
     herd = mother.current_herd
@@ -733,8 +742,7 @@ def _shortcut_litter(form, may, genebank=None):
     # A given mating date (a certificate's) takes only a mating of that date; another one in the gestation is refused
     # by the date rules below, as any second mating.
     mating = open_mating(herd, mother, father, birth_date, breed_date=given)
-    # The dialog sends the mating it named (or null for none): another one now is a 409, not a silent other litter
-    if "open_mating_id" in form and form["open_mating_id"] != (mating.id if mating is not None else None):
+    if named is not None and named != (mating.id if mating is not None else None):
         return None, None, problem(409, "mating_changed", MATING_CHANGED)
     # Rabbit gestation is 26–38 days: without a mating date, the mating is put 31 days before the birth
     # (the same default as "+ Ny kull").
@@ -772,9 +780,6 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     or, with `mating`, write it as that mating's birth. Call inside the registration's transaction, which holds the
     mother's litters (lock_mother_litters).
     """
-    # The open mating, locked with the year (_register): still open, with the same parents, herd and date
-    if mating is not None and not mating_unchanged(Breeding.get_or_none(Breeding.id == mating.id), mating):
-        raise RosterActionError(409, "Conflict", "Parningen ändrades samtidigt. Försök igen.")
     litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating)
     # Breeding rows before Individual rows (the global lock order); the parents re-read under their lock,
     # as "Ny parning" does (a sale or an unpromote may have changed them since the check).

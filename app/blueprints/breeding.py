@@ -151,10 +151,12 @@ def delete_breeding_v2(breeding_id):
     except Exception:
         logging.warning("Could not resolve genebank for breeding %s", breeding_id)
 
-    result = da.delete_breeding(breeding_id, user_uuid)
+    result = da.delete_breeding(breeding_id, user_uuid, only_open=request.args.get("only_open") == "1")
 
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
+        if msg == da.BIRTH_KEPT:
+            return problem(409, "has_birth", msg)
         if "behörighet" in msg.lower() or msg == "Forbidden":
             return problem(403, "Forbidden", msg)
         if "individer" in msg.lower():

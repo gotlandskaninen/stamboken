@@ -120,11 +120,16 @@ export async function confirmLitterCount(
 
 export async function deleteBreeding(
   breedingId: number,
+  // only a mating without a birth: the API decides under the row lock (#352)
+  onlyOpen = false,
 ): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/breeding/${breedingId}`, {
-      method: "DELETE",
-    });
+    await fetchApi(
+      `/v2/breeding/${breedingId}${onlyOpen ? "?only_open=1" : ""}`,
+      {
+        method: "DELETE",
+      },
+    );
     revalidatePath("/stamboken/min-besattning");
     return { success: true, data: undefined };
   } catch (e) {

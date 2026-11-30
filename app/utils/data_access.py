@@ -3190,10 +3190,14 @@ def register_breeding(form, user_uuid):
         return result
 
 
-def delete_breeding(id, user_uuid):
+BIRTH_KEPT = "Kullen har en registrerad födsel och tas inte bort."
+
+
+def delete_breeding(id, user_uuid, only_open=False):
     """
     Delete an empty breeding with `id` (if the
-    given `user` has sufficient permissions).
+    given `user` has sufficient permissions). `only_open`: only a mating without a birth, decided under the row lock
+    (+ Ny kull's undo of the mating it created, whose birth a lost answer may have saved after all, #352).
 
     The response will be on the format:
     JSON:  {
@@ -3230,6 +3234,8 @@ def delete_breeding(id, user_uuid):
             # the individuals check, so the check reads state nobody can change
             # under us.
             breeding = Breeding.select().where(Breeding.id == id).for_update().get()
+            if only_open and (breeding.birth_date or breeding.birth_notes):
+                return {"status": "error", "message": BIRTH_KEPT}
 
             # check if the breeding has any registered individuals
             individuals = Individual.select(Individual.number).where(Individual.breeding_id == breeding.id).count()
