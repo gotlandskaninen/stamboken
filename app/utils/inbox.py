@@ -1261,7 +1261,8 @@ def registered_rabbit(item):
         "mother": mother.number if mother else None,
         "father": father.number if father else None,
         "litter_size": litter.litter_size if litter else None,
-        "litter_size6w": litter.litter_size6w if litter else None,
+        # A preliminary count alive is a copy of the count born: nothing to set the photo against (as in _beside).
+        "litter_size6w": litter.litter_size6w if litter and not litter.litter_size6w_preliminary else None,
     }
 
 
