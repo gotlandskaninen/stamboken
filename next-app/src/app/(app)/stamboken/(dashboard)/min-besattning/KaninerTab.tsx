@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import type { Individual } from "@/redux/api/apiSlice";
 import {
@@ -12,6 +12,7 @@ import {
   MbRabbitRow,
   mbAge,
   mbPressable,
+  rabbitMatches,
   rabbitStatus,
 } from "./min-besattning-ui";
 import styles from "./min-besattning.module.css";
@@ -44,6 +45,21 @@ function photoUrl(ind: Individual): string | null {
 function hasCert(ind: Individual): boolean {
   return ind.certificate != null || ind.digital_certificate != null;
 }
+
+const isActive = (ind: Individual) => rabbitStatus(ind) === "Aktiv";
+
+const IN_FILTER: Record<KaninFilter, (ind: Individual) => boolean> = {
+  active: isActive,
+  all: () => true,
+  cert: hasCert,
+};
+
+/* What the empty list says the chosen filter held */
+const FILTER_SCOPE: Record<KaninFilter, string> = {
+  active: "aktiva kaniner",
+  all: "kaniner",
+  cert: "kaniner med intyg",
+};
 
 function MbPhoto({ ind }: { ind: Individual }) {
   const url = photoUrl(ind);
@@ -131,8 +147,12 @@ export default function KaninerTab({
   const router = useRouter();
   const { t } = useTranslation();
   const [addOpen, setAddOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<KaninFilter>("active");
+  const params = useSearchParams();
+  const [search, setSearch] = useState(() => params.get("q") ?? "");
+  const [filter, setFilter] = useState<KaninFilter>(() => {
+    const f = params.get("filter");
+    return f === "all" || f === "cert" ? f : "active";
+  });
   const [view, setView] = useState<KaninView>("cards");
 
   // Persisted view preference (handoff README).
@@ -149,32 +169,41 @@ export default function KaninerTab({
     window.localStorage.setItem(VIEW_STORAGE_KEY, v);
   };
 
-  const counts = useMemo(
-    () => ({
-      all: individuals.length,
-      active: individuals.filter((i) => rabbitStatus(i) === "Aktiv").length,
-      cert: individuals.filter(hasCert).length,
-    }),
-    [individuals],
+  // The search and filter also live in the address, so Back from a rabbit's page finds them again.
+  // history.replaceState updates useSearchParams without a server round trip (App Router).
+  const remember = (q: string, f: KaninFilter) => {
+    const p = new URLSearchParams(window.location.search);
+    if (q) p.set("q", q);
+    else p.delete("q");
+    if (f === "active") p.delete("filter");
+    else p.set("filter", f);
+    window.history.replaceState(null, "", `?${p}`);
+  };
+  const changeSearch = (q: string) => {
+    setSearch(q);
+    remember(q, filter);
+  };
+  const changeFilter = (f: KaninFilter) => {
+    setFilter(f);
+    remember(search, f);
+  };
+
+  const hits = useMemo(
+    () => individuals.filter((r) => rabbitMatches(r, search)),
+    [individuals, search],
   );
 
-  const list = useMemo(
-    () =>
-      individuals.filter((r) => {
-        if (filter === "active" && rabbitStatus(r) !== "Aktiv") return false;
-        if (filter === "cert" && !hasCert(r)) return false;
-        const q = search.trim().toLowerCase();
-        if (
-          q &&
-          !(r.number || "").toLowerCase().includes(q) &&
-          !(r.name || "").toLowerCase().includes(q)
-        ) {
-          return false;
-        }
-        return true;
-      }),
-    [individuals, search, filter],
+  // The chips count the hits, so a search shows where the rabbit is
+  const counts = useMemo(
+    () => ({
+      all: hits.length,
+      active: hits.filter(isActive).length,
+      cert: hits.filter(hasCert).length,
+    }),
+    [hits],
   );
+
+  const list = useMemo(() => hits.filter(IN_FILTER[filter]), [hits, filter]);
 
   const goTo = (ind: Individual) =>
     router.push(`/stamboken/individ/${encodeURIComponent(ind.number || "")}`);
@@ -205,16 +234,23 @@ export default function KaninerTab({
 
       <div className={styles["mb-toolbar"]}>
         <input
+          type="search"
           className={`sb-input ${styles["mb-search"]}`}
-          placeholder="Sök nummer eller namn…"
+          placeholder="Nummer, namn, mor, far, färg…"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="Sök nummer eller namn"
+          onChange={(e) => changeSearch(e.target.value)}
+          aria-label="Sök kanin"
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
         />
         <div className={styles["mb-view-toggle"]} role="group" aria-label="Vy">
           <button
             type="button"
             className={view === "cards" ? styles["is-active"] : ""}
+            aria-pressed={view === "cards"}
             onClick={() => changeView("cards")}
           >
             Kort
@@ -222,6 +258,7 @@ export default function KaninerTab({
           <button
             type="button"
             className={view === "list" ? styles["is-active"] : ""}
+            aria-pressed={view === "list"}
             onClick={() => changeView("list")}
           >
             Lista
@@ -237,13 +274,14 @@ export default function KaninerTab({
             className={`${styles["mb-herd-chip"]}${
               filter === id ? ` ${styles["is-active"]}` : ""
             }`}
-            onClick={() => setFilter(id)}
+            aria-pressed={filter === id}
+            onClick={() => changeFilter(id)}
           >
             {label}
           </button>
         ))}
-        <span className="sb-meta" style={{ marginLeft: "auto" }}>
-          {list.length} av {counts.all}
+        <span className="sb-meta" role="status" style={{ marginLeft: "auto" }}>
+          Visar {list.length} av {individuals.length}
         </span>
       </div>
 
@@ -271,7 +309,26 @@ export default function KaninerTab({
 
       {list.length === 0 && (
         <div className={styles["mb-empty"]}>
-          Inga kaniner matchar — prova att ändra filter eller sökning.
+          {individuals.length === 0 ? (
+            "Inga kaniner i besättningen ännu."
+          ) : hits.length > 0 ? (
+            <>
+              <p style={{ margin: "0 0 12px" }}>
+                {search.trim()
+                  ? `Ingen träff bland ${FILTER_SCOPE[filter]}, men ${hits.length} bland alla kaniner.`
+                  : `Inga ${FILTER_SCOPE[filter]} just nu.`}
+              </p>
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                onClick={() => changeFilter("all")}
+              >
+                Visa alla
+              </button>
+            </>
+          ) : (
+            `Ingen kanin matchar ”${search.trim()}”.`
+          )}
         </div>
       )}
 
