@@ -367,8 +367,9 @@ describe("CertificateForm's table for a new rabbit", () => {
     ).toBeTruthy();
     expect(screen.queryByText("stämmer")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Förklaring" }),
+      screen.getByRole("button", { name: "Vad färgerna betyder" }),
     ).toBeInTheDocument(); // the colours' legend, also in a narrow pane
+    expect(input("Färg")).toHaveAttribute("aria-invalid", "false"); // empty and required, not yet an error
   });
 
   it("tries the save once nothing is left, and says above Spara what it writes", async () => {

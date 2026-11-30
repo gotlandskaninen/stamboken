@@ -189,7 +189,8 @@ export function ReconcileTable({
       required: REQUIRED[mode].includes(key),
       // Compared only, never saved: owned by no form, so it never stops Spara.
       form: saved(mode, key) ? undefined : `${id}-compared`,
-      "aria-invalid": error ? true : undefined,
+      // false, not unset, until an error: Firefox and Safari read an empty required field as invalid from the start.
+      "aria-invalid": error ? true : false,
       "aria-describedby": error ? `${id}-${key}-error` : undefined,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
         onChange(key, e.target.value),
@@ -257,7 +258,7 @@ export function ReconcileTable({
         Inläst är det bildtolkningen läste. Pappret skriver du av från fotot.
         Registret är det Stamboken har; för en ny kanin det nummer Stamboken
         skulle ge den.{" "}
-        <HelpTooltip tooltip={LEGEND}>
+        <HelpTooltip tooltip={LEGEND} label="Vad färgerna betyder">
           Status säger vad raden jämfördes med.
         </HelpTooltip>
       </p>
