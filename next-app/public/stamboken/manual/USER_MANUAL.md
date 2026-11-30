@@ -221,8 +221,8 @@ sparas i webbläsaren.
 #### Tyck till
 
 Fungerar något inte, eller saknar du något? Klicka **Tyck till**. Fliken **Tyck till**
-sitter på högra kanten av varje sida. Samma val finns i kontomenyn, i mobilens meny,
-i den blå rutan och längst ned på sidan.
+sitter på högra kanten av varje sida. Samma val finns i kontomenyn, i mobilens meny
+och längst ned på sidan.
 
 1. Välj under **Vad gäller det?**: **Något fungerar inte** eller **Jag önskar något**.
 2. Skriv i rutan **Beskriv med egna ord**.
