@@ -31,6 +31,17 @@ const entry = (schema_name: string): AuditLogEntry => ({
 });
 
 describe("AuditTimeline", () => {
+  it("shows the time in Stockholm time, whatever the server's time zone", () => {
+    render(
+      <AuditTimeline
+        tableName="individual"
+        recordId={1}
+        entries={[entry("public")]}
+      />,
+    );
+    expect(screen.getByText("2024-01-02 10:00:00")).toBeTruthy();
+  });
+
   it("offers undo/restore on trigger rows", () => {
     render(
       <AuditTimeline

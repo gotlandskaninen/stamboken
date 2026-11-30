@@ -32,6 +32,7 @@ import type {
   AuditLogEntry,
   WithoutPhotoNote,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
+import { formatAuditTime } from "@/app/(app)/stamboken/(dashboard)/admin/_lib/auditLabels";
 
 interface AuditTimelineProps {
   tableName: string;
@@ -57,10 +58,6 @@ const operationLabels: Record<string, string> = {
 // History imported from the old Stamboken: shown, never reverted (the API refuses too).
 const isImported = (entry: AuditLogEntry) =>
   (entry.schema_name ?? "public") !== "public";
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString("sv-SE");
-}
 
 function FieldChanges({ entry }: { entry: AuditLogEntry }) {
   if (entry.operation !== "UPDATE" || !entry.changed_fields) return null;
@@ -166,7 +163,7 @@ export default function AuditTimeline({
                   color: "text.secondary",
                 }}
               >
-                {formatDate(entry.changed_at)}
+                {formatAuditTime(entry.changed_at)}
               </Typography>
               {isImported(entry) && (
                 <Chip label="Gamla Stamboken" size="small" variant="outlined" />
@@ -223,7 +220,7 @@ export default function AuditTimeline({
           <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
             <Chip label="Registrerad utan foto" size="small" />
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              {formatDate(withoutPhoto.created_at)}
+              {formatAuditTime(withoutPhoto.created_at)}
             </Typography>
             {withoutPhoto.changed_by && (
               <Typography variant="body2" sx={{ color: "text.secondary" }}>

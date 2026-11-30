@@ -104,6 +104,7 @@
   align-items: center;
   gap: 8px;
   font-size: 15px;
+  min-width: 0;
 }
 .nummerVal select {
   min-height: 44px;
@@ -113,6 +114,7 @@
   border-radius: var(--sb-r-2);
   background: var(--sb-card);
   color: var(--sb-ink);
+  min-width: 0; /* with the form's: the longest colour name kept it 250 px wide, and Visa ran off a 375 px screen */
 }
 
 /* "Hjälp mig välja" */
