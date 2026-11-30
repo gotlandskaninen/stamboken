@@ -186,6 +186,86 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         )
         self.assertEqual(db.Individual.get(db.Individual.number == "G1-2511").breeding_id, mating.id)
 
+    def test_a_mating_28_days_before_gets_the_birth(self):  # the window that made a second litter before #352
+        mating = self._mating(date(2025, 4, 12))
+        before = db.Breeding.select().count()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["id"], mating.id)
+        self.assertEqual(db.Breeding.select().count(), before)
+
+    def test_a_given_mating_date_takes_only_that_mating(self):
+        mating = self._mating(date(2025, 4, 5))
+        self._login()
+        before = self._written()
+        # A certificate's other mating date in the same gestation: a second mating, refused
+        response = self.client.post(URL, json=self._body(breed_date="2025-04-12"))
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]), (400, "Honan är redan dräktig under detta datum")
+        )
+        self.assertEqual(self._written(), before)
+        response = self.client.post(URL, json=self._body(breed_date="2025-04-05"))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["id"], mating.id)
+
+    def test_a_mating_with_birth_notes_is_not_open(self):
+        # register_birth counts notes as a birth: such a mating is never offered and never written on
+        self._mating(date(2025, 4, 5))
+        db.Breeding.update(birth_notes="Ingen kull").execute()
+        self._login()
+        response = self.client.get(
+            f"{URL}/suggest-number", query_string={"mother": "G1-1911", "father": "G2-1711", "birth_date": BIRTH}
+        )
+        self.assertNotIn("open_mating", response.get_json())
+
+    def test_a_numbered_open_mating_does_not_count_against_itself(self):
+        # A renumber numbered the mating 1: the birth keeps the year's order, no false conflict
+        mating = self._mating(date(2025, 4, 12))
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == mating.id).execute()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"], {"id": mating.id, "litter_number": 1, "created": False})
+
+    def test_a_mating_changed_before_the_lock_is_refused(self):
+        from unittest import mock
+
+        mating = self._mating(date(2025, 4, 5))
+        seen = db.Breeding.get_by_id(mating.id)
+        # another father written after the mating was chosen, before the registration's locks
+        db.Breeding.update(father=self.individuals[1]).where(db.Breeding.id == mating.id).execute()
+        before = self._written()
+        self._login()
+        with mock.patch("blueprints.individual_v2_create.open_mating", return_value=seen):
+            response = self.client.post(URL, json=self._body())
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]), (409, "Parningen ändrades samtidigt. Försök igen.")
+        )
+        self.assertEqual(self._written(), before)
+        self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
+
+    def test_a_refusal_after_the_birth_was_written_leaves_the_mating_open(self):
+        from unittest import mock
+
+        from blueprints.bunny_v2 import DIGITAL_FORBIDDEN
+
+        mating = self._mating(date(2025, 4, 5))
+        db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
+        self._login()
+        calls = []
+
+        def refusal(user, herd):
+            calls.append(db.Breeding.get_by_id(mating.id).birth_date)
+            return None if len(calls) == 1 else (403, "digital_certificate_forbidden", DIGITAL_FORBIDDEN)
+
+        with mock.patch("blueprints.individual_v2_create.digital_certificate_refusal", side_effect=refusal):
+            response = self.client.post(URL, json=self._body(certificate_type="digital", paper_certificate=None))
+        self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
+        self.assertEqual(calls[1], date(2025, 5, 10))  # the second check saw the birth written, and it was undone
+        after = db.Breeding.get_by_id(mating.id)
+        self.assertEqual((after.birth_date, after.litter_size, after.litter_number), (None, None, None))
+
     def test_an_open_mating_outside_a_gestation_still_refuses_a_second_mating(self):
         # Mated 41 days before the birth: not this litter's mating, and the default mating date
         # (9 April) falls in its gestation.

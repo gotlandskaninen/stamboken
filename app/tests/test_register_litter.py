@@ -279,6 +279,18 @@ class TestRegisterLitter(LitterTest):
         self.assertIn("duplicate_litter", [c["kind"] for c in response.get_json()["conflicts"]])
         self.assertEqual(self.litters(), 1)
 
+    def test_an_open_mating_gets_the_reports_litter(self):  # #352: Lägg till kull, as Lägg till kanin
+        mating = db.Breeding.create(
+            breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN - timedelta(days=28)
+        )
+        litter = self.add()
+        self.assertEqual(litter.id, mating.id)
+        self.assertEqual(db.Breeding.select().where(db.Breeding.mother == self.doe).count(), 1)
+        self.assertEqual(
+            (litter.breed_date, litter.birth_date, litter.litter_size, litter.litter_size6w_preliminary),
+            (BORN - timedelta(days=28), BORN, 5, True),
+        )
+
     def test_legacy_birth_waits_for_the_mothers_litter_lock(self):
         """Opus L5: a birth on a pending mating takes the mother's lock first and decides its dates under it."""
         # Mated more than a gestation after A's mating (a mating within it is refused, #352), born 34 days after A

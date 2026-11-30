@@ -202,6 +202,9 @@ export function RegisterRabbitDialog({
       return;
     }
     setIsLoadingSuggestion(true);
+    // Lägg till kanin: the last answer named other parents or another date (its mating, its number), so it goes
+    // until this one comes and Registrera waits for it
+    if (breedingId == null) setSuggestion(null);
     let result;
     try {
       result = await suggestIndividualNumber(litter);
@@ -678,8 +681,9 @@ export function RegisterRabbitDialog({
                 {suggestion?.open_mating && (
                   <Alert severity="info">
                     {t("addRabbit.shortcutMatingFound", {
+                      // a local midnight: an ISO date alone parses as UTC, a day early west of it
                       date: new Date(
-                        suggestion.open_mating.breed_date,
+                        `${suggestion.open_mating.breed_date}T00:00:00`,
                       ).toLocaleDateString("sv-SE", {
                         day: "numeric",
                         month: "long",

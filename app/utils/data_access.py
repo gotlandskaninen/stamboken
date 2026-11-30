@@ -328,10 +328,9 @@ def validate_breeding_dates(
             if existing_breed <= breed_date_d <= gestation_end:
                 errors.append("Honan är redan dräktig under detta datum")
                 break
-            # The other way too: a later mating within this one's gestation, unless this litter came before it (#352)
-            gestation_after = breed_date_d + timedelta(days=MAX_GESTATION_DAYS)
-            born_before = birth_date_d is not None and birth_date_d < existing_breed
-            if breed_date_d < existing_breed <= gestation_after and not born_before:
+            # A litter's own gestation holds no other mating of hers (#352). Only with the birth known: a mating
+            # alone (Ny parning, the first step of + Ny kull) may be followed by a litter born before the next one.
+            if birth_date_d and breed_date_d < existing_breed < birth_date_d:
                 errors.append(f"Honan har en parning {existing_breed:%Y-%m-%d} inom dräktighetstiden")
                 break
 

@@ -199,6 +199,48 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     ).toBeDefined();
   }, 20000);
 
+  it("drops the last answer's mating while the next one is fetched", async () => {
+    let answer!: (value: unknown) => void;
+    suggestIndividualNumber
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          ...suggestion,
+          open_mating: { id: 7, breed_date: "2025-04-05" },
+        },
+      })
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (answer = resolve)),
+      );
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+      />,
+    );
+    pick(/^Mor/, /Saga/);
+    pick(/^Far/, /Storm/);
+    const birth = screen
+      .getByRole("group", { name: /Födelsedatum/ })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(birth, { target: { value: "2025-05-10" } });
+    await screen.findByText(/en parning från 5 april 2025/);
+
+    fireEvent.change(birth, { target: { value: "2025-06-20" } });
+    try {
+      await waitFor(() =>
+        expect(screen.queryByText(/en parning från/)).toBeNull(),
+      );
+      expect(
+        screen.queryByRole("button", { name: "Registrera födsel och kanin" }),
+      ).toBeNull();
+    } finally {
+      answer({ success: true, data: suggestion }); // settle it, so no later test waits on it
+    }
+  }, 20000);
+
   it("sends the reason of Registrera utan foto with the registration (#334)", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,

@@ -1315,13 +1315,13 @@ class TestDataAccess(DatabaseTest):
 
     def test_same_day_birth_blocked(self):
         """Birth on the exact same date as existing birth for same mother should be rejected."""
-        # parents[0] has birth on 2021-02-01 (breeding[0], mated 2021-01-01)
-        # Use breed_date more than a gestation before the existing mating: one within it is refused both ways (#352)
+        # parents[0] has birth on 2021-02-01 (breeding[0])
+        # Use breed_date before existing gestation to avoid mating-during-gestation error
         form = {
             "father": self.parents[1].number,
             "mother": self.parents[0].number,
             "breeding_herd": self.herds[0].herd,
-            "date": "2020-11-20",
+            "date": "2020-12-31",
         }
         result = da.register_breeding(form, self.admin.uuid)
         self.assertEqual(result["status"], "success")
@@ -1336,6 +1336,20 @@ class TestDataAccess(DatabaseTest):
         result = da.register_birth(birth_form, self.admin.uuid)
         self.assertEqual(result["status"], "error")
         self.assertIn("35 dagar", result["message"])
+
+    def test_a_litter_born_before_a_later_open_mating_registers_in_two_steps(self):
+        """+ Ny kull sends the mating, then the birth: an open mating after that birth stops neither (#352)."""
+        # parents[2] has breeding[3]: breed_date=2022-01-01, no birth_date
+        form = {
+            "father": self.parents[1].number,
+            "mother": self.parents[2].number,
+            "breeding_herd": self.herds[2].herd,
+            "date": "2021-11-26",
+        }
+        result = da.register_breeding(form, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+        birth = {"id": result["breeding_id"], "date": "2021-12-28", "litter_size": 4}
+        self.assertEqual(da.register_birth(birth, self.admin.uuid)["status"], "success")
 
     def test_mating_same_date_as_existing_blocked(self):
         """Mating on the exact same date as an existing mating should be rejected."""

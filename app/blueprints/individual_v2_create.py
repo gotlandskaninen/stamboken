@@ -16,7 +16,13 @@ from flask_login import current_user
 from peewee import DataError, DoesNotExist, IntegrityError
 from utils.database import DATABASE, Breeding, Color, Herd, Individual, lock_individuals, not_voided
 from utils.herd_tracking import HerdTrackingInvalid, record_herd_tracking, reject_contact_details
-from utils.individual_commands import GESTATION_DAYS, lock_mother_litters, record_without_photo
+from utils.individual_commands import (
+    GESTATION_DAYS,
+    lock_mother_litters,
+    mating_unchanged,
+    open_mating,
+    record_without_photo,
+)
 from utils.individual_number_v2 import (
     HARD_CEILING,
     LITTER_BORN_BEFORE_NUMBERED,
@@ -200,9 +206,11 @@ def _register(form, actor, may, created, genebank=None):
             if new_litter is not None:
                 # Serialized with RegisterLitter (the same lock); _create_litter decides the dates again under it
                 lock_mother_litters(new_litter["mother"].id)
-                lock_herd_year(new_litter["herd"], new_litter["birth_date"].year)
+                mating = new_litter["mating"]
+                # the open mating's row in the same ascending call: its mating date may count in another year
+                lock_herd_year(new_litter["herd"], new_litter["birth_date"].year, also=mating.id if mating else None)
                 if certificate_type == "paper":
-                    litter = {key: new_litter[key] for key in ("herd", "birth_date", "mother", "father")}
+                    litter = {key: new_litter[key] for key in ("herd", "birth_date", "mother", "father", "mating")}
                     check = number_check(actor, paper_number, paper_certificate=checked_certificate, **litter)
                     position = parse_number(number_to_register(check, resolution))[3]
                 breeding = _create_litter(**new_litter)
@@ -343,7 +351,7 @@ def number_suggestion(args, may, genebank=None):
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
         if breeding is None:
             herd = mother.current_herd
-            return _new_litter_suggestion(herd, father, birth_date, may, _open_mating(herd, mother, father, birth_date))
+            return _new_litter_suggestion(herd, father, birth_date, may, open_mating(herd, mother, father, birth_date))
     else:
         return problem(400, "Bad Request", "breeding_id query parameter is required")
 
@@ -410,7 +418,13 @@ def paper_number_check(form, actor, may, genebank=None):
         litter = (
             {"breeding": breeding}
             if breeding is not None
-            else {"herd": herd, "birth_date": birth_date, "mother": mother, "father": father}
+            else {
+                "herd": herd,
+                "birth_date": birth_date,
+                "mother": mother,
+                "father": father,
+                "mating": open_mating(herd, mother, father, birth_date),
+            }
         )
     if not may(herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
@@ -711,19 +725,16 @@ def _shortcut_litter(form, may, genebank=None):
         return None, None, problem(400, "Bad Request", "Ange antal levande vid 6 veckor (minst 1).")
     if litter_size6w is not None and litter_size6w > litter_size:
         return None, None, problem(400, "Bad Request", LITTER_SIZE6W_ABOVE_BORN)
-    mating = _open_mating(herd, mother, father, birth_date)
     try:
-        # Rabbit gestation is 26–38 days: without a mating date, the mating is put 31 days before the birth
-        # (the same default as "+ Ny kull").
-        breed_date = (
-            mating.breed_date
-            if mating is not None
-            else date_type.fromisoformat(form["breed_date"])
-            if form.get("breed_date")
-            else birth_date - timedelta(days=GESTATION_DAYS)
-        )
+        given = date_type.fromisoformat(form["breed_date"]) if form.get("breed_date") else None
     except (TypeError, ValueError):
         return None, None, problem(400, "Bad Request", "Parningsdatum måste anges som ÅÅÅÅ-MM-DD.")
+    # A given mating date (a certificate's) takes only a mating of that date; another one in the gestation is refused
+    # by the date rules below, as any second mating.
+    mating = open_mating(herd, mother, father, birth_date, breed_date=given)
+    # Rabbit gestation is 26–38 days: without a mating date, the mating is put 31 days before the birth
+    # (the same default as "+ Ny kull").
+    breed_date = mating.breed_date if mating is not None else given or birth_date - timedelta(days=GESTATION_DAYS)
     # The same rules as a mating plus a birth: dates, parent ages and sexes, gestation, overlapping litters.
     errors, _warnings = da.validate_breeding_dates(
         breed_date=breed_date,
@@ -748,30 +759,16 @@ def _shortcut_litter(form, may, genebank=None):
     return None, new_litter, None
 
 
-def _open_mating(herd, mother, father, birth_date):
-    """
-    The parents' mating in `herd` without a birth, 26–38 days (a gestation) before `birth_date`, the one nearest
-    31 days; or None.
-    """
-    matings = Breeding.select().where(
-        (Breeding.breeding_herd_id == herd)
-        & (Breeding.mother == mother)
-        & (Breeding.father == father)
-        & Breeding.birth_date.is_null()
-        & Breeding.breed_date.between(
-            birth_date - timedelta(days=da.MAX_GESTATION_DAYS), birth_date - timedelta(days=da.MIN_GESTATION_DAYS)
-        )
-    )
-    return min(matings, key=lambda b: abs((birth_date - b.breed_date).days - GESTATION_DAYS), default=None)
-
-
 def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None):
     """
     Create the litter validated by _shortcut_litter, a count alive at 6 weeks of None as the count born, preliminary;
     or, with `mating`, write it as that mating's birth. Call inside the registration's transaction, which holds the
     mother's litters (lock_mother_litters).
     """
-    litter_number = new_litter_number(herd, birth_date, lock=True)
+    # The open mating, locked with the year (_register): still open, with the same parents, herd and date
+    if mating is not None and not mating_unchanged(Breeding.get_or_none(Breeding.id == mating.id), mating):
+        raise RosterActionError(409, "Conflict", "Parningen ändrades samtidigt. Försök igen.")
+    litter_number = new_litter_number(herd, birth_date, lock=True, exclude=mating.id if mating else None)
     # Breeding rows before Individual rows (the global lock order); the parents re-read under their lock,
     # as "Ny parning" does (a sale or an unpromote may have changed them since the check).
     lock_individuals([mother.id, father.id])
@@ -800,13 +797,8 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     }
     if mating is None:
         return Breeding.create(breeding_herd_id=herd, mother=mother, father=father, breed_date=breed_date, **birth)
-    litter = Breeding.get_by_id(mating.id)  # held by lock_mother_litters
-    if litter.birth_date is not None or litter.birth_notes:
-        raise RosterActionError(409, "Conflict", "Födseln registrerades samtidigt. Försök igen.")
-    for field, value in birth.items():
-        setattr(litter, field, value)
-    litter.save()
-    return litter
+    Breeding.update(**birth).where(Breeding.id == mating.id).execute()  # locked with the year (_register)
+    return Breeding.get_by_id(mating.id)
 
 
 def _new_litter_suggestion(herd, father, birth_date, may, mating=None):
@@ -816,7 +808,7 @@ def _new_litter_suggestion(herd, father, birth_date, may, mating=None):
     """
     if refusal := _new_litter_refusal(herd, father, birth_date, may):
         return refusal
-    litter_number = new_litter_number(herd, birth_date, lock=False)
+    litter_number = new_litter_number(herd, birth_date, lock=False, exclude=mating.id if mating else None)
     if litter_number is None:
         return problem(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED)
     suggestion = _first_slot_suggestion(herd, birth_date, litter_number)

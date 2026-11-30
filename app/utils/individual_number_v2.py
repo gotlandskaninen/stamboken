@@ -865,9 +865,15 @@ def herd_year(herd, year):
     )
 
 
-def lock_herd_year(herd, year):
-    """Lock the herd's litters of `year` in id order: the litter-number space, locked before any own litter."""
-    return list(herd_year(herd, year).order_by(Breeding.id).for_update())
+def lock_herd_year(herd, year, also=None):
+    """
+    Lock the herd's litters of `year` in id order: the litter-number space, locked before any own litter. `also`: a
+    litter id locked in the same ascending call (an open mating whose mating date counts in another year).
+    """
+    query = herd_year(herd, year)
+    if also is not None:
+        query = query.orwhere(Breeding.id == also)
+    return list(query.order_by(Breeding.id).for_update())
 
 
 def litter_year(breeding):
@@ -890,16 +896,18 @@ def lock_litter(breeding_id):
     return locked
 
 
-def new_litter_number(herd, birth_date, *, lock):
+def new_litter_number(herd, birth_date, *, lock, exclude=None):
     """The number of a new litter born on `birth_date` in `herd`: the year's next, or None when a numbered litter
     of that year is born later (litters are numbered by birth date; fitting one in needs a renumber).
 
     max+1 rather than suggest_litter_number's chronological position, which collides with an existing number
     when the year has a gap (a deleted litter). With `lock`, the herd/year rows are locked first (as
-    import_individual does), so two registrations cannot take the same number.
+    import_individual does), so two registrations cannot take the same number. `exclude`: the open mating that gets
+    the birth, not counted against itself (a renumber may have given it a number).
     """
     query = herd_year(herd, birth_date.year).order_by(Breeding.id)
-    numbered = [b for b in (query.for_update() if lock else query) if b.litter_number is not None]
+    rows = query.for_update() if lock else query
+    numbered = [b for b in rows if b.litter_number is not None and b.id != exclude]
     if any((b.birth_date or b.breed_date + timedelta(days=30)) > birth_date for b in numbered):
         return None
     return max((b.litter_number for b in numbered), default=0) + 1
@@ -992,6 +1000,7 @@ def number_check(
     mother=None,
     father=None,
     paper_certificate=None,
+    mating=None,
 ):
     """Compare the individual number a paper certificate says with the one Stamboken gives (the dry run).
 
@@ -999,7 +1008,8 @@ def number_check(
     mints, at the paper's position when that is free and not retired; for a litter not created yet (`herd`,
     `birth_date`, `mother`, `father`) the litter new_litter_number creates, at the paper's position; for an
     existing `individual` (the write commands) its own number under its litter's prefix. A pure read: callers
-    that write lock the herd/year rows first. `paper_number` must parse (parse_number).
+    that write lock the herd/year rows first. `paper_number` must parse (parse_number). `mating`: the open mating
+    a new litter is written on (#352).
 
     Returns {stamboken_number, paper_number, status (match | conflict | uncomputable), conflicts, choices,
     actions}, plus reason (generate_individual_number's error key) when the litter has no slot to give.
@@ -1019,7 +1029,7 @@ def number_check(
         if unnumbered:
             litter_number, later_litter = number_from_certificate(breeding, paper_number)
         else:
-            litter_number = new_litter_number(herd, birth_date, lock=False)
+            litter_number = new_litter_number(herd, birth_date, lock=False, exclude=mating.id if mating else None)
             if litter_number is None:
                 born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as new_litter_number counts
                 later_litter = (
