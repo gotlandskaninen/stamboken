@@ -809,8 +809,11 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     }
     if mating is None:
         return Breeding.create(breeding_herd_id=herd, mother=mother, father=father, breed_date=breed_date, **birth)
-    Breeding.update(**birth).where(Breeding.id == mating.id).execute()  # locked with the year (_register)
-    return Breeding.get_by_id(mating.id)
+    # the birth columns only, on the row locked with the year (_register): the parents are not written
+    for field, value in birth.items():
+        setattr(mating, field, value)
+    mating.save(only=[getattr(Breeding, field) for field in birth])
+    return mating
 
 
 def _new_litter_suggestion(herd, father, birth_date, may, mating=None):

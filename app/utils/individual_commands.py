@@ -1231,8 +1231,11 @@ class RegisterLitter(PolicyCommand):
             # writer of that year (unlocked here) can collide with it
             same_year = litter_year(mating) == self.birth_date.year
             number = kept_litter_number(mating, self.birth_date) if same_year else None
-            Breeding.update(**birth, litter_number=number).where(Breeding.id == self.mating_id).execute()
-            breeding = Breeding.get_by_id(self.mating_id)
+            # the birth columns only: the parents are not written
+            for field, value in {**birth, "litter_number": number}.items():
+                setattr(mating, field, value)
+            mating.save(only=[getattr(Breeding, field) for field in (*birth, "litter_number")])
+            breeding = mating
         after = {"breeding": breeding.id, "birth_date": self.birth_date.isoformat()}
         ctx.record(type(self).__name__, None, {**after, "litter_size": self.litter_size, "preliminary": preliminary})
 
