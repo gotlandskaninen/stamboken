@@ -579,8 +579,15 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.reconcileStatus {
+  min-width: 140px;
+}
 .reconcileStatus > * + * {
   margin-left: 6px;
+}
+/* The note says what was compared ("skiljer sig från registret"): it may wrap. */
+.reconcileStatus .chip {
+  white-space: normal;
 }
 /* The status in a word, coloured as well: never by colour alone. */
 .chip {

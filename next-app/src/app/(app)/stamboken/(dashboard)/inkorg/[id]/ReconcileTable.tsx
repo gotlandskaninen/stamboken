@@ -11,6 +11,7 @@ import {
   type RowStatus,
   type SaveMode,
 } from "../lib";
+import HelpTooltip from "@/components/genetics/HelpTooltip";
 import styles from "../inkorg.module.css";
 
 const ROWS: [RowKey, string][] = [
@@ -95,12 +96,20 @@ const saved = (mode: SaveMode, key: RowKey) =>
   mode === "pappersintyg"
     ? REQUIRED.pappersintyg.includes(key)
     : !GRANDPARENTS.has(key);
+// A row's own note says what it was checked against; these are for a row without one.
 const WORD: Record<RowStatus, string> = {
-  stammer: "stämmer",
-  skiljer: "skiljer sig",
+  stammer: "stämmer med registret",
+  skiljer: "skiljer sig från registret",
   osaker: "osäker",
   ingen: "inget att jämföra",
 };
+const LEGEND =
+  "Grön: raden stämmer med registret, eller så finns mor, far eller kaninen, intygsnumret är ledigt, " +
+  "numret passar kullen, kullen finns eller färgen finns i listan. " +
+  "Orange: raden skiljer sig från registret, eller så finns numret inte, finns redan, används redan, " +
+  "har använts förut eller passar inte kullen. " +
+  "Gul: tolkningen läste något här, men du har inte skrivit av det. " +
+  "Grå: registret har inget att jämföra med.";
 const SEX: Record<string, string> = {
   female: "Hona",
   male: "Hane",
@@ -110,7 +119,7 @@ const SEX: Record<string, string> = {
 export const rowKeys = (mode: SaveMode) =>
   ROWS.filter(([key]) => mode === "pappersintyg" || key !== "individual");
 
-/** "9 stämmer · 2 osäkra · 1 skiljer sig · 2 utan jämförelse" */
+/** "9 i ordning · 2 osäkra · 1 avviker · 2 utan jämförelse" */
 export function summaryText(answer: Reconciliation, mode: SaveMode) {
   const n: Record<RowStatus, number> = {
     stammer: 0,
@@ -123,9 +132,9 @@ export function summaryText(answer: Reconciliation, mode: SaveMode) {
     if (status) n[status]++;
   }
   return [
-    `${n.stammer} stämmer`,
+    `${n.stammer} i ordning`,
     `${n.osaker} ${n.osaker === 1 ? "osäker" : "osäkra"}`,
-    `${n.skiljer} skiljer sig`,
+    `${n.skiljer} avviker`,
     `${n.ingen} utan jämförelse`,
   ].join(" · ");
 }
@@ -142,7 +151,9 @@ const shown = (key: RowKey, value: string | number | null | undefined) =>
  * read (Inläst), what the handler types off the paper (Pappret), the
  * registry's value and a status in words, recomputed by the caller as she
  * types. A number not in the registry offers those one character off, and an
- * osäker row offers to take what was read. In a narrow pane each row is a card.
+ * osäker row offers to take what was read. A new rabbit's number already in
+ * the registry offers to switch to that rabbit. In a narrow pane each row is a
+ * card.
  */
 export function ReconcileTable({
   mode,
@@ -153,6 +164,7 @@ export function ReconcileTable({
   waiting,
   colors,
   errors,
+  onExisting,
 }: {
   mode: SaveMode;
   values: CertForm & Grandparents;
@@ -163,6 +175,8 @@ export function ReconcileTable({
   waiting: boolean;
   colors: string[];
   errors: Partial<Record<keyof CertForm, string>>;
+  /** Pappersintyg på en kanin som finns, for the rabbit with this number. */
+  onExisting: (number: string) => void;
 }) {
   const id = useId();
 
@@ -241,7 +255,11 @@ export function ReconcileTable({
     <div className={styles.reconcile}>
       <p className={styles.muted}>
         Inläst är det bildtolkningen läste. Pappret skriver du av från fotot.
-        Registret är det Stamboken har.
+        Registret är det Stamboken har; för en ny kanin det nummer Stamboken
+        skulle ge den.{" "}
+        <HelpTooltip tooltip={LEGEND}>
+          Status säger vad raden jämfördes med.
+        </HelpTooltip>
       </p>
       <p className={styles.reconcileSummary} aria-live="polite">
         {answer
@@ -307,8 +325,17 @@ export function ReconcileTable({
                   <td className={styles.reconcileStatus}>
                     {row && (
                       <span className={styles.chip} data-status={row.status}>
-                        {WORD[row.status]}
+                        {row.note ?? WORD[row.status]}
                       </span>
+                    )}
+                    {mode === "ny_kanin" && row?.existing && (
+                      <button
+                        type="button"
+                        className="sb-btn sb-btn-secondary sb-btn-sm"
+                        onClick={() => onExisting(row.existing!)}
+                      >
+                        Byt till kanin som finns
+                      </button>
                     )}
                     {take !== null && (
                       <button

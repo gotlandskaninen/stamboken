@@ -576,6 +576,10 @@ export type NearRabbit = {
 export type ReconciledRow = {
   registry: string | number | null;
   status: RowStatus;
+  /** What the status was checked against, in words ("finns i registret", "ledigt"). */
+  note?: string;
+  /** A new rabbit's number already in the registry: that rabbit, to switch to. */
+  existing?: string;
   /** A number not in the registry: those one character off, to pick from. */
   near?: NearRabbit[];
 };

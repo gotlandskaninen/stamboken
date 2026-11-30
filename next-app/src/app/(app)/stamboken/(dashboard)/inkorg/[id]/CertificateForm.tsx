@@ -268,6 +268,10 @@ export function CertificateForm({
             waiting={!shown && !failed}
             colors={colors}
             errors={errors}
+            onExisting={(number) => {
+              setMode("pappersintyg");
+              set("individual", number); // the button names this rabbit, whatever was there before
+            }}
           />
           {mode === "ny_kanin" && (
             <CoatChoice
