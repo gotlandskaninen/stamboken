@@ -23,7 +23,7 @@ of theirs); any other is "en kanin i en annan genbank", and nothing is compared 
 import operator
 import re
 
-from utils.database import Breeding, Individual
+from utils.database import Breeding, Herd, Individual
 from utils.inbox import can_handle
 from utils.inbox_proposal import (
     _PARENTS,
@@ -351,8 +351,12 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     exact = registry.rabbit(paper)
     taken = exact or registry.rabbit(own)
     if taken is not None:
-        named = paper if exact is not None else own  # the number the rabbit has
-        checks.append(_check(False, f"{named} finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."))
+        if exact is not None:
+            checks.append(_check(False, f"{paper} finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."))
+        else:  # saving a paper certificate takes the number only as written: no switch to offer
+            checks.append(
+                _check(False, f"{own} finns redan i Stamboken, men pappret skriver {paper}. Jämför med fotot.")
+            )
         row = {"registry": f"finns redan: {view.named(taken)}", "status": DIFFERS, "note": TAKEN}
         if exact is not None and view.sees(exact):  # saving a paper certificate takes only the number as written
             row["existing"] = exact.number  # the client offers to switch to it
@@ -364,7 +368,7 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     _number_against_litter(registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user)
     # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
     field, given = scratch["paper_number"], scratch["paper_number"].get("registry")
-    if field["source"] == DEVIATES and Individual.select().where(Individual.number.in_([paper, own])).exists():
+    if field["source"] == DEVIATES and _voided_here(registry, paper, own):
         # No live rabbit here has it (taken above), but a voided one had it: a retired number is never reissued.
         theirs = f"Stamboken ger {given}" if given and given != own else USED
         return {"registry": theirs, "status": DIFFERS, "note": "numret är redan använt"}
@@ -373,6 +377,13 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     if field["source"] == READ:  # the litter gives the paper's number
         return {"registry": f"Stamboken ger {own}", "status": MATCH, "note": FITS}
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with
+
+
+def _voided_here(registry, *numbers):
+    """A voided rabbit of the genebank had one of the numbers; one of another genebank is never told of."""
+    voided = Individual.select().join(Herd, on=Individual.origin_herd == Herd.id)
+    where = Individual.number.in_(numbers) & (Individual.voided == True)  # noqa: E712 — peewee
+    return voided.where(where & (Herd.genebank == registry.genebank_id)).exists()
 
 
 def _litters(view, fit):

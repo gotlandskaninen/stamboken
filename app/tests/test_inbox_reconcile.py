@@ -117,6 +117,25 @@ class TestNewRabbit(ReconcileTest):
         answer = self.answer(paper_number="G9003-23012")
         self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "finns redan: G9003-2312 Mats"))
         self.assertNotIn("existing", answer["rows"]["paper_number"])
+        self.assertIn(
+            "G9003-2312 finns redan i Stamboken, men pappret skriver G9003-23012. Jämför med fotot.",
+            self.texts(answer, False),
+        )
+        self.assertNotIn("Välj Pappersintyg", " ".join(self.texts(answer)))
+
+    def test_a_number_of_another_genebank_is_answered_alike_taken_or_free(self):
+        make_individual(self.h["M9005"], "M9005-2511", date(2025, 5, 10))
+        make_individual(self.h["M9005"], "M9005-2512", date(2025, 5, 10))
+        db.Individual.update(voided=True).where(db.Individual.number == "M9005-2512").execute()
+        # Each beside a free number of the same place in its litter, in a herd that has no rabbits.
+        for taken, free in (("M9005-2511", "M9006-2511"), ("M9005-2512", "M9006-2512")):
+            with self.subTest(taken):
+                answer, other = self.answer(paper_number=taken), self.answer(paper_number=free)
+                self.assertEqual(answer["rows"], other["rows"])
+                self.assertEqual(
+                    [c["text"].replace(taken, "N") for c in answer["checks"]],
+                    [c["text"].replace(free, "N") for c in other["checks"]],
+                )
 
     def test_a_number_a_voided_rabbit_had_is_used_not_misfitting(self):
         other = self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 6, 1), [], size=1)[0]

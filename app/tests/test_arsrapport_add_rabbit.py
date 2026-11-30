@@ -809,6 +809,17 @@ class TestReportPhotoReading(AddRabbitTest):
     def parent(rabbit):
         return {"genbanksnr": "G9001", "ar_kull_individ": rabbit.number.split("-")[1], "namn": ""}
 
+    def test_a_preliminary_count_alive_is_not_set_beside_the_photo(self):
+        """Codex round 3 on #347: ReportPhotoCheck compares with this; an unconfirmed copy of the count born is none."""
+        _, _, item, document = self.registered()
+        litter = db.Individual.get_by_id(document.individual_id).breeding_id
+        for preliminary, shown in ((True, None), (False, db.Breeding.get_by_id(litter).litter_size6w)):
+            with self.subTest(preliminary=preliminary):
+                db.Breeding.update(litter_size6w_preliminary=preliminary).where(db.Breeding.id == litter).execute()
+                self.assertEqual(
+                    inbox.item_detail(self.reload(item.id), self.helper)["registered"]["litter_size6w"], shown
+                )
+
     def test_every_field_beside_the_registered_rabbit(self):
         """Codex P2: a photo read after its rabbit is saved gets every field of the form compared with that rabbit,
         with what differs or is unsure kept, and the checks."""
