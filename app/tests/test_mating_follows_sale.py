@@ -19,18 +19,19 @@ from utils.herd_tracking import (
     CARRY_MATING,
     CLOSE_MATING,
     MOVED_MATING_NOTE,
+    NO_ANSWER,
     NO_LITTER,
     UNDO_REASON,
     HerdTrackingConflict,
     HerdTrackingForbidden,
     correct_herd_tracking,
+    mating_refusal,
     undo_herd_tracking_operation,
     void_herd_tracking,
 )
 from utils.individual_commands import (
     TransferIndividual,
     execute,
-    mating_refusal,
     own_recent_commands,
     purge_command_free_text,
 )
@@ -106,9 +107,8 @@ class TestTheSaleMovesTheMating(MatingTest):
                 "litter_number": mating.litter_number,
             },
         )
-        self.assertEqual(
-            carry.after, {"breeding": mating.id, "breeding_herd": self.g2.id, "sale_operation": str(sale.operation_id)}
-        )
+        moved = {"breeding": mating.id, "breeding_herd": self.g2.id, "sale_row": sale.id, "answer": None}
+        self.assertEqual(carry.after, moved)  # moved without a question
 
     def test_26_to_38_days_the_seller_answers(self):
         cases = {None: STAYED, "draktig": MOVED, "ingen_kull": ("G1", SELLER_NOTES, True, NO_LITTER)}
@@ -290,13 +290,42 @@ class TestTheUndoMovesItBack(MatingTest):
         sale = self.sell(mating="ingen_kull")
         (closed,) = db.IndividualCommand.select().where(db.IndividualCommand.command == CLOSE_MATING)
         self.assertEqual(closed.before, {"breeding": mating.id, "birth_notes": None})
-        self.assertEqual(closed.after["sale_operation"], str(sale.operation_id))
+        self.assertEqual((closed.after["sale_row"], closed.after["answer"]), (sale.id, "ingen_kull"))
         undone = undo_herd_tracking_operation(sale.operation_id, self.manager, "Fel köpare")
         self.assertEqual(self.at(mating), STAYED)  # open again at the seller's
         undo_herd_tracking_operation(undone["undo_operation_id"], self.manager, "Rätt köpare ändå")
         self.assertEqual(self.at(mating), ("G1", SELLER_NOTES, True, NO_LITTER))
         void_herd_tracking(sale.id, self.owner, UNDO_REASON, typed=False)  # the seller's own Ångra
         self.assertEqual(self.at(mating), STAYED)
+
+    def test_a_correction_judges_the_sale_by_its_new_date(self):
+        """A sale 9 days after the mating, corrected to 39: the mating goes back and stays, as for any sale then."""
+        mated = self.today - timedelta(days=45)
+        mating = self.mating(45)
+        sale = self.sell(day=mated + timedelta(days=9))
+        self.assertEqual(self.at(mating), MOVED)
+        event = {"kind": "TRANSFER", "date": (mated + timedelta(days=39)).isoformat(), "herd": "G2"}
+        correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [sale.id], [event], reason="Fel datum")
+        self.assertEqual(self.at(mating), STAYED[:2] + (False, None))
+
+    def test_a_correction_keeps_the_answer_for_the_same_mating_while_it_still_asks(self):
+        mating = self.mating(32)
+        sale = self.sell(mating="draktig")
+        event = {"kind": "TRANSFER", "date": (self.today - timedelta(days=1)).isoformat(), "herd": "G2"}  # 31 days
+        correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [sale.id], [event], reason="Fel datum")
+        self.assertEqual(self.at(mating), MOVED)
+
+    def test_two_sales_rewritten_together_take_it_along_in_order(self):
+        mating = self.mating(10)
+        first = self.sell(day=self.today - timedelta(days=5))
+        db.Herd.create(genebank=self.genebanks[0], herd="G3")
+        second = self.sell(herd="G3", user=self.manager, day=self.today - timedelta(days=2))
+        events = [
+            {"kind": "TRANSFER", "date": (self.today - timedelta(days=4)).isoformat(), "herd": "G2"},
+            {"kind": "TRANSFER", "date": (self.today - timedelta(days=1)).isoformat(), "herd": "G3"},
+        ]
+        correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [first.id, second.id], events, reason="Datum")
+        self.assertEqual(self.at(mating), ("G3", MOVED_MATING_NOTE.format(herd="G1"), False, None))
 
     def test_ingen_kull_holds_no_gestation(self):
         closed, open_ = self.mating(32), self.mating(32, doe=make_individual(self.g1, "G1-2409", date(2024, 1, 1)))
@@ -453,6 +482,36 @@ class TestTheReport(ArsrapportTest):
         self.assertEqual(changed.status_code, 200, changed.get_json())
         stored = db.Breeding.get_by_id(mating.id)
         self.assertEqual((stored.breeding_herd_id.herd, stored.birth_notes), ("G9001", NO_LITTER))
+
+    def test_andra_of_the_day_keeps_ingen_kull(self):
+        mating = self.mating(30)
+        self.assertEqual(
+            self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig="ingen_kull")).status_code, 200
+        )
+        page = self.api("GET", "/besattning/G9001/2025").get_json()
+        (row,) = [r for r in page["rabbits"] if r["id"] == self.doe.id]
+        self.assertEqual(row["oppna_parningar"], [mating.breed_date.isoformat()])  # the dialog asks again
+        changed = self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(dag=11, revision=1))  # 31 days
+        self.assertEqual(changed.status_code, 200, changed.get_json())
+        stored = db.Breeding.get_by_id(mating.id)
+        self.assertEqual((stored.breeding_herd_id.herd, stored.birth_notes), ("G9001", NO_LITTER))
+
+    def test_inget_svar_takes_the_mating_back(self):
+        mating = self.mating(30)
+        db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
+        self.assertEqual(
+            self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig="draktig")).status_code, 200
+        )
+        changed = self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig=NO_ANSWER, revision=1))
+        self.assertEqual(changed.status_code, 200, changed.get_json())
+        self.assertEqual(self.herd_of(mating), "G9001")  # the same buyer and day: the answer alone rewrites it
+        body = self.skicka(draktig="draktig", revision=2)
+        self.assertEqual(self.api("POST", "/besattning/G9001/2025/skicka", **body).status_code, 200)
+        self.assertEqual(self.herd_of(mating), "G9002")
+        body = self.skicka(draktig=NO_ANSWER, revision=3)
+        body["rabbits"][str(self.doe.id)]["sald"]["till"] = "G9003"
+        self.assertEqual(self.api("POST", "/besattning/G9001/2025/skicka", **body).status_code, 200)
+        self.assertEqual(self.herd_of(mating), "G9001")  # a new buyer does not take the earlier yes
 
     def test_a_conflict_on_the_matings_is_a_409(self):
         self.mating(10)

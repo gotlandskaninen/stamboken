@@ -1973,6 +1973,9 @@ def lock_breedings(ids):
     return list(query)
 
 
+MIN_GESTATION_DAYS = int(os.getenv("MIN_GESTATION_DAYS", 26))  # a rabbit's gestation: a birth this long after mating
+MAX_GESTATION_DAYS = int(os.getenv("MAX_GESTATION_DAYS", 38))
+GESTATION_DAYS = 31  # the middle of it: a mating is put this long before a litter's birth
 _LITTER_LOCK = 0x48424C52  # "HBLR": classid of the advisory lock on the mother while a litter is added
 
 

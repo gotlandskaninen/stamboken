@@ -23,6 +23,7 @@ from utils import number_assets
 from utils.certificate_lifecycle import Event, check
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
+    GESTATION_DAYS,
     OUTSIDE_GENEBANK_HERDS,
     Bodyfat,
     Breeding,
@@ -35,7 +36,6 @@ from utils.database import (
     IndividualCommand,
     User,
     Weight,
-    coerce_date,
     current_holder_row,
     ht_not_voided,
     lock_breedings,
@@ -58,8 +58,7 @@ from utils.herd_tracking import (
     HerdTrackingForbidden,
     HerdTrackingInvalid,
     HerdTrackingNotFound,
-    carry_mating,
-    close_mating,
+    apply_sale_mating,
     latest_death_op,
     record_herd_tracking,
     replace_birth_row,
@@ -741,7 +740,7 @@ class TransferIndividual(PolicyCommand):
     buyer_removed: bool = False
     corrects_sale: bool = False  # the report corrects its own registered sale the old way (#273)
     month_only: bool = False  # the report's sale dialog gave no day (5.3): the log says so, the date is made up
-    mating: str | None = None  # the seller's answer of MATING_ANSWERS, for an open mating 26–38 days old (#355)
+    mating: str | None = None  # the seller's answer of MATING_ANSWERS on an open mating 26–38 days old (#355)
     whole_month: bool = False  # the sale's day is unknown (`date` is made up): the mating is asked about (#355)
     apply_rank = 70
     policy_stage = None  # asked in apply, after the measurements are written (IR-52)
@@ -765,14 +764,8 @@ class TransferIndividual(PolicyCommand):
         note = None
         if target.genebank_id != holder.genebank_id:
             note = _genebank_correction(ctx, holder, target, self.reason)
-        day = coerce_date(when)
-        first = day.replace(day=1) if self.whole_month else day
-        carries = ctx.matings_locked and carries_mating(holder, target)
-        mating, ask = sale_mating(ctx.individual.id, holder.id, first, day) if carries else (None, False)
-        if ask and (refusal := mating_refusal(mating, self.mating, None if self.whole_month else day)):
-            raise HerdTrackingConflict(refusal)
         op = ctx.record(type(self).__name__, None, {"month_only": True} if self.month_only else None)
-        record_herd_tracking(
+        sale = record_herd_tracking(
             ctx.individual,
             target,
             when,
@@ -786,67 +779,8 @@ class TransferIndividual(PolicyCommand):
             buyer_removed=self.buyer_removed,
             new_sale=not self.corrects_sale,
         )
-        if mating is None or (ask and self.mating != "draktig"):
-            if ask and self.mating == "ingen_kull":  # closed at the seller's; without an answer it stays open there
-                close_mating(mating, op, ctx.record)
-            return
-        carry_mating(mating, op, holder, target.id, ctx.record)
-
-
-MATING_ANSWERS = ("draktig", "har_fott", "ingen_kull")  # the seller's answers on the doe's mating (#355)
-HAS_BORN = (
-    "Honan har fött efter parningen {breed_date}{kits}. Registrera först födseln på parningen i Min besättning, "
-    "fliken Kullar och parningar."
-)
-
-
-def carries_mating(holder, target):
-    """A sale that takes the doe's open mating along (#355): into another herd of her genebank, never out of it."""
-    return (
-        target.genebank_id == holder.genebank_id
-        and target.id != holder.id
-        and target.herd not in OUTSIDE_GENEBANK_HERDS
-    )
-
-
-def sale_mating(mother_id, herd_id, first, last, also=()):
-    """
-    (mating, ask): the doe's open mating in `herd_id` that a sale on `first`..`last` concerns (#355), one mated at
-    most MAX_GESTATION_DAYS before a day of the sale, the one nearest GESTATION_DAYS before `last`; (None, False)
-    without one. `ask`: the seller answers whether she is pregnant (MATING_ANSWERS), when it is MIN_GESTATION_DAYS
-    or more before the sale, or when the sale's day is unknown (`first` != `last`, a month); else it simply moves.
-    A mating dated after the sale is none of it. `also`: matings in another herd that count as in `herd_id`, the ones a
-    sale the caller will undo first moved away.
-    """
-    from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
-
-    in_herd = Breeding.breeding_herd_id == herd_id
-    matings = Breeding.select().where(
-        Breeding.mother == mother_id,
-        in_herd | Breeding.id.in_(list(also)) if also else in_herd,
-        Breeding.birth_date.is_null(),
-        Breeding.birth_notes.is_null() | (Breeding.birth_notes == ""),
-        Breeding.breed_date.between(first - timedelta(days=data_access.MAX_GESTATION_DAYS), last),
-    )
-    matings = matings.order_by(Breeding.breed_date, Breeding.id)  # a tie goes to the older, as the dialogs take it
-    mating = min(matings, key=lambda b: abs((last - b.breed_date).days - GESTATION_DAYS), default=None)
-    if mating is None:
-        return None, False
-    return mating, first != last or (last - mating.breed_date).days >= data_access.MIN_GESTATION_DAYS
-
-
-def mating_refusal(mating, answer, sold=None):
-    """
-    The refusal of a sale on `sold` whose seller says the doe has given birth after `mating` (#355), else None. The
-    kits' greatest age is told only for a sale with its day (`sold`): a month's could be any.
-    """
-    if answer != "har_fott":
-        return None
-    from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
-
-    days = (sold - mating.breed_date).days - data_access.MIN_GESTATION_DAYS if sold is not None else 0
-    kits = f", så ungarna är högst {days} {'dag' if days == 1 else 'dagar'} gamla" if days > 0 else ""
-    return HAS_BORN.format(breed_date=mating.breed_date.isoformat(), kits=kits)
+        if ctx.matings_locked:  # a sale within the genebank takes the doe's open mating along (#355)
+            apply_sale_mating(sale, self.mating, ctx.record, whole_month=self.whole_month)
 
 
 def open_mating_dates(mother_ids, herd_id):
@@ -1164,7 +1098,6 @@ def assign_certificate_number(individual):
     check(before, Event.ISSUE_NUMBER, individual.cert_state())
 
 
-GESTATION_DAYS = 31  # the middle of a rabbit's 26–38 days: the mating is put this long before a litter's birth
 BORN_BELOW_KITS = "Kullen har redan {kits} ungar i registret. Antal födda kan inte vara färre."
 ALIVE_BELOW_KITS = (
     "Kullen har {kits} registrerade ungar som levde vid 6 veckor. Antal levande vid 6 veckor kan inte vara färre."

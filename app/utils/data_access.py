@@ -34,6 +34,7 @@ from peewee import (
 from utils.database import DB_PROXY as DATABASE  # isort:skip
 from utils.database import Authenticators  # isort: skip
 from utils.database import Bodyfat  # isort: skip
+from utils.database import MAX_GESTATION_DAYS, MIN_GESTATION_DAYS  # isort: skip  # data_access.X for its callers
 from utils.database import Breeding  # isort: skip
 from utils.database import Bunny  # isort: skip
 from utils.database import Color  # isort: skip
@@ -139,8 +140,6 @@ class ValidationError(HTTPException):
 
 # Breeding validation constants (days)
 MIN_PARENT_AGE_DAYS = int(os.getenv("MIN_PARENT_AGE_DAYS", 180))  # 6 months
-MIN_GESTATION_DAYS = int(os.getenv("MIN_GESTATION_DAYS", 26))
-MAX_GESTATION_DAYS = int(os.getenv("MAX_GESTATION_DAYS", 38))
 MIN_DAYS_BETWEEN_LITTERS = int(os.getenv("MIN_DAYS_BETWEEN_LITTERS", 35))
 MAX_PARENT_AGE_WARNING_DAYS = int(os.getenv("MAX_PARENT_AGE_WARNING_DAYS", 1825))  # 5 years
 

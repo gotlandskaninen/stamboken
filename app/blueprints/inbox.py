@@ -44,6 +44,7 @@ from utils.database import (
     not_voided,
 )
 from utils.herd_tracking import (
+    MATING_ANSWERS,
     NOT_RECORDED,
     HerdTrackingError,
     attach_buyer,
@@ -52,7 +53,6 @@ from utils.herd_tracking import (
     is_manager_of,
 )
 from utils.individual_commands import (
-    MATING_ANSWERS,
     AssignPaperCertificate,
     IndividualRefused,
     execute,
@@ -1023,9 +1023,8 @@ def transfer(item_id, document_id):
     buyer = body.get("buyer")  # the buyer outside the association, on a sale to GX1/MX1 (ADR-0016)
     mating = body.get("draktig")  # the paper's answer on the doe's open mating, 26–38 days before the sale (#355)
     if mating not in (None, *MATING_ANSWERS):
-        return problem(
-            400, "Ogiltig begäran", "Svaret om parningen är draktig, har_fott eller ingen_kull.", field="draktig"
-        )
+        detail = "Svaret om parningen är draktig, har_fott, ingen_kull eller ingen_uppgift."
+        return problem(400, "Ogiltig begäran", detail, field="draktig")
     try:
         when = datetime.date.fromisoformat(date) if isinstance(date, str) else None
     except ValueError:
@@ -1075,7 +1074,7 @@ def transfer(item_id, document_id):
             ):
                 # A correction: before the rabbit's latest row, a manager's or an admin's (ADR-0017 level 2).
                 operation = uuid.uuid4()
-                event = {"kind": "TRANSFER", "date": date, "herd": herd}
+                event = {"kind": "TRANSFER", "date": date, "herd": herd, "draktig": mating}
                 (row,) = correct_herd_tracking(
                     individual, user, operation, [], [event if buyer is None else {**event, "buyer": buyer}]
                 )

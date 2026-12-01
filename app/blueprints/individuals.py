@@ -20,9 +20,11 @@ from utils.database import (
     Individual,
     IndividualCommand,
 )
-from utils.herd_tracking import HerdTrackingError
-from utils.individual_commands import (
+from utils.herd_tracking import (
     MATING_ANSWERS,
+    HerdTrackingError,
+)
+from utils.individual_commands import (
     IndividualRefused,
     Undo,
     execute,
@@ -363,7 +365,7 @@ def update_individual_v2(number):
     # The seller's answer on the doe's open mating, 26–38 days before the sale (#355); kept out of the legacy form.
     mating = form.pop("draktig", None)
     if mating is not None and (mating not in MATING_ANSWERS or not form.get("selling_date")):
-        detail = "Svaret om parningen är draktig, har_fott eller ingen_kull, och bara vid en försäljning."
+        detail = "Svaret om parningen är draktig, har_fott, ingen_kull eller ingen_uppgift, vid en försäljning."
         return problem(400, "Bad Request", detail)
     # A first paper certificate comes with the individual number the paper says: the number
     # is pinned to the URL here, so it is the paper's claim that is checked against the litter.

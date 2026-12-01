@@ -74,6 +74,7 @@ from utils.database import (
 from utils.herd_tracking import (
     BUYER_REMOVED,
     DATE_BEFORE_LATEST,
+    MATING_ANSWERS,
     NOT_RECORDED,
     QUEUE_CHANGED,
     REPORT_LATER_ROW,
@@ -86,21 +87,23 @@ from utils.herd_tracking import (
     _reject_buyer_name,
     buyer_contact_fields,
     buyer_items,
-    carried_open,
+    carries_mating,
     drop_kept_buyers,
+    handed_back,
     latest_death_op,
     lock_matings,
+    mating_refusal,
     reject_contact_details,
     removed_sale_buyers,
     report_owners,
     report_void_denial,
     require_same_matings,
+    sale_mating,
     sale_undo_denial,
     void_herd_tracking,
 )
 from utils.individual_commands import (
     LITTER_CHANGED,
-    MATING_ANSWERS,
     REPORT_UNDO_REASON,
     IndividualRefused,
     RecordAttestation,
@@ -109,13 +112,10 @@ from utils.individual_commands import (
     SetMeasurements,
     TransferIndividual,
     Undo,
-    carries_mating,
     confirm_litter_size,
     execute,
-    mating_refusal,
     open_mating_dates,
     register_litter,
-    sale_mating,
 )
 from utils.individual_policy import Role
 from utils.login_code import AddressTaken, login_address_taken
@@ -1285,7 +1285,7 @@ def report_view(herd, round_, access, user):
     item = access.item
     rabbits = {row["id"]: row for row in report_list(herd, year, report)}
     # The sale dialog asks about one of the does' open matings (#355): those in the herd, and those a sale out of it
-    # moved, which Ändra hands back before it writes the sale again
+    # moved or closed, which Ändra hands back before it writes the sale again
     dates = open_mating_dates(rabbits, herd.id)
     sold = HerdTracking.select().where(
         HerdTracking.individual.in_(list(rabbits)),
@@ -1294,7 +1294,8 @@ def report_view(herd, round_, access, user):
         ht_not_voided(),
     )
     for row in sold:
-        dates.setdefault(row.individual_id, []).extend(m.breed_date.isoformat() for m in carried_open(row))
+        back = handed_back([row]).values()
+        dates.setdefault(row.individual_id, []).extend(mating.breed_date.isoformat() for mating, _ in back)
     for rabbit, matings in dates.items():
         rabbits[rabbit]["oppna_parningar"] = sorted(matings)
     ops = report_ops(report) if report else set()
@@ -2200,18 +2201,6 @@ def _proposals(report):
     return {proposal.individual_id: proposal for proposal in query}
 
 
-def _mating_answer(before, entry):
-    """
-    The seller's answer on the doe's open mating for `entry`'s sale (#355): its own, or without one the earlier
-    submission's for a sale on the same day (a new buyer), which asks about the same mating.
-    """
-    answer = entry.sald.get("draktig")
-    if answer is None and before is not None and before.sald is not None:
-        if all(before.sald[key] == entry.sald[key] for key in ("ar", "manad", "dag")):
-            return before.sald.get("draktig")
-    return answer
-
-
 def _keeps(proposal, before, entry):
     """The rabbit's pending proposal still stands for `entry`: the same sale as before and no buyer typed (K5)."""
     return (
@@ -2455,20 +2444,26 @@ def _kept_contact(herd, round_, entry, claim, sale):
     return kopare_id if sold.exists() and not held.exists() else None
 
 
-def _mating_refusal(rabbit, herd, sale, transfer, remove):
+def _sale_answer(rabbit, herd, entry, sale, transfer, remove):
     """
-    The dry run's refusal of a sale whose seller says the doe has given birth after her open mating (#355), as
-    TransferIndividual decides it, counting the mating that the report's sale coming off (`remove`) moved away.
+    (answer, refusal) for the report's sale `sale` (#355), as apply_sale_mating decides it once the report's sale
+    coming off (`remove`) has handed back the mating it moved or closed: the entry's own answer, NO_ANSWER too; without
+    one, what that sale answered for the same mating, when this sale's date still asks about it. The refusal is
+    har_fott's. Never a question for a sale out of the genebank.
     """
+    answer = entry.sald.get("draktig")
     target = Herd.get_or_none(Herd.herd == transfer.herd)
-    if transfer.mating != "har_fott" or target is None or not carries_mating(herd, target):
-        return None
-    sold = [HerdTracking.get_by_id(e.ref) for e in remove if e.kind == "transfer"]
-    also = [mating.id for row in sold for mating in carried_open(row)]
+    if target is None or not carries_mating(herd, target):
+        return answer, None
+    back = handed_back([HerdTracking.get_by_id(e.ref) for e in remove if e.kind == "transfer"])
     first = sale.date.replace(day=1) if transfer.whole_month else sale.date
-    mating, ask = sale_mating(rabbit, herd.id, first, sale.date, also)
-    refusal = mating_refusal(mating, "har_fott", None if transfer.whole_month else sale.date) if ask else None
-    return _refusal(rabbit, "forsaljning", refusal) if refusal else None
+    mating, ask = sale_mating(rabbit, herd.id, first, sale.date, list(back))
+    if not ask:
+        return answer, None
+    if answer is None and mating.id in back:
+        answer = back[mating.id][1].after.get("answer")
+    refusal = mating_refusal(mating, answer, None if transfer.whole_month else sale.date)
+    return answer, _refusal(rabbit, "forsaljning", refusal) if refusal else None
 
 
 def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed, paper=False):
@@ -2664,11 +2659,14 @@ def check(
                 herd, round_, entry, cur, sale, claims.get(str(rabbit)), erased, access.source == "paper"
             )
             # the seller's answer on the doe's open mating, the month when the day is unknown (#355)
-            answer = _mating_answer(before, entry)
-            transfer = replace(transfer, mating=answer, whole_month=entry.sald["dag"] is None)
-            if refusal := _mating_refusal(rabbit, herd, sale, transfer, remove):
+            transfer = replace(transfer, whole_month=entry.sald["dag"] is None)
+            answer, refusal = _sale_answer(rabbit, herd, entry, sale, transfer, remove)
+            if refusal:
                 refusals.append(refusal)
                 continue
+            if answer is not None:
+                entry.sald["draktig"] = answer  # the answer applied is the one the submission keeps
+            transfer = replace(transfer, mating=answer)
             if transfers is not None:
                 transfers[rabbit] = transfer
         refusals += _register_refusals(
