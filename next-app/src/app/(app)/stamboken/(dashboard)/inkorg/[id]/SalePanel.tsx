@@ -145,6 +145,7 @@ export function SalePanel({
     number: string;
     rows: RegistrySale[] | null;
     matings?: string[];
+    latest?: string | null;
   }>({ number: "", rows: [] });
   const number = buildSalePayload(form).individual;
   const [attempt, setAttempt] = useState(0); // "Försök igen" after a failed lookup
@@ -159,6 +160,7 @@ export function SalePanel({
               number,
               rows: res.ok ? res.data.sales : null,
               matings: res.ok ? res.data.oppna_parningar : [],
+              latest: res.ok ? res.data.senaste_datum : null,
             });
         })
         .catch(() => {
@@ -181,8 +183,10 @@ export function SalePanel({
   // A new sale in the genebank waits for the doe's matings (#355): a failed lookup is not "none"
   const matingsRead = !!number && sales.number === number;
   const matingsFailed = !form.outside && matingsRead && sales.rows === null;
+  // dated before the doe's latest row, …/overlat writes the sale as a correction, which moves no mating: no question
+  const backDated = !!sales.latest && !!form.date && form.date < sales.latest;
   const mating =
-    !form.outside && form.herd.trim() && form.date && matingsRead
+    !form.outside && form.herd.trim() && form.date && matingsRead && !backDated
       ? matingQuestion(sales.matings, form.date, form.date)
       : null;
   // the answer belongs to the rabbit and the mating it was given for; unanswered, the mating stays with the seller

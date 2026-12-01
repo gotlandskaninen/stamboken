@@ -1317,6 +1317,10 @@ När en flytt registrerats fel eller saknas rättar du historiken på kaninens s
    Ångrar du samtidigt en försäljning till samma besättning följer köparen med, och då
    frågar dialogen inte.
 
+En korrigering, och **Ångra hela åtgärden**, flyttar ingen parning. **Ångra** på den senaste
+försäljningen flyttar tillbaka en parning som följde med honan. Står en parning kvar i fel
+besättning ändrar du kullens besättning under **Kullar och parningar**.
+
 Skriv aldrig köparens namn eller kontaktuppgifter i anledningen; Stamboken stoppar
 text som innehåller e-postadress eller telefonnummer.
 
@@ -1527,7 +1531,9 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    se [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin).
    Har honan en parning 26–38 dagar före säljdatumet frågar panelen om hon är dräktig, som
    när du säljer. Säger blanketten inget väljer du **Inget svar**; då stannar parningen hos
-   säljaren. **Spara** väntar tills Stamboken har läst honans parningar.
+   säljaren. **Spara** väntar tills Stamboken har läst honans parningar. Ligger säljdatumet före
+   kaninens senaste händelse blir försäljningen en korrigering, som inte flyttar parningen, och
+   panelen frågar inte.
    Utan bevis märks ärendet "bevis saknas".
    Har tolkningen läst köparen på fotot står det under **Från fotot**. Klicka **Fyll i från
    fotot**, så läggs köparens besättning in om den finns i Stamboken, annars köparen utanför

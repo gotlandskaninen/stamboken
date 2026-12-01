@@ -377,8 +377,13 @@ export type RegistrySale = {
 export async function rabbitSales(id: number, number: string) {
   if (!isId(id) || !/^[A-Za-z]+\d+-\d{4,}$/.test(number.trim()))
     return refused("Ogiltigt individnummer.");
-  // oppna_parningar: the doe's open matings in her herd, which the panel asks about (#355)
-  return call<{ sales: RegistrySale[]; oppna_parningar?: string[] }>(
+  // oppna_parningar: the doe's open matings in her herd, which the panel asks about (#355); senaste_datum: her
+  // latest row's date, before which a sale is written as a correction, which moves no mating
+  return call<{
+    sales: RegistrySale[];
+    oppna_parningar?: string[];
+    senaste_datum?: string | null;
+  }>(
     null,
     `/${id}/kanin/${encodeURIComponent(number.trim().toUpperCase())}/forsaljningar`,
     "GET",

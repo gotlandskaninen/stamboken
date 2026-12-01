@@ -727,3 +727,20 @@ describe("SalePanel when the lookup is dropped", () => {
     );
   });
 });
+
+// #355: a sale dated before the doe's latest row goes in as a correction, which moves no mating: no question
+describe("SalePanel and a back-dated sale", () => {
+  it("asks nothing when the sale comes before the doe's latest row", async () => {
+    panel({
+      ok: true,
+      data: {
+        sales: [],
+        oppna_parningar: ["2026-09-03"],
+        senaste_datum: "2026-11-01",
+      },
+    });
+    type(/Köparens besättning/, "G9002");
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(screen.queryByTestId("mating-question")).toBeNull();
+  });
+});
