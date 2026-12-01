@@ -305,6 +305,11 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         response = self.client.post(URL, json=self._body(paper_number="G1-2521"))
         self.assertEqual(response.status_code, 409, response.get_json())
         self.assertEqual(self._written(), before)
+        # and the suggestion says so before saving, not a 2 that the registration then refuses
+        suggestion = self.client.get(
+            f"{URL}/suggest-number", query_string={"mother": "G1-1911", "father": "G2-1711", "birth_date": BIRTH}
+        )
+        self.assertEqual((suggestion.status_code, suggestion.get_json()["title"]), (409, "litter_order_conflict"))
 
     def test_a_numbered_mating_out_of_order_gets_the_next_number(self):
         # The mating's 1 no longer fits (litter 2 was born before this birth), and mated 28 days before, its
@@ -561,6 +566,15 @@ class TestShortcutSuggestion(ShortcutMixin, DatabaseTest):
             (response.status_code, response.get_json()["title"], response.get_json()["open_mating"]),
             (409, "litter_order_conflict", {"id": mating.id, "breed_date": "2025-04-05"}),
         )
+
+    def test_a_mating_elsewhere_is_not_told_without_the_herds_right(self):
+        # The doe of a herd the user may not register in, mated in another herd: a 403, never that herd's mating
+        mother, father = (db.Individual.get(db.Individual.number == n) for n in ("M3-1911", "M3-1811"))
+        db.Breeding.create(breeding_herd_id=self.herds[0], mother=mother, father=father, breed_date=date(2025, 4, 5))
+        self._login()
+        response = self._suggest(mother="M3-1911", father="M3-1811")
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertNotIn("open_mating", response.get_json())
 
     def test_refusals_match_the_registration(self):
         self._litter(date(2025, 8, 1), 1)

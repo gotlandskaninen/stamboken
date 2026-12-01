@@ -358,13 +358,12 @@ def number_suggestion(args, may, genebank=None):
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
         if breeding is None:
             herd = mother.current_herd
+            # the herd's right first: nothing of another herd's matings is told to someone without it
+            if refusal := _new_litter_refusal(herd, father, birth_date, may):
+                return refusal
             mating = open_mating(herd, mother, father, birth_date)
             # the mating open in the herd the doe was sold from: refused before saving too, not only on Registrera
-            if (
-                mating is None
-                and herd is not None
-                and (elsewhere := mating_elsewhere(herd, mother, father, birth_date))
-            ):
+            if mating is None and (elsewhere := mating_elsewhere(herd, mother, father, birth_date)):
                 return problem(409, "mating_in_other_herd", elsewhere)
             return _new_litter_suggestion(herd, father, birth_date, may, mating)
     else:
@@ -379,7 +378,8 @@ def number_suggestion(args, may, genebank=None):
             return _no_litter_number(genebank)
         if breeding.birth_date is None:
             return problem(400, "Bad Request", "Breeding record has no birth_date.")
-        litter_number = new_litter_number(herd, breeding.birth_date, lock=False)
+        # ordered among same-day litters by its own row id, as the registration numbers it
+        litter_number = new_litter_number(herd, breeding.birth_date, lock=False, exclude=breeding.id)
         if litter_number is None:
             return problem(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED)
         return jsonify(_first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)), 200
