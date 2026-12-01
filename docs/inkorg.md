@@ -907,6 +907,27 @@ som föräldern, om mor och far finns, om numret stämmer med kullen och om inty
 mor och far ingen kull född den dagen listas förälderns kullar ("Kull i Stamboken: …"). Kontrollen av numret mot kullen nämner de kaniner och kullar som anroparen
 skulle se i 409-svaret från `…/spara`; andra står utan nummer ("En kanin i kullen saknar intyg.").
 
+**Varför en far- eller morförälder skiljer sig (#348).** När mor eller far stämmer men en av deras
+föräldrar på pappret är en annan än registrets, säger kontrollerna vilka förklaringar som passar. Ingen
+väljs, och Spara spärras inte: far- och morföräldrarna sparas inte.
+
+- Skrivfel: det inskrivna numret är ett tecken från registrets ("Farfar: troligen felskrivet eller
+  felläst. Stamboken har G2-1411."). `fill` är `{"key": "farfar", "value": "G2-1411"}`.
+- Fel förälder på pappret eller i avskriften: far- och morföräldrarna på pappret är i registret
+  föräldrar till en annan kanin av förälderns kön ("Farfar och farmor på pappret är föräldrar till
+  G2-1712 Olle."). Högst fem, de med ett nummer ett tecken från det inskrivna först. Vid `ny_kanin`
+  frågar raden "Menar du G2-1712?" och har `fill` för föräldern.
+- Föräldern i fel kull: far- och morföräldrarna på pappret har en kull född samma dag som
+  förälderns kull.
+- Ändringshistoriken: när registret senast flyttade föräldern till en annan kull eller ändrade dess
+  kulls mor eller far. Det visas bara för den som får läsa historiken (`GET /api/audit-log`):
+  genbanksansvarig i genbanken, eller admin.
+
+Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
+ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida kommer raden
+"Fars eget intyg finns som kopia på hans sida." med `rabbit`, förälderns nummer, så att gränssnittet
+länkar dit. Som i resten av tabellen nämns bara kaniner och kullar som anroparen får läsa.
+
 **Fel:** 403 för den som inte arbetar i postens genbank; 404 när posten inte finns eller dokumentet
 inte hör till den; 429 vid för många anrop.
 

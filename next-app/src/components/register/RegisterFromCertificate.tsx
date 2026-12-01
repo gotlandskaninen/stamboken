@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import {
   Autocomplete,
   MenuItem,
@@ -24,6 +25,7 @@ import {
   type Problem,
   type Proposal,
   type ProposedField,
+  type RowKey,
   type SaveMode,
   type Source,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
@@ -66,15 +68,42 @@ export function proposalHint(field?: ProposedField) {
 }
 
 /** The image reading's checks in words, under what they are about. */
-export function ProposalChecks({ checks }: { checks: Proposal["checks"] }) {
+export function ProposalChecks({
+  checks,
+  onFill,
+}: {
+  checks: Proposal["checks"];
+  /** Fills a row from a check's button; without it no button is shown. */
+  onFill?: (key: RowKey, value: string) => void;
+}) {
   return checks.length > 0 ? (
     <ul className={styles.checks} aria-label="Kontroller">
-      {checks.map((check) => (
-        <li key={check.text} data-ok={String(check.ok)}>
+      {checks.map(({ ok, text, fill, rabbit }) => (
+        <li key={text} data-ok={String(ok)}>
           <span aria-hidden="true">
-            {check.ok === true ? "✓" : check.ok === false ? "✗" : "·"}
+            {ok === true ? "✓" : ok === false ? "✗" : "·"}
           </span>{" "}
-          {check.text}
+          {text}
+          {fill && onFill && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                onClick={() => onFill(fill.key, fill.value)}
+              >
+                Skriv {fill.value}
+              </button>
+            </>
+          )}
+          {rabbit && (
+            <>
+              {" "}
+              <Link href={`/stamboken/individ/${encodeURIComponent(rabbit)}`}>
+                {rabbit}
+              </Link>
+            </>
+          )}
         </li>
       ))}
     </ul>

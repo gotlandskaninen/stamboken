@@ -102,9 +102,18 @@ export type ProposedField = {
   /** The registry's value, where it differs. */
   registry?: string | number;
 };
+/** A line under the form: ok true passed, false failed, null for information. */
+export type Check = {
+  ok: boolean | null;
+  text: string;
+  /** A button fills this row with this value; the handler decides (#348). */
+  fill?: { key: RowKey; value: string };
+  /** A link to this rabbit's page, which has its copy of the paper certificate. */
+  rabbit?: string;
+};
 export type Proposal = {
   fields: Partial<Record<string, ProposedField>>;
-  checks: { ok: boolean | null; text: string }[];
+  checks: Check[];
   /** The seller and buyer read at the bottom of a queue certificate (rule 5 b), for the sale panel. */
   sale?: SaleReading;
 };
