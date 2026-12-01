@@ -313,7 +313,7 @@ def reconcile(item, document, body, user):
     for role in ("mother", "father"):
         if rows[role]["status"] == MATCH:  # the grandparent rows were compared through this parent
             checks.extend(
-                _why_grandparents(registry, view, user, role, parents[role], typed, numbers, found, grand, rows)
+                _why_grandparents(registry, view, user, role, parents[role], typed, numbers, found, grand, rows, birth)
             )
 
     if not existing:
@@ -396,7 +396,7 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with
 
 
-def _why_grandparents(registry, view, user, role, parent, typed, numbers, found, grand, rows):
+def _why_grandparents(registry, view, user, role, parent, typed, numbers, found, grand, rows, birth):
     """
     Why the paper's parents of `parent` (the mother or father the grandparent rows were compared through) are not the
     registry's (#348): a check for each explanation that fits, a button's number in `fill`, none chosen. Only what
@@ -421,10 +421,19 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
     if on_paper["father"] and on_paper["mother"]:
         same = (Breeding.father == on_paper["father"].id) & (Breeding.mother == on_paper["mother"].id)
         litters = [b for b in Breeding.select().where(same) if view.litter(b)]
-    # The wrong parent on the paper or typed: a rabbit the paper's grandparents are parents of, one near the number
-    # typed first. Only in "ny kanin", where the parent typed is what is saved, does a button fill it.
-    children = registry._rabbits(Individual.breeding.in_([b.id for b in litters])) if litters else []
-    children = [r for r in children if r.id != parent.id and _fits(role, r) and view.sees(r)]
+    # The wrong parent on the paper or typed: a rabbit the paper's grandparents are parents of, of the parent's sex
+    # and born before the rabbit, one near the number typed first. Only in "ny kanin", where the parent typed is what
+    # is saved, does a button fill it.
+    born = {b.id: b.birth_date for b in litters}
+    children = registry._rabbits(Individual.breeding.in_(list(born))) if litters else []
+    children = [
+        r
+        for r in children
+        if r.id != parent.id
+        and r.sex in _PARENTS[role][3]
+        and (birth is None or born[r.breeding_id] is None or born[r.breeding_id] < birth)
+        and view.sees(r)
+    ]
     children.sort(key=lambda r: (not _one_off(r.number, parent.number), r.number))
     for child in children[:MAX_LISTED]:
         text = f"{pair} på pappret är föräldrar till {_named(child)}."
@@ -445,12 +454,12 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
                     f"{label} står kanske i fel kull i Stamboken.",
                 )
             )
-    changed = _parents_changed(user, parent, own)
+    changed = _parents_changed(user, parent, own, [f"{_GRANDPARENTS[gp][1]}_id" for gp in differ])
     if changed is not None:
         checks.append(
             _check(
                 None,
-                f"{label}s föräldrar ändrades i Stamboken {changed}. Är intyget skrivet före dess förklarar det "
+                f"{label}s föräldrar ändrades i Stamboken {changed}. Är intyget skrivet före dess kan det förklara "
                 "skillnaden.",
             )
         )
@@ -462,7 +471,8 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
                 "ärendet till genbanksansvarig.",
             )
         )
-    if paper_certificate(parent) is not None:  # the copy on the parent's page shows its parents, to compare
+    # The copy on the parent's page shows its parents, to compare; only to someone who may open it.
+    if user.can_view_certificate(parent) and paper_certificate(parent) is not None:
         whose = "hennes" if role == "mother" else "hans"
         checks.append(
             {**_check(None, f"{label}s eget intyg finns som kopia på {whose} sida."), "rabbit": parent.number}
@@ -470,15 +480,16 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
     return checks
 
 
-def _parents_changed(user, parent, litter):
+def _parents_changed(user, parent, litter, differ):
     """
-    The day the registry last changed `parent`'s parents (moved it to another litter, or changed its litter's mother
-    or father), as YYYY-MM-DD; only for someone who may read that history (GET /api/audit-log), else None.
+    The day the registry last moved `parent` to another litter, or changed one of `differ` (mother_id, father_id: the
+    parents that differ) of its litter, as YYYY-MM-DD; only for someone who may read that history (GET
+    /api/audit-log), else None.
     """
     days = []
     for table, record, columns in (
         ("individual", parent.id, ("breeding_id",)),
-        ("breeding", litter.id if litter is not None else None, ("mother_id", "father_id")),
+        ("breeding", litter.id if litter is not None else None, differ),
     ):
         genebank = get_audit_genebank_id(table, record) if record is not None else None
         if genebank is None or not manages(user, genebank):

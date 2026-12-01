@@ -654,10 +654,11 @@ describe("CertificateForm's table for a new rabbit", () => {
     type("Far", "G9003-2311");
     type("Farfar", "G9002-2011");
     await wait(250);
-    expect(screen.getByRole("link", { name: "G9003-2311" })).toHaveAttribute(
-      "href",
-      "/stamboken/individ/G9003-2311",
-    );
+    const link = screen.getByRole("link", {
+      name: "Öppna G9003-2311 i ny flik",
+    });
+    expect(link).toHaveAttribute("href", "/stamboken/individ/G9003-2311");
+    expect(link).toHaveAttribute("target", "_blank"); // the typed form is not left
     fireEvent.click(screen.getByRole("button", { name: "Skriv G9003-2011" }));
     expect(input("Farfar")).toHaveValue("G9003-2011");
     await wait(250);

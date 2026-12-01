@@ -99,8 +99,13 @@ export function ProposalChecks({
           {rabbit && (
             <>
               {" "}
-              <Link href={`/stamboken/individ/${encodeURIComponent(rabbit)}`}>
-                {rabbit}
+              {/* A new tab: the typed form lives only in this page's state. */}
+              <Link
+                href={`/stamboken/individ/${encodeURIComponent(rabbit)}`}
+                target="_blank"
+                rel="noopener"
+              >
+                Öppna {rabbit} i ny flik
               </Link>
             </>
           )}

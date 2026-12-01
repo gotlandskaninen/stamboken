@@ -914,19 +914,21 @@ väljs, och Spara spärras inte: far- och morföräldrarna sparas inte.
 - Skrivfel: det inskrivna numret är ett tecken från registrets ("Farfar: troligen felskrivet eller
   felläst. Stamboken har G2-1411."). `fill` är `{"key": "farfar", "value": "G2-1411"}`.
 - Fel förälder på pappret eller i avskriften: far- och morföräldrarna på pappret är i registret
-  föräldrar till en annan kanin av förälderns kön ("Farfar och farmor på pappret är föräldrar till
-  G2-1712 Olle."). Högst fem, de med ett nummer ett tecken från det inskrivna först. Vid `ny_kanin`
+  föräldrar till en annan kanin med förälderns kön, född före kaninen ("Farfar och farmor på pappret
+  är föräldrar till G2-1712 Olle."). En kanin med okänt kön föreslås inte. Högst fem, de med ett
+  nummer ett tecken från det inskrivna först. Vid `ny_kanin`
   frågar raden "Menar du G2-1712?" och har `fill` för föräldern.
 - Föräldern i fel kull: far- och morföräldrarna på pappret har en kull född samma dag som
   förälderns kull.
-- Ändringshistoriken: när registret senast flyttade föräldern till en annan kull eller ändrade dess
-  kulls mor eller far. Det visas bara för den som får läsa historiken (`GET /api/audit-log`):
+- Ändringshistoriken: när registret senast flyttade föräldern till en annan kull, eller ändrade den av
+  kullens mor och far som skiljer sig (farfar: kullens far). Det visas bara för den som får läsa historiken (`GET /api/audit-log`):
   genbanksansvarig i genbanken, eller admin.
 
 Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
-ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida kommer raden
-"Fars eget intyg finns som kopia på hans sida." med `rabbit`, förälderns nummer, så att gränssnittet
-länkar dit. Som i resten av tabellen nämns bara kaniner och kullar som anroparen får läsa.
+ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida, och får
+anroparen öppna den (som `GET …/paper-certificate`: ägaren, uppfödaren, genbanksansvarig och admin),
+kommer raden "Fars eget intyg finns som kopia på hans sida." med `rabbit`, förälderns nummer.
+Gränssnittet länkar dit i en ny flik, så att det inskrivna finns kvar. Som i resten av tabellen nämns bara kaniner och kullar som anroparen får läsa.
 
 **Fel:** 403 för den som inte arbetar i postens genbank; 404 när posten inte finns eller dokumentet
 inte hör till den; 429 vid för många anrop.

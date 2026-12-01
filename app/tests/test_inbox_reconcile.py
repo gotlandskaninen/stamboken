@@ -700,9 +700,12 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
         return [c for c in answer["checks"] if c["text"].startswith(start)]
 
     def test_the_papers_grandparents_are_another_bucks_parents(self):
-        # Another buck of theirs and a doe: only bucks are offered, the one near the number typed first.
-        self.litter("G9004", "G9002-2112", "G9002-2011", date(2024, 6, 1), [("G9004-2711", "male", "Mio")])
+        # Another buck of theirs, one of unknown sex, a doe and a buck born after the rabbit: only bucks born before
+        # it are offered, the one near the number typed first.
+        mio_and_kit = [("G9004-2711", "male", "Mio"), ("G9004-2712", None, "Okänd")]
+        self.litter("G9004", "G9002-2112", "G9002-2011", date(2024, 6, 1), mio_and_kit)
         self.litter("G9001", "G9002-2112", "G9002-2011", date(2024, 7, 1), [("G9001-2812", "female", "Mia")])
+        self.litter("G9002", "G9002-2112", "G9002-2011", date(2025, 6, 1), [("G9002-2511", "male", "Sen")])
         answer = self.answer(farfar="G9002-2011", farmor="G9002-2112")
         self.assertEqual(
             self.checks(answer, "Farfar och farmor på pappret är föräldrar till"),
@@ -759,11 +762,18 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
     def test_a_change_of_the_fathers_parents_is_dated_for_whoever_may_read_the_history(self):
         db.Breeding.update(father=self.r["G9002-2011"]).where(db.Breeding.id == self.father.breeding_id).execute()
         today = datetime.now(ZoneInfo("Europe/Stockholm")).date()
-        line = f"Fars föräldrar ändrades i Stamboken {today}. Är intyget skrivet före dess förklarar det skillnaden."
+        line = f"Fars föräldrar ändrades i Stamboken {today}. Är intyget skrivet före dess kan det förklara skillnaden."
         self.assertEqual(self.row(self.answer(), "farfar"), ("skiljer", "G9002-2011"))
         self.assertIn(line, self.texts(self.answer()))  # a manager of Gotland
         self.login("hjalp")  # a helper may not read the history (GET /api/audit-log)
         self.assertNotIn(line, self.texts(self.answer()))
+
+    def test_a_change_of_the_other_grandparent_explains_nothing(self):
+        db.Breeding.update(mother=self.r["G9004-2112"]).where(db.Breeding.id == self.father.breeding_id).execute()
+        answer = self.answer(farmor="G9004-2112", farfar="G9001-1999")  # farmor as changed; farfar differs
+        self.assertEqual(self.row(answer, "farmor"), ("stammer", "G9004-2112"))
+        self.assertEqual(self.checks(answer, "Fars föräldrar ändrades"), [])
+        self.assertIn(self.NONE_FITS, self.texts(answer, False))
 
     def test_when_nothing_fits_the_handler_is_told_whom_to_ask(self):
         answer = self.answer(farfar="G9001-1999")
@@ -782,6 +792,8 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
             [{"ok": None, "text": "Fars eget intyg finns som kopia på hans sida.", "rabbit": "G9003-2311"}],
         )
         self.assertEqual(self.checks(self.answer(), "Fars eget intyg"), [])  # only when a grandparent differs
+        self.login("hjalp")  # neither owner nor breeder of Max: GET …/paper-certificate gives her 403
+        self.assertEqual(self.checks(self.answer(farfar="G9001-1999"), "Fars eget intyg"), [])
 
     def test_a_rabbit_the_user_may_not_read_is_never_offered(self):
         ht_row(
