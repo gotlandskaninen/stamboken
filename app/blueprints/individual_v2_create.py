@@ -358,7 +358,15 @@ def number_suggestion(args, may, genebank=None):
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
         if breeding is None:
             herd = mother.current_herd
-            return _new_litter_suggestion(herd, father, birth_date, may, open_mating(herd, mother, father, birth_date))
+            mating = open_mating(herd, mother, father, birth_date)
+            # the mating open in the herd the doe was sold from: refused before saving too, not only on Registrera
+            if (
+                mating is None
+                and herd is not None
+                and (elsewhere := mating_elsewhere(herd, mother, father, birth_date))
+            ):
+                return problem(409, "mating_in_other_herd", elsewhere)
+            return _new_litter_suggestion(herd, father, birth_date, may, mating)
     else:
         return problem(400, "Bad Request", "breeding_id query parameter is required")
 

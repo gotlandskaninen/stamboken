@@ -331,6 +331,10 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self.assertEqual(response.get_json()["title"], "mating_in_other_herd")
         self.assertIn(f"besättning {self.herds[1].herd}", response.get_json()["detail"])
         self.assertEqual(self._written(), before)
+        suggestion = self.client.get(
+            f"{URL}/suggest-number", query_string={"mother": "G1-1911", "father": "G2-1711", "birth_date": BIRTH}
+        )
+        self.assertEqual((suggestion.status_code, suggestion.get_json()["title"]), (409, "mating_in_other_herd"))
 
     def test_a_mating_changed_before_the_lock_is_refused(self):
         from unittest import mock
