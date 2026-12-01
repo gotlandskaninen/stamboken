@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import {
   isOutsideGenebankHerd,
+  kitsAtMost,
   matingQuestion,
   minSaleDate,
   stockholmToday,
@@ -117,5 +118,18 @@ describe("matingQuestion", () => {
       "2026-08-24",
     );
     expect(matingQuestion(["2026-08-23"], "2026-10-01", sale)).toBeNull();
+  });
+});
+
+describe("matingQuestion and kitsAtMost on odd dates (#355)", () => {
+  it("asks nothing about a day the month does not have, rather than throw", () => {
+    expect(
+      matingQuestion(["2025-03-25"], "2025-04-31", "2025-04-31"),
+    ).toBeNull();
+  });
+
+  it("gives the kits' greatest age from the earliest birth, 26 days after the mating", () => {
+    expect(kitsAtMost("2026-10-01", "2026-10-31")).toBe(4);
+    expect(kitsAtMost("2026-10-05", "2026-10-31")).toBeNull(); // 26 days: born today at the most
   });
 });

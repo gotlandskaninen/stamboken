@@ -76,7 +76,8 @@ export default function OversiktTab({
   };
 
   const matings = (breedings ?? [])
-    .filter((b) => !b.birth_date && b.breed_date)
+    // a mating closed without a birth ("Ingen kull", birth notes alone: #355) is no pregnancy
+    .filter((b) => !b.birth_date && !b.birth_notes && b.breed_date)
     .sort((a, b) => (a.breed_date || "").localeCompare(b.breed_date || ""));
 
   // Same "last five active" selection as the old recentRabbits,

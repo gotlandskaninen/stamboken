@@ -217,9 +217,6 @@ function Body({
     buyerDraft(existing?.kopare),
   );
   const [asking, setAsking] = React.useState(false);
-  const [draktig, setDraktig] = React.useState<MatingAnswer | null>(
-    existing?.draktig ?? null,
-  );
   const close = () => {
     const initial = buyerDraft(existing?.kopare);
     if (
@@ -235,12 +232,29 @@ function Body({
   const keptId = existing?.kopare_id != null && !existing.kopare;
   const chosen = { till: "utanfor", ar, manad, dag: dag ? Number(dag) : null };
   const date = eventDate(chosen);
+  const badDay =
+    manad !== null &&
+    !!dag &&
+    (Number(dag) < 1 ||
+      Number(dag) > new Date(Date.UTC(ar, manad, 0)).getUTCDate());
   // #355: a sale in the genebank asks about the doe's open mating 26–38 days before it, or in the month without a day
-  const first = date && !chosen.dag ? `${date.slice(0, 8)}01` : date;
-  const mating =
-    !outside && code && date && first
-      ? matingQuestion(rabbit?.oppna_parningar, first, date)
+  const askedFor = (s: Pick<SaldState, "till" | "ar" | "manad" | "dag">) => {
+    const last = s.till && s.till !== "utanfor" ? eventDate(s) : null;
+    const first = last && s.dag === null ? `${last.slice(0, 8)}01` : last;
+    return last && first
+      ? matingQuestion(rabbit?.oppna_parningar, first, last)
       : null;
+  };
+  const mating = askedFor({ ...chosen, till: outside ? "utanfor" : code });
+  // the answer belongs to the rabbit and the mating it was given for (another date may ask about another one)
+  const [answered, setAnswered] = React.useState(() => {
+    const asked = existing?.draktig ? askedFor(existing) : null;
+    return asked && existing?.draktig
+      ? { key: `${number}|${asked}`, answer: existing.draktig }
+      : null;
+  });
+  const draktig =
+    mating && answered?.key === `${number}|${mating}` ? answered.answer : null;
   const kept = canSell && keptId && date === rabbit?.kept_buyer_date;
   const removed = outside && buyerRemoved(rabbit, chosen);
   // A sale the report holds, unchanged here: its buyer is stored. A sale only in
@@ -293,12 +307,14 @@ function Body({
         ? "Skriv köparens e-post."
         : null,
     month: manad === null ? "Välj månad." : null,
+    day: badDay ? "Dagen finns inte i månaden." : null,
+    // a paper may not say: unanswered, the mating stays with the seller
     mating: !mating
       ? null
-      : !draktig
-        ? "Svara om honan är dräktig."
-        : draktig === "har_fott"
-          ? "Försäljningen kan inte sparas förrän födseln är registrerad."
+      : draktig === "har_fott"
+        ? "Försäljningen kan inte sparas förrän födseln är registrerad."
+        : !draktig && !isPaper
+          ? "Svara om honan är dräktig."
           : null,
     acknowledge:
       onRegister && !acknowledged
@@ -497,16 +513,27 @@ function Body({
               inputMode="numeric"
               maxLength={2}
               value={dag}
+              aria-invalid={!!errors.day}
+              aria-describedby={errors.day ? "sold-day-error" : undefined}
               onChange={(e) => setDag(e.target.value.replace(/\D/g, ""))}
             />
           </label>
+          {errors.day && (
+            <p id="sold-day-error" className={styles.errorText}>
+              {errors.day}
+            </p>
+          )}
         </div>
         {mating && (
           <MatingQuestion
             breedDate={mating}
+            saleDay={chosen.dag ? date : null}
             value={draktig}
-            onChange={setDraktig}
+            onChange={(a) =>
+              setAnswered(a ? { key: `${number}|${mating}`, answer: a } : null)
+            }
             error={shown(errors.mating)}
+            optional={isPaper}
           />
         )}
         {onRegister && (

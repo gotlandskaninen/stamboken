@@ -291,6 +291,7 @@ describe("SalePanel with a buyer outside the association", () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     panel();
     type(/Köparens besättning/, "G9002");
+    await waitFor(() => expect(save().disabled).toBe(false)); // the doe's matings are read first (#355)
     fireEvent.click(save());
     await waitFor(() => expect(registerSale).toHaveBeenCalledTimes(1));
     expect(registerSale.mock.calls[0][2]).not.toHaveProperty("buyer");
@@ -643,9 +644,10 @@ describe("SalePanel asks about the doe's mating", () => {
 
   it("saves without an answer, and asks nothing about a sale outside", async () => {
     await asked();
-    expect(
-      screen.getByText(/Lämna frågan obesvarad, så stannar parningen/),
-    ).toBeTruthy();
+    const none = screen.getByRole("radio", {
+      name: /Inget svar\. Parningen stannar hos säljaren/,
+    }) as HTMLInputElement;
+    expect(none.checked).toBe(true); // a paper may not say
     const outside = screen.getByRole("checkbox", {
       name: "Köparen är utanför föreningen",
     });
@@ -660,5 +662,46 @@ describe("SalePanel asks about the doe's mating", () => {
         date: "2026-10-03",
       }),
     );
+  });
+});
+
+// #355: the answer belongs to its rabbit and mating, Spara waits for the doe's matings, and "Inget svar" clears it.
+describe("SalePanel and the doe's matings", () => {
+  const matings = (...oppna_parningar: string[]) => ({
+    ok: true,
+    data: { sales: [], oppna_parningar },
+  });
+
+  it("drops the answer when the rabbit changes, and clears it with Inget svar", async () => {
+    registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
+    panel(matings("2026-09-03"));
+    type(/Köparens besättning/, "G9002");
+    await screen.findByText(/Honan parades 2026-09-03/);
+    fireEvent.click(screen.getByRole("radio", { name: /Ja, hon är dräktig/ }));
+    type(/Individnummer/, "G9001-2512");
+    await waitFor(() =>
+      expect(rabbitSales).toHaveBeenCalledWith(12, "G9001-2512"),
+    );
+    await screen.findByText(/Honan parades 2026-09-03/);
+    const yes = screen.getByRole("radio", {
+      name: /Ja, hon är dräktig/,
+    }) as HTMLInputElement;
+    expect(yes.checked).toBe(false);
+    fireEvent.click(yes);
+    fireEvent.click(screen.getByRole("radio", { name: /Inget svar/ }));
+    fireEvent.click(save());
+    await waitFor(() => expect(registerSale).toHaveBeenCalled());
+    expect(registerSale.mock.calls[0][2]).not.toHaveProperty("draktig");
+  });
+
+  it("waits for the lookup, and offers to try again when it fails", async () => {
+    panel({ ok: false, problem: { status: 500, detail: "fel" } });
+    type(/Köparens besättning/, "G9002");
+    expect(save().disabled).toBe(true); // the lookup has not answered yet
+    await screen.findByText(/Kunde inte läsa kaninens parningar/);
+    expect(save().disabled).toBe(true);
+    rabbitSales.mockResolvedValue(matings());
+    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+    await waitFor(() => expect(save().disabled).toBe(false));
   });
 });

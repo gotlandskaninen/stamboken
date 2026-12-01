@@ -411,7 +411,8 @@ function SellRabbitDialogContent({
             <MatingQuestion
               breedDate={mating}
               value={answer}
-              onChange={(a) => setAnswered({ mating, answer: a })}
+              saleDay={day}
+              onChange={(a) => setAnswered(a ? { mating, answer: a } : null)}
             />
           </Box>
         )}

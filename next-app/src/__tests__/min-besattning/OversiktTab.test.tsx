@@ -97,3 +97,36 @@ describe("OversiktTab Snabbåtgärder", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+// #355: a mating closed without a birth ("Ingen kull") is no pregnancy, and no to-do
+describe("OversiktTab and a mating closed with Ingen kull", () => {
+  it("shows the open mating, not the closed one", () => {
+    render(
+      <OversiktTab
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={
+          [
+            ...breedings,
+            {
+              id: 43,
+              mother: "G9001-2103",
+              mother_name: "Tussan",
+              father: "G9002-2005",
+              father_name: "Bruno",
+              birth_date: null,
+              birth_notes: "Ingen kull",
+              breed_date: daysAgo(40),
+            },
+          ] as any
+        }
+        herdNumber="G9001"
+        genebankId={1}
+        onGoTab={vi.fn()}
+        onNewLitter={vi.fn()}
+        onNewMating={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText(/Lilja/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Tussan/)).toBeNull();
+  });
+});

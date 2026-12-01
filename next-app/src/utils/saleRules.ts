@@ -95,6 +95,7 @@ export function matingQuestion(
   first: string,
   last: string,
 ): string | null {
+  if (!isValid(parseISO(first)) || !isValid(parseISO(last))) return null; // a day the month does not have
   const days = (mated: string) =>
     differenceInCalendarDays(parseISO(last), parseISO(mated));
   const earliest = format(
@@ -110,4 +111,15 @@ export function matingQuestion(
   )[0];
   if (!nearest) return null;
   return first !== last || days(nearest) >= MIN_GESTATION_DAYS ? nearest : null;
+}
+
+/**
+ * The greatest age, in days, of kits born after a mating on `breedDate` by a sale on `saleDay`: a birth comes 26
+ * days after the mating at the earliest. Null under one day, as the API's mating_refusal says it.
+ */
+export function kitsAtMost(breedDate: string, saleDay: string): number | null {
+  const days =
+    differenceInCalendarDays(parseISO(saleDay), parseISO(breedDate)) -
+    MIN_GESTATION_DAYS;
+  return Number.isFinite(days) && days >= 1 ? days : null;
 }

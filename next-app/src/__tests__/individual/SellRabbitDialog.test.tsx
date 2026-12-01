@@ -490,7 +490,11 @@ describe("SellRabbitDialog asks about the doe's mating", () => {
       screen.getByText("Honan parades 2025-04-14. Är hon fortfarande dräktig?"),
     ).toBeTruthy();
     expect(confirm().disabled).toBe(true);
-    fireEvent.click(screen.getByRole("radio", { name: /Nej, hon har fött/ }));
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: "Nej, hon har fött. Ungarna är högst 4 dagar gamla och stannar hos säljaren.",
+      }),
+    );
     expect(screen.getByRole("alert").textContent).toContain(
       "Registrera först födseln på parningen",
     );
