@@ -480,7 +480,8 @@ def item_detail(item_id):
 
 # [Next.js] The rabbit's active sales, for the sale panel: does the proof show a sale already registered, and
 # has that sale its buyer outside the association? A yes or no only, never a name (ADR-0016). And the doe's open
-# matings in her herd by date, which the panel asks about (#355).
+# matings in her herd by date, which the panel asks about (#355), unless the sale is dated before her latest row
+# (`senaste_datum`): …/overlat writes that one as a correction, which moves no mating.
 @inbox_bp.route("/inkorg/<int:item_id>/kanin/<number>/forsaljningar", methods=["GET"])
 @json_login_required
 @_queue_worker
@@ -491,7 +492,14 @@ def rabbit_sales(item_id, number):
         return problem(404, "Hittades inte", "Posten eller kaninen finns inte.")
     herd = Individual.get_by_id(individual["id"]).current_herd
     matings = open_mating_dates([individual["id"]], herd.id).get(individual["id"], [])
-    return jsonify({"sales": inbox.active_sales(individual["id"]), "oppna_parningar": matings})
+    latest = current_holder_row(individual["id"])
+    return jsonify(
+        {
+            "sales": inbox.active_sales(individual["id"]),
+            "oppna_parningar": matings,
+            "senaste_datum": coerce_date(latest.herd_tracking_date).isoformat() if latest else None,
+        }
+    )
 
 
 @inbox_bp.route("/inkorg/<int:item_id>/ta", methods=["POST"])
@@ -1074,7 +1082,7 @@ def transfer(item_id, document_id):
             ):
                 # A correction: before the rabbit's latest row, a manager's or an admin's (ADR-0017 level 2).
                 operation = uuid.uuid4()
-                event = {"kind": "TRANSFER", "date": date, "herd": herd, "draktig": mating}
+                event = {"kind": "TRANSFER", "date": date, "herd": herd}  # a correction moves no mating (#355)
                 (row,) = correct_herd_tracking(
                     individual, user, operation, [], [event if buyer is None else {**event, "buyer": buyer}]
                 )

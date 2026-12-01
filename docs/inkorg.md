@@ -1039,10 +1039,12 @@ Kaninens aktiva flyttar (`TRANSFER`, `CORRECTION`), för panelen: visar beviset 
 är registrerad, och har den köparen? `buyer` är `present`, `none` eller `removed` (köparen raderad eller
 gallrad: panelen frågar inte efter den igen), aldrig namn eller ort. `oppna_parningar` är honans
 parningar utan födsel i besättningen hon står i, som datum: panelen frågar om den som ligger 26–38
-dagar före säljdatumet (#355). För den som arbetar i kön och får läsa kaninen; 404 annars.
+dagar före säljdatumet (#355). `senaste_datum` är datumet på kaninens senaste rad: en försäljning före det
+blir en korrigering, som inte flyttar någon parning, så panelen frågar inte då. För den som arbetar i kön och
+får läsa kaninen; 404 annars.
 
 ```json
-{"sales": [{"herd": "GX1", "date": "2026-10-03", "kind": "TRANSFER", "buyer": "present"}], "oppna_parningar": []}
+{"sales": [{"herd": "GX1", "date": "2026-10-03", "kind": "TRANSFER", "buyer": "present"}], "oppna_parningar": [], "senaste_datum": "2026-10-03"}
 ```
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/overlat`
@@ -1080,8 +1082,8 @@ registreras igen, och `missing_proof` blir `false` när ingen försäljning i po
 
 **Korrigering.** Ligger datumet före kaninens senaste händelse är det en korrigering. Den gör
 bara genbanksansvarig för kaninens genbank och admin, och anropet skriver då in försäljningen på
-sin plats i historiken. Alla andra får 400. Försäljningen tar honans parning med sig som vilken
-försäljning som helst, bedömd mot sitt eget datum, och `draktig` gäller den också.
+sin plats i historiken. Alla andra får 400. En korrigering flyttar ingen parning (#355), och
+`draktig` används inte: genbanksansvarig flyttar kullens besättning om det behövs.
 
 **Svar 200:**
 

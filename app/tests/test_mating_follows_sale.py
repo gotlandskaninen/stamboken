@@ -253,79 +253,60 @@ class TestTheUndoMovesItBack(MatingTest):
             void_herd_tracking(sale.id, self.owner, UNDO_REASON, typed=False)
         self.assertEqual(self.at(mating)[0], "G2")
 
-    def test_the_managers_undo_moves_it_back_and_the_redo_moves_it_again(self):
+    def test_the_managers_undo_and_redo_leave_the_mating(self):
+        """A manager's rewrite of the history moves no mating: mating_elsewhere guards a second litter."""
         mating = self.mating(10)
         sale = self.sell()
         undone = undo_herd_tracking_operation(sale.operation_id, self.manager, "Fel köpare")
-        self.assertEqual(self.at(mating), ("G1", SELLER_NOTES, False, None))
+        self.assertEqual(self.at(mating), MOVED)
         undo_herd_tracking_operation(undone["undo_operation_id"], self.manager, "Rätt köpare ändå")
         self.assertEqual(self.at(mating), MOVED)
 
-    def test_a_correction_that_voids_the_sale_moves_it_back(self):
+    def test_a_correction_leaves_the_mating(self):
         mating = self.mating(10)
         sale = self.sell()
         correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [sale.id], [], reason="Såldes aldrig")
-        self.assertEqual(self.at(mating)[:2], ("G1", SELLER_NOTES))
+        self.assertEqual(self.at(mating), MOVED)
+        other = make_individual(self.g1, "G1-2410", date(2024, 1, 1))
+        mated = self.today - timedelta(days=45)
+        moved = self.mating(45, doe=other)
+        sale = self.sell(other, day=mated + timedelta(days=9))
+        event = {"kind": "TRANSFER", "date": (mated + timedelta(days=39)).isoformat(), "herd": "G2"}
+        correct_herd_tracking(other, self.manager, uuid.uuid4(), [sale.id], [event], reason="Fel datum")
+        self.assertEqual(self.at(moved), MOVED)  # a date fix to the same buyer: the common correction
 
-    def test_two_sales_corrected_away_together_leave_it_with_the_first_seller(self):
+    def test_two_sales_corrected_away_together_leave_it_where_it_is(self):
         mating = self.mating(10)
-        first = self.sell()
+        first = self.sell(day=self.today - timedelta(days=5))
         db.Herd.create(genebank=self.genebanks[0], herd="G3")
-        second = self.sell(herd="G3", user=self.manager)
-        op = uuid.uuid4()
-        correct_herd_tracking(self.doe, self.manager, op, [first.id, second.id], [], reason="Såldes aldrig")
-        self.assertEqual(self.at(mating), ("G1", SELLER_NOTES, False, None))
-        undo_herd_tracking_operation(op, self.manager, "Såldes ändå")  # both sales back, oldest first
+        second = self.sell(herd="G3", user=self.manager, day=self.today - timedelta(days=2))
+        correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [first.id, second.id], [], reason="Såldes aldrig")
         self.assertEqual(self.at(mating), ("G3", MOVED_MATING_NOTE.format(herd="G1"), False, None))
 
-    def test_a_correction_that_writes_the_sale_again_keeps_it_with_the_buyer(self):
-        mating = self.mating(10)
-        sale = self.sell()
-        event = {"kind": "TRANSFER", "date": (self.today - timedelta(days=1)).isoformat(), "herd": "G2"}
-        correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [sale.id], [event], reason="Fel datum")
+    def test_a_managers_void_of_an_earlier_sale_moves_nothing(self):
+        """Sold G1 → G2 ten days after the mating (it moved), then G2 → G3 43 days after it (it stayed in G2)."""
+        mated = self.today - timedelta(days=45)
+        mating = self.mating(45)
+        first = self.sell(day=mated + timedelta(days=10))
+        db.Herd.create(genebank=self.genebanks[0], herd="G3")
+        self.sell(herd="G3", user=self.manager, day=self.today - timedelta(days=2))
+        self.assertEqual(self.at(mating), MOVED)
+        void_herd_tracking(first.id, self.manager, "Fel rad")  # not the doe's latest move: she stays in G3
         self.assertEqual(self.at(mating), MOVED)
 
-    def test_ingen_kull_is_logged_and_opened_again_by_the_undo(self):
+    def test_ingen_kull_is_logged_and_opened_again_by_the_sellers_undo(self):
         mating = self.mating(30)
         sale = self.sell(mating="ingen_kull")
         (closed,) = db.IndividualCommand.select().where(db.IndividualCommand.command == CLOSE_MATING)
         self.assertEqual(closed.before, {"breeding": mating.id, "birth_notes": None})
         self.assertEqual((closed.after["sale_row"], closed.after["answer"]), (sale.id, "ingen_kull"))
-        undone = undo_herd_tracking_operation(sale.operation_id, self.manager, "Fel köpare")
-        self.assertEqual(self.at(mating), STAYED)  # open again at the seller's
-        undo_herd_tracking_operation(undone["undo_operation_id"], self.manager, "Rätt köpare ändå")
-        self.assertEqual(self.at(mating), ("G1", SELLER_NOTES, True, NO_LITTER))
         void_herd_tracking(sale.id, self.owner, UNDO_REASON, typed=False)  # the seller's own Ångra
-        self.assertEqual(self.at(mating), STAYED)
-
-    def test_a_correction_judges_the_sale_by_its_new_date(self):
-        """A sale 9 days after the mating, corrected to 39: the mating goes back and stays, as for any sale then."""
-        mated = self.today - timedelta(days=45)
-        mating = self.mating(45)
-        sale = self.sell(day=mated + timedelta(days=9))
-        self.assertEqual(self.at(mating), MOVED)
-        event = {"kind": "TRANSFER", "date": (mated + timedelta(days=39)).isoformat(), "herd": "G2"}
-        correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [sale.id], [event], reason="Fel datum")
-        self.assertEqual(self.at(mating), STAYED[:2] + (False, None))
-
-    def test_a_correction_keeps_the_answer_for_the_same_mating_while_it_still_asks(self):
-        mating = self.mating(32)
-        sale = self.sell(mating="draktig")
-        event = {"kind": "TRANSFER", "date": (self.today - timedelta(days=1)).isoformat(), "herd": "G2"}  # 31 days
-        correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [sale.id], [event], reason="Fel datum")
-        self.assertEqual(self.at(mating), MOVED)
-
-    def test_two_sales_rewritten_together_take_it_along_in_order(self):
-        mating = self.mating(10)
-        first = self.sell(day=self.today - timedelta(days=5))
-        db.Herd.create(genebank=self.genebanks[0], herd="G3")
-        second = self.sell(herd="G3", user=self.manager, day=self.today - timedelta(days=2))
-        events = [
-            {"kind": "TRANSFER", "date": (self.today - timedelta(days=4)).isoformat(), "herd": "G2"},
-            {"kind": "TRANSFER", "date": (self.today - timedelta(days=1)).isoformat(), "herd": "G3"},
-        ]
-        correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [first.id, second.id], events, reason="Datum")
-        self.assertEqual(self.at(mating), ("G3", MOVED_MATING_NOTE.format(herd="G1"), False, None))
+        self.assertEqual(self.at(mating), STAYED)  # open again at the seller's
+        other = make_individual(self.g1, "G1-2411", date(2024, 1, 1))
+        closed = self.mating(30, doe=other)
+        sale = self.sell(other, mating="ingen_kull")
+        undo_herd_tracking_operation(sale.operation_id, self.manager, "Fel köpare")  # a manager's rewrite
+        self.assertEqual(self.at(closed), ("G1", SELLER_NOTES, True, NO_LITTER))
 
     def test_ingen_kull_holds_no_gestation(self):
         closed, open_ = self.mating(32), self.mating(32, doe=make_individual(self.g1, "G1-2409", date(2024, 1, 1)))
@@ -377,6 +358,7 @@ class TestTheInbox(MatingTest):
         self.login("hjalp")
         read = self.client.get(f"/api/v2/inkorg/{item.id}/kanin/{self.doe.number}/forsaljningar").get_json()
         self.assertEqual(read["oppna_parningar"], [mating.breed_date.isoformat()])
+        self.assertEqual(read["senaste_datum"], "2024-01-01")  # her birth row: a sale before it is a correction
         path = f"/{item.id}/dokument/{document.id}/overlat"
         body = {"individual": self.doe.number, "herd": "G2", "date": self.today.isoformat()}
         self.assertEqual(self.post(path, **body, draktig="kanske").status_code, 400)
