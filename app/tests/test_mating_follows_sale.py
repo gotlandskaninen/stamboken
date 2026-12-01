@@ -362,6 +362,8 @@ class TestTheReport(ArsrapportTest):
 
     def test_skicka_refuses_har_fott_and_moves_on_draktig(self):
         mating = self.mating(30)
+        dry = self.api("POST", "/besattning/G9001/2025/torrkorning", **self.skicka(draktig="har_fott")).get_json()
+        self.assertEqual(dry["refusals"][0]["message"], mating_refusal(mating, "har_fott"))
         refused = self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig="har_fott"))
         self.assertEqual(refused.status_code, 422, refused.get_json())
         self.assertEqual(refused.get_json()["refusals"][0]["message"], mating_refusal(mating, "har_fott"))
