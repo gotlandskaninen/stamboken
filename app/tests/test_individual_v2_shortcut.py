@@ -281,6 +281,43 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             (6, "G1-2561"),
         )
 
+    def test_a_mating_number_of_last_year_is_not_kept_after_new_year(self):
+        # Mated 1 December 2024 and numbered 5 there (mating + 30 days counts in 2024); born 2 January 2025, the
+        # year's first litter: 1, not last year's 5
+        mating = self._mating(date(2024, 12, 1))
+        db.Breeding.update(litter_number=5).where(db.Breeding.id == mating.id).execute()
+        self._login()
+        response = self.client.post(URL, json=self._body(birth_date="2025-01-02", paper_number="G1-2511"))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"], {"id": mating.id, "litter_number": 1, "created": False})
+
+    def test_an_unnumbered_litter_is_ordered_by_id_among_same_day_litters(self):
+        # A (the older row, unnumbered) and B (a later row, numbered 1) born the same day: check_litter_order puts
+        # A first, so A's first certificate cannot take 2 after B; the renumber conflict instead
+        self._litter(date(2025, 5, 10), None, mother=self.parents[0], father=self.parents[1])
+        self._litter(date(2025, 5, 10), 1)
+        db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
+        before = self._written()
+        self._login()
+        response = self.client.post(URL, json=self._body(certificate_type="digital", paper_certificate=None))
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "litter_order_conflict"))
+        self.assertEqual(self._written(), before)
+        response = self.client.post(URL, json=self._body(paper_number="G1-2521"))
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(self._written(), before)
+
+    def test_a_numbered_mating_out_of_order_gets_the_next_number(self):
+        # The mating's 1 no longer fits (litter 2 was born before this birth), and mated 28 days before, its
+        # estimate (mating + 30 days) lies after the birth: counted against itself it would be a false order
+        # conflict; left out, the birth takes the year's next, 3
+        self._litter(date(2025, 3, 1), 2)
+        mating = self._mating(date(2025, 4, 12))
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == mating.id).execute()
+        self._login()
+        response = self.client.post(URL, json=self._body(paper_number="G1-2531"))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"], {"id": mating.id, "litter_number": 3, "created": False})
+
     def test_a_mating_changed_before_the_lock_is_refused(self):
         from unittest import mock
 
@@ -494,6 +531,17 @@ class TestShortcutSuggestion(ShortcutMixin, DatabaseTest):
         self.assertEqual(
             (data["suggested"], data["breeding_id"], data["open_mating"]),
             ("G1-2511", None, {"id": mating.id, "breed_date": "2025-04-05"}),
+        )
+
+    def test_names_the_open_mating_on_a_number_conflict_too(self):
+        # A numbered litter born later: the order conflict (the paper flow's), and the mating that gets the birth
+        mating = self._mating(date(2025, 4, 5))
+        self._litter(date(2025, 8, 1), 1)
+        self._login()
+        response = self._suggest()
+        self.assertEqual(
+            (response.status_code, response.get_json()["title"], response.get_json()["open_mating"]),
+            (409, "litter_order_conflict", {"id": mating.id, "breed_date": "2025-04-05"}),
         )
 
     def test_refusals_match_the_registration(self):

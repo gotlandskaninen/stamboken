@@ -347,7 +347,12 @@ export async function suggestIndividualNumber(
   litter: number | { mother: string; father: string; birth_date: string },
 ): Promise<
   | { success: true; data: IndividualNumberSuggestion }
-  | { success: false; error: string; errorTitle?: string }
+  | {
+      success: false;
+      error: string;
+      errorTitle?: string;
+      openMating?: IndividualNumberSuggestion["open_mating"];
+    }
 > {
   const query =
     typeof litter === "number"
@@ -360,7 +365,14 @@ export async function suggestIndividualNumber(
     return { success: true, data: result };
   } catch (e) {
     if (e instanceof ApiError) {
-      return { success: false, error: e.detail, errorTitle: e.title };
+      return {
+        success: false,
+        error: e.detail,
+        errorTitle: e.title,
+        openMating: e.extensions.open_mating as
+          | IndividualNumberSuggestion["open_mating"]
+          | undefined,
+      };
     }
     console.error("suggestIndividualNumber failed:", e);
     return { success: false, error: "unexpected_error" };

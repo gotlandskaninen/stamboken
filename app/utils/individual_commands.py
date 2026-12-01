@@ -67,7 +67,6 @@ from utils.individual_number_v2 import (
     conflict_extensions,
     kept_litter_number,
     litter_mismatch,
-    litter_year,
     number_check,
     parse_number,
     validate_first_certificate,
@@ -1227,10 +1226,8 @@ class RegisterLitter(PolicyCommand):
             )
         else:  # the open mating gets the birth; a number a renumber gave it stays only where it still fits
             mating = Breeding.get_by_id(self.mating_id)
-            # Born in another year than its mating counted in: unnumbered, as a new report litter, so no other
-            # writer of that year (unlocked here) can collide with it
-            same_year = litter_year(mating) == self.birth_date.year
-            number = kept_litter_number(mating, self.birth_date) if same_year else None
+            # Born in another year than its mating counted in: unnumbered, as a new report litter (kept_litter_number)
+            number = kept_litter_number(mating, self.birth_date)
             # the birth columns only: the parents are not written
             for field, value in {**birth, "litter_number": number}.items():
                 setattr(mating, field, value)

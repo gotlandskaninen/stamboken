@@ -293,14 +293,8 @@ class TestRegisterLitter(LitterTest):
 
     def test_a_mating_whose_number_belongs_to_another_year_is_left_unnumbered(self):
         # Mated 3 December 2024: counted in 2025 (mating + 30 days) and numbered 1 there. Born 31 December 2024,
-        # it is a 2024 litter, where 1 is taken: the report's litter is left unnumbered, as a new one is.
-        db.Breeding.create(
-            breeding_herd_id=self.g1,
-            mother=self.buck,
-            father=self.doe,
-            birth_date=date(2024, 6, 1),
-            litter_number=1,
-        )
+        # it is a 2024 litter: 2025's number is not 2024's, so the report's litter is left unnumbered, as a new one
+        # is (2024 has no litter 1 here, so only the year decides).
         mating = db.Breeding.create(
             breeding_herd_id=self.g1,
             mother=self.doe,

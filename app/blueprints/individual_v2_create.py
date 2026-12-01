@@ -823,13 +823,12 @@ def _new_litter_suggestion(herd, father, birth_date, may, mating=None):
     """
     if refusal := _new_litter_refusal(herd, father, birth_date, may):
         return refusal
+    # named on a number conflict too: the paper flow goes on, and the birth still goes to this mating
+    named = {"open_mating": {"id": mating.id, "breed_date": str(mating.breed_date)}} if mating is not None else {}
     litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating)
     if litter_number is None:
-        return problem(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED)
-    suggestion = _first_slot_suggestion(herd, birth_date, litter_number)
-    if mating is not None:
-        suggestion["open_mating"] = {"id": mating.id, "breed_date": str(mating.breed_date)}
-    return jsonify(suggestion), 200
+        return problem(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED, **named)
+    return jsonify({**_first_slot_suggestion(herd, birth_date, litter_number), **named}), 200
 
 
 def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):

@@ -921,7 +921,8 @@ def kept_litter_number(mating, birth_date):
     no other litter of the birth year has it, and the year's other numbered litters stay in birth order. Else None.
     """
     number = mating.litter_number
-    if number is None:
+    # a number of the year the mating counted in (mating + 30 days): born in another year, it is not that year's
+    if number is None or litter_year(mating) != birth_date.year:
         return None
     own = (birth_date, mating.id)  # born the same day: ordered by row id, as check_litter_order
     for other in herd_year(mating.breeding_herd_id, birth_date.year).where(Breeding.id != mating.id):
@@ -962,7 +963,13 @@ def number_from_certificate(breeding, paper_number):
         herd_year(breeding.breeding_herd_id, breeding.birth_date.year)
         .where(
             Breeding.litter_number.is_null(False)
-            & ((Breeding.litter_number >= wanted) | (born > breeding.birth_date))
+            & (
+                (Breeding.litter_number >= wanted)
+                | (born > breeding.birth_date)
+                | (
+                    (born == breeding.birth_date) & (Breeding.id > breeding.id)
+                )  # same day: by id, as check_litter_order
+            )
             & (Breeding.id != breeding.id)
         )
         .order_by(Breeding.litter_number, Breeding.id)
@@ -1003,7 +1010,8 @@ def number_unnumbered_litter(user, breeding, certificate_type, paper_number, pap
         check = number_check(user, paper_number, breeding=breeding, paper_certificate=paper_certificate)
         _, number, position = parse_number(number_to_register(check, resolution))[1:]
     else:
-        number = new_litter_number(breeding.breeding_herd_id, breeding.birth_date, lock=True)
+        # the litter's own row, ordered among same-day litters by id as check_litter_order
+        number = new_litter_number(breeding.breeding_herd_id, breeding.birth_date, lock=True, exclude=breeding.id)
         if number is None:
             raise RosterActionError(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED)
     breeding.litter_number = number

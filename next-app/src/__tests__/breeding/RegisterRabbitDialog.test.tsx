@@ -220,6 +220,32 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     expect(suggestIndividualNumber).toHaveBeenCalledTimes(2);
   }, 20000);
 
+  it("names the open mating on a number conflict too (#352)", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: false,
+      error: "Kullen är född före en kull som redan har kullnummer det året.",
+      errorTitle: "litter_order_conflict",
+      openMating: { id: 7, breed_date: "2025-04-05" },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+      />,
+    );
+    pick(/^Mor/, /Saga/);
+    pick(/^Far/, /Storm/);
+    const birth = screen
+      .getByRole("group", { name: /Födelsedatum/ })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(birth, { target: { value: "2025-05-10" } });
+    expect(
+      await screen.findByText(/en parning från 5 april 2025 utan födsel/),
+    ).toBeDefined();
+  }, 20000);
+
   it("drops the last answer's mating while the next one is fetched", async () => {
     let answer!: (value: unknown) => void;
     suggestIndividualNumber

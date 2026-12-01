@@ -166,6 +166,9 @@ export function RegisterRabbitDialog({
   // A new litter born before a numbered one gets no suggestion (409); on paper the
   // registration's number check still answers, with what the breeder must do
   const [litterOrder, setLitterOrder] = useState(false);
+  // Lägg till kanin: the parents' open mating that gets the birth (#352), also named on a number conflict
+  const [openMating, setOpenMating] =
+    useState<IndividualNumberSuggestion["open_mating"]>(undefined);
   const [isLoadingSuggestion, setIsLoadingSuggestion] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
@@ -197,6 +200,7 @@ export function RegisterRabbitDialog({
         : null);
     if (litter === null) {
       setSuggestion(null);
+      setOpenMating(undefined);
       setLitterOrder(false);
       setIsLoadingSuggestion(false);
       return;
@@ -204,7 +208,10 @@ export function RegisterRabbitDialog({
     setIsLoadingSuggestion(true);
     // Lägg till kanin: the last answer named other parents or another date (its mating, its number), so it goes
     // until this one comes and Registrera waits for it
-    if (breedingId == null) setSuggestion(null);
+    if (breedingId == null) {
+      setSuggestion(null);
+      setOpenMating(undefined);
+    }
     let result;
     try {
       result = await suggestIndividualNumber(litter);
@@ -219,11 +226,13 @@ export function RegisterRabbitDialog({
     setIsLoadingSuggestion(false);
     if (result.success) {
       setSuggestion(result.data);
+      setOpenMating(result.data.open_mating);
       setSelectedPosition(result.data.suggested_position);
       setLitterOrder(false);
       setError(null);
     } else {
       setSuggestion(null);
+      setOpenMating("openMating" in result ? result.openMating : undefined);
       setLitterOrder(result.errorTitle === "litter_order_conflict");
       setError(result.error);
     }
@@ -360,7 +369,7 @@ export function RegisterRabbitDialog({
             birth_date: birthDateIso!,
             litter_size: parseInt(litterSize),
             // the mating the dialog named, or none: another one at the API is a 409 (#352)
-            open_mating_id: suggestion?.open_mating?.id ?? null,
+            open_mating_id: openMating?.id ?? null,
           };
       const result = await registerIndividual({
         ...litter,
@@ -682,12 +691,12 @@ export function RegisterRabbitDialog({
                     })}
                   </Typography>
                 )}
-                {suggestion?.open_mating && (
+                {openMating && (
                   <Alert severity="info">
                     {t("addRabbit.shortcutMatingFound", {
                       // a local midnight: an ISO date alone parses as UTC, a day early west of it
                       date: new Date(
-                        `${suggestion.open_mating.breed_date}T00:00:00`,
+                        `${openMating.breed_date}T00:00:00`,
                       ).toLocaleDateString("sv-SE", {
                         day: "numeric",
                         month: "long",
@@ -1104,7 +1113,7 @@ export function RegisterRabbitDialog({
           >
             {isPending
               ? t("addRabbit.saving")
-              : suggestion?.open_mating
+              : openMating
                 ? t("addRabbit.saveWithBirth")
                 : t("addRabbit.save")}
           </Button>
