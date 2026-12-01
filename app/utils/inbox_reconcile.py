@@ -403,20 +403,20 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
     `user` may read is named, and a change in the history only to someone who may read the history.
     """
     keys = [gp for gp, (r, _) in _GRANDPARENTS.items() if r == role]
-    # A grandparent typed with its parent's number is a misread box, which has its own check.
-    differ = [
-        gp for gp in keys if rows[gp]["status"] == DIFFERS and view.rabbit(grand[gp]) and numbers[gp] != numbers[role]
-    ]
+    # A grandparent typed with the mother's or father's number is a misread box (a shifted row), never a grandparent:
+    # its parent's has its own check, and the pair search would offer the rabbit's own siblings.
+    shifted = {gp for gp in keys if numbers[gp] and numbers[gp] in (numbers["mother"], numbers["father"])}
+    differ = [gp for gp in keys if rows[gp]["status"] == DIFFERS and view.rabbit(grand[gp]) and gp not in shifted]
     if not differ:
         return []
     label, pair = _LABELS[role], f"{_LABELS[keys[0]]} och {_LABELS[keys[1]].lower()}"
     checks = []
     for gp in differ:  # a typo: one character off, the rule of "Menar du"
-        theirs = grand[gp].number
-        if _one_off(numbers[gp] or typed[gp].upper(), theirs):
+        theirs, typed_number = grand[gp].number, numbers[gp] or typed[gp].upper()
+        if typed_number != theirs and _one_off(typed_number, theirs):  # the same number differs only by its rabbit
             text = f"{_LABELS[gp]}: troligen felskrivet eller felläst. Stamboken har {theirs}."
             checks.append({**_check(None, text), "fill": {"key": gp, "value": theirs}})
-    on_paper = {_GRANDPARENTS[gp][1]: view.rabbit(found[gp]) for gp in keys}
+    on_paper = {_GRANDPARENTS[gp][1]: view.rabbit(found[gp]) if gp not in shifted else None for gp in keys}
     litters = []
     if on_paper["father"] and on_paper["mother"]:
         same = (Breeding.father == on_paper["father"].id) & (Breeding.mother == on_paper["mother"].id)

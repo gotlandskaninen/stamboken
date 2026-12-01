@@ -78,8 +78,9 @@ export function ProposalChecks({
 }) {
   return checks.length > 0 ? (
     <ul className={styles.checks} aria-label="Kontroller">
-      {checks.map(({ ok, text, fill, rabbit }) => (
-        <li key={text} data-ok={String(ok)}>
+      {checks.map(({ ok, text, fill, rabbit }, i) => (
+        // Two litters of one pair born the same day give the same line.
+        <li key={`${i}-${text}`} data-ok={String(ok)}>
           <span aria-hidden="true">
             {ok === true ? "✓" : ok === false ? "✗" : "·"}
           </span>{" "}

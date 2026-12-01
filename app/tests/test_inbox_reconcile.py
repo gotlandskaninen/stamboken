@@ -807,6 +807,19 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
         self.assertEqual(self.checks(answer, "Farfar och farmor på pappret är föräldrar till"), [])
         self.assertNotIn("G9002-2311", " ".join(self.texts(answer)))
 
+    def test_a_shifted_row_never_offers_the_rabbits_own_brother(self):
+        # An earlier litter of the mother and father, with a buck: farfar and farmor typed with their numbers.
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 5, 1), [("G9001-2411", "male", "Bror")])
+        answer = self.answer(farfar="G9003-2311", farmor="G9001-2211")
+        self.assertNotIn("G9001-2411", " ".join(self.texts(answer)))
+        self.assertEqual(self.checks(answer, "Farfar och farmor"), [])
+
+    def test_the_registrys_own_number_is_no_typo(self):
+        db.Individual.update(voided=True).where(db.Individual.number == "G9003-2011").execute()
+        answer = self.answer()  # farfar typed G9003-2011, the registry's, which no longer finds him
+        self.assertEqual(self.row(answer, "farfar")[0], "skiljer")
+        self.assertEqual(self.checks(answer, "Farfar: troligen"), [])
+
     def test_a_grandparent_typed_as_its_parent_is_only_the_misread_box(self):
         answer = self.answer(farfar="G9003-2311")
         self.assertIn("Farfar har samma nummer som far.", self.texts(answer, False))
