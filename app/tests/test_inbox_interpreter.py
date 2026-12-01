@@ -16,9 +16,9 @@ import utils.settings as settings
 from PIL import Image, ImageDraw, ImageStat
 
 
-def _answer(content, status=200):
+def _answer(content, status=200, done_reason="stop"):
     response = mock.Mock(status_code=status, text="")
-    response.json.return_value = {"message": {"content": content}}
+    response.json.return_value = {"message": {"content": content}, "done_reason": done_reason}
     response.raise_for_status.side_effect = requests.HTTPError(str(status)) if status >= 400 else None
     return response
 
@@ -82,6 +82,49 @@ class TestInterpreter(unittest.TestCase):
             interpreter.SCHEMA["properties"]["mormor"]["required"], ["genbanksnr", "ar_kull_individ", "namn"]
         )
 
+    def test_every_field_of_the_reading_has_an_end(self):
+        # #120: Gemma repeated text in one field until num_predict cut the answer. maxLength lets the grammar close
+        # the string; sex is a choice instead (an enum, without maxLength beside it).
+        def strings(schema):
+            for key, sub in schema["properties"].items():
+                yield from strings(sub) if sub["type"] == "object" else [(key, sub)]
+
+        lengths = {key: sub.get("maxLength") for key, sub in strings(interpreter.SCHEMA)}
+        self.assertEqual(lengths.pop("kon"), None)
+        self.assertEqual(interpreter.SCHEMA["properties"]["kon"]["enum"], ["Hona", "Hane", ""])
+        self.assertEqual({key for key, length in lengths.items() if length == 60}, {"namn", "farg"})
+        self.assertEqual({length for key, length in lengths.items() if key not in ("namn", "farg")}, {20})
+
+    def test_a_value_that_fills_its_field_is_unreadable(self):
+        # What fills the whole length is the repetition the grammar stopped, never a value: an empty field, as the
+        # prompt asks for what cannot be read, and the handler types it.
+        answer = {
+            "levande_efter_6_veckor": "4 4 4 4 4 4 4 4 4 4 ",
+            "fodda_i_kullen": "5",
+            "namn": "x" * 59,
+            "far": {"namn": "Mira Mira Mira Mira Mira Mira Mira Mira Mira Mira Mira Mira ", "genbanksnr": "G9001"},
+        }
+        self.assertEqual(
+            interpreter.conform(answer, interpreter.SCHEMA),
+            {
+                "levande_efter_6_veckor": "",
+                "fodda_i_kullen": "5",
+                "namn": "x" * 59,
+                "far": {"namn": "", "genbanksnr": "G9001"},
+            },
+        )
+
+    def test_an_answer_cut_at_num_predict_is_an_error_of_its_own(self):
+        # Even when the part that came back happens to parse: a cut answer is never a reading.
+        for content in ('{"genbanksnr": "G9001", "namn": "Mira Mira Mira', "{}"):
+            with (
+                self.subTest(content),
+                mock.patch.object(requests, "post", return_value=_answer(content, done_reason="length")),
+            ):
+                with self.assertRaises(interpreter.AnswerCut):
+                    interpreter.interpret(b"jpeg-bytes")
+        self.assertTrue(issubclass(interpreter.AnswerCut, interpreter.InterpretationError))
+
     def test_the_answer_is_held_to_the_schema(self):
         answer = {
             "genbanksnr": "G9001\x00",  # NUL: jsonb refuses it
@@ -101,12 +144,17 @@ class TestInterpreter(unittest.TestCase):
             conformed,
             {
                 "genbanksnr": "G9001",
-                "namn": "x" * interpreter.MAX_STRING,
+                "namn": "",  # longer than its field: unreadable
                 "farg": "vit",
                 "mor": {"genbanksnr": "G9001", "namn": "Mira"},
             },
         )
         self.assertIsNone(interpreter.conform([], interpreter.SCHEMA))
+        # A field without a length of its own (the seller and buyer's) is cut instead.
+        self.assertEqual(
+            interpreter.conform({"kopare_namn": "x" * 5000}, interpreter.SALE_SCHEMA),
+            {"kopare_namn": "x" * interpreter.MAX_STRING},
+        )
 
     def test_conform_masks_a_token_after_normalizing_and_cutting(self):  # FA3
         with mock.patch.object(settings.mail, "link_secret", "test-link-secret"):

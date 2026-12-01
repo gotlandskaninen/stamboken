@@ -31,12 +31,22 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 2  # then the document is "misslyckad" and the handler types it
 TIMEOUT = 900  # seconds: a model on CPU takes minutes per photo, and longer while it loads
 MAX_SIDE = 2000  # pixels, the longest side of the photo the interpreter gets
-MAX_STRING = 200  # characters of a string the model answers; a field on a certificate is far shorter
+MAX_STRING = 200  # characters of a string the model answers where the schema gives it no maxLength (the sale's)
 _BACKGROUND_SCALE = 4  # the paper's background is estimated on a copy this many times smaller
+
+
+def _text(key):
+    """
+    A field of the reading, with an end (#120): measured 2026-12-01, Gemma repeated text in one field until
+    num_predict cut the answer on 4 of 32 photos. With maxLength the grammar closes the string, the rest of the
+    answer is read, and conform empties the field the repetition filled.
+    """
+    return {"type": "string", "maxLength": 60 if key in ("namn", "farg") else 20}
+
 
 _ANCESTOR = {
     "type": "object",
-    "properties": {"genbanksnr": {"type": "string"}, "ar_kull_individ": {"type": "string"}, "namn": {"type": "string"}},
+    "properties": {key: _text(key) for key in ("genbanksnr", "ar_kull_individ", "namn")},
     "required": ["genbanksnr", "ar_kull_individ", "namn"],
 }
 ANCESTORS = ("far", "mor", "farfar", "farmor", "morfar", "mormor")
@@ -58,7 +68,8 @@ _OWN = (
 SCHEMA = {
     "type": "object",
     "properties": {
-        **{key: {"type": "string"} for key in _OWN},
+        # Sex is a choice, without a maxLength beside the enum.
+        **{key: {"type": "string", "enum": ["Hona", "Hane", ""]} if key == "kon" else _text(key) for key in _OWN},
         **{key: _ANCESTOR for key in ANCESTORS},
     },
     "required": [*_OWN, *ANCESTORS],
@@ -101,18 +112,28 @@ class InterpretationError(Exception):
     """The interpreter gave no usable answer: the server is down, timed out, or answered something else."""
 
 
+class AnswerCut(InterpretationError):
+    """
+    The answer was cut at num_predict: the model repeated itself (#120). A second attempt at temperature 0 repeats
+    itself the same way, so the document fails at once.
+    """
+
+
 def conform(value, schema):
     """
     The model's answer as `schema` describes it, or None: an object keeps only its known keys, a value of the
-    wrong type counts as missing, a string loses its NUL characters and lone surrogates (jsonb takes neither)
-    and is cut to MAX_STRING, a link token is masked after both, an enum keeps only its values. Nothing the
-    model sends reaches the database or the checks otherwise.
+    wrong type counts as missing, a string that fills its maxLength is empty (unreadable: the grammar stopped a
+    repetition there), a string loses its NUL characters and lone surrogates (jsonb takes neither) and is cut to
+    MAX_STRING, a link token is masked after both, an enum keeps only its values. Nothing the model sends reaches
+    the database or the checks otherwise.
     """
     kind = schema.get("type")
     if kind == "object" and isinstance(value, dict):
         kept = {key: conform(value.get(key), sub) for key, sub in schema["properties"].items()}
         return {key: item for key, item in kept.items() if item is not None}
     if kind == "string" and isinstance(value, str):
+        if "maxLength" in schema and len(value) >= schema["maxLength"]:
+            return ""
         text = mask_cut(value.replace("\x00", "").encode("utf-8", "ignore").decode(), MAX_STRING)
         return text if text in schema.get("enum", [text]) else None
     return None
@@ -171,7 +192,10 @@ def _gemma(image, schema):
         del body["think"]
         response = requests.post(url, json=body, timeout=TIMEOUT)
     response.raise_for_status()
-    return json.loads(response.json()["message"]["content"])
+    reply = response.json()
+    if reply.get("done_reason") == "length":  # even if what came back parses
+        raise AnswerCut(f"Svaret kapades vid num_predict ({reply.get('eval_count')} tokens).")
+    return json.loads(reply["message"]["content"])
 
 
 # The interpreters INLASNING_TOLKARE can name. Extension point: a second interpreter is one more entry, a
@@ -307,11 +331,12 @@ def interpret_next():
     """
     The scheduler's inbox_interpret: the oldest certificate waiting is read and checked into a proposal, one per
     run. The attempt is counted before the model runs, so a run that dies counts too; after MAX_ATTEMPTS the
-    document is "misslyckad". No transaction and no connection is held while the model reads, which takes
-    minutes: the claim and the result are short transactions of their own, and a document turned, requeued or
-    changed meanwhile keeps waiting and the stale reading is dropped. A queue certificate's seller and buyer are read
-    after the rabbit's reading is stored, and kept only if a sale may still be saved from it and nothing ended that
-    since the claim (inbox.sale_ended_since). Returns the document's id, or None.
+    document is "misslyckad", and at once when the answer was cut (AnswerCut). No transaction and no connection is
+    held while the model reads, which takes minutes: the claim and the result are short transactions of their own,
+    and a document turned, requeued or changed meanwhile keeps waiting and the stale reading is dropped. A queue
+    certificate's seller and buyer are read after the rabbit's reading is stored, and kept only if a sale may still
+    be saved from it and nothing ended that since the claim (inbox.sale_ended_since). Returns the document's id, or
+    None.
     """
     if not enabled():
         return None
@@ -334,19 +359,20 @@ def interpret_next():
         claimed_at = datetime.now(timezone.utc)
     document_id, claimed = document.id, _claim(document)
     DB_PROXY.close()
+    cut = False
     try:
         source = os.path.join(settings.service.private_upload_folder, document.original_path)
         image = prepare_image(source, document.rotation, document.straighten)
         raw = interpret(image)
     except Exception as exc:  # pylint: disable=broad-except  # whatever failed, it was an attempt
         logger.warning("Interpreting inbox document %s failed (attempt %s): %s", document_id, claimed[1], exc)
-        raw = None
+        raw, cut = None, isinstance(exc, AnswerCut)
     with DB_PROXY.atomic():
         document = _locked(document_id, item.id)
         if document is None or _claim(document) != claimed:
             return document_id
         if raw is None:
-            if document.attempts >= MAX_ATTEMPTS:
+            if cut or document.attempts >= MAX_ATTEMPTS:
                 _finish(document, "misslyckad")
             return document_id
         # A report photo (utils/inbox.report_photo, which imports this module) is set beside the rabbit registered

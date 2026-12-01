@@ -321,7 +321,7 @@ för en post med `ref_type` `sale_proposal`, vars statusvy avgör förslaget, oc
 - `waiting_for`: `null` eller en lista med de föräldranummer dokumentet väntar på.
 - `interpretation_status`: bildtolkningen av fotot, se [Tolkning](#tolkning). `av` (tolkningen är
   avstängd, eller dokumentet är inget intyg), `vantar` (i kö), `klar` (förslaget finns),
-  `misslyckad` (två försök gick fel; handläggaren skriver av fälten själv) eller `for_litet`
+  `misslyckad` (två försök gick fel, eller svaret kapades; handläggaren skriver av fälten själv) eller `for_litet`
   (fotots kortsida är under 1000 pixlar, `MIN_READ_SIDE`, så det tolkas inte av sig självt;
   "Tolka igen" tolkar det ändå).
 - `proposal`: `null`, eller förslaget från tolkningen när `interpretation_status` är `klar`:
@@ -1451,9 +1451,13 @@ formuläret. Förslaget är bara ifyllda fält: inget sparas förrän handlägga
   skär bort säljaren och köparen. Det skalas ned till högst 2 000 bildpunkter på längsta sidan och förstärks (grön kanal, delad
   med bakgrunden, sträckt kontrast). Ingen databastransaktion eller -anslutning hålls medan
   modellen läser.
+- Varje fält i schemat har en största längd (20 tecken, namn och färg 60), och kön är `Hona`,
+  `Hane` eller tomt. Modellen kan då inte upprepa samma text i ett fält tills svaret kapas (#120).
 - Svaret hålls först mot schemat: okända nycklar tas bort, ett värde av fel typ räknas som saknat,
-  en text kortas till 200 tecken och förlorar NUL-tecken. Det sparas sedan i `interpretation`,
+  ett värde som fyller hela sin längd är en sådan upprepning och blir tomt (oläsligt), en text
+  utan egen längd (säljaren och köparen) kortas till 200 tecken, och NUL-tecken tas bort. Det sparas sedan i `interpretation`,
   förslaget i `proposal`, tolkaren i `interpreter` och tiden i `interpreted_at`. Ett dokument får två försök, sedan är det `misslyckad`.
+  Ett svar som kapats vid `num_predict` blir `misslyckad` direkt: ett nytt försök vid temperatur 0 kapas på samma sätt.
 - Vrids, rätas upp, köas om eller ändras dokumentet medan modellen läser kastas svaret, och dokumentet
   väntar kvar.
 

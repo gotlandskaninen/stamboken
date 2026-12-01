@@ -97,6 +97,16 @@ class TestJob(InterpretationTest):
         self.assertIsNone(interpreter.interpret_next())
         self.assertEqual(len(self.calls), 2)
 
+    def test_an_answer_cut_off_fails_at_once(self):
+        # #120: at temperature 0 the second attempt repeats itself the same way, minutes more for nothing.
+        _, (document,) = self.uploaded()
+        self.answer = interpreter.AnswerCut("Svaret kapades vid num_predict.")
+        interpreter.interpret_next()
+        failed = self.doc(document)
+        self.assertEqual((failed.interpretation_status, failed.attempts, failed.proposal), ("misslyckad", 1, None))
+        self.assertIsNone(interpreter.interpret_next())
+        self.assertEqual(len(self.calls), 1)
+
     def test_a_run_that_died_counts(self):
         _, (document,) = self.uploaded()
         db.InboxDocument.update(attempts=2).where(db.InboxDocument.id == document.id).execute()
