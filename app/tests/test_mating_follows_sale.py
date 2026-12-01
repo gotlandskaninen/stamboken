@@ -8,14 +8,18 @@ isort:skip_file
 
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
+import utils.arsrapport as arsrapport
 import utils.data_access as da
 import utils.database as db
 import utils.inbox as inbox
 import utils.sale_proposal as sale_proposal
 from utils.herd_tracking import (
     CARRY_MATING,
+    CLOSE_MATING,
     MOVED_MATING_NOTE,
+    NO_LITTER,
     UNDO_REASON,
     HerdTrackingConflict,
     HerdTrackingForbidden,
@@ -24,7 +28,6 @@ from utils.herd_tracking import (
     void_herd_tracking,
 )
 from utils.individual_commands import (
-    NO_LITTER,
     TransferIndividual,
     execute,
     mating_refusal,
@@ -120,8 +123,8 @@ class TestTheSaleMovesTheMating(MatingTest):
         mating = self.mating(30)
         with self.assertRaises(HerdTrackingConflict) as raised:
             self.sell(mating="har_fott")
-        self.assertEqual(raised.exception.detail, mating_refusal(mating, "har_fott"))
-        self.assertIn("högst 12 dagar gamla", raised.exception.detail)
+        self.assertEqual(raised.exception.detail, mating_refusal(mating, "har_fott", self.today))
+        self.assertIn("högst 4 dagar gamla", raised.exception.detail)  # born 26 days after the mating at the earliest
         self.assertIsNone(self.sale())
         self.assertEqual(self.at(mating), STAYED)
 
@@ -196,13 +199,13 @@ class TestTheApi(MatingTest):
         self.assertEqual(self.patch(draktig="nej").status_code, 400)
         refused = self.patch(draktig="har_fott")
         self.assertEqual(refused.status_code, 409, refused.get_json())
-        self.assertEqual(refused.get_json()["detail"], mating_refusal(mating, "har_fott"))
+        self.assertEqual(refused.get_json()["detail"], mating_refusal(mating, "har_fott", self.today))
         sold = self.patch(draktig="draktig")
         self.assertEqual(sold.status_code, 200, sold.get_json())
         self.assertEqual(self.at(mating), MOVED)
 
-    def test_the_certificate_routes_move_nothing(self):
-        """update_individual locks the matings only for the two PATCH routes: a certificate route holds the rabbit."""
+    def test_update_individual_moves_a_mating_only_when_its_caller_locks_the_matings(self):
+        """Only the two PATCH routes ask for it: a certificate route holds the rabbit before update_individual."""
         mating = self.mating(10)
         form = {"id": self.doe.id, "number": self.doe.number, "herd": "G2", "selling_date": self.today.isoformat()}
         self.assertEqual(da.update_individual(dict(form), self.owner.uuid)["status"], "success")
@@ -235,12 +238,12 @@ class TestTheUndoMovesItBack(MatingTest):
         forward, back = sorted(self.carries(), key=lambda c: c.id)
         self.assertEqual((back.undoes, back.after["breeding_herd"]), (forward.operation_id, self.g1.id))
 
-    def test_the_buyers_notes_stay(self):
+    def test_the_seller_gets_back_only_their_own_notes(self):
         mating = self.mating(10)
         sale = self.sell()
         db.Breeding.update(breed_notes="Köparens anteckning").where(db.Breeding.id == mating.id).execute()
         void_herd_tracking(sale.id, self.owner, UNDO_REASON, typed=False)
-        self.assertEqual(self.at(mating)[:2], ("G1", "Köparens anteckning"))
+        self.assertEqual(self.at(mating)[:2], ("G1", SELLER_NOTES))  # the buyer's text stays in audit_log
 
     def test_a_birth_at_the_buyers_still_stops_the_undo(self):
         mating = self.mating(30)
@@ -263,6 +266,45 @@ class TestTheUndoMovesItBack(MatingTest):
         sale = self.sell()
         correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [sale.id], [], reason="Såldes aldrig")
         self.assertEqual(self.at(mating)[:2], ("G1", SELLER_NOTES))
+
+    def test_two_sales_corrected_away_together_leave_it_with_the_first_seller(self):
+        mating = self.mating(10)
+        first = self.sell()
+        db.Herd.create(genebank=self.genebanks[0], herd="G3")
+        second = self.sell(herd="G3", user=self.manager)
+        op = uuid.uuid4()
+        correct_herd_tracking(self.doe, self.manager, op, [first.id, second.id], [], reason="Såldes aldrig")
+        self.assertEqual(self.at(mating), ("G1", SELLER_NOTES, False, None))
+        undo_herd_tracking_operation(op, self.manager, "Såldes ändå")  # both sales back, oldest first
+        self.assertEqual(self.at(mating), ("G3", MOVED_MATING_NOTE.format(herd="G1"), False, None))
+
+    def test_a_correction_that_writes_the_sale_again_keeps_it_with_the_buyer(self):
+        mating = self.mating(10)
+        sale = self.sell()
+        event = {"kind": "TRANSFER", "date": (self.today - timedelta(days=1)).isoformat(), "herd": "G2"}
+        correct_herd_tracking(self.doe, self.manager, uuid.uuid4(), [sale.id], [event], reason="Fel datum")
+        self.assertEqual(self.at(mating), MOVED)
+
+    def test_ingen_kull_is_logged_and_opened_again_by_the_undo(self):
+        mating = self.mating(30)
+        sale = self.sell(mating="ingen_kull")
+        (closed,) = db.IndividualCommand.select().where(db.IndividualCommand.command == CLOSE_MATING)
+        self.assertEqual(closed.before, {"breeding": mating.id, "birth_notes": None})
+        self.assertEqual(closed.after["sale_operation"], str(sale.operation_id))
+        undone = undo_herd_tracking_operation(sale.operation_id, self.manager, "Fel köpare")
+        self.assertEqual(self.at(mating), STAYED)  # open again at the seller's
+        undo_herd_tracking_operation(undone["undo_operation_id"], self.manager, "Rätt köpare ändå")
+        self.assertEqual(self.at(mating), ("G1", SELLER_NOTES, True, NO_LITTER))
+        void_herd_tracking(sale.id, self.owner, UNDO_REASON, typed=False)  # the seller's own Ångra
+        self.assertEqual(self.at(mating), STAYED)
+
+    def test_ingen_kull_holds_no_gestation(self):
+        closed, open_ = self.mating(32), self.mating(32, doe=make_individual(self.g1, "G1-2409", date(2024, 1, 1)))
+        db.Breeding.update(birth_notes=NO_LITTER).where(db.Breeding.id == closed.id).execute()
+        for mating, errors in ((closed, []), (open_, ["Honan är redan dräktig under detta datum"])):
+            with self.subTest(closed=mating == closed):
+                found, _ = da.validate_breeding_dates(breed_date=self.today, mother=mating.mother, father=self.buck)
+                self.assertEqual(found, errors)
 
     def test_the_undo_locks_the_mating_before_the_doe(self):
         mating = self.mating(10)
@@ -346,12 +388,12 @@ class TestTheReport(ArsrapportTest):
         """The sale dialog's sale of October 2025 to G9002, with the seller's answer."""
         return {"till": "G9002", "ar": 2025, "manad": 10, "dag": dag, "kopare": None, **answer}
 
-    def skicka(self, dag=10, **answer):
+    def skicka(self, dag=10, revision=None, **answer):
         """Skicka with the doe sold as the dialog gives it, the buck still there."""
         entries = (
             (str(self.doe.id), {**self.sald(self.doe, "G9002", 2025, 10)[1], "sald": self.dialog(dag, **answer)}),
         )
-        return self.body(*entries, self.kvar(self.buck, vikt=3))
+        return self.body(*entries, self.kvar(self.buck, vikt=3), revision=revision)
 
     def test_the_sale_dialog_reads_the_matings_and_registers_the_answer(self):
         mating = self.mating(30)
@@ -361,7 +403,7 @@ class TestTheReport(ArsrapportTest):
         path = "/besattning/G9001/2025/forsaljning"
         refused = self.api("POST", path, individual_id=self.doe.id, sald=self.dialog(draktig="har_fott"))
         self.assertEqual(refused.status_code, 422, refused.get_json())
-        self.assertEqual(refused.get_json()["refusals"][0]["message"], mating_refusal(mating, "har_fott"))
+        self.assertEqual(refused.get_json()["refusals"][0]["message"], mating_refusal(mating, "har_fott", SOLD_ON))
         self.assertEqual(
             self.api("POST", path, individual_id=self.doe.id, sald=self.dialog(draktig="ja")).status_code, 400
         )
@@ -376,16 +418,70 @@ class TestTheReport(ArsrapportTest):
     def test_skicka_refuses_har_fott_and_moves_on_draktig(self):
         mating = self.mating(30)
         dry = self.api("POST", "/besattning/G9001/2025/torrkorning", **self.skicka(draktig="har_fott")).get_json()
-        self.assertEqual(dry["refusals"][0]["message"], mating_refusal(mating, "har_fott"))
+        self.assertEqual(dry["refusals"][0]["message"], mating_refusal(mating, "har_fott", SOLD_ON))
         refused = self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig="har_fott"))
         self.assertEqual(refused.status_code, 422, refused.get_json())
-        self.assertEqual(refused.get_json()["refusals"][0]["message"], mating_refusal(mating, "har_fott"))
+        self.assertEqual(refused.get_json()["refusals"][0]["message"], mating_refusal(mating, "har_fott", SOLD_ON))
         sent = self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig="draktig"))
         self.assertEqual(sent.status_code, 200, sent.get_json())
         self.assertEqual(self.herd_of(mating), "G9002")
         withdrawn = self.api("POST", "/besattning/G9001/2025/dra-tillbaka", revision=1, reason=None)
         self.assertEqual(withdrawn.status_code, 200, withdrawn.get_json())
         self.assertEqual(self.herd_of(mating), "G9001")  # Dra tillbaka voids the sale, and the mating goes back
+
+    def test_andra_with_a_new_buyer_keeps_the_mating_with_the_sale(self):
+        mating = self.mating(30)
+        db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
+        self.assertEqual(
+            self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig="draktig")).status_code, 200
+        )
+        page = self.api("GET", "/besattning/G9001/2025").get_json()
+        (row,) = [r for r in page["rabbits"] if r["id"] == self.doe.id]
+        self.assertEqual(row["oppna_parningar"], [mating.breed_date.isoformat()])  # the one Ändra hands back
+        body = self.skicka(revision=1)  # a new buyer, the answer not sent again
+        body["rabbits"][str(self.doe.id)]["sald"]["till"] = "G9003"
+        changed = self.api("POST", "/besattning/G9001/2025/skicka", **body)
+        self.assertEqual(changed.status_code, 200, changed.get_json())
+        self.assertEqual(self.herd_of(mating), "G9003")
+
+    def test_andra_of_the_answer_alone_takes_effect(self):
+        mating = self.mating(30)
+        self.assertEqual(
+            self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig="draktig")).status_code, 200
+        )
+        changed = self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig="ingen_kull", revision=1))
+        self.assertEqual(changed.status_code, 200, changed.get_json())
+        stored = db.Breeding.get_by_id(mating.id)
+        self.assertEqual((stored.breeding_herd_id.herd, stored.birth_notes), ("G9001", NO_LITTER))
+
+    def test_a_conflict_on_the_matings_is_a_409(self):
+        self.mating(10)
+        self.assertEqual(
+            self.api(
+                "POST", "/besattning/G9001/2025/forsaljning", individual_id=self.doe.id, sald=self.dialog()
+            ).status_code,
+            200,
+        )
+        sale = db.HerdTracking.get(db.HerdTracking.individual == self.doe.id, db.HerdTracking.kind == "TRANSFER")
+        with mock.patch.object(
+            arsrapport,
+            "require_same_matings",
+            side_effect=HerdTrackingConflict("Kaninen ändrades samtidigt. Försök igen."),
+        ):
+            undone = self.api(
+                "POST", f"/besattning/G9001/2025/forsaljning/{sale.id}/angra", operation_id=str(uuid.uuid4())
+            )
+        self.assertEqual(undone.status_code, 409, undone.get_json())
+
+    def test_a_conflict_on_the_matings_when_a_proposal_is_decided_is_a_409(self):
+        self.link_submit(self.h, self.skicka(draktig="draktig"))
+        proposal = db.SaleProposal.get(db.SaleProposal.individual == self.doe.id)
+        manager = self.user("mgr", ("manager", self.gotland.id))
+        conflict = HerdTrackingConflict("Kaninen ändrades samtidigt. Försök igen.")
+        with mock.patch.object(sale_proposal, "lock_individual_for_edit", side_effect=conflict):
+            with self.assertRaises(arsrapport.ArsrapportError) as raised:
+                sale_proposal.approve(proposal, manager, now=datetime(2026, 1, 10, 12, tzinfo=timezone.utc))
+        self.assertEqual(raised.exception.status, 409)
 
     def test_a_month_without_its_day_asks_and_a_proposal_takes_the_answer(self):
         mating = self.mating(-15)  # mated in the sale's month: its day is unknown, so the seller was asked

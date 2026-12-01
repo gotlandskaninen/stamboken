@@ -1994,13 +1994,12 @@ def lock_mothers_litters(mother_ids):
 
 def open_mating_ids(mother_ids):
     """
-    The ids of the does' matings without a birth (date or notes), in any herd: the ones a sale moves and its undo
-    moves back (#355). Read under lock_mother_litters, locked with lock_breedings before the does.
+    The ids of the does' matings without a birth date, in any herd: the open ones a sale moves or closes ("Ingen
+    kull", birth notes alone), and its undo moves back or opens again (#355). Read under lock_mother_litters, locked
+    with lock_breedings before the does.
     """
     query = Breeding.select(Breeding.id).where(
-        Breeding.mother.in_(sorted(set(mother_ids))),
-        Breeding.birth_date.is_null(),
-        Breeding.birth_notes.is_null() | (Breeding.birth_notes == ""),
+        Breeding.mother.in_(sorted(set(mother_ids))), Breeding.birth_date.is_null()
     )
     return {breeding_id for (breeding_id,) in query.tuples()}
 

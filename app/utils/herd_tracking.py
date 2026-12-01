@@ -179,6 +179,9 @@ def _void_rows(rows, user, reason, operation_id):
 
 
 CARRY_MATING = "CarryMating"  # the command log's row of a mating moved with its doe's sale, or back (#355)
+CLOSE_MATING = "CloseMating"  # the command log's row of a mating the seller closed at the sale, or opened again
+SALE_MATING_COMMANDS = (CARRY_MATING, CLOSE_MATING)
+NO_LITTER = "Ingen kull"  # the birth notes of a mating the seller says gave no litter
 MOVED_MATING_NOTE = "Parad i besättning {herd} före flytten. Kontakta den besättningen för eventuella detaljer."
 MATINGS_CHANGED = "Kaninen ändrades samtidigt. Försök igen."
 _MOVED_NOTE = re.compile(re.escape(MOVED_MATING_NOTE).replace(re.escape("{herd}"), r"\S+"))
@@ -240,20 +243,31 @@ def carry_mating(mating, sale_op, seller, buyer_id, record):
     record(CARRY_MATING, before, {"breeding": mating.id, "breeding_herd": buyer_id, "sale_operation": str(sale_op)})
 
 
-def _carries(row, *, undone):
-    """The sale `row`'s CarryMating moves (by its operation id), oldest first: those moved back, or those not."""
+def close_mating(mating, sale_op, record):
+    """
+    The seller says the doe's open `mating` gave no litter (#355): it is closed at the seller's with NO_LITTER, and the
+    command log keeps it (`record`, as WriteContext.record) for the undo of the sale `sale_op`, which reopens it.
+    """
+    before = {"breeding": mating.id, "birth_notes": mating.birth_notes}
+    mating.birth_notes = NO_LITTER
+    mating.save(only=[Breeding.birth_notes, Breeding.updated_at])
+    record(CLOSE_MATING, before, {"breeding": mating.id, "birth_notes": NO_LITTER, "sale_operation": str(sale_op)})
+
+
+def _sale_entries(row, *, undone, commands=SALE_MATING_COMMANDS):
+    """The sale `row`'s CarryMating and CloseMating rows (by its operation id), oldest first: undone ones, or not."""
     backs = IndividualCommand.select(IndividualCommand.undoes).where(
         IndividualCommand.individual == row.individual_id,
-        IndividualCommand.command == CARRY_MATING,
+        IndividualCommand.command.in_(SALE_MATING_COMMANDS),
         IndividualCommand.undoes.is_null(False),
     )
-    moves = IndividualCommand.select().where(
+    entries = IndividualCommand.select().where(
         IndividualCommand.individual == row.individual_id,
-        IndividualCommand.command == CARRY_MATING,
+        IndividualCommand.command.in_(commands),
         IndividualCommand.after.contains({"sale_operation": str(row.operation_id)}),
         IndividualCommand.operation_id.in_(backs) if undone else IndividualCommand.operation_id.not_in(backs),
     )
-    return list(moves.order_by(IndividualCommand.id))
+    return list(entries.order_by(IndividualCommand.id))
 
 
 def _still_open(query):
@@ -262,46 +276,63 @@ def _still_open(query):
 
 def carried_open(row):
     """The matings the sale `row` moved that are still open in its buyer's herd: undoing the sale moves them back."""
-    moved = {entry.after["breeding"]: entry for entry in _carries(row, undone=False)}
+    moved = {entry.after["breeding"]: entry for entry in _sale_entries(row, undone=False, commands=(CARRY_MATING,))}
     if not moved:
         return {}
     still = _still_open(Breeding.select().where(Breeding.id.in_(list(moved)), Breeding.breeding_herd_id == row.herd_id))
     return {mating: moved[mating.id] for mating in still}
 
 
-def _carry_back(rows, user):
+def _undo_sale_matings(rows, user):
     """
-    #355: the sales among `rows`, voided now, take back the matings they moved that are still open in the buyer's
-    herd, with the seller's notes unless the buyer has written others; the litter number stays empty, the birth gives
-    one. The caller holds lock_matings.
+    #355: the sales among `rows`, voided now, newest first, undo what they did to the doe's matings while no birth came
+    since: a mating moved to the buyer's herd goes back with the seller's own notes (the buyer's edits stay in
+    audit_log) and no litter number, the birth gives one; one closed with NO_LITTER is opened again. Returns the
+    (entry, mating, sale) undone, for a correction that writes the sale again. The caller holds lock_matings.
     """
-    for row in rows:
-        if row.kind != "TRANSFER":
-            continue
-        for mating, entry in carried_open(row).items():
-            seller = Herd.get_by_id(entry.before["breeding_herd"])
-            if mating.breed_notes == MOVED_MATING_NOTE.format(herd=seller.herd):
+    undone = []
+    for row in sorted((r for r in rows if r.kind == "TRANSFER"), key=ht_sort_key, reverse=True):
+        for entry in _sale_entries(row, undone=False):
+            mating = Breeding.get_or_none(Breeding.id == entry.after["breeding"])
+            if mating is None or mating.birth_date is not None:
+                continue
+            if entry.command == CARRY_MATING:
+                if mating.birth_notes or mating.breeding_herd_id_id != row.herd_id:
+                    continue
+                seller = entry.before["breeding_herd"]
+                mating.breeding_herd_id, mating.litter_number = seller, None
                 mating.breed_notes = entry.before.get("breed_notes")  # None once purged (FREE_TEXT_RETENTION)
-            mating.breeding_herd_id, mating.litter_number = seller.id, None
-            _save_mating(mating)
-            moved = {"breeding": mating.id, "breeding_herd": row.herd_id}
-            back = {"breeding": mating.id, "breeding_herd": seller.id}
-            _log_command(user, row.individual_id, CARRY_MATING, moved, back, undoes=entry.operation_id)
+                _save_mating(mating)
+                change = ({"breeding_herd": row.herd_id}, {"breeding_herd": seller})
+            else:
+                if mating.birth_notes != NO_LITTER:
+                    continue
+                mating.birth_notes = entry.before.get("birth_notes")
+                mating.save(only=[Breeding.birth_notes, Breeding.updated_at])
+                change = ({"birth_notes": NO_LITTER}, {"birth_notes": mating.birth_notes})
+            before, after = ({"breeding": mating.id, **values} for values in change)
+            _log_command(user, row.individual_id, entry.command, before, after, undoes=entry.operation_id)
+            undone.append((entry, mating, row))
+    return undone
 
 
-def _carry_again(rows, user):
-    """
-    #355, a redo: the sales among `rows`, restored now, move again the matings their undo moved back, if those are
-    still open in the seller's herd. The caller holds lock_matings.
-    """
-    for row in rows:
-        moved_back = [entry.after["breeding"] for entry in _carries(row, undone=True)] if row.kind == "TRANSFER" else []
-        if not moved_back or row.from_herd_id is None:
-            continue
-        query = Breeding.select().where(Breeding.id.in_(moved_back), Breeding.breeding_herd_id == row.from_herd_id)
-        for mating in _still_open(query):
-            record = partial(_log_command, user, row.individual_id)
-            carry_mating(mating, row.operation_id, row.from_herd, row.herd_id, record)
+def _redo_sale_mating(entry, mating, row, user):
+    """The sale `row`, written or restored again, does to `mating` what the undone `entry` did, if it is still open."""
+    if mating.birth_date is not None or mating.birth_notes or mating.breeding_herd_id_id != row.from_herd_id:
+        return
+    record = partial(_log_command, user, row.individual_id)
+    if entry.command == CARRY_MATING:
+        carry_mating(mating, row.operation_id, row.from_herd, row.herd_id, record)
+    else:
+        close_mating(mating, row.operation_id, record)
+
+
+def _redo_sale_matings(rows, user):
+    """#355, a redo: the sales among `rows`, restored now, oldest first, do again what their undo took back."""
+    for row in sorted((r for r in rows if r.kind == "TRANSFER"), key=ht_sort_key):
+        latest = {entry.after["breeding"]: entry for entry in _sale_entries(row, undone=True)}  # by mating, the newest
+        for mating in Breeding.select().where(Breeding.id.in_(list(latest))) if latest else ():
+            _redo_sale_mating(latest[mating.id], mating, row, user)
 
 
 VOID_ACTION = "forsaljning_ogiltig"  # audit_log action: the sale holding the buyer was voided
@@ -1162,7 +1193,7 @@ def void_herd_tracking(ht_id, user, reason, operation_id=None, typed=True, *, re
         if typed:
             _reject_buyer_name([cleaned], [individual.id])
         voided = _void_rows([row], user, cleaned, op)
-        _carry_back([row], user)
+        _undo_sale_matings([row], user)
         _assert_no_new_violations(individual, before, [r for r in before if r.id != row.id])
         if keep_buyer_until is None:
             paths = _drop_orphan_buyers(voided, VOID_ACTION, user)
@@ -1384,7 +1415,7 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
         }
         lock_buyer_addresses(e["buyer"]["email"] for e in parsed if e["buyer"])
         voided = _void_rows([by_id[v] for v in void_ids], user, cleaned, op)
-        _carry_back([by_id[v] for v in void_ids], user)  # a correction moves no mating itself (#355)
+        undone = _undo_sale_matings([by_id[v] for v in void_ids], user)
         written, current = [], list(kept)
         for index, event in enumerate(parsed):
             birth = event["kind"] == "BIRTH"
@@ -1418,6 +1449,12 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                 _set_buyer_sale_date(carried[index], event["date"])
             written.append(row)
             current.append(row)
+        # A correction moves no mating itself (#355), but a sale it writes again into the same herd (a date fixed)
+        # does again what the voided one did
+        for entry, mating, sale in undone:
+            again = next((w for w in written if w.kind == "TRANSFER" and w.herd_id == sale.herd_id), None)
+            if again is not None:
+                _redo_sale_mating(entry, mating, again, user)
         # Admin only (rolled back). An event's herd is in the origin genebank, but the holder before it may
         # not be: its reason is the row's note.
         if not user.is_admin and _moves_across_genebanks(ind, before, current):
@@ -1596,9 +1633,9 @@ def undo_herd_tracking_operation(operation_id, user, reason, undo_operation_id=N
         try:
             with DB_PROXY.atomic():
                 voided = _void_rows(revoid, user, cleaned, undo_op)  # voids first: the unvoids may reuse a slot
-                _carry_back(revoid, user)
+                _undo_sale_matings(revoid, user)
                 _unvoid_rows(unvoid, undo_op)
-                _carry_again(unvoid, user)
+                _redo_sale_matings(unvoid, user)
                 for row in unvoid:  # a restored sale's buyer goes five years after that sale's date again
                     if row.holder_contact_id:
                         _set_buyer_sale_date(row.holder_contact_id, row.herd_tracking_date)

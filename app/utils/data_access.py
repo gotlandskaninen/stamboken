@@ -318,7 +318,8 @@ def validate_breeding_dates(
     # Mating during gestation check
     if breed_date_d and mother:
         for b in mother_breedings:
-            if not b.breed_date:
+            # A mating closed without a birth ("Ingen kull", birth notes alone: #355) holds no gestation
+            if not b.breed_date or (not b.birth_date and b.birth_notes):
                 continue
             existing_breed = _to_date(b.breed_date)
             gestation_end = existing_breed + timedelta(days=MAX_GESTATION_DAYS)

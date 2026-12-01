@@ -189,6 +189,17 @@ def _locked(proposal, buyer=False):
     return SaleProposal.get_by_id(proposal.id), report, notices
 
 
+def _lock_rabbit(proposal):
+    """
+    The rabbit and her open matings, which the sale may move (#355) or a rejection's void move back; a litter or
+    mating that changed meanwhile is a 409, to try again.
+    """
+    try:
+        lock_individual_for_edit(proposal.individual_id, matings=True)
+    except HerdTrackingError as exc:
+        raise arsrapport.ArsrapportError(exc.status, exc.detail) from exc
+
+
 def _refused(proposal, exc):
     """The register's refusal of a decision's write, as a 409 with its reason (U8)."""
     refusal = arsrapport._written(proposal.individual_id, exc)  # pylint: disable=protected-access
@@ -210,7 +221,7 @@ def approve(proposal, user, *, now: datetime) -> HerdTracking:
         buyer = proposal.buyer
         code = proposal.to_herd.herd if proposal.to_herd_id else arsrapport._sale_code(report.herd, "utanfor")  # pylint: disable=protected-access
         _claim(proposal, user, now, state="godkand")
-        lock_individual_for_edit(proposal.individual_id, matings=True)  # the sale may move her open mating (#355)
+        _lock_rabbit(proposal)
         # the sale takes its seller from the latest holder: a move meanwhile must not sell from another herd
         if arsrapport._holder_on(proposal.individual_id, proposal.sale_date, set()) != report.herd_id:  # pylint: disable=protected-access
             raise arsrapport.ArsrapportError(409, arsrapport.REFUSALS["senare_handelse"])
@@ -277,7 +288,7 @@ def reject(proposal, user, *, reason: str, then: Literal["kvar", "valj_igen"], n
         except HerdTrackingInvalid as exc:
             raise arsrapport.ArsrapportError(400, NAMED, field="reason") from exc
         _claim(proposal, user, now, state="avvisad", reason=reason)
-        lock_individual_for_edit(proposal.individual_id, matings=True)  # settle_rejection may void a sale (#355)
+        _lock_rabbit(proposal)
         arsrapport.settle_rejection(report, user, proposal.individual_id, then, now)
         _close_item(proposal, user, "klar")
         params, ref = {"proposal_id": proposal.id, "kvar": int(then == "kvar")}, ("sale_proposal", proposal.id)

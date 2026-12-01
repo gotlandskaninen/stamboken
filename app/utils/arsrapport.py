@@ -86,6 +86,7 @@ from utils.herd_tracking import (
     _reject_buyer_name,
     buyer_contact_fields,
     buyer_items,
+    carried_open,
     drop_kept_buyers,
     latest_death_op,
     lock_matings,
@@ -108,6 +109,7 @@ from utils.individual_commands import (
     SetMeasurements,
     TransferIndividual,
     Undo,
+    carries_mating,
     confirm_litter_size,
     execute,
     mating_refusal,
@@ -1282,8 +1284,19 @@ def report_view(herd, round_, access, user):
     )
     item = access.item
     rabbits = {row["id"]: row for row in report_list(herd, year, report)}
-    for rabbit, dates in open_mating_dates(rabbits, herd.id).items():  # the sale dialog asks about one (#355)
-        rabbits[rabbit]["oppna_parningar"] = dates
+    # The sale dialog asks about one of the does' open matings (#355): those in the herd, and those a sale out of it
+    # moved, which Ändra hands back before it writes the sale again
+    dates = open_mating_dates(rabbits, herd.id)
+    sold = HerdTracking.select().where(
+        HerdTracking.individual.in_(list(rabbits)),
+        HerdTracking.from_herd == herd.id,
+        HerdTracking.kind == "TRANSFER",
+        ht_not_voided(),
+    )
+    for row in sold:
+        dates.setdefault(row.individual_id, []).extend(m.breed_date.isoformat() for m in carried_open(row))
+    for rabbit, matings in dates.items():
+        rabbits[rabbit]["oppna_parningar"] = sorted(matings)
     ops = report_ops(report) if report else set()
     removed, removed_dates = _removed_buyers(herd, round_, list(rabbits), ops)
     for rabbit, dates in removed_dates.items():
@@ -2187,6 +2200,18 @@ def _proposals(report):
     return {proposal.individual_id: proposal for proposal in query}
 
 
+def _mating_answer(before, entry):
+    """
+    The seller's answer on the doe's open mating for `entry`'s sale (#355): its own, or without one the earlier
+    submission's for a sale on the same day (a new buyer), which asks about the same mating.
+    """
+    answer = entry.sald.get("draktig")
+    if answer is None and before is not None and before.sald is not None:
+        if all(before.sald[key] == entry.sald[key] for key in ("ar", "manad", "dag")):
+            return before.sald.get("draktig")
+    return answer
+
+
 def _keeps(proposal, before, entry):
     """The rabbit's pending proposal still stands for `entry`: the same sale as before and no buyer typed (K5)."""
     return (
@@ -2211,6 +2236,9 @@ def diff(cur, want, last, prev_entry=None, entry=None) -> tuple[list[Effect], li
     if prev_entry and prev_entry.dod == entry.dod:  # same raw input: do not re-resolve the death date
         want = [next((c for c in cur if c.kind == "death"), w) if w.kind == "death" else w for w in want]
     fixed = bool(entry and entry.sald and entry.sald.get("kopare") is not None)
+    # a new answer on the doe's mating writes the sale again, so that it takes effect (#355)
+    answer = entry.sald.get("draktig") if entry and entry.sald else None
+    fixed |= bool(answer and prev_entry and prev_entry.sald and prev_entry.sald.get("draktig") != answer)
     if prev_entry and same_sale(prev_entry.sald, entry.sald):  # a correction keeps the date
         want = [next((c for c in cur if c.kind == "transfer"), w) if w.kind == "transfer" else w for w in want]
 
@@ -2427,13 +2455,20 @@ def _kept_contact(herd, round_, entry, claim, sale):
     return kopare_id if sold.exists() and not held.exists() else None
 
 
-def _mating_refusal(rabbit, herd, sale, transfer):
-    """The dry run's refusal of a sale whose seller says the doe has given birth after her open mating (#355)."""
-    if transfer.mating != "har_fott" or transfer.herd in OUTSIDE_GENEBANK_HERDS:
+def _mating_refusal(rabbit, herd, sale, transfer, remove):
+    """
+    The dry run's refusal of a sale whose seller says the doe has given birth after her open mating (#355), as
+    TransferIndividual decides it, counting the mating that the report's sale coming off (`remove`) moved away.
+    """
+    target = Herd.get_or_none(Herd.herd == transfer.herd)
+    if transfer.mating != "har_fott" or target is None or not carries_mating(herd, target):
         return None
+    sold = [HerdTracking.get_by_id(e.ref) for e in remove if e.kind == "transfer"]
+    also = [mating.id for row in sold for mating in carried_open(row)]
     first = sale.date.replace(day=1) if transfer.whole_month else sale.date
-    mating, ask = sale_mating(rabbit, herd.id, first, sale.date)
-    return _refusal(rabbit, "forsaljning", mating_refusal(mating, "har_fott")) if ask else None
+    mating, ask = sale_mating(rabbit, herd.id, first, sale.date, also)
+    refusal = mating_refusal(mating, "har_fott", None if transfer.whole_month else sale.date) if ask else None
+    return _refusal(rabbit, "forsaljning", refusal) if refusal else None
 
 
 def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed, paper=False):
@@ -2629,8 +2664,9 @@ def check(
                 herd, round_, entry, cur, sale, claims.get(str(rabbit)), erased, access.source == "paper"
             )
             # the seller's answer on the doe's open mating, the month when the day is unknown (#355)
-            transfer = replace(transfer, mating=entry.sald.get("draktig"), whole_month=entry.sald["dag"] is None)
-            if refusal := _mating_refusal(rabbit, herd, sale, transfer):
+            answer = _mating_answer(before, entry)
+            transfer = replace(transfer, mating=answer, whole_month=entry.sald["dag"] is None)
+            if refusal := _mating_refusal(rabbit, herd, sale, transfer, remove):
                 refusals.append(refusal)
                 continue
             if transfers is not None:
@@ -3949,7 +3985,10 @@ def undo_sale(herd, access, user, row_id, operation_id):
         buyer_items([row], lock=True)  # the queue's order, as void_herd_tracking takes them again: items, rabbit
         matings = lock_matings([row.individual_id])  # the undo moves a mating the sale moved back (#355)
         lock_individuals([row.individual_id])
-        require_same_matings([row.individual_id], matings)
+        try:
+            require_same_matings([row.individual_id], matings)
+        except HerdTrackingError as exc:  # a mating came or went meanwhile: 409, try again
+            raise ArsrapportError(exc.status, exc.detail) from exc
         if HerdTracking.select().where(HerdTracking.voided_operation_id == operation_id).exists():
             return
         row = HerdTracking.get_by_id(row_id)
