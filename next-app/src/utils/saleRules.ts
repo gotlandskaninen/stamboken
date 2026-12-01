@@ -80,6 +80,9 @@ export const toIsoDate = (date: Date): string => format(date, "yyyy-MM-dd");
 
 /** The seller's answer on the doe's open mating, 26–38 days before the sale (#355). */
 export type MatingAnswer = "draktig" | "har_fott" | "ingen_kull";
+/** "Inget svar" sent as such: asked, the paper does not say, so the mating stays (an omitted answer keeps the earlier one). */
+export const NO_ANSWER = "ingen_uppgift";
+export type SaleAnswer = MatingAnswer | typeof NO_ANSWER;
 const MIN_GESTATION_DAYS = 26; // a rabbit's gestation, as the API's MIN_GESTATION_DAYS and MAX_GESTATION_DAYS
 const MAX_GESTATION_DAYS = 38;
 const GESTATION_DAYS = 31;

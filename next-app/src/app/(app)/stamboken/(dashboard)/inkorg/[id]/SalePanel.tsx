@@ -152,14 +152,19 @@ export function SalePanel({
     if (!number) return;
     let current = true;
     const timer = setTimeout(() => {
-      rabbitSales(itemId, number).then((res) => {
-        if (current)
-          setSales({
-            number,
-            rows: res.ok ? res.data.sales : null,
-            matings: res.ok ? res.data.oppna_parningar : [],
-          });
-      });
+      rabbitSales(itemId, number)
+        .then((res) => {
+          if (current)
+            setSales({
+              number,
+              rows: res.ok ? res.data.sales : null,
+              matings: res.ok ? res.data.oppna_parningar : [],
+            });
+        })
+        .catch(() => {
+          // a dropped connection fails the lookup as an error answer does, so "Försök igen" shows
+          if (current) setSales({ number, rows: null, matings: [] });
+        });
     }, LOOKUP_DELAY_MS);
     return () => {
       current = false;

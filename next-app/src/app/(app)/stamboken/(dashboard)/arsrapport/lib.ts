@@ -5,7 +5,7 @@ import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { newOperationId } from "@/lib/herdTracking";
 import type { Mode } from "@/lib/mode";
 import type { InboxDetail } from "../inkorg/lib";
-import type { MatingAnswer } from "@/utils/saleRules";
+import type { SaleAnswer } from "@/utils/saleRules";
 
 export const BEVIS_FROM_YEAR = 2027;
 
@@ -357,7 +357,7 @@ export interface SaldState {
   // A buyer kept across Dra tillbaka (K1): the server's id, carried untouched.
   kopare_id?: number;
   // The seller's answer on the doe's open mating, 26–38 days before the sale (#355).
-  draktig?: MatingAnswer;
+  draktig?: SaleAnswer;
 }
 export interface Entry {
   val: Val | null;
@@ -397,7 +397,7 @@ export interface BodyEntry {
     dag: number | null;
     kopare?: Buyer;
     kopare_id?: number;
-    draktig?: MatingAnswer;
+    draktig?: SaleAnswer;
   };
 }
 
@@ -852,10 +852,11 @@ const num = (v: unknown): number | null => {
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 };
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const MATING_ANSWERS: readonly MatingAnswer[] = [
+const MATING_ANSWERS: readonly SaleAnswer[] = [
   "draktig",
   "har_fott",
   "ingen_kull",
+  "ingen_uppgift",
 ];
 
 function pickEntry(raw: unknown): Entry {
@@ -891,7 +892,7 @@ function pickEntry(raw: unknown): Entry {
             ? { kopare_id: num(sald.kopare_id)! }
             : {}),
           ...(MATING_ANSWERS.find((a) => a === sald.draktig)
-            ? { draktig: sald.draktig as MatingAnswer }
+            ? { draktig: sald.draktig as SaleAnswer }
             : {}),
         }
       : null,

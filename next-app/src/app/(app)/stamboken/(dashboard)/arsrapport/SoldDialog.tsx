@@ -29,8 +29,8 @@ import type { getGenebankHerds } from "../individ/[number]/actions";
 import {
   isOutsideGenebankHerd,
   matingQuestion,
+  NO_ANSWER,
   type GenebankHerd,
-  type MatingAnswer,
 } from "@/utils/saleRules";
 import { MatingQuestion } from "@/components/individual/MatingQuestion";
 import {
@@ -253,8 +253,9 @@ function Body({
       ? { key: `${number}|${asked}`, answer: existing.draktig }
       : null;
   });
-  const draktig =
+  const given =
     mating && answered?.key === `${number}|${mating}` ? answered.answer : null;
+  const draktig = given === NO_ANSWER ? null : given; // "Inget svar" shows as no answer
   const kept = canSell && keptId && date === rabbit?.kept_buyer_date;
   const removed = outside && buyerRemoved(rabbit, chosen);
   // A sale the report holds, unchanged here: its buyer is stored. A sale only in
@@ -341,7 +342,10 @@ function Body({
     kopare:
       outside && !removed && complete ? buyerPayload(buyer, ar, true) : null,
     ...(outside && !removed && kept ? { kopare_id: existing.kopare_id } : {}),
-    ...(mating && draktig ? { draktig } : {}),
+    // a paper's "Inget svar" goes as such: an omitted answer would keep the earlier one
+    ...(mating && (draktig || isPaper)
+      ? { draktig: draktig ?? NO_ANSWER }
+      : {}),
   });
   const save = async () => {
     setTried(true);

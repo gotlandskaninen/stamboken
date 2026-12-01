@@ -466,8 +466,9 @@ describe("SoldDialog keeps an answer only for its own question (#355)", () => {
     );
     expect(screen.getByText(/Honan parades 2025-09-10/)).toBeTruthy();
     save();
+    // sent as such: an omitted answer would keep an earlier one
     expect(onSave).toHaveBeenCalledWith(
-      expect.not.objectContaining({ draktig: expect.anything() }),
+      expect.objectContaining({ draktig: "ingen_uppgift" }),
     );
   });
 

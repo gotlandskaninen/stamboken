@@ -705,3 +705,25 @@ describe("SalePanel and the doe's matings", () => {
     await waitFor(() => expect(save().disabled).toBe(false));
   });
 });
+
+// #355: a dropped connection fails the lookup like an error answer, and the form stays as typed
+describe("SalePanel when the lookup is dropped", () => {
+  it("offers Försök igen and keeps the form", async () => {
+    rabbitSales.mockRejectedValueOnce(new TypeError("fetch failed"));
+    panel({ ok: true, data: { sales: [], oppna_parningar: [] } });
+    type(/Köparens besättning/, "G9002");
+    await screen.findByText(/Kunde inte läsa kaninens parningar/);
+    expect(save().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(
+      (screen.getByLabelText(/Individnummer/) as HTMLInputElement).value,
+    ).toBe("G9001-2511");
+    expect(
+      (screen.getByLabelText(/Köparens besättning/) as HTMLInputElement).value,
+    ).toBe("G9002");
+    expect((screen.getByLabelText(/Säljdatum/) as HTMLInputElement).value).toBe(
+      "2026-10-03",
+    );
+  });
+});
