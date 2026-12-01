@@ -176,8 +176,9 @@ def _gemma(image, schema):
         "stream": False,
         "think": False,
         "format": schema,
-        # num_thread matches the ollama service's 6 CPUs in the compose files.
-        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 1500, "num_thread": 6},
+        # 4 of the ollama service's 6 CPUs (compose files): measured 2026-12-01 on 32 photos, the same answers as with
+        # 6 and the reading 12 % faster (writing the answer is bound by memory, not by threads).
+        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 1500, "num_thread": 4},
         "messages": [
             {
                 "role": "user",
