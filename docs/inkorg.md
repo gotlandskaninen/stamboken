@@ -1451,7 +1451,8 @@ formuläret. Förslaget är bara ifyllda fält: inget sparas förrän handlägga
   skär bort säljaren och köparen. Det skalas ned till högst 2 000 bildpunkter på längsta sidan och förstärks (grön kanal, delad
   med bakgrunden, sträckt kontrast). Ingen databastransaktion eller -anslutning hålls medan
   modellen läser.
-- Varje fält i schemat har en största längd (20 tecken, namn och färg 60), och kön är `Hona`,
+- Varje fält i schemat har en största längd (20 tecken, namn och färg 60, intygsnumret 21: ett mer än
+  registret tar, så att det längsta numret aldrig töms), och kön är `Hona`,
   `Hane` eller tomt. Modellen kan då inte upprepa samma text i ett fält tills svaret kapas (#120).
 - Svaret hålls först mot schemat: okända nycklar tas bort, ett värde av fel typ räknas som saknat,
   ett värde som fyller hela sin längd är en sådan upprepning och blir tomt (oläsligt), en text

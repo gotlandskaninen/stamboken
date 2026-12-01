@@ -18,7 +18,7 @@ from peewee import fn
 from PIL import Image, ImageFilter
 
 import utils.settings as settings
-from utils.database import DB_PROXY, InboxDocument, InboxItem
+from utils.database import DB_PROXY, InboxDocument, InboxItem, Individual
 from utils.herd_tracking import has_phone
 from utils.inbox_paper import turned
 from utils.inbox_proposal import HERD_NUMBER, SALE_READING, build_proposal, sale_part
@@ -39,9 +39,11 @@ def _text(key):
     """
     A field of the reading, with an end (#120): measured 2026-12-01, Gemma repeated text in one field until
     num_predict cut the answer on 4 of 32 photos. With maxLength the grammar closes the string, the rest of the
-    answer is read, and conform empties the field the repetition filled.
+    answer is read, and conform empties the field the repetition filled. The certificate number gets one more than the
+    register keeps, so the longest number that fits is never emptied.
     """
-    return {"type": "string", "maxLength": 60 if key in ("namn", "farg") else 20}
+    lengths = {"namn": 60, "farg": 60, "intygsnummer": Individual.certificate.max_length + 1}
+    return {"type": "string", "maxLength": lengths.get(key, 20)}
 
 
 _ANCESTOR = {

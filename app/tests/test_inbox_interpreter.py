@@ -93,6 +93,7 @@ class TestInterpreter(unittest.TestCase):
         self.assertEqual(lengths.pop("kon"), None)
         self.assertEqual(interpreter.SCHEMA["properties"]["kon"]["enum"], ["Hona", "Hane", ""])
         self.assertEqual({key for key, length in lengths.items() if length == 60}, {"namn", "farg"})
+        self.assertEqual(lengths.pop("intygsnummer"), 21)  # one more than the register keeps
         self.assertEqual({length for key, length in lengths.items() if key not in ("namn", "farg")}, {20})
 
     def test_a_value_that_fills_its_field_is_unreadable(self):
@@ -101,6 +102,7 @@ class TestInterpreter(unittest.TestCase):
         answer = {
             "levande_efter_6_veckor": "4 4 4 4 4 4 4 4 4 4 ",
             "fodda_i_kullen": "5",
+            "intygsnummer": "1" * 20,  # the longest the register keeps: a value, not a repetition
             "namn": "x" * 59,
             "far": {"namn": "Mira Mira Mira Mira Mira Mira Mira Mira Mira Mira Mira Mira ", "genbanksnr": "G9001"},
         }
@@ -109,6 +111,7 @@ class TestInterpreter(unittest.TestCase):
             {
                 "levande_efter_6_veckor": "",
                 "fodda_i_kullen": "5",
+                "intygsnummer": "1" * 20,
                 "namn": "x" * 59,
                 "far": {"namn": "", "genbanksnr": "G9001"},
             },
