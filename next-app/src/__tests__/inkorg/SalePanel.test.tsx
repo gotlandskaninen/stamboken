@@ -325,6 +325,7 @@ function readDoc(sale: object) {
   } as unknown as InboxDocument;
 }
 function readPanel(sale: object = {}, changes: object = {}) {
+  rabbitSales.mockResolvedValue(found()); // the lookup runs for every document (#355)
   render(
     <SalePanel
       itemId={12}

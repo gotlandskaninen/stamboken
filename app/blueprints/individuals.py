@@ -411,6 +411,7 @@ def update_individual_v2(number):
                 clear_nulls=True,
                 buyer=buyer,
                 mating=mating,
+                lock_matings=True,  # locked above
             )
             if result is None or result.get("status") == "error":
                 msg = (result or {}).get("message", "Unknown error")

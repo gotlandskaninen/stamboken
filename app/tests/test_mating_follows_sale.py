@@ -9,6 +9,7 @@ isort:skip_file
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
+import utils.data_access as da
 import utils.database as db
 import utils.inbox as inbox
 import utils.sale_proposal as sale_proposal
@@ -200,6 +201,18 @@ class TestTheApi(MatingTest):
         self.assertEqual(sold.status_code, 200, sold.get_json())
         self.assertEqual(self.at(mating), MOVED)
 
+    def test_the_certificate_routes_move_nothing(self):
+        """update_individual locks the matings only for the two PATCH routes: a certificate route holds the rabbit."""
+        mating = self.mating(10)
+        form = {"id": self.doe.id, "number": self.doe.number, "herd": "G2", "selling_date": self.today.isoformat()}
+        self.assertEqual(da.update_individual(dict(form), self.owner.uuid)["status"], "success")
+        self.assertEqual(self.at(mating), STAYED)
+        other = make_individual(self.g1, "G1-2408", date(2024, 1, 1))
+        moved = self.mating(10, doe=other)
+        form = {**form, "id": other.id, "number": other.number}
+        self.assertEqual(da.update_individual(form, self.owner.uuid, lock_matings=True)["status"], "success")
+        self.assertEqual(self.at(moved), MOVED)
+
     def test_the_old_apps_sale_moves_only_without_a_question(self):
         recent = self.mating(20)
         other = make_individual(self.g1, "G1-2407", date(2024, 1, 1))
@@ -370,6 +383,9 @@ class TestTheReport(ArsrapportTest):
         sent = self.api("POST", "/besattning/G9001/2025/skicka", **self.skicka(draktig="draktig"))
         self.assertEqual(sent.status_code, 200, sent.get_json())
         self.assertEqual(self.herd_of(mating), "G9002")
+        withdrawn = self.api("POST", "/besattning/G9001/2025/dra-tillbaka", revision=1, reason=None)
+        self.assertEqual(withdrawn.status_code, 200, withdrawn.get_json())
+        self.assertEqual(self.herd_of(mating), "G9001")  # Dra tillbaka voids the sale, and the mating goes back
 
     def test_a_month_without_its_day_asks_and_a_proposal_takes_the_answer(self):
         mating = self.mating(-15)  # mated in the sale's month: its day is unknown, so the seller was asked

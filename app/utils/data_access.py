@@ -2399,6 +2399,7 @@ def update_individual(
     buyer=None,
     legacy=False,
     mating=None,
+    lock_matings=False,
 ):
     """
     Updates the individual `form["id"]` by the values in `form`, if the user identified by `user_uuid`
@@ -2410,8 +2411,9 @@ def update_individual(
     routes pass none, and their form drops herd). `clear_nulls` (v2) clears the death and castration
     fields sent as null. `buyer` (v2) is the buyer outside the association on a sale to GX1/MX1, which every
     caller requires except the legacy app's two routes (`legacy`), whose forms cannot send one. `mating` (v2) is the
-    seller's answer on the doe's open mating, which a sale within the genebank takes along (#355); the doe's open
-    matings are locked for it, except on the certificate routes (`issue_digital`), which lock the rabbit before.
+    seller's answer on the doe's open mating, which a sale within the genebank takes along (#355) when the doe's open
+    matings are locked (`lock_matings`, the two PATCH routes); never on the certificate routes, which lock the rabbit
+    before this.
     """
     user = fetch_user_info(user_uuid)
     if user is None:
@@ -2445,7 +2447,7 @@ def update_individual(
                 mating=mating,
             ),
             target_breeding=form.get("breeding"),
-            lock_matings=not issue_digital,
+            lock_matings=lock_matings,
         )
     except IndividualRefused as exc:
         return exc.envelope
