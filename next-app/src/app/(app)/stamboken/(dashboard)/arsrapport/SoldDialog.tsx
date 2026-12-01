@@ -26,7 +26,13 @@ import {
   type BuyerDraft,
 } from "@/components/individual/BuyerFields";
 import type { getGenebankHerds } from "../individ/[number]/actions";
-import { isOutsideGenebankHerd, type GenebankHerd } from "@/utils/saleRules";
+import {
+  isOutsideGenebankHerd,
+  matingQuestion,
+  type GenebankHerd,
+  type MatingAnswer,
+} from "@/utils/saleRules";
+import { MatingQuestion } from "@/components/individual/MatingQuestion";
 import {
   buyerRemoved,
   eventDate,
@@ -55,6 +61,7 @@ interface Props {
     | "removed_buyer_dates"
     | "registered_buyer_date"
     | "kept_buyer_date"
+    | "oppna_parningar"
   >;
   addressRequired: boolean;
   isPaper?: boolean;
@@ -210,6 +217,9 @@ function Body({
     buyerDraft(existing?.kopare),
   );
   const [asking, setAsking] = React.useState(false);
+  const [draktig, setDraktig] = React.useState<MatingAnswer | null>(
+    existing?.draktig ?? null,
+  );
   const close = () => {
     const initial = buyerDraft(existing?.kopare);
     if (
@@ -225,6 +235,12 @@ function Body({
   const keptId = existing?.kopare_id != null && !existing.kopare;
   const chosen = { till: "utanfor", ar, manad, dag: dag ? Number(dag) : null };
   const date = eventDate(chosen);
+  // #355: a sale in the genebank asks about the doe's open mating 26–38 days before it, or in the month without a day
+  const first = date && !chosen.dag ? `${date.slice(0, 8)}01` : date;
+  const mating =
+    !outside && code && date && first
+      ? matingQuestion(rabbit?.oppna_parningar, first, date)
+      : null;
   const kept = canSell && keptId && date === rabbit?.kept_buyer_date;
   const removed = outside && buyerRemoved(rabbit, chosen);
   // A sale the report holds, unchanged here: its buyer is stored. A sale only in
@@ -277,6 +293,13 @@ function Body({
         ? "Skriv köparens e-post."
         : null,
     month: manad === null ? "Välj månad." : null,
+    mating: !mating
+      ? null
+      : !draktig
+        ? "Svara om honan är dräktig."
+        : draktig === "har_fott"
+          ? "Försäljningen kan inte sparas förrän födseln är registrerad."
+          : null,
     acknowledge:
       onRegister && !acknowledged
         ? "Kryssa i rutan för att registrera försäljningen."
@@ -302,6 +325,7 @@ function Body({
     kopare:
       outside && !removed && complete ? buyerPayload(buyer, ar, true) : null,
     ...(outside && !removed && kept ? { kopare_id: existing.kopare_id } : {}),
+    ...(mating && draktig ? { draktig } : {}),
   });
   const save = async () => {
     setTried(true);
@@ -477,6 +501,14 @@ function Body({
             />
           </label>
         </div>
+        {mating && (
+          <MatingQuestion
+            breedDate={mating}
+            value={draktig}
+            onChange={setDraktig}
+            error={shown(errors.mating)}
+          />
+        )}
         {onRegister && (
           <>
             <FormControlLabel

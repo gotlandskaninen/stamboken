@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { MODE_COOKIE, parseMode, type Mode } from "@/lib/mode";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
+import type { MatingAnswer } from "@/utils/saleRules";
 import { fetchApi, ApiError } from "@/lib/api";
 import { crops, toApiFrame } from "./image";
 import type {
@@ -312,6 +313,8 @@ export async function registerSale(
     buyer?: SaleBuyer;
     /** Filled from the photo's reading (rule 5 b): refused once the document no longer has it. */
     from_photo?: true;
+    /** The paper's answer on the doe's open mating, 26–38 days before the sale (#355). */
+    draktig?: MatingAnswer;
   },
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
@@ -374,7 +377,8 @@ export type RegistrySale = {
 export async function rabbitSales(id: number, number: string) {
   if (!isId(id) || !/^[A-Za-z]+\d+-\d{4,}$/.test(number.trim()))
     return refused("Ogiltigt individnummer.");
-  return call<{ sales: RegistrySale[] }>(
+  // oppna_parningar: the doe's open matings in her herd, which the panel asks about (#355)
+  return call<{ sales: RegistrySale[]; oppna_parningar?: string[] }>(
     null,
     `/${id}/kanin/${encodeURIComponent(number.trim().toUpperCase())}/forsaljningar`,
     "GET",

@@ -34,12 +34,15 @@ import {
 } from "./BuyerFields";
 import {
   type GenebankHerd,
+  type MatingAnswer,
   isOutsideGenebankHerd,
+  matingQuestion,
   minSaleDate,
   stockholmToday,
   toIsoDate,
   validateSaleDate,
 } from "@/utils/saleRules";
+import { MatingQuestion } from "./MatingQuestion";
 
 /**
  * "Idag" action: MUI's built-in `today` uses the browser's timezone, but the API
@@ -64,7 +67,12 @@ type LoadHerdsResult =
 interface SellRabbitDialogProps {
   open: boolean;
   onClose: () => void;
-  onConfirm: (herd: string, sellingDate: string, buyer?: SaleBuyer) => void;
+  onConfirm: (
+    herd: string,
+    sellingDate: string,
+    buyer?: SaleBuyer,
+    draktig?: MatingAnswer,
+  ) => void;
   loadHerds: () => Promise<LoadHerdsResult>;
   individualName: string;
   individualNumber: string;
@@ -82,6 +90,8 @@ interface SellRabbitDialogProps {
   error?: string | null;
   /** The buyer herd and the date to start from (a purchase notice's, ?salj=1&till&datum); still checked as typed. */
   initial?: { herd?: string | null; date?: string | null };
+  /** The doe's open matings in her herd (breed dates): one 26–38 days before the sale is asked about (#355). */
+  openMatings?: string[] | null;
 }
 
 const herdText = (herd: string, name?: string | null) =>
@@ -124,6 +134,7 @@ function SellRabbitDialogContent({
   isSaving,
   error,
   initial,
+  openMatings,
 }: SellRabbitDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -147,6 +158,11 @@ function SellRabbitDialogContent({
   );
   const [acknowledged, setAcknowledged] = React.useState(false);
   const [buyer, setBuyer] = React.useState<BuyerDraft>(EMPTY_BUYER);
+  // the answer belongs to the mating it was given for: another date or herd may ask about another one
+  const [answered, setAnswered] = React.useState<{
+    mating: string;
+    answer: MatingAnswer;
+  } | null>(null);
 
   // Load the herd list when the dialog opens (picker data is not needed earlier).
   React.useEffect(() => {
@@ -196,11 +212,18 @@ function SellRabbitDialogContent({
   const targetOutside = target ? isOutsideGenebankHerd(target.herd) : false;
   // canResellOutside is "admin or manager of the genebank": they may sell without an address (old papers).
   const addressRequired = !canResellOutside;
+  const day = date && !dateProblem ? toIsoDate(date) : null;
+  const mating =
+    target && !targetOutside && day
+      ? matingQuestion(openMatings, day, day)
+      : null;
+  const answer = answered?.mating === mating ? answered.answer : null;
   const canSubmit =
     !!target &&
     !dateProblem &&
     acknowledged &&
     (!targetOutside || buyerComplete(buyer, addressRequired, year)) &&
+    (!mating || (answer !== null && answer !== "har_fott")) &&
     !isSaving;
 
   const optionLabel = (h: GenebankHerd) =>
@@ -225,7 +248,9 @@ function SellRabbitDialogContent({
       return;
     }
     if (!targetOutside) {
-      onConfirm(target.herd, toIsoDate(date));
+      if (mating && answer)
+        onConfirm(target.herd, toIsoDate(date), undefined, answer);
+      else onConfirm(target.herd, toIsoDate(date));
       return;
     }
     onConfirm(target.herd, toIsoDate(date), buyerPayload(buyer, year));
@@ -380,6 +405,16 @@ function SellRabbitDialogContent({
             slots={{ actionBar: StockholmTodayActionBar }}
           />
         </Box>
+
+        {mating && (
+          <Box sx={{ mt: 2.5 }}>
+            <MatingQuestion
+              breedDate={mating}
+              value={answer}
+              onChange={(a) => setAnswered({ mating, answer: a })}
+            />
+          </Box>
+        )}
 
         {targetOutside && (
           <Box sx={{ mt: 2.5 }}>

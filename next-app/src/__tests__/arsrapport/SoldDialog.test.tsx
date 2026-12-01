@@ -372,3 +372,44 @@ describe("SoldDialog", () => {
     expectBuyerAsked();
   });
 });
+
+// #355: a sale in the genebank asks about the doe's open mating 26–38 days before it, or in a month without its day.
+describe("SoldDialog asks about the doe's mating", () => {
+  const sale: SaldState = {
+    till: "M9001",
+    ar: 2025,
+    manad: 10,
+    dag: 10,
+    kopare: null,
+  };
+
+  it("refuses Spara until answered, and saves the answer with the sale", () => {
+    const onSave = dialog(sale, vi.fn(), true, null, {
+      oppna_parningar: ["2025-09-10"], // 30 days
+    });
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("Svara om honan är dräktig.")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("radio", { name: /Nej, parningen blev ingen kull/ }),
+    );
+    save();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ till: "M9001", draktig: "ingen_kull" }),
+    );
+  });
+
+  it("asks for a month without its day, and never about a sale outside", () => {
+    const onSave = dialog({ ...sale, dag: null }, vi.fn(), true, null, {
+      oppna_parningar: ["2025-10-20"], // 11 days before the month's end, but the sale's day is unknown
+    });
+    expect(
+      screen.getByText("Honan parades 2025-10-20. Är hon fortfarande dräktig?"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Nej, hon har fött/ }));
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Utanför genbanken" }));
+    expect(screen.queryByTestId("mating-question")).toBeNull();
+  });
+});

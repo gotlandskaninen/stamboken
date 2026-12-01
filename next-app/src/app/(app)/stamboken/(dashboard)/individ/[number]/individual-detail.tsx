@@ -48,7 +48,7 @@ import { EditSaveBar } from "@/components/individual/EditSaveBar";
 import { ReportDeathDialog } from "@/components/individual/ReportDeathDialog";
 import { SellRabbitDialog } from "@/components/individual/SellRabbitDialog";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
-import { isOutsideGenebankHerd } from "@/utils/saleRules";
+import { isOutsideGenebankHerd, type MatingAnswer } from "@/utils/saleRules";
 import {
   saveFormData,
   loadFormData,
@@ -556,13 +556,19 @@ export function IndividualDetail({
     });
   };
 
-  const handleSell = (herd: string, sellingDate: string, buyer?: SaleBuyer) => {
+  const handleSell = (
+    herd: string,
+    sellingDate: string,
+    buyer?: SaleBuyer,
+    draktig?: MatingAnswer,
+  ) => {
     setSellError(null);
     startTransition(async () => {
       const result = await updateIndividual(individual.number || "", {
         herd,
         selling_date: sellingDate,
         ...(buyer ? { buyer } : {}),
+        ...(draktig ? { draktig } : {}),
       });
       if (result.success) {
         setSellDialogOpen(false);
@@ -867,6 +873,7 @@ export function IndividualDetail({
         }
         isSaving={isPending}
         error={sellError}
+        openMatings={individual.oppna_parningar}
       />
     </Box>
   );

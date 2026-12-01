@@ -324,6 +324,27 @@ describe("draft and body", () => {
       "kopare_id",
     );
   });
+  it("carries the seller's answer on the doe's mating through the draft into the body (#355)", () => {
+    const s = state();
+    s.rabbits[3] = {
+      ...s.rabbits[3],
+      sald: {
+        ...s.rabbits[3].sald!,
+        till: "G9002",
+        kopare: null,
+        draktig: "draktig",
+      },
+    };
+    const saved = fromBody(toDraft(s));
+    expect(saved.rabbits[3].sald?.draktig).toBe("draktig");
+    expect(toBody(saved, "k", null).rabbits["3"].sald).toMatchObject({
+      draktig: "draktig",
+    });
+    saved.rabbits[3].sald!.till = "utanfor"; // a sale outside moves no mating
+    expect(toBody(saved, "k", null).rabbits["3"].sald).not.toHaveProperty(
+      "draktig",
+    );
+  });
   it("leaves out a choice that lacks its month, so that the server asks for it", () => {
     const s = state();
     s.rabbits[2] = e({

@@ -607,3 +607,57 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     expect(screen.queryByText("Fyll i från fotot")).toBeNull();
   });
 });
+
+// #355: the doe's open mating 26–38 days before the sale is asked about; the paper may not say, so it may stay open.
+describe("SalePanel asks about the doe's mating", () => {
+  const matings = (...oppna_parningar: string[]) => ({
+    ok: true,
+    data: { sales: [], oppna_parningar },
+  });
+  async function asked() {
+    registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
+    panel(matings("2026-09-03")); // 30 days before 2026-10-03
+    type(/Köparens besättning/, "G9002");
+    await screen.findByText(
+      "Honan parades 2026-09-03. Är hon fortfarande dräktig?",
+    );
+  }
+
+  it("sends the paper's answer, and stops on a birth", async () => {
+    await asked();
+    fireEvent.click(screen.getByRole("radio", { name: /Nej, hon har fött/ }));
+    expect(save().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Ja, hon är dräktig/ }));
+    expect(save().disabled).toBe(false);
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(registerSale).toHaveBeenCalledWith(12, 31, {
+        individual: "G9001-2511",
+        herd: "G9002",
+        date: "2026-10-03",
+        draktig: "draktig",
+      }),
+    );
+  });
+
+  it("saves without an answer, and asks nothing about a sale outside", async () => {
+    await asked();
+    expect(
+      screen.getByText(/Lämna frågan obesvarad, så stannar parningen/),
+    ).toBeTruthy();
+    const outside = screen.getByRole("checkbox", {
+      name: "Köparen är utanför föreningen",
+    });
+    fireEvent.click(outside);
+    expect(screen.queryByTestId("mating-question")).toBeNull();
+    fireEvent.click(outside);
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(registerSale).toHaveBeenCalledWith(12, 31, {
+        individual: "G9001-2511",
+        herd: "G9002",
+        date: "2026-10-03",
+      }),
+    );
+  });
+});

@@ -464,3 +464,45 @@ describe("SellRabbitDialog", () => {
     }, 20_000); // full MUI picker interaction; slow under a parallel run
   });
 });
+
+// #355: the doe's open mating 26–38 days before the sale is asked about; each answer says what it does.
+describe("SellRabbitDialog asks about the doe's mating", () => {
+  const sold = { herd: "G2", date: "2025-05-14" };
+
+  async function ready(openMatings: string[], onConfirm = vi.fn()) {
+    render(dialog({ onConfirm, initial: sold, openMatings }));
+    await waitFor(() =>
+      expect(screen.getByTestId("sell-summary").textContent).toContain(
+        "G2 – Grannen",
+      ),
+    );
+    fireEvent.click(screen.getByRole("checkbox"));
+    return onConfirm;
+  }
+  const confirm = () =>
+    screen.getByRole("button", {
+      name: "Bekräfta försäljning",
+    }) as HTMLButtonElement;
+
+  it("waits for an answer, stops on a birth and sends dräktig", async () => {
+    const onConfirm = await ready(["2025-04-14"]); // 30 days before the sale
+    expect(
+      screen.getByText("Honan parades 2025-04-14. Är hon fortfarande dräktig?"),
+    ).toBeTruthy();
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Nej, hon har fött/ }));
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Registrera först födseln på parningen",
+    );
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Ja, hon är dräktig/ }));
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    fireEvent.click(confirm());
+    expect(onConfirm).toHaveBeenCalledWith(
+      "G2",
+      "2025-05-14",
+      undefined,
+      "draktig",
+    );
+  });
+});
