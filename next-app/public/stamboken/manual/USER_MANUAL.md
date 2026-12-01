@@ -501,7 +501,7 @@ Meddelanden som stoppar registreringen:
 | Honan har redan en kull registrerad inom 35 dagar | Honan har en annan kull nära det datumet. Kontrollera datumet, eller registrera kaninen från den kullen under **Kullar och parningar**. |
 | Fadern måste vara registrerad i samma genbank som modern. | Välj en hane av samma ras. |
 | Modern finns inte i en besättning där du får registrera kaniner. | Honan har sålts eller finns i en annan besättning. |
-| Parningen … är registrerad i besättning …, där honan stod då, och följer inte med henne än. | Honan köptes dräktig och parningen registrerades hos säljaren. Kontakta genbanksansvarig. |
+| Parningen … är registrerad i besättning …, där honan stod då, och följde inte med henne när hon såldes. | Honan köptes dräktig och parningen ligger kvar hos säljaren, till exempel när säljaren inte svarade på frågan om parningen. Kontakta genbanksansvarig. |
 | Honan är redan dräktig under detta datum, eller Honan har en parning … inom dräktighetstiden | Honan har en parning utan födsel inom dräktighetstiden (38 dagar), men den ligger inte 26–38 dagar före födelsedatumet. Kontrollera datumen. Blev parningen ingen kull, ta bort den under **Kullar och parningar** först. |
 | Kaninen måste vara minst 42 dagar gammal för att registreras. | Vänta tills kullen är sex veckor. |
 
@@ -639,13 +639,32 @@ flyttar utan att säljas.
 5. Klicka **Bekräfta försäljning**. Knappen är grå tills allt ovan är ifyllt.
    Bekräftelsen "Namn är såld till G1398 – …" visas.
 
+**En parad hona.** Säljer du en hona till en besättning i samma genbank följer hennes
+parning utan födsel med till köparen, som är uppfödare till kullen:
+
+- Parad färre än 26 dagar före säljdatumet: parningen följer med, utan fråga.
+- Parad 26–38 dagar före: dialogen frågar "Honan parades ÅÅÅÅ-MM-DD. Är hon fortfarande
+  dräktig?"
+  - **Ja, hon är dräktig**: parningen följer med till köparen.
+  - **Nej, hon har fött**: försäljningen kan inte sparas. Ungarna är högst 12 dagar
+    gamla. Registrera först födseln på parningen i **Min besättning**, fliken
+    **Kullar och parningar**.
+  - **Nej, parningen blev ingen kull**: parningen får anteckningen "Ingen kull" och
+    stannar hos dig.
+- Parad mer än 38 dagar före, eller såld utanför genbanken: parningen stannar hos dig.
+
+Parningen som följer med får anteckningen "Parad i besättning G1234 före flytten. Kontakta
+den besättningen för eventuella detaljer." Dina anteckningar om parningen och kullnumret
+följer inte med.
+
 **Ångra en försäljning.** Blev det fel kan du själv ångra inom sju dagar, så länge
 inget annat registrerats på kaninen efteråt. Direkt efter försäljningen finns knappen
 **Ångra försäljning** i rutan högst upp på sidan; senare hittar du den under
 **Fler åtgärder**. Skriv en **Anledning** (inte köparens namn eller kontaktuppgifter)
 och klicka **Ångra försäljning**. Har kaninen sålts till en köpare utanför föreningen
 frågar dialogen inte efter någon anledning. Bekräftelsen "Försäljningen är ångrad." visas.
-Efter sju dagar hjälper genbanksansvarig dig.
+En parning som följde med honan kommer tillbaka till dig med dina anteckningar, så länge
+köparen inte har registrerat födseln. Efter sju dagar hjälper genbanksansvarig dig.
 
 Menyvalet **Sälj individ** är grått när du inte får sälja: kaninen är död, du har inte
 åtkomst till besättningen den står i, eller kaninen står redan i GX1/MX1. En familjemedlem
@@ -1050,6 +1069,10 @@ Under listan:
   till utan antal vid sex veckor står som "(preliminärt)" med knappen **Bekräfta
   antalet**. Minst en kull krävs för stödet.
 - **Sålda under** året – försäljningarna som finns i Stamboken.
+
+Säljer du en parad hona till en besättning i genbanken frågar dialogen om parningen, som
+på kaninens sida, se [En parad hona](#sälja-eller-flytta-en-kanin). Anger du bara månaden
+frågar den också om en parning färre än 26 dagar före, eftersom dagen inte är känd.
 
 Rapporterar du via länken i inbjudan och säljer en kanin, väntar försäljningen på
 genbanksansvarig. Raden visar "Försäljningen väntar på genbanksansvarig. Kaninen står
@@ -1499,6 +1522,9 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    eller **Köparen är utanför föreningen** (sparas på GX1 eller MX1) och **Säljdatum**.
    Är köparen utanför föreningen fyller du i köparen med samma fält som när du säljer,
    se [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin).
+   Har honan en parning 26–38 dagar före säljdatumet frågar panelen om hon är dräktig, som
+   när du säljer. Säger blanketten inget lämnar du frågan obesvarad; då stannar parningen
+   hos säljaren.
    Utan bevis märks ärendet "bevis saknas".
    Har tolkningen läst köparen på fotot står det under **Från fotot**. Klicka **Fyll i från
    fotot**, så läggs köparens besättning in om den finns i Stamboken, annars köparen utanför

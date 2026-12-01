@@ -1037,11 +1037,12 @@ det. Efter sparandet har dokumentet
 
 Kaninens aktiva flyttar (`TRANSFER`, `CORRECTION`), för panelen: visar beviset en försäljning som redan
 är registrerad, och har den köparen? `buyer` är `present`, `none` eller `removed` (köparen raderad eller
-gallrad: panelen frågar inte efter den igen), aldrig namn eller ort. För den som
-arbetar i kön och får läsa kaninen; 404 annars.
+gallrad: panelen frågar inte efter den igen), aldrig namn eller ort. `oppna_parningar` är honans
+parningar utan födsel i besättningen hon står i, som datum: panelen frågar om den som ligger 26–38
+dagar före säljdatumet (#355). För den som arbetar i kön och får läsa kaninen; 404 annars.
 
 ```json
-{"sales": [{"herd": "GX1", "date": "2026-10-03", "kind": "TRANSFER", "buyer": "present"}]}
+{"sales": [{"herd": "GX1", "date": "2026-10-03", "kind": "TRANSFER", "buyer": "present"}], "oppna_parningar": []}
 ```
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/overlat`
@@ -1064,6 +1065,7 @@ En köpare utanför föreningen:
 | `herd` | köparens besättningsnummer. En köpare utanför föreningen: genbankens besättning för kaniner sålda utanför genbanken, `GX1` (gotlandskanin) eller `MX1` (mellerudskanin). |
 | `date` | försäljningsdatumet |
 | `buyer` | valfritt, bara till GX1/MX1: köparen utanför föreningen ([ADR-0016](adr/0016-agarbyte-flytt-dag-0-och-berattigat-intresse.md)). `name` och `town` krävs, och `postal_address` när den som registrerar varken är genbanksansvarig eller admin; `email` och `phone` bara med `contact_consent` eller `membership_optin`. Annars 400. Med `buyer` går också GX1 till GX1, för genbanksansvarig och admin. När beviset kopplas till en försäljning som redan finns sätts köparen på den bara om försäljningen saknar köpare (registrerad i gamla appen); har den redan en köpare blir svaret 409 |
+| `draktig` | valfritt: pappret svarar om honan är dräktig, när hennes parning utan födsel ligger 26–38 dagar före säljdatumet (#355). `draktig` flyttar parningen till köparen, `ingen_kull` stänger den hos säljaren med "Ingen kull", `har_fott` stoppar försäljningen (409). Utan svar stannar parningen hos säljaren. En parning färre än 26 dagar före följer med utan svar. Ett annat värde ger 400 |
 | `from_photo` | valfritt, `true` när panelen fylldes i från fotots läsning ([Säljare och köpare](#tolkning)). Har dokumentet inte längre någon `sale` blir svaret 409 "Läsningen har ändrats, fyll i köparen igen." Utan fältet prövas inget |
 
 **Vem:** handläggaren, med samma krav på posten som för `…/spara` men för alla dokumenttyper.
@@ -1078,7 +1080,8 @@ registreras igen, och `missing_proof` blir `false` när ingen försäljning i po
 
 **Korrigering.** Ligger datumet före kaninens senaste händelse är det en korrigering. Den gör
 bara genbanksansvarig för kaninens genbank och admin, och anropet skriver då in försäljningen på
-sin plats i historiken. Alla andra får 400.
+sin plats i historiken. Alla andra får 400. En korrigering flyttar ingen parning, och `draktig`
+används inte.
 
 **Svar 200:**
 
