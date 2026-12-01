@@ -19,6 +19,7 @@ from utils.herd_tracking import HerdTrackingInvalid, record_herd_tracking, rejec
 from utils.individual_commands import (
     GESTATION_DAYS,
     lock_mother_litters,
+    mating_elsewhere,
     mating_unchanged,
     open_mating,
     record_without_photo,
@@ -744,6 +745,8 @@ def _shortcut_litter(form, may, genebank=None):
     mating = open_mating(herd, mother, father, birth_date, breed_date=given)
     if named is not None and named != (mating.id if mating is not None else None):
         return None, None, problem(409, "mating_changed", MATING_CHANGED)
+    if mating is None and (elsewhere := mating_elsewhere(herd, mother, father, birth_date)):
+        return None, None, problem(409, "mating_in_other_herd", elsewhere)
     # Rabbit gestation is 26–38 days: without a mating date, the mating is put 31 days before the birth
     # (the same default as "+ Ny kull").
     breed_date = mating.breed_date if mating is not None else given or birth_date - timedelta(days=GESTATION_DAYS)

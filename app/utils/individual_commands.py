@@ -1071,21 +1071,39 @@ def open_mating(herd, mother, father, birth_date, breed_date=None):
     31 days; with `breed_date`, only one of that date. None if there is none. A litter born then is that mating's
     birth, as legacy's add form found it ("En parning är funnen"), never a second mating (#352).
     """
+    matings = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id == herd)
+    if breed_date is not None:
+        matings = matings.where(Breeding.breed_date == breed_date)
+    return min(matings, key=lambda b: abs((birth_date - b.breed_date).days - GESTATION_DAYS), default=None)
+
+
+def _open_matings(mother, father, birth_date):
+    """The parents' matings without a birth, 26–38 days (a gestation) before `birth_date`, in any herd."""
     from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
 
     earliest = birth_date - timedelta(days=data_access.MAX_GESTATION_DAYS)
     latest = birth_date - timedelta(days=data_access.MIN_GESTATION_DAYS)
-    matings = Breeding.select().where(
-        (Breeding.breeding_herd_id == herd)
-        & (Breeding.mother == mother)
+    return Breeding.select().where(
+        (Breeding.mother == mother)
         & (Breeding.father == father)
         & Breeding.birth_date.is_null()
         & (Breeding.birth_notes.is_null() | (Breeding.birth_notes == ""))  # notes count as a birth (register_birth)
         & Breeding.breed_date.between(earliest, latest)
     )
-    if breed_date is not None:
-        matings = matings.where(Breeding.breed_date == breed_date)
-    return min(matings, key=lambda b: abs((birth_date - b.breed_date).days - GESTATION_DAYS), default=None)
+
+
+def mating_elsewhere(herd, mother, father, birth_date):
+    """
+    The refusal text when the litter's mating is open in another herd than `herd`, where the doe stood when she was
+    mated (sold pregnant): it does not follow her yet (#352), so a second litter would overlap it. None otherwise.
+    """
+    other = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id != herd).first()
+    if other is None:
+        return None
+    return (
+        f"Parningen {other.breed_date} är registrerad i besättning {other.breeding_herd_id.herd}, där honan stod "
+        "då, och följer inte med henne än. Kontakta genbanksansvarig."
+    )
 
 
 def mating_unchanged(locked, seen):
@@ -1189,6 +1207,10 @@ class RegisterLitter(PolicyCommand):
         from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
 
         mating = self._mating()
+        if mating is None and (
+            elsewhere := mating_elsewhere(self._herd(), ctx.individual.id, self.father_id, self.birth_date)
+        ):
+            raise IndividualRefused(elsewhere)
         if self.mating_id is not None and not (
             mating is not None
             and mating.mother_id == ctx.individual.id

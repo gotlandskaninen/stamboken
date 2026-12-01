@@ -305,6 +305,15 @@ class TestRegisterLitter(LitterTest):
         litter = self.add(born=date(2024, 12, 31))
         self.assertEqual((litter.id, litter.litter_number), (mating.id, None))
 
+    def test_a_mating_in_another_herd_is_named_not_overlapped(self):
+        db.Breeding.create(
+            breeding_herd_id=self.g2, mother=self.doe, father=self.buck, breed_date=BORN - timedelta(days=28)
+        )
+        with self.assertRaises(ic.IndividualRefused) as refused:
+            self.add()
+        self.assertIn("besättning G2", str(refused.exception))
+        self.assertEqual(db.Breeding.select().where(db.Breeding.mother == self.doe).count(), 1)
+
     def test_legacy_birth_waits_for_the_mothers_litter_lock(self):
         """Opus L5: a birth on a pending mating takes the mother's lock first and decides its dates under it."""
         # Mated more than a gestation after A's mating (a mating within it is refused, #352), born 34 days after A

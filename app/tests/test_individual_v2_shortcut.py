@@ -318,6 +318,20 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["breeding"], {"id": mating.id, "litter_number": 3, "created": False})
 
+    def test_a_mating_in_the_herd_the_doe_was_sold_from_is_named(self):
+        # Mated in another herd, where the doe stood then: it does not follow her yet, and a second litter would
+        # overlap it, so the refusal says where the mating is
+        db.Breeding.create(
+            breeding_herd_id=self.herds[1], mother=self.parents[0], father=self.parents[1], breed_date=date(2025, 4, 5)
+        )
+        before = self._written()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["title"], "mating_in_other_herd")
+        self.assertIn(f"besättning {self.herds[1].herd}", response.get_json()["detail"])
+        self.assertEqual(self._written(), before)
+
     def test_a_mating_changed_before_the_lock_is_refused(self):
         from unittest import mock
 
