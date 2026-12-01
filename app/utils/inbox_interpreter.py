@@ -70,8 +70,9 @@ _OWN = (
 SCHEMA = {
     "type": "object",
     "properties": {
-        # Sex is a choice, without a maxLength beside the enum.
-        **{key: {"type": "string", "enum": ["Hona", "Hane", ""]} if key == "kon" else _text(key) for key in _OWN},
+        # Sex too is free text with a length, no enum: unclear writing ("Hon", "H") reaches the proposal as unsure
+        # instead of the grammar forcing a choice.
+        **{key: _text(key) for key in _OWN},
         **{key: _ANCESTOR for key in ANCESTORS},
     },
     "required": [*_OWN, *ANCESTORS],
@@ -135,6 +136,7 @@ def conform(value, schema):
         return {key: item for key, item in kept.items() if item is not None}
     if kind == "string" and isinstance(value, str):
         if "maxLength" in schema and len(value) >= schema["maxLength"]:
+            logger.warning("A field of the reading filled its maxLength and was emptied (#120).")
             return ""
         text = mask_cut(value.replace("\x00", "").encode("utf-8", "ignore").decode(), MAX_STRING)
         return text if text in schema.get("enum", [text]) else None
@@ -196,7 +198,7 @@ def _gemma(image, schema):
         response = requests.post(url, json=body, timeout=TIMEOUT)
     response.raise_for_status()
     reply = response.json()
-    if reply.get("done_reason") == "length":  # even if what came back parses
+    if isinstance(reply, dict) and reply.get("done_reason") == "length":  # even if what came back parses
         raise AnswerCut(f"Svaret kapades vid num_predict ({reply.get('eval_count')} tokens).")
     return json.loads(reply["message"]["content"])
 

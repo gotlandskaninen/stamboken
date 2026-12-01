@@ -1452,8 +1452,8 @@ formuläret. Förslaget är bara ifyllda fält: inget sparas förrän handlägga
   med bakgrunden, sträckt kontrast). Ingen databastransaktion eller -anslutning hålls medan
   modellen läser.
 - Varje fält i schemat har en största längd (20 tecken, namn och färg 60, intygsnumret 21: ett mer än
-  registret tar, så att det längsta numret aldrig töms), och kön är `Hona`,
-  `Hane` eller tomt. Modellen kan då inte upprepa samma text i ett fält tills svaret kapas (#120).
+  registret tar, så att det längsta numret aldrig töms). Modellen kan då inte upprepa samma text i ett
+  fält tills svaret kapas (#120).
 - Svaret hålls först mot schemat: okända nycklar tas bort, ett värde av fel typ räknas som saknat,
   ett värde som fyller hela sin längd är en sådan upprepning och blir tomt (oläsligt), en text
   utan egen längd (säljaren och köparen) kortas till 200 tecken, och NUL-tecken tas bort. Det sparas sedan i `interpretation`,

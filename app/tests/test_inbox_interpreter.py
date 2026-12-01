@@ -84,14 +84,13 @@ class TestInterpreter(unittest.TestCase):
 
     def test_every_field_of_the_reading_has_an_end(self):
         # #120: Gemma repeated text in one field until num_predict cut the answer. maxLength lets the grammar close
-        # the string; sex is a choice instead (an enum, without maxLength beside it).
+        # the string. Sex too: an enum would force a choice where the writing is unclear.
         def strings(schema):
             for key, sub in schema["properties"].items():
                 yield from strings(sub) if sub["type"] == "object" else [(key, sub)]
 
         lengths = {key: sub.get("maxLength") for key, sub in strings(interpreter.SCHEMA)}
-        self.assertEqual(lengths.pop("kon"), None)
-        self.assertEqual(interpreter.SCHEMA["properties"]["kon"]["enum"], ["Hona", "Hane", ""])
+        self.assertNotIn("enum", json.dumps(interpreter.SCHEMA))
         self.assertEqual({key for key, length in lengths.items() if length == 60}, {"namn", "farg"})
         self.assertEqual(lengths.pop("intygsnummer"), 21)  # one more than the register keeps
         self.assertEqual({length for key, length in lengths.items() if key not in ("namn", "farg")}, {20})
@@ -106,8 +105,12 @@ class TestInterpreter(unittest.TestCase):
             "namn": "x" * 59,
             "far": {"namn": "Mira Mira Mira Mira Mira Mira Mira Mira Mira Mira Mira Mira ", "genbanksnr": "G9001"},
         }
+        with self.assertLogs(interpreter.logger, "WARNING") as logged:  # counted in the logs, never the value
+            conformed = interpreter.conform(answer, interpreter.SCHEMA)
+        self.assertEqual(len(logged.records), 2)
+        self.assertNotIn("4 4", "".join(logged.output))
         self.assertEqual(
-            interpreter.conform(answer, interpreter.SCHEMA),
+            conformed,
             {
                 "levande_efter_6_veckor": "",
                 "fodda_i_kullen": "5",
@@ -182,6 +185,7 @@ class TestInterpreter(unittest.TestCase):
         for name, response in [
             ("not json", _answer("inte json")),
             ("not an object", _answer("[1, 2]")),
+            ("a body that is no object", mock.Mock(status_code=200, text="", json=mock.Mock(return_value=[]))),
             ("server error", _answer("{}", status=500)),
         ]:
             with self.subTest(name), mock.patch.object(requests, "post", return_value=response):
