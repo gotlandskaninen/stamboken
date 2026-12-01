@@ -170,6 +170,7 @@ class LegacyHerdEvent(Command):
     reason: str | None = None
     buyer: dict | None = None  # v2 only: the buyer outside the association on a sale to GX1/MX1
     legacy: bool = True  # the legacy app's form, which has no buyer fields
+    mating: str | None = None  # v2 only: the seller's answer on the doe's open mating (#355)
     apply_rank = 70
 
     def apply(self, ctx):
@@ -179,7 +180,7 @@ class LegacyHerdEvent(Command):
         if target.herd == _holder(ctx).herd and self.buyer is None:
             RecordAttestation(target, self.date).apply(ctx)
         else:  # with a buyer also GX1 to GX1: one buyer outside the association selling to another (ADR-0016)
-            TransferIndividual(target, self.date, self.reason, self.buyer, self.legacy).apply(ctx)
+            TransferIndividual(target, self.date, self.reason, self.buyer, self.legacy, mating=self.mating).apply(ctx)
 
 
 def _rename(form, stored):
@@ -210,7 +211,8 @@ def _litter(form, stored):
 def _changed(form, stored, key):
     """
     A value that is not null and differs (IR-10, IR-11). A date always, since it is logged whenever sent
-    (IR-50). A colour always: its name resolves within the rabbit's genebank (a stored colour sent back unchanged stays).
+    (IR-50). A colour always: its name resolves within the rabbit's genebank (a stored colour sent back unchanged
+    stays).
     """
     value = form.get(key)
     return value is not None and (key.endswith("date") or key == "color" or value != getattr(stored, key))
@@ -232,15 +234,23 @@ def _measurements(form):
     return None
 
 
-def _herd_event(form, reason, buyer, legacy):
+def _herd_event(form, reason, buyer, legacy, mating):
     if ("yearly_report_date" in form or "selling_date" in form) and "herd" in form:
         field = "selling_date" if form.get("selling_date") else "yearly_report_date"
-        return LegacyHerdEvent(form["herd"], field, form.get(field), reason, buyer, legacy)
+        return LegacyHerdEvent(form["herd"], field, form.get(field), reason, buyer, legacy, mating)
     return None
 
 
 def translate(
-    form, ctx, *, issue_digital=False, clear_nulls=False, genebank_change_reason=None, buyer=None, legacy=True
+    form,
+    ctx,
+    *,
+    issue_digital=False,
+    clear_nulls=False,
+    genebank_change_reason=None,
+    buyer=None,
+    legacy=True,
+    mating=None,
 ):
     """
     The commands for `form`, in list order within a stage. A key is read by its presence, null too, and
@@ -258,6 +268,6 @@ def translate(
         _fields(EditDescription, form, stored),
         _cleared(form) if clear_nulls else None,
         _measurements(form),
-        _herd_event(form, genebank_change_reason, buyer, legacy),
+        _herd_event(form, genebank_change_reason, buyer, legacy, mating),
     )
     return [command for command in commands if command is not None]

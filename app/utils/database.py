@@ -1973,6 +1973,38 @@ def lock_breedings(ids):
     return list(query)
 
 
+_LITTER_LOCK = 0x48424C52  # "HBLR": classid of the advisory lock on the mother while a litter is added
+
+
+def lock_mother_litters(mother_id):
+    """
+    Serializes the writers of a mother's litters until the transaction ends; taken before any row lock. Keyed on the
+    mother alone: a doe that changed herd around a birth date must give the writers one lock, not two.
+    """
+    DB_PROXY.execute_sql("SELECT pg_advisory_xact_lock(%s, %s)", (_LITTER_LOCK, mother_id))
+
+
+def lock_mothers_litters(mother_ids):
+    """lock_mother_litters for each of `mother_ids`, ascending, in one statement (a report's rabbits)."""
+    DB_PROXY.execute_sql(
+        "SELECT pg_advisory_xact_lock(%s, id) FROM (SELECT DISTINCT unnest(%s::int[]) AS id ORDER BY id) AS mothers",
+        (_LITTER_LOCK, sorted(set(mother_ids))),
+    )
+
+
+def open_mating_ids(mother_ids):
+    """
+    The ids of the does' matings without a birth (date or notes), in any herd: the ones a sale moves and its undo
+    moves back (#355). Read under lock_mother_litters, locked with lock_breedings before the does.
+    """
+    query = Breeding.select(Breeding.id).where(
+        Breeding.mother.in_(sorted(set(mother_ids))),
+        Breeding.birth_date.is_null(),
+        Breeding.birth_notes.is_null() | (Breeding.birth_notes == ""),
+    )
+    return {breeding_id for (breeding_id,) in query.tuples()}
+
+
 def lock_individuals(ids):
     """
     Lock individual rows FOR NO KEY UPDATE in ascending id order. Call first in every herd-tracking transaction.

@@ -210,12 +210,19 @@ def approve(proposal, user, *, now: datetime) -> HerdTracking:
         buyer = proposal.buyer
         code = proposal.to_herd.herd if proposal.to_herd_id else arsrapport._sale_code(report.herd, "utanfor")  # pylint: disable=protected-access
         _claim(proposal, user, now, state="godkand")
-        lock_individual_for_edit(proposal.individual_id)
+        lock_individual_for_edit(proposal.individual_id, matings=True)  # the sale may move her open mating (#355)
         # the sale takes its seller from the latest holder: a move meanwhile must not sell from another herd
         if arsrapport._holder_on(proposal.individual_id, proposal.sale_date, set()) != report.herd_id:  # pylint: disable=protected-access
             raise arsrapport.ArsrapportError(409, arsrapport.REFUSALS["senare_handelse"])
+        # The seller's answer on the doe's open mating (#355), from the report's latest submission: an Ändra that
+        # changed only the answer keeps the proposal (_keeps), whose own submission is older.
+        latest = arsrapport._submissions(report)[-1].data  # pylint: disable=protected-access
+        entry = (latest.get("rabbits") or {}).get(str(proposal.individual_id)) or {}
+        mating = (entry.get("sald") or {}).get("draktig")
+        whole_month = arsrapport.dayless(proposal.submission.data, proposal.individual_id, "sald")
         try:
-            record_sale(user, proposal.individual_id, code, proposal.sale_date.isoformat(), buyer=buyer)
+            sold = proposal.sale_date.isoformat()
+            record_sale(user, proposal.individual_id, code, sold, buyer=buyer, mating=mating, whole_month=whole_month)
         except (IndividualRefused, HerdTrackingError) as exc:
             raise _refused(proposal, exc) from exc
         row = (
@@ -270,7 +277,7 @@ def reject(proposal, user, *, reason: str, then: Literal["kvar", "valj_igen"], n
         except HerdTrackingInvalid as exc:
             raise arsrapport.ArsrapportError(400, NAMED, field="reason") from exc
         _claim(proposal, user, now, state="avvisad", reason=reason)
-        lock_individual_for_edit(proposal.individual_id)
+        lock_individual_for_edit(proposal.individual_id, matings=True)  # settle_rejection may void a sale (#355)
         arsrapport.settle_rejection(report, user, proposal.individual_id, then, now)
         _close_item(proposal, user, "klar")
         params, ref = {"proposal_id": proposal.id, "kvar": int(then == "kvar")}, ("sale_proposal", proposal.id)

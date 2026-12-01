@@ -63,7 +63,9 @@ from utils.database import (
     latest_ht_per_individual,
     lock_breedings,
     lock_individuals,
+    lock_mothers_litters,
     not_voided,
+    open_mating_ids,
     same_destination,
 )
 from utils.database import (
@@ -86,15 +88,18 @@ from utils.herd_tracking import (
     buyer_items,
     drop_kept_buyers,
     latest_death_op,
+    lock_matings,
     reject_contact_details,
     removed_sale_buyers,
     report_owners,
     report_void_denial,
+    require_same_matings,
     sale_undo_denial,
     void_herd_tracking,
 )
 from utils.individual_commands import (
     LITTER_CHANGED,
+    MATING_ANSWERS,
     REPORT_UNDO_REASON,
     IndividualRefused,
     RecordAttestation,
@@ -105,7 +110,10 @@ from utils.individual_commands import (
     Undo,
     confirm_litter_size,
     execute,
+    mating_refusal,
+    open_mating_dates,
     register_litter,
+    sale_mating,
 )
 from utils.individual_policy import Role
 from utils.login_code import AddressTaken, login_address_taken
@@ -1274,6 +1282,8 @@ def report_view(herd, round_, access, user):
     )
     item = access.item
     rabbits = {row["id"]: row for row in report_list(herd, year, report)}
+    for rabbit, dates in open_mating_dates(rabbits, herd.id).items():  # the sale dialog asks about one (#355)
+        rabbits[rabbit]["oppna_parningar"] = dates
     ops = report_ops(report) if report else set()
     removed, removed_dates = _removed_buyers(herd, round_, list(rabbits), ops)
     for rabbit, dates in removed_dates.items():
@@ -1888,8 +1898,9 @@ def _entry(key, raw):
     if val == "sald":
         # a stored submission names its proposal (forslag), a draft where its kept buyer came from (fran_rapport, read
         # from the server's draft): neither is part of the entry, so equal choices stay equal
-        sald = _month(raw.get("sald"), "sald", ("till", "kopare", "forslag", *KEPT_KEYS))
+        sald = _month(raw.get("sald"), "sald", ("till", "kopare", "forslag", "draktig", *KEPT_KEYS))
         till, kopare, kopare_id = (raw["sald"].get(key) for key in ("till", "kopare", "kopare_id"))
+        draktig = raw["sald"].get("draktig")  # the seller's answer on the doe's open mating (#355)
         if not isinstance(till, str) or not till:
             raise _bad("sald", "Ange köparens besättning, eller utanför genbanken.")
         only_outside = "Köparens namn och ort anges bara vid försäljning utanför genbanken."
@@ -1897,7 +1908,11 @@ def _entry(key, raw):
             raise _bad("kopare", only_outside)
         if kopare_id is not None and (till != "utanfor" or not _is_int(kopare_id)):
             raise _bad("kopare_id", only_outside)
+        if draktig not in (None, *MATING_ANSWERS):
+            raise _bad("draktig", "Svara om honan är dräktig, har fött eller inte fick någon kull.")
         sald = {"till": till, **sald, "kopare": kopare, "kopare_id": kopare_id}
+        if draktig is not None and till != "utanfor":  # absent stays absent: a stored entry equals a resubmission
+            sald["draktig"] = draktig
     return RabbitEntry(int(key), val, _vikt(raw.get("vikt")), _text(raw.get("ej_vagd"), "ej_vagd"), hull, dod, sald)
 
 
@@ -2412,6 +2427,15 @@ def _kept_contact(herd, round_, entry, claim, sale):
     return kopare_id if sold.exists() and not held.exists() else None
 
 
+def _mating_refusal(rabbit, herd, sale, transfer):
+    """The dry run's refusal of a sale whose seller says the doe has given birth after her open mating (#355)."""
+    if transfer.mating != "har_fott" or transfer.herd in OUTSIDE_GENEBANK_HERDS:
+        return None
+    first = sale.date.replace(day=1) if transfer.whole_month else sale.date
+    mating, ask = sale_mating(rabbit, herd.id, first, sale.date)
+    return _refusal(rabbit, "forsaljning", mating_refusal(mating, "har_fott")) if ask else None
+
+
 def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed, paper=False):
     target, day = sale.value[0], sale.date.isoformat()
     if target not in OUTSIDE_GENEBANK_HERDS:
@@ -2604,6 +2628,11 @@ def check(
             transfer = _report_transfer(
                 herd, round_, entry, cur, sale, claims.get(str(rabbit)), erased, access.source == "paper"
             )
+            # the seller's answer on the doe's open mating, the month when the day is unknown (#355)
+            transfer = replace(transfer, mating=entry.sald.get("draktig"), whole_month=entry.sald["dag"] is None)
+            if refusal := _mating_refusal(rabbit, herd, sale, transfer):
+                refusals.append(refusal)
+                continue
             if transfers is not None:
                 transfers[rabbit] = transfer
         refusals += _register_refusals(
@@ -3360,10 +3389,11 @@ def _lock_rabbits(ids, items):
     def litters():
         return dict(Individual.select(Individual.id, Individual.breeding).where(Individual.id.in_(ids)).tuples())
 
-    before = litters()
-    lock_breedings(litter for litter in before.values() if litter is not None)
+    lock_mothers_litters(ids)  # a sale moves a doe's open mating, its undo moves it back (#355)
+    matings, before = open_mating_ids(ids), litters()
+    lock_breedings({litter for litter in before.values() if litter is not None} | matings)
     lock_individuals(ids)
-    if litters() != before:
+    if litters() != before or open_mating_ids(ids) != matings:
         raise ArsrapportError(409, "Kaninen ändrades samtidigt. Försök igen.")
     if not buyer_items(HerdTracking.select().where(HerdTracking.individual.in_(ids), ht_not_voided())) <= items:
         raise ArsrapportError(409, QUEUE_CHANGED)
@@ -3409,7 +3439,9 @@ def _write(user, rabbit, effects, herd, report, transfer, grant, last):
         if not batch:
             continue
         commands = [_command(e, rabbit, herd, report, transfer) for e in batch]
-        execute(user, rabbit, lambda ctx, commands=commands: commands, grant=grant)
+        # a sale may move the doe's open mating (#355), which the caller holds already (_lock_rabbits)
+        sells = any(isinstance(command, TransferIndividual) for command in commands)
+        execute(user, rabbit, lambda ctx, commands=commands: commands, grant=grant, lock_matings=sells)
         added += [
             {
                 "individual_id": rabbit,
@@ -3915,7 +3947,9 @@ def undo_sale(herd, access, user, row_id, operation_id):
         raise ArsrapportError(404, "Försäljningen finns inte.")
     with DB_PROXY.atomic():
         buyer_items([row], lock=True)  # the queue's order, as void_herd_tracking takes them again: items, rabbit
+        matings = lock_matings([row.individual_id])  # the undo moves a mating the sale moved back (#355)
         lock_individuals([row.individual_id])
+        require_same_matings([row.individual_id], matings)
         if HerdTracking.select().where(HerdTracking.voided_operation_id == operation_id).exists():
             return
         row = HerdTracking.get_by_id(row_id)
@@ -3975,7 +4009,7 @@ def sell_now(herd, round_, access, user, rabbit_id, sald, *, now=None):
             transfer = replace(transfer, buyer=None, buyer_removed=True)
         grant = ReportGrant(inbox.InboxGrant(item, user, pages[0]) if paper else None, herd=herd)
         try:
-            execute(user, rabbit_id, lambda ctx: [transfer], grant=grant)
+            execute(user, rabbit_id, lambda ctx: [transfer], grant=grant, lock_matings=True)
         except (IndividualRefused, HerdTrackingError) as exc:
             raise _cannot([_written(rabbit_id, exc)], "Försäljningen kan inte registreras.") from exc
         drop_kept_buyers(set(kept), user)  # K1: one the sale did not link goes; the rabbit and its items are locked

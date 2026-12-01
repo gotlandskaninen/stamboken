@@ -193,7 +193,7 @@ class TestRegisterLitter(LitterTest):
         cursor = db.DATABASE.execute_sql(
             "SELECT %s = ANY(pg_blocking_pids(pid)) FROM pg_locks WHERE pid = %s AND locktype = 'advisory'"
             " AND NOT granted AND classid = %s AND objid = %s AND objsubid = 2",
-            (pids["a"], pids["b"], ic._LITTER_LOCK, pids["mother"]),
+            (pids["a"], pids["b"], db._LITTER_LOCK, pids["mother"]),
         )
         row = cursor.fetchone()
         return bool(row and row[0])
@@ -464,7 +464,9 @@ class TestConfirmLitterSize(LitterTest):
         self.assertEqual((command.before["litter_size6w"], command.after["litter_size6w"]), (5, 3))
 
     def test_certified_litter_confirms_only_its_preliminary_count(self):
-        """FC4: a certified litter is the manager's, whoever asks; confirming a preliminary count is not a correction."""
+        """
+        FC4: a certified litter is the manager's, whoever asks; confirming a preliminary count is not a correction.
+        """
         litter = self.add()
         db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2551", certificate="SC-1")
         refused = "Kontakta genbanksansvarig för att ändra en kull med intyg."

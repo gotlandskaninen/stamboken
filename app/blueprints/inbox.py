@@ -52,10 +52,12 @@ from utils.herd_tracking import (
     is_manager_of,
 )
 from utils.individual_commands import (
+    MATING_ANSWERS,
     AssignPaperCertificate,
     IndividualRefused,
     execute,
     lock_individual_for_edit,
+    open_mating_dates,
     record_sale,
 )
 from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, PAPER_NUMBER_REQUIRED, parse_number
@@ -477,7 +479,8 @@ def item_detail(item_id):
 
 
 # [Next.js] The rabbit's active sales, for the sale panel: does the proof show a sale already registered, and
-# has that sale its buyer outside the association? A yes or no only, never a name (ADR-0016).
+# has that sale its buyer outside the association? A yes or no only, never a name (ADR-0016). And the doe's open
+# matings in her herd by date, which the panel asks about (#355).
 @inbox_bp.route("/inkorg/<int:item_id>/kanin/<number>/forsaljningar", methods=["GET"])
 @json_login_required
 @_queue_worker
@@ -486,7 +489,9 @@ def rabbit_sales(item_id, number):
     individual = da.get_individual(number, current_user.uuid) if item is not None else None
     if individual is None:
         return problem(404, "Hittades inte", "Posten eller kaninen finns inte.")
-    return jsonify({"sales": inbox.active_sales(individual["id"])})
+    herd = Individual.get_by_id(individual["id"]).current_herd
+    matings = open_mating_dates([individual["id"]], herd.id).get(individual["id"], [])
+    return jsonify({"sales": inbox.active_sales(individual["id"]), "oppna_parningar": matings})
 
 
 @inbox_bp.route("/inkorg/<int:item_id>/ta", methods=["POST"])
@@ -1016,6 +1021,11 @@ def transfer(item_id, document_id):
     body, user = _body(), User.get_by_id(current_user.id)
     herd, date = body.get("herd"), body.get("date")
     buyer = body.get("buyer")  # the buyer outside the association, on a sale to GX1/MX1 (ADR-0016)
+    mating = body.get("draktig")  # the paper's answer on the doe's open mating, 26–38 days before the sale (#355)
+    if mating not in (None, *MATING_ANSWERS):
+        return problem(
+            400, "Ogiltig begäran", "Svaret om parningen är draktig, har_fott eller ingen_kull.", field="draktig"
+        )
     try:
         when = datetime.date.fromisoformat(date) if isinstance(date, str) else None
     except ValueError:
@@ -1038,7 +1048,7 @@ def transfer(item_id, document_id):
             if document.herd_tracking_id is not None:
                 raise inbox.InboxError(409, "En försäljning är redan registrerad genom dokumentet.")
             grant = inbox.InboxGrant(item, user, document)
-            lock_individual_for_edit(individual.id)
+            lock_individual_for_edit(individual.id, matings=True)  # a sale may move the doe's open mating (#355)
             latest = current_holder_row(individual.id)
             proven = inbox.proven_sale(item, document, individual, herd, when)
             if proven is not None:  # the proof of a sale registered before: nothing to write but its buyer
@@ -1076,7 +1086,7 @@ def transfer(item_id, document_id):
                     raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
                 if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer):
                     raise _Refused(problem(400, "Ogiltig försäljning", error))
-                record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant)
+                record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant, mating=mating)
                 row = current_holder_row(individual.id)
             inbox.transferred(item, document, user, individual, row, linked=proven is not None)
             if proven is not None and proven.buyer_removed:  # the proof shows a buyer that was erased or purged
