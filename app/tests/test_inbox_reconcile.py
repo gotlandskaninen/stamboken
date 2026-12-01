@@ -743,12 +743,46 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
 
     def test_on_a_rabbit_in_stamboken_the_father_is_not_filled_in(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2511", "female", "Testa")])
-        answer = self.answer(mode="pappersintyg", individual="G9001-2511", farfar="G9002-2011", farmor="G9002-2112")
+        # A buck of theirs born after the rabbit: with no date typed, the rabbit's litter tells.
+        self.litter("G9002", "G9002-2112", "G9002-2011", date(2025, 6, 1), [("G9002-2511", "male", "Sen")])
+        answer = self.answer(
+            mode="pappersintyg", individual="G9001-2511", farfar="G9002-2011", farmor="G9002-2112", birth_date=""
+        )
         self.assertEqual(self.row(answer, "father"), ("stammer", "G9003-2311 Max"))
         self.assertEqual(
             self.checks(answer, "Farfar och farmor på pappret är föräldrar till"),
             [{"ok": None, "text": "Farfar och farmor på pappret är föräldrar till G9002-2311 Max."}],
         )
+
+    def test_no_parent_is_offered_before_the_rabbits_birth_is_known(self):
+        answer = self.answer(farfar="G9002-2011", farmor="G9002-2112", birth_date="")
+        self.assertEqual(self.checks(answer, "Farfar och farmor på pappret är föräldrar till"), [])
+
+    def test_a_mating_of_close_kin_is_no_misread_box(self):
+        # The mother is Max's daughter: morfar is the father, as the registry has it. The paper's mormor is another
+        # doe, who had a daughter by Max before the rabbit was born.
+        mother = self.litter("G9004", "G9004-2112", "G9003-2311", date(2024, 3, 1), [("G9004-2411", "female", "Ina")])
+        self.litter("G9001", "G9002-2112", "G9003-2311", date(2024, 4, 1), [("G9001-2411", "female", "Dora")])
+        answer = self.answer(mother=mother[0].number, morfar="G9003-2311", mormor="G9002-2112")
+        self.assertEqual(self.row(answer, "morfar"), ("stammer", "G9003-2311 Max"))
+        self.assertNotIn("Morfar har samma nummer som far.", self.texts(answer))
+        self.assertIn(
+            "Morfar och mormor på pappret är föräldrar till G9001-2411 Dora. Menar du G9001-2411?", self.texts(answer)
+        )
+
+    def test_a_grandparent_with_the_other_parents_number_is_a_misread_box(self):
+        answer = self.answer(farfar="G9001-2211")  # the mother's number
+        self.assertIn("Farfar har samma nummer som mor.", self.texts(answer, False))
+        self.assertNotIn(self.NONE_FITS, self.texts(answer))
+
+    def test_a_move_explains_only_the_parent_it_changed(self):
+        # The father moved to a litter with the same father and another mother: farmor changed, farfar did not.
+        other = self.litter("G9004", "G9004-2112", "G9003-2011", date(2023, 4, 1), [])[0]
+        db.Individual.update(breeding=other).where(db.Individual.id == self.father.id).execute()
+        moved = self.answer(farfar="G9001-1999", farmor="G9004-2112")  # only farfar differs
+        self.assertEqual(self.checks(moved, "Fars föräldrar ändrades"), [])
+        self.assertIn(self.NONE_FITS, self.texts(moved, False))
+        self.assertEqual(len(self.checks(self.answer(), "Fars föräldrar ändrades")), 1)  # farmor typed as before
 
     def test_the_papers_grandparents_had_a_litter_the_day_the_father_was_born(self):
         self.litter("G9004", "G9002-2112", "G9002-2011", date(2023, 4, 1), [("G9004-2315", "female", "Lisa")])
@@ -814,11 +848,15 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
         self.assertNotIn("G9001-2411", " ".join(self.texts(answer)))
         self.assertEqual(self.checks(answer, "Farfar och farmor"), [])
 
-    def test_the_registrys_own_number_is_no_typo(self):
+    def test_a_voided_grandparent_in_the_registry_is_said_and_never_filled_in(self):
         db.Individual.update(voided=True).where(db.Individual.number == "G9003-2011").execute()
-        answer = self.answer()  # farfar typed G9003-2011, the registry's, which no longer finds him
-        self.assertEqual(self.row(answer, "farfar")[0], "skiljer")
-        self.assertEqual(self.checks(answer, "Farfar: troligen"), [])
+        line = {"ok": None, "text": "Farfar: Stamboken har G9003-2011, men det numret är makulerat."}
+        for typed in ("G9003-2011", "G9003-2012"):  # the registry's own number, and one character off
+            with self.subTest(typed):
+                answer = self.answer(farfar=typed)
+                self.assertEqual(self.row(answer, "farfar")[0], "skiljer")
+                self.assertEqual(self.checks(answer, "Farfar:"), [line])
+                self.assertNotIn(self.NONE_FITS, self.texts(answer))
 
     def test_a_grandparent_typed_as_its_parent_is_only_the_misread_box(self):
         answer = self.answer(farfar="G9003-2311")
