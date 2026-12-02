@@ -22,9 +22,11 @@ of theirs); any other is "en kanin i en annan genbank", and nothing is compared 
 
 import operator
 import re
+from zoneinfo import ZoneInfo
 
-from utils.database import Breeding, Herd, Individual
-from utils.inbox import can_handle
+from utils.data_access import get_audit_genebank_id
+from utils.database import AuditLog, Breeding, Herd, Individual
+from utils.inbox import can_handle, manages, paper_certificate
 from utils.inbox_proposal import (
     _PARENTS,
     _SEXES,
@@ -36,6 +38,7 @@ from utils.inbox_proposal import (
     _date,
     _genebank_of_letter,
     _number_against_litter,
+    _one_off,
     _Registry,
     _sex,
 )
@@ -301,10 +304,20 @@ def reconcile(item, document, body, user):
         checks.extend(_check(False, text) for text in problems)
         if not problems:
             checks.append(_check(True, "Mor och far finns i Stamboken."))
-    for gp, (role, _) in _GRANDPARENTS.items():
+    for gp in _GRANDPARENTS:
         rows[gp] = rabbit_row(gp, grand[gp])
-        if numbers[gp] and numbers[gp] == numbers[role]:
-            checks.append(_check(False, f"{_LABELS[gp]} har samma nummer som {_LABELS[role].lower()}."))
+        # The mother's or father's number in a grandparent box that disagrees: a misread or shifted box. One that
+        # agrees is a mating of close kin (morfar the father).
+        same = next((p for p in ("mother", "father") if numbers[gp] and numbers[gp] == numbers[p]), None)
+        if same and rows[gp]["status"] != MATCH:
+            checks.append(_check(False, f"{_LABELS[gp]} har samma nummer som {_LABELS[same].lower()}."))
+    # The rabbit's birth: as typed, else (a rabbit in Stamboken) its litter's.
+    born = birth or (litter.birth_date if litter is not None else None)
+    for role in ("mother", "father"):
+        if rows[role]["status"] == MATCH:  # the grandparent rows were compared through this parent
+            checks.extend(
+                _why_grandparents(registry, view, user, role, parents[role], typed, numbers, found, grand, rows, born)
+            )
 
     if not existing:
         rows["paper_number"] = _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user)
@@ -384,6 +397,128 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     if field["source"] == READ:  # the litter gives the paper's number: one in Stamboken they may see, or a new one
         return {"registry": f"Stamboken ger {own}", "status": MATCH, "note": FITS if litter else FITS_NEW}
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with
+
+
+def _why_grandparents(registry, view, user, role, parent, typed, numbers, found, grand, rows, birth):
+    """
+    Why the paper's parents of `parent` (the mother or father the grandparent rows were compared through) are not the
+    registry's (#348): a check for each explanation that fits, a button's number in `fill`, none chosen. Only what
+    `user` may read is named, and a change in the history only to someone who may read the history.
+    """
+    keys = [gp for gp, (r, _) in _GRANDPARENTS.items() if r == role]
+    # A disagreeing grandparent typed with the mother's or father's number is a misread box, which has its own check:
+    # never searched as a grandparent, or the pair search would offer the rabbit's own siblings.
+    shifted = {
+        gp
+        for gp in keys
+        if numbers[gp] and numbers[gp] in (numbers["mother"], numbers["father"]) and rows[gp]["status"] != MATCH
+    }
+    differ, checks = [], []
+    for gp in keys:
+        if rows[gp]["status"] != DIFFERS or not view.rabbit(grand[gp]) or gp in shifted:
+            continue
+        theirs, typed_number = grand[gp].number, numbers[gp] or typed[gp].upper()
+        if grand[gp].voided:  # no lookup finds the registry's grandparent: nothing to fill in
+            checks.append(_check(None, f"{_LABELS[gp]}: Stamboken har {theirs}, men det numret är makulerat."))
+        elif typed_number == theirs:  # the registry's own number, its rabbit found only outside the genebank
+            continue
+        elif _one_off(typed_number, theirs):  # a typo: one character off, the rule of "Menar du"
+            text = f"{_LABELS[gp]}: troligen felskrivet eller felläst. Stamboken har {theirs}."
+            checks.append({**_check(None, text), "fill": {"key": gp, "value": theirs}})
+        differ.append(gp)
+    if not differ:
+        return []
+    label, pair = _LABELS[role], f"{_LABELS[keys[0]]} och {_LABELS[keys[1]].lower()}"
+    on_paper = {_GRANDPARENTS[gp][1]: view.rabbit(found[gp]) if gp not in shifted else None for gp in keys}
+    litters = []
+    if on_paper["father"] and on_paper["mother"]:
+        same = (Breeding.father == on_paper["father"].id) & (Breeding.mother == on_paper["mother"].id)
+        litters = [b for b in Breeding.select().where(same) if view.litter(b)]
+    # The wrong parent on the paper or typed: a rabbit the paper's grandparents are parents of, of the parent's sex
+    # and known to be born before the rabbit, one near the number typed first. Only in "ny kanin", where the parent
+    # typed is what is saved, does a button fill it.
+    born = {b.id: b.birth_date for b in litters}
+    children = registry._rabbits(Individual.breeding.in_(list(born))) if litters and birth else []
+    children = [
+        r
+        for r in children
+        if r.id != parent.id
+        and r.sex in _PARENTS[role][3]
+        and born[r.breeding_id] is not None
+        and born[r.breeding_id] < birth
+        and view.sees(r)
+    ]
+    children.sort(key=lambda r: (not _one_off(r.number, parent.number), r.number))
+    for child in children[:MAX_LISTED]:
+        text = f"{pair} på pappret är föräldrar till {_named(child)}."
+        if rows[role].get("note") == EXISTS:
+            checks.append(
+                {**_check(None, f"{text} Menar du {child.number}?"), "fill": {"key": role, "value": child.number}}
+            )
+        else:
+            checks.append(_check(None, text))
+    # The parent in the wrong litter in Stamboken: the paper's grandparents had a litter the day its litter was born.
+    own = view.litter(_litter_of(parent))
+    for other in litters:
+        if own is not None and own.birth_date and other.id != own.id and other.birth_date == own.birth_date:
+            checks.append(
+                _check(
+                    None,
+                    f"{pair} på pappret har en kull född {other.birth_date}, samma dag som {_named(parent)}. "
+                    f"{label} står kanske i fel kull i Stamboken.",
+                )
+            )
+    changed = _parents_changed(user, parent, own, [f"{_GRANDPARENTS[gp][1]}_id" for gp in differ])
+    if changed is not None:
+        checks.append(
+            _check(
+                None,
+                f"{label}s föräldrar ändrades i Stamboken {changed}. Är intyget skrivet före dess kan det förklara "
+                "skillnaden.",
+            )
+        )
+    if not checks:
+        checks.append(
+            _check(
+                False,
+                f"Pappret och registret anger olika föräldrar till {label.lower()}. Fråga uppfödaren eller lämna "
+                "ärendet till genbanksansvarig.",
+            )
+        )
+    # The copy on the parent's page shows its parents, to compare; only to someone who may open it.
+    if user.can_view_certificate(parent) and paper_certificate(parent) is not None:
+        whose = "hennes" if role == "mother" else "hans"
+        checks.append(
+            {**_check(None, f"{label}s eget intyg finns som kopia på {whose} sida."), "rabbit": parent.number}
+        )
+    return checks
+
+
+def _parents_changed(user, parent, litter, differ):
+    """
+    The day the registry last changed one of `differ` (mother_id, father_id: the parents that differ) of `parent`:
+    by moving it to a litter with another such parent, or by changing its litter's; as YYYY-MM-DD, only for someone
+    who may read that history (GET /api/audit-log), else None.
+    """
+
+    def history(table, record, columns):
+        genebank = get_audit_genebank_id(table, record) if record is not None else None
+        if genebank is None or not manages(user, genebank):
+            return []
+        where = (AuditLog.table_name == table) & (AuditLog.record_id == str(record)) & (AuditLog.operation == "UPDATE")
+        query = AuditLog.select().where(where & AuditLog.changed_fields.contains_any(*columns))
+        return query.order_by(AuditLog.changed_at.desc())
+
+    def moved(change):  # a litter gone, or none, is a change of parents
+        before, after = (Breeding.get_or_none(Breeding.id == (data or {}).get("breeding_id")) for data in change)
+        return before is None or after is None or any(getattr(before, c) != getattr(after, c) for c in differ)
+
+    moves = (
+        e.changed_at for e in history("individual", parent.id, ("breeding_id",)) if moved((e.old_data, e.new_data))
+    )
+    edits = (e.changed_at for e in history("breeding", litter.id if litter is not None else None, differ))
+    days = [at.astimezone(ZoneInfo("Europe/Stockholm")).date() for at in (next(moves, None), next(edits, None)) if at]
+    return max(days).isoformat() if days else None
 
 
 def _voided_here(registry, *numbers):

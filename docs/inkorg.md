@@ -321,7 +321,7 @@ för en post med `ref_type` `sale_proposal`, vars statusvy avgör förslaget, oc
 - `waiting_for`: `null` eller en lista med de föräldranummer dokumentet väntar på.
 - `interpretation_status`: bildtolkningen av fotot, se [Tolkning](#tolkning). `av` (tolkningen är
   avstängd, eller dokumentet är inget intyg), `vantar` (i kö), `klar` (förslaget finns),
-  `misslyckad` (två försök gick fel; handläggaren skriver av fälten själv) eller `for_litet`
+  `misslyckad` (två försök gick fel, eller svaret kapades; handläggaren skriver av fälten själv) eller `for_litet`
   (fotots kortsida är under 1000 pixlar, `MIN_READ_SIDE`, så det tolkas inte av sig självt;
   "Tolka igen" tolkar det ändå).
 - `proposal`: `null`, eller förslaget från tolkningen när `interpretation_status` är `klar`:
@@ -902,10 +902,36 @@ far född den dagen. Sparandet skapar då en ny kull, eller avvisar om kullen fi
 inte arbetar i.
 
 Kontrollerna säger bland annat om individnumrets bokstav inte är genbankens, om dess besättning inte
-finns, om årssiffrorna inte stämmer med födelsedatumet, om en far- eller morförälder har samma nummer
-som föräldern, om mor och far finns, om numret stämmer med kullen och om intygsnumret är ledigt. Har
+finns, om årssiffrorna inte stämmer med födelsedatumet, om en far- eller morförälder som inte stämmer
+har samma nummer som mor eller far (en förskjuten ruta; stämmer den är det parning inom släkten), om mor och far finns, om numret stämmer med kullen och om intygsnumret är ledigt. Har
 mor och far ingen kull född den dagen listas förälderns kullar ("Kull i Stamboken: …"). Kontrollen av numret mot kullen nämner de kaniner och kullar som anroparen
 skulle se i 409-svaret från `…/spara`; andra står utan nummer ("En kanin i kullen saknar intyg.").
+
+**Varför en far- eller morförälder skiljer sig (#348).** När mor eller far stämmer men en av deras
+föräldrar på pappret är en annan än registrets, säger kontrollerna vilka förklaringar som passar. Ingen
+väljs, och Spara spärras inte: far- och morföräldrarna sparas inte.
+
+- Skrivfel: det inskrivna numret är ett tecken från registrets ("Farfar: troligen felskrivet eller
+  felläst. Stamboken har G2-1411."). `fill` är `{"key": "farfar", "value": "G2-1411"}`.
+- Fel förälder på pappret eller i avskriften: far- och morföräldrarna på pappret är i registret
+  föräldrar till en annan kanin med förälderns kön, född före kaninen ("Farfar och farmor på pappret
+  är föräldrar till G2-1712 Olle."). Kaninens födelsedatum är det inskrivna, annars (vid
+  `pappersintyg`) kullens; utan datum föreslås ingen. En kanin med okänt kön föreslås inte. Högst fem, de med ett
+  nummer ett tecken från det inskrivna först. Vid `ny_kanin`
+  frågar raden "Menar du G2-1712?" och har `fill` för föräldern.
+- Föräldern i fel kull: far- och morföräldrarna på pappret har en kull född samma dag som
+  förälderns kull.
+- Makulerad: registrets far- eller morförälder är makulerad, så numret kan inte slås upp ("Farfar:
+  Stamboken har G2-1411, men det numret är makulerat."). Ingen knapp.
+- Ändringshistoriken: när registret senast ändrade den av förälderns mor och far som skiljer sig
+  (farfar: kullens far), genom att ändra kullen eller flytta föräldern till en kull med en annan. Det visas bara för den som får läsa historiken (`GET /api/audit-log`):
+  genbanksansvarig i genbanken, eller admin.
+
+Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
+ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida, och får
+anroparen öppna den (som `GET …/paper-certificate`: ägaren, uppfödaren, genbanksansvarig och admin),
+kommer raden "Fars eget intyg finns som kopia på hans sida." med `rabbit`, förälderns nummer.
+Gränssnittet länkar dit i en ny flik, så att det inskrivna finns kvar. Som i resten av tabellen nämns bara kaniner och kullar som anroparen får läsa.
 
 **Fel:** 403 för den som inte arbetar i postens genbank; 404 när posten inte finns eller dokumentet
 inte hör till den; 429 vid för många anrop.
@@ -1451,9 +1477,14 @@ formuläret. Förslaget är bara ifyllda fält: inget sparas förrän handlägga
   skär bort säljaren och köparen. Det skalas ned till högst 2 000 bildpunkter på längsta sidan och förstärks (grön kanal, delad
   med bakgrunden, sträckt kontrast). Ingen databastransaktion eller -anslutning hålls medan
   modellen läser.
+- Varje fält i schemat har en största längd (20 tecken, namn och färg 60, intygsnumret 21: ett mer än
+  registret tar, så att det längsta numret aldrig töms). Modellen kan då inte upprepa samma text i ett
+  fält tills svaret kapas (#120).
 - Svaret hålls först mot schemat: okända nycklar tas bort, ett värde av fel typ räknas som saknat,
-  en text kortas till 200 tecken och förlorar NUL-tecken. Det sparas sedan i `interpretation`,
+  ett värde som fyller hela sin längd är en sådan upprepning och blir tomt (oläsligt), en text
+  utan egen längd (säljaren och köparen) kortas till 200 tecken, och NUL-tecken tas bort. Det sparas sedan i `interpretation`,
   förslaget i `proposal`, tolkaren i `interpreter` och tiden i `interpreted_at`. Ett dokument får två försök, sedan är det `misslyckad`.
+  Ett svar som kapats vid `num_predict` blir `misslyckad` direkt: ett nytt försök vid temperatur 0 kapas på samma sätt.
 - Vrids, rätas upp, köas om eller ändras dokumentet medan modellen läser kastas svaret, och dokumentet
   väntar kvar.
 

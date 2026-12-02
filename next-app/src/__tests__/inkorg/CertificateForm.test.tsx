@@ -629,6 +629,43 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(input("Färg")).toHaveValue("viltgrå");
   });
 
+  it("a check on why farfar differs fills the row it names, and links the father's copy (#348)", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: { farfar: { registry: "G9003-2011", status: "skiljer" } },
+      checks: [
+        {
+          ok: null,
+          text: "Farfar och farmor på pappret är föräldrar till G9002-2311 Max. Menar du G9002-2311?",
+          fill: { key: "father", value: "G9002-2311" },
+        },
+        {
+          ok: null,
+          text: "Farfar: troligen felskrivet eller felläst. Stamboken har G9003-2011.",
+          fill: { key: "farfar", value: "G9003-2011" },
+        },
+        {
+          ok: null,
+          text: "Fars eget intyg finns som kopia på hans sida.",
+          rabbit: "G9003-2311",
+        },
+      ],
+    });
+    show(doc());
+    type("Far", "G9003-2311");
+    type("Farfar", "G9002-2011");
+    await wait(250);
+    const link = screen.getByRole("link", {
+      name: "Öppna G9003-2311 i ny flik",
+    });
+    expect(link).toHaveAttribute("href", "/stamboken/individ/G9003-2311");
+    expect(link).toHaveAttribute("target", "_blank"); // the typed form is not left
+    fireEvent.click(screen.getByRole("button", { name: "Skriv G9003-2011" }));
+    expect(input("Farfar")).toHaveValue("G9003-2011");
+    await wait(250);
+    fireEvent.click(screen.getByRole("button", { name: "Skriv G9002-2311" }));
+    expect(input("Far")).toHaveValue("G9002-2311");
+  });
+
   it("sends a new rabbit's parents as the table matched them", async () => {
     vi.mocked(saveCertificate).mockResolvedValue({
       ok: true,
