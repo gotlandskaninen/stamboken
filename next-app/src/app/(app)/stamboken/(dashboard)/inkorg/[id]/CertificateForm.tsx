@@ -324,7 +324,7 @@ export function CertificateForm({
               Kontrollerna kunde inte räknas om just nu.
             </p>
           )}
-          {shown && <ProposalChecks checks={shown.checks} />}
+          {shown && <ProposalChecks checks={shown.checks} onFill={set} />}
           {complete && trial !== undefined && (
             <section
               className={styles.plan}
