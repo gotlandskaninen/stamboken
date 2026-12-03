@@ -1302,17 +1302,13 @@ def _user_types(log):
     def median(herd):  # 5 adults born 2024 and one 2025 kit
         kits(herd, _rabbits(herd, manager, log, 5, date(2024, 5, 1), 11, ("female", "male")), 1, 20)
 
-    def attested(herd, rabbits):  # reported for 2024, so seen and on the 2025 list (#371)
-        for rabbit in rabbits:
-            _track(rabbit, herd, None, manager, date(2024, 12, 31), "ATTESTATION", log)
-
     def large(herd):  # 24 adults and 6 kits; the certificate number is unique per herd, hence 11, 31, 51
-        attested(herd, _rabbits(herd, manager, log, 12, date(2023, 5, 1), 11, ("female", "male")))
+        _rabbits(herd, manager, log, 12, date(2023, 5, 1), 11, ("female", "male"))
         adults = _rabbits(herd, manager, log, 12, date(2024, 5, 1), 31, ("female", "male"))
         kits(herd, adults, 6, 51)
 
     def ending(herd):
-        attested(herd, _rabbits(herd, manager, log, 3, date(2023, 5, 1), 11, ("female", "male")))
+        _rabbits(herd, manager, log, 3, date(2023, 5, 1), 11, ("female", "male"))
 
     def pair(herd):  # the only male and the only female: a death or sale at the year-end decides the support
         _rabbits(herd, manager, log, 2, date(2024, 5, 1), 11, ("male", "female"))

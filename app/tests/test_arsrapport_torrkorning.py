@@ -337,7 +337,6 @@ class TorrkorningTest(ArsrapportTest):
     def test_founder_without_litter_can_be_sold(self):  # P38: no as_dict, which needs a litter
         founder = db.Individual.create(origin_herd=self.h, number="G9001-1801", sex="male", certificate="C-G9001-1801")
         ht_row("BIRTH", herd=self.h, individual=founder, herd_tracking_date=date(2018, 3, 1))
-        ht_row("ATTESTATION", herd=self.h, individual=founder, herd_tracking_date=date(2024, 12, 31))  # seen (#371)
         self.assertTrue(self.dry(self.body(self.sald(founder, "G9002", 2025, 12, 10)))["ok"])
 
     def test_sale_outside_needs_the_buyer(self):
