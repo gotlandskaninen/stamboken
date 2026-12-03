@@ -94,15 +94,15 @@ export default async function RapportPage({
     const missing: Missing = status === 401 ? "ute" : "fel";
     return <LinkGate missing={missing} />;
   }
-  const accountOffer = await codeLoginEnabled(); // off in the demo API (fråga 9)
+  const testHost = isTestHost(await headers());
+  // Off in the testmiljö (fråga 9), and codeLoginEnabled asks production.
+  const accountOffer = !testHost && (await codeLoginEnabled());
   return (
     <LinkGate>
       <ReportForm
         key={`${entry.herd}-${entry.year}`}
         link
-        loginTip={
-          (entry.login_tip && !isTestHost(await headers())) || undefined
-        }
+        loginTip={(entry.login_tip && !testHost) || undefined}
         env="prod"
         accountOffer={accountOffer}
         view={report.data}

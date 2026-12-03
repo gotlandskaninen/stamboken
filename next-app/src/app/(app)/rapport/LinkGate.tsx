@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import styles from "../stamboken/(dashboard)/arsrapport/arsrapport.module.css";
 import { takeToken } from "./clearHash";
 import { goTo } from "./navigate";
+import { LinkApiBase } from "./apiBase";
 
 // The personal link is /rapport#<token>. A browser never sends what follows #, so the server cannot see it: this
 // component reads it, takes it out of the address bar at once (errorHandling.ts records location.href), posts it to
@@ -81,6 +82,7 @@ export function LinkGate({
   children?: React.ReactNode;
 }) {
   const router = useRouter();
+  const api = React.useContext(LinkApiBase);
   const [pending, setPending] = React.useState(false);
   const [phase, setPhase] = React.useState<
     "start" | "idle" | "cookies" | "net" | "test"
@@ -104,7 +106,7 @@ export function LinkGate({
       let navigating = false;
       try {
         const res = await bounded(
-          fetch("/api/v2/rapport/oppna", {
+          fetch(`${api}/v2/rapport/oppna`, {
             method: "POST",
             credentials: "same-origin",
             headers: { "Content-Type": "application/json" },
@@ -121,7 +123,7 @@ export function LinkGate({
         };
         if (!current()) return;
         const mineRes = await bounded(
-          fetch("/api/v2/rapport/mina", {
+          fetch(`${api}/v2/rapport/mina`, {
             credentials: "same-origin",
             signal: controller.signal,
           }),
@@ -148,7 +150,7 @@ export function LinkGate({
         if (current() && !navigating) setPending(false);
       }
     },
-    [router],
+    [router, api],
   );
 
   const open = React.useCallback(

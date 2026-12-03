@@ -188,6 +188,10 @@ def _mac(message):
 
 def link_mac(purpose, row_id, host=None):
     # The hostname binds a link to its environment: the demo is a copy of production with the same row ids.
+    # The report's links also carry the environment, so that no host or LINK_HOSTS setting can make one valid in the
+    # other (#366).
+    if settings.service.demo_instance and purpose.split(":")[0] in ("rapport", "andringar"):
+        purpose = f"demo:{purpose}"
     message = f"link:{host or _hostname()}:{purpose}:{row_id}"
     return base64.urlsafe_b64encode(_mac(message).digest()[:16]).rstrip(b"=").decode()
 

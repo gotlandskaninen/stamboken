@@ -21,8 +21,8 @@ import {
 } from "../stamboken/(dashboard)/arsrapport/lib";
 
 // The report actions of the page behind the personal link. The same four as the logged-in page, with the same
-// signatures so ReportForm can call either, but every call goes to the production API (the link works there only)
-// and the report code authorizes the herd and year, also for a signed-in visitor.
+// signatures so ReportForm can call either, but every call goes to the API of the host the link points to (the
+// testmiljö on its host, else production) and the report code authorizes the herd and year, also for a signed-in visitor.
 export type MineEntry = {
   code_id: number;
   herd: string;
@@ -57,7 +57,7 @@ async function call<T>(
   try {
     const data = await fetchApi<T>(url, {
       method,
-      forceProd: true,
+      byHost: true,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...options,
     });

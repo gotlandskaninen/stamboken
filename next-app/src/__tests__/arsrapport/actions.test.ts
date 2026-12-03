@@ -219,7 +219,7 @@ describe("arsrapport actions", () => {
       expect(getCookie).not.toHaveBeenCalled();
       expect(fetchApi).toHaveBeenCalledWith(`${url}?via=lank`, {
         ...options,
-        forceProd: true,
+        byHost: true,
       });
       await login("G9001", 2026, answer, "demo");
       expect(fetchApi).toHaveBeenCalledWith(url, options);
@@ -410,7 +410,7 @@ describe("the link's herd picker", () => {
     );
     expect(fetchApi.mock.calls[0][1]).toMatchObject({
       method: "GET",
-      forceProd: true,
+      byHost: true,
     });
   });
   it("passes a refusal on as the dialog's error, and asks nothing for a bad herd", async () => {

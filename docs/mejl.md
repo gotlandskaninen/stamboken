@@ -279,7 +279,9 @@ sorten blir mejlet `cancelled` med ett felmeddelande som säger varför.
 base64url av HMAC-SHA256(`LINK_SECRET`, `"link:<värdnamn>:<syfte>:<rad_id>"`),
 avkortad till 128 bitar. Värdnamnet (ur `HERDBOOK_HOST`) binder länken till sin
 miljö: demon är en kopia av produktionen med samma rad-id, och en länk från den
-ena gäller inte i den andra, inte heller om de skulle dela `LINK_SECRET`. Ingen kod och ingen hash av den sparas; byggfunktionen räknar fram
+ena gäller inte i den andra, inte heller om de skulle dela `LINK_SECRET`. För årsrapportens länkar (`rapport`
+och `andringar`) lägger demon dessutom `demo:` före syftet, så att inte heller `LINK_HOSTS` kan göra dem
+giltiga i fel miljö. På testmiljöns värd går `/rapport` till testmiljöns API. Ingen kod och ingen hash av den sparas; byggfunktionen räknar fram
 koden när mejlet skickas, så en påminnelse kan skicka samma länk igen.
 `verify_link(syfte, token)` ger rad-id:t om koden är äkta, annars `None`.
 Funktionen som tar emot länken hämtar raden och kontrollerar själv

@@ -252,10 +252,29 @@ class RapportLinkTest(ArsrapportTest):
         self.assertNotIn("rapport", self.session())
         self.assertEqual(self.exchange().status_code, 200)
 
-    def test_demo_refuses_exchange_and_ignores_codes(self):
-        with mock.patch.object(settings.service, "demo_instance", True):
-            self.refused(self.exchange())
-            self.assertNotIn("rapport", self.session())
+    def test_link_is_followed_only_where_it_was_made(self):
+        """#366: a link made in an environment opens its report there and nowhere else, whatever the hosts say."""
+        herd = db.Herd.get_by_id(self.code.herd_id)
+        for demo, host in ((False, "https://example.com"), (True, "https://sb.example.com")):
+            with self.subTest(demo=demo):
+                # Both environments accept both host names: only the environment tells the links apart.
+                with (
+                    mock.patch.object(settings.service, "host", host),
+                    mock.patch.object(settings.mail, "link_hosts", ["example.com", "sb.example.com"]),
+                ):
+                    client = APP.test_client(use_cookies=True)
+                    with mock.patch.object(settings.service, "demo_instance", demo):
+                        url = report_code.code_url(db.ReportAccessCode.get_by_id(self.code.id))
+                        self.assertTrue(url.startswith(f"{host}/rapport#"), url)
+                        token = url.split("#")[1]
+                        self.assertEqual(self.exchange(token, client).status_code, 200)
+                        mine = client.get("/api/v2/rapport/mina").get_json()
+                        self.assertEqual([m["herd"] for m in mine], [herd.herd])
+                    with mock.patch.object(settings.service, "demo_instance", not demo):
+                        self.refused(self.exchange(token, APP.test_client(use_cookies=True)))
+                        self.assertEqual(client.get("/api/v2/rapport/mina").get_json(), [])
+
+    def test_codes_of_the_other_environment_are_ignored(self):
         self.exchange()
         with mock.patch.object(settings.service, "demo_instance", True):
             self.assertEqual(self.client.get("/api/v2/rapport/mina").get_json(), [])
