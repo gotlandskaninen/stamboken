@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { DemoBanner } from "@/components/public/DemoBanner.client";
 import { isTestHost } from "@/lib/mode";
 import { ClientProviders } from "../client-providers";
 import { LinkApiProvider } from "./LinkApiProvider";
@@ -15,10 +16,13 @@ export default async function RapportLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const base = isTestHost(await headers()) ? "/api-test" : "/api";
+  const testHost = isTestHost(await headers());
   return (
     <ClientProviders>
-      <LinkApiProvider base={base}>{children}</LinkApiProvider>
+      {testHost && <DemoBanner />}
+      <LinkApiProvider base={testHost ? "/api-test" : "/api"}>
+        {children}
+      </LinkApiProvider>
     </ClientProviders>
   );
 }

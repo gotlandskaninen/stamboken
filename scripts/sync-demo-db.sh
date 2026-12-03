@@ -134,6 +134,14 @@ SOURCE_USERS=$(docker exec "$CONTAINER" psql -U "$DB_USER" -d "$SOURCE_DB" -tAc 
 # database or the sequence does not exist yet.
 MAIL_SEQ_SQL="SELECT CASE WHEN to_regclass('mail_message_id_seq') IS NOT NULL THEN (SELECT last_value FROM mail_message_id_seq) END;"
 SET_MAIL_SEQ_SQL="SELECT CASE WHEN to_regclass('mail_message_id_seq') IS NOT NULL THEN setval('mail_message_id_seq', GREATEST(%s, (SELECT last_value FROM mail_message_id_seq))) END;"
+# The demo's own report code ids, kept the same way: a link and a link session name only the id, so one made in
+# yesterday's demo must never meet another herd's code under the same id (#366).
+CODE_SEQ_SQL="SELECT CASE WHEN to_regclass('report_access_code_id_seq') IS NOT NULL THEN (SELECT last_value FROM report_access_code_id_seq) END;"
+SET_CODE_SEQ_SQL="SELECT CASE WHEN to_regclass('report_access_code_id_seq') IS NOT NULL THEN setval('report_access_code_id_seq', GREATEST(%s, (SELECT last_value FROM report_access_code_id_seq))) END;"
+CODE_SEQ=$(docker exec "$CONTAINER" psql -U "$DB_USER" -d "$TARGET_DB" -tAc "$CODE_SEQ_SQL" 2>/dev/null || true)
+if ! [[ "$CODE_SEQ" =~ ^[0-9]+$ ]]; then
+	CODE_SEQ=""
+fi
 MAIL_SEQ=$(docker exec "$CONTAINER" psql -U "$DB_USER" -d "$TARGET_DB" -tAc "$MAIL_SEQ_SQL" 2>/dev/null || true)
 if ! [[ "$MAIL_SEQ" =~ ^[0-9]+$ ]]; then
 	MAIL_SEQ=""
@@ -200,6 +208,10 @@ docker exec "$CONTAINER" psql -U "$DB_USER" -d "$STAGING_DB" -v ON_ERROR_STOP=1 
 if [ -n "$MAIL_SEQ" ]; then
 	docker exec "$CONTAINER" psql -U "$DB_USER" -d "$STAGING_DB" -v ON_ERROR_STOP=1 -qtAc \
 		"${SET_MAIL_SEQ_SQL//%s/$MAIL_SEQ}" >/dev/null
+fi
+if [ -n "$CODE_SEQ" ]; then
+	docker exec "$CONTAINER" psql -U "$DB_USER" -d "$STAGING_DB" -v ON_ERROR_STOP=1 -qtAc \
+		"${SET_CODE_SEQ_SQL//%s/$CODE_SEQ}" >/dev/null
 fi
 
 # The copy carries prod's genetics version counter, which can repeat a number
