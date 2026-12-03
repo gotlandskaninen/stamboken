@@ -144,7 +144,11 @@ describe("individual-detail namn och kön (#368)", () => {
     await waitFor(() =>
       expect(updateIndividual).toHaveBeenCalledWith(
         "G1-2401",
-        expect.objectContaining({ name: "Prefix Fullt Namn", sex: "male" }),
+        expect.objectContaining({
+          name: "Prefix Fullt Namn",
+          sex: "male",
+          id: 1,
+        }),
       ),
     );
   });

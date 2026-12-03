@@ -452,6 +452,10 @@ export function IndividualDetail({
     }
   }, [individual.number, isEditing]);
 
+  // Every write names the rabbit by id too: the server refuses if its number has passed to another rabbit.
+  const save = (data: Record<string, unknown>) =>
+    updateIndividual(individual.number || "", { ...data, id: individual.id });
+
   const handleFieldChange = (field: string, value: string | boolean | null) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
@@ -481,7 +485,7 @@ export function IndividualDetail({
         ...toSave,
         herd: individual.herd,
       };
-      const result = await updateIndividual(individual.number || "", payload);
+      const result = await save(payload);
       if (result.success) {
         clearFormData(individual.number || "");
         showSnackbar(
@@ -538,7 +542,7 @@ export function IndividualDetail({
             ? individual.herd
             : individual.herd,
       };
-      const result = await updateIndividual(individual.number || "", payload);
+      const result = await save(payload);
       if (result.success) {
         setDeathDialogOpen(false);
         const msg = t("individual.death.reported", { name: displayName });
@@ -563,7 +567,7 @@ export function IndividualDetail({
   const handleSell = (herd: string, sellingDate: string, buyer?: SaleBuyer) => {
     setSellError(null);
     startTransition(async () => {
-      const result = await updateIndividual(individual.number || "", {
+      const result = await save({
         herd,
         selling_date: sellingDate,
         ...(buyer ? { buyer } : {}),
@@ -602,7 +606,7 @@ export function IndividualDetail({
             ? individual.herd
             : individual.herd,
       };
-      const result = await updateIndividual(individual.number || "", payload);
+      const result = await save(payload);
       if (result.success) {
         const msg = t("individual.death.undone");
         showSnackbar(msg, "success");

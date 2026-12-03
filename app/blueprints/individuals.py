@@ -382,7 +382,8 @@ def update_individual_v2(number):
             individual = da.get_individual(number, user_uuid)
             if individual is None:
                 return problem(404, "Individual not found", f"No accessible individual with number {number}")
-            if individual["id"] != locked_id:  # renumbered between the reads: the lock holds another rabbit
+            # The number passed to another rabbit, between the reads or since the page that sends its id was read.
+            if individual["id"] != locked_id or form.get("id", locked_id) != locked_id:
                 return problem(409, "Conflict", "Kaninen ändrades samtidigt. Försök igen.")
 
             # Permission first: the sale and origin checks below would answer a non-editor otherwise.

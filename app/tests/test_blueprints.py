@@ -525,6 +525,16 @@ class TestUpdateIndividualV2(DatabaseTest):
         self.assertEqual(response.status_code, 409, response.get_json())
         self.assertEqual([db.Individual.get_by_id(i.id).notes for i in (first, other)], [first.notes, other.notes])
 
+    def test_patch_refuses_an_id_the_number_no_longer_names(self):
+        """The page sends the rabbit's id: a number that has passed to another rabbit since is a 409."""
+        self.login("admin", "pass")
+        first, other = db.Individual.select().order_by(db.Individual.id).limit(2)
+        response = self.client.patch(f"/api/individual/{other.number}", json={"id": first.id, "notes": "fel kanin"})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual([db.Individual.get_by_id(i.id).notes for i in (first, other)], [first.notes, other.notes])
+        response = self.client.patch(f"/api/individual/{other.number}", json={"id": other.id, "notes": "rätt kanin"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+
     def test_patch_null_clears_death_fields(self):
         """PATCH with null death_date/death_note clears them (undo death)."""
         self.login("admin", "pass")
