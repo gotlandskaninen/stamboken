@@ -169,6 +169,24 @@ class TestUndo(UndoTest):
             ("Undo", {"notes": "ny"}, {"notes": None}, UNDO_REASON, self.owner.id),
         )
 
+    def test_owner_restores_no_name_or_sex_on_a_certified_rabbit(self):
+        """#368: the owner's undo keeps the name and sex on the certificate; a manager's correction restores them."""
+        self._set(certificate=None, digital_certificate=None, name="Gammal", sex="female")
+        op = self._op(self.owner, EditDescription({"name": "Ny", "sex": "male"}))
+        self._set(certificate="T-368")
+        self.assertEqual(self._refused(HerdTrackingConflict, self.owner, op).detail, ic.NAME_ON_CERTIFICATE)
+        self.assertEqual((self._stored().name, self._stored().sex), ("Ny", "male"))
+        undo(self.manager, op, "rättelse")
+        self.assertEqual((self._stored().name, self._stored().sex), ("Gammal", "female"))
+
+    def test_a_parent_keeps_its_sex_on_undo(self):
+        """#368: an undo restores no sex that contradicts a litter naming the rabbit as a parent."""
+        self._set(certificate=None, digital_certificate=None, sex="male")
+        op = self._op(self.owner, EditDescription({"sex": "female"}))
+        db.Breeding.create(breeding_herd_id=self.herds[0], mother=self.ind, birth_date=datetime(2024, 5, 1))
+        self.assertEqual(self._refused(HerdTrackingConflict, self.owner, op).detail, ic.PARENT_KEEPS_SEX)
+        self.assertEqual(self._stored().sex, "female")
+
     def test_undo_restores_exact_state(self):
         """The rabbit's row, its litter and its active herd-tracking rows are as before the command."""
         before = snapshot(self.ind)

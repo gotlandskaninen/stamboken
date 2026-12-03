@@ -515,6 +515,16 @@ class TestUpdateIndividualV2(DatabaseTest):
                 self.assertEqual(response.status_code, 200, response.get_json())
                 self.assertEqual(db.Individual.get_by_id(ind.id).sex, kept)
 
+    def test_patch_refuses_a_rabbit_renumbered_between_the_reads(self):
+        """The number passed to another rabbit before the lock: 409, and neither rabbit changes."""
+        self.login("admin", "pass")
+        first, other = db.Individual.select().order_by(db.Individual.id).limit(2)
+        reads = [first.as_dict(), other.as_dict()]
+        with mock.patch.object(da, "get_individual", side_effect=lambda *_: reads.pop(0)):
+            response = self.client.patch(f"/api/individual/{first.number}", json={"notes": "fel kanin"})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual([db.Individual.get_by_id(i.id).notes for i in (first, other)], [first.notes, other.notes])
+
     def test_patch_null_clears_death_fields(self):
         """PATCH with null death_date/death_note clears them (undo death)."""
         self.login("admin", "pass")

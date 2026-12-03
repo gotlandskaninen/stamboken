@@ -15,14 +15,21 @@ from flask import Blueprint, jsonify, request, session
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
-    Breeding,
     DigitalCertificateV2,
     Herd,
     Individual,
     IndividualCommand,
 )
 from utils.herd_tracking import HerdTrackingError
-from utils.individual_commands import IndividualRefused, Undo, execute, own_recent_commands
+from utils.individual_commands import (
+    NAME_ON_CERTIFICATE,
+    PARENT_KEEPS_SEX,
+    IndividualRefused,
+    Undo,
+    execute,
+    own_recent_commands,
+    parent_sex_conflict,
+)
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
 
 from .common import json_login_required, problem
@@ -368,12 +375,15 @@ def update_individual_v2(number):
         # self-conflicting, but it does not conflict with the FOR KEY SHARE lock that a concurrent
         # weight/bodyfat insert takes on Individual through its FK.
         with DB_PROXY.atomic():
-            if not da.lock_individual_for_edit(individual["id"], form.get("breeding")):
+            locked_id = individual["id"]
+            if not da.lock_individual_for_edit(locked_id, form.get("breeding")):
                 return problem(404, "Individual not found", f"No accessible individual with number {number}")
             # Reload under the lock — the first read was an unlocked snapshot.
             individual = da.get_individual(number, user_uuid)
             if individual is None:
                 return problem(404, "Individual not found", f"No accessible individual with number {number}")
+            if individual["id"] != locked_id:  # renumbered between the reads: the lock holds another rabbit
+                return problem(409, "Conflict", "Kaninen ändrades samtidigt. Försök igen.")
 
             # Permission first: the sale and origin checks below would answer a non-editor otherwise.
             user = da.fetch_user_info(user_uuid)
@@ -382,14 +392,10 @@ def update_individual_v2(number):
             # Namn and Kön are on the certificate (#368): changed here only on a rabbit without one. Read under the
             # lock, so a certificate issued while the form was open is seen; an unchanged value is an echo.
             if individual["is_registered"] and any(k in form and form[k] != individual[k] for k in ("name", "sex")):
-                return problem(
-                    409, "Conflict", "Kaninen har intyg. Namn och kön står på intyget och ändras av genbanksansvarig."
-                )
-            # A parent keeps the sex its litters name it by (validate_parent_roles checks only the litter's own edits).
-            if form.get("sex", individual["sex"]) != individual["sex"]:
-                role = Breeding.father if form["sex"] == "female" else Breeding.mother
-                if Breeding.select().where(role == individual["id"]).exists():
-                    return problem(409, "Conflict", "Kaninen är förälder i en kull och kan inte byta kön.")
+                return problem(409, "Conflict", NAME_ON_CERTIFICATE)
+            sex = form.get("sex", individual["sex"])
+            if sex != individual["sex"] and parent_sex_conflict(individual["id"], sex):
+                return problem(409, "Conflict", PARENT_KEEPS_SEX)
 
             error_response = _check_transfer(individual, form, user_uuid, buyer) or _check_origin_herd_change(
                 individual, form, user_uuid
