@@ -1,0 +1,163 @@
+"""#368 step 2: the sex of a rabbit with a certificate changes through a request to the genebank's manager."""
+
+import utils.database as db
+import utils.inbox as inbox
+import utils.sex_request as sex_request
+
+from tests.test_endpoints import FlaskTest
+
+
+class TestSexRequest(FlaskTest):
+    def setUp(self):
+        super().setUp()
+        self.rabbit = self.individuals[3]  # G1-2112 in the owner's herd, no litter of its own
+        db.Individual.update(certificate="T-368", sex="female").where(db.Individual.id == self.rabbit.id).execute()
+        self.url = f"/api/v2/individual/{self.rabbit.number}/kon"
+
+    def login(self, user):
+        self.app.get("/api/logout")
+        response = self.app.post("/api/login", json={"username": user.email, "password": "pass"})
+        self.assertEqual(response.status_code, 200)
+
+    def ask(self, sex="male", user=None):
+        self.login(user or self.owner)
+        return self.app.post(self.url, json={"id": self.rabbit.id, "sex": sex})
+
+    def decide(self, item_id, user=None, **body):
+        self.login(user or self.manager)
+        return self.app.post(f"{self.url}/{item_id}", json=body)
+
+    def sex(self):
+        return db.Individual.get_by_id(self.rabbit.id).sex
+
+    def test_the_owner_asks_and_the_manager_hears(self):
+        response = self.ask()
+        self.assertEqual(response.status_code, 201, response.get_json())
+        item = db.InboxItem.get_by_id(response.get_json()["item_id"])
+        self.assertEqual(
+            (item.kind, item.state, item.ref_type, item.ref_id, item.ref_data, item.sender_user_id),
+            ("kontroll", "ny", "kon", self.rabbit.id, {"before": "female", "after": "male"}, self.owner.id),
+        )
+        self.assertEqual(self.sex(), "female")  # nothing changes before the decision
+        told = db.Notice.select().where(db.Notice.item == item.id, db.Notice.kind == "ny_post")
+        self.assertEqual({n.user_id for n in told}, {self.manager.id})  # admins hear of items without a genebank
+
+    def test_requests_refused(self):
+        self.assertEqual(self.ask().status_code, 201)
+        cases = [
+            ("a second request", self.ask("male"), 409, sex_request.WAITING),
+            ("a sex that is not hona or hane", self.ask("unknown"), 400, None),
+            ("the manager, who changes it directly", self.ask(user=self.manager), 409, None),
+            ("someone who may not edit the rabbit", self.ask(user=self.viewer), 403, None),
+        ]
+        for name, response, status, detail in cases:
+            with self.subTest(name):
+                self.assertEqual(response.status_code, status, response.get_json())
+                if detail:
+                    self.assertEqual(response.get_json()["detail"], detail)
+        self.assertEqual(db.InboxItem.select().where(db.InboxItem.ref_type == "kon").count(), 1)
+
+    def test_requests_refused_on_the_rabbit_itself(self):
+        mother = self.individuals[0]  # G1-2111: paper certificate, mother of a litter
+        db.Individual.update(sex="female").where(db.Individual.id == mother.id).execute()
+        self.login(self.owner)
+        cases = [
+            ("the same sex", self.app.post(self.url, json={"id": self.rabbit.id, "sex": "female"}), sex_request.SAME),
+            (
+                "a litter's mother",
+                self.app.post(f"/api/v2/individual/{mother.number}/kon", json={"id": mother.id, "sex": "male"}),
+                sex_request.PARENT_KEEPS_SEX,
+            ),
+            (
+                "another rabbit's id",
+                self.app.post(self.url, json={"id": mother.id, "sex": "male"}),
+                "Numret hör nu till en annan kanin. Ingenting sparades.",
+            ),
+        ]
+        db.Individual.update(certificate=None).where(db.Individual.id == self.individuals[3].id).execute()
+        cases.append(("no certificate", self.app.post(self.url, json={"id": self.rabbit.id, "sex": "male"}), None))
+        for name, response, detail in cases:
+            with self.subTest(name):
+                self.assertEqual(response.status_code, 409, response.get_json())
+                if detail:
+                    self.assertEqual(response.get_json()["detail"], detail)
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == "kon").exists())
+
+    def test_the_rabbit_shows_the_open_request(self):
+        item_id = self.ask().get_json()["item_id"]
+        for user, editor, sender in ((self.owner, False, None), (self.manager, True, "man")):
+            with self.subTest(user=user.email):
+                self.login(user)
+                shown = self.app.get(f"/api/v2/individual/{self.rabbit.number}").get_json()
+                self.assertEqual(shown["sex_editor"], editor)
+                request = shown["sex_request"]
+                self.assertEqual((request["item_id"], request["after"]), (item_id, "male"))
+                self.assertEqual(request["sender"] is None, sender is None)
+
+    def test_approved(self):
+        item_id = self.ask().get_json()["item_id"]
+        self.assertEqual(self.decide(item_id, user=self.owner, approve=True).status_code, 403)
+        response = self.decide(item_id, approve=True)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self.sex(), "male")
+        item = db.InboxItem.get_by_id(item_id)
+        self.assertEqual(item.state, "klar")
+        logged = db.IndividualCommand.select().where(db.IndividualCommand.individual == self.rabbit.id).get()
+        self.assertEqual(
+            (logged.command, logged.actor_id, logged.before, logged.after),
+            ("EditDescription", self.manager.id, {"sex": "female"}, {"sex": "male"}),
+        )
+        told = db.Notice.select().where(db.Notice.item == item_id, db.Notice.kind == "klar").get()
+        self.assertEqual(told.user_id, self.owner.id)
+        self.assertEqual(self.decide(item_id, approve=True).get_json()["detail"], sex_request.DECIDED)
+        self.login(self.owner)
+        [row] = self.app.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+        self.assertEqual(row["individuals"], [self.rabbit.number])
+        self.assertEqual(
+            row["sex_change"],
+            {"before": "female", "after": "male", "number": self.rabbit.number, "decision": "godkand", "reason": None},
+        )
+
+    def test_rejected_with_a_reason(self):
+        item_id = self.ask().get_json()["item_id"]
+        for reason in (None, "  ", "x" * (sex_request.REASON_MAX + 1)):
+            with self.subTest(reason=reason):
+                self.assertEqual(self.decide(item_id, approve=False, reason=reason).status_code, 400)
+        response = self.decide(item_id, approve=False, reason="Kaninen är en hona.")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self.sex(), "female")
+        item = db.InboxItem.get_by_id(item_id)
+        self.assertEqual(item.state, "klar")
+        self.assertEqual(
+            inbox.sex_change(item),
+            {
+                "before": "female",
+                "after": "male",
+                "number": self.rabbit.number,
+                "decision": "avslagen",
+                "reason": "Kaninen är en hona.",
+            },
+        )
+        logged = db.IndividualCommand.select().where(db.IndividualCommand.individual == self.rabbit.id)
+        self.assertFalse(logged.exists())
+
+    def test_approval_refused_once_the_sex_changed(self):
+        item_id = self.ask().get_json()["item_id"]
+        self.login(self.manager)  # the manager changes it directly meanwhile
+        response = self.app.patch(f"/api/individual/{self.rabbit.number}", json={"sex": "male"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        response = self.decide(item_id, approve=True)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sex_request.CHANGED))
+        self.assertEqual(db.InboxItem.get_by_id(item_id).state, "ny")
+
+    def test_only_the_manager_or_admin_changes_it_directly(self):
+        url = f"/api/individual/{self.rabbit.number}"
+        self.login(self.owner)
+        self.assertEqual(self.app.patch(url, json={"sex": "male"}).status_code, 409)
+        self.assertEqual(self.sex(), "female")
+        for user, sex in ((self.manager, "male"), (self.admin, "female")):
+            with self.subTest(user=user.email):
+                self.login(user)
+                response = self.app.patch(url, json={"sex": sex})
+                self.assertEqual(response.status_code, 200, response.get_json())
+                self.assertEqual(self.sex(), sex)

@@ -1312,6 +1312,7 @@ def item_detail(item, user):
             for e in events
         ],
         "registered": registered_rabbit(item),
+        "sex_change": sex_change(item) if item.ref_type == SEX_CHANGE else None,
     }
 
 
@@ -1356,6 +1357,7 @@ def my_uploads(user):
         )
         for item_id, number in query.tuples():
             rabbits.setdefault(item_id, []).append(number)
+    asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
     return [
         {
             "id": item.id,
@@ -1363,10 +1365,23 @@ def my_uploads(user):
             "received_at": listed[item.id]["received_at"],
             "herd": listed[item.id]["herd"],
             "documents": listed[item.id]["documents"],
-            "individuals": rabbits.get(item.id, []),
+            "individuals": [asked[item.id]["number"]] if item.id in asked else rabbits.get(item.id, []),
+            "sex_change": asked.get(item.id),
         }
         for item in items
     ]
+
+
+SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module
+
+
+def sex_change(item):
+    """A request to change a rabbit's sex (#368): the rabbit's number now, the sex before and after, the outcome."""
+    from utils.sex_request import decision  # pylint: disable=import-outside-toplevel  # it imports us
+
+    outcome, reason = decision(item) or (None, None)
+    number = Individual.select(Individual.number).where(Individual.id == item.ref_id).scalar()
+    return {**item.ref_data, "number": number, "decision": outcome, "reason": reason}
 
 
 def _notice_rabbit_numbers(user, notices):

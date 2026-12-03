@@ -27,13 +27,14 @@ Driften av mejlläsningen står i [inkorg-gmail.md](inkorg-gmail.md).
 15. [Maskning och kopian på kaninen](#maskning-och-kopian-på-kaninen)
 16. [Bilderna](#bilderna)
 17. [Fråga uppfödaren](#fråga-uppfödaren)
-18. [Mejlade poster](#mejlade-poster)
-19. [Mina inskick](#mina-inskick)
-20. [Notiser](#notiser)
-21. [Mejl](#mejl)
-22. [Tolkning](#tolkning)
-23. [Gallring](#gallring)
-24. [Gränser och sådant gränssnittet behöver veta](#gränser-och-sådant-gränssnittet-behöver-veta)
+18. [Byte av kön på en kanin med intyg](#byte-av-kön-på-en-kanin-med-intyg)
+19. [Mejlade poster](#mejlade-poster)
+20. [Mina inskick](#mina-inskick)
+21. [Notiser](#notiser)
+22. [Mejl](#mejl)
+23. [Tolkning](#tolkning)
+24. [Gallring](#gallring)
+25. [Gränser och sådant gränssnittet behöver veta](#gränser-och-sådant-gränssnittet-behöver-veta)
 
 ## Begrepp
 
@@ -218,7 +219,8 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 ```
 
 - `kind`: `upload`, `mail` (ett mejl med bilagor) eller `meddelande` (ett mejl utan bilagor);
-  `kontroll` och `avisering` kommer med senare delar.
+  `kontroll` för det som avgörs någon annanstans (`ref_type`: ett försäljningsförslag, en köpanmälan,
+  ett foto från årsrapporten eller ett [byte av kön](#byte-av-kön-på-en-kanin-med-intyg)).
 - `herd`: besättningsnumret uppladdaren valde. För ett mejl gissningen från avsändarens adress i
   matrikeln, och `null` (okänd) när adressen inte finns där eller medlemskapet har flera
   besättningar; `genebank_id` är då också `null` om besättningarna ligger i olika genbanker.
@@ -263,6 +265,8 @@ till avsändaren väntar, och senast 30 dagar efter stängningen. `report_year` 
 för en post med `ref_type` `sale_proposal`, vars statusvy avgör förslaget, och för en köpanmälan
 (`kopanmalan`) som ett väntande förslag matchar; annars `null`. `ref_data` är en köpanmälans fält
 (`number`, `from_herd`, `date`, `individual_id`, se [arsrapport.md](arsrapport.md#köpanmälan)), annars `null`.
+`sex_change` är ett byte av kön (`ref_type` `kon`), se [Byte av kön](#byte-av-kön-på-en-kanin-med-intyg),
+annars `null`.
 
 ### Dokument
 
@@ -1316,6 +1320,42 @@ rektangel utanför bilden; 403 när anroparen inte arbetar i kön; 404 när doku
 till posten; 409 när anroparen inte är handläggare, posten inte är `tagen`, eller besättningen
 saknar innehavare med e-post i matrikeln.
 
+## Byte av kön på en kanin med intyg
+
+Könet står på intyget, och genbanksansvarig för kaninens genbank eller admin ändrar det (#368). De ändrar det
+direkt under Redigera (`PATCH /api/individual/{nummer}`). Ägaren och skötaren skickar i stället ett ärende,
+som blir en post i inkorgen: `kind` `kontroll`, `ref_type` `kon`, `ref_id` kaninens id och `ref_data`
+`{"before": "female", "after": "male"}`, med avsändaren som `sender`. Posten har inga dokument och avgörs på
+kaninens sida, inte i inkorgen. Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
+`PATCH /api/v2/certificates/update/{nummer}` ändrar aldrig könet: ett annat kön än kaninens ger 409.
+
+Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som ändrar könet direkt och
+avgör ärenden) och `sex_request`, det öppna ärendet eller `null`:
+`{"item_id": 12, "after": "male", "received_at": "…", "sender": "Testa Testsson"}`. Det visas för den som
+får ändra kaninen; `sender` bara för en `sex_editor`.
+
+### `POST /api/v2/individual/{nummer}/kon`
+
+**Vem:** ägaren och skötaren. `{"id": 31, "sex": "male"}`, med kaninens id från sidan.
+**Svar 201:** `{"item_id": 12}`.
+**Fel:** 400 för ett annat kön än `female` eller `male`; 403 för den som inte får ändra kaninen; 404;
+409 när numret hör till en annan kanin, kaninen saknar intyg (då ändras könet direkt), anroparen är
+genbanksansvarig eller admin, kaninen redan har könet, är förälder i en kull, eller ett ärende redan väntar.
+
+### `POST /api/v2/individual/{nummer}/kon/{item_id}`
+
+**Vem:** genbanksansvarig för kaninens genbank, admin. `{"approve": true}` sparar könet som
+genbanksansvarigs ändring (`EditDescription` i kommandologgen); `{"approve": false, "reason": "…"}`
+avslår, och skälet (högst 1000 tecken) visas för avsändaren. Båda stänger posten (`klar`), loggar
+händelsen `kon_godkand` eller `kon_avslagen` (med `reason`) och ger avsändaren notisen `klar`.
+**Svar 200:** `{"decision": "godkand"}` eller `{"decision": "avslagen"}`.
+**Fel:** 400 utan `approve` eller utan skäl; 403; 404 när ärendet inte gäller kaninen; 409 när ärendet
+redan är avgjort, kaninen har bytt kön sedan ärendet skickades eller är förälder i en kull.
+
+Postens detalj och Mina inskick har `sex_change`:
+`{"before": "female", "after": "male", "number": "G1-2112", "decision": "avslagen", "reason": "…"}`.
+`number` är kaninens nummer nu; `decision` och `reason` är `null` tills ärendet är avgjort.
+
 ## Mejlade poster
 
 Jobbet `inbox_gmail` läser föreningens brevlåda var femte minut när `INLASNING_GMAIL=on` (drift
@@ -1380,7 +1420,9 @@ ska kunna kvittera någons notiser.
 | `klart` | Klart | `klar` |
 | `avslutat` | Avslutat | `dubblett`, `skrap` |
 
-`individuals` är numren på kaninerna som sparats från inskicket; länka till kaninens sida.
+`individuals` är numren på kaninerna som sparats från inskicket, eller kaninen ett byte av kön gäller;
+länka till kaninens sida. `sex_change` är ett byte av kön, se
+[Byte av kön](#byte-av-kön-på-en-kanin-med-intyg), annars `null`.
 Handläggare och historik visas inte för uppladdaren.
 
 ## Notiser

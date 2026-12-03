@@ -500,6 +500,20 @@ class TestCertificateV2Update(CertV2Mixin, FlaskTest):
             data = response.get_json()
             self.assertIn("verification_token", data)
 
+    def test_update_refuses_a_new_sex(self):
+        """#368: the sex on a certificate changes through the genebank's manager, not by issuing it again."""
+        self._start_mock_aws()
+        import utils.database as db
+
+        individual = self.individuals[0]  # certificate="12", the owner's herd G1
+        db.Individual.update(sex="female").where(db.Individual.id == individual.id).execute()
+        with self.app as context:
+            context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
+            response = context.patch(f"/api/v2/certificates/update/{individual.number}", json={"sex": "male"})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        refreshed = db.Individual.get_by_id(individual.id)
+        self.assertEqual((refreshed.sex, refreshed.certificate, refreshed.digital_certificate), ("female", "12", None))
+
     def test_update_converts_paper_to_digital(self):
         """PATCH on a paper-certificate individual assigns a digital number."""
         self._start_mock_aws()
