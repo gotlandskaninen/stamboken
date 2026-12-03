@@ -355,7 +355,18 @@
       "colorNote": "Färganteckning",
       "saveSuccess": "{{number}} har uppdaterats.",
       "saveError": "Kunde inte spara.",
-      "unexpectedError": "Oväntat fel"
+      "unexpectedError": "Oväntat fel",
+      "name": "Namn",
+      "sex": "Kön",
+      "female": "Hona",
+      "male": "Hane",
+      "sexOnCertificate": "Kön står på intyget. Kontakta genbanksansvarig om det behöver ändras.",
+      "renamedNotice": "Namnet är sparat. Det digitala intyget har fortfarande det gamla namnet.",
+      "renamedRecreate": "Skapa om intyget, så får det det nya namnet. Det nya intyget får en ny QR-kod och intygas i ditt namn, och kontrollsidan för det gamla visar att det är ersatt.",
+      "renamedContact": "Kontakta genbanksansvarig om intyget ska ha det nya namnet.",
+      "recreate": "Skapa om intyget",
+      "recreated": "Intyget är omskapat med det nya namnet.",
+      "close": "Stäng"
     },
     "breadcrumb": {
       "myHerd": "Min besättning",

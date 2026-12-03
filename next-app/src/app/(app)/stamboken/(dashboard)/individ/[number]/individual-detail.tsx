@@ -550,7 +550,7 @@ export function IndividualDetail({
       });
       if (result.success) {
         setRenamed(null);
-        showSnackbar("Intyget är omskapat med det nya namnet.", "success");
+        showSnackbar(t("individual.edit.recreated"), "success");
       } else if (result.conflict) {
         // The certificate the notice was about is no longer the current one, or the name changed since.
         setRenamed(null);
@@ -760,11 +760,10 @@ export function IndividualDetail({
             }}
           >
             <span>
-              Namnet är sparat. Det digitala intyget har fortfarande det gamla
-              namnet.{" "}
+              {t("individual.edit.renamedNotice")}{" "}
               {canRecreate(renamed)
-                ? "Skapa om intyget, så får det det nya namnet. Det nya intyget får en ny QR-kod och intygas i ditt namn, och kontrollsidan för det gamla visar att det är ersatt."
-                : "Kontakta genbanksansvarig om intyget ska ha det nya namnet."}
+                ? t("individual.edit.renamedRecreate")
+                : t("individual.edit.renamedContact")}
             </span>
             {canRecreate(renamed) && (
               <button
@@ -774,7 +773,7 @@ export function IndividualDetail({
                 disabled={isPending}
                 onClick={() => handleRecreate(renamed)}
               >
-                Skapa om intyget
+                {t("individual.edit.recreate")}
               </button>
             )}
             <button
@@ -783,7 +782,7 @@ export function IndividualDetail({
               style={{ minHeight: 44 }}
               onClick={() => setRenamed(null)}
             >
-              Stäng
+              {t("individual.edit.close")}
             </button>
             {recreateError && <span role="alert">{recreateError}</span>}
           </div>

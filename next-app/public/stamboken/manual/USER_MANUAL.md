@@ -590,10 +590,10 @@ genbanksansvarig.
    "G1274-2117 har uppdaterats." visas.
 
 Har kaninen ett digitalt intyg står det gamla namnet kvar på intyget när du har sparat
-ett nytt, och sidan säger det. Har intyget en QR-kod och är kaninen född i din besättning
-kan du klicka **Skapa om intyget**. Det nya intyget får det nya namnet och en ny QR-kod,
-och kontrollsidan för det gamla visar att det är ersatt. Annars kontaktar du
-genbanksansvarig. Ett pappersintyg ändras inte.
+ett nytt, och sidan säger det. Är kaninen född i din besättning och går intyget att skapa
+om direkt visar sidan knappen **Skapa om intyget**. Det nya intyget får det nya namnet och
+en ny QR-kod, och kontrollsidan för det gamla visar att det är ersatt. Annars står det att
+du ska kontakta genbanksansvarig. Ett pappersintyg ändras inte.
 
 Vill du ångra: klicka **Avsluta** och sedan **Kasta bort** i frågan "Kasta bort
 ändringar?". Utkast sparas i webbläsaren, så en påbörjad redigering öppnas igen

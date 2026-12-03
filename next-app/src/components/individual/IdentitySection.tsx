@@ -129,7 +129,7 @@ export function IdentitySection({
           {isEditing && (
             <Grid size={{ xs: 12, sm: 8 }}>
               <TextField
-                label="Namn"
+                label={t("individual.edit.name")}
                 value={
                   ("name" in formData ? formData.name : individual.name) ?? ""
                 }
@@ -144,23 +144,24 @@ export function IdentitySection({
           {isEditing && !individual.is_registered && (
             <Grid size={{ xs: 12, sm: 4 }}>
               <TextField
-                label="Kön"
+                label={t("individual.edit.sex")}
                 select
                 value={sex === "female" || sex === "male" ? sex : ""}
                 onChange={(e) => onFieldChange("sex", e.target.value)}
                 fullWidth
                 size="small"
               >
-                <MenuItem value="female">Hona</MenuItem>
-                <MenuItem value="male">Hane</MenuItem>
+                <MenuItem value="female">
+                  {t("individual.edit.female")}
+                </MenuItem>
+                <MenuItem value="male">{t("individual.edit.male")}</MenuItem>
               </TextField>
             </Grid>
           )}
           {isEditing && individual.is_registered && (
             <Grid size={{ xs: 12, sm: 4 }}>
               <Typography variant="body2" color="text.secondary">
-                Kön står på intyget. Kontakta genbanksansvarig om det behöver
-                ändras.
+                {t("individual.edit.sexOnCertificate")}
               </Typography>
             </Grid>
           )}
