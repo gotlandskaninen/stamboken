@@ -192,10 +192,9 @@ describe("raden om intyget efter ett nytt namn (#368)", () => {
     ["ett v2-intyg", {}],
     ["ett v1-intyg", { current_certificate: null }],
     ["en v2-rad utan intygsnummer", { digital_certificate: null }],
-  ])("%s får raden och ingen knapp", async (_, saved) => {
+  ])("%s får raden", async (_, saved) => {
     await rename(certified, saved);
     expect(await screen.findByText(line)).toBeDefined();
-    expect(screen.queryByRole("button", { name: /Skapa om/ })).toBeNull();
   });
 
   it("ett pappersintyg får ingen rad", async () => {

@@ -162,7 +162,7 @@ describe("IdentitySection", () => {
       (screen.getByRole("textbox", { name: "Namn" }) as HTMLInputElement).value,
     ).toBe("Intygsnamn");
     expect(screen.queryByRole("combobox", { name: "Kön" })).toBeNull();
-    expect(screen.getByText(/Kön står på intyget/)).toBeDefined();
+    expect(screen.getByText(/Könet står på intyget/)).toBeDefined();
   });
 
   it("Päls visas som text utanför redigering", () => {

@@ -360,7 +360,7 @@
       "sex": "Kön",
       "female": "Hona",
       "male": "Hane",
-      "sexOnCertificate": "Kön står på intyget. Kontakta genbanksansvarig om det behöver ändras.",
+      "sexOnCertificate": "Könet står på intyget. Kontakta genbanksansvarig om det behöver ändras.",
       "certificateKeepsName": "Intyget visar namnet från när det utfärdades."
     },
     "breadcrumb": {
