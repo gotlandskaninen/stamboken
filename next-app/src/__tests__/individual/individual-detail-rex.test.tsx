@@ -10,9 +10,10 @@ import {
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { Individual } from "@/redux/api/apiSlice";
 
-const { updateIndividual, search } = vi.hoisted(() => ({
+const { updateIndividual, search, user } = vi.hoisted(() => ({
   updateIndividual: vi.fn(),
   search: { value: "edit=true" },
+  user: { value: { is_admin: true } as Record<string, unknown> },
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
@@ -30,7 +31,8 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 }));
 vi.mock("@/components/audit/AuditTimeline", () => ({ default: () => null }));
 vi.mock("@/components/herd/IndividualCard", () => ({
-  IndividualCard: () => null,
+  IndividualCard: ({ actions }: { actions?: React.ReactNode }) =>
+    actions ?? null,
 }));
 vi.mock("@/components/individual/PedigreeSection", () => ({
   PedigreeSection: () => null,
@@ -48,7 +50,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(search.value),
 }));
 vi.mock("@/lib/user-context", () => ({
-  useUser: () => ({ is_admin: true }),
+  useUser: () => user.value,
 }));
 vi.mock("@/components/SnackbarProvider", () => ({
   useSnackbar: () => ({ showSnackbar: vi.fn() }),
@@ -68,6 +70,7 @@ afterEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   search.value = "edit=true";
+  user.value = { is_admin: true };
 });
 
 const individual = {
@@ -118,17 +121,30 @@ describe("individual-detail namn och kön (#368)", () => {
     expect(payload).toMatchObject({ notes: "ny", herd: "G1" });
   });
 
-  it("skickar namn och kön när kaninen saknar intyg", async () => {
+  it("ett utkast med bara namn sparar inget när kaninen har intyg", () => {
+    search.value = "";
+    saveFormData("G1-2401", { name: "Nytt" });
+    render(ui({ ...individual, is_registered: true }));
+    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+    expect(updateIndividual).not.toHaveBeenCalled();
+  });
+
+  it("en skötare öppnar Redigera och sparar namn och kön när kaninen saknar intyg", async () => {
     updateIndividual.mockResolvedValue({ success: true });
-    render(ui({ ...individual, is_registered: false }));
+    search.value = "";
+    user.value = { is_owner: ["G1"] }; // is_owner lists the herds the user may edit, a caretaker's too
+    render(ui({ ...individual, is_registered: false, sex: "female" }));
+    fireEvent.click(screen.getByRole("button", { name: "Redigera" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
       target: { value: "Prefix Fullt Namn" },
     });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Kön" }));
+    fireEvent.click(screen.getByRole("option", { name: "Hane" }));
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() =>
       expect(updateIndividual).toHaveBeenCalledWith(
         "G1-2401",
-        expect.objectContaining({ name: "Prefix Fullt Namn" }),
+        expect.objectContaining({ name: "Prefix Fullt Namn", sex: "male" }),
       ),
     );
   });

@@ -456,8 +456,12 @@ export function IndividualDetail({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Dirty = formData has at least one field that differs from the original
-  const isDirty = Object.entries(formData).some(
+  // Name and sex are on the certificate (#368): never saved for a rabbit with one, not even from an older draft.
+  const { name: _name, sex: _sex, ...described } = formData;
+  const toSave = individual.is_registered ? described : formData;
+
+  // Dirty = a field that would be saved differs from the original
+  const isDirty = Object.entries(toSave).some(
     ([key, val]) =>
       val !== (individual as unknown as Record<string, unknown>)?.[key],
   );
@@ -473,10 +477,8 @@ export function IndividualDetail({
 
   const handleSave = () => {
     startTransition(async () => {
-      // Name and sex are on the certificate (#368): a draft saved before it was issued must not change them.
-      const { name: _name, sex: _sex, ...described } = formData;
       const payload = {
-        ...(individual.is_registered ? described : formData),
+        ...toSave,
         herd: individual.herd,
       };
       const result = await updateIndividual(individual.number || "", payload);

@@ -378,6 +378,12 @@ def update_individual_v2(number):
             user = da.fetch_user_info(user_uuid)
             if user is None or not user.can_edit(individual["id"]):
                 return problem(403, "Forbidden", "Forbidden")
+            # Namn and Kön are on the certificate (#368): changed here only on a rabbit without one. Read under the
+            # lock, so a certificate issued while the form was open is seen; an unchanged value is an echo.
+            if individual["is_registered"] and any(k in form and form[k] != individual[k] for k in ("name", "sex")):
+                return problem(
+                    409, "Conflict", "Kaninen har intyg. Namn och kön står på intyget och ändras av genbanksansvarig."
+                )
 
             error_response = _check_transfer(individual, form, user_uuid, buyer) or _check_origin_herd_change(
                 individual, form, user_uuid
