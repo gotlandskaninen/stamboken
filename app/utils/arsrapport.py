@@ -4699,7 +4699,7 @@ def report_fathers(herd, year):
     The father picker: the herd's genebank's males that lived in `year` or in the longest gestation before it, since
     a litter of early January was mated in December (id, number, name), for a code session too, which has no use of
     the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before),
-    born by the year's end and not dead by a death note then (_alive_by_note, as on the list).
+    born by the year's end and not dead by a death note before the mating's year (_alive_by_note, as on the list).
     """
     mated_from = date(year, 1, 1) - timedelta(days=MAX_GESTATION_DAYS)
     males = (
@@ -4721,8 +4721,9 @@ def report_fathers(herd, year):
         )
         .order_by(Individual.number)
     )
-    rows = males.dicts()
-    return [{"id": r["id"], "number": r["number"], "name": r["name"]} for r in rows if _alive_by_note(r, mated_from)]
+    # a note gives the year only: one of the mating's year may have come after it, as a death date of December may
+    eve = date(mated_from.year - 1, 12, 31)
+    return [{"id": r["id"], "number": r["number"], "name": r["name"]} for r in males.dicts() if _alive_by_note(r, eve)]
 
 
 def report_mothers(herd, year):

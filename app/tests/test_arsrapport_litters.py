@@ -342,11 +342,14 @@ class TestFathers(LitterApiTest):
         self.assertIn(died.number, males)
 
     def test_a_male_born_after_the_year_or_dead_by_a_note_is_not_offered(self):
-        """Codex on #371: a male born in 2026, or one whose note says he died in 2024, did not sire a 2025 litter."""
+        """Codex on #371: a male born in 2026, or one whose note says he died in 2023, did not sire a 2025 litter. A
+        note of 2024 may mean December, after mating a January litter, as a death date of December does."""
         [young] = self.rabbits(self.h2, 1, born=date(2026, 1, 10), sexes=("male",))
-        noted, noted_later = self.rabbits(self.h2, 2, sexes=("male",))
-        db.Individual.update(death_note="2024 slakt").where(db.Individual.id == noted.id).execute()
-        db.Individual.update(death_note="2025 slakt").where(db.Individual.id == noted_later.id).execute()
+        noted, noted_later = self.rabbits(self.h2, 2, born=date(2023, 5, 1), sexes=("male",))
+        for male in (noted, noted_later):  # seen at the 2024 report
+            ht_row("ATTESTATION", herd=self.h2, individual=male, herd_tracking_date=date(2024, 1, 15))
+        db.Individual.update(death_note="2023 slakt").where(db.Individual.id == noted.id).execute()
+        db.Individual.update(death_note="2024 slakt").where(db.Individual.id == noted_later.id).execute()
         self.login("owner")
         males = [m["number"] for m in self.api("GET", f"{REPORT}/hanar").get_json()["hanar"]]
         self.assertNotIn(young.number, males)
