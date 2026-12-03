@@ -59,7 +59,9 @@ export default async function IndividualPage({
 
   return (
     <Suspense>
+      {/* Keyed by the rabbit: a number that passes to another rabbit leaves no form, draft or dialog of the old one. */}
       <IndividualDetail
+        key={individual.id}
         individual={individual}
         pedigree={pedigreeData}
         history={history}

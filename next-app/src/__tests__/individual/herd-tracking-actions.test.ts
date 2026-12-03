@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiError, fetchApi } from "@/lib/api";
 import { revalidatePath } from "next/cache";
 import {
+  updateIndividual,
   voidHerdTracking,
   correctHerdTracking,
   undoHerdTrackingOperation,
@@ -127,5 +128,30 @@ describe("correction and undo actions", () => {
     await undoHerdTrackingOperation("G1-2511", "op-a", "Fel", "op-undo");
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2511");
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2512");
+  });
+});
+
+describe("updateIndividual", () => {
+  test("a conflict revalidates the page, so a certificate issued meanwhile shows (#368)", async () => {
+    mockedFetch.mockRejectedValue(
+      new ApiError({
+        status: 409,
+        title: "Conflict",
+        detail: "Kaninen har intyg.",
+      }),
+    );
+    expect(await updateIndividual("G1-2401", { name: "Nytt" })).toEqual({
+      success: false,
+      error: "Kaninen har intyg.",
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2401");
+  });
+
+  test("another refusal leaves the page as it is", async () => {
+    mockedFetch.mockRejectedValue(
+      new ApiError({ status: 400, title: "Bad Request", detail: "Fel." }),
+    );
+    await updateIndividual("G1-2401", { name: "Nytt" });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

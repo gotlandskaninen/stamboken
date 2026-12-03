@@ -293,6 +293,8 @@ export function IndividualDetail({
   const [isPending, startTransition] = useTransition();
   const undoableSale = latestUndoableSale(history);
   const [justSold, setJustSold] = React.useState(false);
+  // A new name on a rabbit with a digital certificate, which keeps the name it was issued with (#368).
+  const [renamed, setRenamed] = React.useState(false);
   const [voidTarget, setVoidTarget] = React.useState<{
     row: HerdTrackingRow;
     mode: VoidMode;
@@ -445,19 +447,34 @@ export function IndividualDetail({
   // Restore form state from localStorage on mount
   useEffect(() => {
     if (isEditing) return;
-    const saved = loadFormData(individual.number || "");
-    if (saved && Object.keys(saved).length > 0) {
+    const { id: draftId, ...saved } =
+      loadFormData(individual.number || "") ?? {};
+    // A draft from a rabbit that had this number before a renumber is not this rabbit's; one without an id
+    // (saved before drafts carried it) cannot tell, so it goes too.
+    if (draftId !== individual.id) {
+      clearFormData(individual.number || "");
+      return;
+    }
+    if (Object.keys(saved).length > 0) {
       setFormData(saved);
       setIsEditing(true);
     }
-  }, [individual.number, isEditing]);
+  }, [individual.number, individual.id, isEditing]);
+
+  // Every write names the rabbit by id too: the server refuses if its number has passed to another rabbit.
+  const save = (data: Record<string, unknown>) =>
+    updateIndividual(individual.number || "", { ...data, id: individual.id });
 
   const handleFieldChange = (field: string, value: string | boolean | null) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Dirty = formData has at least one field that differs from the original
-  const isDirty = Object.entries(formData).some(
+  // Kön is on the certificate (#368): never saved for a rabbit with one, not even from an older draft.
+  const { sex: _sex, ...described } = formData;
+  const toSave = individual.is_registered ? described : formData;
+
+  // Dirty = a field that would be saved differs from the original
+  const isDirty = Object.entries(toSave).some(
     ([key, val]) =>
       val !== (individual as unknown as Record<string, unknown>)?.[key],
   );
@@ -465,24 +482,31 @@ export function IndividualDetail({
   // Auto-save to localStorage when formData changes
   useEffect(() => {
     if (isDirty) {
-      saveFormData(individual.number || "", formData);
+      saveFormData(individual.number || "", { ...formData, id: individual.id });
     } else if (isEditing) {
       clearFormData(individual.number || "");
     }
-  }, [formData, isDirty, isEditing, individual.number]);
+  }, [formData, isDirty, isEditing, individual.number, individual.id]);
 
   const handleSave = () => {
     startTransition(async () => {
       const payload = {
-        ...formData,
+        ...toSave,
         herd: individual.herd,
       };
-      const result = await updateIndividual(individual.number || "", payload);
+      const result = await save(payload);
       if (result.success) {
         clearFormData(individual.number || "");
         showSnackbar(
           t("individual.edit.saveSuccess", { number: individual.number }),
           "success",
+        );
+        // Read from the rabbit as saved, so a certificate issued while the form was open counts.
+        const saved = result.individual as unknown as Individual | undefined;
+        setRenamed(
+          "name" in toSave &&
+            (toSave.name ?? "") !== (individual.name ?? "") &&
+            !!(saved?.digital_certificate || saved?.current_certificate),
         );
         setFormData({});
         setIsEditing(false);
@@ -534,7 +558,7 @@ export function IndividualDetail({
             ? individual.herd
             : individual.herd,
       };
-      const result = await updateIndividual(individual.number || "", payload);
+      const result = await save(payload);
       if (result.success) {
         setDeathDialogOpen(false);
         const msg = t("individual.death.reported", { name: displayName });
@@ -559,7 +583,7 @@ export function IndividualDetail({
   const handleSell = (herd: string, sellingDate: string, buyer?: SaleBuyer) => {
     setSellError(null);
     startTransition(async () => {
-      const result = await updateIndividual(individual.number || "", {
+      const result = await save({
         herd,
         selling_date: sellingDate,
         ...(buyer ? { buyer } : {}),
@@ -598,7 +622,7 @@ export function IndividualDetail({
             ? individual.herd
             : individual.herd,
       };
-      const result = await updateIndividual(individual.number || "", payload);
+      const result = await save(payload);
       if (result.success) {
         const msg = t("individual.death.undone");
         showSnackbar(msg, "success");
@@ -675,6 +699,12 @@ export function IndividualDetail({
               {t("individual.history.undoSale")}
             </button>
           </div>
+        )}
+
+        {renamed && (
+          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+            {t("individual.edit.certificateKeepsName")}
+          </p>
         )}
 
         <Grid container spacing={6}>

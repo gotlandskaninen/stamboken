@@ -355,7 +355,13 @@
       "colorNote": "Färganteckning",
       "saveSuccess": "{{number}} har uppdaterats.",
       "saveError": "Kunde inte spara.",
-      "unexpectedError": "Oväntat fel"
+      "unexpectedError": "Oväntat fel",
+      "name": "Namn",
+      "sex": "Kön",
+      "female": "Hona",
+      "male": "Hane",
+      "sexOnCertificate": "Könet står på intyget. Kontakta genbanksansvarig om det behöver ändras.",
+      "certificateKeepsName": "Intyget visar namnet från när det utfärdades."
     },
     "breadcrumb": {
       "myHerd": "Min besättning",
