@@ -607,11 +607,12 @@ def _seen_since_year_before(year):
     rabbit without a death date, and the register's is_active column is not kept up.
     """
     since = date(year - 1, 1, 1)
+    midnight = datetime.combine(since, datetime.min.time(), STOCKHOLM)  # created_at is a moment, not a day
     signs = HerdTracking.select(HerdTracking.individual).where(
         ht_not_voided(),
         HerdTracking.kind.in_(LIFE_SIGN_KINDS),
         (HerdTracking.herd_tracking_date >= since)
-        | ((HerdTracking.kind == "BIRTH") & (HerdTracking.created_at >= since)),
+        | ((HerdTracking.kind == "BIRTH") & (HerdTracking.created_at >= midnight)),
     )
 
     def litters(column):

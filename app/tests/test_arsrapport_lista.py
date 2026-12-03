@@ -20,6 +20,7 @@ from tests.ht_helpers import _void, ht_row
 
 FIRST_SUBMIT = datetime(2026, 1, 10, 12, tzinfo=timezone.utc)
 REGISTERED_2005 = datetime(2005, 5, 2, 12, tzinfo=timezone.utc)
+UTC = timezone.utc
 
 
 class ListaTest(ArsrapportTest):
@@ -146,6 +147,15 @@ class ListaTest(ArsrapportTest):
         self.assertEqual(rows[moved.number]["state"], "via_flytt")
         # a rabbit in the report's latest submission stays on its list
         self.assertIn(reported.number, self.listed(self.submitted(rabbits=(reported,))))
+
+    def test_a_registration_counts_from_swedish_midnight(self):
+        # Codex on #371: 1 January 2024 starts at 23.00 UTC the day before, whatever the session's time zone
+        born = date(2020, 5, 1)
+        [just_in] = self.rabbits(self.g1, 1, born=born, registered=datetime(2023, 12, 31, 23, 30, tzinfo=UTC))
+        [just_out] = self.rabbits(self.g1, 1, born=born, registered=datetime(2023, 12, 31, 22, 59, tzinfo=UTC))
+        rows = self.listed()
+        self.assertIn(just_in.number, rows)
+        self.assertNotIn(just_out.number, rows)
 
     def test_report_own_writes_keep_the_rabbit(self):
         # D3b: the report's own attestation, December sale, earlier death and January sale do not hide the rabbit.
