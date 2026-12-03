@@ -460,8 +460,8 @@ export function IndividualDetail({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Name and sex are on the certificate (#368): never saved for a rabbit with one, not even from an older draft.
-  const { name: _name, sex: _sex, ...described } = formData;
+  // Kön is on the certificate (#368): never saved for a rabbit with one, not even from an older draft.
+  const { sex: _sex, ...described } = formData;
   const toSave = individual.is_registered ? described : formData;
 
   // Dirty = a field that would be saved differs from the original

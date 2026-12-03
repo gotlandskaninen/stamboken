@@ -108,7 +108,7 @@ describe("individual-detail päls", () => {
 });
 
 describe("individual-detail namn och kön (#368)", () => {
-  it("ett utkast med namn och kön skickar dem inte när kaninen har intyg", async () => {
+  it("ett utkast med namn och kön skickar namnet men inte könet när kaninen har intyg", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     search.value = ""; // the draft is restored when the page opens outside edit mode
     saveFormData("G1-2401", { name: "Nytt", sex: "male", notes: "ny" });
@@ -116,14 +116,13 @@ describe("individual-detail namn och kön (#368)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
     const payload = updateIndividual.mock.calls[0][1];
-    expect(payload).not.toHaveProperty("name");
     expect(payload).not.toHaveProperty("sex");
-    expect(payload).toMatchObject({ notes: "ny", herd: "G1" });
+    expect(payload).toMatchObject({ name: "Nytt", notes: "ny", herd: "G1" });
   });
 
-  it("ett utkast med bara namn sparar inget när kaninen har intyg", () => {
+  it("ett utkast med bara kön sparar inget när kaninen har intyg", () => {
     search.value = "";
-    saveFormData("G1-2401", { name: "Nytt" });
+    saveFormData("G1-2401", { sex: "male" });
     render(ui({ ...individual, is_registered: true }));
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
     expect(updateIndividual).not.toHaveBeenCalled();

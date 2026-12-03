@@ -480,22 +480,25 @@ class TestUpdateIndividualV2(DatabaseTest):
             stored = db.Individual.get(db.Individual.number == number)
             self.assertEqual((stored.name, stored.sex), ("x" * 50, sex))
 
-    def test_patch_name_and_sex_refused_on_a_certified_rabbit(self):
-        """A certificate issued while the form was open (#368): a changed Namn or Kön is a 409, an echo passes."""
+    def test_patch_sex_refused_on_a_certified_rabbit(self):
+        """#368: on a certified rabbit the name changes, the sex is a 409 (also when issued while the form was open)."""
         self.login("admin", "pass")
-        number = self.client.get("/api/individuals?per_page=1").get_json()["items"][0]["number"]
+        parents = {b.mother_id for b in db.Breeding.select()} | {b.father_id for b in db.Breeding.select()}
+        number = next(i.number for i in db.Individual.select() if i.id not in parents)
         db.Individual.update(certificate="T-368", name="Intygsnamn", sex="female").where(
             db.Individual.number == number
         ).execute()
         url = f"/api/individual/{number}"
-        for body in ({"name": "Nytt namn"}, {"sex": "male"}, {"name": "Intygsnamn", "sex": "male"}):
+        for body in ({"sex": "male"}, {"name": "Nytt namn", "sex": "male"}):
             with self.subTest(body=body):
                 response = self.client.patch(url, json=body)
                 self.assertEqual(response.status_code, 409, response.get_json())
         stored = db.Individual.get(db.Individual.number == number)
         self.assertEqual((stored.name, stored.sex), ("Intygsnamn", "female"))
-        response = self.client.patch(url, json={"name": "Intygsnamn", "sex": "female", "notes": "eko"})
+        response = self.client.patch(url, json={"name": "Nytt namn", "sex": "female"})
         self.assertEqual(response.status_code, 200, response.get_json())
+        stored = db.Individual.get(db.Individual.number == number)
+        self.assertEqual((stored.name, stored.sex), ("Nytt namn", "female"))
 
     def test_patch_sex_refused_for_a_parent(self):
         """A rabbit named as a litter's mother or father keeps its sex (#368); the other way is allowed."""

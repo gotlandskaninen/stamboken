@@ -22,8 +22,8 @@ from utils.database import (
 )
 from utils.herd_tracking import HerdTrackingError
 from utils.individual_commands import (
-    NAME_ON_CERTIFICATE,
     PARENT_KEEPS_SEX,
+    SEX_ON_CERTIFICATE,
     IndividualRefused,
     Undo,
     execute,
@@ -390,11 +390,12 @@ def update_individual_v2(number):
             user = da.fetch_user_info(user_uuid)
             if user is None or not user.can_edit(individual["id"]):
                 return problem(403, "Forbidden", "Forbidden")
-            # Namn and Kön are on the certificate (#368): changed here only on a rabbit without one. Read under the
-            # lock, so a certificate issued while the form was open is seen; an unchanged value is an echo.
-            if individual["is_registered"] and any(k in form and form[k] != individual[k] for k in ("name", "sex")):
-                return problem(409, "Conflict", NAME_ON_CERTIFICATE)
+            # Kön (#368): on a certificate it changes through the genebank manager, and a parent keeps the sex its
+            # litters name it by. Read under the lock, so a certificate issued while the form was open is seen; an
+            # unchanged value is an echo. The name is the owner's to change, certificate or not.
             sex = form.get("sex", individual["sex"])
+            if sex != individual["sex"] and individual["is_registered"]:
+                return problem(409, "Conflict", SEX_ON_CERTIFICATE)
             if sex != individual["sex"] and parent_sex_conflict(individual["id"], sex):
                 return problem(409, "Conflict", PARENT_KEEPS_SEX)
 

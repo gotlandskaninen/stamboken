@@ -126,40 +126,41 @@ export function IdentitySection({
         </Typography>
 
         <Grid container spacing={isEditing ? 2 : 1}>
+          {isEditing && (
+            <Grid size={{ xs: 12, sm: 8 }}>
+              <TextField
+                label="Namn"
+                value={
+                  ("name" in formData ? formData.name : individual.name) ?? ""
+                }
+                onChange={(e) => onFieldChange("name", e.target.value)}
+                fullWidth
+                size="small"
+                slotProps={{ htmlInput: { maxLength: 50 } }}
+              />
+            </Grid>
+          )}
+          {/* Kön on a certificate changes through the genebank manager (#368) */}
           {isEditing && !individual.is_registered && (
-            <>
-              <Grid size={{ xs: 12, sm: 8 }}>
-                <TextField
-                  label="Namn"
-                  value={
-                    ("name" in formData ? formData.name : individual.name) ?? ""
-                  }
-                  onChange={(e) => onFieldChange("name", e.target.value)}
-                  fullWidth
-                  size="small"
-                  slotProps={{ htmlInput: { maxLength: 50 } }}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  label="Kön"
-                  select
-                  value={sex === "female" || sex === "male" ? sex : ""}
-                  onChange={(e) => onFieldChange("sex", e.target.value)}
-                  fullWidth
-                  size="small"
-                >
-                  <MenuItem value="female">Hona</MenuItem>
-                  <MenuItem value="male">Hane</MenuItem>
-                </TextField>
-              </Grid>
-            </>
+            <Grid size={{ xs: 12, sm: 4 }}>
+              <TextField
+                label="Kön"
+                select
+                value={sex === "female" || sex === "male" ? sex : ""}
+                onChange={(e) => onFieldChange("sex", e.target.value)}
+                fullWidth
+                size="small"
+              >
+                <MenuItem value="female">Hona</MenuItem>
+                <MenuItem value="male">Hane</MenuItem>
+              </TextField>
+            </Grid>
           )}
           {isEditing && individual.is_registered && (
-            <Grid size={12}>
+            <Grid size={{ xs: 12, sm: 4 }}>
               <Typography variant="body2" color="text.secondary">
-                Namn och kön står på intyget. Kontakta genbanksansvarig om de
-                behöver ändras.
+                Kön står på intyget. Kontakta genbanksansvarig om det behöver
+                ändras.
               </Typography>
             </Grid>
           )}

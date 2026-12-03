@@ -149,18 +149,20 @@ describe("IdentitySection", () => {
     expect(onFieldChange).toHaveBeenLastCalledWith("sex", "male");
   });
 
-  it("Namn och Kön går inte att ändra när kaninen har intyg (#368)", () => {
+  it("med intyg går namnet att ändra men inte könet (#368)", () => {
     renderWithTheme(
       <IdentitySection
-        individual={mockIndividual}
+        individual={{ ...mockIndividual, name: "Intygsnamn" }}
         isEditing={true}
         formData={{}}
         onFieldChange={() => {}}
       />,
     );
-    expect(screen.queryByRole("textbox", { name: "Namn" })).toBeNull();
+    expect(
+      (screen.getByRole("textbox", { name: "Namn" }) as HTMLInputElement).value,
+    ).toBe("Intygsnamn");
     expect(screen.queryByRole("combobox", { name: "Kön" })).toBeNull();
-    expect(screen.getByText(/Namn och kön står på intyget/)).toBeDefined();
+    expect(screen.getByText(/Kön står på intyget/)).toBeDefined();
   });
 
   it("Päls visas som text utanför redigering", () => {
