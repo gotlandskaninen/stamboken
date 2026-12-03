@@ -133,6 +133,27 @@ class TestSexRequest(FlaskTest):
             {"before": "female", "after": "male", "number": self.rabbit.number, "decision": "godkand", "reason": None},
         )
 
+    def test_who_decides(self):
+        """Only the rabbit's genebank's manager or an admin, and only on the rabbit's own page (Opus r2)."""
+        import utils.data_access as da  # pylint: disable=import-outside-toplevel
+
+        helper = da.register_user("hjalpare", "pass")
+        helper.add_role("helper", self.genebanks[0].id)
+        elsewhere = da.register_user("annan", "pass")
+        elsewhere.add_role("manager", self.genebanks[1].id)
+        item_id = self.ask().get_json()["item_id"]
+        for user in (helper, elsewhere, self.viewer, self.owner):
+            with self.subTest(user=user.email):
+                # 404 for one who may not read the rabbit, as the other individual routes answer
+                self.assertIn(self.decide(item_id, user=user, approve=True).status_code, (403, 404))
+        other = self.individuals[0].number
+        self.login(self.admin)
+        response = self.app.post(f"/api/v2/individual/{other}/kon/{item_id}", json={"approve": True})
+        self.assertEqual(response.status_code, 404, response.get_json())
+        self.assertEqual((db.InboxItem.get_by_id(item_id).state, self.sex()), ("ny", "female"))
+        self.assertEqual(self.decide(item_id, user=self.admin, approve=True).status_code, 200)
+        self.assertEqual(self.sex(), "male")
+
     def test_rejected_with_a_reason(self):
         item_id = self.ask().get_json()["item_id"]
         for reason in (None, "  ", "x" * (sex_request.REASON_MAX + 1)):
