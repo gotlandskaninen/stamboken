@@ -43,7 +43,11 @@ export async function updateIndividual(
  */
 export async function recreateCertificate(
   number: string,
-  shown: { id: number; digital_certificate: string },
+  shown: {
+    id: number | null;
+    digital_certificate: string;
+    verification_token: string;
+  },
 ) {
   try {
     await fetchApi(`/v2/certificates/update/${encodeURIComponent(number)}`, {
@@ -54,6 +58,8 @@ export async function recreateCertificate(
     return { success: true as const };
   } catch (e) {
     if (e instanceof ApiError) {
+      // Show the page as it is now: the rabbit or its certificate may have changed (a 409, or a renumber).
+      revalidatePath(`/stamboken/individ/${number}`);
       return { success: false as const, error: e.detail };
     }
     // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring

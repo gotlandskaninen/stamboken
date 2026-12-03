@@ -277,6 +277,17 @@ interface Props {
   geneticsSlot?: React.ReactNode;
 }
 
+/**
+ * The page re-creates only a v2 certificate with its number (#368): a v1 one is reissued by
+ * `flask certificates reissue-v1`, which archives the v1 PDF first, and the route refuses a row without a number.
+ */
+const canRecreate = (saved: Individual) =>
+  !!(
+    saved.can_issue_certificate &&
+    saved.current_certificate &&
+    saved.digital_certificate
+  );
+
 export function IndividualDetail({
   individual,
   pedigree,
@@ -451,8 +462,9 @@ export function IndividualDetail({
     if (isEditing) return;
     const { id: draftId, ...saved } =
       loadFormData(individual.number || "") ?? {};
-    // A draft from a rabbit that had this number before a renumber is not this rabbit's.
-    if (draftId !== undefined && draftId !== individual.id) {
+    // A draft from a rabbit that had this number before a renumber is not this rabbit's; one without an id
+    // (saved before drafts carried it) cannot tell, so it goes too.
+    if (draftId !== individual.id) {
       clearFormData(individual.number || "");
       return;
     }
@@ -502,9 +514,16 @@ export function IndividualDetail({
           t("individual.edit.saveSuccess", { number: individual.number }),
           "success",
         );
-        // Read from the saved rabbit, so a certificate issued while the form was open counts.
-        const saved = result.individual;
-        if (saved?.digital_certificate && saved.name !== individual.name) {
+        // This save changed the name, and the rabbit as saved has a certificate (one issued while the form
+        // was open counts). The response is the server's GET shape, as the page's own rabbit.
+        const saved = result.individual as unknown as Individual | undefined;
+        if (
+          saved &&
+          "name" in toSave &&
+          (toSave.name ?? "") !== (individual.name ?? "") &&
+          saved.id === individual.id &&
+          (saved.digital_certificate || saved.current_certificate)
+        ) {
           setRecreateError(null);
           setRenamed(saved);
         }
@@ -524,8 +543,9 @@ export function IndividualDetail({
     setRecreateError(null);
     startTransition(async () => {
       const result = await recreateCertificate(individual.number || "", {
-        id: saved.id,
+        id: individual.id ?? null,
         digital_certificate: String(saved.digital_certificate),
+        verification_token: saved.current_certificate?.verification_token ?? "",
       });
       if (result.success) {
         setRenamed(null);
@@ -737,15 +757,11 @@ export function IndividualDetail({
             <span>
               Namnet är sparat. Det digitala intyget har fortfarande det gamla
               namnet.{" "}
-              {renamed.can_issue_certificate
-                ? `Skapa om intyget, så får det det nya namnet. Det nya intyget får en ny QR-kod och intygas i ditt namn${
-                    renamed.current_certificate
-                      ? ", och kontrollsidan för det gamla visar att det är ersatt."
-                      : "."
-                  }`
+              {canRecreate(renamed)
+                ? "Skapa om intyget, så får det det nya namnet. Det nya intyget får en ny QR-kod och intygas i ditt namn, och kontrollsidan för det gamla visar att det är ersatt."
                 : "Kontakta genbanksansvarig om intyget ska ha det nya namnet."}
             </span>
-            {renamed.can_issue_certificate && (
+            {canRecreate(renamed) && (
               <button
                 type="button"
                 className="sb-btn sb-btn-sm"

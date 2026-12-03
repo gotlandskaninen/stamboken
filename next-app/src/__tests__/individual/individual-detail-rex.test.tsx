@@ -115,7 +115,7 @@ describe("individual-detail namn och kön (#368)", () => {
   it("ett utkast med namn och kön skickar namnet men inte könet när kaninen har intyg", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     search.value = ""; // the draft is restored when the page opens outside edit mode
-    saveFormData("G1-2401", { name: "Nytt", sex: "male", notes: "ny" });
+    saveFormData("G1-2401", { name: "Nytt", sex: "male", notes: "ny", id: 1 });
     render(ui({ ...individual, is_registered: true }));
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
@@ -126,15 +126,18 @@ describe("individual-detail namn och kön (#368)", () => {
 
   it("ett utkast med bara kön sparar inget när kaninen har intyg", () => {
     search.value = "";
-    saveFormData("G1-2401", { sex: "male" });
+    saveFormData("G1-2401", { sex: "male", id: 1 });
     render(ui({ ...individual, is_registered: true }));
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
     expect(updateIndividual).not.toHaveBeenCalled();
   });
 
-  it("ett utkast från en annan kanin med samma nummer kastas", () => {
+  it.each([
+    ["en annan kanin med samma nummer", { id: 999 }],
+    ["före utkasten bar kaninens id", {}],
+  ])("ett utkast från %s kastas", (_, draft) => {
     search.value = "";
-    saveFormData("G1-2401", { name: "Den förra kaninens namn", id: 999 });
+    saveFormData("G1-2401", { name: "Den förra kaninens namn", ...draft });
     render(ui({ ...individual, is_registered: false }));
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
     expect(localStorage.getItem("herdbook-edit-G1-2401")).toBeNull();
@@ -203,6 +206,7 @@ describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
       expect(recreateCertificate).toHaveBeenCalledWith("G1-2401", {
         id: 1,
         digital_certificate: "100001",
+        verification_token: "t",
       }),
     );
     await waitFor(() =>
@@ -232,18 +236,48 @@ describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
   });
 
   it("ett intyg som utfärdats medan formuläret var öppet ger hänvisningen", async () => {
-    // A v1 certificate: no verification page, so nothing is said about the old one being replaced.
     await rename(
       {
         ...individual,
         name: "Gammal",
         can_issue_certificate: true,
       } as Individual,
-      { digital_certificate: "100002", current_certificate: null },
+      {
+        digital_certificate: "100002",
+        current_certificate: {
+          verification_token: "u",
+          issued_at: "2026-01-02",
+        },
+      },
     );
     expect(
-      await screen.findByText(/har fortfarande det gamla namnet/),
+      await screen.findByRole("button", { name: "Skapa om intyget" }),
     ).toBeDefined();
-    expect(screen.queryByText(/kontrollsidan/)).toBeNull();
+  });
+
+  it.each([
+    ["ett v1-intyg", { current_certificate: null }],
+    ["en v2-rad utan intygsnummer", { digital_certificate: null }],
+  ])("%s hänvisas till genbanksansvarig", async (_, saved) => {
+    await rename({ ...certified, can_issue_certificate: true }, saved);
+    expect(
+      await screen.findByText(/Kontakta genbanksansvarig om intyget/),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: "Skapa om intyget" }),
+    ).toBeNull();
+  });
+
+  it("en sparad anteckning ger ingen hänvisning, också när namnet bytts i en annan flik", async () => {
+    updateIndividual.mockResolvedValue({
+      success: true,
+      individual: { ...certified, name: "Från andra fliken", notes: "ny" },
+    });
+    search.value = "";
+    saveFormData("G1-2401", { notes: "ny", id: 1 });
+    render(ui({ ...certified, can_issue_certificate: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+    expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull();
   });
 });
