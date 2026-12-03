@@ -7,12 +7,13 @@ and never a role.
 import json
 import logging
 
-from peewee import PostgresqlDatabase, fn
+from peewee import PostgresqlDatabase
 
 import utils.data_access as da
 import utils.matrikel as matrikel
 import utils.settings as settings
 from utils.database import DB_PROXY, AccountRulesSnapshot, Member, User
+from utils.login_code import lock_addresses
 
 logger = logging.getLogger("herdbook.demo_account")
 
@@ -37,7 +38,7 @@ def read_source(user_uuid):
             return None
         source_id = row.pop("id")
         rules = None
-        if row["rules_snapshot"]:
+        if row.get("rules_snapshot"):
             query = AccountRulesSnapshot.select().where(AccountRulesSnapshot.sha256 == row["rules_snapshot"])
             rules = query.bind(source).dicts().get()
         member = Member.select(Member.id, Member.created_at, Member.role, Member.end_date)
@@ -86,10 +87,11 @@ def copy_missing_account(stamps):
                 return
             matrikel.lock_person_membership(member.id)
             member = Member.get_by_id(member.id)
-        if isinstance(DB_PROXY.obj, PostgresqlDatabase):  # two first requests at once would add the account twice
+        if isinstance(DB_PROXY.obj, PostgresqlDatabase):
+            lock_addresses([row["email"]])  # as registration, so one address never gets two accounts
+            # Two first requests at once would add the account twice.
             DB_PROXY.execute_sql("LOCK TABLE hbuser IN SHARE ROW EXCLUSIVE MODE")
-        same_address = fn.LOWER(User.email) == (row["email"] or "").lower()
-        if User.select().where((User.uuid == user_uuid) | same_address).exists():
+        if User.select().where(User.uuid == user_uuid).exists() or da.account_with_email(row["email"] or ""):
             return
         if rules:
             AccountRulesSnapshot.get_or_create(sha256=rules.pop("sha256"), defaults=rules)

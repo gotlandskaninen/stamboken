@@ -116,7 +116,7 @@ class TestDemoAccount(DatabaseTest):
 
     def test_address_with_an_account_here_adds_nothing(self):
         self.viewer_only()
-        db.User.update(email="NY@example.com").where(db.User.id == self.viewer.id).execute()
+        db.User.update(email=" NY@example.com ").where(db.User.id == self.viewer.id).execute()
         with self.source():
             self.assertEqual(self.client().get("/api/user").status_code, 401)
         self.assertIsNone(self.account())
