@@ -193,6 +193,7 @@ describe("individual-detail namn och kön (#368)", () => {
         sex_editor: true,
         sex_request: {
           item_id: 7,
+          before: "female",
           after: "male",
           received_at: "2026-12-01T10:00:00Z",
           sender: "Testa Testsson",
@@ -224,6 +225,7 @@ describe("individual-detail namn och kön (#368)", () => {
         sex_editor: true,
         sex_request: {
           item_id: 7,
+          before: "female",
           after: "male",
           received_at: "2026-12-01T10:00:00Z",
           sender: null,
@@ -256,6 +258,7 @@ describe("individual-detail namn och kön (#368)", () => {
         is_registered: true,
         sex_request: {
           item_id: 7,
+          before: "female",
           after: "male",
           received_at: "2026-12-01T10:00:00Z",
           sender: null,

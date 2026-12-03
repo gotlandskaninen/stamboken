@@ -1323,7 +1323,8 @@ saknar innehavare med e-post i matrikeln.
 ## Byte av kön på en kanin med intyg
 
 Könet står på intyget, och genbanksansvarig för kaninens genbank eller admin ändrar det (#368). De ändrar det
-direkt under Redigera (`PATCH /api/individual/{nummer}`). Ägaren och skötaren skickar i stället ett ärende,
+direkt under Redigera (`PATCH /api/individual/{nummer}`). Regeln ligger i kommandot `EditDescription`, så
+den gäller varje skrivväg, också gamla appens `PATCH /api/individual`. Ägaren och skötaren skickar i stället ett ärende,
 som blir en post i inkorgen: `kind` `kontroll`, `ref_type` `kon`, `ref_id` kaninens id och `ref_data`
 `{"before": "female", "after": "male"}`, med avsändaren som `sender`. Posten har inga dokument och avgörs på
 kaninens sida, inte i inkorgen: `…/lage` ger 409, så posten stängs bara av beslutet och öppnas aldrig igen.
@@ -1332,7 +1333,7 @@ Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
 
 Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som ändrar könet direkt och
 avgör ärenden) och `sex_request`, det öppna ärendet eller `null`:
-`{"item_id": 12, "after": "male", "received_at": "…", "sender": "Testa Testsson"}`. Det visas för den som
+`{"item_id": 12, "before": "female", "after": "male", "received_at": "…", "sender": "Testa Testsson"}`. Det visas för den som
 får ändra kaninen; `sender` bara för en `sex_editor`.
 
 ### `POST /api/v2/individual/{nummer}/kon`
@@ -1351,7 +1352,9 @@ avslår, och skälet (högst 1000 tecken) visas för avsändaren. Båda stänger
 händelsen `kon_godkand` eller `kon_avslagen` (med `reason`) och ger avsändaren notisen `klar`.
 **Svar 200:** `{"decision": "godkand"}` eller `{"decision": "avslagen"}`.
 **Fel:** 400 utan `approve` eller utan skäl; 403; 404 när ärendet inte gäller kaninen; 409 när ärendet
-redan är avgjort, kaninen har bytt kön sedan ärendet skickades eller är förälder i en kull.
+redan är avgjort, kaninen har bytt till ett tredje kön sedan ärendet skickades eller är förälder i en kull. Har
+kaninen redan fått det begärda könet (genbanksansvarig ändrade det direkt) stänger ett godkännande posten utan
+att skriva något.
 
 Postens detalj och Mina inskick har `sex_change`:
 `{"before": "female", "after": "male", "number": "G1-2112", "decision": "avslagen", "reason": "…"}`.

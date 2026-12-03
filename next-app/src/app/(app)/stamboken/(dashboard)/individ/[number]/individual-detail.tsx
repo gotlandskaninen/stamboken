@@ -736,7 +736,6 @@ export function IndividualDetail({
           <SexRequestPanel
             number={individual.number || ""}
             request={individual.sex_request}
-            before={individual.sex ?? null}
           />
         )}
 

@@ -75,8 +75,9 @@ export default async function MinaInskickPage() {
                   <span className="sb-meta">{formatDate(it.received_at)}</span>
                 </div>
                 <p className="sb-meta" style={{ margin: "6px 0 0" }}>
-                  Besättning {it.herd}, {it.documents}{" "}
-                  {it.documents === 1 ? "bild" : "bilder"}
+                  Besättning {it.herd}
+                  {!it.sex_change &&
+                    `, ${it.documents} ${it.documents === 1 ? "bild" : "bilder"}`}
                 </p>
                 {it.sex_change && (
                   <p className={styles.individuals}>

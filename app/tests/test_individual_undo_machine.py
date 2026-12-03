@@ -176,6 +176,14 @@ def make_machine(case, stats):
         @rule(kit=st.sampled_from(kits), actor=st.sampled_from(USERS), data=st.data())
         def edit(self, kit, actor, data):
             changes = self._edit(data, data.draw(st.sets(st.sampled_from(sorted(EDITS)), min_size=1, max_size=3)))
+            sex = changes.get("sex", self.model[kit]["sex"])
+            if kit not in self.voided and sex != self.model[kit]["sex"] and self._sex_refused(kit, actor, sex):
+                before = snapshot()
+                with case.assertRaises(ht.HerdTrackingError) as caught:
+                    execute(users[actor], kit, lambda ctx: [EditDescription(changes)])
+                self.assertEqual((_status(caught.exception), snapshot()), (409, before))
+                stats["edit kön -> 409"] += 1
+                return
             self._run(actor, kit, EditDescription(changes), changes)
 
         @rule(kit=st.sampled_from(kits), actor=st.sampled_from(USERS), day=DAYS, note=TEXT, b=st.booleans())
@@ -222,8 +230,11 @@ def make_machine(case, stats):
             stats["execute RecordAttestation: skrivet"] += 1
 
         @staticmethod
-        def _sex_undo_refused(kit, actor, sex):
-            """#368: an owner restores no sex on a certified rabbit, and nobody one that its litters contradict."""
+        def _sex_refused(kit, actor, sex):
+            """
+            #368: on a certified rabbit only an editor writes the sex, by an edit or an undo, and nobody writes one that
+            its litters contradict.
+            """
             ind = db.Individual.get_by_id(kit)
             certified = bool(ind.certificate or ind.digital_certificate)
             contradicted_by = {"female": db.Breeding.father, "male": db.Breeding.mother}.get(sex)
@@ -252,7 +263,7 @@ def make_machine(case, stats):
                 return 200
             if any(self.model[kit][f] != v for f, v in entry["after"].items()):
                 return 409
-            if "sex" in entry["before"] and self._sex_undo_refused(kit, actor, entry["before"]["sex"]):
+            if "sex" in entry["before"] and self._sex_refused(kit, actor, entry["before"]["sex"]):
                 return 409
             return 200
 
@@ -337,10 +348,15 @@ def make_machine(case, stats):
             kind = data.draw(st.sampled_from(["edit", "death", "clear", "attest"]))
             if kind == "edit":
                 edits = UNDOABLE_EDITS
-                if self._sex_undo_refused(kit, actor, self.model[kit]["sex"]):
+                if self._sex_refused(kit, actor, self.model[kit]["sex"]):
                     edits = [f for f in edits if f != "sex"]  # that undo is refused, which the undo rule checks
                 names = data.draw(st.sets(st.sampled_from(edits), min_size=1, max_size=3))
-                command = EditDescription(self._edit(data, names))
+                changes = self._edit(data, names)
+                if "sex" in changes and self._sex_refused(kit, actor, changes["sex"]):
+                    del changes["sex"]  # an edit the edit rule sees refused
+                if not changes:
+                    return
+                command = EditDescription(changes)
             elif kind == "death":
                 command = RecordDeath(
                     {

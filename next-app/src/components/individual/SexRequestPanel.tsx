@@ -11,11 +11,9 @@ type Request = NonNullable<Individual["sex_request"]>;
 export function SexRequestPanel({
   number,
   request,
-  before,
 }: {
   number: string;
   request: Request;
-  before: string | null;
 }) {
   const { t } = useTranslation();
   const [pending, startTransition] = useTransition();
@@ -55,7 +53,7 @@ export function SexRequestPanel({
             : "individual.sexRequest.asksOwner",
           {
             sender: request.sender,
-            before: sexText(before),
+            before: sexText(request.before),
             after: sexText(request.after),
             item: request.item_id,
             date: new Date(request.received_at).toLocaleDateString("sv-SE", {
@@ -87,15 +85,26 @@ export function SexRequestPanel({
       )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
         {rejecting ? (
-          <button
-            type="button"
-            className="sb-btn"
-            style={{ minHeight: 44 }}
-            disabled={pending || !reason.trim()}
-            onClick={() => decide(false)}
-          >
-            {t("individual.sexRequest.sendReject")}
-          </button>
+          <>
+            <button
+              type="button"
+              className="sb-btn"
+              style={{ minHeight: 44 }}
+              disabled={pending || !reason.trim()}
+              onClick={() => decide(false)}
+            >
+              {t("individual.sexRequest.sendReject")}
+            </button>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              style={{ minHeight: 44 }}
+              disabled={pending}
+              onClick={() => setRejecting(false)}
+            >
+              {t("common.cancel")}
+            </button>
+          </>
         ) : (
           <>
             <button

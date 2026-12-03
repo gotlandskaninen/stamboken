@@ -595,6 +595,17 @@ class _FormFields(PolicyCommand):
 class EditDescription(_FormFields):
     apply_rank = 10
 
+    def verify(self, ctx):
+        # #368: the sex on a certificate is changed by the genebank's manager or an admin (others send a request,
+        # utils/sex_request.py), and a parent keeps the sex its litters name it by: on every path, the old app's too.
+        sex = _column_value(ctx.individual, "sex")
+        if "sex" not in self.changes or sex == _column_value(ctx.stored, "sex"):
+            return
+        if ctx.state.certified and not ctx.roles & {Role.MANAGER_CURRENT, Role.ADMIN}:
+            raise HerdTrackingConflict(SEX_ON_CERTIFICATE)
+        if parent_sex_conflict(ctx.individual.id, sex):
+            raise HerdTrackingConflict(PARENT_KEEPS_SEX)
+
 
 def _guard_report_death(ctx):
     """

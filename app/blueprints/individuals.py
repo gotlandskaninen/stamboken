@@ -24,13 +24,10 @@ from utils.database import (
 from utils.herd_tracking import HerdTrackingError
 from utils.inbox import person_names
 from utils.individual_commands import (
-    PARENT_KEEPS_SEX,
-    SEX_ON_CERTIFICATE,
     IndividualRefused,
     Undo,
     execute,
     own_recent_commands,
-    parent_sex_conflict,
 )
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
 
@@ -201,6 +198,7 @@ def _with_viewer_rights(individual, user_uuid):
     individual["sex_request"] = (
         {
             "item_id": pending.id,
+            "before": pending.ref_data["before"],
             "after": pending.ref_data["after"],
             "received_at": pending.received_at.isoformat(),
             "sender": person_names([pending.sender_user_id]).get(pending.sender_user_id)
@@ -408,16 +406,8 @@ def update_individual_v2(number):
             user = da.fetch_user_info(user_uuid)
             if user is None or not user.can_edit(individual["id"]):
                 return problem(403, "Forbidden", "Forbidden")
-            # Kön (#368): on a certificate only the genebank's manager or an admin changes it (others send a request,
-            # POST …/kon), and a parent keeps the sex its litters name it by. Read under the lock, so a certificate
-            # issued while the form was open is seen; an unchanged value is an echo. The name is the owner's to
-            # change, certificate or not.
-            sex = form.get("sex", individual["sex"])
-            editor = sex_request.decides(user, Individual.get_by_id(individual["id"]))
-            if sex != individual["sex"] and individual["is_registered"] and not editor:
-                return problem(409, "Conflict", SEX_ON_CERTIFICATE)
-            if sex != individual["sex"] and parent_sex_conflict(individual["id"], sex):
-                return problem(409, "Conflict", PARENT_KEEPS_SEX)
+            # Kön (#368) is EditDescription's rule: on a certificate the genebank's manager or an admin changes it
+            # (others send a request, POST …/kon), and a parent keeps its sex. The name is the owner's to change.
 
             error_response = _check_transfer(individual, form, user_uuid, buyer) or _check_origin_herd_change(
                 individual, form, user_uuid

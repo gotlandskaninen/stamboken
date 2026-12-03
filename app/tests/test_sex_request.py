@@ -92,7 +92,7 @@ class TestSexRequest(FlaskTest):
                 shown = self.app.get(f"/api/v2/individual/{self.rabbit.number}").get_json()
                 self.assertEqual(shown["sex_editor"], editor)
                 request = shown["sex_request"]
-                self.assertEqual((request["item_id"], request["after"]), (item_id, "male"))
+                self.assertEqual((request["item_id"], request["before"], request["after"]), (item_id, "female", "male"))
                 self.assertEqual(request["sender"] is None, sender is None)
 
     def test_approved(self):
@@ -142,14 +142,37 @@ class TestSexRequest(FlaskTest):
         logged = db.IndividualCommand.select().where(db.IndividualCommand.individual == self.rabbit.id)
         self.assertFalse(logged.exists())
 
-    def test_approval_refused_once_the_sex_changed(self):
+    def test_approval_after_a_direct_change(self):
+        """The manager changed it directly meanwhile (Opus r1): an approval closes the request, writing nothing."""
         item_id = self.ask().get_json()["item_id"]
-        self.login(self.manager)  # the manager changes it directly meanwhile
+        self.login(self.manager)
         response = self.app.patch(f"/api/individual/{self.rabbit.number}", json={"sex": "male"})
         self.assertEqual(response.status_code, 200, response.get_json())
+        logged = db.IndividualCommand.select().where(db.IndividualCommand.individual == self.rabbit.id)
+        self.assertEqual(logged.count(), 1)
+        response = self.decide(item_id, approve=True)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual((self.sex(), logged.count()), ("male", 1))
+        self.assertEqual(inbox.sex_change(db.InboxItem.get_by_id(item_id))["decision"], "godkand")
+
+    def test_approval_refused_once_the_sex_is_another(self):
+        item_id = self.ask().get_json()["item_id"]
+        db.Individual.update(sex="eunuch").where(db.Individual.id == self.rabbit.id).execute()  # as the old app may
         response = self.decide(item_id, approve=True)
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sex_request.CHANGED))
-        self.assertEqual(db.InboxItem.get_by_id(item_id).state, "ny")
+        self.assertEqual((db.InboxItem.get_by_id(item_id).state, self.sex()), ("ny", "eunuch"))
+
+    def test_the_old_app_follows_the_rule(self):
+        """EditDescription holds the rule (ADR-0015), so the old app's PATCH /api/individual cannot go round it."""
+        body = {"id": self.rabbit.id, "number": self.rabbit.number, "herd": "G1", "sex": "male"}
+        self.login(self.owner)
+        response = self.app.patch("/api/individual", json=body)
+        self.assertNotEqual((response.get_json() or {}).get("status"), "success", response.get_json())
+        self.assertEqual(self.sex(), "female")
+        self.login(self.manager)
+        response = self.app.patch("/api/individual", json=body)
+        self.assertEqual(response.get_json().get("status"), "success", response.get_json())
+        self.assertEqual(self.sex(), "male")
 
     def test_only_the_manager_or_admin_changes_it_directly(self):
         url = f"/api/individual/{self.rabbit.number}"

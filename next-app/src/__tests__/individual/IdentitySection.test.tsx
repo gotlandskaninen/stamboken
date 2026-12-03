@@ -202,6 +202,7 @@ describe("IdentitySection kön på intyg (#368)", () => {
     edit({
       sex_request: {
         item_id: 1,
+        before: "female",
         after: "male",
         received_at: "2026-12-01T10:00:00Z",
         sender: null,

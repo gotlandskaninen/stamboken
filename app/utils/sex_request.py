@@ -119,15 +119,15 @@ def decide(user, item_id, *, individual_id, approve: bool, reason=None) -> Inbox
         if item.state in inbox.CLOSED_STATES:
             raise SexRequestError(409, DECIDED)
         detail = {}
-        if approve:
-            after = item.ref_data["after"]
+        after = item.ref_data["after"]
+        if not approve:
+            detail["reason"] = reason
+        elif rabbit.sex != after:  # already so, changed directly meanwhile: the approval only closes it
             if rabbit.sex != item.ref_data["before"]:
                 raise SexRequestError(409, CHANGED)
             if parent_sex_conflict(rabbit.id, after):
                 raise SexRequestError(409, PARENT_KEEPS_SEX)
             execute(user, rabbit.id, lambda ctx: [EditDescription({"sex": after})])
-        else:
-            detail["reason"] = reason
         previous = item.state
         inbox._set_state(item, "klar")  # pylint: disable=protected-access
         item.save()

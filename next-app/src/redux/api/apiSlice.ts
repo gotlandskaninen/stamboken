@@ -130,6 +130,7 @@ export interface Individual extends LimitedIndividual {
   /** The open request to change the sex; `sender` is given to a sex_editor only. */
   sex_request?: {
     item_id: number;
+    before: string | null;
     after: "female" | "male";
     received_at: string;
     sender: string | null;
