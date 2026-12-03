@@ -67,6 +67,8 @@ postgres.password = os.environ.get("POSTGRES_PASSWORD", "insecure")
 service.host = os.environ.get("HERDBOOK_HOST", "https://127.0.0.1:8443")
 # The demo API (api-test): its logins are marked, and production refuses them.
 service.demo_instance = os.environ.get("DEMO_INSTANCE", "false").lower() == "true"
+# The demo only: production's database, read when a production session has no account on the demo. Empty: off.
+service.demo_source_db = os.environ.get("DEMO_SOURCE_DB", "")
 # Originals of the intake queue (docs/inkorg.md). Never under UPLOAD_FOLDER: nginx serves all of that unauthenticated.
 service.private_upload_folder = os.environ.get("PRIVATE_UPLOAD_FOLDER", "/app/skyddat")
 

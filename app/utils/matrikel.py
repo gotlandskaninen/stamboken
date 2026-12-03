@@ -1546,7 +1546,7 @@ def resolve_own_membership(user):
 # (anyone but the main member only with grants inside her membership, login_account).
 # --------------------------------------------------------------------------
 
-LINK_MODES = ("admin", "cli", "oauth", "matrikel_epost")
+LINK_MODES = ("admin", "cli", "oauth", "matrikel_epost", "testmiljo")
 
 
 class LinkError(Exception):
@@ -1700,7 +1700,8 @@ def link_member_user(person_id, user_id, *, actor, mode, confirmed_herd_ids=None
             )
         if (
             conveyed_ids
-            and mode != "matrikel_epost"
+            # "testmiljo" repeats on the demo a link production already holds (utils.demo_account).
+            and mode not in ("matrikel_epost", "testmiljo")
             and (mode != "admin" or confirmed_herd_ids is None or set(confirmed_herd_ids) != conveyed_ids)
         ):
             raise ConfirmRequired(conveyed)
