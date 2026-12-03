@@ -363,7 +363,8 @@
       "certificateKeepsName": "The certificate shows the name from when it was issued.",
       "sexByRequest": "The sex is on the certificate. The change is sent to the genebank manager.",
       "sexRequestWaiting": "The change to {{sex}} is waiting for the genebank manager.",
-      "sexRequestSent": "The change of sex has been sent to the genebank manager."
+      "sexRequestSent": "The change of sex has been sent to the genebank manager.",
+      "sexNotSent": "The other changes are saved, but the sex was not sent: {{error}}"
     },
     "breadcrumb": {
       "myHerd": "My herd",

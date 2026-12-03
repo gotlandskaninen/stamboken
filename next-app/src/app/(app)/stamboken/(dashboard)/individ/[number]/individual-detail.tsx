@@ -504,13 +504,11 @@ export function IndividualDetail({
 
   const handleSave = () => {
     startTransition(async () => {
-      const failure = (error: string) =>
-        showSnackbar(
-          error === "unexpected_error"
-            ? t("individual.edit.unexpectedError")
-            : error || t("individual.edit.saveError"),
-          "error",
-        );
+      const message = (error: string) =>
+        error === "unexpected_error"
+          ? t("individual.edit.unexpectedError")
+          : error || t("individual.edit.saveError");
+      const failure = (error: string) => showSnackbar(message(error), "error");
       if (patchDirty) {
         const result = await save({ ...toSave, herd: individual.herd });
         if (!result.success) return failure(result.error);
@@ -533,9 +531,13 @@ export function IndividualDetail({
           requestedSex,
         );
         if (!sent.success) {
-          // What the PATCH saved is done; keep only the sex in the form.
-          if (patchDirty) setFormData({ sex: requestedSex });
-          return failure(sent.error);
+          if (!patchDirty) return failure(sent.error);
+          // What the PATCH saved is done: say so, and keep only the sex in the form.
+          setFormData({ sex: requestedSex });
+          return showSnackbar(
+            t("individual.edit.sexNotSent", { error: message(sent.error) }),
+            "error",
+          );
         }
         setSexSent(true);
       }

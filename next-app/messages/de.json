@@ -351,7 +351,8 @@
       "certificateKeepsName": "Das Zertifikat zeigt den Namen zum Zeitpunkt der Ausstellung.",
       "sexByRequest": "Das Geschlecht steht auf dem Zertifikat. Die Änderung wird an die Genbankverantwortlichen gesendet.",
       "sexRequestWaiting": "Die Änderung auf {{sex}} wartet bei den Genbankverantwortlichen.",
-      "sexRequestSent": "Die Änderung des Geschlechts wurde an die Genbankverantwortlichen gesendet."
+      "sexRequestSent": "Die Änderung des Geschlechts wurde an die Genbankverantwortlichen gesendet.",
+      "sexNotSent": "Die anderen Änderungen sind gespeichert, aber das Geschlecht wurde nicht gesendet: {{error}}"
     },
     "breadcrumb": {
       "myHerd": "Mein Bestand",

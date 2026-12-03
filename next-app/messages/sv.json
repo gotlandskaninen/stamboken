@@ -363,7 +363,8 @@
       "certificateKeepsName": "Intyget visar namnet från när det utfärdades.",
       "sexByRequest": "Könet står på intyget. Ändringen skickas till genbanksansvarig.",
       "sexRequestWaiting": "Ändringen till {{sex}} väntar hos genbanksansvarig.",
-      "sexRequestSent": "Ändringen av kön har skickats till genbanksansvarig."
+      "sexRequestSent": "Ändringen av kön har skickats till genbanksansvarig.",
+      "sexNotSent": "De andra ändringarna är sparade, men könet skickades inte: {{error}}"
     },
     "breadcrumb": {
       "myHerd": "Min besättning",

@@ -192,6 +192,14 @@ class TestSexRequest(FlaskTest):
         self.assertEqual((self.sex(), logged.count()), ("male", 1))
         self.assertEqual(inbox.sex_change(db.InboxItem.get_by_id(item_id))["decision"], "godkand")
 
+    def test_approval_refused_once_a_litter_names_it_a_mother(self):
+        """A litter registered after the request: the approval asks the parent rule again, under the lock."""
+        item_id = self.ask().get_json()["item_id"]
+        db.Breeding.create(breeding_herd_id=self.herds[0], mother=self.rabbit.id, litter_size=1)
+        response = self.decide(item_id, approve=True)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sex_request.PARENT_KEEPS_SEX))
+        self.assertEqual((db.InboxItem.get_by_id(item_id).state, self.sex()), ("ny", "female"))
+
     def test_approval_refused_once_the_sex_is_another(self):
         item_id = self.ask().get_json()["item_id"]
         db.Individual.update(sex="eunuch").where(db.Individual.id == self.rabbit.id).execute()  # as the old app may

@@ -10,14 +10,21 @@ import {
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { Individual } from "@/redux/api/apiSlice";
 
-const { updateIndividual, requestSexChange, decideSexChange, search, user } =
-  vi.hoisted(() => ({
-    updateIndividual: vi.fn(),
-    requestSexChange: vi.fn(),
-    decideSexChange: vi.fn(),
-    search: { value: "edit=true" },
-    user: { value: { is_admin: true } as Record<string, unknown> },
-  }));
+const {
+  updateIndividual,
+  requestSexChange,
+  decideSexChange,
+  showSnackbar,
+  search,
+  user,
+} = vi.hoisted(() => ({
+  updateIndividual: vi.fn(),
+  showSnackbar: vi.fn(),
+  requestSexChange: vi.fn(),
+  decideSexChange: vi.fn(),
+  search: { value: "edit=true" },
+  user: { value: { is_admin: true } as Record<string, unknown> },
+}));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
   getGenebankHerds: vi.fn(),
@@ -58,7 +65,7 @@ vi.mock("@/lib/user-context", () => ({
   useUser: () => user.value,
 }));
 vi.mock("@/components/SnackbarProvider", () => ({
-  useSnackbar: () => ({ showSnackbar: vi.fn() }),
+  useSnackbar: () => ({ showSnackbar }),
 }));
 vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification: vi.fn() }),
@@ -158,6 +165,10 @@ describe("individual-detail namn och kön (#368)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() => expect(requestSexChange).toHaveBeenCalled());
     expect(screen.queryByText(/har skickats/)).toBeNull();
+    expect(showSnackbar).toHaveBeenLastCalledWith(
+      "De andra ändringarna är sparade, men könet skickades inte: Nej",
+      "error",
+    );
   });
 
   it("genbanksansvarig sparar könet i PATCH utan ärende", async () => {
