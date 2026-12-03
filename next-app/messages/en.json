@@ -361,12 +361,7 @@
       "female": "Female",
       "male": "Male",
       "sexOnCertificate": "The sex is on the certificate. Contact the genebank manager if it needs to change.",
-      "renamedNotice": "The name is saved. The digital certificate still has the old name.",
-      "renamedRecreate": "Re-create the certificate to give it the new name. The new certificate gets a new QR code and is attested in your name, and the verification page of the old one shows that it has been replaced.",
-      "renamedContact": "Contact the genebank manager if the certificate should have the new name.",
-      "recreate": "Re-create certificate",
-      "recreated": "The certificate has been re-created with the new name.",
-      "close": "Close"
+      "certificateKeepsName": "The certificate shows the name from when it was issued."
     },
     "breadcrumb": {
       "myHerd": "My herd",

@@ -589,11 +589,8 @@ genbanksansvarig.
 3. Klicka **Spara** i fältet "Osparade ändringar" längst ned. Bekräftelsen
    "G1274-2117 har uppdaterats." visas.
 
-Har kaninen ett digitalt intyg står det gamla namnet kvar på intyget när du har sparat
-ett nytt, och sidan säger det. Är kaninen född i din besättning och går intyget att skapa
-om direkt visar sidan knappen **Skapa om intyget**. Det nya intyget får det nya namnet och
-en ny QR-kod, och kontrollsidan för det gamla visar att det är ersatt. Annars står det att
-du ska kontakta genbanksansvarig. Ett pappersintyg ändras inte.
+Har kaninen ett digitalt intyg visar intyget namnet från när det utfärdades, och
+Stamboken visar det nya namnet. Sidan säger det när du har sparat ett nytt namn.
 
 Vill du ångra: klicka **Avsluta** och sedan **Kasta bort** i frågan "Kasta bort
 ändringar?". Utkast sparas i webbläsaren, så en påbörjad redigering öppnas igen

@@ -349,12 +349,7 @@
       "female": "Weiblich",
       "male": "Männlich",
       "sexOnCertificate": "Das Geschlecht steht auf dem Zertifikat. Wenden Sie sich an die Genbankverantwortlichen, wenn es geändert werden muss.",
-      "renamedNotice": "Der Name ist gespeichert. Das digitale Zertifikat trägt noch den alten Namen.",
-      "renamedRecreate": "Erstellen Sie das Zertifikat neu, damit es den neuen Namen trägt. Das neue Zertifikat erhält einen neuen QR-Code und wird in Ihrem Namen bestätigt, und die Prüfseite des alten zeigt, dass es ersetzt wurde.",
-      "renamedContact": "Wenden Sie sich an die Genbankverantwortlichen, wenn das Zertifikat den neuen Namen tragen soll.",
-      "recreate": "Zertifikat neu erstellen",
-      "recreated": "Das Zertifikat wurde mit dem neuen Namen neu erstellt.",
-      "close": "Schließen"
+      "certificateKeepsName": "Das Zertifikat zeigt den Namen zum Zeitpunkt der Ausstellung."
     },
     "breadcrumb": {
       "myHerd": "Mein Bestand",

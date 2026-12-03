@@ -10,17 +10,13 @@ import {
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { Individual } from "@/redux/api/apiSlice";
 
-const { updateIndividual, recreateCertificate, search, user } = vi.hoisted(
-  () => ({
-    updateIndividual: vi.fn(),
-    recreateCertificate: vi.fn(),
-    search: { value: "edit=true" },
-    user: { value: { is_admin: true } as Record<string, unknown> },
-  }),
-);
+const { updateIndividual, search, user } = vi.hoisted(() => ({
+  updateIndividual: vi.fn(),
+  search: { value: "edit=true" },
+  user: { value: { is_admin: true } as Record<string, unknown> },
+}));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
-  recreateCertificate,
   getGenebankHerds: vi.fn(),
   voidHerdTracking: vi.fn(),
   correctHerdTracking: vi.fn(),
@@ -168,7 +164,7 @@ describe("individual-detail namn och kön (#368)", () => {
   });
 });
 
-describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
+describe("raden om intyget efter ett nytt namn (#368)", () => {
   const certified = {
     ...individual,
     is_registered: true,
@@ -176,6 +172,7 @@ describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
     digital_certificate: "100001",
     current_certificate: { verification_token: "t", issued_at: "2026-01-01" },
   } as Individual;
+  const line = /Intyget visar namnet från när det utfärdades/;
 
   // `page` is the rabbit the page shows; the server answers with the rabbit as saved.
   async function rename(page: Individual, saved: Partial<Individual> = {}) {
@@ -191,111 +188,43 @@ describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
   }
 
-  it("uppfödaren erbjuds att skapa om det digitala intyget", async () => {
-    recreateCertificate.mockResolvedValue({ success: true });
-    await rename({ ...certified, can_issue_certificate: true });
-    expect(
-      await screen.findByText(
-        /kontrollsidan för det gamla visar att det är ersatt/,
-      ),
-    ).toBeDefined();
-    const recreate = screen.getByRole("button", { name: "Skapa om intyget" });
-    await waitFor(() => expect(recreate.hasAttribute("disabled")).toBe(false)); // the save has finished
-    fireEvent.click(recreate);
-    await waitFor(() =>
-      expect(recreateCertificate).toHaveBeenCalledWith("G1-2401", {
-        id: 1,
-        digital_certificate: "100001",
-        verification_token: "t",
-        name: "Nytt namn",
-      }),
-    );
-    await waitFor(() =>
-      expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull(),
-    );
+  it.each([
+    ["ett v2-intyg", {}],
+    ["ett v1-intyg", { current_certificate: null }],
+    ["en v2-rad utan intygsnummer", { digital_certificate: null }],
+  ])("%s får raden och ingen knapp", async (_, saved) => {
+    await rename(certified, saved);
+    expect(await screen.findByText(line)).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Skapa om/ })).toBeNull();
   });
 
-  it("en konflikt vid omskapandet stänger hänvisningen", async () => {
-    recreateCertificate.mockResolvedValue({
-      success: false,
-      error: "Kaninen eller intyget har ändrats. Ladda om sidan.",
-      conflict: true,
-    });
-    await rename({ ...certified, can_issue_certificate: true });
-    const recreate = await screen.findByRole("button", {
-      name: "Skapa om intyget",
-    });
-    await waitFor(() => expect(recreate.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(recreate);
-    await waitFor(() =>
-      expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull(),
-    );
-  });
-
-  it("andra hänvisas till genbanksansvarig", async () => {
-    await rename({ ...certified, can_issue_certificate: false });
-    expect(
-      await screen.findByText(/Kontakta genbanksansvarig om intyget/),
-    ).toBeDefined();
-    expect(
-      screen.queryByRole("button", { name: "Skapa om intyget" }),
-    ).toBeNull();
-  });
-
-  it("ett pappersintyg ger ingen hänvisning", async () => {
+  it("ett pappersintyg får ingen rad", async () => {
     await rename({
       ...certified,
       certificate: "12345",
       digital_certificate: null,
       current_certificate: null,
-      can_issue_certificate: true,
     });
-    expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull();
+    expect(screen.queryByText(line)).toBeNull();
   });
 
-  it("ett intyg som utfärdats medan formuläret var öppet ger hänvisningen", async () => {
-    await rename(
-      {
-        ...individual,
-        name: "Gammal",
-        can_issue_certificate: true,
-      } as Individual,
-      {
-        digital_certificate: "100002",
-        current_certificate: {
-          verification_token: "u",
-          issued_at: "2026-01-02",
-        },
-      },
-    );
-    expect(
-      await screen.findByRole("button", { name: "Skapa om intyget" }),
-    ).toBeDefined();
+  it("ett intyg som utfärdats medan formuläret var öppet ger raden", async () => {
+    await rename({ ...individual, name: "Gammal" } as Individual, {
+      digital_certificate: "100002",
+    });
+    expect(await screen.findByText(line)).toBeDefined();
   });
 
-  it.each([
-    ["ett v1-intyg", { current_certificate: null }],
-    ["en v2-rad utan intygsnummer", { digital_certificate: null }],
-  ])("%s hänvisas till genbanksansvarig", async (_, saved) => {
-    await rename({ ...certified, can_issue_certificate: true }, saved);
-    expect(
-      await screen.findByText(/Kontakta genbanksansvarig om intyget/),
-    ).toBeDefined();
-    expect(
-      screen.queryByRole("button", { name: "Skapa om intyget" }),
-    ).toBeNull();
-  });
-
-  it("en sparad anteckning ger ingen hänvisning, också när namnet bytts i en annan flik", async () => {
+  it("en sparad anteckning ger ingen rad, också när namnet bytts i en annan flik", async () => {
     updateIndividual.mockResolvedValue({
       success: true,
       individual: { ...certified, name: "Från andra fliken", notes: "ny" },
     });
     search.value = "";
     saveFormData("G1-2401", { notes: "ny", id: 1 });
-    render(ui({ ...certified, can_issue_certificate: true }));
+    render(ui(certified));
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
-    expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull();
+    expect(screen.queryByText(line)).toBeNull();
   });
 });

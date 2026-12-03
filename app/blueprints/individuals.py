@@ -175,7 +175,6 @@ def _with_viewer_rights(individual, user_uuid):
 
     `can_transfer`: sell/move (User.can_transfer). `can_view_certificate`: may open the certificate PDF
     (User.can_view_certificate, ADR-0016), the same check as GET /api/v2/certificates/<number>.
-    `can_issue_certificate`: may issue or re-create it (User.can_issue_certificate, #141), as the certificate routes.
     `current_certificate`: the current v2 certificate's public verification link, for everyone who may see
     the rabbit; null for a v1 or paper certificate, which has no verification page.
     """
@@ -183,7 +182,6 @@ def _with_viewer_rights(individual, user_uuid):
     model = Individual.get_by_id(individual["id"])
     individual["can_transfer"] = bool(user and user.can_transfer(individual["id"]))
     individual["can_view_certificate"] = bool(user and user.can_view_certificate(model))
-    individual["can_issue_certificate"] = bool(user and user.can_issue_certificate(model))
     current = (
         DigitalCertificateV2.select(DigitalCertificateV2.verification_token, DigitalCertificateV2.issued_at)
         .where((DigitalCertificateV2.individual == model) & (DigitalCertificateV2.is_current == True))  # noqa: E712

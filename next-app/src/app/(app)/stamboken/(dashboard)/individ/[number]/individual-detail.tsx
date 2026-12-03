@@ -71,7 +71,6 @@ import {
 } from "@/lib/herdTracking";
 import {
   updateIndividual,
-  recreateCertificate,
   getGenebankHerds,
   voidHerdTracking,
   correctHerdTracking,
@@ -277,17 +276,6 @@ interface Props {
   geneticsSlot?: React.ReactNode;
 }
 
-/**
- * The page re-creates only a v2 certificate with its number (#368): a v1 one is reissued by
- * `flask certificates reissue-v1`, which archives the v1 PDF first, and the route refuses a row without a number.
- */
-const canRecreate = (saved: Individual) =>
-  !!(
-    saved.can_issue_certificate &&
-    saved.current_certificate &&
-    saved.digital_certificate
-  );
-
 export function IndividualDetail({
   individual,
   pedigree,
@@ -305,9 +293,8 @@ export function IndividualDetail({
   const [isPending, startTransition] = useTransition();
   const undoableSale = latestUndoableSale(history);
   const [justSold, setJustSold] = React.useState(false);
-  // The rabbit as saved, when its new name is not on its digital certificate yet (#368).
-  const [renamed, setRenamed] = React.useState<Individual | null>(null);
-  const [recreateError, setRecreateError] = React.useState<string | null>(null);
+  // A new name on a rabbit with a digital certificate, which keeps the name it was issued with (#368).
+  const [renamed, setRenamed] = React.useState(false);
   const [voidTarget, setVoidTarget] = React.useState<{
     row: HerdTrackingRow;
     mode: VoidMode;
@@ -514,19 +501,13 @@ export function IndividualDetail({
           t("individual.edit.saveSuccess", { number: individual.number }),
           "success",
         );
-        // This save changed the name, and the rabbit as saved has a certificate (one issued while the form
-        // was open counts). The response is the server's GET shape, as the page's own rabbit.
+        // Read from the rabbit as saved, so a certificate issued while the form was open counts.
         const saved = result.individual as unknown as Individual | undefined;
-        if (
-          saved &&
+        setRenamed(
           "name" in toSave &&
-          (toSave.name ?? "") !== (individual.name ?? "") &&
-          saved.id === individual.id &&
-          (saved.digital_certificate || saved.current_certificate)
-        ) {
-          setRecreateError(null);
-          setRenamed(saved);
-        }
+            (toSave.name ?? "") !== (individual.name ?? "") &&
+            !!(saved?.digital_certificate || saved?.current_certificate),
+        );
         setFormData({});
         setIsEditing(false);
       } else {
@@ -535,32 +516,6 @@ export function IndividualDetail({
             ? t("individual.edit.unexpectedError")
             : result.error || t("individual.edit.saveError");
         showSnackbar(errorMsg, "error");
-      }
-    });
-  };
-
-  const handleRecreate = (saved: Individual) => {
-    setRecreateError(null);
-    startTransition(async () => {
-      const result = await recreateCertificate(individual.number || "", {
-        id: individual.id ?? null,
-        digital_certificate: String(saved.digital_certificate),
-        verification_token: saved.current_certificate?.verification_token ?? "",
-        name: saved.name ?? null,
-      });
-      if (result.success) {
-        setRenamed(null);
-        showSnackbar(t("individual.edit.recreated"), "success");
-      } else if (result.conflict) {
-        // The certificate the notice was about is no longer the current one, or the name changed since.
-        setRenamed(null);
-        showSnackbar(result.error, "error");
-      } else {
-        setRecreateError(
-          result.error === "unexpected_error"
-            ? t("individual.edit.unexpectedError")
-            : result.error,
-        );
       }
     });
   };
@@ -747,45 +702,9 @@ export function IndividualDetail({
         )}
 
         {renamed && (
-          <div
-            role="status"
-            className="sb-card"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 12,
-              alignItems: "center",
-              padding: "var(--sb-s-4)",
-              marginBottom: "var(--sb-s-4)",
-            }}
-          >
-            <span>
-              {t("individual.edit.renamedNotice")}{" "}
-              {canRecreate(renamed)
-                ? t("individual.edit.renamedRecreate")
-                : t("individual.edit.renamedContact")}
-            </span>
-            {canRecreate(renamed) && (
-              <button
-                type="button"
-                className="sb-btn sb-btn-sm"
-                style={{ minHeight: 44 }}
-                disabled={isPending}
-                onClick={() => handleRecreate(renamed)}
-              >
-                {t("individual.edit.recreate")}
-              </button>
-            )}
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary sb-btn-sm"
-              style={{ minHeight: 44 }}
-              onClick={() => setRenamed(null)}
-            >
-              {t("individual.edit.close")}
-            </button>
-            {recreateError && <span role="alert">{recreateError}</span>}
-          </div>
+          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+            {t("individual.edit.certificateKeepsName")}
+          </p>
         )}
 
         <Grid container spacing={6}>

@@ -239,41 +239,6 @@ def update_certificate(i_number):
             else:
                 da.lock_individual_for_edit(individual.id)
             individual, ind_dict = _reread_under_lock(individual.id, user, form)
-            # The rabbit page's re-create (#368) attests what the page showed: the rabbit, its number and name, and
-            # its v2 certificate. A renumber (also one before the lock), a new name or a certificate issued since (a
-            # re-issue keeps the number, not the token) is a 409. A v1 certificate is not re-created here: `flask
-            # certificates reissue-v1` archives its PDF first. str(): `true` is not rabbit 1.
-            # Under its own key: "name" in the body is the certificate form's, which renames the rabbit.
-            shown = request.json.get("shown") if isinstance(request.json, dict) else None
-            if shown is not None:
-                current = (
-                    db.DigitalCertificateV2.select(db.DigitalCertificateV2.verification_token)
-                    .where(
-                        (db.DigitalCertificateV2.individual == individual)
-                        & (db.DigitalCertificateV2.is_current == True)  # noqa: E712
-                    )
-                    .first()
-                )
-                keys = ("id", "digital_certificate", "verification_token", "name")
-                now = (
-                    individual.id,
-                    individual.digital_certificate,
-                    current and current.verification_token,
-                    individual.name,
-                )
-                if (
-                    current is None
-                    or individual.number != i_number
-                    or not isinstance(shown, dict)
-                    or tuple(str(shown.get(key)) for key in keys) != tuple(map(str, now))
-                ):
-                    raise _IndividualUpdateError(
-                        {
-                            "message": "Kaninen eller intyget har ändrats. Ladda om sidan.",
-                            "problem_status": 409,
-                            "title": "Conflict",
-                        }
-                    )
             # Paper→digital conversion assigns a digital number (this also clears
             # the paper certificate, in IssueDigitalCertificate or the scoped helper).
             issue_digital = individual.digital_certificate is None

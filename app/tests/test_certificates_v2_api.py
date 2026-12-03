@@ -1490,59 +1490,6 @@ class TestCertificateV2ViewAuthorization(CertV2Mixin, FlaskTest):
                     {"verification_token": str(current.verification_token), "issued_at": current.issued_at.isoformat()},
                 )
 
-    def test_a_renamed_rabbit_gets_its_certificate_recreated_by_the_breeder(self):
-        """#368: the page offers the breeder alone to re-create; an empty body re-issues with the new name."""
-        individual = self.individuals[3]
-        self._as_breeder(
-            "post",
-            f"/api/v2/certificates/issue/{individual.number}",
-            json={"color_id": 1, "litter_size": 5, "litter_size6w": 4},
-        )
-        for user, expected in ((self.owner, True), (self.manager, False), (self.admin, False), (self.viewer, False)):
-            with self.subTest(user=user.email):
-                self.assertIs(self._rabbit_page(user, individual.number)["can_issue_certificate"], expected)
-        renamed = self._request(self.owner, "patch", f"/api/individual/{individual.number}", {"name": "Nytt namn"})
-        self.assertEqual(renamed.status_code, 200, renamed.get_json())
-        page = self._rabbit_page(self.owner, individual.number)
-        old = page["current_certificate"]
-        shown = {
-            "id": page["id"],
-            "digital_certificate": page["digital_certificate"],
-            "verification_token": old["verification_token"],
-            "name": "Nytt namn",
-        }
-        url = f"/api/v2/certificates/update/{individual.number}"
-        # What the page showed has changed: no new certificate (a renumber, another certificate or name since).
-        for stale in (
-            {**shown, "id": page["id"] + 1000},
-            {**shown, "digital_certificate": None},
-            {**shown, "verification_token": str(uuid.uuid4())},
-            {**shown, "name": "Annat namn"},
-        ):
-            with self.subTest(stale=stale):
-                self.assertEqual(self._request(self.owner, "patch", url, {"shown": stale}).status_code, 409)
-        self.assertEqual(self._rabbit_page(self.owner, individual.number)["current_certificate"], old)
-        response = self._request(self.owner, "patch", url, {"shown": shown})
-        self.assertEqual(response.status_code, 200, response.get_json())
-        # The same click again (a retry) replaces nothing: the certificate it showed is no longer the current one.
-        self.assertEqual(self._request(self.owner, "patch", url, {"shown": shown}).status_code, 409)
-        token = response.get_json()["verification_token"]
-        self.assertNotEqual(token, old["verification_token"])
-        verified = self.app.get(f"/api/v2/certificates/verify/{token}").get_json()
-        self.assertEqual((verified["individual_name"], verified["is_current"]), ("Nytt namn", True))
-
-    def test_the_page_does_not_recreate_a_v1_certificate(self):
-        """#368: a v1 certificate is reissued by the CLI, which archives its PDF first: the page's re-create is 409."""
-        individual = self.individuals[3]
-        db.Individual.update(digital_certificate=4711).where(db.Individual.id == individual.id).execute()
-        shown = {"id": individual.id, "digital_certificate": 4711, "name": individual.name}
-        url = f"/api/v2/certificates/update/{individual.number}"
-        response = self._request(self.owner, "patch", url, {"shown": shown})
-        self.assertEqual(response.status_code, 409, response.get_json())
-        self.assertFalse(
-            db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == individual).exists()
-        )
-
     def test_rabbit_page_has_no_verification_link_without_a_v2_certificate(self):
         """A v1 certificate has no verification page; the owner still gets the button (the v1 PDF)."""
         individual = self.individuals[3]
@@ -1712,29 +1659,6 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
             individual=individual,
             herd_tracking_date=datetime.now(),
         )
-
-    def test_the_page_does_not_recreate_a_rabbit_renumbered_before_the_lock(self):
-        """#368: the page's re-create attests what it showed, the number too: a renumber before the lock is a 409."""
-        individual = self.individuals[3]
-        url = f"/api/v2/certificates/issue/{individual.number}"
-        issued = self._request(self.owner, "post", url, {"color_id": 1, "litter_size": 5, "litter_size6w": 4})
-        self.assertEqual(issued.status_code, 201, issued.get_json())
-        current = db.DigitalCertificateV2.get(
-            (db.DigitalCertificateV2.individual == individual) & (db.DigitalCertificateV2.is_current == True)  # noqa: E712
-        )
-        stored = db.Individual.get_by_id(individual.id)
-        shown = {
-            "id": stored.id,
-            "digital_certificate": stored.digital_certificate,
-            "verification_token": str(current.verification_token),
-            "name": stored.name,
-        }
-        with self._committed_before_the_lock(individual.id, number="G1-2119"):
-            response = self._request(
-                self.owner, "patch", f"/api/v2/certificates/update/{individual.number}", {"shown": shown}
-            )
-        self.assertEqual(response.status_code, 409, response.get_json())
-        self.assertTrue(db.DigitalCertificateV2.get_by_id(current.id).is_current)
 
     @contextmanager
     def _committed_before_the_lock(self, individual_id, **values):

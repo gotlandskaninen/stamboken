@@ -37,46 +37,6 @@ export async function updateIndividual(
   }
 }
 
-/**
- * Re-create the digital certificate from the rabbit as it is now, for example with a new name (#368).
- * `shown` is the rabbit and certificate the page showed: the server refuses if either has changed since.
- */
-export async function recreateCertificate(
-  number: string,
-  shown: {
-    id: number | null;
-    digital_certificate: string;
-    verification_token: string;
-    name: string | null;
-  },
-) {
-  try {
-    await fetchApi(`/v2/certificates/update/${encodeURIComponent(number)}`, {
-      method: "PATCH",
-      body: JSON.stringify({ shown }),
-    });
-    revalidatePath(`/stamboken/individ/${number}`);
-    return { success: true as const };
-  } catch (e) {
-    if (e instanceof ApiError) {
-      // Show the page as it is now: the rabbit or its certificate may have changed (a 409, or a renumber).
-      revalidatePath(`/stamboken/individ/${number}`);
-      return {
-        success: false as const,
-        error: e.detail,
-        conflict: e.status === 409,
-      };
-    }
-    // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
-    console.error("recreateCertificate failed:", number, e);
-    return {
-      success: false as const,
-      error: "unexpected_error",
-      conflict: false,
-    };
-  }
-}
-
 /** Herds of a genebank (code + name only) — picker data for "Sälj". */
 export async function getGenebankHerds(genebankId: number) {
   try {
