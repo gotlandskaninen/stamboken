@@ -1,0 +1,118 @@
+import "@testing-library/jest-dom/vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "@/i18n";
+
+const actions = vi.hoisted(() => ({
+  registerBreeding: vi.fn(),
+  registerBirth: vi.fn(),
+  updateBreeding: vi.fn(),
+  confirmLitterCount: vi.fn(),
+  deleteBreeding: vi.fn(),
+}));
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/min-besattning/actions",
+  () => actions,
+);
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams("tab=breeding"),
+}));
+vi.mock("@/lib/user-context", () => ({
+  useUser: () => ({ is_owner: ["G9001"] }),
+}));
+vi.mock("@/contexts/NotificationContext", () => ({
+  useNotifications: () => ({ addNotification: vi.fn() }),
+}));
+vi.mock("@/components/SnackbarProvider", () => ({
+  useSnackbar: () => ({ showSnackbar: vi.fn() }),
+}));
+// The tab under test sends one litter: born 10 June, the mating put on 10 May
+vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/KullarTab", () => ({
+  default: ({ onLitterSubmit }: { onLitterSubmit: (d: unknown) => void }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onLitterSubmit({
+          mother: "G9001-2101",
+          father: "G9002-2005",
+          birthDate: "2025-06-10",
+          breedingDate: "2025-05-10",
+          totalBorn: 5,
+          aliveAt6w: 4,
+          birthNotes: "",
+          breedingHerd: "G9001",
+        })
+      }
+    >
+      Spara kullen
+    </button>
+  ),
+}));
+for (const tab of ["OversiktTab", "KaninerTab", "SlakttradTab"])
+  vi.doMock(`@/app/(app)/stamboken/(dashboard)/min-besattning/${tab}`, () => ({
+    default: () => null,
+  }));
+
+const { default: MinBesattningContent } = await import(
+  "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning-content"
+);
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("+ Ny kull when the birth is refused (#352)", () => {
+  it("removes the mating it just created, so it cannot block the real one", async () => {
+    actions.registerBreeding.mockResolvedValue({
+      success: true,
+      data: { id: 77 },
+    });
+    actions.registerBirth.mockResolvedValue({
+      success: false,
+      error: "Honan har en parning 2025-06-01 inom dräktighetstiden",
+    });
+    actions.deleteBreeding.mockResolvedValue({ success: true });
+    render(
+      <MinBesattningContent
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={[]}
+        herdNumber="G9001"
+        initialTab="breeding"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Spara kullen" }),
+    );
+    await vi.waitFor(() =>
+      expect(actions.deleteBreeding).toHaveBeenCalledWith(77, true),
+    );
+  });
+
+  it("leaves a mating that was there before", async () => {
+    actions.registerBirth.mockResolvedValue({ success: false, error: "Nej" });
+    render(
+      <MinBesattningContent
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={[
+          {
+            id: 12,
+            mother: "G9001-2101",
+            father: "G9002-2005",
+            breed_date: "2025-05-08",
+            birth_date: null,
+          },
+        ]}
+        herdNumber="G9001"
+        initialTab="breeding"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Spara kullen" }),
+    );
+    await vi.waitFor(() => expect(actions.registerBirth).toHaveBeenCalled());
+    expect(actions.registerBreeding).not.toHaveBeenCalled();
+    expect(actions.deleteBreeding).not.toHaveBeenCalled();
+  });
+});

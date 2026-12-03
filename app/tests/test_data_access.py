@@ -1337,6 +1337,20 @@ class TestDataAccess(DatabaseTest):
         self.assertEqual(result["status"], "error")
         self.assertIn("35 dagar", result["message"])
 
+    def test_a_litter_born_before_a_later_open_mating_registers_in_two_steps(self):
+        """+ Ny kull sends the mating, then the birth: an open mating after that birth stops neither (#352)."""
+        # parents[2] has breeding[3]: breed_date=2022-01-01, no birth_date
+        form = {
+            "father": self.parents[1].number,
+            "mother": self.parents[2].number,
+            "breeding_herd": self.herds[2].herd,
+            "date": "2021-11-26",
+        }
+        result = da.register_breeding(form, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+        birth = {"id": result["breeding_id"], "date": "2021-12-28", "litter_size": 4}
+        self.assertEqual(da.register_birth(birth, self.admin.uuid)["status"], "success")
+
     def test_mating_same_date_as_existing_blocked(self):
         """Mating on the exact same date as an existing mating should be rejected."""
         # parents[2] has breeding[3]: breed_date=2022-01-01, no birth_date

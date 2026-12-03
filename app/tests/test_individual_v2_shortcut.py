@@ -57,6 +57,12 @@ class ShortcutMixin:
             **fields,
         )
 
+    def _mating(self, breed_date):
+        """A registered mating of the body's parents without a birth yet."""
+        return db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.parents[1], breed_date=breed_date
+        )
+
     def _without_photo_rows(self):
         return db.IndividualCommand.select().where(db.IndividualCommand.command == "RegisterWithoutPhoto")
 
@@ -162,6 +168,242 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self.assertEqual(data["breeding"], {"id": litter.id, "litter_number": 1, "created": False})
         self.assertEqual(data["individual"]["number"], "G1-2512")
         self.assertEqual(db.Breeding.select().count(), before)
+
+    def test_an_open_mating_gets_the_birth_and_the_rabbit(self):  # #352, as legacy's "En parning är funnen"
+        # Mated 35 days before the birth: over 31, within the 26–38 days of a gestation.
+        mating = self._mating(date(2025, 4, 5))
+        before = db.Breeding.select().count()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        data = response.get_json()
+        self.assertEqual(data["breeding"], {"id": mating.id, "litter_number": 1, "created": False})
+        self.assertEqual(db.Breeding.select().count(), before)
+        litter = db.Breeding.get_by_id(mating.id)
+        self.assertEqual(
+            (litter.breed_date, litter.birth_date, litter.litter_size, litter.litter_size6w, litter.litter_number),
+            (date(2025, 4, 5), date(2025, 5, 10), 5, 4, 1),
+        )
+        self.assertEqual(db.Individual.get(db.Individual.number == "G1-2511").breeding_id, mating.id)
+
+    def test_a_mating_28_days_before_gets_the_birth(self):  # the window that made a second litter before #352
+        mating = self._mating(date(2025, 4, 12))
+        before = db.Breeding.select().count()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["id"], mating.id)
+        self.assertEqual(db.Breeding.select().count(), before)
+
+    def test_a_given_mating_date_takes_only_that_mating(self):
+        mating = self._mating(date(2025, 4, 5))
+        self._login()
+        before = self._written()
+        # A certificate's other mating date in the same gestation: a second mating, refused
+        response = self.client.post(URL, json=self._body(breed_date="2025-04-12"))
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]), (400, "Honan är redan dräktig under detta datum")
+        )
+        self.assertEqual(self._written(), before)
+        response = self.client.post(URL, json=self._body(breed_date="2025-04-05"))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["id"], mating.id)
+
+    def test_a_mating_with_birth_notes_is_not_open(self):
+        # register_birth counts notes as a birth: such a mating is never offered and never written on
+        self._mating(date(2025, 4, 5))
+        db.Breeding.update(birth_notes="Ingen kull").execute()
+        self._login()
+        response = self.client.get(
+            f"{URL}/suggest-number", query_string={"mother": "G1-1911", "father": "G2-1711", "birth_date": BIRTH}
+        )
+        self.assertNotIn("open_mating", response.get_json())
+
+    def test_a_numbered_open_mating_does_not_count_against_itself(self):
+        # A renumber numbered the mating 1: the birth keeps the year's order, no false conflict
+        mating = self._mating(date(2025, 4, 12))
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == mating.id).execute()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"], {"id": mating.id, "litter_number": 1, "created": False})
+
+    def test_the_mating_the_dialog_named_must_be_the_one_found(self):
+        mating = self._mating(date(2025, 4, 5))
+        self._login()
+        before = self._written()
+        # the dialog named a mating since deleted: a 409, not a new litter
+        response = self.client.post(URL, json=self._body(open_mating_id=mating.id + 1000))
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
+        self.assertEqual(self._written(), before)
+        response = self.client.post(URL, json=self._body(open_mating_id=mating.id))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["id"], mating.id)
+
+    def test_a_named_mating_replaced_by_a_litter_is_refused(self):
+        mating = self._mating(date(2025, 4, 5))
+        # a correction meanwhile: the parents' litter of that birth date is another row
+        self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.parents[1])
+        self._login()
+        response = self.client.post(URL, json=self._body(open_mating_id=mating.id))
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
+
+    def test_without_a_named_mating_the_open_one_is_still_used(self):
+        # The dialog sends null when it named none (a number conflict hid the suggestion): no loop of 409s
+        mating = self._mating(date(2025, 4, 5))
+        self._login()
+        response = self.client.post(URL, json=self._body(open_mating_id=None))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["id"], mating.id)
+
+    def test_a_mating_keeps_its_number_before_a_litter_born_the_same_day(self):
+        # The mating (the lower id) is 1, a litter of other parents born the same day 2: by birth date, then id,
+        # as check_litter_order, the mating's 1 still fits
+        mating = self._mating(date(2025, 4, 5))
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == mating.id).execute()
+        self._litter(date(2025, 5, 10), 2)
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"]["litter_number"], 1)
+
+    def test_a_numbered_mating_keeps_a_number_that_still_fits(self):
+        # Litters 1 and 7 of the year around it: the mating's 6 keeps the order, so it stays (not max + 1 = 8)
+        self._litter(date(2025, 1, 5), 1)
+        self._litter(date(2025, 8, 1), 7)
+        mating = self._mating(date(2025, 4, 5))
+        db.Breeding.update(litter_number=6).where(db.Breeding.id == mating.id).execute()
+        self._login()
+        response = self.client.post(URL, json=self._body(paper_number="G1-2561"))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(
+            (response.get_json()["breeding"]["litter_number"], response.get_json()["individual"]["number"]),
+            (6, "G1-2561"),
+        )
+
+    def test_a_mating_number_of_last_year_is_not_kept_after_new_year(self):
+        # Mated 1 December 2024 and numbered 5 there (mating + 30 days counts in 2024); born 2 January 2025, the
+        # year's first litter: 1, not last year's 5
+        mating = self._mating(date(2024, 12, 1))
+        db.Breeding.update(litter_number=5).where(db.Breeding.id == mating.id).execute()
+        self._login()
+        response = self.client.post(URL, json=self._body(birth_date="2025-01-02", paper_number="G1-2511"))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"], {"id": mating.id, "litter_number": 1, "created": False})
+
+    def test_an_unnumbered_litter_is_ordered_by_id_among_same_day_litters(self):
+        # A (the older row, unnumbered) and B (a later row, numbered 1) born the same day: check_litter_order puts
+        # A first, so A's first certificate cannot take 2 after B; the renumber conflict instead
+        self._litter(date(2025, 5, 10), None, mother=self.parents[0], father=self.parents[1])
+        self._litter(date(2025, 5, 10), 1)
+        db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
+        before = self._written()
+        self._login()
+        response = self.client.post(URL, json=self._body(certificate_type="digital", paper_certificate=None))
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "litter_order_conflict"))
+        self.assertIn("Numrera om kullarna under Kullar och parningar", response.get_json()["detail"])
+        self.assertEqual(self._written(), before)
+        response = self.client.post(URL, json=self._body(paper_number="G1-2521"))
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(self._written(), before)
+        # and the suggestion says so before saving, not a 2 that the registration then refuses
+        suggestion = self.client.get(
+            f"{URL}/suggest-number", query_string={"mother": "G1-1911", "father": "G2-1711", "birth_date": BIRTH}
+        )
+        self.assertEqual((suggestion.status_code, suggestion.get_json()["title"]), (409, "litter_order_conflict"))
+        # the litter exists: renumber it, not "+ Ny kull" again
+        self.assertIn("Numrera om kullarna under Kullar och parningar", suggestion.get_json()["detail"])
+
+    def test_a_numbered_mating_out_of_order_gets_the_next_number(self):
+        # The mating's 1 no longer fits (litter 2 was born before this birth), and mated 28 days before, its
+        # estimate (mating + 30 days) lies after the birth: counted against itself it would be a false order
+        # conflict; left out, the birth takes the year's next, 3
+        self._litter(date(2025, 3, 1), 2)
+        mating = self._mating(date(2025, 4, 12))
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == mating.id).execute()
+        self._login()
+        response = self.client.post(URL, json=self._body(paper_number="G1-2531"))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["breeding"], {"id": mating.id, "litter_number": 3, "created": False})
+
+    def test_a_mating_in_the_herd_the_doe_was_sold_from_is_named(self):
+        # Mated in another herd, where the doe stood then: it does not follow her yet, and a second litter would
+        # overlap it, so the refusal says where the mating is
+        db.Breeding.create(
+            breeding_herd_id=self.herds[1], mother=self.parents[0], father=self.parents[1], breed_date=date(2025, 4, 5)
+        )
+        before = self._written()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["title"], "mating_in_other_herd")
+        self.assertIn(f"besättning {self.herds[1].herd}", response.get_json()["detail"])
+        self.assertEqual(self._written(), before)
+        suggestion = self.client.get(
+            f"{URL}/suggest-number", query_string={"mother": "G1-1911", "father": "G2-1711", "birth_date": BIRTH}
+        )
+        self.assertEqual((suggestion.status_code, suggestion.get_json()["title"]), (409, "mating_in_other_herd"))
+
+    def test_a_mating_changed_before_the_lock_is_refused(self):
+        from unittest import mock
+
+        mating = self._mating(date(2025, 4, 5))
+        seen = db.Breeding.get_by_id(mating.id)
+        # another father written after the mating was chosen, before the registration's locks
+        db.Breeding.update(father=self.individuals[1]).where(db.Breeding.id == mating.id).execute()
+        before = self._written()
+        self._login()
+        with mock.patch("blueprints.individual_v2_create.open_mating", return_value=seen):
+            response = self.client.post(URL, json=self._body())
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
+        self.assertEqual(self._written(), before)
+        self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
+
+    def test_a_refusal_after_the_birth_was_written_leaves_the_mating_open(self):
+        from unittest import mock
+
+        from blueprints.bunny_v2 import DIGITAL_FORBIDDEN
+
+        mating = self._mating(date(2025, 4, 5))
+        db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
+        self._login()
+        calls = []
+
+        def refusal(user, herd):
+            calls.append(db.Breeding.get_by_id(mating.id).birth_date)
+            return None if len(calls) == 1 else (403, "digital_certificate_forbidden", DIGITAL_FORBIDDEN)
+
+        with mock.patch("blueprints.individual_v2_create.digital_certificate_refusal", side_effect=refusal):
+            response = self.client.post(URL, json=self._body(certificate_type="digital", paper_certificate=None))
+        self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
+        self.assertEqual(calls[1], date(2025, 5, 10))  # the second check saw the birth written, and it was undone
+        after = db.Breeding.get_by_id(mating.id)
+        self.assertEqual((after.birth_date, after.litter_size, after.litter_number), (None, None, None))
+
+    def test_an_open_mating_outside_a_gestation_still_refuses_a_second_mating(self):
+        # Mated 41 days before the birth: not this litter's mating, and the default mating date
+        # (9 April) falls in its gestation.
+        self._mating(date(2025, 3, 30))
+        before = self._written()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]), (400, "Honan är redan dräktig under detta datum")
+        )
+        self.assertEqual(self._written(), before)
+
+    def test_a_mating_dated_before_an_open_mating_is_refused(self):
+        # Mated 25 days before the birth, too short for this litter: the default mating date (9 April) lies
+        # before it, and a second mating within a gestation is refused in both directions (#352).
+        self._mating(date(2025, 4, 15))
+        before = self._written()
+        self._login()
+        response = self.client.post(URL, json=self._body())
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]),
+            (400, "Honan har en parning 2025-04-15 inom dräktighetstiden"),
+        )
+        self.assertEqual(self._written(), before)
 
     def test_the_litter_number_follows_the_years_litters(self):
         # Litters 1 and 3 earlier in the year (2 was deleted): the new one is 4, not the colliding 3.
@@ -307,6 +549,35 @@ class TestShortcutSuggestion(ShortcutMixin, DatabaseTest):
         self._login()
         data = self._suggest().get_json()
         self.assertEqual((data["suggested"], data["breeding_id"], data["litter_number"]), ("G1-2511", litter.id, 1))
+
+    def test_names_the_open_mating_that_gets_the_birth(self):  # #352: the dialog says so before saving
+        mating = self._mating(date(2025, 4, 5))
+        self._login()
+        data = self._suggest().get_json()
+        self.assertEqual(
+            (data["suggested"], data["breeding_id"], data["open_mating"]),
+            ("G1-2511", None, {"id": mating.id, "breed_date": "2025-04-05"}),
+        )
+
+    def test_names_the_open_mating_on_a_number_conflict_too(self):
+        # A numbered litter born later: the order conflict (the paper flow's), and the mating that gets the birth
+        mating = self._mating(date(2025, 4, 5))
+        self._litter(date(2025, 8, 1), 1)
+        self._login()
+        response = self._suggest()
+        self.assertEqual(
+            (response.status_code, response.get_json()["title"], response.get_json()["open_mating"]),
+            (409, "litter_order_conflict", {"id": mating.id, "breed_date": "2025-04-05"}),
+        )
+
+    def test_a_mating_elsewhere_is_not_told_without_the_herds_right(self):
+        # The doe of a herd the user may not register in, mated in another herd: a 403, never that herd's mating
+        mother, father = (db.Individual.get(db.Individual.number == n) for n in ("M3-1911", "M3-1811"))
+        db.Breeding.create(breeding_herd_id=self.herds[0], mother=mother, father=father, breed_date=date(2025, 4, 5))
+        self._login()
+        response = self._suggest(mother="M3-1911", father="M3-1811")
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertNotIn("open_mating", response.get_json())
 
     def test_refusals_match_the_registration(self):
         self._litter(date(2025, 8, 1), 1)

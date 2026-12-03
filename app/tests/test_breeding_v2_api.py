@@ -566,6 +566,19 @@ class TestDeleteBreedingV2(DatabaseTest):
         self.assertTrue(db.Breeding.select().where(db.Breeding.id == breeding.id).exists())
         self.assertTrue(db.Bunny.select().where(db.Bunny.breeding == breeding.id).exists())
 
+    def test_delete_only_open_keeps_a_born_litter(self):
+        """+ Ny kull's undo (only_open): a birth saved after all, a lost answer's, is never deleted (#352)."""
+        born = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2030, 4, 1), litter_size=2, mother=self.parents[0]
+        )
+        mating = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2030, 3, 1), mother=self.parents[0])
+        self._login()
+        response = self.client.delete(f"/api/v2/breeding/{born.id}?only_open=1")
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "has_birth"))
+        self.assertTrue(db.Breeding.select().where(db.Breeding.id == born.id).exists())
+        self.assertEqual(self.client.delete(f"/api/v2/breeding/{mating.id}?only_open=1").status_code, 204)
+        self.assertFalse(db.Breeding.select().where(db.Breeding.id == mating.id).exists())
+
     def test_delete_null_mother_breeding_succeeds(self):
         """DELETE on a null-mother 'utan kull' litter does not raise AttributeError."""
         herd = self.herds[0]
