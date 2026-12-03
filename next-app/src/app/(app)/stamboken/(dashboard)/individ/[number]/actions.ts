@@ -67,8 +67,6 @@ export async function recreateCertificate(
         conflict: e.status === 409,
       };
     }
-    // A lost answer may still have issued the certificate.
-    revalidatePath(`/stamboken/individ/${number}`);
     // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
     console.error("recreateCertificate failed:", number, e);
     return {
