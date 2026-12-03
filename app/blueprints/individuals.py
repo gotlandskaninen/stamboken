@@ -15,6 +15,7 @@ from flask import Blueprint, jsonify, request, session
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
+    Breeding,
     DigitalCertificateV2,
     Herd,
     Individual,
@@ -351,7 +352,7 @@ def update_individual_v2(number):
         return problem(400, "Bad Request", "Köparens uppgifter registreras bara vid en försäljning.")
     # The rabbit page's Namn and Kön (#368); the column holds 50 characters, and a null sex would be ignored.
     if "name" in form and not (isinstance(form["name"], str) and len(form["name"]) <= 50):
-        return problem(400, "Bad Request", "Namnet får vara högst 50 tecken.")
+        return problem(400, "Bad Request", "Namnet ska vara text på högst 50 tecken.")
     if "sex" in form and form["sex"] not in ("female", "male"):
         return problem(400, "Bad Request", "Kön ska vara hona eller hane.")
     # A first paper certificate comes with the individual number the paper says: the number
@@ -384,6 +385,11 @@ def update_individual_v2(number):
                 return problem(
                     409, "Conflict", "Kaninen har intyg. Namn och kön står på intyget och ändras av genbanksansvarig."
                 )
+            # A parent keeps the sex its litters name it by (validate_parent_roles checks only the litter's own edits).
+            if form.get("sex", individual["sex"]) != individual["sex"]:
+                role = Breeding.father if form["sex"] == "female" else Breeding.mother
+                if Breeding.select().where(role == individual["id"]).exists():
+                    return problem(409, "Conflict", "Kaninen är förälder i en kull och kan inte byta kön.")
 
             error_response = _check_transfer(individual, form, user_uuid, buyer) or _check_origin_herd_change(
                 individual, form, user_uuid

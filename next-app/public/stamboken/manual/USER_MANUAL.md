@@ -577,8 +577,9 @@ avbröts. Försök igen." och de valda bilderna ligger kvar. Efteråt hittar du 
 ### Redigera en kanin
 
 Du kan ändra färguppgifterna och anteckningarna på dina kaniner. Har kaninen inget
-intyg kan du också ändra namn och kön. Har den ett intyg står namn och kön på
-intyget, och då rättar genbanksansvarig dem. Nummer, föräldrar och födelsedatum
+intyg kan du också ändra namn och kön, men inte könet på en kanin som är förälder i
+en kull. Har den ett intyg står namn och kön på intyget, och då rättar
+genbanksansvarig dem. Nummer, föräldrar och födelsedatum
 rättas av genbanksansvarig.
 
 1. Öppna kaninens sida och klicka **Redigera**.
