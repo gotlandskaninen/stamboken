@@ -293,3 +293,33 @@ class TestSexRequest(FlaskTest):
         db.Individual.update(sex=None).where(db.Individual.id == mother.id).execute()
         response = self.app.patch("/api/individual", json=body)  # "" for a null is no change
         self.assertEqual(response.get_json().get("status"), "success", response.get_json())
+
+    def test_the_audit_log_leaves_the_sex_alone(self):
+        """Its undo and restore write columns directly: the sex goes through EditDescription's rules (Codex r4)."""
+        row = db.DATABASE.execute_sql(
+            "SELECT row_to_json(t) FROM individual t WHERE individual_id = %s", (self.rabbit.id,)
+        ).fetchone()[0]
+        entry = db.AuditLog.create(
+            table_name="individual",
+            record_id=str(self.rabbit.id),
+            operation="UPDATE",
+            old_data={**row, "sex": "male"},
+            new_data=row,
+            changed_fields=["sex"],
+        )
+        for result, status in (
+            (da.revert_audit_entry(entry.id, fields=["sex"], is_admin=True), 409),
+            (da.restore_record("individual", self.rabbit.id, entry.id, is_admin=True), 200),
+        ):
+            self.assertEqual(result[1], status)
+            self.assertIn("sex", result[0]["message"])
+        self.assertEqual(self.sex(), "female")
+
+    def test_a_blank_for_a_null_is_no_change_of_the_request(self):
+        """The old app sends "" for a null (Codex r4): the request made against a null is still approved."""
+        db.Individual.update(sex=None).where(db.Individual.id == self.rabbit.id).execute()
+        item_id = self.ask("male").get_json()["item_id"]
+        db.Individual.update(sex="").where(db.Individual.id == self.rabbit.id).execute()
+        response = self.decide(item_id, approve=True)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self.sex(), "male")
