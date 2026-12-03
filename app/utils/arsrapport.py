@@ -602,17 +602,21 @@ def dayless(data, individual_id, key):
 def _seen_since_year_before(year):
     """
     Individual filter (#371): from 1 January the year before `year` on, the register knows the rabbit lived by an
-    active life sign, a birth row written then (a registration, of an adult too), a birth of its own litter (a rabbit
-    without herd-tracking rows has only that), a litter it is a parent of, or a death date. Legacy left many a dead
-    rabbit without a death date, and the register's is_active column is not kept up.
+    active life sign, its first birth row written then (a registration, of an adult too), a birth of its own litter
+    (a rabbit without herd-tracking rows has only that), a litter it is a parent of, or a death date. Legacy left
+    many a dead rabbit without a death date, and the register's is_active column is not kept up.
     """
     since = date(year - 1, 1, 1)
-    midnight = datetime.combine(since, datetime.min.time(), STOCKHOLM)  # created_at is a moment, not a day
     signs = HerdTracking.select(HerdTracking.individual).where(
-        ht_not_voided(),
-        HerdTracking.kind.in_(LIFE_SIGN_KINDS),
-        (HerdTracking.herd_tracking_date >= since)
-        | ((HerdTracking.kind == "BIRTH") & (HerdTracking.created_at >= midnight)),
+        ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS), HerdTracking.herd_tracking_date >= since
+    )
+    # the first birth row, voided ones too: a corrected birth date writes a new one (replace_birth_row)
+    midnight = datetime.combine(since, datetime.min.time(), STOCKHOLM)  # created_at is a moment, not a day
+    registered = (
+        HerdTracking.select(HerdTracking.individual)
+        .where(HerdTracking.kind == "BIRTH")
+        .group_by(HerdTracking.individual)
+        .having(fn.MIN(HerdTracking.created_at) >= midnight)
     )
 
     def litters(column):
@@ -620,6 +624,7 @@ def _seen_since_year_before(year):
 
     return (
         Individual.id.in_(signs)
+        | Individual.id.in_(registered)
         | Individual.breeding.in_(litters(Breeding.id))
         | Individual.id.in_(litters(Breeding.mother))
         | Individual.id.in_(litters(Breeding.father))

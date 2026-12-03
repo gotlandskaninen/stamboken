@@ -29,8 +29,6 @@ class ListaTest(ArsrapportTest):
         self.at(date(2026, 1, 15))
         self.round_ = self.round(2025)
         self.g1, self.g2 = self.herds[0], self.herds[1]
-        # DatabaseTest's G1-2111, born in 2021, was reported for 2024, so it is seen (#371)
-        ht_row("ATTESTATION", herd=self.g1, individual=self.individuals[0], herd_tracking_date=date(2024, 12, 31))
 
     def submitted(self, revision=1, rabbits=(), ops=(), at=FIRST_SUBMIT):
         """A submitted report for G1 2025 with one submission of `rabbits` that wrote `ops`."""
@@ -138,6 +136,10 @@ class ListaTest(ArsrapportTest):
         [late] = self.rabbits(self.g1, 1, born=date(2023, 5, 1))
         [mother] = self.rabbits(self.g1, 1, born=date(2005, 5, 1), sexes=("female",), registered=REGISTERED_2005)
         db.Breeding.create(breeding_herd_id=self.g1, birth_date=date(2025, 5, 2), mother=mother, litter_size=1)
+        # a corrected birth date writes a new birth row now (replace_birth_row): no registration, the first was 2005
+        [rebirthed] = self.rabbits(self.g1, 1, born=date(2005, 5, 1), registered=REGISTERED_2005)
+        _void(db.HerdTracking.get(individual=rebirthed.id, kind="BIRTH"), self.admin)
+        ht_row("BIRTH", herd=self.g1, individual=rebirthed, herd_tracking_date=date(2005, 6, 1))
 
         rows = self.listed()
         self.assertEqual(
