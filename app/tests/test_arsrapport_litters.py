@@ -341,6 +341,18 @@ class TestFathers(LitterApiTest):
         self.assertIn(seen.number, males)
         self.assertIn(died.number, males)
 
+    def test_a_male_born_after_the_year_or_dead_by_a_note_is_not_offered(self):
+        """Codex on #371: a male born in 2026, or one whose note says he died in 2024, did not sire a 2025 litter."""
+        [young] = self.rabbits(self.h2, 1, born=date(2026, 1, 10), sexes=("male",))
+        noted, noted_later = self.rabbits(self.h2, 2, sexes=("male",))
+        db.Individual.update(death_note="2024 slakt").where(db.Individual.id == noted.id).execute()
+        db.Individual.update(death_note="2025 slakt").where(db.Individual.id == noted_later.id).execute()
+        self.login("owner")
+        males = [m["number"] for m in self.api("GET", f"{REPORT}/hanar").get_json()["hanar"]]
+        self.assertNotIn(young.number, males)
+        self.assertNotIn(noted.number, males)
+        self.assertIn(noted_later.number, males)
+
     def test_the_father_list_needs_a_session_for_the_herd(self):
         self.assertEqual(self.api("GET", f"{REPORT}/hanar").status_code, 401)
         self.login("hjalp")
@@ -406,6 +418,19 @@ class TestMothers(LitterApiTest):
         offered = {d["id"] for d in self.api("GET", f"{REPORT}/honor").get_json()["honor"]}
         self.assertNotIn(old.id, offered)
         self.assertIn(self.doe.id, offered)
+
+    def test_a_doe_born_after_the_year_or_dead_by_a_note_is_not_offered(self):
+        """Codex on #371: a doe born here in 2026 had no row by 1 January 2025 but is no mother in 2025; a note of
+        2024 says she died before the year, one of 2025 leaves her a mother in it."""
+        [young] = self.rabbits(self.h, 1, born=date(2026, 1, 10), sexes=("female",))
+        db.Individual.update(death_note="2024 slakt").where(db.Individual.id == self.doe2.id).execute()
+        noted_later = self.rabbits(self.h, 1, sexes=("female",))[0]
+        db.Individual.update(death_note="2025 slakt").where(db.Individual.id == noted_later.id).execute()
+        self.login("owner")
+        offered = {d["id"] for d in self.api("GET", f"{REPORT}/honor").get_json()["honor"]}
+        self.assertNotIn(young.id, offered)
+        self.assertNotIn(self.doe2.id, offered)
+        self.assertIn(noted_later.id, offered)
 
     def test_the_mother_list_needs_a_session_for_the_herd(self):
         self.assertEqual(self.api("GET", f"{REPORT}/honor").status_code, 401)

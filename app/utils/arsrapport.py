@@ -4698,31 +4698,40 @@ def report_fathers(herd, year):
     """
     The father picker: the herd's genebank's males that lived in `year` or in the longest gestation before it, since
     a litter of early January was mated in December (id, number, name), for a code session too, which has no use of
-    the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before).
+    the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before),
+    born by the year's end and not dead by a death note then (_alive_by_note, as on the list).
     """
     mated_from = date(year, 1, 1) - timedelta(days=MAX_GESTATION_DAYS)
     males = (
-        Individual.select(Individual.id, Individual.number, Individual.name)
+        Individual.select(
+            Individual.id, Individual.number, Individual.name, Individual.death_date, Individual.death_note
+        )
+        .select_extend(Breeding.birth_date)
         .join(Herd, on=(Individual.origin_herd == Herd.id))
+        .switch(Individual)
+        .join(Breeding, JOIN.LEFT_OUTER, on=(Individual.breeding == Breeding.id))
         .where(
             Herd.genebank == herd.genebank_id,
             Herd.herd.not_in(OUTSIDE_GENEBANK_HERDS),
             Individual.sex == "male",  # a castrated male too: the register accepts him as a father
             not_voided(),
             Individual.death_date.is_null(True) | (Individual.death_date >= mated_from),
+            Breeding.birth_date.is_null(True) | (Breeding.birth_date <= date(year, 12, 31)),
             _seen_since_year_before(year),
         )
         .order_by(Individual.number)
     )
-    return [{"id": row["id"], "number": row["number"], "name": row["name"]} for row in males.dicts()]
+    rows = males.dicts()
+    return [{"id": r["id"], "number": r["number"], "name": r["name"]} for r in rows if _alive_by_note(r, mated_from)]
 
 
 def report_mothers(herd, year):
     """
     The mother picker, for a code session too: the herd's does at any time in `year` (id, number, name), those sold
     or dead since included, since a litter of May can be added in the autumn; not a doe that left the herd before
-    the year, nor one not seen since the year before (_seen_since_year_before). The command still checks the doe's
-    holder on the birth date.
+    the year, nor one not seen since the year before (_seen_since_year_before), born after the year or dead by a
+    death note before it (_alive_by_note, as on the list). The command still checks the doe's holder on the birth
+    date.
     """
     first, last = date(year, 1, 1), date(year, 12, 31)
     rows = HerdTracking.select(HerdTracking.individual).where(ht_not_voided())
@@ -4738,17 +4747,24 @@ def report_mothers(herd, year):
     tracked = rows.where(HerdTracking.individual == Individual.id, HerdTracking.herd_tracking_date <= first)
     untracked = (Individual.origin_herd == herd.id) & ~fn.EXISTS(tracked)
     does = (
-        Individual.select(Individual.id, Individual.number, Individual.name)
+        Individual.select(
+            Individual.id, Individual.number, Individual.name, Individual.death_date, Individual.death_note
+        )
+        .select_extend(Breeding.birth_date)
+        .join(Breeding, JOIN.LEFT_OUTER, on=(Individual.breeding == Breeding.id))
         .where(
             Individual.sex == "female",
             not_voided(),
             Individual.id.in_(during) | Individual.id.in_(on_first) | untracked,
             Individual.death_date.is_null(True) | (Individual.death_date >= first),
+            Breeding.birth_date.is_null(True) | (Breeding.birth_date <= last),
             _seen_since_year_before(year),
         )
         .order_by(Individual.number)
     )
-    return [{"id": row["id"], "number": row["number"], "name": row["name"]} for row in does.dicts()]
+    # alive on 31 December before: a note of the year itself leaves her a mother in it, as a death date does
+    eve = first - timedelta(days=1)
+    return [{"id": r["id"], "number": r["number"], "name": r["name"]} for r in does.dicts() if _alive_by_note(r, eve)]
 
 
 def report_parent(herd, number):
