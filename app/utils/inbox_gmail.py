@@ -528,6 +528,8 @@ def _reply_sender(msg, sender, item):
     """The sender to record for erasure, {} for an unmatched original sender, or None if the reply cannot attach."""
     if item is None or item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
         return None
+    if item.ref_type == inbox.SEX_CHANGE:  # decided on the rabbit's page, where an answer would go unseen (#368)
+        return None
     asked = MailMessage.select(MailMessage.recipient_id).where(
         (MailMessage.kind == "inlasning.fraga")
         & (MailMessage.recipient_kind == "member")

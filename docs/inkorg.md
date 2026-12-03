@@ -1327,7 +1327,8 @@ direkt under Redigera (`PATCH /api/individual/{nummer}`). Regeln ligger i komman
 den gäller varje skrivväg, också gamla appens `PATCH /api/individual`. Ägaren och skötaren skickar i stället ett ärende,
 som blir en post i inkorgen: `kind` `kontroll`, `ref_type` `kon`, `ref_id` kaninens id och `ref_data`
 `{"before": "female", "after": "male"}`, med avsändaren som `sender`. Posten har inga dokument och avgörs på
-kaninens sida, inte i inkorgen: `…/lage` ger 409, så posten stängs bara av beslutet och öppnas aldrig igen.
+kaninens sida, inte i inkorgen: `…/lage` ger 409, så posten stängs bara av beslutet och öppnas aldrig igen. Ett
+mejlsvar på posten fästs inte vid den, eftersom kaninens sida inte visar det: det blir en ny post med `maybe_item`.
 Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
 `PATCH /api/v2/certificates/update/{nummer}` ändrar aldrig könet: ett annat kön än kaninens ger 409.
 
