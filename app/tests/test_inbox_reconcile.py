@@ -5,8 +5,9 @@ The synthetic registry of test_inbox_proposal: made-up herds G9001–G9004 in Go
 certificate or number.
 """
 
-from datetime import date
+from datetime import date, datetime
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 import utils.database as db
 import utils.inbox as inbox
@@ -81,6 +82,7 @@ class TestNewRabbit(ReconcileTest):
         for key, number in (("morfar", "G9004-2011"), ("mormor", "G9004-2112"), ("farfar", "G9003-2011")):
             self.assertEqual(self.row(answer, key), ("stammer", number), key)
         self.assertEqual(self.row(answer, "paper_number"), ("stammer", "Stamboken ger G9001-2511"))  # its new litter
+        self.assertEqual(self.note(answer, "paper_number"), "passar en ny kull")
         self.assertEqual(self.row(answer, "paper_certificate"), ("stammer", "ledigt"))
         self.assertEqual(self.row(answer, "color"), ("stammer", "bleighe"))
         for key in ("name", "sex", "birth_date", "litter_size", "litter_size6w"):  # no litter in Stamboken yet
@@ -172,7 +174,7 @@ class TestNewRabbit(ReconcileTest):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
         answer = self.answer()
         notes = {
-            "paper_number": "passar kullen",
+            "paper_number": "passar kullen",  # the litter born that day is in Stamboken
             "paper_certificate": "ledigt",
             "birth_date": "kullen finns i registret",
             "color": "finns i färglistan",
@@ -681,3 +683,182 @@ class TestTheStoredProposalShown(ReconcileTest):
                 "checks": [],
             },
         )
+
+
+class TestWhyAGrandparentDiffers(ReconcileTest):
+    """
+    #348: when the paper's farfar or farmor is not the registry's parent of the father, the checks say which
+    explanations fit, with the number a button would fill in; none is chosen, and Spara is never stopped.
+    """
+
+    NONE_FITS = (
+        "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna ärendet till "
+        "genbanksansvarig."
+    )
+
+    def checks(self, answer, start):
+        return [c for c in answer["checks"] if c["text"].startswith(start)]
+
+    def test_the_papers_grandparents_are_another_bucks_parents(self):
+        # Another buck of theirs, one of unknown sex, a doe and a buck born after the rabbit: only bucks born before
+        # it are offered, the one near the number typed first.
+        mio_and_kit = [("G9004-2711", "male", "Mio"), ("G9004-2712", None, "Okänd")]
+        self.litter("G9004", "G9002-2112", "G9002-2011", date(2024, 6, 1), mio_and_kit)
+        self.litter("G9001", "G9002-2112", "G9002-2011", date(2024, 7, 1), [("G9001-2812", "female", "Mia")])
+        self.litter("G9002", "G9002-2112", "G9002-2011", date(2025, 6, 1), [("G9002-2511", "male", "Sen")])
+        answer = self.answer(farfar="G9002-2011", farmor="G9002-2112")
+        self.assertEqual(
+            self.checks(answer, "Farfar och farmor på pappret är föräldrar till"),
+            [
+                {
+                    "ok": None,
+                    "text": "Farfar och farmor på pappret är föräldrar till G9002-2311 Max. Menar du G9002-2311?",
+                    "fill": {"key": "father", "value": "G9002-2311"},
+                },
+                {
+                    "ok": None,
+                    "text": "Farfar och farmor på pappret är föräldrar till G9004-2711 Mio. Menar du G9004-2711?",
+                    "fill": {"key": "father", "value": "G9004-2711"},
+                },
+            ],
+        )
+        # Each typed one character off the registry's: a typo fits too, and all that fit are said.
+        self.assertEqual(
+            self.checks(answer, "Farfar:") + self.checks(answer, "Farmor:"),
+            [
+                {
+                    "ok": None,
+                    "text": "Farfar: troligen felskrivet eller felläst. Stamboken har G9003-2011.",
+                    "fill": {"key": "farfar", "value": "G9003-2011"},
+                },
+                {
+                    "ok": None,
+                    "text": "Farmor: troligen felskrivet eller felläst. Stamboken har G9003-2112.",
+                    "fill": {"key": "farmor", "value": "G9003-2112"},
+                },
+            ],
+        )
+        self.assertNotIn(self.NONE_FITS, self.texts(answer))
+        self.assertEqual(self.checks(answer, "Morfar"), [])  # the mother's side agrees
+
+    def test_on_a_rabbit_in_stamboken_the_father_is_not_filled_in(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2511", "female", "Testa")])
+        # A buck of theirs born after the rabbit: with no date typed, the rabbit's litter tells.
+        self.litter("G9002", "G9002-2112", "G9002-2011", date(2025, 6, 1), [("G9002-2511", "male", "Sen")])
+        answer = self.answer(
+            mode="pappersintyg", individual="G9001-2511", farfar="G9002-2011", farmor="G9002-2112", birth_date=""
+        )
+        self.assertEqual(self.row(answer, "father"), ("stammer", "G9003-2311 Max"))
+        self.assertEqual(
+            self.checks(answer, "Farfar och farmor på pappret är föräldrar till"),
+            [{"ok": None, "text": "Farfar och farmor på pappret är föräldrar till G9002-2311 Max."}],
+        )
+
+    def test_no_parent_is_offered_before_the_rabbits_birth_is_known(self):
+        answer = self.answer(farfar="G9002-2011", farmor="G9002-2112", birth_date="")
+        self.assertEqual(self.checks(answer, "Farfar och farmor på pappret är föräldrar till"), [])
+
+    def test_a_mating_of_close_kin_is_no_misread_box(self):
+        # The mother is Max's daughter: morfar is the father, as the registry has it. The paper's mormor is another
+        # doe, who had a daughter by Max before the rabbit was born.
+        mother = self.litter("G9004", "G9004-2112", "G9003-2311", date(2024, 3, 1), [("G9004-2411", "female", "Ina")])
+        self.litter("G9001", "G9002-2112", "G9003-2311", date(2024, 4, 1), [("G9001-2411", "female", "Dora")])
+        answer = self.answer(mother=mother[0].number, morfar="G9003-2311", mormor="G9002-2112")
+        self.assertEqual(self.row(answer, "morfar"), ("stammer", "G9003-2311 Max"))
+        self.assertNotIn("Morfar har samma nummer som far.", self.texts(answer))
+        self.assertIn(
+            "Morfar och mormor på pappret är föräldrar till G9001-2411 Dora. Menar du G9001-2411?", self.texts(answer)
+        )
+
+    def test_a_grandparent_with_the_other_parents_number_is_a_misread_box(self):
+        answer = self.answer(farfar="G9001-2211")  # the mother's number
+        self.assertIn("Farfar har samma nummer som mor.", self.texts(answer, False))
+        self.assertNotIn(self.NONE_FITS, self.texts(answer))
+
+    def test_a_move_explains_only_the_parent_it_changed(self):
+        # The father moved to a litter with the same father and another mother: farmor changed, farfar did not.
+        other = self.litter("G9004", "G9004-2112", "G9003-2011", date(2023, 4, 1), [])[0]
+        db.Individual.update(breeding=other).where(db.Individual.id == self.father.id).execute()
+        moved = self.answer(farfar="G9001-1999", farmor="G9004-2112")  # only farfar differs
+        self.assertEqual(self.checks(moved, "Fars föräldrar ändrades"), [])
+        self.assertIn(self.NONE_FITS, self.texts(moved, False))
+        self.assertEqual(len(self.checks(self.answer(), "Fars föräldrar ändrades")), 1)  # farmor typed as before
+
+    def test_the_papers_grandparents_had_a_litter_the_day_the_father_was_born(self):
+        self.litter("G9004", "G9002-2112", "G9002-2011", date(2023, 4, 1), [("G9004-2315", "female", "Lisa")])
+        answer = self.answer(farfar="G9002-2011", farmor="G9002-2112")
+        self.assertIn(
+            "Farfar och farmor på pappret har en kull född 2023-04-01, samma dag som G9003-2311 Max. Far står "
+            "kanske i fel kull i Stamboken.",
+            self.texts(answer, None),
+        )
+
+    def test_a_change_of_the_fathers_parents_is_dated_for_whoever_may_read_the_history(self):
+        db.Breeding.update(father=self.r["G9002-2011"]).where(db.Breeding.id == self.father.breeding_id).execute()
+        today = datetime.now(ZoneInfo("Europe/Stockholm")).date()
+        line = f"Fars föräldrar ändrades i Stamboken {today}. Är intyget skrivet före dess kan det förklara skillnaden."
+        self.assertEqual(self.row(self.answer(), "farfar"), ("skiljer", "G9002-2011"))
+        self.assertIn(line, self.texts(self.answer()))  # a manager of Gotland
+        self.login("hjalp")  # a helper may not read the history (GET /api/audit-log)
+        self.assertNotIn(line, self.texts(self.answer()))
+
+    def test_a_change_of_the_other_grandparent_explains_nothing(self):
+        db.Breeding.update(mother=self.r["G9004-2112"]).where(db.Breeding.id == self.father.breeding_id).execute()
+        answer = self.answer(farmor="G9004-2112", farfar="G9001-1999")  # farmor as changed; farfar differs
+        self.assertEqual(self.row(answer, "farmor"), ("stammer", "G9004-2112"))
+        self.assertEqual(self.checks(answer, "Fars föräldrar ändrades"), [])
+        self.assertIn(self.NONE_FITS, self.texts(answer, False))
+
+    def test_when_nothing_fits_the_handler_is_told_whom_to_ask(self):
+        answer = self.answer(farfar="G9001-1999")
+        self.assertEqual(self.row(answer, "farfar"), ("skiljer", "G9003-2011"))
+        self.assertIn(self.NONE_FITS, self.texts(answer, False))
+        self.assertEqual(self.checks(answer, "Fars eget intyg"), [])  # no copy of his
+
+    def test_the_fathers_own_copy_is_linked(self):
+        copy = self.item().documents.get()
+        db.InboxDocument.update(individual=self.father, public_path="inkorg/kopia/syn.jpg").where(
+            db.InboxDocument.id == copy.id
+        ).execute()
+        answer = self.answer(farfar="G9001-1999")
+        self.assertEqual(
+            self.checks(answer, "Fars eget intyg"),
+            [{"ok": None, "text": "Fars eget intyg finns som kopia på hans sida.", "rabbit": "G9003-2311"}],
+        )
+        self.assertEqual(self.checks(self.answer(), "Fars eget intyg"), [])  # only when a grandparent differs
+        self.login("hjalp")  # neither owner nor breeder of Max: GET …/paper-certificate gives her 403
+        self.assertEqual(self.checks(self.answer(farfar="G9001-1999"), "Fars eget intyg"), [])
+
+    def test_a_rabbit_the_user_may_not_read_is_never_offered(self):
+        ht_row(
+            "TRANSFER",
+            from_herd=self.h["G9002"],
+            herd=self.h["M9005"],
+            individual=self.r["G9002-2311"],
+            herd_tracking_date=date(2024, 1, 1),
+        )
+        answer = self.answer(farfar="G9002-2011", farmor="G9002-2112")
+        self.assertEqual(self.checks(answer, "Farfar och farmor på pappret är föräldrar till"), [])
+        self.assertNotIn("G9002-2311", " ".join(self.texts(answer)))
+
+    def test_a_shifted_row_never_offers_the_rabbits_own_brother(self):
+        # An earlier litter of the mother and father, with a buck: farfar and farmor typed with their numbers.
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 5, 1), [("G9001-2411", "male", "Bror")])
+        answer = self.answer(farfar="G9003-2311", farmor="G9001-2211")
+        self.assertNotIn("G9001-2411", " ".join(self.texts(answer)))
+        self.assertEqual(self.checks(answer, "Farfar och farmor"), [])
+
+    def test_a_voided_grandparent_in_the_registry_is_said_and_never_filled_in(self):
+        db.Individual.update(voided=True).where(db.Individual.number == "G9003-2011").execute()
+        line = {"ok": None, "text": "Farfar: Stamboken har G9003-2011, men det numret är makulerat."}
+        for typed in ("G9003-2011", "G9003-2012"):  # the registry's own number, and one character off
+            with self.subTest(typed):
+                answer = self.answer(farfar=typed)
+                self.assertEqual(self.row(answer, "farfar")[0], "skiljer")
+                self.assertEqual(self.checks(answer, "Farfar:"), [line])
+                self.assertNotIn(self.NONE_FITS, self.texts(answer))
+
+    def test_a_grandparent_typed_as_its_parent_is_only_the_misread_box(self):
+        answer = self.answer(farfar="G9003-2311")
+        self.assertIn("Farfar har samma nummer som far.", self.texts(answer, False))
+        self.assertNotIn(self.NONE_FITS, self.texts(answer))

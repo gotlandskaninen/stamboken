@@ -14,12 +14,14 @@ import {
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   reconcileDocument: vi.fn(async () => null),
   saveCertificate: vi.fn(),
+  trySave: vi.fn(async () => null),
 }));
 
 import { CertificateForm } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/CertificateForm";
 import {
   reconcileDocument,
   saveCertificate,
+  trySave,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/actions";
 import type {
   InboxDocument,
@@ -32,6 +34,8 @@ afterEach(() => {
   vi.mocked(saveCertificate).mockReset();
   vi.mocked(reconcileDocument).mockReset();
   vi.mocked(reconcileDocument).mockResolvedValue(null);
+  vi.mocked(trySave).mockReset();
+  vi.mocked(trySave).mockResolvedValue(null);
 });
 
 // A synthetic reading: the number read, the mother one character off, the
@@ -363,8 +367,194 @@ describe("CertificateForm's table for a new rabbit", () => {
     ).toBeTruthy();
     expect(screen.queryByText("stämmer")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Förklaring" }),
+      screen.getByRole("button", { name: "Vad färgerna betyder" }),
     ).toBeInTheDocument(); // the colours' legend, also in a narrow pane
+    expect(input("Färg")).toHaveAttribute("aria-invalid", "false"); // empty and required, not yet an error
+  });
+
+  it("tries the save once nothing is left, and says above Spara what it writes", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({
+      plan: ["Kaninen registreras som G9001-2511 med pappersintyg P-1."],
+      refused: false,
+    });
+    show(doc());
+    await wait(250);
+    expect(trySave).not.toHaveBeenCalled(); // mandatory rows still empty
+    expect(screen.queryByRole("region", { name: "När du sparar" })).toBeNull();
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await wait(250);
+    expect(trySave).toHaveBeenLastCalledWith(
+      12,
+      31,
+      expect.objectContaining({
+        action: "ny_kanin",
+        father: "G9002-2311",
+        litter_size: 5,
+        litter_size6w: 4,
+      }),
+    );
+    const plan = screen.getByRole("region", { name: "När du sparar" });
+    expect(plan).toHaveTextContent(
+      "Kaninen registreras som G9001-2511 med pappersintyg P-1.",
+    );
+    expect(plan).not.toHaveAttribute("data-state");
+  });
+
+  it("words a refusal as Spara words it, and says when the trial failed", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValueOnce({
+      plan: [],
+      refused: true,
+      problem: { title: "Bad Request", detail: "certificate_quota_exceeded" },
+    });
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await wait(250);
+    const plan = screen.getByRole("region", { name: "När du sparar" });
+    expect(plan).toHaveTextContent(
+      "Spara avvisas: Kullen har inga intyg kvar att ge (antal levande efter 6 veckor).",
+    );
+    expect(plan).toHaveAttribute("data-state", "refused");
+    vi.mocked(trySave).mockResolvedValueOnce(null); // a 500 or a timeout
+    type("Namn", "Testa");
+    await wait(250);
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveTextContent("Stamboken kunde inte prova sparandet just nu.");
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveAttribute("data-state", "unknown"); // never the green of a plan
+    expect(
+      screen.queryByText("Kontrollerna kunde inte räknas om just nu."),
+    ).toBeNull(); // the table's answer stands
+  });
+
+  it("keeps the plan through a refused save that cut a trial short, then tries again", async () => {
+    let pending: (answer: Reconciliation) => void = () => undefined;
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({
+      plan: ["Kaninen registreras som G9001-2511 med pappersintyg P-1."],
+      refused: false,
+    });
+    let refuse: (
+      result: Awaited<ReturnType<typeof saveCertificate>>,
+    ) => void = () => undefined;
+    vi.mocked(saveCertificate).mockImplementationOnce(
+      () => new Promise((result) => (refuse = result)),
+    );
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await wait(250);
+    expect(trySave).toHaveBeenCalledTimes(1);
+    vi.mocked(reconcileDocument).mockImplementationOnce(
+      () => new Promise((answer) => (pending = answer)),
+    );
+    type("Namn", "Testa");
+    await wait(250); // the recompute waits on the table
+    fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+    await wait(0);
+    expect(saveCertificate).toHaveBeenCalledTimes(1);
+    const refused = { status: 400, title: "Ogiltig begäran", detail: "Nej." };
+    try {
+      await act(async () => pending({ rows: {}, checks: [] })); // while Spara saves: no trial
+      expect(trySave).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => refuse({ ok: false, problem: refused })); // never leave the save pending
+    }
+    await wait(250);
+    expect(trySave).toHaveBeenCalledTimes(2); // asked again once the save was refused
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toBeInTheDocument();
+  });
+
+  it("never tries values changed while the table was asked", async () => {
+    let pending: (answer: Reconciliation) => void = () => undefined;
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({ plan: ["…"], refused: false });
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    vi.mocked(reconcileDocument).mockImplementationOnce(
+      () => new Promise((answer) => (pending = answer)),
+    );
+    await wait(250); // the complete form is asked, and the table waits
+    type("Intygsnummer", ""); // emptied meanwhile
+    await act(async () => pending({ rows: {}, checks: [] }));
+    expect(trySave).not.toHaveBeenCalled();
+    await wait(250);
+    expect(trySave).not.toHaveBeenCalled(); // no longer complete
+  });
+
+  it("asks the trial again when Spara is refused, so no green plan stays beside the refusal", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave)
+      .mockResolvedValueOnce({
+        plan: ["Kaninen registreras som G9001-2511 med pappersintyg P-1."],
+        refused: false,
+      })
+      .mockResolvedValueOnce({
+        plan: [],
+        refused: true,
+        problem: { title: "Bad Request", detail: "certificate_quota_exceeded" },
+      });
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: false,
+      problem: {
+        status: 400,
+        title: "Bad Request",
+        detail: "certificate_quota_exceeded",
+      },
+    });
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await wait(250);
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveTextContent("Kaninen registreras");
+    fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+    await wait(0);
+    await wait(0);
+    expect(trySave).toHaveBeenCalledTimes(2);
+    const plan = screen.getByRole("region", { name: "När du sparar" });
+    expect(plan).not.toHaveTextContent("Kaninen registreras");
+    expect(plan).toHaveAttribute("data-state", "refused");
+  });
+
+  it("tries exactly the body Spara then sends", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({ plan: ["…"], refused: false });
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: true,
+      data: { item: {} as never, document: doc() },
+    });
+    show(doc());
+    type("Intygsnummer", "P-1");
+    type("Far", "g9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    type("Kön", "unknown");
+    await wait(250);
+    fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+    await wait(0);
+    const tried = vi.mocked(trySave).mock.lastCall?.[2];
+    expect(tried).toEqual(vi.mocked(saveCertificate).mock.lastCall?.[2]);
+    expect(tried).toMatchObject({ sex: null, father: "G9002-2311" });
   });
 
   it("a number already in the registry offers its rabbit, and the switch keeps the paper", async () => {
@@ -437,6 +627,43 @@ describe("CertificateForm's table for a new rabbit", () => {
     await wait(250);
     fireEvent.click(screen.getByRole("button", { name: "Skriv viltgrå" }));
     expect(input("Färg")).toHaveValue("viltgrå");
+  });
+
+  it("a check on why farfar differs fills the row it names, and links the father's copy (#348)", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: { farfar: { registry: "G9003-2011", status: "skiljer" } },
+      checks: [
+        {
+          ok: null,
+          text: "Farfar och farmor på pappret är föräldrar till G9002-2311 Max. Menar du G9002-2311?",
+          fill: { key: "father", value: "G9002-2311" },
+        },
+        {
+          ok: null,
+          text: "Farfar: troligen felskrivet eller felläst. Stamboken har G9003-2011.",
+          fill: { key: "farfar", value: "G9003-2011" },
+        },
+        {
+          ok: null,
+          text: "Fars eget intyg finns som kopia på hans sida.",
+          rabbit: "G9003-2311",
+        },
+      ],
+    });
+    show(doc());
+    type("Far", "G9003-2311");
+    type("Farfar", "G9002-2011");
+    await wait(250);
+    const link = screen.getByRole("link", {
+      name: "Öppna G9003-2311 i ny flik",
+    });
+    expect(link).toHaveAttribute("href", "/stamboken/individ/G9003-2311");
+    expect(link).toHaveAttribute("target", "_blank"); // the typed form is not left
+    fireEvent.click(screen.getByRole("button", { name: "Skriv G9003-2011" }));
+    expect(input("Farfar")).toHaveValue("G9003-2011");
+    await wait(250);
+    fireEvent.click(screen.getByRole("button", { name: "Skriv G9002-2311" }));
+    expect(input("Far")).toHaveValue("G9002-2311");
   });
 
   it("sends a new rabbit's parents as the table matched them", async () => {

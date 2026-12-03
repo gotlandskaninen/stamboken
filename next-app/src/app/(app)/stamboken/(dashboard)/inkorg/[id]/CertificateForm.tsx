@@ -7,8 +7,9 @@ import {
   RegisterFromCertificate,
   type Lookup,
 } from "@/components/register/RegisterFromCertificate";
-import { reconcileDocument, saveCertificate } from "../actions";
+import { reconcileDocument, saveCertificate, trySave } from "../actions";
 import {
+  buildSavePayload,
   initialCertForm,
   initialGrandparents,
   initialSaveMode,
@@ -21,6 +22,8 @@ import {
   type Reconciliation,
   type RowKey,
   type SaveMode,
+  trialLines,
+  type TrialSave,
 } from "../lib";
 import { missingRows, ReconcileTable } from "./ReconcileTable";
 import styles from "../inkorg.module.css";
@@ -118,12 +121,32 @@ export function CertificateForm({
   // only for the version of the values it was asked for; until the current
   // one has its answer the table waits. A failed recompute, or one the
   // network rejected, shows the error line, and the next change asks again.
+  // Spara waits until nothing mandatory is left, as in "Registrera kanin" (Jonas 2026-11-27).
+  const letter = form.paper_number.trim().charAt(0).toUpperCase();
+  const colors =
+    colorsByLetter === undefined
+      ? itemColors
+      : (colorsByLetter?.[letter] ?? []);
+  // No list to choose from: the fetch failed, or an item without a genebank has no number to tell it yet.
+  const noList = mode === "ny_kanin" && colors.length === 0;
+  const unfetched = colorsByLetter === undefined || colorsByLetter === null;
+  const lacking = missingRows(mode, { ...form, ...grandparents }, colors);
+  // With nothing left to fill in, the same recompute also runs the save and
+  // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
+  const complete = canSave && lacking.length === 0;
+
   const [answer, setAnswer] = useState<{
     version: number;
     result: Reconciliation;
+    /** Undefined when the form was not complete; null when the trial failed. */
+    trial?: TrialSave | null;
   } | null>(null);
   const [failed, setFailed] = useState(false);
-  const typed = useRef({ version: 0, values: {} as Record<string, string> });
+  const typed = useRef({
+    version: 0,
+    values: {} as Record<string, string>,
+    payload: null as Record<string, unknown> | null,
+  });
   const inFlight = useRef(false);
   const saving = useRef(false);
   const dirty = useRef(false);
@@ -135,14 +158,26 @@ export function CertificateForm({
     inFlight.current = true;
     let sent = typed.current;
     let result: Reconciliation | null = null;
+    let trial: TrialSave | null | undefined;
     try {
       do {
         dirty.current = false;
         sent = typed.current;
+        trial = undefined;
         try {
           result = await reconcileDocument(itemId, doc.id, sent.values);
         } catch {
           result = null; // the request never reached the API
+        }
+        // The trial takes the save's locks: never beside a save, nor for values already changed. One skipped for a
+        // save is asked again if the save is refused (onSave), and the trial shown meanwhile stays.
+        if (result && sent.payload && saving.current) dirty.current = true;
+        else if (result && sent.payload && sent === typed.current) {
+          try {
+            trial = await trySave(itemId, doc.id, sent.payload);
+          } catch {
+            trial = null;
+          }
         }
       } while (dirty.current && !saving.current);
     } finally {
@@ -150,24 +185,21 @@ export function CertificateForm({
     }
     if (dirty.current) return; // asked again once the save is done
     setFailed(result === null);
-    if (result) setAnswer({ version: sent.version, result });
+    if (result) setAnswer({ version: sent.version, result, trial });
   }, [itemId, doc.id]);
   useEffect(() => {
-    typed.current = { version, values: { mode, ...form, ...grandparents } };
+    typed.current = {
+      version,
+      values: { mode, ...form, ...grandparents },
+      payload: complete
+        ? asMatched(buildSavePayload(mode, form, undefined, rex))
+        : null,
+    };
     const timer = setTimeout(ask, RECOMPUTE_MS);
     return () => clearTimeout(timer);
-  }, [version, mode, form, grandparents, latest, ask]);
+  }, [version, mode, form, grandparents, latest, ask, complete, rex]);
   const shown = answer?.version === version ? answer.result : null;
-  // Spara waits until nothing mandatory is left, as in "Registrera kanin" (Jonas 2026-11-27).
-  const letter = form.paper_number.trim().charAt(0).toUpperCase();
-  const colors =
-    colorsByLetter === undefined
-      ? itemColors
-      : (colorsByLetter?.[letter] ?? []);
-  // No list to choose from: the fetch failed, or an item without a genebank has no number to tell it yet.
-  const noList = mode === "ny_kanin" && colors.length === 0;
-  const unfetched = colorsByLetter === undefined || colorsByLetter === null;
-  const lacking = missingRows(mode, { ...form, ...grandparents }, colors);
+  const trial = answer?.version === version ? answer.trial : undefined;
 
   return (
     <RegisterFromCertificate
@@ -189,7 +221,7 @@ export function CertificateForm({
           saving.current = false;
         }
         if (res.ok) onSaved(res.data.document);
-        else if (dirty.current) void ask();
+        else void ask(); // a refusal: the plan shown may be stale, so the trial is asked again
         return res;
       }}
       header={
@@ -278,6 +310,7 @@ export function CertificateForm({
               rex={rex}
               onChange={(value) => {
                 setTouched(true);
+                setVersion((v) => v + 1); // the trial save sends it
                 setRex(value);
               }}
             />
@@ -291,7 +324,31 @@ export function CertificateForm({
               Kontrollerna kunde inte räknas om just nu.
             </p>
           )}
-          {shown && <ProposalChecks checks={shown.checks} />}
+          {shown && <ProposalChecks checks={shown.checks} onFill={set} />}
+          {complete && trial !== undefined && (
+            <section
+              className={styles.plan}
+              aria-label="När du sparar"
+              data-state={
+                trial === null || trial.busy
+                  ? "unknown"
+                  : trial.refused
+                    ? "refused"
+                    : undefined
+              }
+            >
+              <h3>När du sparar</h3>
+              <ul>
+                {(
+                  trialLines(trial) ?? [
+                    "Stamboken kunde inte prova sparandet just nu. Rutan visas igen när du ändrar något.",
+                  ]
+                ).map((line, i) => (
+                  <li key={`${i}-${line}`}>{line}</li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       }
       buttons={

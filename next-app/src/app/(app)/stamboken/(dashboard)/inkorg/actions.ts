@@ -13,6 +13,7 @@ import type {
   Reconciliation,
   Rect,
   shownAssignment,
+  TrialSave,
 } from "./lib";
 
 // Every mutation of the queue, as docs/inkorg.md describes it. Flask decides;
@@ -261,6 +262,27 @@ export async function saveCertificate(
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
   return call<DocResult>(id, `/${id}/dokument/${doc}/spara`, "POST", payload);
+}
+
+/**
+ * What Spara would write (…/provspara): the save run with this payload and
+ * rolled back. A read, so nothing is revalidated; null when it could not be had.
+ */
+export async function trySave(
+  id: number,
+  doc: number,
+  payload: Record<string, unknown>,
+): Promise<TrialSave | null> {
+  if (!isId(id) || !isId(doc) || typeof payload !== "object" || !payload)
+    return null;
+  try {
+    return await fetchApi<TrialSave>(
+      `/v2/inkorg/${id}/dokument/${doc}/provspara`,
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+  } catch {
+    return null;
+  }
 }
 
 /**

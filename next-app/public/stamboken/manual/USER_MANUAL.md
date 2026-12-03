@@ -1419,7 +1419,7 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    **Pappret** (det du skriver av från fotot) och **Registret** (det Stamboken har), och en
    status i ord som säger vad raden prövades mot:
    - grön: raden **stämmer med registret**. Eller så **finns** mor, far eller kaninen **i
-     registret**, intygsnumret är **ledigt**, numret **passar kullen**, **kullen finns i
+     registret**, intygsnumret är **ledigt**, numret **passar kullen** (eller **passar en ny kull**), **kullen finns i
      registret** eller färgen **finns i färglistan**.
    - orange: raden **skiljer sig från registret**. Eller så **finns** numret **inte i
      registret**, det **finns redan i registret**, **används redan**, **numret är redan
@@ -1454,6 +1454,13 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    intyget inte att läsa letar du fram uppgifterna innan kaninen sparas: **Spara och nästa** går
    inte att klicka förrän allt obligatoriskt är ifyllt, och under knappen står "Kvar att fylla i"
    med det som fattas. En rad som skiljer sig från registret hindrar inte att du sparar.
+   När allt obligatoriskt är ifyllt står **När du sparar** ovanför knappen. Där står vad Stamboken
+   kommer att göra: Stamboken provar att spara, läser av vad som skulle sparas och ångrar sedan
+   allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
+   eller om en ny kull skapas, och vilka antal kullen får. För ett pappersintyg står det om
+   kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
+   avvisas står skälet där, i orange. Efter sparandet står du kvar på intyget för kopian och
+   försäljningen.
    Klicka **Spara och nästa**. Ett fel visas vid raden det gäller.
    Stämmer inte individnumret på pappret med Stambokens öppnas samma ruta som för
    uppfödaren, se [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
