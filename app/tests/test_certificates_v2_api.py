@@ -1713,6 +1713,29 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
             herd_tracking_date=datetime.now(),
         )
 
+    def test_the_page_does_not_recreate_a_rabbit_renumbered_before_the_lock(self):
+        """#368: the page's re-create attests what it showed, the number too: a renumber before the lock is a 409."""
+        individual = self.individuals[3]
+        url = f"/api/v2/certificates/issue/{individual.number}"
+        issued = self._request(self.owner, "post", url, {"color_id": 1, "litter_size": 5, "litter_size6w": 4})
+        self.assertEqual(issued.status_code, 201, issued.get_json())
+        current = db.DigitalCertificateV2.get(
+            (db.DigitalCertificateV2.individual == individual) & (db.DigitalCertificateV2.is_current == True)  # noqa: E712
+        )
+        stored = db.Individual.get_by_id(individual.id)
+        shown = {
+            "id": stored.id,
+            "digital_certificate": stored.digital_certificate,
+            "verification_token": str(current.verification_token),
+            "name": stored.name,
+        }
+        with self._committed_before_the_lock(individual.id, number="G1-2119"):
+            response = self._request(
+                self.owner, "patch", f"/api/v2/certificates/update/{individual.number}", {"shown": shown}
+            )
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertTrue(db.DigitalCertificateV2.get_by_id(current.id).is_current)
+
     @contextmanager
     def _committed_before_the_lock(self, individual_id, **values):
         real, ran = certificates.normalize_color, []

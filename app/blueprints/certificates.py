@@ -239,10 +239,10 @@ def update_certificate(i_number):
             else:
                 da.lock_individual_for_edit(individual.id)
             individual, ind_dict = _reread_under_lock(individual.id, user, form)
-            # The rabbit page's re-create (#368) names the rabbit, its name and the v2 certificate it showed: a
-            # renumber, a name changed since, or a certificate issued since (a re-issue keeps the number, not the
-            # token) is a 409, not a certificate for something the user did not see. A v1 certificate is not
-            # re-created here: `flask certificates reissue-v1` archives its PDF first. str(): `true` is not rabbit 1.
+            # The rabbit page's re-create (#368) attests what the page showed: the rabbit, its number and name, and
+            # its v2 certificate. A renumber (also one before the lock), a new name or a certificate issued since (a
+            # re-issue keeps the number, not the token) is a 409. A v1 certificate is not re-created here: `flask
+            # certificates reissue-v1` archives its PDF first. str(): `true` is not rabbit 1.
             # Under its own key: "name" in the body is the certificate form's, which renames the rabbit.
             shown = request.json.get("shown") if isinstance(request.json, dict) else None
             if shown is not None:
@@ -263,6 +263,7 @@ def update_certificate(i_number):
                 )
                 if (
                     current is None
+                    or individual.number != i_number
                     or not isinstance(shown, dict)
                     or tuple(str(shown.get(key)) for key in keys) != tuple(map(str, now))
                 ):
