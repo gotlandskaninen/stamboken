@@ -3,6 +3,7 @@ import { ApiError, fetchApi } from "@/lib/api";
 import { revalidatePath } from "next/cache";
 import {
   updateIndividual,
+  recreateCertificate,
   voidHerdTracking,
   correctHerdTracking,
   undoHerdTrackingOperation,
@@ -152,6 +153,48 @@ describe("updateIndividual", () => {
       new ApiError({ status: 400, title: "Bad Request", detail: "Fel." }),
     );
     await updateIndividual("G1-2401", { name: "Nytt" });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("recreateCertificate (#368)", () => {
+  const shown = {
+    id: 1,
+    digital_certificate: "100001",
+    verification_token: "t",
+    name: "Nytt",
+  };
+
+  test("sends what the page showed under its own key, apart from the certificate form", async () => {
+    mockedFetch.mockResolvedValue({});
+    expect(await recreateCertificate("G1-2401", shown)).toEqual({
+      success: true,
+    });
+    expect(mockedFetch).toHaveBeenCalledWith(
+      "/v2/certificates/update/G1-2401",
+      { method: "PATCH", body: JSON.stringify({ shown }) },
+    );
+  });
+
+  test("a conflict says so and revalidates the page", async () => {
+    mockedFetch.mockRejectedValue(
+      new ApiError({ status: 409, title: "Conflict", detail: "Ändrats." }),
+    );
+    expect(await recreateCertificate("G1-2401", shown)).toEqual({
+      success: false,
+      error: "Ändrats.",
+      conflict: true,
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2401");
+  });
+
+  test("a network error leaves the page and its notice as they are", async () => {
+    mockedFetch.mockRejectedValue(new TypeError("fetch failed"));
+    expect(await recreateCertificate("G1-2401", shown)).toEqual({
+      success: false,
+      error: "unexpected_error",
+      conflict: false,
+    });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
