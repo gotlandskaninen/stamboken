@@ -679,6 +679,7 @@ class TestUploaderAndNotices(InboxTest):
                     "herd": "G1",
                     "documents": 1,
                     "individuals": [],
+                    "sex_change": None,
                 }
             ],
         )
