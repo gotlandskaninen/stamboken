@@ -354,3 +354,32 @@ class TestSexRequest(FlaskTest):
         self.assertEqual(da.revert_audit_entry(entry.id, fields=["mother_id"], is_admin=True), refused)
         self.assertEqual(da.restore_record("breeding", litter.id, entry.id, is_admin=True), refused)
         self.assertIsNone(db.Breeding.get_by_id(litter.id).mother_id)
+
+    def test_the_audit_log_swaps_no_parents_into_the_wrong_roles(self):
+        """A restore that swaps the stored parents, or names one twice, is checked too (Opus r6)."""
+        father = self.individuals[4]
+        db.Individual.update(sex="male").where(db.Individual.id == father.id).execute()
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0], litter_size=1, mother_id=self.rabbit.id, father_id=father.id
+        )
+        row = db.DATABASE.execute_sql(
+            "SELECT row_to_json(t) FROM breeding t WHERE breeding_id = %s", (litter.id,)
+        ).fetchone()[0]
+        for old, message in (
+            ({"mother_id": father.id, "father_id": self.rabbit.id}, "Fel kön för föräldraroll"),
+            ({"mother_id": father.id}, "Samma individ kan inte vara både mor och far"),
+        ):
+            with self.subTest(old=old):
+                entry = db.AuditLog.create(
+                    table_name="breeding",
+                    record_id=str(litter.id),
+                    operation="UPDATE",
+                    old_data={**row, **old},
+                    new_data=row,
+                    changed_fields=list(old),
+                )
+                refused = ({"status": "error", "message": message}, 409)
+                self.assertEqual(da.revert_audit_entry(entry.id, fields=list(old), is_admin=True), refused)
+                self.assertEqual(da.restore_record("breeding", litter.id, entry.id, is_admin=True), refused)
+                stored = db.Breeding.get_by_id(litter.id)
+                self.assertEqual((stored.mother_id, stored.father_id), (self.rabbit.id, father.id))

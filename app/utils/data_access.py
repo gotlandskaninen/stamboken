@@ -4571,7 +4571,8 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
         if Individual.select().where(Individual.id.in_(new_parents) & Individual.voided).exists():
             return "Föräldern är makulerad och kan inte återställas"
         # A role its sex contradicts, as the litter's own writes check it: the sex may have changed since (#368).
-        rows = {row.id: row for row in Individual.select().where(Individual.id.in_(new_parents))}
+        # Both resulting parents, also a stored one swapped into the other role or named twice.
+        rows = {row.id: row for row in Individual.select().where(Individual.id.in_([father, mother]))}
         if errors := validate_parent_roles(rows.get(mother), rows.get(father)):
             return errors[0]
         return pedigree_cycle_error(kit_ids, father, mother)
