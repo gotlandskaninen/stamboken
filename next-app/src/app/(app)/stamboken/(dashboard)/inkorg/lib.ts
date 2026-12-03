@@ -417,6 +417,7 @@ export const ACTION_LABEL: Record<ItemAction, string> = {
 type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
   /** The count (queue list) or the documents themselves (working view). */
   documents?: number | unknown[];
+  ref_type?: InboxItem["ref_type"];
 };
 
 export const shownAssignment = (
@@ -439,6 +440,8 @@ export function itemActions(
   myGenebanks: number[] | null = null,
 ): ItemAction[] {
   const actions: ItemAction[] = [];
+  // A sex request (#368) is decided on the rabbit's page: the queue's actions all answer 409.
+  if (item.ref_type === "kon") return actions;
   // Seen by the whole queue, taken only by those with a role in its genebank.
   const mayTake = !lacksRole(user, item.genebank_id, myGenebanks);
   const mine = isMine(item, user);

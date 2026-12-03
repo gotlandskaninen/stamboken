@@ -145,6 +145,19 @@ describe("itemActions, by docs/inkorg.md", () => {
     ]);
   });
 
+  it("offers nothing on a sex request, which is decided on the rabbit's page (#368)", () => {
+    const kon = (state: ItemState, assigned: typeof someone | null) => ({
+      ...item(state, assigned),
+      ref_type: "kon",
+      documents: 0,
+    });
+    expect(itemActions(kon("ny", null), boss1)).toEqual([]);
+    expect(
+      itemActions(kon("tagen", { id: boss1.id, name: "B" }), boss1),
+    ).toEqual([]);
+    expect(itemActions(kon("klar", null), boss1)).toEqual([]);
+  });
+
   // The "Byta läge" table: target state -> the states …/lage accepts it from.
   const LAGE_FROM: Partial<Record<ItemAction, ItemState[]>> = {
     arbeta_vidare: ["vantar_foralder", "ofullstandig", "vantar_uppfodare"], // via …/ta

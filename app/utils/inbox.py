@@ -1772,6 +1772,17 @@ def _item_done_mail(params):
     return {"item_id": item.id, "numbers": numbers, "account": item.sender_user_id is not None}
 
 
+@mail_kind("inlasning.kon", priority=1, category="T")
+def _sex_change_mail(params):
+    """To the sender of a sex request (#368) once it is decided: the outcome and a rejection's reason."""
+    item = InboxItem.get_or_none(InboxItem.id == params["item_id"])
+    change = sex_change(item) if item is not None and item.ref_type == SEX_CHANGE else None
+    if change is None or change["decision"] is None:
+        return None
+    after = {"female": "hona", "male": "hane"}[change["after"]]
+    return {**change, "after": after, "item_id": item.id, "account": item.sender_user_id is not None}
+
+
 @mail_kind("inlasning.paminnelse", priority=1, category="T")
 @mail_kind("inlasning.ofullstandig", priority=1, category="T")
 def _incomplete_mail(params):

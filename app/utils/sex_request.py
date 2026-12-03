@@ -133,8 +133,9 @@ def decide(user, item_id, *, individual_id, approve: bool, reason=None) -> Inbox
         item.save()
         inbox.log_event(item, user, "kon_godkand" if approve else "kon_avslagen", **detail)
         inbox.log_event(item, user, "lage", **{"from": previous, "to": "klar"})
-        if item.sender_user_id is not None:
-            inbox.notify(item.sender_user_id, "klar", item, individual=rabbit.id)
+        if item.sender_user_id is not None:  # the mail tells too: the daily digest leaves "klar" out
+            inbox.notify(item.sender_user_id, "klar", item, individual=rabbit.id, mailed=True)
+        inbox.mail_sender(item, "inlasning.kon", {"item_id": item.id})
     return item
 
 

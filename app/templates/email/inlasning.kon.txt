@@ -1,0 +1,13 @@
+{% block subject %}{% if decision == "godkand" %}{{ number }} är nu {{ after }} i Stamboken{% else %}Könet på {{ number }} ändras inte{% endif %} (ärende {{ item_id }}){% endblock %}
+
+{% block body %}
+Hej!
+
+{% if decision == "godkand" %}Genbanksansvarig har godkänt din ändring. {{ number }} är nu {{ after }} i Stamboken.
+{% else %}Genbanksansvarig har inte godkänt att {{ number }} ändras till {{ after }}.
+
+Skäl: {{ reason }}
+{% endif %}{% if account %}
+Du ser dina inskick här:
+{{ base_url }}/stamboken/inskick{% endif %}
+{% endblock %}

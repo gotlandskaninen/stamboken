@@ -218,6 +218,25 @@ describe("IdentitySection kön på intyg (#368)", () => {
     ).toBeDefined();
   });
 
+  it("genbanksansvarig ändrar kön också när ett ärende väntar", () => {
+    edit({
+      sex_editor: true,
+      sex_request: {
+        item_id: 1,
+        before: "female",
+        after: "male",
+        received_at: "2026-12-01T10:00:00Z",
+        sender: "Testa Testsson",
+      },
+    });
+    expect(
+      screen
+        .getByRole("combobox", { name: "Kön" })
+        .getAttribute("aria-disabled"),
+    ).not.toBe("true");
+    expect(screen.queryByText(/väntar hos genbanksansvarig/)).toBeNull();
+  });
+
   it("genbanksansvarig får ingen text", () => {
     edit({ sex_editor: true });
     expect(screen.queryByText(/står på intyget/)).toBeNull();

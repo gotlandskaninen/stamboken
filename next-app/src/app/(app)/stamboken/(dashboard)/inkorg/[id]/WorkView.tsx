@@ -85,6 +85,8 @@ const EVENT_LABEL: Record<string, string> = {
   svar: "Svar inkommet",
   tolka_igen: "Tolkas igen",
   kontrollerad: "Kontrollerat",
+  kon_godkand: "Kön godkänt",
+  kon_avslagen: "Kön inte godkänt",
 };
 
 function eventText(e: InboxEvent): string {

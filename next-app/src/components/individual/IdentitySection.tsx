@@ -112,10 +112,12 @@ export function IdentitySection({
   const rex = "rex" in formData ? !!formData.rex : !!individual.rex;
   // Only Hona and Hane: the save ignores a null, and the legacy values (eunuch, unknown) are not offered.
   const sex = "sex" in formData ? formData.sex : individual.sex;
-  const sexHint = individual.sex_request
+  // The genebank manager changes it directly, and decides the request below the form.
+  const sexWaits = !!individual.sex_request && !individual.sex_editor;
+  const sexHint = sexWaits
     ? t("individual.edit.sexRequestWaiting", {
         sex: t(
-          individual.sex_request.after === "male"
+          individual.sex_request?.after === "male"
             ? "individual.sexRequest.male"
             : "individual.sexRequest.female",
         ),
@@ -159,7 +161,7 @@ export function IdentitySection({
                 select
                 value={sex === "female" || sex === "male" ? sex : ""}
                 onChange={(e) => onFieldChange("sex", e.target.value)}
-                disabled={!!individual.sex_request}
+                disabled={sexWaits}
                 helperText={sexHint}
                 fullWidth
                 size="small"

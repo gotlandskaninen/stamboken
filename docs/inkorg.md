@@ -1329,6 +1329,8 @@ som blir en post i inkorgen: `kind` `kontroll`, `ref_type` `kon`, `ref_id` kanin
 `{"before": "female", "after": "male"}`, med avsändaren som `sender`. Posten har inga dokument och avgörs på
 kaninens sida, inte i inkorgen: `…/lage` ger 409, så posten stängs bara av beslutet och öppnas aldrig igen. Ett
 mejlsvar på posten fästs inte vid den, eftersom kaninens sida inte visar det: det blir en ny post med `maybe_item`.
+Kön visar inga knappar för posten, och `…/fraga` ger 409. Registreringen av en kanin med ett väntande ärende
+kan inte ångras (`POST /api/v2/bunny/{id}/unpromote` ger 409 `sex_request_open`) förrän ärendet är avgjort.
 Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
 `PATCH /api/v2/certificates/update/{nummer}` ändrar aldrig könet: ett annat kön än kaninens ger 409.
 
@@ -1350,7 +1352,8 @@ genbanksansvarig eller admin, kaninen redan har könet, är förälder i en kull
 **Vem:** genbanksansvarig för kaninens genbank, admin. `{"approve": true}` sparar könet som
 genbanksansvarigs ändring (`EditDescription` i kommandologgen); `{"approve": false, "reason": "…"}`
 avslår, och skälet (högst 1000 tecken) visas för avsändaren. Båda stänger posten (`klar`), loggar
-händelsen `kon_godkand` eller `kon_avslagen` (med `reason`) och ger avsändaren notisen `klar`.
+händelsen `kon_godkand` eller `kon_avslagen` (med `reason`) och ger avsändaren notisen `klar` och
+mejlet `inlasning.kon`.
 **Svar 200:** `{"decision": "godkand"}` eller `{"decision": "avslagen"}`.
 **Fel:** 400 utan `approve` eller utan skäl; 403; 404 när ärendet inte gäller kaninen; 409 när ärendet
 redan är avgjort, kaninen har bytt till ett tredje kön sedan ärendet skickades eller är förälder i en kull. Har
@@ -1492,6 +1495,10 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
   Genbanksansvarig lägger in dem." med ämnesraden "Vi har fått dina bilder (ärende 12)". Bara
   när Gmail har godkänt avsändarens domän (SPF eller DKIM), och högst ett per avsändare och dygn.
 - **`inlasning.fraga`** till besättningens innehavare, se [Fråga uppfödaren](#fråga-uppfödaren).
+- **`inlasning.kon`** till avsändaren av ett ärende om kön när det är avgjort, se
+  [Byte av kön på en kanin med intyg](#byte-av-kön-på-en-kanin-med-intyg). Ämnesraden är "G1-2112 är nu
+  hane i Stamboken (ärende 12)" eller "Könet på G1-2112 ändras inte (ärende 12)", och ett avslag har
+  skälet. Mejlet länkar till `/stamboken/inskick`.
 - **`inlasning.ofullstandig`** till uppladdaren, eller till avsändarens adress för en mejlad post,
   när posten markeras `ofullstandig`. Ämnesraden är "Något saknas i ditt inskick (ärende 12)", och
   mejlet har handläggarens anteckning och datumet då posten tas bort (se [Gallring](#gallring)).

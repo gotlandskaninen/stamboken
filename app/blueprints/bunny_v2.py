@@ -31,6 +31,7 @@ from utils.individual_number_v2 import (
     record_number_choice,
     validate_first_certificate,
 )
+from utils.sex_request import open_request
 
 from .common import check_genebank_access, json_login_required, problem, rex_problem
 
@@ -582,6 +583,12 @@ def unpromote_bunny(bunny_id):
         individual = Individual.get_by_id(bunny.individual_id)
         if individual.certificate or individual.digital_certificate:
             raise RosterActionError(409, "certificate_issued", "Cannot unpromote an individual with a certificate")
+        # #368: a request left from when it had a certificate would wait for a rabbit nobody can open. Read under
+        # the rabbit's lock, which a new request takes too.
+        if open_request(individual.id) is not None:
+            raise RosterActionError(
+                409, "sex_request_open", "Ett ärende om kön väntar på kaninen. Avgör det på kaninens sida först."
+            )
         # A voided parent drops out of the genetics pedigree while its kits still name it.
         if Breeding.select().where((Breeding.mother == individual) | (Breeding.father == individual)).exists():
             raise RosterActionError(409, "has_offspring", "Cannot unpromote an individual that is a parent")

@@ -2,7 +2,9 @@
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_gmail as inbox_gmail
 import utils.inbox_purge as inbox_purge
+import utils.mail as mail
 import utils.sex_request as sex_request
 
 from tests.test_endpoints import FlaskTest
@@ -30,6 +32,15 @@ class TestSexRequest(FlaskTest):
 
     def sex(self):
         return db.Individual.get_by_id(self.rabbit.id).sex
+
+    def mailed(self, item_id):
+        """The one decision mail to the owner: its subject, and its text for a rejection (else None)."""
+        (row,) = db.MailMessage.select().where(
+            (db.MailMessage.kind == "inlasning.kon") & (db.MailMessage.ref_id == item_id)
+        )
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("user", self.owner.id))
+        subject, text = mail.render(row.kind, mail.MAIL_KINDS[row.kind].build(row.params))
+        return subject, None if "Skäl" not in text else text
 
     def test_the_owner_asks_and_the_manager_hears(self):
         response = self.ask()
@@ -110,6 +121,9 @@ class TestSexRequest(FlaskTest):
         )
         told = db.Notice.select().where(db.Notice.item == item_id, db.Notice.kind == "klar").get()
         self.assertEqual(told.user_id, self.owner.id)
+        self.assertEqual(
+            self.mailed(item_id), (f"{self.rabbit.number} är nu hane i Stamboken (ärende {item_id})", None)
+        )
         self.assertEqual(self.decide(item_id, approve=True).get_json()["detail"], sex_request.DECIDED)
         self.login(self.owner)
         [row] = self.app.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
@@ -141,6 +155,9 @@ class TestSexRequest(FlaskTest):
         )
         logged = db.IndividualCommand.select().where(db.IndividualCommand.individual == self.rabbit.id)
         self.assertFalse(logged.exists())
+        subject, text = self.mailed(item_id)
+        self.assertEqual(subject, f"Könet på {self.rabbit.number} ändras inte (ärende {item_id})")
+        self.assertIn("Skäl: Kaninen är en hona.", text)
 
     def test_approval_after_a_direct_change(self):
         """The manager changed it directly meanwhile (Opus r1): an approval closes the request, writing nothing."""
@@ -193,6 +210,12 @@ class TestSexRequest(FlaskTest):
             with self.subTest(state=state), self.assertRaises(inbox.InboxError) as refused:
                 inbox.change_state(db.InboxItem.get_by_id(item_id), user, state, duplicate_of=item_id)
             self.assertEqual(refused.exception.status, 409)
+        inbox.take(db.InboxItem.get_by_id(item_id), self.manager, over=False)
+        item = db.InboxItem.get_by_id(item_id)
+        with self.assertRaises(inbox.InboxError) as refused:  # its answer would become another item (Codex r2)
+            inbox_gmail.ask_breeder(item, self.manager, "Är det en hane?")
+        self.assertEqual(refused.exception.detail, "Ärendet om kön avgörs på kaninens sida.")
+        self.assertEqual(db.InboxItem.get_by_id(item_id).state, "tagen")
         self.assertEqual(self.decide(item_id, approve=False, reason="Nej.").status_code, 200)
         with self.assertRaises(inbox.InboxError) as refused:
             inbox.change_state(db.InboxItem.get_by_id(item_id), self.manager, "tagen")
