@@ -65,6 +65,7 @@ from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
     RosterAliveExceeds6w,
     conflict_extensions,
+    kept_litter_number,
     litter_mismatch,
     number_check,
     parse_number,
@@ -1064,6 +1065,58 @@ LITTER_DUPLICATE_DAYS = 3  # a litter of the same mother this close may be the s
 _LITTER_LOCK = 0x48424C52  # "HBLR": classid of the advisory lock on the mother while a litter is added
 
 
+def open_mating(herd, mother, father, birth_date, breed_date=None):
+    """
+    The parents' mating in `herd` without a birth, 26–38 days (a gestation) before `birth_date`, the one nearest
+    31 days; with `breed_date`, only one of that date. None if there is none. A litter born then is that mating's
+    birth, as legacy's add form found it ("En parning är funnen"), never a second mating (#352).
+    """
+    matings = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id == herd)
+    if breed_date is not None:
+        matings = matings.where(Breeding.breed_date == breed_date)
+    return min(matings, key=lambda b: abs((birth_date - b.breed_date).days - GESTATION_DAYS), default=None)
+
+
+def _open_matings(mother, father, birth_date):
+    """The parents' matings without a birth, 26–38 days (a gestation) before `birth_date`, in any herd."""
+    from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    earliest = birth_date - timedelta(days=data_access.MAX_GESTATION_DAYS)
+    latest = birth_date - timedelta(days=data_access.MIN_GESTATION_DAYS)
+    return Breeding.select().where(
+        (Breeding.mother == mother)
+        & (Breeding.father == father)
+        & Breeding.birth_date.is_null()
+        & (Breeding.birth_notes.is_null() | (Breeding.birth_notes == ""))  # notes count as a birth (register_birth)
+        & Breeding.breed_date.between(earliest, latest)
+    )
+
+
+def mating_elsewhere(herd, mother, father, birth_date):
+    """
+    The refusal text when the litter's mating is open in another herd than `herd`, where the doe stood when she was
+    mated (sold pregnant): it does not follow her yet (#352), so a second litter would overlap it. None otherwise.
+    """
+    other = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id != herd).first()
+    if other is None:
+        return None
+    return (
+        f"Parningen {other.breed_date} är registrerad i besättning {other.breeding_herd_id.herd}, där honan stod "
+        "då, och följer inte med henne än. Kontakta genbanksansvarig."
+    )
+
+
+def mating_unchanged(locked, seen):
+    """The open mating as `seen` before the lock, still open and the same parents, herd and date in `locked`."""
+    decided_on = ("breeding_herd_id_id", "mother_id", "father_id", "breed_date")
+    return (
+        locked is not None
+        and locked.birth_date is None
+        and not locked.birth_notes
+        and all(getattr(locked, f) == getattr(seen, f) for f in decided_on)
+    )
+
+
 def lock_mother_litters(mother_id):
     """
     Serializes the writers of a mother's litters until the transaction ends; taken before any row lock. Keyed on the
@@ -1101,11 +1154,15 @@ class RegisterLitter(PolicyCommand):
     litter_size6w: int | None
     herd: str
     year: int  # the report year: a litter is born in it
+    mating_id: int | None = None  # the open mating that gets the birth (#352), locked by register_litter
     apply_rank = 80
     herd_scoped = True
 
     def _herd(self):
         return Herd.get(Herd.herd == self.herd)
+
+    def _mating(self):
+        return Breeding.get_or_none(Breeding.id == self.mating_id) if self.mating_id is not None else None
 
     def authorize(self, ctx):
         herd = Herd.get_or_none(Herd.herd == self.herd)
@@ -1149,28 +1206,55 @@ class RegisterLitter(PolicyCommand):
         # The mating and birth rules of "Ny parning" and a birth, which data_access owns (it imports this module).
         from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
 
+        mating = self._mating()
+        if mating is None and (
+            elsewhere := mating_elsewhere(self._herd(), ctx.individual.id, self.father_id, self.birth_date)
+        ):
+            raise IndividualRefused(elsewhere)
+        if self.mating_id is not None and not (
+            mating is not None
+            and mating.mother_id == ctx.individual.id
+            and mating.father_id == self.father_id
+            and mating.breeding_herd_id_id == self._herd().id
+            and mating_unchanged(mating, mating)
+        ):
+            raise IndividualRefused(LITTER_CHANGED)
         errors, _warnings = data_access.validate_breeding_dates(
-            breed_date=self.birth_date - timedelta(days=GESTATION_DAYS),
+            breed_date=mating.breed_date if mating else self.birth_date - timedelta(days=GESTATION_DAYS),
             birth_date=self.birth_date,
             mother=ctx.individual,
             father=Individual.get_by_id(self.father_id),
             litter_size=self.litter_size,
+            exclude_breeding_id=self.mating_id,
         )
         if errors:
             raise IndividualRefused(" ".join(errors))
 
     def apply(self, ctx):
         preliminary = self.litter_size6w is None
-        breeding = Breeding.create(
-            breeding_herd_id=self._herd(),
-            mother=ctx.individual.id,
-            father=self.father_id,
-            breed_date=self.birth_date - timedelta(days=GESTATION_DAYS),
-            birth_date=self.birth_date,
-            litter_size=self.litter_size,
-            litter_size6w=self.litter_size if preliminary else self.litter_size6w,
-            litter_size6w_preliminary=preliminary,
-        )
+        birth = {
+            "birth_date": self.birth_date,
+            "litter_size": self.litter_size,
+            "litter_size6w": self.litter_size if preliminary else self.litter_size6w,
+            "litter_size6w_preliminary": preliminary,
+        }
+        if self.mating_id is None:
+            breeding = Breeding.create(
+                breeding_herd_id=self._herd(),
+                mother=ctx.individual.id,
+                father=self.father_id,
+                breed_date=self.birth_date - timedelta(days=GESTATION_DAYS),
+                **birth,
+            )
+        else:  # the open mating gets the birth; a number a renumber gave it stays only where it still fits
+            mating = Breeding.get_by_id(self.mating_id)
+            # Born in another year than its mating counted in: unnumbered, as a new report litter (kept_litter_number)
+            number = kept_litter_number(mating, self.birth_date)
+            # the birth columns only: the parents are not written
+            for field, value in {**birth, "litter_number": number}.items():
+                setattr(mating, field, value)
+            mating.save(only=[getattr(Breeding, field) for field in (*birth, "litter_number")])
+            breeding = mating
         after = {"breeding": breeding.id, "birth_date": self.birth_date.isoformat()}
         ctx.record(type(self).__name__, None, {**after, "litter_size": self.litter_size, "preliminary": preliminary})
 
@@ -1269,8 +1353,13 @@ def register_litter(user, mother_id, father_id, birth_date, litter_size, litter_
     """
     with DATABASE.atomic():
         lock_mother_litters(mother_id)
-        command = RegisterLitter(father_id, birth_date, litter_size, litter_size6w, herd, year)
-        execute(user, mother_id, lambda ctx: [command], grant=grant, lock_also=(father_id,))
+        # An open mating of the parents gets the birth (#352): execute locks its row with the mother's own litter, in
+        # id order before the individuals, and check_litter decides it again under that lock
+        litter_herd = Herd.get_or_none(Herd.herd == herd)
+        mating = open_mating(litter_herd, mother_id, father_id, birth_date) if litter_herd is not None else None
+        mating_id = mating.id if mating is not None else None
+        command = RegisterLitter(father_id, birth_date, litter_size, litter_size6w, herd, year, mating_id)
+        execute(user, mother_id, lambda ctx: [command], grant=grant, lock_also=(father_id,), target_breeding=mating_id)
         return Breeding.get(
             Breeding.mother == mother_id, Breeding.father == father_id, Breeding.birth_date == birth_date
         )

@@ -348,6 +348,19 @@ class TestOwnNumber(ProposalTest):
         ):
             self.assertIn(text, passed)
 
+    def test_the_number_of_the_open_mating_the_registration_writes_on(self):  # #352
+        # The parents' mating 32 days before the birth, numbered 1: the registration writes the birth on it and
+        # keeps its 1, so the paper's G9001-2511 is that litter's number, not a second litter's 2
+        db.Breeding.create(
+            breeding_herd_id=self.h["G9001"],
+            mother=self.mother,
+            father=self.father,
+            breed_date=date(2025, 4, 8),
+            litter_number=1,
+        )
+        proposal = self.propose(reading())
+        self.assertEqual(self.source(proposal, "paper_number"), ("läst", "G9001-2511"))
+
     def test_a_number_its_litter_does_not_give_deviates(self):
         proposal = self.propose(reading(ar_kull_individ="2521"))  # the year's first litter, not its second
         self.assertEqual(self.source(proposal, "paper_number"), ("avviker", None))

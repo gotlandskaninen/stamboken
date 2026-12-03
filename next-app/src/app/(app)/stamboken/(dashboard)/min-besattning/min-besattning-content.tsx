@@ -205,6 +205,9 @@ export default function MinBesattningContent({
       });
 
       if (!birthResult.success) {
+        // The mating created just now for this litter goes again: left behind, it would block the real one (#352).
+        // Only while it has no birth: a lost answer may have saved the birth after all.
+        if (!existingBreeding) await deleteBreedingAction(breedingId, true);
         showBreedingError(
           birthResult.error || t("breeding.couldNotRegisterLitter"),
           t("breeding.couldNotRegisterLitter"),

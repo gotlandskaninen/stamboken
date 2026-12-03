@@ -120,11 +120,16 @@ export async function confirmLitterCount(
 
 export async function deleteBreeding(
   breedingId: number,
+  // only a mating without a birth: the API decides under the row lock (#352)
+  onlyOpen = false,
 ): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/breeding/${breedingId}`, {
-      method: "DELETE",
-    });
+    await fetchApi(
+      `/v2/breeding/${breedingId}${onlyOpen ? "?only_open=1" : ""}`,
+      {
+        method: "DELETE",
+      },
+    );
     revalidatePath("/stamboken/min-besattning");
     return { success: true, data: undefined };
   } catch (e) {
@@ -264,6 +269,8 @@ export async function registerIndividual(
     litter_size6w?: number | null;
     position?: number | null;
     without_photo_reason?: string;
+    /** Lägg till kanin: the open mating the dialog named, null for none (#352) */
+    open_mating_id?: number | null;
   },
 ): Promise<
   | {
@@ -274,7 +281,12 @@ export async function registerIndividual(
         certificate_error: string | null;
       };
     }
-  | { success: false; error: string; numberCheck?: NumberCheck }
+  | {
+      success: false;
+      error: string;
+      errorTitle?: string;
+      numberCheck?: NumberCheck;
+    }
 > {
   try {
     const result = await fetchApi<{
@@ -298,6 +310,7 @@ export async function registerIndividual(
       return {
         success: false,
         error: e.detail,
+        errorTitle: e.title,
         numberCheck: numberConflict(e),
       };
     }
@@ -326,13 +339,20 @@ export interface IndividualNumberSuggestion {
   /** The litter the number belongs to; null for a litter not created yet. */
   breeding_id: number | null;
   litter_number: number | null;
+  /** Lägg till kanin: the parents' open mating that will get the birth (#352). */
+  open_mating?: { id: number; breed_date: string };
 }
 
 export async function suggestIndividualNumber(
   litter: number | { mother: string; father: string; birth_date: string },
 ): Promise<
   | { success: true; data: IndividualNumberSuggestion }
-  | { success: false; error: string; errorTitle?: string }
+  | {
+      success: false;
+      error: string;
+      errorTitle?: string;
+      openMating?: IndividualNumberSuggestion["open_mating"];
+    }
 > {
   const query =
     typeof litter === "number"
@@ -345,7 +365,14 @@ export async function suggestIndividualNumber(
     return { success: true, data: result };
   } catch (e) {
     if (e instanceof ApiError) {
-      return { success: false, error: e.detail, errorTitle: e.title };
+      return {
+        success: false,
+        error: e.detail,
+        errorTitle: e.title,
+        openMating: e.extensions.open_mating as
+          | IndividualNumberSuggestion["open_mating"]
+          | undefined,
+      };
     }
     console.error("suggestIndividualNumber failed:", e);
     return { success: false, error: "unexpected_error" };
