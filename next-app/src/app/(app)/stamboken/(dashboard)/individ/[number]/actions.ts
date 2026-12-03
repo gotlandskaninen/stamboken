@@ -37,6 +37,25 @@ export async function updateIndividual(
   }
 }
 
+/** Re-create the digital certificate from the rabbit as it is now, for example with a new name (#368). */
+export async function recreateCertificate(number: string) {
+  try {
+    await fetchApi(`/v2/certificates/update/${encodeURIComponent(number)}`, {
+      method: "PATCH",
+      body: "{}",
+    });
+    revalidatePath(`/stamboken/individ/${number}`);
+    return { success: true as const };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      return { success: false as const, error: e.detail };
+    }
+    // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
+    console.error("recreateCertificate failed:", number, e);
+    return { success: false as const, error: "unexpected_error" };
+  }
+}
+
 /** Herds of a genebank (code + name only) — picker data for "Sälj". */
 export async function getGenebankHerds(genebankId: number) {
   try {

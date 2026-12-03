@@ -10,13 +10,17 @@ import {
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { Individual } from "@/redux/api/apiSlice";
 
-const { updateIndividual, search, user } = vi.hoisted(() => ({
-  updateIndividual: vi.fn(),
-  search: { value: "edit=true" },
-  user: { value: { is_admin: true } as Record<string, unknown> },
-}));
+const { updateIndividual, recreateCertificate, search, user } = vi.hoisted(
+  () => ({
+    updateIndividual: vi.fn(),
+    recreateCertificate: vi.fn(),
+    search: { value: "edit=true" },
+    user: { value: { is_admin: true } as Record<string, unknown> },
+  }),
+);
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
+  recreateCertificate,
   getGenebankHerds: vi.fn(),
   voidHerdTracking: vi.fn(),
   correctHerdTracking: vi.fn(),
@@ -150,5 +154,68 @@ describe("individual-detail namn och kön (#368)", () => {
         }),
       ),
     );
+  });
+});
+
+describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
+  const certified = {
+    ...individual,
+    is_registered: true,
+    name: "Gammal",
+  } as Individual;
+
+  async function rename(ind: Individual) {
+    updateIndividual.mockResolvedValue({ success: true });
+    render(ui(ind));
+    fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
+      target: { value: "Nytt namn" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+  }
+
+  it("uppfödaren erbjuds att skapa om det digitala intyget", async () => {
+    recreateCertificate.mockResolvedValue({ success: true });
+    await rename({
+      ...certified,
+      digital_certificate: "100001",
+      can_issue_certificate: true,
+    });
+    expect(
+      await screen.findByText(/har fortfarande det gamla namnet/),
+    ).toBeDefined();
+    const recreate = screen.getByRole("button", { name: "Skapa om intyget" });
+    await waitFor(() => expect(recreate.hasAttribute("disabled")).toBe(false)); // the save has finished
+    fireEvent.click(recreate);
+    await waitFor(() =>
+      expect(recreateCertificate).toHaveBeenCalledWith("G1-2401"),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull(),
+    );
+  });
+
+  it("andra hänvisas till genbanksansvarig", async () => {
+    await rename({
+      ...certified,
+      digital_certificate: "100001",
+      can_issue_certificate: false,
+    });
+    expect(
+      await screen.findByText(/Kontakta genbanksansvarig om intyget/),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: "Skapa om intyget" }),
+    ).toBeNull();
+  });
+
+  it("ett pappersintyg ger ingen hänvisning", async () => {
+    await rename({
+      ...certified,
+      certificate: "12345",
+      digital_certificate: null,
+      can_issue_certificate: true,
+    });
+    expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull();
   });
 });

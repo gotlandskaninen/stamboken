@@ -1490,6 +1490,27 @@ class TestCertificateV2ViewAuthorization(CertV2Mixin, FlaskTest):
                     {"verification_token": str(current.verification_token), "issued_at": current.issued_at.isoformat()},
                 )
 
+    def test_a_renamed_rabbit_gets_its_certificate_recreated_by_the_breeder(self):
+        """#368: the page offers the breeder alone to re-create; an empty body re-issues with the new name."""
+        individual = self.individuals[3]
+        self._as_breeder(
+            "post",
+            f"/api/v2/certificates/issue/{individual.number}",
+            json={"color_id": 1, "litter_size": 5, "litter_size6w": 4},
+        )
+        for user, expected in ((self.owner, True), (self.manager, False), (self.admin, False), (self.viewer, False)):
+            with self.subTest(user=user.email):
+                self.assertIs(self._rabbit_page(user, individual.number)["can_issue_certificate"], expected)
+        renamed = self._request(self.owner, "patch", f"/api/individual/{individual.number}", {"name": "Nytt namn"})
+        self.assertEqual(renamed.status_code, 200, renamed.get_json())
+        old = self._rabbit_page(self.owner, individual.number)["current_certificate"]
+        response = self._request(self.owner, "patch", f"/api/v2/certificates/update/{individual.number}")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        token = response.get_json()["verification_token"]
+        self.assertNotEqual(token, old["verification_token"])
+        verified = self.app.get(f"/api/v2/certificates/verify/{token}").get_json()
+        self.assertEqual((verified["individual_name"], verified["is_current"]), ("Nytt namn", True))
+
     def test_rabbit_page_has_no_verification_link_without_a_v2_certificate(self):
         """A v1 certificate has no verification page; the owner still gets the button (the v1 PDF)."""
         individual = self.individuals[3]

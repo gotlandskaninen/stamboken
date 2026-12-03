@@ -129,6 +129,8 @@ export interface Individual extends LimitedIndividual {
   can_transfer?: boolean;
   /** May open the certificate PDF (ADR-0016: owner, breeder, genebank manager, admin). */
   can_view_certificate?: boolean;
+  /** May issue or re-create its digital certificate (#141: those with access to the origin herd). */
+  can_issue_certificate?: boolean;
   /** The current v2 certificate's verification link; null for a v1 or paper certificate. */
   current_certificate?: {
     verification_token: string;

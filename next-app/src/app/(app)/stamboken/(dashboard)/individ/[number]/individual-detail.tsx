@@ -71,6 +71,7 @@ import {
 } from "@/lib/herdTracking";
 import {
   updateIndividual,
+  recreateCertificate,
   getGenebankHerds,
   voidHerdTracking,
   correctHerdTracking,
@@ -293,6 +294,9 @@ export function IndividualDetail({
   const [isPending, startTransition] = useTransition();
   const undoableSale = latestUndoableSale(history);
   const [justSold, setJustSold] = React.useState(false);
+  // A new name on a rabbit with a digital certificate, which still has the old one (#368).
+  const [renamed, setRenamed] = React.useState(false);
+  const [recreateError, setRecreateError] = React.useState<string | null>(null);
   const [voidTarget, setVoidTarget] = React.useState<{
     row: HerdTrackingRow;
     mode: VoidMode;
@@ -492,6 +496,14 @@ export function IndividualDetail({
           t("individual.edit.saveSuccess", { number: individual.number }),
           "success",
         );
+        if (
+          individual.digital_certificate &&
+          "name" in toSave &&
+          toSave.name !== individual.name
+        ) {
+          setRecreateError(null);
+          setRenamed(true);
+        }
         setFormData({});
         setIsEditing(false);
       } else {
@@ -500,6 +512,23 @@ export function IndividualDetail({
             ? t("individual.edit.unexpectedError")
             : result.error || t("individual.edit.saveError");
         showSnackbar(errorMsg, "error");
+      }
+    });
+  };
+
+  const handleRecreate = () => {
+    setRecreateError(null);
+    startTransition(async () => {
+      const result = await recreateCertificate(individual.number || "");
+      if (result.success) {
+        setRenamed(false);
+        showSnackbar("Intyget är omskapat med det nya namnet.", "success");
+      } else {
+        setRecreateError(
+          result.error === "unexpected_error"
+            ? t("individual.edit.unexpectedError")
+            : result.error,
+        );
       }
     });
   };
@@ -682,6 +711,49 @@ export function IndividualDetail({
             >
               {t("individual.history.undoSale")}
             </button>
+          </div>
+        )}
+
+        {renamed && (
+          <div
+            role="status"
+            className="sb-card"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 12,
+              alignItems: "center",
+              padding: "var(--sb-s-4)",
+              marginBottom: "var(--sb-s-4)",
+            }}
+          >
+            <span>
+              Namnet är sparat. Det digitala intyget har fortfarande det gamla
+              namnet.{" "}
+              {individual.can_issue_certificate
+                ? "Skapa om intyget, så får det det nya namnet. Det nya intyget får en ny QR-kod och intygas i ditt namn, och det gamla visas som ersatt."
+                : "Kontakta genbanksansvarig om intyget ska ha det nya namnet."}
+            </span>
+            {individual.can_issue_certificate && (
+              <button
+                type="button"
+                className="sb-btn sb-btn-sm"
+                style={{ minHeight: 44 }}
+                disabled={isPending}
+                onClick={handleRecreate}
+              >
+                Skapa om intyget
+              </button>
+            )}
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              style={{ minHeight: 44 }}
+              onClick={() => setRenamed(false)}
+            >
+              Stäng
+            </button>
+            {recreateError && <span role="alert">{recreateError}</span>}
           </div>
         )}
 
