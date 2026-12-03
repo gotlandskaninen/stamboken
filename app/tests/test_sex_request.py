@@ -1,5 +1,6 @@
 """#368 step 2: the sex of a rabbit with a certificate changes through a request to the genebank's manager."""
 
+import utils.data_access as da
 import utils.database as db
 import utils.inbox as inbox
 import utils.inbox_gmail as inbox_gmail
@@ -135,8 +136,6 @@ class TestSexRequest(FlaskTest):
 
     def test_who_decides(self):
         """Only the rabbit's genebank's manager or an admin, and only on the rabbit's own page (Opus r2)."""
-        import utils.data_access as da  # pylint: disable=import-outside-toplevel
-
         helper = da.register_user("hjalpare", "pass")
         helper.add_role("helper", self.genebanks[0].id)
         elsewhere = da.register_user("annan", "pass")
@@ -231,7 +230,16 @@ class TestSexRequest(FlaskTest):
             with self.subTest(state=state), self.assertRaises(inbox.InboxError) as refused:
                 inbox.change_state(db.InboxItem.get_by_id(item_id), user, state, duplicate_of=item_id)
             self.assertEqual(refused.exception.status, 409)
-        inbox.take(db.InboxItem.get_by_id(item_id), self.manager, over=False)
+        for give in (
+            lambda item: inbox.take(item, self.manager, over=False),
+            lambda item: inbox.assign(item, self.manager, self.manager),
+        ):
+            with self.assertRaises(inbox.InboxError) as refused:
+                give(db.InboxItem.get_by_id(item_id))
+            self.assertEqual(refused.exception.status, 409)
+        self.assertNotIn(item_id, [i.id for i in inbox.herd_items(self.rabbit.current_herd, self.manager)])
+        # one given to a handler before this (Codex r3): nothing to ask either
+        db.InboxItem.update(state="tagen", assigned_to=self.manager.id).where(db.InboxItem.id == item_id).execute()
         item = db.InboxItem.get_by_id(item_id)
         with self.assertRaises(inbox.InboxError) as refused:  # its answer would become another item (Codex r2)
             inbox_gmail.ask_breeder(item, self.manager, "Är det en hane?")
@@ -252,3 +260,28 @@ class TestSexRequest(FlaskTest):
         self.assertEqual(inbox_purge.purge_messages(now + inbox.months(1)), 1)
         self.assertIsNone(db.InboxItem.get_or_none(db.InboxItem.id == decided))
         self.assertIsNotNone(db.InboxItem.get_or_none(db.InboxItem.id == waiting))
+
+    def test_a_herd_code_of_the_other_genebank_gives_no_right(self):
+        """A herd code is unique only within its genebank (Codex r3): the right is the herd's, by id."""
+        twin = db.Herd.create(genebank=self.genebanks[1], herd=self.rabbit.current_herd.herd, herd_name="Tvilling")
+        user = da.register_user("tvilling", "pass")
+        user.add_role("owner", twin.id)
+        user.add_role("viewer", self.genebanks[0].id)  # may read the rabbit
+        self.assertEqual(self.ask().status_code, 201)
+        self.login(user)
+        self.assertIsNone(self.app.get(f"/api/v2/individual/{self.rabbit.number}").get_json()["sex_request"])
+        response = self.ask(user=user)
+        self.assertEqual(response.status_code, 403, response.get_json())
+
+    def test_a_parent_keeps_a_known_sex_also_blank(self):
+        """The old app can send "": a parent may not lose its sex, which would let a litter name it otherwise."""
+        mother = self.individuals[0]  # G1-2111, mother of a litter
+        db.Individual.update(sex="female").where(db.Individual.id == mother.id).execute()
+        body = {"id": mother.id, "number": mother.number, "herd": "G1", "sex": ""}
+        self.login(self.manager)
+        response = self.app.patch("/api/individual", json=body)
+        self.assertNotEqual(response.get_json().get("status"), "success", response.get_json())
+        self.assertEqual(db.Individual.get_by_id(mother.id).sex, "female")
+        db.Individual.update(sex=None).where(db.Individual.id == mother.id).execute()
+        response = self.app.patch("/api/individual", json=body)  # "" for a null is no change
+        self.assertEqual(response.get_json().get("status"), "success", response.get_json())

@@ -608,6 +608,7 @@ export function WorkView({
           )}
 
           {!noRole &&
+            item.ref_type !== "kon" &&
             item.state === "tagen" &&
             item.assigned_to?.id === user.id && (
               <AskBreeder

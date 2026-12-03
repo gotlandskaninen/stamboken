@@ -237,8 +237,9 @@ def make_machine(case, stats):
             """
             ind = db.Individual.get_by_id(kit)
             certified = bool(ind.certificate or ind.digital_certificate)
-            contradicted_by = {"female": db.Breeding.father, "male": db.Breeding.mother}.get(sex)
-            parent = contradicted_by is not None and db.Breeding.select().where(contradicted_by == kit).exists()
+            roles = ((db.Breeding.mother, "female"), (db.Breeding.father, "male"))
+            wrong = [column for column, fits in roles if sex != fits]
+            parent = any(db.Breeding.select().where(column == kit).exists() for column in wrong)
             return (certified and actor not in CORRECTORS) or parent
 
         def _expected(self, entry, actor, reason):

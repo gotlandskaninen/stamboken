@@ -194,7 +194,8 @@ def _with_viewer_rights(individual, user_uuid):
         else None
     )
     individual["sex_editor"] = sex_request.decides(user, model)
-    pending = sex_request.open_request(model.id) if user and user.can_edit(model.id) else None
+    sees = user and (individual["sex_editor"] or user.owns_herd_of(model.current_herd))  # as request_sex asks
+    pending = sex_request.open_request(model.id) if sees else None
     individual["sex_request"] = (
         {
             "item_id": pending.id,

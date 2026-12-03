@@ -698,8 +698,7 @@ def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, st
     straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     """
     inbox.require_handler(item, user)
-    if item.ref_type == inbox.SEX_CHANGE:  # its answer would become a new item, leaving this one waiting (#368)
-        raise inbox.InboxError(409, "Ärendet om kön avgörs på kaninens sida.")
+    inbox.not_a_sex_request(item)  # its answer would become a new item, leaving this one waiting
     if item.state != "tagen":
         raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att fråga uppfödaren.")
     if not isinstance(text, str) or not text.strip() or len(text) > inbox.MAX_NOTE:

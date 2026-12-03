@@ -507,6 +507,7 @@ def paper_entry_filter(user_id):
 def take(item, user, *, over, expected=None, paper_entry=False):
     """ "Jag tar den", or with `over` "Ta över": the item becomes the user's, in "tagen"."""
     require_worker_of(item, user)
+    not_a_sex_request(item)
     if (
         paper_entry
         and not InboxItem.select().where(InboxItem.id == item.id, not_held(), paper_entry_filter(user.id)).exists()
@@ -537,6 +538,7 @@ def assign(item, by, to):
     """A manager or admin gives the item to `to`; an item waiting for something keeps waiting."""
     if not manages(by, item.genebank_id):
         raise InboxError(403, "Bara genbanksansvarig och admin kan tilldela poster.")
+    not_a_sex_request(item)
     if item.state in CLOSED_STATES:
         raise InboxError(409, "Posten är stängd.")
     if not can_handle(to, item.genebank_id):
@@ -581,7 +583,12 @@ def herd_items(herd, user):
             InboxItem.assigned_at,
             InboxItem.genebank,
         )
-        .where(InboxItem.herd == herd, InboxItem.state.in_(OPEN_STATES), not_held())
+        .where(
+            InboxItem.herd == herd,
+            InboxItem.state.in_(OPEN_STATES),
+            not_held(),
+            InboxItem.ref_type.is_null() | (InboxItem.ref_type != SEX_CHANGE),  # not_a_sex_request
+        )
         .order_by(InboxItem.id)
     )
 
@@ -685,10 +692,18 @@ def undo_assignments(receipts, user):
     return result
 
 
+def not_a_sex_request(item):
+    """
+    #368: a sex request is decided on the rabbit's page by its genebank's manager. The queue neither takes, gives,
+    asks about, closes nor reopens it: a reopened one would hide a second request, the others leave it waiting.
+    """
+    if item.ref_type == SEX_CHANGE:
+        raise InboxError(409, "Ärendet om kön avgörs på kaninens sida.")
+
+
 def change_state(item, user, state, *, note=None, duplicate_of=None):
     """POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM)."""
-    if item.ref_type == SEX_CHANGE:  # closed only by its decision, never reopened: it would hide a second request
-        raise InboxError(409, "Ärendet om kön avgörs på kaninens sida.")
+    not_a_sex_request(item)
     answered = item.kind == "meddelande" or not item.documents.exists()
     if not isinstance(state, str):
         raise InboxError(400, f"state är en av {', '.join(TRANSITIONS)}.")

@@ -599,7 +599,7 @@ class EditDescription(_FormFields):
         # #368: the sex on a certificate is changed by the genebank's manager or an admin (others send a request,
         # utils/sex_request.py), and a parent keeps the sex its litters name it by: on every path, the old app's too.
         sex = _column_value(ctx.individual, "sex")
-        if "sex" not in self.changes or sex == _column_value(ctx.stored, "sex"):
+        if "sex" not in self.changes or (sex or None) == (_column_value(ctx.stored, "sex") or None):  # "" for a null
             return
         if ctx.state.certified and not ctx.roles & {Role.MANAGER_CURRENT, Role.ADMIN}:
             raise HerdTrackingConflict(SEX_ON_CERTIFICATE)
@@ -1400,10 +1400,10 @@ PARENT_KEEPS_SEX = "Kaninen är förälder i en kull och kan inte byta kön."
 
 def parent_sex_conflict(individual_id, sex):
     """
-    `sex` contradicts a litter that names the rabbit as its mother or father; a null fits both (validate_parent_roles,
-    which runs only on the litter's own writes).
+    `sex` contradicts a litter that names the rabbit as its mother or father. A blank one does too:
+    validate_parent_roles lets a null fit both, so a later litter could name the rabbit in the other role.
     """
-    wrong = [column for column, fits in ((Breeding.mother, "female"), (Breeding.father, "male")) if sex and sex != fits]
+    wrong = [column for column, fits in ((Breeding.mother, "female"), (Breeding.father, "male")) if sex != fits]
     return any(Breeding.select().where(column == individual_id).exists() for column in wrong)
 
 

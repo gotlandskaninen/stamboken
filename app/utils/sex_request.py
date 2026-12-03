@@ -68,7 +68,7 @@ def request_sex(user, individual_id, sex) -> InboxItem:
         rabbit = Individual.get_by_id(individual_id)
         if rabbit.voided:
             raise SexRequestError(404, "Kaninen finns inte.")
-        if not user.can_edit(rabbit.id):
+        if not (user.owns_herd_of(rabbit.current_herd) or decides(user, rabbit)):  # by id, never by herd code
             raise SexRequestError(403, "Du får inte ändra den här kaninen.")
         if not certified(rabbit) or decides(user, rabbit):
             raise SexRequestError(409, UNCERTIFIED if not certified(rabbit) else "Ändra könet under Redigera.")

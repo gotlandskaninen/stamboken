@@ -1329,7 +1329,8 @@ som blir en post i inkorgen: `kind` `kontroll`, `ref_type` `kon`, `ref_id` kanin
 `{"before": "female", "after": "male"}`, med avsändaren som `sender`. Posten har inga dokument och avgörs på
 kaninens sida, inte i inkorgen: `…/lage` ger 409, så posten stängs bara av beslutet och öppnas aldrig igen. Ett
 mejlsvar på posten fästs inte vid den, eftersom kaninens sida inte visar det: det blir en ny post med `maybe_item`.
-Kön visar inga knappar för posten, och `…/fraga` ger 409. Registreringen av en kanin med ett väntande ärende
+Kön visar inga knappar för posten: `…/ta`, `…/ta-over`, `…/tilldela` och `…/fraga` ger 409, och "Tilldela besättning"
+tar inte med den. Registreringen av en kanin med ett väntande ärende
 kan inte ångras (`POST /api/v2/bunny/{id}/unpromote` ger 409 `sex_request_open`) förrän ärendet är avgjort.
 Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
 `PATCH /api/v2/certificates/update/{nummer}` ändrar aldrig könet: ett annat kön än kaninens ger 409.
@@ -1341,7 +1342,8 @@ får ändra kaninen; `sender` bara för en `sex_editor`.
 
 ### `POST /api/v2/individual/{nummer}/kon`
 
-**Vem:** ägaren och skötaren. `{"id": 31, "sex": "male"}`, med kaninens id från sidan.
+**Vem:** ägaren och skötaren, prövat mot besättningens id (en besättningskod är unik bara inom sin
+genbank). `{"id": 31, "sex": "male"}`, med kaninens id från sidan.
 **Svar 201:** `{"item_id": 12}`.
 **Fel:** 400 för ett annat kön än `female` eller `male`; 403 för den som inte får ändra kaninen; 404;
 409 när numret hör till en annan kanin, kaninen saknar intyg (då ändras könet direkt), anroparen är
