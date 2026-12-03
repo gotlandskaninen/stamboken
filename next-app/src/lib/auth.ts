@@ -67,8 +67,8 @@ export type DashboardSession =
  * Dashboard session resolution with the CR-02 demo-lockout guard.
  *
  * In demo mode, /user resolves against api-test (herdbook_demo). A user
- * registered in prod AFTER the last nightly sync has no demo row yet, so the
- * demo /user call 401s even though the session is perfectly valid — without
+ * missing in the demo, which api-test could not add (#364), makes the
+ * demo /user call 401 even though the session is perfectly valid — without
  * this guard that cascades into a sign-in redirect loop (login sets demo mode
  * again). Distinguish the two 401 causes by re-checking /user against the PROD
  * backend (forceProd): valid there => render a friendly "not in the test

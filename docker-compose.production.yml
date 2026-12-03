@@ -162,6 +162,8 @@ services:
       - AUTO_VALIDATE_USERS=true
       - FLASK_DEBUG=0
       - POSTGRES_DB=herdbook_demo
+      # An account made after the demo's copy is read from here and added on first visit (read only).
+      - DEMO_SOURCE_DB=herdbook
       - REDIS_URL=redis://redis:6379/1
       - SESSION_REDIS_URL=redis://redis:6379/2
       # Own limiter counters (db 3 is `api`'s): demo attempts must not spend

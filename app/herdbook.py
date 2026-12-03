@@ -67,6 +67,7 @@ import utils.data_access as da  # isort:skip
 from utils.data_access import logout_epoch as _logout_epoch  # isort:skip
 import utils.database as db  # isort:skip
 import utils.settings as settings  # isort:skip
+from utils import demo_account  # isort:skip
 from utils import app_logging  # isort:skip
 import utils.genetics_service as genetics  # isort:skip
 from utils import number_assets  # isort:skip
@@ -595,6 +596,24 @@ KINSHIP_LIFETIME = 300
 # Its bodies are memoized with source_check: herdbook.py is outside genetics.CODE_VERSION, and a
 # deploy that changes a body (what it passes on) must miss the week-old entries.
 DASHBOARD_LIFETIME = 7 * 24 * 3600
+
+
+# Before the hooks below: they load current_user, which stays anonymous for an account the demo does not have.
+@APP.before_request
+def copy_account_missing_on_demo():
+    """On the demo, a valid production session without an account here gets one (utils.demo_account)."""
+    if not (settings.service.demo_instance and settings.service.demo_source_db):
+        return
+    user_uuid = session.get("user_id")
+    if not user_uuid or session.get("demo_login") or db.User.select().where(db.User.uuid == user_uuid).exists():
+        return
+    if "auth_method" not in session or not da.session_holds(session):
+        return
+    try:
+        demo_account.copy_missing_account(dict(session))
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        # The type only: a database error's text can hold the account's address.
+        APP.logger.error("Could not add a production account to the demo: %s", type(exc).__name__)
 
 
 # Before_request

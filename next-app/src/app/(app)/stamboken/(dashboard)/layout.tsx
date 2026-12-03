@@ -26,8 +26,8 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const session = await requireDashboardSession();
-  // CR-02: valid prod session but no row in herdbook_demo yet (account newer
-  // than the nightly sync) — friendly info page instead of a redirect loop.
+  // CR-02: valid prod session but no account in herdbook_demo and api-test
+  // could not add one (#364): friendly info page instead of a redirect loop.
   if (session.kind === "missing-in-demo") {
     return (
       <ClientProviders>
