@@ -513,6 +513,8 @@ def request_sex_v2(number):
         item = sex_request.request_sex(da.fetch_user_info(user_uuid), individual["id"], body.get("sex"))
     except sex_request.SexRequestError as exc:
         return problem(exc.status, _TITLES[exc.status], exc.detail)
+    except HerdTrackingError as exc:  # 409 from the lock helper: the rabbit's litter changed meanwhile
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
     return jsonify({"item_id": item.id}), 201
 
 
@@ -537,6 +539,13 @@ def decide_sex_v2(number, item_id):
         )
     except sex_request.SexRequestError as exc:
         return problem(exc.status, _TITLES[exc.status], exc.detail)
+    except HerdTrackingError as exc:  # the lock helper's 409, or the write's own refusal
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
+    except IndividualRefused as exc:  # as undo_individual_command_v2
+        message = exc.envelope.get("message")
+        if message == "Individual not found":
+            return problem(404, "Hittades inte", message)
+        return problem(403, "Åtkomst nekad", message)
     return jsonify({"decision": "godkand" if body["approve"] else "avslagen"}), 200
 
 

@@ -687,6 +687,8 @@ def undo_assignments(receipts, user):
 
 def change_state(item, user, state, *, note=None, duplicate_of=None):
     """POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM)."""
+    if item.ref_type == SEX_CHANGE:  # closed only by its decision, never reopened: it would hide a second request
+        raise InboxError(409, "Ärendet om kön avgörs på kaninens sida.")
     answered = item.kind == "meddelande" or not item.documents.exists()
     if not isinstance(state, str):
         raise InboxError(400, f"state är en av {', '.join(TRANSITIONS)}.")

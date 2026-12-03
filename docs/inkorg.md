@@ -1326,7 +1326,8 @@ Könet står på intyget, och genbanksansvarig för kaninens genbank eller admin
 direkt under Redigera (`PATCH /api/individual/{nummer}`). Ägaren och skötaren skickar i stället ett ärende,
 som blir en post i inkorgen: `kind` `kontroll`, `ref_type` `kon`, `ref_id` kaninens id och `ref_data`
 `{"before": "female", "after": "male"}`, med avsändaren som `sender`. Posten har inga dokument och avgörs på
-kaninens sida, inte i inkorgen. Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
+kaninens sida, inte i inkorgen: `…/lage` ger 409, så posten stängs bara av beslutet och öppnas aldrig igen.
+Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
 `PATCH /api/v2/certificates/update/{nummer}` ändrar aldrig könet: ett annat kön än kaninens ger 409.
 
 Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som ändrar könet direkt och
@@ -1679,7 +1680,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Bevisets original | också när kaninen sålts vidare: en senare `TRANSFER` från köparens besättning som inte är makulerad. Försäljningens rad i besättningshistoriken står kvar |
 | Postens `message` samt `text`, `subject`, `note`, `not_saved` och `not_saved_reasons` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
 | Händelsen `oppnad` | 13 månader efter händelsen |
-| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor | 13 månader efter stängningen |
+| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, och ett avgjort byte av kön (med avslagets skäl) | 13 månader efter stängningen |
 | En post i läget `skrap` | 30 dagar efter stängningen |
 | Ett foto från årsrapporten som hålls för ett köp eller en kanin (`ref_data` `syfte`) och inte har skickats, blivit en anmälans eller bundits till en kanin | ett dygn efter att det kom in, med sin fil, om inget har sparats från det i kön |
 | En post i läget `ofullstandig` | 12 månader efter postens gallringsstart; mejl när den markeras och efter 11 månader (se [Mejl](#mejl)) |

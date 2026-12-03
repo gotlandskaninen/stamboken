@@ -2,6 +2,7 @@
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_purge as inbox_purge
 import utils.sex_request as sex_request
 
 from tests.test_endpoints import FlaskTest
@@ -161,3 +162,26 @@ class TestSexRequest(FlaskTest):
                 response = self.app.patch(url, json={"sex": sex})
                 self.assertEqual(response.status_code, 200, response.get_json())
                 self.assertEqual(self.sex(), sex)
+
+    def test_the_queue_neither_closes_nor_reopens_it(self):
+        """Only the decision closes a request (Codex r1): the queue's …/lage would hide it or a second one."""
+        item_id = self.ask().get_json()["item_id"]
+        for user, state in ((self.manager, "klar"), (self.manager, "skrap"), (self.admin, "dubblett")):
+            with self.subTest(state=state), self.assertRaises(inbox.InboxError) as refused:
+                inbox.change_state(db.InboxItem.get_by_id(item_id), user, state, duplicate_of=item_id)
+            self.assertEqual(refused.exception.status, 409)
+        self.assertEqual(self.decide(item_id, approve=False, reason="Nej.").status_code, 200)
+        with self.assertRaises(inbox.InboxError) as refused:
+            inbox.change_state(db.InboxItem.get_by_id(item_id), self.manager, "tagen")
+        self.assertEqual(refused.exception.status, 409)
+        self.assertEqual(db.InboxItem.get_by_id(item_id).state, "klar")
+
+    def test_a_decided_request_goes_13_months_after_it_closed(self):
+        decided = self.ask().get_json()["item_id"]
+        self.decide(decided, approve=False, reason="Kaninen är en hona.")
+        now = db.InboxItem.get_by_id(decided).closed_at + inbox.months(inbox_purge.MESSAGE_MONTHS)
+        self.assertEqual(inbox_purge.purge_messages(now), 0)  # not yet
+        waiting = self.ask().get_json()["item_id"]
+        self.assertEqual(inbox_purge.purge_messages(now + inbox.months(1)), 1)
+        self.assertIsNone(db.InboxItem.get_or_none(db.InboxItem.id == decided))
+        self.assertIsNotNone(db.InboxItem.get_or_none(db.InboxItem.id == waiting))

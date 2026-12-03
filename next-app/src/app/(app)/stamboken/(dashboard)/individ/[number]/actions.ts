@@ -179,22 +179,21 @@ async function sexAction(
 }
 
 /** Send a request to change the sex of a rabbit with a certificate (#368). */
-export const requestSexChange = (
+export async function requestSexChange(
   number: string,
   id: number,
   sex: "female" | "male",
-) => sexAction(number, "", { id, sex }, "requestSexChange");
+): Promise<SexActionResult> {
+  return sexAction(number, "", { id, sex }, "requestSexChange");
+}
 
 /** The genebank manager approves or rejects a sex request; a rejection needs a reason. */
-export const decideSexChange = (
+export async function decideSexChange(
   number: string,
   itemId: number,
   approve: boolean,
   reason?: string,
-) =>
-  sexAction(
-    number,
-    `/${itemId}`,
-    approve ? { approve } : { approve, reason },
-    "decideSexChange",
-  );
+): Promise<SexActionResult> {
+  const body = approve ? { approve } : { approve, reason };
+  return sexAction(number, `/${itemId}`, body, "decideSexChange");
+}
