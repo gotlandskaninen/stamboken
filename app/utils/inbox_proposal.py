@@ -24,6 +24,7 @@ from datetime import date, timedelta
 from types import SimpleNamespace
 
 from utils.database import Breeding, Color, Herd, Individual, not_voided
+from utils.individual_commands import open_mating
 from utils.individual_number_v2 import number_check
 
 READ, DERIVED, DEVIATES, UNSURE = "läst", "härlett", "avviker", "osäker"
@@ -421,7 +422,9 @@ def _number_against_litter(registry, paper, swapped, own_text, litter, parents, 
     if litter is not None:
         check = number_check(viewer, paper, breeding=litter)
     elif (herd := mother.current_herd) is not None:
-        litter_facts = {"herd": herd, "birth_date": birth, "mother": mother, "father": father}
+        # the open mating the registration will write the birth on (#352), so the number shown is the one it gets
+        mating = open_mating(herd, mother, father, birth)
+        litter_facts = {"herd": herd, "birth_date": birth, "mother": mother, "father": father, "mating": mating}
         check = number_check(viewer, paper, **litter_facts)
     else:
         check = {"status": "uncomputable", "conflicts": []}

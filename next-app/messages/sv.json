@@ -605,6 +605,8 @@
     "shortcutTitle": "Lägg till kanin",
     "shortcutHelp": "För en kanin vars kull inte finns i Stamboken. Kullen skapas automatiskt, med parningsdatum 31 dagar före födseln.",
     "shortcutLitterFound": "Kullen finns redan (kull {{number}}). Kaninen läggs till i den.",
+    "shortcutMatingFound": "Det finns en parning från {{date}} utan födsel. Födseln registreras på den, och kaninen läggs i den kullen.",
+    "saveWithBirth": "Registrera födsel och kanin",
     "certificateTooltipShortcut": "Papper = fysisk stamtavla som skickas på post. Digitalt = Stamboken utfärdar en signerad PDF direkt. En kanin registreras alltid med intyg."
   },
   "bunnyEdit": {
