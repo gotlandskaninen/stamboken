@@ -50,8 +50,12 @@ class ArsrapportTest(InboxTest):
             )
         return round_
 
-    def rabbits(self, herd, n, born=date(2024, 5, 1), sexes=("female", "male")):
-        """`n` certified rabbits of one litter born in `herd`, `sexes` in turn; birth rows make `herd` their holder."""
+    def rabbits(self, herd, n, born=date(2024, 5, 1), sexes=("female", "male"), registered=None):
+        """
+        `n` certified rabbits of one litter born in `herd`, `sexes` in turn; birth rows make `herd` their holder. The
+        rows are written `registered` (a datetime), else now: a birth row written since the year before counts as a
+        life sign (#371).
+        """
         litter = db.Breeding.create(
             breeding_herd_id=herd, breed_date=born - timedelta(days=31), birth_date=born, litter_size=n, litter_size6w=n
         )
@@ -62,7 +66,8 @@ class ArsrapportTest(InboxTest):
             rabbit = db.Individual.create(
                 origin_herd=herd, breeding=litter, number=number, sex=sexes[k % len(sexes)], certificate=f"C-{number}"
             )
-            ht_row("BIRTH", herd=herd, individual=rabbit, herd_tracking_date=born)
+            written = {"created_at": registered} if registered else {}
+            ht_row("BIRTH", herd=herd, individual=rabbit, herd_tracking_date=born, **written)
             rabbits.append(rabbit)
         return rabbits
 

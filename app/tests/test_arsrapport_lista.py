@@ -19,6 +19,8 @@ from tests.arsrapport_fixtures import ArsrapportTest
 from tests.ht_helpers import _void, ht_row
 
 FIRST_SUBMIT = datetime(2026, 1, 10, 12, tzinfo=timezone.utc)
+REGISTERED_2005 = datetime(2005, 5, 2, 12, tzinfo=timezone.utc)
+UTC = timezone.utc
 
 
 class ListaTest(ArsrapportTest):
@@ -114,6 +116,49 @@ class ListaTest(ArsrapportTest):
         )
         self.assertEqual(rows["G1-2111"]["color"], "bleighe")
 
+    def test_list_needs_a_life_sign_since_the_year_before(self):
+        # #371: legacy marked a dead rabbit inactive without a death date; one not seen since 2023 is not listed.
+        rabbits = self.rabbits(self.g1, 8, born=date(2005, 5, 1), registered=REGISTERED_2005)
+        old, attested, voided, corrected, moved, inactive, reported, died = rabbits
+        ht_row("ATTESTATION", herd=self.g1, individual=old, herd_tracking_date=date(2023, 12, 31))
+        ht_row("ATTESTATION", herd=self.g1, individual=attested, herd_tracking_date=date(2024, 1, 1))
+        _void(ht_row("ATTESTATION", herd=self.g1, individual=voided, herd_tracking_date=date(2025, 6, 1)), self.admin)
+        ht_row("CORRECTION", herd=self.g1, individual=corrected, herd_tracking_date=date(2025, 6, 1))
+        ht_row("TRANSFER", from_herd=self.g1, herd=self.g2, individual=moved, herd_tracking_date=date(2026, 1, 3))
+        # the is_active column is not read: an inactive rabbit seen this year is listed
+        db.Individual.update(is_active=None).where(db.Individual.id == old.id).execute()
+        db.Individual.update(is_active=False).where(db.Individual.id == inactive.id).execute()
+        ht_row("ATTESTATION", herd=self.g1, individual=inactive, herd_tracking_date=date(2025, 3, 1))
+        # a death registered after 31/12 shows the rabbit lived then
+        db.Individual.update(death_date=date(2026, 1, 5)).where(db.Individual.id == died.id).execute()
+        # an adult registered now from its certificate, as the report's "Lägg till kanin" does, and a doe of 2005
+        # that is the mother of a 2025 litter
+        [late] = self.rabbits(self.g1, 1, born=date(2023, 5, 1))
+        [mother] = self.rabbits(self.g1, 1, born=date(2005, 5, 1), sexes=("female",), registered=REGISTERED_2005)
+        db.Breeding.create(breeding_herd_id=self.g1, birth_date=date(2025, 5, 2), mother=mother, litter_size=1)
+        # a corrected birth date writes a new birth row now (replace_birth_row): no registration, the first was 2005
+        [rebirthed] = self.rabbits(self.g1, 1, born=date(2005, 5, 1), registered=REGISTERED_2005)
+        _void(db.HerdTracking.get(individual=rebirthed.id, kind="BIRTH"), self.admin)
+        ht_row("BIRTH", herd=self.g1, individual=rebirthed, herd_tracking_date=date(2005, 6, 1))
+
+        rows = self.listed()
+        self.assertEqual(
+            set(rows),
+            {"G1-2111", attested.number, moved.number, inactive.number, died.number, late.number, mother.number},
+        )
+        self.assertEqual(rows[moved.number]["state"], "via_flytt")
+        # a rabbit in the report's latest submission stays on its list
+        self.assertIn(reported.number, self.listed(self.submitted(rabbits=(reported,))))
+
+    def test_a_registration_counts_from_swedish_midnight(self):
+        # Codex on #371: 1 January 2024 starts at 23.00 UTC the day before, whatever the session's time zone
+        born = date(2020, 5, 1)
+        [just_in] = self.rabbits(self.g1, 1, born=born, registered=datetime(2023, 12, 31, 23, 30, tzinfo=UTC))
+        [just_out] = self.rabbits(self.g1, 1, born=born, registered=datetime(2023, 12, 31, 22, 59, tzinfo=UTC))
+        rows = self.listed()
+        self.assertIn(just_in.number, rows)
+        self.assertNotIn(just_out.number, rows)
+
     def test_report_own_writes_keep_the_rabbit(self):
         # D3b: the report's own attestation, December sale, earlier death and January sale do not hide the rabbit.
         own_att, own_dec_sale, own_death, own_jan_sale, other_jan_sale = self.rabbits(self.g1, 5)
@@ -181,7 +226,7 @@ class ListaTest(ArsrapportTest):
     def test_rabbit_without_litter_is_listed_as_adult(self):
         # Review Focus 3
         lone = db.Individual.create(origin_herd=self.g1, number="G1-9001", certificate="C-G1-9001", sex="female")
-        ht_row("TRANSFER", herd=self.g1, individual=lone, herd_tracking_date=date(2023, 5, 1))
+        ht_row("TRANSFER", herd=self.g1, individual=lone, herd_tracking_date=date(2024, 5, 1))
         [young] = self.rabbits(self.g1, 1, born=date(2025, 1, 1))
         [old] = self.rabbits(self.g1, 1, born=date(2024, 12, 31))
         rows = self.listed()
