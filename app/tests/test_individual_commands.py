@@ -380,6 +380,11 @@ class TestEditDescription(IndividualTest):
         self._run(self._caretaker(), EditDescription({"notes": "skött"}))
         self.assertEqual(self._stored().notes, "skött")
 
+    def test_caretaker_edits_name_and_sex(self):
+        """Namn and Kön on the rabbit page (#368): a caretaker may, as the owner may."""
+        self._run(self._caretaker(), EditDescription({"name": "Fullt namn", "sex": "male"}))
+        self.assertEqual((self._stored().name, self._stored().sex), ("Fullt namn", "male"))
+
     def test_viewer_is_refused_forbidden(self):
         self.assertEqual(self._refusal(self.viewer, EditDescription({"notes": "x"})).envelope, FORBIDDEN)
         self.assertIsNone(self._stored().notes)

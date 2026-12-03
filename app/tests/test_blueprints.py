@@ -463,6 +463,21 @@ class TestUpdateIndividualV2(DatabaseTest):
             self.assertIs(response.get_json()["rex"], value)
             self.assertIs(db.Individual.get(db.Individual.number == number).rex, value)
 
+    def test_patch_name_and_sex(self):
+        """Namn and Kön (#368): stored as sent; a name over 50 characters, a null and any other sex refused."""
+        self.login("admin", "pass")
+        number = self.client.get("/api/individuals?per_page=1").get_json()["items"][0]["number"]
+        url = f"/api/individual/{number}"
+        for body in ({"name": "x" * 51}, {"name": None}, {"sex": None}, {"sex": "unknown"}, {"sex": "eunuch"}):
+            with self.subTest(body=body):
+                response = self.client.patch(url, json=body)
+                self.assertEqual(response.status_code, 400)
+        for sex in ("male", "female"):
+            response = self.client.patch(url, json={"name": "x" * 50, "sex": sex})
+            self.assertEqual(response.status_code, 200, response.get_json())
+            stored = db.Individual.get(db.Individual.number == number)
+            self.assertEqual((stored.name, stored.sex), ("x" * 50, sex))
+
     def test_patch_null_clears_death_fields(self):
         """PATCH with null death_date/death_note clears them (undo death)."""
         self.login("admin", "pass")

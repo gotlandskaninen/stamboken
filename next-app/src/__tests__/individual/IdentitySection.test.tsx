@@ -122,6 +122,47 @@ describe("IdentitySection", () => {
     expect(onFieldChange).toHaveBeenLastCalledWith("rex", false);
   });
 
+  it("Namn och Kön går att ändra när kaninen saknar intyg (#368)", () => {
+    const onFieldChange = vi.fn();
+    renderWithTheme(
+      <IdentitySection
+        individual={{
+          ...mockIndividual,
+          digital_certificate: null,
+          is_registered: false,
+          name: "Kort",
+          sex: "female",
+        }}
+        isEditing={true}
+        formData={{}}
+        onFieldChange={onFieldChange}
+      />,
+    );
+    const name = screen.getByRole("textbox", { name: "Namn" });
+    expect((name as HTMLInputElement).value).toBe("Kort");
+    expect(name.getAttribute("maxlength")).toBe("50");
+    fireEvent.change(name, { target: { value: "Prefix Fullt Namn" } });
+    expect(onFieldChange).toHaveBeenLastCalledWith("name", "Prefix Fullt Namn");
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Kön" }));
+    expect(screen.queryByRole("option", { name: /Okänt/ })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "Hane" }));
+    expect(onFieldChange).toHaveBeenLastCalledWith("sex", "male");
+  });
+
+  it("Namn och Kön går inte att ändra när kaninen har intyg (#368)", () => {
+    renderWithTheme(
+      <IdentitySection
+        individual={mockIndividual}
+        isEditing={true}
+        formData={{}}
+        onFieldChange={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("textbox", { name: "Namn" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Kön" })).toBeNull();
+    expect(screen.getByText(/Namn och kön står på intyget/)).toBeDefined();
+  });
+
   it("Päls visas som text utanför redigering", () => {
     renderWithTheme(
       <IdentitySection

@@ -8,6 +8,7 @@ import {
   Box,
   TextField,
   Grid,
+  MenuItem,
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { CoatChoice } from "@/components/herd/CoatChoice";
@@ -109,6 +110,8 @@ export function IdentitySection({
   }, [isEditing, individual.genebank, individual.herd]);
 
   const rex = "rex" in formData ? !!formData.rex : !!individual.rex;
+  // Only Hona and Hane: the save ignores a null, and the legacy values (eunuch, unknown) are not offered.
+  const sex = "sex" in formData ? formData.sex : individual.sex;
   const colorName = "color" in formData ? formData.color : individual.color;
   const colorDisplay =
     colorName && individual.color_id && colorName === individual.color
@@ -123,6 +126,43 @@ export function IdentitySection({
         </Typography>
 
         <Grid container spacing={isEditing ? 2 : 1}>
+          {isEditing && !individual.is_registered && (
+            <>
+              <Grid size={{ xs: 12, sm: 8 }}>
+                <TextField
+                  label="Namn"
+                  value={
+                    ("name" in formData ? formData.name : individual.name) ?? ""
+                  }
+                  onChange={(e) => onFieldChange("name", e.target.value)}
+                  fullWidth
+                  size="small"
+                  slotProps={{ htmlInput: { maxLength: 50 } }}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <TextField
+                  label="Kön"
+                  select
+                  value={sex === "female" || sex === "male" ? sex : ""}
+                  onChange={(e) => onFieldChange("sex", e.target.value)}
+                  fullWidth
+                  size="small"
+                >
+                  <MenuItem value="female">Hona</MenuItem>
+                  <MenuItem value="male">Hane</MenuItem>
+                </TextField>
+              </Grid>
+            </>
+          )}
+          {isEditing && individual.is_registered && (
+            <Grid size={12}>
+              <Typography variant="body2" color="text.secondary">
+                Namn och kön står på intyget. Kontakta genbanksansvarig om de
+                behöver ändras.
+              </Typography>
+            </Grid>
+          )}
           <Grid size={{ xs: isEditing ? 12 : 6, sm: 4 }}>
             {isEditing ? (
               <ColorPicker

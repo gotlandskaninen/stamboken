@@ -349,6 +349,11 @@ def update_individual_v2(number):
     buyer = form.pop("buyer", None)
     if buyer is not None and not form.get("selling_date"):
         return problem(400, "Bad Request", "Köparens uppgifter registreras bara vid en försäljning.")
+    # The rabbit page's Namn and Kön (#368); the column holds 50 characters, and a null sex would be ignored.
+    if "name" in form and not (isinstance(form["name"], str) and len(form["name"]) <= 50):
+        return problem(400, "Bad Request", "Namnet får vara högst 50 tecken.")
+    if "sex" in form and form["sex"] not in ("female", "male"):
+        return problem(400, "Bad Request", "Kön ska vara hona eller hane.")
     # A first paper certificate comes with the individual number the paper says: the number
     # is pinned to the URL here, so it is the paper's claim that is checked against the litter.
     uncertified = not (individual.get("certificate") or individual.get("digital_certificate"))

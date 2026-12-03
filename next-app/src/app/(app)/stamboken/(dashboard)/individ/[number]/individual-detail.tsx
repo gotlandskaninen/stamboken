@@ -473,8 +473,10 @@ export function IndividualDetail({
 
   const handleSave = () => {
     startTransition(async () => {
+      // Name and sex are on the certificate (#368): a draft saved before it was issued must not change them.
+      const { name: _name, sex: _sex, ...described } = formData;
       const payload = {
-        ...formData,
+        ...(individual.is_registered ? described : formData),
         herd: individual.herd,
       };
       const result = await updateIndividual(individual.number || "", payload);
