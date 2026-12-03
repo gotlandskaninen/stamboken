@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest import mock
 
 import utils.data_access as da
@@ -49,8 +49,12 @@ class TestDemoAccount(DatabaseTest):
             "rules_snapshot": "a" * 64,
         }
 
+    def member_row(self, **changed):
+        row = {"id": self.person.id, "created_at": self.person.created_at, "role": "huvudmedlem", "end_date": None}
+        return tuple({**row, **changed}.values())
+
     def source(self, member=True):
-        found = (dict(self.row), dict(self.rules), (self.person.id, self.person.created_at) if member else None)
+        found = (dict(self.row), dict(self.rules), self.member_row() if member else None)
         return mock.patch.object(demo_account, "read_source", return_value=found)
 
     def client(self, **stamps):
@@ -67,7 +71,7 @@ class TestDemoAccount(DatabaseTest):
 
     def test_new_account_gets_in_without_roles_and_linked(self):
         with self.source():
-            client = self.client()
+            client = self.client(auth_method="google", google_domain=True)
             self.assertEqual(client.get("/api/user").status_code, 200)
             self.assertEqual(client.get("/api/user").status_code, 200)
         account = self.account()
@@ -79,15 +83,53 @@ class TestDemoAccount(DatabaseTest):
     def test_member_row_newer_than_the_copy_adds_nothing(self):
         for change in ({"id": self.person.id + 1000}, {"created_at": datetime(2020, 1, 1)}):
             with self.subTest(change):
-                person = mock.Mock(id=self.person.id, created_at=self.person.created_at)
-                person.configure_mock(**change)
-                found = (dict(self.row), dict(self.rules), (person.id, person.created_at))
+                found = (dict(self.row), dict(self.rules), self.member_row(**change))
                 with mock.patch.object(demo_account, "read_source", return_value=found):
                     self.assertEqual(self.client().get("/api/user").status_code, 401)
                 self.assertIsNone(self.account())
                 self.assertIsNone(db.Member.get_by_id(self.person.id).user_id)
 
+    def viewer_only(self):
+        self.row["_privileges"] = json.dumps([{"level": "viewer", "genebank": self.genebanks[0].id}])
+
+    def test_account_without_member_row_or_rules(self):
+        self.viewer_only()
+        self.row["rules_snapshot"] = None
+        with mock.patch.object(demo_account, "read_source", return_value=(dict(self.row), None, None)):
+            self.assertEqual(self.client().get("/api/user").status_code, 200)
+        self.assertIsNone(db.Member.get_by_id(self.person.id).user_id)
+
+    def test_session_production_refuses_for_its_role_adds_nothing(self):
+        with self.source():
+            self.assertEqual(self.client().get("/api/user").status_code, 401)
+        self.assertIsNone(self.account())
+
+    def test_member_row_changed_since_the_copy_is_not_linked(self):
+        self.viewer_only()
+        for change in ({"role": "familjemedlem"}, {"end_date": date(2020, 1, 1)}):
+            with self.subTest(change):
+                db.User.delete().where(db.User.uuid == self.uuid).execute()
+                found = (dict(self.row), dict(self.rules), self.member_row(**change))
+                with mock.patch.object(demo_account, "read_source", return_value=found):
+                    self.assertEqual(self.client().get("/api/user").status_code, 200)
+                self.assertIsNone(db.Member.get_by_id(self.person.id).user_id)
+
+    def test_address_with_an_account_here_adds_nothing(self):
+        self.viewer_only()
+        db.User.update(email="NY@example.com").where(db.User.id == self.viewer.id).execute()
+        with self.source():
+            self.assertEqual(self.client().get("/api/user").status_code, 401)
+        self.assertIsNone(self.account())
+
+    def test_revoked_while_adding_rolls_back(self):
+        self.viewer_only()
+        with self.source(), mock.patch.object(da, "session_holds", side_effect=[True, False, False]):
+            self.client().get("/api/user")
+        self.assertIsNone(self.account())
+        self.assertIsNone(db.Member.get_by_id(self.person.id).user_id)
+
     def test_taken_member_row_keeps_its_account(self):
+        self.viewer_only()
         db.Member.update(user=self.viewer.id).where(db.Member.id == self.person.id).execute()
         with self.source():
             self.assertEqual(self.client().get("/api/user").status_code, 200)
@@ -95,6 +137,7 @@ class TestDemoAccount(DatabaseTest):
 
     def test_only_a_valid_production_session_reads_production(self):
         sessions = {"revoked": {"generation": "old"}, "demo": {"demo_login": True}}
+        self.viewer_only()
         with self.source() as read:
             for name, stamps in sessions.items():
                 with self.subTest(name):
@@ -120,4 +163,4 @@ class TestDemoAccount(DatabaseTest):
         self.assertEqual((row["email"], row["rules_snapshot"], rules["text"]), ("ny@example.com", "a" * 64, "Regler"))
         self.assertEqual(row["_privileges"], self.row["_privileges"])
         self.assertNotIn("id", row)
-        self.assertEqual(member, (self.person.id, self.person.created_at))
+        self.assertEqual(member, self.member_row())

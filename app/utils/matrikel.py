@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 from peewee import JOIN, Case, IntegrityError, Value, fn
 
+import utils.settings as settings
 from utils.cache_invalidation import trigger_invalidation
 from utils.data_access import (
     erase_account,
@@ -397,7 +398,7 @@ def _masked_actor_rows():
     self_service = (
         MatrikelAudit.action.in_(("person_added", "person_removed", "grant_created", "grant_renewed", "grant_revoked"))
         | ((MatrikelAudit.action == "kontakt_andrad") & source.in_(("profil", "herd")))
-        | ((MatrikelAudit.action == "person_user_linked") & source.in_(("oauth", "matrikel_epost")))
+        | ((MatrikelAudit.action == "person_user_linked") & source.in_(("oauth", "matrikel_epost", "testmiljo")))
     )
     condition = None
     for (_person, account), pair in spans.items():
@@ -1650,6 +1651,8 @@ def link_member_user(person_id, user_id, *, actor, mode, confirmed_herd_ids=None
     admin confirming exactly that herd set or a verified self-registration. The
     IntegrityError of idx_member_user_unique is mapped to a 409 (backstop).
     """
+    if mode == "testmiljo" and not settings.service.demo_instance:
+        raise ValueError("mode='testmiljo' is only for the demo")
     if mode not in LINK_MODES:
         raise ValueError(f"unknown link mode {mode!r}")
     if mode != "admin" and confirmed_herd_ids is not None:

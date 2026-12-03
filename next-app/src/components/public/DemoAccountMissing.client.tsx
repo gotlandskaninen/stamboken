@@ -8,7 +8,7 @@ import { logout } from "@/app/(app)/(auth)/actions";
  *
  * Rendered by the dashboard layout INSTEAD of the dashboard when the session is
  * valid in prod but herdbook_demo has no account for it and api-test could not
- * add one (#364): the member row is newer than the demo's copy. The session/mode decision is made
+ * add one (#364), usually because the member row is newer than the demo's copy. The session/mode decision is made
  * server-side (requireDashboardSession, ADR-0008); this is a static client leaf
  * whose only interactivity is the logout button.
  */
@@ -38,11 +38,10 @@ export function DemoAccountMissing() {
           Ditt konto finns inte i testmiljön ännu
         </Typography>
         <Typography sx={{ mb: 3 }}>
-          Testmiljön är en kopia av riktiga stamboken. Dina medlemsuppgifter är
-          nyare än kopian, så ditt konto kan inte läggas in där ännu. Det kommer
-          med när testmiljön uppdateras nästa gång, men under en testrunda kan
-          det dröja. Hör av dig till stamboken@gotlandskaninen.se om du vill
-          komma in tidigare.
+          Testmiljön är en kopia av riktiga stamboken, och ditt konto kunde inte
+          läggas in där automatiskt. Det beror oftast på att dina
+          medlemsuppgifter är nyare än kopian. Hör av dig till
+          stamboken@gotlandskaninen.se om du vill komma in.
         </Typography>
         <Typography sx={{ mb: 3 }}>
           Har du ett pappersintyg som ska läsas in? Mejla ett foto av det till{" "}
