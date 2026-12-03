@@ -207,8 +207,26 @@ describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
         id: 1,
         digital_certificate: "100001",
         verification_token: "t",
+        name: "Nytt namn",
       }),
     );
+    await waitFor(() =>
+      expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull(),
+    );
+  });
+
+  it("en konflikt vid omskapandet stänger hänvisningen", async () => {
+    recreateCertificate.mockResolvedValue({
+      success: false,
+      error: "Kaninen eller intyget har ändrats. Ladda om sidan.",
+      conflict: true,
+    });
+    await rename({ ...certified, can_issue_certificate: true });
+    const recreate = await screen.findByRole("button", {
+      name: "Skapa om intyget",
+    });
+    await waitFor(() => expect(recreate.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(recreate);
     await waitFor(() =>
       expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull(),
     );

@@ -1509,21 +1509,39 @@ class TestCertificateV2ViewAuthorization(CertV2Mixin, FlaskTest):
             "id": page["id"],
             "digital_certificate": page["digital_certificate"],
             "verification_token": old["verification_token"],
+            "name": "Nytt namn",
         }
         url = f"/api/v2/certificates/update/{individual.number}"
-        # What the page showed has changed: no new certificate (a renumber, or a certificate issued since).
-        for stale in ({**shown, "id": page["id"] + 1000}, {**shown, "verification_token": str(uuid.uuid4())}):
+        # What the page showed has changed: no new certificate (a renumber, another certificate or name since).
+        for stale in (
+            {**shown, "id": page["id"] + 1000},
+            {**shown, "digital_certificate": None},
+            {**shown, "verification_token": str(uuid.uuid4())},
+            {**shown, "name": "Annat namn"},
+        ):
             with self.subTest(stale=stale):
-                self.assertEqual(self._request(self.owner, "patch", url, stale).status_code, 409)
+                self.assertEqual(self._request(self.owner, "patch", url, {"shown": stale}).status_code, 409)
         self.assertEqual(self._rabbit_page(self.owner, individual.number)["current_certificate"], old)
-        response = self._request(self.owner, "patch", url, shown)
+        response = self._request(self.owner, "patch", url, {"shown": shown})
         self.assertEqual(response.status_code, 200, response.get_json())
         # The same click again (a retry) replaces nothing: the certificate it showed is no longer the current one.
-        self.assertEqual(self._request(self.owner, "patch", url, shown).status_code, 409)
+        self.assertEqual(self._request(self.owner, "patch", url, {"shown": shown}).status_code, 409)
         token = response.get_json()["verification_token"]
         self.assertNotEqual(token, old["verification_token"])
         verified = self.app.get(f"/api/v2/certificates/verify/{token}").get_json()
         self.assertEqual((verified["individual_name"], verified["is_current"]), ("Nytt namn", True))
+
+    def test_the_page_does_not_recreate_a_v1_certificate(self):
+        """#368: a v1 certificate is reissued by the CLI, which archives its PDF first: the page's re-create is 409."""
+        individual = self.individuals[3]
+        db.Individual.update(digital_certificate=4711).where(db.Individual.id == individual.id).execute()
+        shown = {"id": individual.id, "digital_certificate": 4711, "name": individual.name}
+        url = f"/api/v2/certificates/update/{individual.number}"
+        response = self._request(self.owner, "patch", url, {"shown": shown})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertFalse(
+            db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == individual).exists()
+        )
 
     def test_rabbit_page_has_no_verification_link_without_a_v2_certificate(self):
         """A v1 certificate has no verification page; the owner still gets the button (the v1 PDF)."""

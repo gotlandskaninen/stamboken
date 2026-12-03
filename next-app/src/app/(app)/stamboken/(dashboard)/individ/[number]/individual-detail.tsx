@@ -546,10 +546,15 @@ export function IndividualDetail({
         id: individual.id ?? null,
         digital_certificate: String(saved.digital_certificate),
         verification_token: saved.current_certificate?.verification_token ?? "",
+        name: saved.name ?? null,
       });
       if (result.success) {
         setRenamed(null);
         showSnackbar("Intyget är omskapat med det nya namnet.", "success");
+      } else if (result.conflict) {
+        // The certificate the notice was about is no longer the current one, or the name changed since.
+        setRenamed(null);
+        showSnackbar(result.error, "error");
       } else {
         setRecreateError(
           result.error === "unexpected_error"

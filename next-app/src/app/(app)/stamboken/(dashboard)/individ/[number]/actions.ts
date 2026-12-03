@@ -47,12 +47,13 @@ export async function recreateCertificate(
     id: number | null;
     digital_certificate: string;
     verification_token: string;
+    name: string | null;
   },
 ) {
   try {
     await fetchApi(`/v2/certificates/update/${encodeURIComponent(number)}`, {
       method: "PATCH",
-      body: JSON.stringify(shown),
+      body: JSON.stringify({ shown }),
     });
     revalidatePath(`/stamboken/individ/${number}`);
     return { success: true as const };
@@ -60,11 +61,21 @@ export async function recreateCertificate(
     if (e instanceof ApiError) {
       // Show the page as it is now: the rabbit or its certificate may have changed (a 409, or a renumber).
       revalidatePath(`/stamboken/individ/${number}`);
-      return { success: false as const, error: e.detail };
+      return {
+        success: false as const,
+        error: e.detail,
+        conflict: e.status === 409,
+      };
     }
+    // A lost answer may still have issued the certificate.
+    revalidatePath(`/stamboken/individ/${number}`);
     // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
     console.error("recreateCertificate failed:", number, e);
-    return { success: false as const, error: "unexpected_error" };
+    return {
+      success: false as const,
+      error: "unexpected_error",
+      conflict: false,
+    };
   }
 }
 

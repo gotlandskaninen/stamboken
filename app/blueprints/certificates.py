@@ -239,11 +239,13 @@ def update_certificate(i_number):
             else:
                 da.lock_individual_for_edit(individual.id)
             individual, ind_dict = _reread_under_lock(individual.id, user, form)
-            # The rabbit page's re-create (#368) names the rabbit and the certificate it showed: a renumber, or a
-            # certificate issued since (a re-issue keeps the number, not the token), is a 409, not a new certificate
-            # for something the user did not see. str(): `true` is not rabbit 1.
-            seen = request.json if isinstance(request.json, dict) else {}
-            if {"id", "digital_certificate", "verification_token"} & seen.keys():
+            # The rabbit page's re-create (#368) names the rabbit, its name and the v2 certificate it showed: a
+            # renumber, a name changed since, or a certificate issued since (a re-issue keeps the number, not the
+            # token) is a 409, not a certificate for something the user did not see. A v1 certificate is not
+            # re-created here: `flask certificates reissue-v1` archives its PDF first. str(): `true` is not rabbit 1.
+            # Under its own key: "name" in the body is the certificate form's, which renames the rabbit.
+            shown = request.json.get("shown") if isinstance(request.json, dict) else None
+            if shown is not None:
                 current = (
                     db.DigitalCertificateV2.select(db.DigitalCertificateV2.verification_token)
                     .where(
@@ -252,9 +254,18 @@ def update_certificate(i_number):
                     )
                     .first()
                 )
-                shown = tuple(str(seen.get(key)) for key in ("id", "digital_certificate", "verification_token"))
-                now = (individual.id, individual.digital_certificate, current.verification_token if current else None)
-                if shown != tuple(map(str, now)):
+                keys = ("id", "digital_certificate", "verification_token", "name")
+                now = (
+                    individual.id,
+                    individual.digital_certificate,
+                    current and current.verification_token,
+                    individual.name,
+                )
+                if (
+                    current is None
+                    or not isinstance(shown, dict)
+                    or tuple(str(shown.get(key)) for key in keys) != tuple(map(str, now))
+                ):
                     raise _IndividualUpdateError(
                         {
                             "message": "Kaninen eller intyget har ändrats. Ladda om sidan.",
