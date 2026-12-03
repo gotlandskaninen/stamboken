@@ -37,12 +37,18 @@ export async function updateIndividual(
   }
 }
 
-/** Re-create the digital certificate from the rabbit as it is now, for example with a new name (#368). */
-export async function recreateCertificate(number: string) {
+/**
+ * Re-create the digital certificate from the rabbit as it is now, for example with a new name (#368).
+ * `shown` is the rabbit and certificate the page showed: the server refuses if either has changed since.
+ */
+export async function recreateCertificate(
+  number: string,
+  shown: { id: number; digital_certificate: string },
+) {
   try {
     await fetchApi(`/v2/certificates/update/${encodeURIComponent(number)}`, {
       method: "PATCH",
-      body: "{}",
+      body: JSON.stringify(shown),
     });
     revalidatePath(`/stamboken/individ/${number}`);
     return { success: true as const };

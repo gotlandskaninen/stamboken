@@ -132,6 +132,14 @@ describe("individual-detail namn och kön (#368)", () => {
     expect(updateIndividual).not.toHaveBeenCalled();
   });
 
+  it("ett utkast från en annan kanin med samma nummer kastas", () => {
+    search.value = "";
+    saveFormData("G1-2401", { name: "Den förra kaninens namn", id: 999 });
+    render(ui({ ...individual, is_registered: false }));
+    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+    expect(localStorage.getItem("herdbook-edit-G1-2401")).toBeNull();
+  });
+
   it("en skötare öppnar Redigera och sparar namn och kön när kaninen saknar intyg", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     search.value = "";
@@ -162,11 +170,17 @@ describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
     ...individual,
     is_registered: true,
     name: "Gammal",
+    digital_certificate: "100001",
+    current_certificate: { verification_token: "t", issued_at: "2026-01-01" },
   } as Individual;
 
-  async function rename(ind: Individual) {
-    updateIndividual.mockResolvedValue({ success: true });
-    render(ui(ind));
+  // `page` is the rabbit the page shows; the server answers with the rabbit as saved.
+  async function rename(page: Individual, saved: Partial<Individual> = {}) {
+    updateIndividual.mockResolvedValue({
+      success: true,
+      individual: { ...page, name: "Nytt namn", ...saved },
+    });
+    render(ui(page));
     fireEvent.change(screen.getByRole("textbox", { name: "Namn" }), {
       target: { value: "Nytt namn" },
     });
@@ -176,19 +190,20 @@ describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
 
   it("uppfödaren erbjuds att skapa om det digitala intyget", async () => {
     recreateCertificate.mockResolvedValue({ success: true });
-    await rename({
-      ...certified,
-      digital_certificate: "100001",
-      can_issue_certificate: true,
-    });
+    await rename({ ...certified, can_issue_certificate: true });
     expect(
-      await screen.findByText(/har fortfarande det gamla namnet/),
+      await screen.findByText(
+        /kontrollsidan för det gamla visar att det är ersatt/,
+      ),
     ).toBeDefined();
     const recreate = screen.getByRole("button", { name: "Skapa om intyget" });
     await waitFor(() => expect(recreate.hasAttribute("disabled")).toBe(false)); // the save has finished
     fireEvent.click(recreate);
     await waitFor(() =>
-      expect(recreateCertificate).toHaveBeenCalledWith("G1-2401"),
+      expect(recreateCertificate).toHaveBeenCalledWith("G1-2401", {
+        id: 1,
+        digital_certificate: "100001",
+      }),
     );
     await waitFor(() =>
       expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull(),
@@ -196,11 +211,7 @@ describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
   });
 
   it("andra hänvisas till genbanksansvarig", async () => {
-    await rename({
-      ...certified,
-      digital_certificate: "100001",
-      can_issue_certificate: false,
-    });
+    await rename({ ...certified, can_issue_certificate: false });
     expect(
       await screen.findByText(/Kontakta genbanksansvarig om intyget/),
     ).toBeDefined();
@@ -214,8 +225,25 @@ describe("hänvisningen om intyget efter ett nytt namn (#368)", () => {
       ...certified,
       certificate: "12345",
       digital_certificate: null,
+      current_certificate: null,
       can_issue_certificate: true,
     });
     expect(screen.queryByText(/har fortfarande det gamla namnet/)).toBeNull();
+  });
+
+  it("ett intyg som utfärdats medan formuläret var öppet ger hänvisningen", async () => {
+    // A v1 certificate: no verification page, so nothing is said about the old one being replaced.
+    await rename(
+      {
+        ...individual,
+        name: "Gammal",
+        can_issue_certificate: true,
+      } as Individual,
+      { digital_certificate: "100002", current_certificate: null },
+    );
+    expect(
+      await screen.findByText(/har fortfarande det gamla namnet/),
+    ).toBeDefined();
+    expect(screen.queryByText(/kontrollsidan/)).toBeNull();
   });
 });

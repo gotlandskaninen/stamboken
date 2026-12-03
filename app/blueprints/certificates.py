@@ -239,6 +239,20 @@ def update_certificate(i_number):
             else:
                 da.lock_individual_for_edit(individual.id)
             individual, ind_dict = _reread_under_lock(individual.id, user, form)
+            # The rabbit page's re-create (#368) names the rabbit and certificate it showed: a renumber, or a
+            # certificate changed since, is a 409, not a new certificate for something the user did not see.
+            seen = request.json if isinstance(request.json, dict) else {}
+            if "id" in seen and (seen["id"], str(seen.get("digital_certificate"))) != (
+                individual.id,
+                str(individual.digital_certificate),
+            ):
+                raise _IndividualUpdateError(
+                    {
+                        "message": "Kaninen eller intyget har ändrats. Ladda om sidan.",
+                        "problem_status": 409,
+                        "title": "Conflict",
+                    }
+                )
             # Paper→digital conversion assigns a digital number (this also clears
             # the paper certificate, in IssueDigitalCertificate or the scoped helper).
             issue_digital = individual.digital_certificate is None

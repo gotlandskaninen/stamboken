@@ -1503,8 +1503,15 @@ class TestCertificateV2ViewAuthorization(CertV2Mixin, FlaskTest):
                 self.assertIs(self._rabbit_page(user, individual.number)["can_issue_certificate"], expected)
         renamed = self._request(self.owner, "patch", f"/api/individual/{individual.number}", {"name": "Nytt namn"})
         self.assertEqual(renamed.status_code, 200, renamed.get_json())
-        old = self._rabbit_page(self.owner, individual.number)["current_certificate"]
-        response = self._request(self.owner, "patch", f"/api/v2/certificates/update/{individual.number}")
+        page = self._rabbit_page(self.owner, individual.number)
+        old, shown = page["current_certificate"], {"id": page["id"], "digital_certificate": page["digital_certificate"]}
+        url = f"/api/v2/certificates/update/{individual.number}"
+        # What the page showed has changed: no new certificate (a renumber, or a certificate changed since).
+        for stale in ({**shown, "id": page["id"] + 1000}, {**shown, "digital_certificate": None}):
+            with self.subTest(stale=stale):
+                self.assertEqual(self._request(self.owner, "patch", url, stale).status_code, 409)
+        self.assertEqual(self._rabbit_page(self.owner, individual.number)["current_certificate"], old)
+        response = self._request(self.owner, "patch", url, shown)
         self.assertEqual(response.status_code, 200, response.get_json())
         token = response.get_json()["verification_token"]
         self.assertNotEqual(token, old["verification_token"])

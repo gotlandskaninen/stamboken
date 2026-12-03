@@ -294,8 +294,8 @@ export function IndividualDetail({
   const [isPending, startTransition] = useTransition();
   const undoableSale = latestUndoableSale(history);
   const [justSold, setJustSold] = React.useState(false);
-  // A new name on a rabbit with a digital certificate, which still has the old one (#368).
-  const [renamed, setRenamed] = React.useState(false);
+  // The rabbit as saved, when its new name is not on its digital certificate yet (#368).
+  const [renamed, setRenamed] = React.useState<Individual | null>(null);
   const [recreateError, setRecreateError] = React.useState<string | null>(null);
   const [voidTarget, setVoidTarget] = React.useState<{
     row: HerdTrackingRow;
@@ -449,12 +449,18 @@ export function IndividualDetail({
   // Restore form state from localStorage on mount
   useEffect(() => {
     if (isEditing) return;
-    const saved = loadFormData(individual.number || "");
-    if (saved && Object.keys(saved).length > 0) {
+    const { id: draftId, ...saved } =
+      loadFormData(individual.number || "") ?? {};
+    // A draft from a rabbit that had this number before a renumber is not this rabbit's.
+    if (draftId !== undefined && draftId !== individual.id) {
+      clearFormData(individual.number || "");
+      return;
+    }
+    if (Object.keys(saved).length > 0) {
       setFormData(saved);
       setIsEditing(true);
     }
-  }, [individual.number, isEditing]);
+  }, [individual.number, individual.id, isEditing]);
 
   // Every write names the rabbit by id too: the server refuses if its number has passed to another rabbit.
   const save = (data: Record<string, unknown>) =>
@@ -477,11 +483,11 @@ export function IndividualDetail({
   // Auto-save to localStorage when formData changes
   useEffect(() => {
     if (isDirty) {
-      saveFormData(individual.number || "", formData);
+      saveFormData(individual.number || "", { ...formData, id: individual.id });
     } else if (isEditing) {
       clearFormData(individual.number || "");
     }
-  }, [formData, isDirty, isEditing, individual.number]);
+  }, [formData, isDirty, isEditing, individual.number, individual.id]);
 
   const handleSave = () => {
     startTransition(async () => {
@@ -496,13 +502,11 @@ export function IndividualDetail({
           t("individual.edit.saveSuccess", { number: individual.number }),
           "success",
         );
-        if (
-          individual.digital_certificate &&
-          "name" in toSave &&
-          toSave.name !== individual.name
-        ) {
+        // Read from the saved rabbit, so a certificate issued while the form was open counts.
+        const saved = result.individual;
+        if (saved?.digital_certificate && saved.name !== individual.name) {
           setRecreateError(null);
-          setRenamed(true);
+          setRenamed(saved);
         }
         setFormData({});
         setIsEditing(false);
@@ -516,12 +520,15 @@ export function IndividualDetail({
     });
   };
 
-  const handleRecreate = () => {
+  const handleRecreate = (saved: Individual) => {
     setRecreateError(null);
     startTransition(async () => {
-      const result = await recreateCertificate(individual.number || "");
+      const result = await recreateCertificate(individual.number || "", {
+        id: saved.id,
+        digital_certificate: String(saved.digital_certificate),
+      });
       if (result.success) {
-        setRenamed(false);
+        setRenamed(null);
         showSnackbar("Intyget är omskapat med det nya namnet.", "success");
       } else {
         setRecreateError(
@@ -730,17 +737,21 @@ export function IndividualDetail({
             <span>
               Namnet är sparat. Det digitala intyget har fortfarande det gamla
               namnet.{" "}
-              {individual.can_issue_certificate
-                ? "Skapa om intyget, så får det det nya namnet. Det nya intyget får en ny QR-kod och intygas i ditt namn, och det gamla visas som ersatt."
+              {renamed.can_issue_certificate
+                ? `Skapa om intyget, så får det det nya namnet. Det nya intyget får en ny QR-kod och intygas i ditt namn${
+                    renamed.current_certificate
+                      ? ", och kontrollsidan för det gamla visar att det är ersatt."
+                      : "."
+                  }`
                 : "Kontakta genbanksansvarig om intyget ska ha det nya namnet."}
             </span>
-            {individual.can_issue_certificate && (
+            {renamed.can_issue_certificate && (
               <button
                 type="button"
                 className="sb-btn sb-btn-sm"
                 style={{ minHeight: 44 }}
                 disabled={isPending}
-                onClick={handleRecreate}
+                onClick={() => handleRecreate(renamed)}
               >
                 Skapa om intyget
               </button>
@@ -749,7 +760,7 @@ export function IndividualDetail({
               type="button"
               className="sb-btn sb-btn-secondary sb-btn-sm"
               style={{ minHeight: 44 }}
-              onClick={() => setRenamed(false)}
+              onClick={() => setRenamed(null)}
             >
               Stäng
             </button>
