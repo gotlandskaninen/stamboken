@@ -15,7 +15,23 @@ export interface Inskick {
   herd: string;
   documents: number;
   individuals: string[];
+  sex_change?: SexChange | null;
 }
+
+/** A request to change the sex of a rabbit with a certificate (#368); `number` is the rabbit's. */
+export interface SexChange {
+  before: "female" | "male" | null;
+  after: "female" | "male";
+  number: string;
+  decision: "godkand" | "avslagen" | null;
+  reason: string | null;
+}
+
+const SEX_SV = { female: "hona", male: "hane" } as const;
+
+/** "Ändring av kön på G1-1: hona till hane", for the queue and Mina inskick. */
+export const sexChangeText = (c: SexChange) =>
+  `Ändring av kön på ${c.number}: ${c.before ? SEX_SV[c.before] : "okänt"} till ${SEX_SV[c.after]}`;
 
 export interface Notice {
   id: number;

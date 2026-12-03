@@ -150,3 +150,51 @@ export async function undoHerdTrackingOperation(
     return htFailure(e, "undoHerdTrackingOperation", number, operationId);
   }
 }
+
+type SexActionResult = { success: true } | { success: false; error: string };
+
+async function sexAction(
+  number: string,
+  path: string,
+  body: unknown,
+  label: string,
+): Promise<SexActionResult> {
+  try {
+    await fetchApi(`/v2/individual/${encodeURIComponent(number)}/kon${path}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    revalidatePath(`/stamboken/individ/${number}`);
+    return { success: true };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      // 409: the rabbit or the case changed meanwhile, so show the page as it is now.
+      if (e.status === 409) revalidatePath(`/stamboken/individ/${number}`);
+      return { success: false, error: e.detail };
+    }
+    // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
+    console.error(`${label} failed:`, number, e);
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
+/** Send a request to change the sex of a rabbit with a certificate (#368). */
+export const requestSexChange = (
+  number: string,
+  id: number,
+  sex: "female" | "male",
+) => sexAction(number, "", { id, sex }, "requestSexChange");
+
+/** The genebank manager approves or rejects a sex request; a rejection needs a reason. */
+export const decideSexChange = (
+  number: string,
+  itemId: number,
+  approve: boolean,
+  reason?: string,
+) =>
+  sexAction(
+    number,
+    `/${itemId}`,
+    approve ? { approve } : { approve, reason },
+    "decideSexChange",
+  );

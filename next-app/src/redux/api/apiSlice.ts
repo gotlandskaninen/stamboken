@@ -125,6 +125,15 @@ export interface Individual extends LimitedIndividual {
   herd_active: boolean;
   is_active: boolean;
   is_registered: boolean;
+  /** May change the sex of a rabbit with a certificate directly (genebank manager, admin; #368). */
+  sex_editor?: boolean;
+  /** The open request to change the sex; `sender` is given to a sex_editor only. */
+  sex_request?: {
+    item_id: number;
+    after: "female" | "male";
+    received_at: string;
+    sender: string | null;
+  } | null;
   /** Sell/move permission (huvudmedlem, legacy owner, family member or caretaker with access, manager, admin). */
   can_transfer?: boolean;
   /** May open the certificate PDF (ADR-0016: owner, breeder, genebank manager, admin). */

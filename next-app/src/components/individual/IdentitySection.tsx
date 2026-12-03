@@ -112,6 +112,17 @@ export function IdentitySection({
   const rex = "rex" in formData ? !!formData.rex : !!individual.rex;
   // Only Hona and Hane: the save ignores a null, and the legacy values (eunuch, unknown) are not offered.
   const sex = "sex" in formData ? formData.sex : individual.sex;
+  const sexHint = individual.sex_request
+    ? t("individual.edit.sexRequestWaiting", {
+        sex: t(
+          individual.sex_request.after === "male"
+            ? "individual.sexRequest.male"
+            : "individual.sexRequest.female",
+        ),
+      })
+    : individual.is_registered && !individual.sex_editor
+      ? t("individual.edit.sexByRequest")
+      : undefined;
   const colorName = "color" in formData ? formData.color : individual.color;
   const colorDisplay =
     colorName && individual.color_id && colorName === individual.color
@@ -140,14 +151,16 @@ export function IdentitySection({
               />
             </Grid>
           )}
-          {/* Kön on a certificate changes through the genebank manager (#368) */}
-          {isEditing && !individual.is_registered && (
+          {/* Kön on a certificate is requested from the genebank manager, who changes it directly (#368) */}
+          {isEditing && (
             <Grid size={{ xs: 12, sm: 4 }}>
               <TextField
                 label={t("individual.edit.sex")}
                 select
                 value={sex === "female" || sex === "male" ? sex : ""}
                 onChange={(e) => onFieldChange("sex", e.target.value)}
+                disabled={!!individual.sex_request}
+                helperText={sexHint}
                 fullWidth
                 size="small"
               >
@@ -156,13 +169,6 @@ export function IdentitySection({
                 </MenuItem>
                 <MenuItem value="male">{t("individual.edit.male")}</MenuItem>
               </TextField>
-            </Grid>
-          )}
-          {isEditing && individual.is_registered && (
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <Typography variant="body2" color="text.secondary">
-                {t("individual.edit.sexOnCertificate")}
-              </Typography>
             </Grid>
           )}
           <Grid size={{ xs: isEditing ? 12 : 6, sm: 4 }}>

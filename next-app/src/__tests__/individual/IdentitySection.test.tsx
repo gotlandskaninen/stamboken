@@ -71,9 +71,9 @@ describe("IdentitySection", () => {
         onFieldChange={() => {}}
       />,
     );
-    expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe(
-      "22 Viltgrå",
-    );
+    expect(
+      (screen.getByDisplayValue("22 Viltgrå") as HTMLInputElement).value,
+    ).toBe("22 Viltgrå");
   });
 
   it("shows empty fields with dash", () => {
@@ -149,7 +149,7 @@ describe("IdentitySection", () => {
     expect(onFieldChange).toHaveBeenLastCalledWith("sex", "male");
   });
 
-  it("med intyg går namnet att ändra men inte könet (#368)", () => {
+  it("med intyg går namnet att ändra (#368)", () => {
     renderWithTheme(
       <IdentitySection
         individual={{ ...mockIndividual, name: "Intygsnamn" }}
@@ -161,8 +161,6 @@ describe("IdentitySection", () => {
     expect(
       (screen.getByRole("textbox", { name: "Namn" }) as HTMLInputElement).value,
     ).toBe("Intygsnamn");
-    expect(screen.queryByRole("combobox", { name: "Kön" })).toBeNull();
-    expect(screen.getByText(/Könet står på intyget/)).toBeDefined();
   });
 
   it("Päls visas som text utanför redigering", () => {
@@ -175,5 +173,52 @@ describe("IdentitySection", () => {
       />,
     );
     expect(screen.getByText("Rex")).toBeDefined();
+  });
+});
+
+describe("IdentitySection kön på intyg (#368)", () => {
+  const edit = (individual: Partial<Individual>) =>
+    renderWithTheme(
+      <IdentitySection
+        individual={{ ...mockIndividual, sex: "female", ...individual }}
+        isEditing={true}
+        formData={{}}
+        onFieldChange={() => {}}
+      />,
+    );
+
+  it("visar könsväljaren med en ärendetext när kaninen har intyg", () => {
+    edit({});
+    const select = screen.getByRole("combobox", { name: "Kön" });
+    expect(select.getAttribute("aria-disabled")).not.toBe("true");
+    expect(
+      screen.getByText(
+        "Könet står på intyget. Ändringen skickas till genbanksansvarig.",
+      ),
+    ).toBeDefined();
+  });
+
+  it("ett öppet ärende stänger väljaren och säger att det väntar", () => {
+    edit({
+      sex_request: {
+        item_id: 1,
+        after: "male",
+        received_at: "2026-12-01T10:00:00Z",
+        sender: null,
+      },
+    });
+    expect(
+      screen
+        .getByRole("combobox", { name: "Kön" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(
+      screen.getByText("Ändringen till hane väntar hos genbanksansvarig."),
+    ).toBeDefined();
+  });
+
+  it("genbanksansvarig får ingen text", () => {
+    edit({ sex_editor: true });
+    expect(screen.queryByText(/står på intyget/)).toBeNull();
   });
 });

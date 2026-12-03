@@ -10,17 +10,22 @@ import {
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { Individual } from "@/redux/api/apiSlice";
 
-const { updateIndividual, search, user } = vi.hoisted(() => ({
-  updateIndividual: vi.fn(),
-  search: { value: "edit=true" },
-  user: { value: { is_admin: true } as Record<string, unknown> },
-}));
+const { updateIndividual, requestSexChange, decideSexChange, search, user } =
+  vi.hoisted(() => ({
+    updateIndividual: vi.fn(),
+    requestSexChange: vi.fn(),
+    decideSexChange: vi.fn(),
+    search: { value: "edit=true" },
+    user: { value: { is_admin: true } as Record<string, unknown> },
+  }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
   getGenebankHerds: vi.fn(),
   voidHerdTracking: vi.fn(),
   correctHerdTracking: vi.fn(),
   undoHerdTrackingOperation: vi.fn(),
+  requestSexChange,
+  decideSexChange,
 }));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types",
@@ -108,24 +113,156 @@ describe("individual-detail päls", () => {
 });
 
 describe("individual-detail namn och kön (#368)", () => {
-  it("ett utkast med namn och kön skickar namnet men inte könet när kaninen har intyg", async () => {
+  it("ett utkast med namn och kön skickar namnet utan könet och begär könet när kaninen har intyg", async () => {
     updateIndividual.mockResolvedValue({ success: true });
+    requestSexChange.mockResolvedValue({ success: true });
     search.value = ""; // the draft is restored when the page opens outside edit mode
     saveFormData("G1-2401", { name: "Nytt", sex: "male", notes: "ny", id: 1 });
-    render(ui({ ...individual, is_registered: true }));
+    render(ui({ ...individual, is_registered: true, sex: "female" }));
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
-    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+    await waitFor(() => expect(requestSexChange).toHaveBeenCalled());
     const payload = updateIndividual.mock.calls[0][1];
     expect(payload).not.toHaveProperty("sex");
     expect(payload).toMatchObject({ name: "Nytt", notes: "ny", herd: "G1" });
+    expect(requestSexChange).toHaveBeenCalledWith("G1-2401", 1, "male");
+    expect(
+      await screen.findByText(/Ändringen av kön har skickats/),
+    ).toBeDefined();
   });
 
-  it("ett utkast med bara kön sparar inget när kaninen har intyg", () => {
+  it("ett utkast med bara kön begär könet utan att spara något annat", async () => {
+    requestSexChange.mockResolvedValue({ success: true });
     search.value = "";
     saveFormData("G1-2401", { sex: "male", id: 1 });
-    render(ui({ ...individual, is_registered: true }));
-    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
+    await waitFor(() =>
+      expect(requestSexChange).toHaveBeenCalledWith("G1-2401", 1, "male"),
+    );
     expect(updateIndividual).not.toHaveBeenCalled();
+  });
+
+  it("ett utkast med samma kön som kaninen har är ingen ändring", () => {
+    search.value = "";
+    saveFormData("G1-2401", { sex: "female", id: 1 });
+    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+  });
+
+  it("ett fel från ärendet visas och kaninens övriga ändringar är sparade", async () => {
+    updateIndividual.mockResolvedValue({ success: true });
+    requestSexChange.mockResolvedValue({ success: false, error: "Nej" });
+    search.value = "";
+    saveFormData("G1-2401", { name: "Nytt", sex: "male", id: 1 });
+    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(requestSexChange).toHaveBeenCalled());
+    expect(screen.queryByText(/har skickats/)).toBeNull();
+  });
+
+  it("genbanksansvarig sparar könet i PATCH utan ärende", async () => {
+    updateIndividual.mockResolvedValue({ success: true });
+    search.value = "";
+    saveFormData("G1-2401", { sex: "male", id: 1 });
+    render(
+      ui({
+        ...individual,
+        is_registered: true,
+        sex: "female",
+        sex_editor: true,
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
+    await waitFor(() =>
+      expect(updateIndividual).toHaveBeenCalledWith(
+        "G1-2401",
+        expect.objectContaining({ sex: "male" }),
+      ),
+    );
+    expect(requestSexChange).not.toHaveBeenCalled();
+  });
+
+  it("genbanksansvarig ser beslutsrutan och godkänner", async () => {
+    decideSexChange.mockResolvedValue({ success: true });
+    search.value = "";
+    render(
+      ui({
+        ...individual,
+        is_registered: true,
+        sex: "female",
+        sex_editor: true,
+        sex_request: {
+          item_id: 7,
+          after: "male",
+          received_at: "2026-12-01T10:00:00Z",
+          sender: "Testa Testsson",
+        },
+      }),
+    );
+    expect(
+      screen.getByText(/Testa Testsson ber att få ändra kön/),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Godkänn" }));
+    await waitFor(() =>
+      expect(decideSexChange).toHaveBeenCalledWith(
+        "G1-2401",
+        7,
+        true,
+        undefined,
+      ),
+    );
+  });
+
+  it("ett avslag kräver ett skäl", async () => {
+    decideSexChange.mockResolvedValue({ success: true });
+    search.value = "";
+    render(
+      ui({
+        ...individual,
+        is_registered: true,
+        sex: "female",
+        sex_editor: true,
+        sex_request: {
+          item_id: 7,
+          after: "male",
+          received_at: "2026-12-01T10:00:00Z",
+          sender: null,
+        },
+      }),
+    );
+    expect(screen.getByText(/Ägaren ber att få ändra kön/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Avslå" }));
+    const send = screen.getByRole("button", { name: "Skicka avslag" });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Skäl"), {
+      target: { value: "Fel kön" },
+    });
+    fireEvent.click(send);
+    await waitFor(() =>
+      expect(decideSexChange).toHaveBeenCalledWith(
+        "G1-2401",
+        7,
+        false,
+        "Fel kön",
+      ),
+    );
+  });
+
+  it("andra än genbanksansvarig ser ingen beslutsruta", () => {
+    search.value = "";
+    render(
+      ui({
+        ...individual,
+        is_registered: true,
+        sex_request: {
+          item_id: 7,
+          after: "male",
+          received_at: "2026-12-01T10:00:00Z",
+          sender: null,
+        },
+      }),
+    );
+    expect(screen.queryByRole("button", { name: "Godkänn" })).toBeNull();
   });
 
   it.each([

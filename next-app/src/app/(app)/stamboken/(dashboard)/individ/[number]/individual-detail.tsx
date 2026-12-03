@@ -46,6 +46,7 @@ import { PaperCertificate } from "@/components/individual/PaperCertificate";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
 import { EditSaveBar } from "@/components/individual/EditSaveBar";
 import { ReportDeathDialog } from "@/components/individual/ReportDeathDialog";
+import { SexRequestPanel } from "@/components/individual/SexRequestPanel";
 import { SellRabbitDialog } from "@/components/individual/SellRabbitDialog";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
@@ -75,6 +76,7 @@ import {
   voidHerdTracking,
   correctHerdTracking,
   undoHerdTrackingOperation,
+  requestSexChange,
 } from "./actions";
 import { useTranslation } from "react-i18next";
 
@@ -295,6 +297,8 @@ export function IndividualDetail({
   const [justSold, setJustSold] = React.useState(false);
   // A new name on a rabbit with a digital certificate, which keeps the name it was issued with (#368).
   const [renamed, setRenamed] = React.useState(false);
+  // A request to change the sex of a rabbit with a certificate went to the genebank manager (#368).
+  const [sexSent, setSexSent] = React.useState(false);
   const [voidTarget, setVoidTarget] = React.useState<{
     row: HerdTrackingRow;
     mode: VoidMode;
@@ -469,15 +473,25 @@ export function IndividualDetail({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Kön is on the certificate (#368): never saved for a rabbit with one, not even from an older draft.
-  const { sex: _sex, ...described } = formData;
-  const toSave = individual.is_registered ? described : formData;
+  // Kön on a certificate (#368): the genebank manager and admin save it in the PATCH; everyone else
+  // sends it as a request to the manager, so it stays out of the PATCH.
+  const sexByRequest = !!individual.is_registered && !individual.sex_editor;
+  const { sex: formSex, ...described } = formData;
+  const toSave = sexByRequest ? described : formData;
+  const requestedSex =
+    sexByRequest &&
+    !individual.sex_request &&
+    (formSex === "female" || formSex === "male") &&
+    formSex !== individual.sex
+      ? formSex
+      : null;
 
   // Dirty = a field that would be saved differs from the original
-  const isDirty = Object.entries(toSave).some(
+  const patchDirty = Object.entries(toSave).some(
     ([key, val]) =>
       val !== (individual as unknown as Record<string, unknown>)?.[key],
   );
+  const isDirty = patchDirty || !!requestedSex;
 
   // Auto-save to localStorage when formData changes
   useEffect(() => {
@@ -490,13 +504,16 @@ export function IndividualDetail({
 
   const handleSave = () => {
     startTransition(async () => {
-      const payload = {
-        ...toSave,
-        herd: individual.herd,
-      };
-      const result = await save(payload);
-      if (result.success) {
-        clearFormData(individual.number || "");
+      const failure = (error: string) =>
+        showSnackbar(
+          error === "unexpected_error"
+            ? t("individual.edit.unexpectedError")
+            : error || t("individual.edit.saveError"),
+          "error",
+        );
+      if (patchDirty) {
+        const result = await save({ ...toSave, herd: individual.herd });
+        if (!result.success) return failure(result.error);
         showSnackbar(
           t("individual.edit.saveSuccess", { number: individual.number }),
           "success",
@@ -508,15 +525,23 @@ export function IndividualDetail({
             (toSave.name ?? "") !== (individual.name ?? "") &&
             !!(saved?.digital_certificate || saved?.current_certificate),
         );
-        setFormData({});
-        setIsEditing(false);
-      } else {
-        const errorMsg =
-          result.error === "unexpected_error"
-            ? t("individual.edit.unexpectedError")
-            : result.error || t("individual.edit.saveError");
-        showSnackbar(errorMsg, "error");
       }
+      if (requestedSex) {
+        const sent = await requestSexChange(
+          individual.number || "",
+          individual.id!,
+          requestedSex,
+        );
+        if (!sent.success) {
+          // What the PATCH saved is done; keep only the sex in the form.
+          if (patchDirty) setFormData({ sex: requestedSex });
+          return failure(sent.error);
+        }
+        setSexSent(true);
+      }
+      clearFormData(individual.number || "");
+      setFormData({});
+      setIsEditing(false);
     });
   };
 
@@ -699,6 +724,20 @@ export function IndividualDetail({
               {t("individual.history.undoSale")}
             </button>
           </div>
+        )}
+
+        {sexSent && (
+          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+            {t("individual.edit.sexRequestSent")}
+          </p>
+        )}
+
+        {individual.sex_editor && individual.sex_request && (
+          <SexRequestPanel
+            number={individual.number || ""}
+            request={individual.sex_request}
+            before={individual.sex ?? null}
+          />
         )}
 
         {renamed && (

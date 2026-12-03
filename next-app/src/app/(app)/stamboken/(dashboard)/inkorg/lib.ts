@@ -1,6 +1,7 @@
 // The intake queue ("Inkorgen"): types, labels and the rules the two pages
 // share. The API contract is docs/inkorg.md; Flask decides, this only chooses
 // what to offer.
+import type { SexChange } from "@/lib/inkorg";
 import type { TFunction } from "i18next";
 import type { NumberCheck } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import { OUTSIDE_GENEBANK_HERDS } from "@/utils/saleRules";
@@ -189,6 +190,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   registered?: Partial<Record<keyof CertForm, string | number | null>> | null;
   /** A sale proposal's round year, or that of the proposal a purchase notice matches. Null for other items. */
   report_year?: number | null;
+  /** A sex-change request (ref_type "kon", #368); null for other items. */
+  sex_change?: SexChange | null;
   /** A purchase notice's fields (ref_type "kopanmalan"), or a bought rabbit's sent photos (an upload, S7). */
   ref_data?: {
     number: string;
