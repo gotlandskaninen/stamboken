@@ -323,3 +323,34 @@ class TestSexRequest(FlaskTest):
         response = self.decide(item_id, approve=True)
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(self.sex(), "male")
+
+    def test_a_number_or_false_is_a_change_of_sex(self):
+        """The old API types nothing: only "" stands for a null, never 0 or false (Codex r5)."""
+        db.Individual.update(sex=None).where(db.Individual.id == self.rabbit.id).execute()
+        self.login(self.owner)
+        for value in (0, False):
+            with self.subTest(value=value):
+                body = {"id": self.rabbit.id, "number": self.rabbit.number, "herd": "G1", "sex": value}
+                response = self.app.patch("/api/individual", json=body)
+                self.assertNotEqual(response.get_json().get("status"), "success", response.get_json())
+                self.assertIsNone(self.sex())
+
+    def test_the_audit_log_restores_no_parent_of_the_wrong_sex(self):
+        """A litter's mother taken out, her sex approved to hane: undo and restore may not make her its mother."""
+        litter = db.Breeding.create(breeding_herd_id=self.herds[0], litter_size=1)
+        row = db.DATABASE.execute_sql(
+            "SELECT row_to_json(t) FROM breeding t WHERE breeding_id = %s", (litter.id,)
+        ).fetchone()[0]
+        entry = db.AuditLog.create(
+            table_name="breeding",
+            record_id=str(litter.id),
+            operation="UPDATE",
+            old_data={**row, "mother_id": self.rabbit.id},
+            new_data=row,
+            changed_fields=["mother_id"],
+        )
+        db.Individual.update(sex="male").where(db.Individual.id == self.rabbit.id).execute()
+        refused = ({"status": "error", "message": "Fel kön för föräldraroll"}, 409)
+        self.assertEqual(da.revert_audit_entry(entry.id, fields=["mother_id"], is_admin=True), refused)
+        self.assertEqual(da.restore_record("breeding", litter.id, entry.id, is_admin=True), refused)
+        self.assertIsNone(db.Breeding.get_by_id(litter.id).mother_id)

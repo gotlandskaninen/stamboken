@@ -123,7 +123,7 @@ def decide(user, item_id, *, individual_id, approve: bool, reason=None) -> Inbox
         if not approve:
             detail["reason"] = reason
         elif rabbit.sex != after:  # already so, changed directly meanwhile: the approval only closes it
-            if (rabbit.sex or None) != (item.ref_data["before"] or None):  # the old app sends "" for a null
+            if (rabbit.sex or None) != (item.ref_data["before"] or None):  # stored text: "" is the old app's null
                 raise SexRequestError(409, CHANGED)
             if parent_sex_conflict(rabbit.id, after):
                 raise SexRequestError(409, PARENT_KEEPS_SEX)

@@ -598,8 +598,11 @@ class EditDescription(_FormFields):
     def verify(self, ctx):
         # #368: the sex on a certificate is changed by the genebank's manager or an admin (others send a request,
         # utils/sex_request.py), and a parent keeps the sex its litters name it by: on every path, the old app's too.
+        def blank(value):  # only "" stands for a null, as the old app sends it; 0 or false is a change
+            return None if value == "" else value
+
         sex = _column_value(ctx.individual, "sex")
-        if "sex" not in self.changes or (sex or None) == (_column_value(ctx.stored, "sex") or None):  # "" for a null
+        if "sex" not in self.changes or blank(sex) == blank(_column_value(ctx.stored, "sex")):
             return
         if ctx.state.certified and not ctx.roles & {Role.MANAGER_CURRENT, Role.ADMIN}:
             raise HerdTrackingConflict(SEX_ON_CERTIFICATE)
