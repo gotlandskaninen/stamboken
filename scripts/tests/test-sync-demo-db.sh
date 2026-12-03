@@ -19,10 +19,10 @@ check() { # desc expected actual
   else echo "FAIL - $1 (expected '$2', got '$3')"; fail=$((fail + 1)); fi
 }
 
-SKIP_QUEUE_DATA="" DROP_BUYERS_SQL="" MAIL_SEQ_SQL="" SET_MAIL_SEQ_SQL="" STAGING_DB="" DROP_STAGING_SQL=""
+SKIP_QUEUE_DATA="" DROP_BUYERS_SQL="" MAIL_SEQ_SQL="" SET_MAIL_SEQ_SQL="" CODE_SEQ_SQL="" SET_CODE_SEQ_SQL="" STAGING_DB="" DROP_STAGING_SQL=""
 # shellcheck disable=SC2034  # read by the STAGING_DB line taken from the script
 TARGET_DB=dst
-eval "$(grep -E '^(SKIP_QUEUE_DATA|DROP_BUYERS_SQL|MAIL_SEQ_SQL|SET_MAIL_SEQ_SQL|STAGING_DB|DROP_STAGING_SQL)=' "$SCRIPT")"
+eval "$(grep -E '^(SKIP_QUEUE_DATA|DROP_BUYERS_SQL|MAIL_SEQ_SQL|SET_MAIL_SEQ_SQL|CODE_SEQ_SQL|SET_CODE_SEQ_SQL|STAGING_DB|DROP_STAGING_SQL)=' "$SCRIPT")"
 
 # A run that stops before the rename drops the staging database on exit: the EXIT trap names drop_staging, it is
 # set before the staging database is made, and the rename marks it done.
@@ -48,7 +48,7 @@ drop_line=$(grep -n '"$DROP_BUYERS_SQL"' "$SCRIPT" | cut -d: -f1)
 rename_line=$(grep -n 'ALTER DATABASE $STAGING_DB RENAME TO $TARGET_DB' "$SCRIPT" | cut -d: -f1)
 check "the cleaned copy is renamed to the demo database afterwards" 1 "$((rename_line > drop_line))"
 check "nothing but the sequence read touches the demo database before the rename" 0 \
-  "$(awk -v to="$rename_line" 'NR < to && /-d "\$TARGET_DB"/ && !/MAIL_SEQ_SQL/' "$SCRIPT" | wc -l)"
+  "$(awk -v to="$rename_line" 'NR < to && /-d "\$TARGET_DB"/ && !/(MAIL|CODE)_SEQ_SQL/' "$SCRIPT" | wc -l)"
 
 # Two runs never overlap: with the lock held, the script stops before it touches anything.
 lock=$(mktemp)
@@ -72,6 +72,8 @@ sql -c "CREATE DATABASE src" -c "CREATE DATABASE dst" -c "CREATE DATABASE dst_st
 sql -d dst -c "CREATE TABLE mail_message (id serial PRIMARY KEY)" -c "SELECT setval('mail_message_id_seq', 41)" >/dev/null || exit 2
 seq=$(sql -d dst -c "$MAIL_SEQ_SQL")
 check "the demo's sequence value is read before the swap" 41 "$seq"
+sql -d dst -c "CREATE TABLE report_access_code (id serial PRIMARY KEY)" -c "SELECT setval('report_access_code_id_seq', 17)" >/dev/null || exit 2
+code_seq=$(sql -d dst -c "$CODE_SEQ_SQL")
 sql -d src <<'SQL' || exit 2
 CREATE TABLE mail_message (id serial PRIMARY KEY);
 CREATE TABLE mail_attempt (id int PRIMARY KEY, message_id int REFERENCES mail_message ON DELETE CASCADE);
@@ -101,7 +103,7 @@ INSERT INTO yearly_report_submission VALUES (1, 1);
 INSERT INTO yearly_report_draft VALUES (1);
 INSERT INTO member_change_request VALUES (1, 1);
 INSERT INTO sale_proposal VALUES (1, 1);
-CREATE TABLE report_access_code (id int PRIMARY KEY, revoked_at timestamptz);
+CREATE TABLE report_access_code (id serial PRIMARY KEY, revoked_at timestamptz);
 ALTER TABLE yearly_report_submission ADD COLUMN access_code_id int REFERENCES report_access_code;
 CREATE TABLE yearly_report_round_genebank (id int PRIMARY KEY, sent_at timestamptz);
 INSERT INTO report_access_code VALUES (1, NULL), (2, '2026-01-01');
@@ -121,11 +123,13 @@ sql -d dst_staging -c "$DROP_BUYERS_SQL" >/dev/null
 check "the buyer step succeeds" 0 "$?"
 check "the dump carries no sequence value: the new database counts from 1" 1 "$(sql -d dst_staging -c "SELECT nextval('mail_message_id_seq')")"
 sql -d dst_staging -c "${SET_MAIL_SEQ_SQL//%s/$seq}" >/dev/null
+sql -d dst_staging -c "${SET_CODE_SEQ_SQL//%s/$code_seq}" >/dev/null
 sql -c "DROP DATABASE dst" -c "ALTER DATABASE dst_staging RENAME TO dst"
 check "the rename succeeds" 0 "$?"
 check "mail_message comes over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM mail_message')"
 check "mail_attempt comes over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM mail_attempt')"
 check "the demo's sequence value survives, so Message-IDs do not repeat" 42 "$(sql -d dst -c "SELECT nextval('mail_message_id_seq')")"
+check "the demo's report code ids are never dealt again" 18 "$(sql -d dst -c "SELECT nextval('report_access_code_id_seq')")"
 check "login_code (codes and unconfirmed addresses) comes over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM login_code')"
 check "member_previous_address (addresses left) comes over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM member_previous_address')"
 check "notice_setting (a user preference) keeps its rows" 1 "$(sql -d dst -c 'SELECT count(*) FROM notice_setting')"

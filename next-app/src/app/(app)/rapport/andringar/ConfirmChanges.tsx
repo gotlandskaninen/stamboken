@@ -4,6 +4,7 @@ import React from "react";
 import styles from "../../stamboken/(dashboard)/arsrapport/arsrapport.module.css";
 import { fmtDate } from "../../stamboken/(dashboard)/arsrapport/lib";
 import { takeToken } from "../clearHash";
+import { LinkApiBase } from "../apiBase";
 
 const labels = {
   adress: "Adress",
@@ -47,6 +48,7 @@ function changeDetails({ state, nu, nytt, datum }: Change) {
 }
 
 export function ConfirmChanges() {
+  const api = React.useContext(LinkApiBase);
   const token = React.useRef<string | null>(null);
   const [view, setView] = React.useState<View | null>(null);
   const [konto, setKonto] = React.useState(false);
@@ -60,7 +62,7 @@ export function ConfirmChanges() {
       confirmation?: Confirmation,
     ) => {
       const post = (suffix: string, fields?: Confirmation) =>
-        fetch(`/api/v2/rapport/andringar${suffix}`, {
+        fetch(`${api}/v2/rapport/andringar${suffix}`, {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
@@ -118,7 +120,7 @@ export function ConfirmChanges() {
         setBusy(false);
       }
     },
-    [],
+    [api],
   );
 
   React.useEffect(() => {

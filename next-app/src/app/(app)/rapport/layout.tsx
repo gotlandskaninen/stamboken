@@ -1,4 +1,8 @@
+import { headers } from "next/headers";
+import { DemoBanner } from "@/components/public/DemoBanner.client";
+import { isTestHost } from "@/lib/mode";
 import { ClientProviders } from "../client-providers";
+import { LinkApiProvider } from "./LinkApiProvider";
 
 // The address is a personal link: never indexed, and no Referer leaves the page.
 export const metadata = {
@@ -7,10 +11,18 @@ export const metadata = {
   referrer: "no-referrer" as const,
 };
 
-export default function RapportLayout({
+export default async function RapportLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <ClientProviders>{children}</ClientProviders>;
+  const testHost = isTestHost(await headers());
+  return (
+    <ClientProviders>
+      {testHost && <DemoBanner />}
+      <LinkApiProvider base={testHost ? "/api-test" : "/api"}>
+        {children}
+      </LinkApiProvider>
+    </ClientProviders>
+  );
 }

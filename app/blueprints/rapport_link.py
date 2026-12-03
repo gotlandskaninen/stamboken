@@ -47,10 +47,10 @@ def _answer(response):
 def session_codes(now: datetime) -> list[int]:
     """
     The code ids of a live code session (E3). A session idle for two hours loses its codes (the user part is
-    untouched) and `g.rapport_expired` says so, for the 401 `session_ute`. None in the demo (FA2).
+    untouched) and `g.rapport_expired` says so, for the 401 `session_ute`. Only those made in this environment (FA2).
     """
     entries = session.get("rapport") or []
-    if settings.service.demo_instance or not entries:
+    if not entries:
         return []
     try:
         seen = datetime.fromisoformat(session["rapport_seen"])
@@ -90,7 +90,7 @@ def open_link():
     body = request.get_json(silent=True)
     token = body.get("token") if isinstance(body, dict) else None
     # Canonical form first, before anything is looked up; the same answer as for a forged token.
-    if settings.service.demo_instance or not isinstance(token, str) or not _CANONICAL.fullmatch(token):
+    if not isinstance(token, str) or not _CANONICAL.fullmatch(token):
         return _answer(_invalid())
     try:
         code = report_code.resolve(token)
@@ -152,13 +152,13 @@ def contacts():
 
 # The receipt mail's confirmation page, /rapport/andringar#<token> (5.11): the page posts the token in the JSON body
 # of each call, so it is never in a URL or a session. Showing never writes; Bekräfta and "Det var inte jag" do.
-# JSON only, as the exchange above; none in the demo, where the mails never go.
+# JSON only, as the exchange above.
 def _changes(action):
     if request.mimetype != "application/json":
         return _answer(problem(415, "Fel innehållstyp", "Skicka JSON."))
     body = request.get_json(silent=True)
     token = body.get("token") if isinstance(body, dict) else None
-    if settings.service.demo_instance or not isinstance(token, str) or not _CANONICAL.fullmatch(token):
+    if not isinstance(token, str) or not _CANONICAL.fullmatch(token):
         return _answer(_invalid())
     try:
         return _answer(jsonify(action(token, body)))

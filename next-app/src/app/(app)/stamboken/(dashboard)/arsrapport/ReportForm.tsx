@@ -72,6 +72,7 @@ import {
   AddRabbitPrompt,
 } from "./AddRabbit";
 import { uploadPhoto } from "./rabbitActions";
+import { LinkApiBase } from "../../../rapport/apiBase";
 import { reportError } from "./reportError";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 import { VoidHerdTrackingDialog } from "@/components/individual/VoidHerdTrackingDialog";
@@ -377,6 +378,7 @@ export function ReportForm({
   const router = useRouter();
   const { herd, year, round } = view;
   const store = link ? "link" : env;
+  const linkApi = React.useContext(LinkApiBase);
   const key = localKey(store, herd.herd, year);
   // decided once, before the form adopts anything from this view
   const [staleAtMount] = React.useState(() => outdated(view, key));
@@ -2116,7 +2118,7 @@ export function ReportForm({
         <p className={styles.lead}>
           <a
             href={reportLinkPath(
-              `/api/v2/arsrapport/besattning/${herd.herd}/${year}/registerutdrag.pdf`,
+              `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/registerutdrag.pdf`,
             )}
           >
             Registerutdraget (PDF)

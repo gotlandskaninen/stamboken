@@ -9,7 +9,7 @@ type Contact = { ras: string; namn: string; telefon: string };
 async function contacts(): Promise<Contact[]> {
   try {
     return await fetchApi<Contact[]>("/v2/rapport/kontakt", {
-      forceProd: true,
+      byHost: true,
     });
   } catch {
     return [];

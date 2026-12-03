@@ -1,6 +1,6 @@
 import { cookies, headers } from "next/headers";
 import { forwardedFor } from "@/lib/forwardedFor";
-import { MODE_COOKIE, parseMode, type Mode } from "@/lib/mode";
+import { MODE_COOKIE, isTestHost, parseMode, type Mode } from "@/lib/mode";
 
 const API_BASE = process.env.API_INTERNAL_URL || "http://api:9090";
 // No hardcoded fallback host: leaving this undefined is what keeps base dev
@@ -16,6 +16,11 @@ type FetchApiOptions = RequestInit & {
    * cookie (e.g. setMode's v2_prod_access re-check — code review WR-01).
    */
   forceProd?: boolean;
+  /**
+   * The personal report link (/rapport): the environment is the host the link
+   * points to, never sb_mode, and the test host never falls back to prod.
+   */
+  byHost?: boolean;
   /** Keep submissions and their notices in the selected environment. */
   isolateDemo?: boolean;
   expectedMode?: Mode; // a report opened before an environment switch
@@ -35,6 +40,7 @@ export async function fetchApi<T>(
   const {
     timeout = 10000,
     forceProd = false,
+    byHost = false,
     expectedMode,
     isolateDemo = expectedMode !== undefined,
     ...fetchOptions
@@ -56,10 +62,20 @@ export async function fetchApi<T>(
   // can be in demo; an anonymous request must reach prod or it lands in the
   // nightly-wiped demo database.
   const signedIn = !!cookieStore?.get("session")?.value;
-  const demoBase =
-    !forceProd && mode === "demo" && signedIn ? API_TEST_BASE : undefined;
-  const needsDemo = mode === "demo";
-  if (isolateDemo && needsDemo && (!demoBase || demoBase === API_BASE)) {
+  const testHost = byHost && isTestHost(await headers());
+  const demoBase = byHost
+    ? testHost
+      ? API_TEST_BASE
+      : undefined
+    : !forceProd && mode === "demo" && signedIn
+      ? API_TEST_BASE
+      : undefined;
+  const needsDemo = byHost ? testHost : mode === "demo";
+  if (
+    (isolateDemo || byHost) &&
+    needsDemo &&
+    (!demoBase || demoBase === API_BASE)
+  ) {
     throw new ApiError({
       status: 503,
       title: "Testmiljön är inte tillgänglig",
@@ -67,6 +83,7 @@ export async function fetchApi<T>(
     });
   }
   if (
+    !byHost &&
     mode === "demo" &&
     !API_TEST_BASE &&
     !warnedDemoFallback &&
