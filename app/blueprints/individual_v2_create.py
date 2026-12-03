@@ -25,6 +25,7 @@ from utils.individual_commands import (
     record_without_photo,
 )
 from utils.individual_number_v2 import (
+    EXISTING_LITTER_BEFORE_NUMBERED,
     HARD_CEILING,
     LITTER_BORN_BEFORE_NUMBERED,
     LITTER_SIZE6W_ABOVE_BORN,
@@ -381,7 +382,7 @@ def number_suggestion(args, may, genebank=None):
         # ordered among same-day litters by its own row id, as the registration numbers it
         litter_number = new_litter_number(herd, breeding.birth_date, lock=False, exclude=breeding.id)
         if litter_number is None:
-            return problem(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED)
+            return problem(409, "litter_order_conflict", EXISTING_LITTER_BEFORE_NUMBERED)
         return jsonify(_first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)), 200
 
     try:

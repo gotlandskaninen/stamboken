@@ -301,6 +301,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self._login()
         response = self.client.post(URL, json=self._body(certificate_type="digital", paper_certificate=None))
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "litter_order_conflict"))
+        self.assertIn("Numrera om kullarna under Kullar och parningar", response.get_json()["detail"])
         self.assertEqual(self._written(), before)
         response = self.client.post(URL, json=self._body(paper_number="G1-2521"))
         self.assertEqual(response.status_code, 409, response.get_json())
@@ -310,6 +311,8 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             f"{URL}/suggest-number", query_string={"mother": "G1-1911", "father": "G2-1711", "birth_date": BIRTH}
         )
         self.assertEqual((suggestion.status_code, suggestion.get_json()["title"]), (409, "litter_order_conflict"))
+        # the litter exists: renumber it, not "+ Ny kull" again
+        self.assertIn("Numrera om kullarna under Kullar och parningar", suggestion.get_json()["detail"])
 
     def test_a_numbered_mating_out_of_order_gets_the_next_number(self):
         # The mating's 1 no longer fits (litter 2 was born before this birth), and mated 28 days before, its

@@ -498,6 +498,7 @@ Meddelanden som stoppar registreringen:
 | Text | Betyder |
 | --- | --- |
 | Kullen är född före en kull som redan har kullnummer det året… | Kullnumren följer födelsedatumen. Registrera kullen med **+ Ny kull** och numrera om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer). |
+| Kullen är född före, eller samma dag som, en kull som redan har kullnummer det året… | Kullen finns redan men har inget kullnummer. Numrera om kullarna, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer). |
 | Honan har redan en kull registrerad inom 35 dagar | Honan har en annan kull nära det datumet. Kontrollera datumet, eller registrera kaninen från den kullen under **Kullar och parningar**. |
 | Fadern måste vara registrerad i samma genbank som modern. | Välj en hane av samma ras. |
 | Modern finns inte i en besättning där du får registrera kaniner. | Honan har sålts eller finns i en annan besättning. |

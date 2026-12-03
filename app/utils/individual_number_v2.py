@@ -993,6 +993,11 @@ LITTER_BORN_BEFORE_NUMBERED = (
     "Kullen är född före en kull som redan har kullnummer det året. Registrera den med "
     "+ Ny kull under Kullar och parningar och numrera om kullarna."
 )
+# The same order conflict for a litter that exists: it is already under Kullar och parningar, only its number is missing
+EXISTING_LITTER_BEFORE_NUMBERED = (
+    "Kullen är född före, eller samma dag som, en kull som redan har kullnummer det året. Numrera om kullarna "
+    "under Kullar och parningar och försök igen. Har kullarna registrerade kaniner gör genbanksansvarig det."
+)
 
 
 def number_unnumbered_litter(user, breeding, certificate_type, paper_number, paper_certificate, resolution):
@@ -1013,7 +1018,7 @@ def number_unnumbered_litter(user, breeding, certificate_type, paper_number, pap
         # the litter's own row, ordered among same-day litters by id as check_litter_order
         number = new_litter_number(breeding.breeding_herd_id, breeding.birth_date, lock=True, exclude=breeding.id)
         if number is None:
-            raise RosterActionError(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED)
+            raise RosterActionError(409, "litter_order_conflict", EXISTING_LITTER_BEFORE_NUMBERED)
     breeding.litter_number = number
     breeding.save(only=[Breeding.litter_number])
     return check, position
