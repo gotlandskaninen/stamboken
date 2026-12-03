@@ -601,16 +601,29 @@ def dayless(data, individual_id, key):
 
 def _seen_since_year_before(year):
     """
-    Individual filter (#371): an active life sign from 1 January the year before `year` on, a birth then (a rabbit
-    without herd-tracking rows has its litter's) or a death date from then on, so the register knows the rabbit lived
-    then. Legacy left many a dead rabbit without a death date, and the register's is_active column is not kept up.
+    Individual filter (#371): from 1 January the year before `year` on, the register knows the rabbit lived by an
+    active life sign, a birth row written then (a registration, of an adult too), a birth of its own litter (a rabbit
+    without herd-tracking rows has only that), a litter it is a parent of, or a death date. Legacy left many a dead
+    rabbit without a death date, and the register's is_active column is not kept up.
     """
     since = date(year - 1, 1, 1)
     signs = HerdTracking.select(HerdTracking.individual).where(
-        ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS), HerdTracking.herd_tracking_date >= since
+        ht_not_voided(),
+        HerdTracking.kind.in_(LIFE_SIGN_KINDS),
+        (HerdTracking.herd_tracking_date >= since)
+        | ((HerdTracking.kind == "BIRTH") & (HerdTracking.created_at >= since)),
     )
-    born = Breeding.select(Breeding.id).where(Breeding.birth_date >= since)
-    return Individual.id.in_(signs) | Individual.breeding.in_(born) | (Individual.death_date >= since)
+
+    def litters(column):
+        return Breeding.select(column).where(Breeding.birth_date >= since)
+
+    return (
+        Individual.id.in_(signs)
+        | Individual.breeding.in_(litters(Breeding.id))
+        | Individual.id.in_(litters(Breeding.mother))
+        | Individual.id.in_(litters(Breeding.father))
+        | (Individual.death_date >= since)
+    )
 
 
 def _listed_5_2(herd, last):

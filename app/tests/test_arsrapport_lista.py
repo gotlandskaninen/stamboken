@@ -19,6 +19,7 @@ from tests.arsrapport_fixtures import ArsrapportTest
 from tests.ht_helpers import _void, ht_row
 
 FIRST_SUBMIT = datetime(2026, 1, 10, 12, tzinfo=timezone.utc)
+REGISTERED_2005 = datetime(2005, 5, 2, 12, tzinfo=timezone.utc)
 
 
 class ListaTest(ArsrapportTest):
@@ -118,7 +119,7 @@ class ListaTest(ArsrapportTest):
 
     def test_list_needs_a_life_sign_since_the_year_before(self):
         # #371: legacy marked a dead rabbit inactive without a death date; one not seen since 2023 is not listed.
-        rabbits = self.rabbits(self.g1, 8, born=date(2005, 5, 1))
+        rabbits = self.rabbits(self.g1, 8, born=date(2005, 5, 1), registered=REGISTERED_2005)
         old, attested, voided, corrected, moved, inactive, reported, died = rabbits
         ht_row("ATTESTATION", herd=self.g1, individual=old, herd_tracking_date=date(2023, 12, 31))
         ht_row("ATTESTATION", herd=self.g1, individual=attested, herd_tracking_date=date(2024, 1, 1))
@@ -131,9 +132,17 @@ class ListaTest(ArsrapportTest):
         ht_row("ATTESTATION", herd=self.g1, individual=inactive, herd_tracking_date=date(2025, 3, 1))
         # a death registered after 31/12 shows the rabbit lived then
         db.Individual.update(death_date=date(2026, 1, 5)).where(db.Individual.id == died.id).execute()
+        # an adult registered now from its certificate, as the report's "Lägg till kanin" does, and a doe of 2005
+        # that is the mother of a 2025 litter
+        [late] = self.rabbits(self.g1, 1, born=date(2023, 5, 1))
+        [mother] = self.rabbits(self.g1, 1, born=date(2005, 5, 1), sexes=("female",), registered=REGISTERED_2005)
+        db.Breeding.create(breeding_herd_id=self.g1, birth_date=date(2025, 5, 2), mother=mother, litter_size=1)
 
         rows = self.listed()
-        self.assertEqual(set(rows), {"G1-2111", attested.number, moved.number, inactive.number, died.number})
+        self.assertEqual(
+            set(rows),
+            {"G1-2111", attested.number, moved.number, inactive.number, died.number, late.number, mother.number},
+        )
         self.assertEqual(rows[moved.number]["state"], "via_flytt")
         # a rabbit in the report's latest submission stays on its list
         self.assertIn(reported.number, self.listed(self.submitted(rabbits=(reported,))))

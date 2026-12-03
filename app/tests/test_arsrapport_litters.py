@@ -8,7 +8,7 @@ isort:skip_file
 
 import io
 import threading
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from datetime import time as clock
 from unittest import mock
 
@@ -30,6 +30,7 @@ NOW = datetime.combine(date(2026, 1, 15), clock(12), arsrapport.STOCKHOLM)
 BORN = "2025-05-10"
 BORN_TEXT = "10 maj 2025"  # as the mails write it
 REPORT = "/besattning/G9001/2025"
+OLD = datetime(2005, 5, 2, 12, tzinfo=timezone.utc)  # registered at birth: no life sign since (#371)
 
 
 class LitterApiTest(ArsrapportTest):
@@ -329,8 +330,10 @@ class TestFathers(LitterApiTest):
         self.assertEqual(self.litter().status_code, 201)
 
     def test_a_male_not_seen_since_the_year_before_is_not_offered(self):
-        """#371: a male of 2005 last seen in 2023 is not offered; one seen in 2024, or dead in December, is."""
-        old, seen, died = self.rabbits(self.h2, 3, born=date(2005, 5, 1), sexes=("male",))
+        """#371: a male of 2005 last seen in 2023 is not offered; one seen in 2024, dead in December or the father of
+        a 2024 litter is."""
+        old, seen, died, father = self.rabbits(self.h2, 4, born=date(2005, 5, 1), sexes=("male",), registered=OLD)
+        db.Breeding.create(breeding_herd_id=self.h2, birth_date=date(2024, 6, 1), father=father, litter_size=1)
         ht_row("ATTESTATION", herd=self.h2, individual=old, herd_tracking_date=date(2023, 12, 31))
         ht_row("ATTESTATION", herd=self.h2, individual=seen, herd_tracking_date=date(2024, 12, 31))
         died.death_date = date(2024, 12, 20)
@@ -340,6 +343,7 @@ class TestFathers(LitterApiTest):
         self.assertNotIn(old.number, males)
         self.assertIn(seen.number, males)
         self.assertIn(died.number, males)
+        self.assertIn(father.number, males)
 
     def test_a_male_born_after_the_year_or_dead_by_a_note_is_not_offered(self):
         """Codex on #371: a male born in 2026, or one whose note says he died in 2023, did not sire a 2025 litter. A
@@ -415,7 +419,7 @@ class TestMothers(LitterApiTest):
 
     def test_a_doe_not_seen_since_the_year_before_is_not_offered(self):
         """#371: a doe of 2005 the herd still holds, last seen in 2023, is not offered."""
-        old = self.rabbits(self.h, 1, born=date(2005, 5, 1), sexes=("female",))[0]
+        old = self.rabbits(self.h, 1, born=date(2005, 5, 1), sexes=("female",), registered=OLD)[0]
         ht_row("ATTESTATION", herd=self.h, individual=old, herd_tracking_date=date(2023, 12, 31))
         self.login("owner")
         offered = {d["id"] for d in self.api("GET", f"{REPORT}/honor").get_json()["honor"]}
