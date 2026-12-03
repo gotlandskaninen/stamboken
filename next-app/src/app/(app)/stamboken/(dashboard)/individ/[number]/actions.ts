@@ -27,6 +27,8 @@ export async function updateIndividual(
     return { success: true as const, individual: updated };
   } catch (e) {
     if (e instanceof ApiError) {
+      // A conflict means the rabbit changed (a certificate issued, #368): show the page as it is now.
+      if (e.status === 409) revalidatePath(`/stamboken/individ/${number}`);
       return { success: false as const, error: e.detail };
     }
     // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring

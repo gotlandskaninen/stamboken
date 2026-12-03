@@ -343,7 +343,13 @@
       "colorNote": "Farbnotiz",
       "saveSuccess": "{{number}} wurde aktualisiert.",
       "saveError": "Konnte nicht gespeichert werden.",
-      "unexpectedError": "Unerwarteter Fehler"
+      "unexpectedError": "Unerwarteter Fehler",
+      "name": "Name",
+      "sex": "Geschlecht",
+      "female": "Weiblich",
+      "male": "Männlich",
+      "sexOnCertificate": "Das Geschlecht steht auf dem Zertifikat. Wenden Sie sich an die Genbankverantwortlichen, wenn es geändert werden muss.",
+      "certificateKeepsName": "Das Zertifikat zeigt den Namen zum Zeitpunkt der Ausstellung."
     },
     "breadcrumb": {
       "myHerd": "Mein Bestand",

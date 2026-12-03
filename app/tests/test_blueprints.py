@@ -463,6 +463,81 @@ class TestUpdateIndividualV2(DatabaseTest):
             self.assertIs(response.get_json()["rex"], value)
             self.assertIs(db.Individual.get(db.Individual.number == number).rex, value)
 
+    def test_patch_name_and_sex(self):
+        """Namn and Kön (#368): stored as sent; a name over 50 characters, a null and any other sex refused."""
+        self.login("admin", "pass")
+        parents = {b.mother_id for b in db.Breeding.select()} | {b.father_id for b in db.Breeding.select()}
+        number = next(i.number for i in db.Individual.select() if i.id not in parents)  # a parent keeps its sex
+        db.Individual.update(certificate=None, digital_certificate=None).where(db.Individual.number == number).execute()
+        url = f"/api/individual/{number}"
+        for body in ({"name": "x" * 51}, {"name": None}, {"sex": None}, {"sex": "unknown"}, {"sex": "eunuch"}):
+            with self.subTest(body=body):
+                response = self.client.patch(url, json=body)
+                self.assertEqual(response.status_code, 400)
+        for sex in ("male", "female"):
+            response = self.client.patch(url, json={"name": "x" * 50, "sex": sex})
+            self.assertEqual(response.status_code, 200, response.get_json())
+            stored = db.Individual.get(db.Individual.number == number)
+            self.assertEqual((stored.name, stored.sex), ("x" * 50, sex))
+
+    def test_patch_sex_refused_on_a_certified_rabbit(self):
+        """#368: on a certified rabbit the name changes, the sex is a 409 (also when issued while the form was open)."""
+        self.login("admin", "pass")
+        parents = {b.mother_id for b in db.Breeding.select()} | {b.father_id for b in db.Breeding.select()}
+        number = next(i.number for i in db.Individual.select() if i.id not in parents)
+        db.Individual.update(certificate="T-368", name="Intygsnamn", sex="female").where(
+            db.Individual.number == number
+        ).execute()
+        url = f"/api/individual/{number}"
+        for body in ({"sex": "male"}, {"name": "Nytt namn", "sex": "male"}):
+            with self.subTest(body=body):
+                response = self.client.patch(url, json=body)
+                self.assertEqual(response.status_code, 409, response.get_json())
+        stored = db.Individual.get(db.Individual.number == number)
+        self.assertEqual((stored.name, stored.sex), ("Intygsnamn", "female"))
+        response = self.client.patch(url, json={"name": "Nytt namn", "sex": "female"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        stored = db.Individual.get(db.Individual.number == number)
+        self.assertEqual((stored.name, stored.sex), ("Nytt namn", "female"))
+
+    def test_patch_sex_refused_for_a_parent(self):
+        """A rabbit named as a litter's mother or father keeps its sex (#368); the other way is allowed."""
+        self.login("admin", "pass")
+        for column, kept, other in ((db.Breeding.mother, "female", "male"), (db.Breeding.father, "male", "female")):
+            parent = db.Breeding.select().where(column.is_null(False)).first()
+            ind = getattr(parent, column.name)
+            db.Individual.update(certificate=None, digital_certificate=None, sex=None).where(
+                db.Individual.id == ind.id
+            ).execute()
+            url = f"/api/individual/{ind.number}"
+            with self.subTest(column=column.name):
+                response = self.client.patch(url, json={"sex": other})
+                self.assertEqual(response.status_code, 409, response.get_json())
+                self.assertIsNone(db.Individual.get_by_id(ind.id).sex)
+                response = self.client.patch(url, json={"sex": kept})
+                self.assertEqual(response.status_code, 200, response.get_json())
+                self.assertEqual(db.Individual.get_by_id(ind.id).sex, kept)
+
+    def test_patch_refuses_a_rabbit_renumbered_between_the_reads(self):
+        """The number passed to another rabbit before the lock: 409, and neither rabbit changes."""
+        self.login("admin", "pass")
+        first, other = db.Individual.select().order_by(db.Individual.id).limit(2)
+        reads = [first.as_dict(), other.as_dict()]
+        with mock.patch.object(da, "get_individual", side_effect=lambda *_: reads.pop(0)):
+            response = self.client.patch(f"/api/individual/{first.number}", json={"notes": "fel kanin"})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual([db.Individual.get_by_id(i.id).notes for i in (first, other)], [first.notes, other.notes])
+
+    def test_patch_refuses_an_id_the_number_no_longer_names(self):
+        """The page sends the rabbit's id: a number that has passed to another rabbit since is a 409."""
+        self.login("admin", "pass")
+        first, other = db.Individual.select().order_by(db.Individual.id).limit(2)
+        response = self.client.patch(f"/api/individual/{other.number}", json={"id": first.id, "notes": "fel kanin"})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual([db.Individual.get_by_id(i.id).notes for i in (first, other)], [first.notes, other.notes])
+        response = self.client.patch(f"/api/individual/{other.number}", json={"id": other.id, "notes": "rätt kanin"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+
     def test_patch_null_clears_death_fields(self):
         """PATCH with null death_date/death_note clears them (undo death)."""
         self.login("admin", "pass")

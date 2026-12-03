@@ -21,7 +21,15 @@ from utils.database import (
     IndividualCommand,
 )
 from utils.herd_tracking import HerdTrackingError
-from utils.individual_commands import IndividualRefused, Undo, execute, own_recent_commands
+from utils.individual_commands import (
+    PARENT_KEEPS_SEX,
+    SEX_ON_CERTIFICATE,
+    IndividualRefused,
+    Undo,
+    execute,
+    own_recent_commands,
+    parent_sex_conflict,
+)
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
 
 from .common import json_login_required, problem
@@ -349,6 +357,11 @@ def update_individual_v2(number):
     buyer = form.pop("buyer", None)
     if buyer is not None and not form.get("selling_date"):
         return problem(400, "Bad Request", "Köparens uppgifter registreras bara vid en försäljning.")
+    # The rabbit page's Namn and Kön (#368); the column holds 50 characters, and a null sex would be ignored.
+    if "name" in form and not (isinstance(form["name"], str) and len(form["name"]) <= 50):
+        return problem(400, "Bad Request", "Namnet ska vara text på högst 50 tecken.")
+    if "sex" in form and form["sex"] not in ("female", "male"):
+        return problem(400, "Bad Request", "Kön ska vara hona eller hane.")
     # A first paper certificate comes with the individual number the paper says: the number
     # is pinned to the URL here, so it is the paper's claim that is checked against the litter.
     uncertified = not (individual.get("certificate") or individual.get("digital_certificate"))
@@ -362,17 +375,29 @@ def update_individual_v2(number):
         # self-conflicting, but it does not conflict with the FOR KEY SHARE lock that a concurrent
         # weight/bodyfat insert takes on Individual through its FK.
         with DB_PROXY.atomic():
-            if not da.lock_individual_for_edit(individual["id"], form.get("breeding")):
+            locked_id = individual["id"]
+            if not da.lock_individual_for_edit(locked_id, form.get("breeding")):
                 return problem(404, "Individual not found", f"No accessible individual with number {number}")
             # Reload under the lock — the first read was an unlocked snapshot.
             individual = da.get_individual(number, user_uuid)
             if individual is None:
                 return problem(404, "Individual not found", f"No accessible individual with number {number}")
+            # The number passed to another rabbit, between the reads or since the page that sends its id was read.
+            if individual["id"] != locked_id or form.get("id", locked_id) != locked_id:
+                return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ingenting sparades.")
 
             # Permission first: the sale and origin checks below would answer a non-editor otherwise.
             user = da.fetch_user_info(user_uuid)
             if user is None or not user.can_edit(individual["id"]):
                 return problem(403, "Forbidden", "Forbidden")
+            # Kön (#368): on a certificate it changes through the genebank manager, and a parent keeps the sex its
+            # litters name it by. Read under the lock, so a certificate issued while the form was open is seen; an
+            # unchanged value is an echo. The name is the owner's to change, certificate or not.
+            sex = form.get("sex", individual["sex"])
+            if sex != individual["sex"] and individual["is_registered"]:
+                return problem(409, "Conflict", SEX_ON_CERTIFICATE)
+            if sex != individual["sex"] and parent_sex_conflict(individual["id"], sex):
+                return problem(409, "Conflict", PARENT_KEEPS_SEX)
 
             error_response = _check_transfer(individual, form, user_uuid, buyer) or _check_origin_herd_change(
                 individual, form, user_uuid

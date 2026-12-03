@@ -1383,6 +1383,19 @@ FREE_TEXT_FIELDS = ("notes", "hair_notes", "color_note", "death_note", "eye_colo
 FREE_TEXT_RETENTION = timedelta(days=396)  # 13 months, rounded up
 
 
+SEX_ON_CERTIFICATE = "Kaninen har intyg. Könet står på intyget och ändras av genbanksansvarig."  # #368
+PARENT_KEEPS_SEX = "Kaninen är förälder i en kull och kan inte byta kön."
+
+
+def parent_sex_conflict(individual_id, sex):
+    """
+    `sex` contradicts a litter that names the rabbit as its mother or father; a null fits both (validate_parent_roles,
+    which runs only on the litter's own writes).
+    """
+    wrong = [column for column, fits in ((Breeding.mother, "female"), (Breeding.father, "male")) if sex and sex != fits]
+    return any(Breeding.select().where(column == individual_id).exists() for column in wrong)
+
+
 def actor_role(user, entry) -> frozenset[Role]:
     """{ACTOR} when `user` ran the logged command `entry`: only Undo derives it, never roles_for."""
     ran = ("code", entry.access_code_id) if entry.access_code_id is not None else ("user", entry.actor_id)
@@ -1473,6 +1486,13 @@ class Undo(Command):
         changed = sorted(key for key, value in entry.after.items() if _column_value(ctx.individual, key) != value)
         if changed:
             raise HerdTrackingConflict("Någon har ändrat samma uppgifter efteråt.", rows=changed)
+        # The rabbit page's rules for the sex (#368): an owner restores none the certificate now states, and a parent
+        # keeps the sex its litters name it by. The name is the owner's to change, certificate or not.
+        if "sex" in entry.before:
+            if ctx.state.certified and not editor:
+                raise HerdTrackingConflict(SEX_ON_CERTIFICATE)
+            if parent_sex_conflict(ctx.individual.id, entry.before["sex"]):
+                raise HerdTrackingConflict(PARENT_KEEPS_SEX)
         for key, value in entry.before.items():
             setattr(ctx.individual, key, _db_value(key, value))
         ctx.record("Undo", entry.after, entry.before, undoes=entry.operation_id, reason=note)

@@ -221,6 +221,15 @@ def make_machine(case, stats):
             self.ops.append({"op": row.operation_id, "kit": kit, "actor": actor, "command": "RecordAttestation"})
             stats["execute RecordAttestation: skrivet"] += 1
 
+        @staticmethod
+        def _sex_undo_refused(kit, actor, sex):
+            """#368: an owner restores no sex on a certified rabbit, and nobody one that its litters contradict."""
+            ind = db.Individual.get_by_id(kit)
+            certified = bool(ind.certificate or ind.digital_certificate)
+            contradicted_by = {"female": db.Breeding.father, "male": db.Breeding.mother}.get(sex)
+            parent = contradicted_by is not None and db.Breeding.select().where(contradicted_by == kit).exists()
+            return (certified and actor not in CORRECTORS) or parent
+
         def _expected(self, entry, actor, reason):
             """The status Undo should give, in the order it checks."""
             kit = entry["kit"]
@@ -242,6 +251,8 @@ def make_machine(case, stats):
                     return 403
                 return 200
             if any(self.model[kit][f] != v for f, v in entry["after"].items()):
+                return 409
+            if "sex" in entry["before"] and self._sex_undo_refused(kit, actor, entry["before"]["sex"]):
                 return 409
             return 200
 
@@ -325,7 +336,10 @@ def make_machine(case, stats):
                 return
             kind = data.draw(st.sampled_from(["edit", "death", "clear", "attest"]))
             if kind == "edit":
-                names = data.draw(st.sets(st.sampled_from(UNDOABLE_EDITS), min_size=1, max_size=3))
+                edits = UNDOABLE_EDITS
+                if self._sex_undo_refused(kit, actor, self.model[kit]["sex"]):
+                    edits = [f for f in edits if f != "sex"]  # that undo is refused, which the undo rule checks
+                names = data.draw(st.sets(st.sampled_from(edits), min_size=1, max_size=3))
                 command = EditDescription(self._edit(data, names))
             elif kind == "death":
                 command = RecordDeath(

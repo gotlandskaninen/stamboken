@@ -355,7 +355,13 @@
       "colorNote": "Color note",
       "saveSuccess": "{{number}} has been updated.",
       "saveError": "Could not save.",
-      "unexpectedError": "Unexpected error"
+      "unexpectedError": "Unexpected error",
+      "name": "Name",
+      "sex": "Sex",
+      "female": "Female",
+      "male": "Male",
+      "sexOnCertificate": "The sex is on the certificate. Contact the genebank manager if it needs to change.",
+      "certificateKeepsName": "The certificate shows the name from when it was issued."
     },
     "breadcrumb": {
       "myHerd": "My herd",
