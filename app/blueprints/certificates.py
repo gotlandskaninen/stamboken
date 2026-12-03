@@ -241,7 +241,7 @@ def update_certificate(i_number):
                 da.lock_individual_for_edit(individual.id)
             individual, ind_dict = _reread_under_lock(individual.id, user, form)
             # The sex on a certificate changes through the genebank's manager (#368), not by issuing it again.
-            if form.get("sex", individual.sex) != individual.sex:
+            if form.get("sex") is not None and form["sex"] != individual.sex:  # null is no change, as in _changed
                 raise _IndividualUpdateError({"message": SEX_BY_REQUEST, "problem_status": 409, "title": "Conflict"})
             # Paper→digital conversion assigns a digital number (this also clears
             # the paper certificate, in IssueDigitalCertificate or the scoped helper).
