@@ -598,11 +598,11 @@ Stamboken visar det nya namnet. Sidan säger det när du har sparat ett nytt nam
 Har kaninen ett intyg står könet på intyget. Då sparas inte det nya könet direkt,
 utan ändringen skickas som ett ärende till genbanksansvarig. Kaninens sida visar
 att ändringen väntar, och ärendet syns under **Mina inskick**. När
-genbanksansvarig har godkänt eller avslagit ändringen får du en notis, och under
+genbanksansvarig har godkänt eller avslagit ändringen får du en notis och ett mejl, och under
 **Mina inskick** står beslutet, med skälet om ändringen avslogs.
 
 Är du genbanksansvarig ändrar du könet direkt. Ett ärende om kön visas på
-kaninens sida, där du klickar **Godkänn** eller **Avslå** och skriver ett skäl.
+kaninens sida. Där klickar du **Godkänn**, eller **Avslå** och skriver varför.
 Ärendet finns också i inkorgen, med en länk till kaninen.
 
 Vill du ångra: klicka **Avsluta** och sedan **Kasta bort** i frågan "Kasta bort
