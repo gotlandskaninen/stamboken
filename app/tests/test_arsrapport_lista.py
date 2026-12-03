@@ -27,6 +27,8 @@ class ListaTest(ArsrapportTest):
         self.at(date(2026, 1, 15))
         self.round_ = self.round(2025)
         self.g1, self.g2 = self.herds[0], self.herds[1]
+        # DatabaseTest's G1-2111, born in 2021, was reported for 2024, so it is seen (#371)
+        ht_row("ATTESTATION", herd=self.g1, individual=self.individuals[0], herd_tracking_date=date(2024, 12, 31))
 
     def submitted(self, revision=1, rabbits=(), ops=(), at=FIRST_SUBMIT):
         """A submitted report for G1 2025 with one submission of `rabbits` that wrote `ops`."""
@@ -114,6 +116,28 @@ class ListaTest(ArsrapportTest):
         )
         self.assertEqual(rows["G1-2111"]["color"], "bleighe")
 
+    def test_list_needs_a_life_sign_since_the_year_before(self):
+        # #371: legacy marked a dead rabbit inactive without a death date; one not seen since 2023 is not listed.
+        rabbits = self.rabbits(self.g1, 8, born=date(2005, 5, 1))
+        old, attested, voided, corrected, moved, inactive, reported, died = rabbits
+        ht_row("ATTESTATION", herd=self.g1, individual=old, herd_tracking_date=date(2023, 12, 31))
+        ht_row("ATTESTATION", herd=self.g1, individual=attested, herd_tracking_date=date(2024, 1, 1))
+        _void(ht_row("ATTESTATION", herd=self.g1, individual=voided, herd_tracking_date=date(2025, 6, 1)), self.admin)
+        ht_row("CORRECTION", herd=self.g1, individual=corrected, herd_tracking_date=date(2025, 6, 1))
+        ht_row("TRANSFER", from_herd=self.g1, herd=self.g2, individual=moved, herd_tracking_date=date(2026, 1, 3))
+        # the is_active column is not read: an inactive rabbit seen this year is listed
+        db.Individual.update(is_active=None).where(db.Individual.id == old.id).execute()
+        db.Individual.update(is_active=False).where(db.Individual.id == inactive.id).execute()
+        ht_row("ATTESTATION", herd=self.g1, individual=inactive, herd_tracking_date=date(2025, 3, 1))
+        # a death registered after 31/12 shows the rabbit lived then
+        db.Individual.update(death_date=date(2026, 1, 5)).where(db.Individual.id == died.id).execute()
+
+        rows = self.listed()
+        self.assertEqual(set(rows), {"G1-2111", attested.number, moved.number, inactive.number, died.number})
+        self.assertEqual(rows[moved.number]["state"], "via_flytt")
+        # a rabbit in the report's latest submission stays on its list
+        self.assertIn(reported.number, self.listed(self.submitted(rabbits=(reported,))))
+
     def test_report_own_writes_keep_the_rabbit(self):
         # D3b: the report's own attestation, December sale, earlier death and January sale do not hide the rabbit.
         own_att, own_dec_sale, own_death, own_jan_sale, other_jan_sale = self.rabbits(self.g1, 5)
@@ -181,7 +205,7 @@ class ListaTest(ArsrapportTest):
     def test_rabbit_without_litter_is_listed_as_adult(self):
         # Review Focus 3
         lone = db.Individual.create(origin_herd=self.g1, number="G1-9001", certificate="C-G1-9001", sex="female")
-        ht_row("TRANSFER", herd=self.g1, individual=lone, herd_tracking_date=date(2023, 5, 1))
+        ht_row("TRANSFER", herd=self.g1, individual=lone, herd_tracking_date=date(2024, 5, 1))
         [young] = self.rabbits(self.g1, 1, born=date(2025, 1, 1))
         [old] = self.rabbits(self.g1, 1, born=date(2024, 12, 31))
         rows = self.listed()

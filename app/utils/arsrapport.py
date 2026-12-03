@@ -599,10 +599,25 @@ def dayless(data, individual_id, key):
     return isinstance(when, dict) and when.get("dag") is None
 
 
+def _seen_since_year_before(year):
+    """
+    Individual filter (#371): an active life sign from 1 January the year before `year` on, a birth then (a rabbit
+    without herd-tracking rows has its litter's) or a death date from then on, so the register knows the rabbit lived
+    then. Legacy left many a dead rabbit without a death date, and the register's is_active column is not kept up.
+    """
+    since = date(year - 1, 1, 1)
+    signs = HerdTracking.select(HerdTracking.individual).where(
+        ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS), HerdTracking.herd_tracking_date >= since
+    )
+    born = Breeding.select(Breeding.id).where(Breeding.birth_date >= since)
+    return Individual.id.in_(signs) | Individual.breeding.in_(born) | (Individual.death_date >= since)
+
+
 def _listed_5_2(herd, last):
     """
     Spec 5.2's list for `herd` on `last` (31 December), with innehav's filters: H holds the rabbit then, it has a
-    certificate (an empty paper number is none), is not voided, and is not dead on `last` by date or by note.
+    certificate (an empty paper number is none), is not voided, and is not dead on `last` by date or by note. It was
+    also seen in the year or the year before (_seen_since_year_before).
     """
     in_herd = HerdTracking.select(HerdTracking.individual).where(HerdTracking.herd == herd.id)
     # Limited to the rabbits that were ever in H before the window function runs, as innehav limits to the genebank.
@@ -618,6 +633,7 @@ def _listed_5_2(herd, last):
             (Individual.certificate.is_null(False) & (Individual.certificate != ""))
             | Individual.digital_certificate.is_null(False),
             Individual.death_date.is_null() | (Individual.death_date > last),
+            _seen_since_year_before(last.year),
         )
     )
     return {row["id"] for row in rows.dicts() if _alive_by_note(row, last)}
@@ -4682,7 +4698,7 @@ def report_fathers(herd, year):
     """
     The father picker: the herd's genebank's males that lived in `year` or in the longest gestation before it, since
     a litter of early January was mated in December (id, number, name), for a code session too, which has no use of
-    the logged-in searches. Nothing else about them.
+    the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before).
     """
     mated_from = date(year, 1, 1) - timedelta(days=MAX_GESTATION_DAYS)
     males = (
@@ -4694,6 +4710,7 @@ def report_fathers(herd, year):
             Individual.sex == "male",  # a castrated male too: the register accepts him as a father
             not_voided(),
             Individual.death_date.is_null(True) | (Individual.death_date >= mated_from),
+            _seen_since_year_before(year),
         )
         .order_by(Individual.number)
     )
@@ -4704,7 +4721,8 @@ def report_mothers(herd, year):
     """
     The mother picker, for a code session too: the herd's does at any time in `year` (id, number, name), those sold
     or dead since included, since a litter of May can be added in the autumn; not a doe that left the herd before
-    the year. The command still checks the doe's holder on the birth date.
+    the year, nor one not seen since the year before (_seen_since_year_before). The command still checks the doe's
+    holder on the birth date.
     """
     first, last = date(year, 1, 1), date(year, 12, 31)
     rows = HerdTracking.select(HerdTracking.individual).where(ht_not_voided())
@@ -4726,6 +4744,7 @@ def report_mothers(herd, year):
             not_voided(),
             Individual.id.in_(during) | Individual.id.in_(on_first) | untracked,
             Individual.death_date.is_null(True) | (Individual.death_date >= first),
+            _seen_since_year_before(year),
         )
         .order_by(Individual.number)
     )

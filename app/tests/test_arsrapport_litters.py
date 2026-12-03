@@ -328,6 +328,19 @@ class TestFathers(LitterApiTest):
         self.assertIn(self.buck.number, [m["number"] for m in self.api("GET", f"{REPORT}/hanar").get_json()["hanar"]])
         self.assertEqual(self.litter().status_code, 201)
 
+    def test_a_male_not_seen_since_the_year_before_is_not_offered(self):
+        """#371: a male of 2005 last seen in 2023 is not offered; one seen in 2024, or dead in December, is."""
+        old, seen, died = self.rabbits(self.h2, 3, born=date(2005, 5, 1), sexes=("male",))
+        ht_row("ATTESTATION", herd=self.h2, individual=old, herd_tracking_date=date(2023, 12, 31))
+        ht_row("ATTESTATION", herd=self.h2, individual=seen, herd_tracking_date=date(2024, 12, 31))
+        died.death_date = date(2024, 12, 20)
+        died.save()
+        self.login("owner")
+        males = [m["number"] for m in self.api("GET", f"{REPORT}/hanar").get_json()["hanar"]]
+        self.assertNotIn(old.number, males)
+        self.assertIn(seen.number, males)
+        self.assertIn(died.number, males)
+
     def test_the_father_list_needs_a_session_for_the_herd(self):
         self.assertEqual(self.api("GET", f"{REPORT}/hanar").status_code, 401)
         self.login("hjalp")
@@ -384,6 +397,15 @@ class TestMothers(LitterApiTest):
         self.assertIn(doe.id, [d["id"] for d in self.api("GET", f"{REPORT}/honor").get_json()["honor"]])
         saved = self.litter(mother=doe)
         self.assertEqual(saved.status_code, 201, saved.get_data(as_text=True))
+
+    def test_a_doe_not_seen_since_the_year_before_is_not_offered(self):
+        """#371: a doe of 2005 the herd still holds, last seen in 2023, is not offered."""
+        old = self.rabbits(self.h, 1, born=date(2005, 5, 1), sexes=("female",))[0]
+        ht_row("ATTESTATION", herd=self.h, individual=old, herd_tracking_date=date(2023, 12, 31))
+        self.login("owner")
+        offered = {d["id"] for d in self.api("GET", f"{REPORT}/honor").get_json()["honor"]}
+        self.assertNotIn(old.id, offered)
+        self.assertIn(self.doe.id, offered)
 
     def test_the_mother_list_needs_a_session_for_the_herd(self):
         self.assertEqual(self.api("GET", f"{REPORT}/honor").status_code, 401)
