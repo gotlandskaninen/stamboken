@@ -1243,6 +1243,16 @@ class TestBunnyUnpromote(DatabaseTest):
         self.assertEqual(resp.status_code, 409)
         self.assertEqual(resp.get_json()["title"], "certificate_issued")
 
+    def test_unpromote_refuses_a_current_certificate_without_its_number(self):
+        """migrate_37_to_38 left current PDF rows whose number was lost: the QR page still shows them as current."""
+        _, bunny, _ = self._make_promoted()
+        rabbit = db.Bunny.get_by_id(bunny.id).individual_id
+        db.DigitalCertificateV2.create(individual=rabbit, issued_by=self.admin, file_path="x.pdf", checksum="0")
+        self._login("man", "pass")
+        resp = self.client.post(f"/api/v2/bunny/{bunny.id}/unpromote")
+        self.assertEqual((resp.status_code, resp.get_json()["title"]), (409, "certificate_issued"))
+        self.assertEqual(db.Bunny.get_by_id(bunny.id).individual_id, rabbit)
+
     def test_unpromote_waits_for_a_sex_request(self):
         """#368: a request made while it had a certificate is decided first, or nobody could open it again."""
         _, bunny, _ = self._make_promoted(paper_certificate="PAP-900")
