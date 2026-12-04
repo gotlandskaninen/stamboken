@@ -55,6 +55,7 @@ class BlanketterTest(DatabaseTest):
             self.assertEqual((response.status_code, response.data), (200, PDF))
         self.assertIn("forsaljningsbevis.pdf", response.headers["Content-Disposition"])
         self.assertEqual(response.headers["Cache-Control"], "no-store, private")
+        self.assertNotIn("Last-Modified", response.headers)
         self.assertEqual(
             self.logged(), [("owner", {"action": "blankett-forsaljningsbevis", "actor_id": self.owner.id})] * 2
         )

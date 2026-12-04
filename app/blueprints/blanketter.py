@@ -33,7 +33,7 @@ def blankett_pdf(blankett):
         return problem(403, "Åtkomst nekad", "Blanketterna är för dig som har en besättning.")
     # The demo's audit rows go at the nightly sync, and nginx sends /api/ on the test host to production, so that
     # host is refused too (the same TEST_HOST as next-app/src/lib/mode.ts).
-    test_host = os.environ.get("TEST_HOST", "sb.gotlandskaninen.se").lower()
+    test_host = (os.environ.get("TEST_HOST") or "sb.gotlandskaninen.se").lower()
     if settings.service.demo_instance or request.host.split(":")[0].lower() == test_host:
         return problem(403, "Inte i testmiljön", "Hämta blanketterna i den riktiga Stamboken.")
     filename = BLANKETTER.get(blankett)
@@ -45,6 +45,7 @@ def blankett_pdf(blankett):
         path, mimetype="application/pdf", as_attachment=True, download_name=filename, conditional=False, etag=False
     )
     response.headers["Cache-Control"] = "no-store, private"
+    response.headers.pop("Last-Modified", None)  # or nginx may answer If-Modified-Since with a 304 of its own
     if request.method == "GET":  # a HEAD sends no file
         # The id too: changed_by is a name or an e-mail, which two accounts can share.
         log_export(Herd, f"blankett-{blankett}", actor_id=current_user.id)  # raises: no log, no file

@@ -59,6 +59,13 @@ describe("Blanketter", () => {
     expect(screen.getAllByText(/går inte att hämta just nu/)).toHaveLength(2);
   });
 
+  it("does not blame the herd when the user cannot be read", async () => {
+    mocks.getUser.mockResolvedValue(null);
+    await show();
+    expect(screen.getByText(/går inte att hämta just nu/)).toBeVisible();
+    expect(screen.queryByText(/för dig som har en besättning/)).toBeNull();
+  });
+
   it("links nothing without a herd", async () => {
     mocks.getUser.mockResolvedValue({ is_owner: null });
     await show();

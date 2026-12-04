@@ -61,7 +61,11 @@ export default async function BlanketterPage() {
     <>
       <Masthead eyebrow="Resurser" title="Blanketter" />
       <div className={styles.container}>
-        {!far ? (
+        {!user ? (
+          <p className={styles.intro}>
+            Blanketterna går inte att hämta just nu. Ladda om sidan om en stund.
+          </p>
+        ) : !far ? (
           <p className={styles.intro}>
             Blanketterna är för dig som har en besättning.
           </p>
