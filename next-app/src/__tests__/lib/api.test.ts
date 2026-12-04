@@ -86,6 +86,25 @@ describe("fetchApi mode-aware base URL selection", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("refuses a write that does not name the tab's environment", async () => {
+    const { fetchApi } = await import("@/lib/api");
+    cookieGetMock.mockReturnValue({ value: "prod" });
+    await expect(
+      fetchApi("/individual/1", { method: "PATCH" }),
+    ).rejects.toThrow(/expectedMode/);
+    await expect(fetchApi("/v2/tyck-till", { method: "post" })).rejects.toThrow(
+      /expectedMode/,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    // Reads, the tab's own environment and calls pinned to one backend pass.
+    await fetchApi("/user");
+    await fetchApi("/user", { method: "HEAD" });
+    await fetchApi("/individual/1", { method: "PATCH", expectedMode: "prod" });
+    await fetchApi("/v2/admin/role", { method: "POST", forceProd: true });
+    await fetchApi("/v2/arsrapport/rapport", { method: "PUT", byHost: true });
+    expect(fetch).toHaveBeenCalledTimes(5);
+  });
+
   it("mode=demo + API_TEST_INTERNAL_URL set -> api-test host", async () => {
     process.env.API_TEST_INTERNAL_URL = TEST_HOST;
     const url = await fetchedUrlFor("demo");
