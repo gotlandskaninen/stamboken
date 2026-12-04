@@ -38,16 +38,17 @@ from utils.database import (
     User,
     YearlyHerdReport,
     YearlyReportRound,
+    YearlyReportSubmission,
     not_voided,
 )
 from utils.herd_tracking import HerdTrackingError
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
-from utils.inbox_proposal import SALE_READING, build_proposal
+from utils.inbox_proposal import SALE_READING, build_proposal, sale_part
 from utils.individual_commands import lock_individual_for_edit
 from utils.individual_number_v2 import NUMBER_PATTERN, parse_number
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
-from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, forget_recipient, mail_kind
+from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, forget_recipient, is_address, mail_kind
 
 OPEN_STATES = ("ny", "tagen", "vantar_uppfodare", "vantar_foralder", "hos_genbanksansvarig", "ofullstandig")
 CLOSED_STATES = ("klar", "dubblett", "skrap")
@@ -86,7 +87,7 @@ NOTICE_TEXTS = {
     "lamnad": "En post har lämnats till genbanksansvarig",
     "foralder_inlagd": "Föräldern är inlagd, och posten väntar inte längre",
     "klar": "Ditt inskick är klart",
-    "svar": "Uppfödaren har svarat",
+    "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
 }
@@ -802,19 +803,50 @@ def retention_start(item):
     return max(when for when in (item.received_at, answered, marked) if when)
 
 
-def mail_sender(item, kind, params, **options):
+def sender_recipient(item):
     """
-    Queues `kind` to the item's uploader, or else to the address a mailed item came from, but only when Gmail
-    authenticated it: a forged From must never make us mail its victim. An upload with no account (a link's, S7) goes
-    to its `member`; a mail's `member` is matched from its From, so never that. None without any.
+    Who a mail to the item's sender goes to, (recipient kind, id): its uploader, or else the address a mailed item
+    came from, but only when Gmail authenticated it: a forged From must never make us mail its victim. An upload with
+    no account (a link's, S7) goes to its `member`; a mail's `member` is matched from its From, so never that. None
+    without any.
     """
     if item.sender_user_id is not None:
-        recipient = ("user", item.sender_user_id)
-    elif item.sender_address and item.sender_authenticated:
-        recipient = ("inbox_sender", item.id)
-    elif item.kind == "upload" and item.member_id is not None:
-        recipient = ("member", item.member_id)
-    else:
+        return ("user", item.sender_user_id)
+    if item.sender_address and item.sender_authenticated:
+        return ("inbox_sender", item.id)
+    if item.kind == "upload" and item.member_id is not None:
+        return ("member", item.member_id)
+    return None
+
+
+def reply_recipient(item):
+    """sender_recipient for "Svara avsändaren", but None when the account or member it names has no address."""
+    recipient = sender_recipient(item)
+    if recipient is not None and recipient[0] != "inbox_sender":
+        model = User if recipient[0] == "user" else Member
+        if not is_address(model.select(model.email).where(model.id == recipient[1]).scalar()):
+            return None
+    return recipient
+
+
+def reply_to(item):
+    """Who "Svara avsändaren" mails, as the handler sees it before sending: a name, or the address; None if nobody."""
+    recipient = reply_recipient(item)
+    if recipient is None:
+        return None
+    kind, ident = recipient
+    if kind == "user":
+        return person_names([ident])[ident]
+    if kind == "member":
+        member = Member.get_by_id(ident)
+        return f"{member.first_name} {member.last_name}".strip()
+    return item.sender_address
+
+
+def mail_sender(item, kind, params, **options):
+    """Queues `kind` to the item's sender (sender_recipient); None without one."""
+    recipient = sender_recipient(item)
+    if recipient is None:
         return None
     options.update(ref=("inbox_item", item.id), herd=item.herd_id, genebank=item.genebank_id)
     return enqueue_mail(kind, *recipient, params, **options)
@@ -1191,6 +1223,7 @@ def documents_json(documents, report=False, user=None):
 
 
 _MENTION = re.compile(rf"\b{NUMBER_PATTERN.pattern}\b")
+_LETTERED = re.compile(r"\s*([A-Za-z])\s*\d")  # the letter before a number read on a certificate
 
 
 def _rabbit_numbers(item, events, user):
@@ -1297,6 +1330,7 @@ def item_detail(item, user):
     names = person_names([e.user_id for e in events])
     arrived = next((e.detail or {} for e in events if e.kind == "inkommen"), {})
     mail = (e.detail for e in events if e.detail and e.kind in ("inkommen", "svar"))
+    sent = questions_sent(item)
     return {
         **items_json([item])[0],
         "subject": arrived.get("subject"),
@@ -1306,12 +1340,49 @@ def item_detail(item, user):
         "message": item.message,
         "mentioned_individuals": _rabbit_numbers(item, events, user),
         "sender_address": item.sender_address,
+        "reply_to": reply_to(item),
+        "herd_choices": herd_choices(item),
         "documents": documents_json(documents, report_photo(item), user),
         "events": [
-            {"id": e.id, "at": _iso(e.at), "kind": e.kind, "user": _person(e.user_id, names), "detail": e.detail}
+            {
+                "id": e.id,
+                "at": _iso(e.at),
+                "kind": e.kind,
+                "user": _person(e.user_id, names),
+                "detail": e.detail,
+                **({"mail": sent.get(e.id)} if e.kind == "fraga" else {}),
+            }
             for e in events
         ],
         "registered": registered_rabbit(item),
+    }
+
+
+def questions_sent(item):
+    """
+    The mail of each question on the item (inlasning.fraga), by its `fraga` event: whom it went to, as a name (none
+    for a mailed item's address, which the history never shows) and the herd, and the mail queue's status.
+    """
+    rows = list(
+        MailMessage.select().where(
+            (MailMessage.kind == "inlasning.fraga")
+            & (MailMessage.ref_type == "inbox_item")
+            & (MailMessage.ref_id == item.id)
+        )
+    )
+    users = person_names([r.recipient_id for r in rows if r.recipient_kind == "user"])
+    member_ids = [r.recipient_id for r in rows if r.recipient_kind == "member"]
+    members = Member.select(Member.id, Member.first_name, Member.last_name).where(Member.id.in_(member_ids))
+    names = {"user": users, "member": {m.id: f"{m.first_name} {m.last_name}".strip() for m in members}}
+    herds = Herd.select(Herd.id, Herd.herd).where(Herd.id.in_([r.herd_id for r in rows if r.herd_id]))
+    numbers = {h.id: h.herd for h in herds}
+    return {
+        r.params.get("event_id"): {
+            "name": names.get(r.recipient_kind, {}).get(r.recipient_id),
+            "herd": numbers.get(r.herd_id),
+            "status": r.status,
+        }
+        for r in rows
     }
 
 
@@ -1508,6 +1579,100 @@ def herd_holder(herd_id):
         .order_by(Member.id)
         .first()
     )
+
+
+def _sender_herds(item):
+    """The herds of the membership of the item's sender in the member register (its `member`), as _match finds them."""
+    if item.member_id is None:
+        return []
+    membership = Member.select(Member.membership).where(Member.id == item.member_id).scalar()
+    if membership is None:
+        return []
+    return list(Herd.select(Herd.id, Herd.herd, Herd.genebank).where(Herd.membership == membership).order_by(Herd.herd))
+
+
+def saved_items():
+    """
+    The items that put something on a rabbit: a copy, a registration, a sale, or any write traced to one of their
+    documents ("inlagd från foto av"). They are never deleted (inbox_purge), and their herd stays (_herd_refusal).
+    """
+    traced = InboxOperation.select(InboxOperation.document).where(InboxOperation.document.is_null(False))
+    return InboxDocument.select(InboxDocument.item).where(
+        InboxDocument.public_path.is_null(False)
+        | InboxDocument.individual.is_null(False)
+        | InboxDocument.herd_tracking_id.is_null(False)
+        | InboxDocument.id.in_(traced)
+    )
+
+
+def _herd_refusal(item):
+    """
+    Why the item's herd may not be chosen among its sender's (…/besattning), or None: never from an address Gmail
+    did not confirm (anyone can write another's From), never over a herd the item came with, and never once
+    something is saved through it, which was checked against the herd's genebank.
+    """
+    if item.sender_authenticated is False:
+        return "Avsändaren är inte bekräftad, så besättningen kan inte väljas bland avsändarens."
+    if item.herd_id is not None and not item.events.where(InboxEvent.kind == "besattning").exists():
+        return "Posten har redan en besättning."
+    if (
+        saved_items().where(InboxDocument.item == item.id).exists()
+        or item.events.where(InboxEvent.kind.in_(("sparad", "matrikel_andrad"))).exists()
+        or YearlyHerdReport.select().where(YearlyHerdReport.inbox_item_id == item.id).exists()
+        # a later Ändra through another item moves the report's inbox_item_id; the submission keeps this one
+        or YearlyReportSubmission.select()
+        .where(YearlyReportSubmission.data.contains({"inbox_item_id": item.id}))
+        .exists()
+    ):
+        return "Något är redan sparat genom posten, så besättningen kan inte bytas."
+    return None
+
+
+def herd_choices(item):
+    """
+    "Välj besättning" for an item whose sender the member register knows but has several herds, while it may be
+    chosen (_herd_refusal): [{herd, genebank_id, suggested}]. `suggested` marks the one herd whose letter the
+    numbers read on its certificates and written in its text all share; it is only a suggestion, as the item's
+    genebank decides who may work it.
+    """
+    if _herd_refusal(item) is not None:
+        return []
+    herds = _sender_herds(item)
+    read = (str((d.interpretation or {}).get("genbanksnr") or "") for d in item.documents)
+    letters = {m[1].upper() for m in map(_LETTERED.match, read) if m}  # "Nr 9001" has no letter to speak of
+    letters |= {m[0][0].upper() for m in _MENTION.finditer(item.message or "") if parse_number(m[0])}
+    matching = [herd for herd in herds if herd.herd[:1].upper() in letters]
+    pick = matching[0] if len(matching) == 1 else None
+    return [{"herd": h.herd, "genebank_id": h.genebank_id, "suggested": h is pick} for h in herds]
+
+
+def choose_herd(item, user, number):
+    """
+    "Välj besättning" (POST …/besattning): the handler gives the item one of its sender's herds, or another of them
+    until something is saved through it (_herd_refusal). The herd's genebank becomes the item's and decides who may
+    work it, so the handler must work in it. The proposals of its read documents were built against another
+    genebank and herd, or none, so they are built again, whatever their status: one dismissed may be taken back,
+    and one retyped keeps its proposal, which is shown to whoever works the item's genebank.
+    """
+    require_handler(item, user)
+    if item.state != "tagen":
+        raise InboxError(409, "Posten väntar. Arbeta vidare med den för att välja besättning.")
+    if refusal := _herd_refusal(item):
+        raise InboxError(409, refusal)
+    herd = next((h for h in _sender_herds(item) if h.herd == number), None)
+    if herd is None:
+        raise InboxError(400, "Välj en av avsändarens besättningar.")
+    if not can_handle(user, herd.genebank_id):
+        raise InboxError(403, "Du arbetar inte i besättningens genbank.")
+    item.herd, item.genebank = herd.id, herd.genebank_id
+    item.save()
+    log_event(item, user, "besattning", herd=herd.herd)
+    for document in item.documents.where(InboxDocument.interpretation.is_null(False)):
+        proposal = build_proposal(document.interpretation, item.genebank_id, item.herd_id)
+        if "sale" in (document.proposal or {}):  # the seller and buyer were read (inbox_interpreter)
+            proposal["sale"] = sale_part(document.interpretation, item.genebank_id, proposal["fields"])
+        document.proposal = proposal
+        document.save(only=[InboxDocument.proposal])
 
 
 def saved(item, document, user, individual, action, paper_number=None):

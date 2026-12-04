@@ -2,57 +2,79 @@
 
 import { useState, useTransition } from "react";
 import type { Rect } from "../lib";
-import { askBreeder } from "./ask";
+import { askBreeder, type AskTo } from "./ask";
 import styles from "../inkorg.module.css";
 
+const LABEL: Record<AskTo, string> = {
+  avsandaren: "Svara avsändaren",
+  innehavaren: "Fråga uppfödaren",
+};
+
 /**
- * "Fråga uppfödaren": a question by mail to the herd's holder, who answers by
- * replying. With "Bifoga utsnitt" a frame lies on the photo (the caller draws
- * it with the photo's rectangle editor) and its part of the photo goes along.
- * `crop` is the frame in the document's saved rotation, as the API takes it,
- * and `turn` that rotation and the straighten it was drawn in.
+ * "Svara avsändaren" and "Fråga uppfödaren": a question by mail to the item's
+ * sender (`replyTo`, who the API says gets it, null when nobody can) or to the
+ * holder of `herd`, who answers by replying. The form says who gets the mail
+ * before it goes. With "Bifoga utsnitt" a frame lies on the photo (the caller
+ * draws it with the photo's rectangle editor) and its part of the photo goes
+ * along. `crop` is the frame in the document's saved rotation, as the API
+ * takes it, and `turn` that rotation and the straighten it was drawn in.
  */
 export function AskBreeder({
   itemId,
+  replyTo,
+  herd,
   documentId,
   crop,
   turn,
   onFrame,
 }: {
   itemId: number;
+  replyTo: string | null;
+  herd: string | null;
   documentId: number | null;
   crop: Rect | null;
   turn: { rotation: number; straighten: number } | null;
   onFrame: (on: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState<AskTo | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const close = () => {
-    setOpen(false);
+    setTo(null);
     setText("");
     setError(null);
     onFrame(false);
   };
 
-  if (!open)
+  const choices = [
+    ...(replyTo ? (["avsandaren"] as const) : []),
+    ...(herd ? (["innehavaren"] as const) : []),
+  ];
+  if (!choices.length) return null;
+
+  if (!to)
     return (
-      <button
-        type="button"
-        className="sb-btn sb-btn-secondary sb-btn-sm"
-        aria-expanded={false}
-        onClick={() => setOpen(true)}
-      >
-        Fråga uppfödaren
-      </button>
+      <div className={styles.row}>
+        {choices.map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            aria-expanded={false}
+            onClick={() => setTo(choice)}
+          >
+            {LABEL[choice]}
+          </button>
+        ))}
+      </div>
     );
 
   return (
     <form
       className={styles.ask}
-      aria-label="Fråga uppfödaren"
+      aria-label={LABEL[to]}
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
@@ -60,14 +82,16 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
-          const res = await askBreeder(itemId, text, part);
+          const res = await askBreeder(itemId, text, part, to);
           if (res.ok) close();
           else setError(res.problem.detail);
         });
       }}
     >
       <label className="sb-label">
-        Frågan går per mejl till besättningens innehavare. Svaret hamnar här.
+        {to === "avsandaren"
+          ? `Mejlet går till ${replyTo}. Svaret hamnar här.`
+          : `Frågan går per mejl till innehavaren av ${herd}. Svaret hamnar här.`}
         <textarea
           className="sb-input"
           value={text}
@@ -100,7 +124,7 @@ export function AskBreeder({
       )}
       <div className={styles.row}>
         <button type="submit" className="sb-btn sb-btn-sm" disabled={pending}>
-          Skicka frågan
+          Skicka
         </button>
         <button
           type="button"

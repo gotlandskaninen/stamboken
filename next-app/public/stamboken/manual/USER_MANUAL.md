@@ -1530,14 +1530,20 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    in får besked. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
    handläggare med **Klar** (**Besvarat** för typen Meddelande) när det är besvarat.
 
-Behöver du fråga uppfödaren, till exempel om en siffra som är svår att läsa: klicka
-**Fråga uppfödaren**, skriv frågan och klicka **Skicka frågan**. Frågan går per mejl till
-besättningens innehavare enligt matrikeln. Med **Bifoga utsnitt** lägger sig en streckad
-ram på fotot; dra ramen runt det frågan gäller, så följer den delen av fotot med mejlet.
-Ärendet väntar på uppfödaren tills svaret kommer. Svaret syns i **Historik**, ärendet blir
-ditt och taget igen, och du får en notis. Ett svar från någon annan, eller från en
-avsändare som inte gick att bekräfta, blir ett eget ärende med raden **Gäller kanske**
+Behöver du fråga något, till exempel om en siffra som är svår att läsa, finns två knappar.
+**Svara avsändaren** mejlar den som skickade in ärendet, också när ärendet saknar besättning.
+**Fråga uppfödaren** mejlar besättningens innehavare enligt matrikeln. Formuläret visar vem
+mejlet går till innan du skickar. Skriv frågan och klicka **Skicka**. Med **Bifoga utsnitt**
+lägger sig en streckad ram på fotot; dra ramen runt det frågan gäller, så följer den delen av
+fotot med mejlet. Ärendet väntar på svar tills svaret kommer. Frågorna och svaren syns överst i
+ärendet, med vem frågan gick till, om mejlet har skickats och om svaret har kommit. När svaret
+kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från någon annan, eller
+från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden **Gäller kanske**
 och en länk till ditt ärende.
+
+Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
+**Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går
+att ändra tills något har sparats genom ärendet.
 
 Går ärendet inte att avsluta väljer du **Väntar på förälder** (ange förälderns
 individnummer; ärendet blir taget igen när föräldern läggs in), **Ofullständig** (skriv
@@ -1664,7 +1670,7 @@ avsändarens adress (med "Avsändaren är inte bekräftad" när den inte gick at
 mejl skickas då till adressen), **Gäller kanske** när det kan höra till ett annat ärende, och
 **Sparades inte** med namnen på bilagor som inte är foton eller PDF, är större än 25 MB
 eller kom efter de tio första bilderna. På ett klart intyg finns **Gör om maskningen** för dem som
-får. **Fråga uppfödaren** finns när ärendet är ditt
+får. **Svara avsändaren** och **Fråga uppfödaren** finns när ärendet är ditt
 och taget, se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 På ett dokument av typen Årsblankett finns **Mata in årsrapporten**, som öppnar blanketten
