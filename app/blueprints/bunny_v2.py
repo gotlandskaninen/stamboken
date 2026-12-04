@@ -124,7 +124,7 @@ def add_bunnies(breeding, count=1, **fields) -> list:
 
 def unlisted_individuals(breeding):
     """The litter's rabbits without a roster row: migrated from legacy, or added with "Lägg till kanin"."""
-    # This litter's rows only: a rabbit moved to another litter (ChangeBreeding) leaves its row behind
+    # This litter's rows only: a MoveToLitter before 2026-12 left the rabbit's row in the old litter
     has_row = Bunny.select().where((Bunny.individual == Individual.id) & (Bunny.breeding == breeding))
     return (
         Individual.select()
