@@ -336,7 +336,9 @@ class UpdateReplacesV1Test(CertV2Mixin, FlaskTest):
     def test_no_update_without_the_original(self):
         rabbit = self.individuals[0]  # a digital number, and no file in S3
         db.Individual.update(certificate=None, digital_certificate=4712).where(db.Individual.id == rabbit.id).execute()
-        self.assertIn(cert_v1.NO_PDF, self.update(rabbit, status=409))
+        with self.assertLogs("herdbook.cert_v2_api", "WARNING") as logged:
+            self.update(rabbit, status=409)
+        self.assertIn(cert_v1.NO_PDF, logged.output[0])
         self.assertFalse(os.path.exists(os.path.join(self.archive, "4712.pdf")))
         self.assertEqual(
             db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == rabbit.id).count(), 0
@@ -348,9 +350,17 @@ class UpdateReplacesV1Test(CertV2Mixin, FlaskTest):
             self.update(self.rabbit, status=503)
         self.assertFalse(os.path.exists(os.path.join(self.archive, "4711.pdf")))
 
+    def test_no_update_when_the_archive_cannot_be_written(self):
+        with patch.object(cert_v1.os, "fsync", side_effect=OSError("disk full")):
+            self.update(self.rabbit, status=503)
+        self.assertFalse(os.path.exists(os.path.join(self.archive, "4711.pdf")))
+        self.assertFalse(db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == self.rabbit.id))
+
     def test_no_update_from_another_certificates_original(self):
         rabbit = self.v1_rabbit(self.individuals[0], 4712, Nummer="4713")
-        self.assertIn(cert_v1.OTHER_CERTIFICATE, self.update(rabbit, status=409))
+        with self.assertLogs("herdbook.cert_v2_api", "WARNING") as logged:
+            self.update(rabbit, status=409)
+        self.assertIn(cert_v1.OTHER_CERTIFICATE, logged.output[0])
         self.assertEqual(
             db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == rabbit.id).count(), 0
         )

@@ -273,10 +273,14 @@ def update_certificate(i_number):
         return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
     except SigningUnavailableError:
         return problem(503, "Service Unavailable", "Certifikatsignering är tillfälligt otillgänglig")
-    except V1Stop as exc:  # as reissue-v1 refuses it, nothing is written (#368)
-        return problem(409, "Conflict", f"Det gamla intyget kunde inte sparas undan ({exc.reason}). {CONTACT_MANAGER}")
-    except (ClientError, BotoCoreError):
-        return problem(503, "Service Unavailable", "Det gamla intyget går inte att hämta just nu. Försök igen senare.")
+    except V1Stop as exc:  # as reissue-v1 refuses it, nothing is written (#368); the reason is for the operator
+        logger.warning("update of %s refused: the v1 original was not kept (%s)", i_number, exc.reason)
+        return problem(
+            409, "Conflict", f"Intyget uppdaterades inte: det gamla intyget kunde inte sparas. {CONTACT_MANAGER}"
+        )
+    except (ClientError, BotoCoreError, OSError):  # S3, or the archive's disk
+        logger.exception("update of %s: the v1 original could not be read or kept", i_number)
+        return problem(503, "Service Unavailable", "Intyget uppdaterades inte. Försök igen senare.")
 
     invalidate_caches(individual)
     return jsonify(_cert_entity(cert_row)), 200
