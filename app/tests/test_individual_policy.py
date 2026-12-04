@@ -124,7 +124,7 @@ class TestIndividualPolicy(unittest.TestCase):
 
     def test_matrix_covers_every_role_field_state(self):
         fields = sum(len(f) for f in COMMAND_FIELDS.values())
-        self.assertEqual(len(matrix()), fields * 2 ** len(Role) * 4)
+        self.assertEqual(len(matrix()), fields * 2 ** len(Role) * len(STATES))
         covered = {field for fields in COMMAND_FIELDS.values() for field in fields}
         self.assertLessEqual(UNDERLAG_FIELDS, covered)
 

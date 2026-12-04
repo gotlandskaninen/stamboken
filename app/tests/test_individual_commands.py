@@ -30,6 +30,7 @@ from utils.herd_tracking import (  # noqa: E402
 from utils.individual_commands import (  # noqa: E402
     AssignPaperCertificate,
     ChangeOriginHerd,
+    ChangeSex,
     ClearFields,
     Command,
     EditDescription,
@@ -382,7 +383,9 @@ class TestEditDescription(IndividualTest):
 
     def test_caretaker_edits_name_and_sex(self):
         """Namn and Kön on the rabbit page (#368): a caretaker may, as the owner may."""
-        self._run(self._caretaker(), EditDescription({"name": "Fullt namn", "sex": "male"}))
+        caretaker = self._caretaker()
+        self._run(caretaker, EditDescription({"name": "Fullt namn"}))
+        self._run(caretaker, ChangeSex({"sex": "male"}))
         self.assertEqual((self._stored().name, self._stored().sex), ("Fullt namn", "male"))
 
     def test_viewer_is_refused_forbidden(self):

@@ -11,7 +11,16 @@ from datetime import date, datetime
 from flask import Blueprint, jsonify, request, session
 from flask_login import current_user
 from peewee import DataError, DoesNotExist, IntegrityError, fn
-from utils.database import DATABASE, Breeding, Bunny, Color, Individual, User, lock_individuals
+from utils.database import (
+    DATABASE,
+    Breeding,
+    Bunny,
+    Color,
+    DigitalCertificateV2,
+    Individual,
+    User,
+    lock_individuals,
+)
 from utils.herd_tracking import HerdTrackingError, lock_buyer_items, void_all_for_unpromote
 from utils.inbox_purge import remove_originals
 from utils.individual_number_v2 import (
@@ -31,6 +40,7 @@ from utils.individual_number_v2 import (
     record_number_choice,
     validate_first_certificate,
 )
+from utils.sex_request import open_request
 
 from .common import check_genebank_access, json_login_required, problem, rex_problem
 
@@ -580,8 +590,17 @@ def unpromote_bunny(bunny_id):
         # first, then the Individual): a mating either commits before this check or sees the void.
         lock_individuals([bunny.individual_id])
         individual = Individual.get_by_id(bunny.individual_id)
-        if individual.certificate or individual.digital_certificate:
+        current_pdf = DigitalCertificateV2.select().where(  # also one whose number was lost (37→38)
+            DigitalCertificateV2.individual == individual.id, DigitalCertificateV2.is_current
+        )
+        if individual.certificate or individual.digital_certificate or current_pdf.exists():
             raise RosterActionError(409, "certificate_issued", "Cannot unpromote an individual with a certificate")
+        # #368: a request left from when it had a certificate would wait for a rabbit nobody can open. Read under
+        # the rabbit's lock, which a new request takes too.
+        if open_request(individual.id) is not None:
+            raise RosterActionError(
+                409, "sex_request_open", "Ett ärende om kön väntar på kaninen. Avgör det på kaninens sida först."
+            )
         # A voided parent drops out of the genetics pedigree while its kits still name it.
         if Breeding.select().where((Breeding.mother == individual) | (Breeding.father == individual)).exists():
             raise RosterActionError(409, "has_offspring", "Cannot unpromote an individual that is a parent")

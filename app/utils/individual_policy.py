@@ -9,7 +9,7 @@ rendered on its own (`python -m utils.individual_policy`).
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import combinations
 
@@ -30,6 +30,7 @@ class Role(StrEnum):
 class State:
     certified: bool  # certificate or digital_certificate is set (truthy)
     outside_genebank: bool  # current herd is GX1/MX1
+    at_origin: bool = True  # current herd is the origin herd: the breeder still has the rabbit (#368)
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,7 @@ class Allow:
     role: Role
     certified: bool | None = None  # None = both
     outside_genebank: bool | None = None  # None = both
+    at_origin: bool | None = None  # None = both
 
     def matches(self, command: str, roles: frozenset[Role], state: State) -> bool:
         return (
@@ -45,6 +47,7 @@ class Allow:
             and self.role in roles
             and self.certified in (None, state.certified)
             and self.outside_genebank in (None, state.outside_genebank)
+            and self.at_origin in (None, state.at_origin)
         )
 
 
@@ -69,6 +72,10 @@ POLICY: tuple[Allow, ...] = (
     *[Allow("TransferIndividual", r, outside_genebank=False) for r in HOLDERS],  # #326: a caretaker sells too
     *[Allow(c, r) for c in CERT_GUARDED for r in EDITORS],
     *[Allow(c, r, certified=False) for c in CERT_GUARDED for r in HOLDERS],
+    # #368 (Jonas 2026-12-04): the breeder corrects the sex they attested; a buyer asks the genebank's manager.
+    *[Allow("ChangeSex", r) for r in EDITORS],
+    *[Allow("ChangeSex", r, certified=False) for r in HOLDERS],
+    *[Allow("ChangeSex", r, at_origin=True) for r in HOLDERS],
     Allow("ChangeOriginHerd", Role.ADMIN),
     Allow("ChangeOriginHerd", Role.MANAGER_ORIGIN),  # IR-28; Entry applies too
     # Not a command: TransferIndividual and ChangeOriginHerd ask it when the genebank changes (IR-54).
@@ -87,17 +94,12 @@ POLICY: tuple[Allow, ...] = (
 )
 # The inbox handler (utils.inbox.InboxGrant) may do what the owner may. That leaves out the corrections, which
 # are a manager's or an admin's (ADR-0017 level 2), and any rabbit in GX1/MX1, which Entry keeps out.
-POLICY += tuple(
-    Allow(row.command, Role.HANDLAGGARE, row.certified, row.outside_genebank)
-    for row in POLICY
-    if row.role == Role.OWNER
-)
+POLICY += tuple(replace(row, role=Role.HANDLAGGARE) for row in POLICY if row.role == Role.OWNER)
 
 # Command -> form fields, for the matrix.
 COMMAND_FIELDS: Mapping[str, tuple[str, ...]] = {
     "EditDescription": (
         "name",
-        "sex",
         "color",
         "color_note",
         "eye_color",
@@ -111,6 +113,7 @@ COMMAND_FIELDS: Mapping[str, tuple[str, ...]] = {
         "is_active",
         "has_photo",
     ),
+    "ChangeSex": ("sex",),
     "RecordDeath": ("death_date", "death_note", "butchered"),
     "ClearFields": ("death_date", "death_note", "butchered", "castration_date"),
     "SetMeasurements": ("weights", "bodyfat"),
@@ -127,7 +130,12 @@ COMMAND_FIELDS: Mapping[str, tuple[str, ...]] = {
     "Undo": ("undo",),
 }
 
-STATES = tuple(State(certified, outside) for outside in (False, True) for certified in (False, True))
+STATES = tuple(
+    State(certified, outside, at_origin)
+    for outside in (False, True)
+    for at_origin in (True, False)
+    for certified in (False, True)
+)
 ROLE_SETS = tuple(frozenset(c) for n in range(len(Role) + 1) for c in combinations(Role, n))
 
 
@@ -153,6 +161,7 @@ def matrix() -> list[tuple[str, str, frozenset[Role], State, bool]]:
 
 def _state_label(state: State) -> str:
     label = "certifierad" if state.certified else "ocertifierad"
+    label = label if state.at_origin else f"{label}, såld"
     return f"{label}, GX1/MX1" if state.outside_genebank else label
 
 
