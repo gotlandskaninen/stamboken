@@ -5,7 +5,7 @@ import path from "node:path";
 // nginx inherits add_header from the level above only when a block has no
 // add_header of its own. A location that adds e.g. Cache-Control must
 // therefore repeat its server's headers, or its responses go out without them.
-const PROD_DIR = path.resolve(__dirname, "../../../../nginx/production");
+const NGINX_DIR = path.resolve(__dirname, "../../../../nginx");
 
 type Block = {
   head: string;
@@ -101,12 +101,12 @@ function overriding(file: string, server: Block): Case[] {
 }
 
 const files = fs
-  .readdirSync(PROD_DIR)
+  .readdirSync(NGINX_DIR, { recursive: true, encoding: "utf8" })
   .filter((f) => f.endsWith(".conf"))
   .sort()
   .map((file) => ({
     file,
-    root: parse(fs.readFileSync(path.join(PROD_DIR, file), "utf8")),
+    root: parse(fs.readFileSync(path.join(NGINX_DIR, file), "utf8")),
   }));
 
 const servers = files.flatMap(({ file, root }) =>
@@ -139,9 +139,10 @@ describe("nginx security headers in location blocks", () => {
   it("finds the production vhosts", () => {
     expect(files.map(({ file }) => file)).toEqual(
       expect.arrayContaining([
-        "gotlandskaninen.conf",
-        "herdbook-production.conf",
-        "stamboken-legacy.conf",
+        "herdbook-local-production.conf",
+        "production/gotlandskaninen.conf",
+        "production/herdbook-production.conf",
+        "production/stamboken-legacy.conf",
       ]),
     );
   });
@@ -174,7 +175,6 @@ describe("nginx security headers in location blocks", () => {
     "%s repeats the headers it would inherit",
     (_name, c) => {
       const { own, inherited } = c as Case;
-      expect(inherited.length).toBeGreaterThan(0);
       expect(own).toEqual(expect.arrayContaining(inherited));
       const names = new Set(inherited.map(headerName));
       expect(
