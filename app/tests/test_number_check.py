@@ -148,9 +148,10 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         litter = self._litter(date(2025, 4, 3), 1)
         self._login()
         data = self._check(breeding_id=litter.id, paper_number="g1-25012").get_json()
-        self.assertEqual((data["paper_number"], data["stamboken_number"]), ("G1-2512", "G1-2512"))
-        self.assertEqual(self._kinds(data), ["number_taken"])
-        self.assertEqual(data["conflicts"][0]["holder"]["number"], "G1-25012")
+        # The padded row holds position 2 in parse_number's form: Stamboken gives the next free one (#397).
+        self.assertEqual((data["paper_number"], data["stamboken_number"]), ("G1-2512", "G1-2511"))
+        self.assertEqual(self._kinds(data), ["position", "number_taken"])
+        self.assertEqual(data["conflicts"][1]["holder"]["number"], "G1-25012")
 
     def test_certificate_taken_and_duplicate_rabbit(self):
         litter = self._litter(date(2025, 4, 3), 1, **self._parents())

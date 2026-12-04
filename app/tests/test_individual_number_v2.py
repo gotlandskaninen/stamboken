@@ -778,6 +778,38 @@ class TestNumberHeldElsewhere(DatabaseTest):
         self.assertEqual(str(ctx.exception), "position_taken")
 
 
+class TestPositionsInParsedForm(DatabaseTest):
+    """A litter's positions are read in parse_number's form, and every live rabbit in it counts against its size."""
+
+    def setUp(self):
+        super().setUp()
+        herd = self.herds[0]
+        self.first = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2030, 3, 1), litter_number=1, litter_size=4
+        )
+        self.second = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2030, 3, 2), litter_number=2, litter_size=1
+        )
+        db.Individual.create(number="G1-3011", origin_herd=herd, breeding=self.first)
+        db.Individual.create(number="G1-30013", origin_herd=herd, breeding=self.first)  # legacy, zero-padded: 3
+        db.Individual.create(number="G1-30012", origin_herd=herd, breeding=self.second)  # moved in, kept its number
+
+    def test_a_zero_padded_number_takes_its_position(self):
+        state = _get_litter_state("G1", self.first)
+        self.assertEqual((state["used_positions"], state["available_positions"][0]), ([1, 3], 4))
+        self.assertEqual(generate_individual_number("G1", self.first), "G1-3014")
+        with self.assertRaises(ValueError) as ctx:
+            generate_individual_number("G1", self.first, position=2)
+        self.assertEqual(str(ctx.exception), "position_taken")
+
+    def test_a_rabbit_moved_into_a_litter_counts_against_its_size(self):
+        state = _get_litter_state("G1", self.second)
+        self.assertEqual((state["current_count"], state["blocked_count"]), (1, 1))
+        with self.assertRaises(ValueError) as ctx:
+            generate_individual_number("G1", self.second)
+        self.assertEqual(str(ctx.exception), "litter_size")
+
+
 class TestNextIndividualNumberStored(DatabaseTest):
     """Legacy next_individual_number reads the stored Breeding.litter_number."""
 

@@ -168,10 +168,10 @@ def _get_litter_state(herd_identifier: str, breeding: Breeding) -> dict:
         prefix: number prefix (e.g. "G1274-261")
         used_positions: sorted list of currently used (live) positions
         retired_positions: sorted list of slots held by voided siblings (never reissued)
-        available_positions: sorted free positions in 1..9 minus (used ∪ retired) and minus positions whose full
-            number a rabbit outside the litter holds (one moved to another litter keeps its number)
-        current_count: number of live (non-voided) registered individuals
-        blocked_count: size of (used ∪ retired) — what counts against the cap
+        available_positions: sorted free positions in 1..9 minus (used ∪ retired) and minus positions whose
+            number, in parse_number's form, a rabbit outside the litter holds (one moved away keeps its number)
+        current_count: number of live (non-voided) registered individuals, one moved in included
+        blocked_count: current_count + retired positions — what counts against the cap
         max_count: smallest of HARD_CEILING, litter_size
         limited_by: None or one of "ceiling" / "litter_size"
         certified_count: number of live individuals in this litter with a certificate
@@ -198,23 +198,25 @@ def _get_litter_state(herd_identifier: str, breeding: Breeding) -> dict:
         .order_by(Individual.number)
     )
 
+    own = (herd_identifier.upper(), year_suffix, breeding.litter_number)
+
+    def position(number):
+        """The position of a number of this litter in parse_number's form (a legacy G1-25012 is litter 1's 2), else
+        None: litter 1's prefix starts litter 10's numbers too, and a rabbit moved in keeps its old number."""
+        parsed = parse_number(number)
+        return parsed[3] if parsed and parsed[:3] == own and parsed[3] >= 1 else None
+
     used_positions: set[int] = set()
     retired_positions: set[int] = set()
-    certified_count = 0
+    certified_count = live_count = 0
     for ind in existing:
-        pos: int | None = None
-        if ind.number and ind.number.startswith(prefix):
-            try:
-                parsed = int(ind.number[len(prefix) :])
-                if 1 <= parsed <= HARD_CEILING:
-                    pos = parsed
-            except (ValueError, IndexError):
-                pos = None
+        pos = position(ind.number)
         # Voided (unpromoted) siblings retire their slot: never live, never reissued.
         if ind.voided:
             if pos is not None:
                 retired_positions.add(pos)
             continue
+        live_count += 1  # a rabbit moved in counts against the litter's size, its number of another litter or not
         if pos is not None:
             used_positions.add(pos)
         if ind.certificate or ind.digital_certificate:
@@ -233,10 +235,9 @@ def _get_litter_state(herd_identifier: str, breeding: Breeding) -> dict:
     past_6w = date.today() >= birth_date + SIX_WEEKS
     certified_max_count = breeding.litter_size6w if past_6w else None
 
-    # The exact full numbers, not a prefix match: litter 1's prefix starts litter 10's numbers too.
-    numbers = {f"{prefix}{p}": p for p in range(1, HARD_CEILING + 1)}
-    held = Individual.select(Individual.number).where(Individual.number.in_(list(numbers)))
-    taken = blocked_positions | {numbers[number] for (number,) in held.tuples()}
+    # A position whose number any rabbit holds, one moved to another litter too, is taken.
+    held = Individual.select(Individual.number).where(Individual.number.startswith(f"{herd_identifier}-{year_suffix}"))
+    taken = blocked_positions | {position(number) for (number,) in held.tuples()} - {None}
     available_positions = sorted(p for p in range(1, HARD_CEILING + 1) if p not in taken)
 
     return {
@@ -244,8 +245,8 @@ def _get_litter_state(herd_identifier: str, breeding: Breeding) -> dict:
         "used_positions": sorted(used_positions),
         "retired_positions": sorted(retired_positions),
         "available_positions": available_positions,
-        "current_count": len(used_positions),
-        "blocked_count": len(blocked_positions),
+        "current_count": live_count,
+        "blocked_count": live_count + len(retired_positions),
         "max_count": max_count,
         "limited_by": limited_by,
         "certified_count": certified_count,
