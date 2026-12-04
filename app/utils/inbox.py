@@ -1318,6 +1318,7 @@ def item_detail(item, user):
     names = person_names([e.user_id for e in events])
     arrived = next((e.detail or {} for e in events if e.kind == "inkommen"), {})
     mail = (e.detail for e in events if e.detail and e.kind in ("inkommen", "svar"))
+    sent = questions_sent(item)
     return {
         **items_json([item])[0],
         "subject": arrived.get("subject"),
@@ -1330,10 +1331,45 @@ def item_detail(item, user):
         "reply_to": reply_to(item),
         "documents": documents_json(documents, report_photo(item), user),
         "events": [
-            {"id": e.id, "at": _iso(e.at), "kind": e.kind, "user": _person(e.user_id, names), "detail": e.detail}
+            {
+                "id": e.id,
+                "at": _iso(e.at),
+                "kind": e.kind,
+                "user": _person(e.user_id, names),
+                "detail": e.detail,
+                **({"mail": sent.get(e.id)} if e.kind == "fraga" else {}),
+            }
             for e in events
         ],
         "registered": registered_rabbit(item),
+    }
+
+
+def questions_sent(item):
+    """
+    The mail of each question on the item (inlasning.fraga), by its `fraga` event: whom it went to, as a name (none
+    for a mailed item's address, which the history never shows) and the herd, and the mail queue's status.
+    """
+    rows = list(
+        MailMessage.select().where(
+            (MailMessage.kind == "inlasning.fraga")
+            & (MailMessage.ref_type == "inbox_item")
+            & (MailMessage.ref_id == item.id)
+        )
+    )
+    users = person_names([r.recipient_id for r in rows if r.recipient_kind == "user"])
+    member_ids = [r.recipient_id for r in rows if r.recipient_kind == "member"]
+    members = Member.select(Member.id, Member.first_name, Member.last_name).where(Member.id.in_(member_ids))
+    names = {"user": users, "member": {m.id: f"{m.first_name} {m.last_name}".strip() for m in members}}
+    herds = Herd.select(Herd.id, Herd.herd).where(Herd.id.in_([r.herd_id for r in rows if r.herd_id]))
+    numbers = {h.id: h.herd for h in herds}
+    return {
+        r.params.get("event_id"): {
+            "name": names.get(r.recipient_kind, {}).get(r.recipient_id),
+            "herd": numbers.get(r.herd_id),
+            "status": r.status,
+        }
+        for r in rows
     }
 
 

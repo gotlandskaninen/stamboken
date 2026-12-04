@@ -15,6 +15,47 @@ const item = (detail: Record<string, unknown>) =>
     events: [{ id: 1, at: "", kind: "inkommen", user: null, detail }],
   }) as unknown as InboxDetail;
 
+describe("MailThread: questions and answers", () => {
+  it("shows whom each question went to, by whom, how far its mail got, and whether it was answered", () => {
+    const at = "2026-12-04T09:00:00+00:00";
+    const handler = { id: 7, name: "Handläggare" };
+    const thread = {
+      kind: "mail",
+      message: "Två intyg.",
+      events: [
+        { id: 1, at, kind: "inkommen", user: null, detail: {} },
+        {
+          id: 2,
+          at,
+          kind: "fraga",
+          user: handler,
+          detail: { text: "Vilket år?", to: "avsandaren" },
+          mail: { name: null, herd: null, status: "sent" },
+        },
+        { id: 3, at, kind: "svar", user: null, detail: { text: "2025." } },
+        {
+          id: 4,
+          at,
+          kind: "fraga",
+          user: handler,
+          detail: { text: "Vem är fadern?" }, // before #377: to the holder
+          mail: { name: "Test Innehavare", herd: "G1", status: "bounced" },
+        },
+      ],
+    } as unknown as InboxDetail;
+    render(<MailThread item={thread} />);
+    expect(screen.getByText(/^Till avsändaren · /)).toBeVisible();
+    expect(
+      screen.getByText("Handläggare · skickat", { exact: true }),
+    ).toBeVisible();
+    expect(screen.getByText("2025.")).toBeVisible();
+    expect(screen.getByText(/^Till Test Innehavare \(G1\) · /)).toBeVisible();
+    expect(
+      screen.getByText("Handläggare · studsade · inget svar ännu"),
+    ).toBeVisible();
+  });
+});
+
 describe("MailFacts", () => {
   it("renders a response from an older API without the new mail fields", () => {
     const mail = item({ not_saved: ["bilaga.txt"] });

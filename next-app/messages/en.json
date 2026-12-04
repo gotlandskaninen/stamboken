@@ -126,6 +126,18 @@
     "registration": "View registration and history",
     "mail": "Email",
     "reply": "Reply · {{date}}",
+    "question": "To {{to}} · {{date}}",
+    "toSender": "the sender",
+    "toHolder": "the holder",
+    "noAnswer": "no reply yet",
+    "mailStatus": {
+      "queued": "waiting in the mail queue",
+      "sending": "sending",
+      "sent": "sent",
+      "bounced": "bounced",
+      "failed": "could not be sent",
+      "cancelled": "stopped"
+    },
     "subject": "Subject",
     "unverified": "Unverified sender",
     "noEmail": "No email is sent to this address.",

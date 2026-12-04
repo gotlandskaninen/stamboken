@@ -175,6 +175,8 @@ export interface InboxEvent {
   kind: string;
   user: Person | null;
   detail: Record<string, unknown> | null;
+  /** A question's (`fraga`) mail: the recipient's name (never an address), the herd, the mail queue's status. */
+  mail?: { name: string | null; herd: string | null; status: string } | null;
 }
 
 export interface InboxDetail extends Omit<InboxItem, "documents"> {

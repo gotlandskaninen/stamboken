@@ -1158,6 +1158,28 @@ class TestAskBreeder(GmailTest):
                 self.assertEqual(item.state, "tagen")
                 self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").get().detail["text"], "2025.")
 
+    def test_the_history_shows_whom_each_question_went_to_and_how_far_its_mail_got_never_the_address(self):
+        self.assertEqual(self.ask(text="Vilken färg?").status_code, 200)
+
+        def sent():
+            events = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["events"]
+            (question,) = [e for e in events if e["kind"] == "fraga"]
+            self.assertTrue(all("mail" not in e for e in events if e["kind"] != "fraga"))
+            return question["mail"]
+
+        self.assertEqual(sent(), {"name": "Test Innehavare", "herd": "G1", "status": "queued"})
+        self.relay()
+        mail.send_pending()
+        self.assertEqual(sent()["status"], "sent")
+        self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))]))
+        self.read()
+        by_mail = self.taken(self.items()[-1])
+        self.assertEqual(self.post(f"/{by_mail.id}/fraga", text="Fråga", to="avsandaren").status_code, 200)
+        events = self.client.get(f"/api/v2/inkorg/{by_mail.id}").get_json()["events"]
+        (question,) = [e for e in events if e["kind"] == "fraga"]
+        self.assertEqual(question["mail"], {"name": None, "herd": None, "status": "queued"})
+        self.assertNotIn(SENDER, str(question))
+
     def test_an_unconfirmed_mail_sender_is_never_mailed(self):
         self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))], auth=None))
         self.read()

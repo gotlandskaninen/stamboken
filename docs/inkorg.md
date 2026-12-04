@@ -378,7 +378,12 @@ för en post med `ref_type` `sale_proposal`, vars statusvy avgör förslaget, oc
 
 ### Händelser
 
-`events` är postens historik, äldst först. `user` är `null` för systemets händelser.
+`events` är postens historik, äldst först. `user` är `null` för systemets händelser. En `fraga`
+har också `mail`: `{"name": "Test Innehavare", "herd": "G1", "status": "sent"}`, alltså mottagarens
+namn (`null` för en mejlad posts adress, som historiken aldrig visar), besättningen och mejlkönens
+status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`), eller `null` när raden i
+mejlkön saknas. Gränssnittet visar frågorna och svaren i ordning, och "inget svar ännu" vid en fråga
+som inget svar har följt före nästa fråga.
 
 | `kind` | `detail` |
 |---|---|
