@@ -767,7 +767,7 @@ def renumber_litters(
     with DATABASE.atomic():
         # Lock ALL litters for this herd/year first (deterministic order), then
         # recompute the change set under the lock.
-        list(_year_filter().order_by(Breeding.id).for_update())
+        lock_herd_year(herd, year)
         changes = _compute_changes()
         affected_live = _affected_live(changes)
 
