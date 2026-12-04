@@ -431,6 +431,18 @@ export function IndividualDetail({
     () => searchParams.get("salj") === "1",
   );
   const [sellError, setSellError] = React.useState<string | null>(null);
+  // The notice's link opens the sale once: a remount after an environment switch must not open it again, filled in.
+  const closeSale = () => {
+    setSellDialogOpen(false);
+    const params = new URLSearchParams(searchParams.toString());
+    if (!params.has("salj")) return;
+    for (const key of ["salj", "till", "datum"]) params.delete(key);
+    window.history.replaceState(
+      null,
+      "",
+      params.size ? `?${params}` : window.location.pathname,
+    );
+  };
 
   const displayName = individual.name || individual.number || "";
   const herdName =
@@ -602,7 +614,7 @@ export function IndividualDetail({
         ...(buyer ? { buyer } : {}),
       });
       if (result.success) {
-        setSellDialogOpen(false);
+        closeSale();
         setJustSold(true);
         const msg = t("individual.sell.moved", { name: displayName, herd });
         showSnackbar(msg, "success");
@@ -896,7 +908,7 @@ export function IndividualDetail({
           herd: searchParams.get("till"),
           date: searchParams.get("datum"),
         }}
-        onClose={() => setSellDialogOpen(false)}
+        onClose={closeSale}
         onConfirm={handleSell}
         loadHerds={loadHerds}
         individualName={individual.name || ""}

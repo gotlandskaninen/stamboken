@@ -9,6 +9,8 @@ import {
 } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { Individual } from "@/redux/api/apiSlice";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 
 const { updateIndividual, search, user } = vi.hoisted(() => ({
   updateIndividual: vi.fn(),
@@ -17,7 +19,7 @@ const { updateIndividual, search, user } = vi.hoisted(() => ({
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
-  getGenebankHerds: vi.fn(),
+  getGenebankHerds: vi.fn(() => new Promise(() => {})),
   voidHerdTracking: vi.fn(),
   correctHerdTracking: vi.fn(),
   undoHerdTrackingOperation: vi.fn(),
@@ -147,6 +149,19 @@ describe("individual-detail namn och kön (#368)", () => {
     render(ui({ ...individual, is_registered: false }));
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
     expect(localStorage.getItem("herdbook-edit-demo-G1-2401")).toBeNull();
+  });
+
+  it("köpanmälans länk öppnar försäljningen en gång", () => {
+    search.value = "salj=1&till=G2&datum=2026-01-01";
+    const replace = vi.spyOn(window.history, "replaceState");
+    render(
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        {ui({ ...individual, can_transfer: true })}
+      </LocalizationProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(replace).toHaveBeenCalledWith(null, "", "/");
+    replace.mockRestore();
   });
 
   it("sidan öppnad med ?edit=true raderar inte utkastet", () => {
