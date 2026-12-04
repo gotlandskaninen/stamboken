@@ -206,6 +206,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       const created = res.success ? (res.data?.[0] ?? null) : null;
       if (!created) {
         setAddError(t("litterRoster.errorUndo"));
+        await fetchRoster(); // a refusal may come from kits added elsewhere
         return;
       }
       if (bunny.fate !== "undecided") {

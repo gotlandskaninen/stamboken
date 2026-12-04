@@ -25,6 +25,7 @@ vi.mock("next/dynamic", () => ({
       bunny: { id: number };
       onClose: () => void;
       onRegisterAnother?: () => void;
+      onDeleted?: (bunny: { id: number }) => void;
     }) {
       return (
         <div role="dialog" aria-label={`Unge ${props.bunny.id}`}>
@@ -34,6 +35,11 @@ vi.mock("next/dynamic", () => ({
           {props.onRegisterAnother && (
             <button type="button" onClick={props.onRegisterAnother}>
               Nästa
+            </button>
+          )}
+          {props.onDeleted && (
+            <button type="button" onClick={() => props.onDeleted!(props.bunny)}>
+              Ta bort ungen
             </button>
           )}
         </div>
@@ -508,5 +514,32 @@ describe("LitterRoster promote dialog", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Nästa" }));
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("LitterRoster undo of a deleted kit", () => {
+  it("reads the roster again when the kit cannot be added back", async () => {
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
+    addBunnies.mockResolvedValue({
+      success: false,
+      error: "Kullen har redan 1 av 1 ungar",
+      errorTitle: "litter_full",
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 1 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Redigera ungens uppgifter" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ta bort ungen" }),
+    );
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+    fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
+    await screen.findByText("Kunde inte återskapa ungen");
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
   });
 });
