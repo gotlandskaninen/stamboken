@@ -1492,11 +1492,23 @@ class User(BaseModel, UserMixin):
         effectively owns or may edit — grandfathered legacy owner
         privileges plus derived v2 access — or `None`. The
         list-of-strings-or-None shape is bound by ADR-0006 (/api/user).
+
+        The order is the default herd of Min besättning (the first one): the
+        user's own active herds, then other active herds (grants), then the
+        inactive ones, each by id.
         """
-        herd_ids = self.effective_herd_ids()
-        if not herd_ids:
-            return None
-        return [h.herd for h in Herd.select().where(Herd.id.in_(list(herd_ids))).order_by(Herd.id)]
+        herds = self._accessible_herds()
+        return [h.herd for h in herds] or None
+
+    @property
+    def inactive_herds(self):
+        """The herd codes in `is_owner` whose herd is inactive (the herd switcher marks them)."""
+        return [h.herd for h in self._accessible_herds() if not h.is_active]
+
+    def _accessible_herds(self):
+        owned = self.owned_herd_ids()
+        herds = Herd.select().where(Herd.id.in_(list(self.effective_herd_ids())))
+        return sorted(herds, key=lambda h: (not h.is_active, h.id not in owned, h.id))
 
     def _owned_herd_ids_and_persons(self):
         """
@@ -1623,6 +1635,7 @@ class User(BaseModel, UserMixin):
             "is_matrikel_admin": self.is_matrikel_admin,
             "is_manager": self.is_manager,
             "is_owner": self.is_owner,
+            "inactive_herds": self.inactive_herds,
             # Profile picture data
             "profile_picture": self.profile_picture,
             "google_picture": self.google_picture,

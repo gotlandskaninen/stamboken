@@ -150,6 +150,19 @@ class TestEffectiveHerdIds(EffectiveAccessTest):
         )
         self.assertCountEqual(user.is_owner, [h.herd for h in self.herds])
 
+    def test_is_owner_puts_own_active_herd_first_then_active_then_inactive(self):
+        """The first herd is Min besättning's default (#398): not the lowest id."""
+        user = self._user("order@example.com")
+        for herd, active in zip(self.herds, (False, True, True), strict=False):  # the lowest id is inactive
+            herd.is_active = active
+            herd.save()
+        user.add_role("owner", self.herds[0].id)
+        person = self._person(user=user, role="familjemedlem")
+        db.HerdAccessGrant.create(member=person, herd=self.herds[1], granted_by=self.admin)  # active, via a grant
+        user.add_role("owner", self.herds[2].id)  # active, own
+        self.assertEqual(user.is_owner, [self.herds[2].herd, self.herds[1].herd, self.herds[0].herd])
+        self.assertEqual(user.inactive_herds, [self.herds[0].herd])
+
 
 class TestEffectiveAccessConsumers(EffectiveAccessTest):
     def _caretaker_with_grant(self, email, herd):
