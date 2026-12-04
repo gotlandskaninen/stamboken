@@ -113,7 +113,12 @@ describe("individual-detail namn och kön (#368)", () => {
   it("ett utkast med namn och kön skickar namnet men inte könet när kaninen har intyg", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     search.value = ""; // the draft is restored when the page opens outside edit mode
-    saveFormData("G1-2401", { name: "Nytt", sex: "male", notes: "ny", id: 1 });
+    saveFormData("demo", "G1-2401", {
+      name: "Nytt",
+      sex: "male",
+      notes: "ny",
+      id: 1,
+    });
     render(ui({ ...individual, is_registered: true }));
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
@@ -124,7 +129,7 @@ describe("individual-detail namn och kön (#368)", () => {
 
   it("ett utkast med bara kön sparar inget när kaninen har intyg", () => {
     search.value = "";
-    saveFormData("G1-2401", { sex: "male", id: 1 });
+    saveFormData("demo", "G1-2401", { sex: "male", id: 1 });
     render(ui({ ...individual, is_registered: true }));
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
     expect(updateIndividual).not.toHaveBeenCalled();
@@ -135,10 +140,21 @@ describe("individual-detail namn och kön (#368)", () => {
     ["före utkasten bar kaninens id", {}],
   ])("ett utkast från %s kastas", (_, draft) => {
     search.value = "";
-    saveFormData("G1-2401", { name: "Den förra kaninens namn", ...draft });
+    saveFormData("demo", "G1-2401", {
+      name: "Den förra kaninens namn",
+      ...draft,
+    });
     render(ui({ ...individual, is_registered: false }));
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
-    expect(localStorage.getItem("herdbook-edit-G1-2401")).toBeNull();
+    expect(localStorage.getItem("herdbook-edit-demo-G1-2401")).toBeNull();
+  });
+
+  it("ett utkast från den andra miljön tas inte fram", () => {
+    search.value = "";
+    saveFormData("prod", "G1-2401", { name: "Nytt", id: 1 });
+    render(ui({ ...individual, is_registered: false }));
+    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+    expect(localStorage.getItem("herdbook-edit-prod-G1-2401")).not.toBeNull();
   });
 
   it("en skötare öppnar Redigera och sparar namn och kön när kaninen saknar intyg", async () => {
@@ -223,7 +239,7 @@ describe("raden om intyget efter ett nytt namn (#368)", () => {
       individual: { ...certified, name: "Från andra fliken", notes: "ny" },
     });
     search.value = "";
-    saveFormData("G1-2401", { notes: "ny", id: 1 });
+    saveFormData("demo", "G1-2401", { notes: "ny", id: 1 });
     render(ui(certified));
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());

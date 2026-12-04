@@ -4,6 +4,8 @@ import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { LitterRegistrationForm } from "@/components/herd/LitterRegistrationForm";
 
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+
 const theme = createTheme();
 
 // Mock RTK Query hook used by IndividualAutocomplete

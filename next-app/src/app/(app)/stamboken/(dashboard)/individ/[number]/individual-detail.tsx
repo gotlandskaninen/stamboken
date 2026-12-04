@@ -453,18 +453,18 @@ export function IndividualDetail({
   useEffect(() => {
     if (isEditing) return;
     const { id: draftId, ...saved } =
-      loadFormData(individual.number || "") ?? {};
+      loadFormData(env, individual.number || "") ?? {};
     // A draft from a rabbit that had this number before a renumber is not this rabbit's; one without an id
     // (saved before drafts carried it) cannot tell, so it goes too.
     if (draftId !== individual.id) {
-      clearFormData(individual.number || "");
+      clearFormData(env, individual.number || "");
       return;
     }
     if (Object.keys(saved).length > 0) {
       setFormData(saved);
       setIsEditing(true);
     }
-  }, [individual.number, individual.id, isEditing]);
+  }, [individual.number, individual.id, isEditing, env]);
 
   // Every write names the rabbit by id too: the server refuses if its number has passed to another rabbit.
   const save = (data: Record<string, unknown>) =>
@@ -491,11 +491,14 @@ export function IndividualDetail({
   // Auto-save to localStorage when formData changes
   useEffect(() => {
     if (isDirty) {
-      saveFormData(individual.number || "", { ...formData, id: individual.id });
+      saveFormData(env, individual.number || "", {
+        ...formData,
+        id: individual.id,
+      });
     } else if (isEditing) {
-      clearFormData(individual.number || "");
+      clearFormData(env, individual.number || "");
     }
-  }, [formData, isDirty, isEditing, individual.number, individual.id]);
+  }, [formData, isDirty, isEditing, individual.number, individual.id, env]);
 
   const handleSave = () => {
     startTransition(async () => {
@@ -505,7 +508,7 @@ export function IndividualDetail({
       };
       const result = await save(payload);
       if (result.success) {
-        clearFormData(individual.number || "");
+        clearFormData(env, individual.number || "");
         showSnackbar(
           t("individual.edit.saveSuccess", { number: individual.number }),
           "success",
@@ -530,7 +533,7 @@ export function IndividualDetail({
   };
 
   const handleCancel = () => {
-    clearFormData(individual.number || "");
+    clearFormData(env, individual.number || "");
     setFormData({});
     setIsEditing(false);
   };

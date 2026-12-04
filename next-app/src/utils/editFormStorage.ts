@@ -1,6 +1,11 @@
 import type { Individual } from "@/redux/api/apiSlice";
+import type { Mode } from "@/lib/mode";
 
 export const STORAGE_PREFIX = "herdbook-edit-";
+
+// A draft belongs to the environment it was typed in: the test copy shares numbers with production.
+const keyOf = (env: Mode, number: string) =>
+  `${STORAGE_PREFIX}${env}-${number}`;
 
 interface StoredFormData {
   formData: Partial<Individual>;
@@ -8,10 +13,11 @@ interface StoredFormData {
 }
 
 export function saveFormData(
+  env: Mode,
   number: string,
   formData: Partial<Individual>,
 ): void {
-  const key = `${STORAGE_PREFIX}${number}`;
+  const key = keyOf(env, number);
   const payload: StoredFormData = {
     formData,
     savedAt: new Date().toISOString(),
@@ -20,10 +26,11 @@ export function saveFormData(
 }
 
 export function loadFormData(
+  env: Mode,
   number: string,
   serverUpdatedAt?: string | null,
 ): Partial<Individual> | null {
-  const key = `${STORAGE_PREFIX}${number}`;
+  const key = keyOf(env, number);
   const raw = localStorage.getItem(key);
   if (!raw) return null;
 
@@ -49,6 +56,6 @@ export function loadFormData(
   }
 }
 
-export function clearFormData(number: string): void {
-  localStorage.removeItem(`${STORAGE_PREFIX}${number}`);
+export function clearFormData(env: Mode, number: string): void {
+  localStorage.removeItem(keyOf(env, number));
 }
