@@ -1743,6 +1743,20 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         stored = db.Individual.get_by_id(individual.id)
         self.assertEqual((stored.certificate, stored.digital_certificate), (None, 100000))
 
+    def test_a_dead_rabbit_still_in_its_herd_gets_a_certificate(self):
+        individual = self.individuals[3]
+        db.Individual.update(death_date=date(2026, 10, 1)).where(db.Individual.id == individual.id).execute()
+        response = self._request(self.owner, "post", f"/api/v2/certificates/issue/{individual.number}")
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_a_renumber_before_the_lock_refuses_the_pages_request(self):
+        individual = self.individuals[3]
+        url = f"/api/v2/certificates/issue/{individual.number}"
+        with self._committed_before_the_lock(individual.id, number="G1-2119"):
+            response = self._request(self.owner, "post", url, {"id": individual.id})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertIsNone(db.Individual.get_by_id(individual.id).digital_certificate)
+
     def test_editor_issuance_keeps_a_renumber(self):
         """With edit rights the route writes through update_individual: its form must be the locked row,
         or the number read before the lock becomes a rename back."""
