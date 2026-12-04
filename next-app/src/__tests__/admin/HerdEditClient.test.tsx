@@ -360,10 +360,8 @@ describe("HerdEditClient contact", () => {
     });
   });
 
-  it("a new save clears the old error before the receipt shows", async () => {
-    updateHerd
-      .mockResolvedValueOnce({ error: "Något gick fel.", status: 500 })
-      .mockResolvedValueOnce(undefined);
+  it("a new save clears the old error at once", async () => {
+    updateHerd.mockResolvedValueOnce({ error: "Något gick fel.", status: 500 });
     render(<HerdEditClient herd={herd()} />);
     fireEvent.change(screen.getByRole("textbox", { name: "Hemsida" }), {
       target: { value: "https://example.invalid" },
@@ -371,9 +369,17 @@ describe("HerdEditClient contact", () => {
     const spara = screen.getByRole("button", { name: "Spara" });
     fireEvent.click(spara);
     await screen.findByRole("alert");
+    await waitFor(() => expect(spara).toBeEnabled());
+    // the real router holds the transition till the reload: the old error must not wait for it
+    let done!: () => void;
+    updateHerd.mockReturnValueOnce(new Promise<void>((r) => (done = r)));
     fireEvent.click(spara);
-    await screen.findByText("Ändringen är sparad.");
-    expect(screen.queryByRole("alert")).toBeNull();
+    try {
+      await waitFor(() => expect(updateHerd).toHaveBeenCalledTimes(2));
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      done();
+    }
   });
 
   it("the owners heading reads its count as a word apart", () => {

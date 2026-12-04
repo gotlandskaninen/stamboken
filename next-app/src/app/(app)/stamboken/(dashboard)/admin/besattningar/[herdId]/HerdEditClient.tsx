@@ -44,25 +44,21 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
   const dirty = (Object.keys(start) as (keyof typeof start)[]).some(
     (k) => form[k] !== start[k],
   );
-  // After a save or a 409 the next herd to arrive replaces the form: `after` is the herd at that moment.
+  // After a save or a 409 the next herd to arrive replaces the form, draft or not.
   // The fields stay locked till then, so no draft is lost to it.
-  const [after, setAfter] = useState<HerdDetail | null>(null);
-  const latest = useRef(herd);
-  useEffect(() => {
-    latest.current = herd;
-  });
+  const [after, setAfter] = useState(false);
   const [seen, setSeen] = useState(herd);
   if (herd !== seen) {
     setSeen(herd);
     // a form without a draft follows any new herd, e.g. after a contact answer
     if (after || !dirty) {
-      setAfter(null);
+      setAfter(false);
       const fresh = fields(herd);
       setStart(fresh);
       setForm(fresh);
     }
   }
-  const locked = pending || after !== null;
+  const locked = pending || after;
   const contact = herd.contact;
   // no contact person: mode ingen, or a compared herd whose membership has no active person left
   const missing =
@@ -101,7 +97,7 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
       const result = await updateHerd(herd.herd, patch);
       if (result?.status === 409 && result.type === "contact-changed") {
         // the form was out of date: fetch the herd again, and the form follows it
-        setAfter(latest.current);
+        setAfter(true);
         setError(CONFLICT_TEXT);
         router.refresh();
       } else if (result?.error) setError(result.error);
@@ -109,7 +105,7 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
         setStart((s) => ({ ...s, ...sent })); // the receipt shows at once
         setSaved(true);
         // a reload asked for after the answer is after the write: it replaces the form
-        setAfter(latest.current);
+        setAfter(true);
         router.refresh();
       }
     });
