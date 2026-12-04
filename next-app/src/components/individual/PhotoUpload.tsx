@@ -12,7 +12,6 @@ import { CameraAlt as CameraIcon } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useMode } from "@/lib/mode-context";
-import { readModeCookieClient } from "@/lib/mode";
 import { uploadPhoto } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/photo-upload-action";
 import { CropDialog } from "./CropDialog";
 import {
@@ -71,8 +70,6 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
   // Retry pending uploads on mount and when connectivity restores
   useEffect(() => {
     const drainQueue = () => {
-      // Another tab has switched environment: the server would refuse, and a refusal costs an attempt.
-      if (readModeCookieClient() !== env) return;
       retryPendingUploads(env, async (number, blob) => {
         const formData = new FormData();
         formData.append("file", blob, `${number}.jpg`);

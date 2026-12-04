@@ -6,11 +6,15 @@
  * No service worker — uses navigator.onLine + online event listener.
  */
 
-import type { Mode } from "@/lib/mode";
+import { readModeCookieClient, type Mode } from "@/lib/mode";
 
-const DB_NAME = "herdbook-uploads";
+// The first queue, "herdbook-uploads", keyed a photo by number alone, the same in both environments: its
+// photos cannot tell which environment they belong to, so they go. A new name keeps a tab still open on it
+// from blocking this one.
+const DB_NAME = "herdbook-photo-queue";
+const OLD_DB_NAME = "herdbook-uploads";
 const STORE_NAME = "pending-photos";
-const DB_VERSION = 2;
+const DB_VERSION = 1;
 
 interface PendingUpload {
   number: string;
@@ -35,12 +39,8 @@ function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
-      const db = req.result;
-      // Version 1 keyed a photo by number alone, the same in both environments; its photos
-      // cannot tell which environment they belong to, so they go.
-      if (db.objectStoreNames.contains(STORE_NAME))
-        db.deleteObjectStore(STORE_NAME);
-      db.createObjectStore(STORE_NAME, { keyPath: ["env", "number"] });
+      req.result.createObjectStore(STORE_NAME, { keyPath: ["env", "number"] });
+      indexedDB.deleteDatabase(OLD_DB_NAME); // completes once old tabs have closed it
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -121,6 +121,8 @@ export async function retryPendingUploads(
     }
     // A photo taken in the other environment waits for a tab in its own.
     if (item.env !== env) continue;
+    // Another tab has switched environment: the server would refuse, and a refusal costs an attempt.
+    if (readModeCookieClient() !== env) break;
 
     try {
       await uploadFn(item.number, item.blob);
