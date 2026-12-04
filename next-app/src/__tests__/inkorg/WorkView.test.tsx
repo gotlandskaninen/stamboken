@@ -228,7 +228,7 @@ describe("WorkView: mail", () => {
     expect(
       await screen.findByText("Du har tagit över ärende 12."),
     ).toBeVisible();
-    expect(heading).toHaveFocus();
+    await waitFor(() => expect(heading).toHaveFocus());
     fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
     expect(actions.takeItem).toHaveBeenCalledWith(12, {
       assigned_to: other.id,
