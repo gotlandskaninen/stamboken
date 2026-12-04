@@ -20,6 +20,7 @@ vi.mock("@/components/SnackbarProvider", () => ({
 vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification }),
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/profil/actions", () => ({
   updateContact: vi.fn(),
   verifyEmailCode: vi.fn(),
@@ -99,7 +100,10 @@ describe("KontaktClient", () => {
         "success",
       ),
     );
-    expect(updateContact).toHaveBeenCalledWith({ ...initial, city: "Lärbro" });
+    expect(updateContact).toHaveBeenCalledWith(
+      { ...initial, city: "Lärbro" },
+      "prod",
+    );
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -151,7 +155,7 @@ describe("KontaktClient", () => {
         "Nu är adressen bytt",
       ),
     );
-    expect(verifyEmailCode).toHaveBeenCalledWith("0482 7195");
+    expect(verifyEmailCode).toHaveBeenCalledWith("0482 7195", "prod");
     expect(
       screen.getByRole("link", { name: "Logga in" }).getAttribute("href"),
     ).toBe("/auth/sign-in?return_to=/stamboken/profil");

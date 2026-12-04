@@ -25,6 +25,7 @@ vi.mock("@/components/SnackbarProvider", () => ({
 vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification }),
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 
 // Mock the server actions the components in this file import
 vi.mock("@/app/(app)/stamboken/(dashboard)/profil/actions", () => ({

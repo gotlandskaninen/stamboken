@@ -18,6 +18,7 @@ vi.mock("@/components/SnackbarProvider", () => ({
 vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification }),
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/profil/actions", () => ({
   updateConsent: vi.fn(),
 }));
@@ -108,7 +109,10 @@ describe("PubliceringClient", () => {
     fireEvent.click(radio("Nej"));
     save();
     await waitFor(() =>
-      expect(updateConsent).toHaveBeenCalledWith({ ...NEJ, text_version: V }),
+      expect(updateConsent).toHaveBeenCalledWith(
+        { ...NEJ, text_version: V },
+        "prod",
+      ),
     );
   });
 
@@ -123,10 +127,13 @@ describe("PubliceringClient", () => {
         "success",
       ),
     );
-    expect(updateConsent).toHaveBeenCalledWith({
-      phone: true,
-      text_version: V,
-    });
+    expect(updateConsent).toHaveBeenCalledWith(
+      {
+        phone: true,
+        text_version: V,
+      },
+      "prod",
+    );
   });
 
   it("sends a Nej whole", async () => {
@@ -135,7 +142,10 @@ describe("PubliceringClient", () => {
     fireEvent.click(radio("Nej"));
     save();
     await waitFor(() =>
-      expect(updateConsent).toHaveBeenCalledWith({ ...NEJ, text_version: V }),
+      expect(updateConsent).toHaveBeenCalledWith(
+        { ...NEJ, text_version: V },
+        "prod",
+      ),
     );
   });
 
@@ -150,11 +160,14 @@ describe("PubliceringClient", () => {
     expect(box("postnummer och ort").checked).toBe(false);
     save();
     await waitFor(() =>
-      expect(updateConsent).toHaveBeenCalledWith({
-        ...NEJ,
-        name: true,
-        text_version: V,
-      }),
+      expect(updateConsent).toHaveBeenCalledWith(
+        {
+          ...NEJ,
+          name: true,
+          text_version: V,
+        },
+        "prod",
+      ),
     );
   });
 
@@ -168,10 +181,13 @@ describe("PubliceringClient", () => {
     fireEvent.click(radio("Ja"));
     save();
     await waitFor(() =>
-      expect(updateConsent).toHaveBeenCalledWith({
-        ...nameOnly,
-        text_version: V,
-      }),
+      expect(updateConsent).toHaveBeenCalledWith(
+        {
+          ...nameOnly,
+          text_version: V,
+        },
+        "prod",
+      ),
     );
   });
 
@@ -197,10 +213,13 @@ describe("PubliceringClient", () => {
     fireEvent.click(box("telefonnummer"));
     save();
     await waitFor(() =>
-      expect(updateConsent).toHaveBeenCalledWith({
-        phone: true,
-        text_version: V,
-      }),
+      expect(updateConsent).toHaveBeenCalledWith(
+        {
+          phone: true,
+          text_version: V,
+        },
+        "prod",
+      ),
     );
     await waitFor(() => expect(box("e-postadress").checked).toBe(false));
     view.rerender(<PubliceringClient initial={merged} answered />);

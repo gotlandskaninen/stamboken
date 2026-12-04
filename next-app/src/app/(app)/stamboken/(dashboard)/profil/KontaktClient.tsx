@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { useMode } from "@/lib/mode-context";
 import { formatPostalCode, isValidPostalCode } from "@/lib/postal";
 import { cancelEmailCode, updateContact, verifyEmailCode } from "./actions";
 import styles from "./profil.module.css";
@@ -32,6 +33,7 @@ export function KontaktClient({
   const [pending, start] = useTransition();
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
+  const env = useMode();
   const postalOk = isValidPostalCode(contact.postal_code);
   const set =
     (key: keyof Contact) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -50,7 +52,7 @@ export function KontaktClient({
         email: contact.email.trim(),
       };
       if (!patch.email || waiting) delete patch.email;
-      const result = await updateContact(patch);
+      const result = await updateContact(patch, env);
       if (result.ok) {
         showSnackbar(
           result.codeSent
@@ -76,7 +78,7 @@ export function KontaktClient({
 
   const cancel = () =>
     start(async () => {
-      const result = await cancelEmailCode();
+      const result = await cancelEmailCode(env);
       if (!result.ok) {
         showSnackbar(result.error, "error");
         return;
@@ -88,7 +90,7 @@ export function KontaktClient({
 
   const verify = () =>
     start(async () => {
-      const result = await verifyEmailCode(code);
+      const result = await verifyEmailCode(code, env);
       if (result.ok) {
         setEmailStep("done");
       } else {
