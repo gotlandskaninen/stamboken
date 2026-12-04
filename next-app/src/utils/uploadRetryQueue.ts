@@ -9,10 +9,11 @@
 import { readModeCookieClient, type Mode } from "@/lib/mode";
 
 // The first queue, "herdbook-uploads", keyed a photo by number alone, the same in both environments: its
-// photos cannot tell which environment they belong to, so they go. A new name keeps a tab still open on it
-// from blocking this one.
+// photos cannot tell which environment they belong to, so they are not sent. A new name keeps a tab still
+// open on it from blocking this one.
+// shortcut: the old database stays in the browser (deleting it blocks old tabs' queue until they close);
+// delete it in a later release, when no tab runs the old code.
 const DB_NAME = "herdbook-photo-queue";
-const OLD_DB_NAME = "herdbook-uploads";
 const STORE_NAME = "pending-photos";
 const DB_VERSION = 1;
 
@@ -40,7 +41,6 @@ function openDB(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       req.result.createObjectStore(STORE_NAME, { keyPath: ["env", "number"] });
-      indexedDB.deleteDatabase(OLD_DB_NAME); // completes once old tabs have closed it
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
