@@ -607,23 +607,25 @@ def _litter_change(
     Moves ALL individuals with the breeding — voided ones too (Fix 2). A voided
     number must track its breeding's litter digit; the ``voided`` flag is carried
     so the renumber gate counts only LIVE individuals. ``to``: the (herd identifier,
-    year suffix) of a litter moved to another herd or year (save_moved_litter).
+    year suffix) of a litter moved to another herd or year (save_moved_litter); then
+    every rabbit of the litter follows, one moved in with another litter's number too.
+    Positions are read with parse_number: litter 1's prefix starts litter 10's numbers.
     """
-    individuals = list(Individual.select().where(Individual.breeding == breeding.id))
+    individuals = list(Individual.select().where(Individual.breeding == breeding.id).order_by(Individual.id))
 
-    old_prefix = f"{herd_identifier}-{year_suffix}{breeding.litter_number}"
+    own = (herd_identifier.upper(), year_suffix, breeding.litter_number)
     new_herd, new_year_suffix = to or (herd_identifier, year_suffix)
     new_prefix = f"{new_herd}-{new_year_suffix}{new_number}"
 
     ind_changes = []
     for ind in individuals:
-        if ind.number.startswith(old_prefix):
-            suffix = ind.number[len(old_prefix) :]
+        parsed = parse_number(ind.number)  # shortcut: a number of another form stays as it is, moved or not
+        if parsed and (parsed[:3] == own or to is not None):
             ind_changes.append(
                 {
                     "individual_id": ind.id,
                     "old_number": ind.number,
-                    "new_number": f"{new_prefix}{suffix}",
+                    "new_number": f"{new_prefix}{parsed[3]}",
                     "voided": bool(ind.voided),
                     "has_digital_certificate": ind.digital_certificate is not None,
                     "has_paper_certificate": ind.certificate is not None,
@@ -649,6 +651,8 @@ def _check_number_conflicts(changes: list[dict]) -> None:
     new_numbers = [ic["new_number"] for c in changes for ic in c["individuals"]]
     if not new_numbers:
         return
+    if twice := sorted({number for number in new_numbers if new_numbers.count(number) > 1}):  # two at one position
+        raise IndividualNumberConflict(twice)
     query = Individual.select(Individual.number).where(Individual.number.in_(new_numbers))
     if change_ids:
         query = query.where(Individual.id.not_in(change_ids))

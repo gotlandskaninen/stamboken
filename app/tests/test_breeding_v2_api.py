@@ -822,6 +822,29 @@ class TestLitterMovedToAnotherYearOrHerd(DatabaseTest):
         self.assertEqual(self._birth_row(self.kits[0]).herd.herd, "G2")
         self.assertEqual(db.Individual.get_by_id(self.kits[0].id).origin_herd.herd, "G2")
 
+    def test_a_rabbit_moved_into_the_litter_follows_it(self):
+        """Every rabbit of the litter gets the new number at its own position, one moved in with another number too."""
+        moved_in = self._kit("G1-2515", self.litter)
+        response = self._patch("man", self.litter, {"birth_date": "2026-01-03"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self._numbers([*self.kits, moved_in]), ["G1-2631", "G1-2632", "G1-2635"])
+
+    def test_litter_tens_number_is_not_litter_ones(self):
+        """Litter 1's prefix G1-251 starts litter 10's G1-25104: its position is 4, read with parse_number."""
+        first = db.Breeding.get(db.Breeding.litter_number == 1, db.Breeding.birth_date == date(2025, 3, 1))
+        kits = [db.Individual.get(db.Individual.number == "G1-2511"), self._kit("G1-25104", first)]
+        response = self._patch("man", first, {"birth_date": "2026-03-01"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self._numbers(kits), ["G1-2631", "G1-2634"])
+
+    def test_two_rabbits_at_one_position_change_nothing(self):
+        moved_in = self._kit("G1-2541", self.litter)  # position 1, as the litter's own G1-2591
+        response = self._patch("man", self.litter, {"birth_date": "2026-01-03"})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertIn("G1-2631", response.get_json()["detail"])
+        self.assertEqual(self._numbers([*self.kits, moved_in]), ["G1-2591", "G1-2592", "G1-2541"])
+        self.assertEqual(db.Breeding.get_by_id(self.litter.id).litter_number, 9)
+
     def test_a_breeder_with_uncertified_kits_may_move_it(self):
         response = self._patch("owner", self.litter, {"birth_date": "2026-01-03"})
         self.assertEqual(response.status_code, 200, response.get_json())
