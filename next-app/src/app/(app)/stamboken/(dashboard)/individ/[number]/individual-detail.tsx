@@ -32,6 +32,7 @@ import {
 } from "@mui/icons-material";
 import type { Individual, PedigreeNode } from "@/redux/api/apiSlice";
 import { useUser } from "@/lib/user-context";
+import { useMode } from "@/lib/mode-context";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { Masthead } from "@/components/shell/Masthead";
@@ -294,6 +295,7 @@ export function IndividualDetail({
   const { addNotification } = useNotifications();
   const { t } = useTranslation();
   const [isPending, startTransition] = useTransition();
+  const mode = useMode();
   const undoableSale = latestUndoableSale(history);
   const [justSold, setJustSold] = React.useState(false);
   // A new name on a rabbit with a digital certificate, which keeps the name it was issued with (#368).
@@ -565,7 +567,7 @@ export function IndividualDetail({
 
   const handleUpdateCertificate = () => {
     startTransition(async () => {
-      const result = await updateCertificate(individual.number || "");
+      const result = await updateCertificate(individual.number || "", mode);
       if (!result.success)
         return showSnackbar(
           result.error === "unexpected_error"

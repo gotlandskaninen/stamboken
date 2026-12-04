@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { GenebankHerd } from "@/utils/saleRules";
+import type { Mode } from "@/lib/mode";
 
 interface Individual {
   id: number;
@@ -158,11 +159,15 @@ async function sexAction(
   path: string,
   body: unknown,
   label: string,
-  url = `/v2/individual/${encodeURIComponent(number)}/kon${path}`,
-  method = "POST",
+  request: { url?: string; method?: string; expectedMode?: Mode } = {},
 ): Promise<SexActionResult> {
+  const {
+    url = `/v2/individual/${encodeURIComponent(number)}/kon${path}`,
+    method = "POST",
+    expectedMode,
+  } = request;
   try {
-    await fetchApi(url, { method, body: JSON.stringify(body) });
+    await fetchApi(url, { method, body: JSON.stringify(body), expectedMode });
     revalidatePath(`/stamboken/individ/${number}`);
     return { success: true };
   } catch (e) {
@@ -186,12 +191,20 @@ export async function requestSexChange(
   return sexAction(number, "", { id, sex }, "requestSexChange");
 }
 
-/** The breeder updates the digital certificate after correcting the sex (#368); a v1 one keeps its original. */
+/**
+ * The breeder updates the digital certificate after correcting the sex (#368); a v1 one keeps its original.
+ * `expectedMode` is the page's environment: a tab left open in demo never signs in production.
+ */
 export async function updateCertificate(
   number: string,
+  expectedMode: Mode,
 ): Promise<SexActionResult> {
   const url = `/v2/certificates/update/${encodeURIComponent(number)}`;
-  return sexAction(number, "", {}, "updateCertificate", url, "PATCH");
+  return sexAction(number, "", {}, "updateCertificate", {
+    url,
+    method: "PATCH",
+    expectedMode,
+  });
 }
 
 /** The genebank manager approves or rejects a sex request; a rejection needs a reason. */

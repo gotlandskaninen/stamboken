@@ -64,6 +64,7 @@ vi.mock("@/components/individual/NotesSection", () => ({
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(search.value),
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/lib/user-context", () => ({
   useUser: () => user.value,
 }));
@@ -442,7 +443,7 @@ describe("raden om intyget efter ett nytt kön (#368)", () => {
     await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false)); // the save's transition has ended
     fireEvent.click(button);
     await waitFor(() =>
-      expect(updateCertificate).toHaveBeenCalledWith("G1-2401"),
+      expect(updateCertificate).toHaveBeenCalledWith("G1-2401", "prod"),
     );
     await waitFor(() =>
       expect(showSnackbar).toHaveBeenCalledWith(
