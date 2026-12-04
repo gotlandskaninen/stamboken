@@ -374,9 +374,9 @@ def interpret_next():
         raw, cut = None, isinstance(exc, AnswerCut)
     with DB_PROXY.atomic():
         document = _locked(document_id, item.id)
-        item = InboxItem.get_by_id(item.id)  # its herd may have been chosen while the model read (…/besattning)
         if document is None or _claim(document) != claimed:
             return document_id
+        item = InboxItem.get_by_id(item.id)  # its herd may have been chosen while the model read (…/besattning)
         if raw is None:
             if cut or document.attempts >= MAX_ATTEMPTS:
                 _finish(document, "misslyckad")
@@ -399,7 +399,6 @@ def interpret_next():
 
     with DB_PROXY.atomic():
         document = _locked(document_id, item.id)
-        item = InboxItem.get_by_id(item.id)
         if (
             document is None
             or (document.interpretation_status, document.interpreted_at) != ("klar", read_at)
@@ -407,6 +406,7 @@ def interpret_next():
             or sale_ended_since(item.id, document_id, claimed_at)  # closed or finished meanwhile, even if undone
         ):
             return document_id
+        item = InboxItem.get_by_id(item.id)
         raw = {**document.interpretation, SALE_READING: sale}
         part = sale_part(raw, item.genebank_id, document.proposal["fields"])
         document.interpretation, document.proposal = raw, {**document.proposal, "sale": part}
