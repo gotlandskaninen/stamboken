@@ -1,8 +1,8 @@
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
 import { Masthead } from "@/components/shell/Masthead";
 import styles from "@/components/fargatlas/fargatlas.module.css";
 import { getUser } from "@/lib/auth";
-import { MODE_COOKIE, parseMode } from "@/lib/mode";
+import { isTestHost } from "@/lib/mode";
 
 export const dynamic = "force-dynamic";
 
@@ -22,9 +22,10 @@ const BLANKETTER = [
 ];
 
 export default async function BlanketterPage() {
-  const [user, jar] = await Promise.all([getUser(), cookies()]);
+  // The download is production's, in either mode, so production's user decides.
+  const [user, h] = await Promise.all([getUser(true), headers()]);
   const far = !!(user?.is_owner?.length || user?.is_manager || user?.is_admin);
-  const demo = parseMode(jar.get(MODE_COOKIE)?.value) === "demo";
+  const demo = isTestHost(h);
   return (
     <>
       <Masthead eyebrow="Resurser" title="Blanketter" />

@@ -86,3 +86,19 @@ class BlanketterTest(DatabaseTest):
         self.login("owner", "pass")
         with mock.patch.object(settings.service, "demo_instance", True):
             self.assertEqual(self.client.get(URL).status_code, 403)
+
+    def test_a_herd_without_production_access(self):
+        self.login("owner", "pass")
+        with mock.patch.object(settings.service, "access_rules", "enforce"):
+            self.assertEqual(self.client.get(URL).status_code, 200)
+            self.client.get("/api/logout")
+            self.login("spec", "pass")
+            self.assertEqual(self.client.get(URL).status_code, 403)
+        self.assertEqual(len(self.logged()), 1)
+
+    def test_never_a_304_or_a_part(self):
+        self.login("owner", "pass")
+        later = "Fri, 01 Jan 2100 00:00:00 GMT"
+        for headers in ({"If-Modified-Since": later}, {"Range": "bytes=0-3"}):
+            response = self.client.get(URL, headers=headers)
+            self.assertEqual((response.status_code, response.data), (200, PDF))

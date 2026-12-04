@@ -37,8 +37,10 @@ def blankett_pdf(blankett):
     path = inbox.private_path(f"blanketter/{filename}") if filename else None
     if path is None or not os.path.isfile(path):
         return problem(404, "Hittades inte", "Blanketten finns inte på servern än.")
-    response = send_file(path, mimetype="application/pdf", as_attachment=True, download_name=filename, max_age=0)
-    # no-store and no 304: every copy the browser gets passes here and is logged.
+    # Never conditional: a 304 or a part of the file would be logged as a download of it.
+    response = send_file(
+        path, mimetype="application/pdf", as_attachment=True, download_name=filename, conditional=False, etag=False
+    )
     response.headers["Cache-Control"] = "no-store, private"
     if request.method == "GET":  # a HEAD sends no file
         log_export(Herd, f"blankett-{blankett}")  # raises: no log, no file
