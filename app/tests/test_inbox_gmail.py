@@ -1142,7 +1142,14 @@ class TestAskBreeder(GmailTest):
         # A herd code is unique only within its genebank: M3 is Mellerud's, and here also a Gotland herd's.
         twin = db.Herd.create(genebank=self.herds[0].genebank_id, herd=self.herds[2].herd)
         for genebank, herd in ((self.herds[0].genebank_id, twin), (self.herds[2].genebank_id, self.herds[2])):
-            self.assertEqual(inbox.herd_named(twin.herd, genebank, ""), herd)  # whichever row a lookup meets first
+            self.assertEqual(inbox.herd_named(twin.herd, genebank), herd)  # whichever row a lookup meets first
+        # Without its letter, a number is only the item's genebank's, and only when one herd there has it.
+        gotland, mellerud = self.herds[0].genebank_id, self.herds[2].genebank_id
+        number = twin.herd[1:]
+        self.assertEqual(inbox.herd_named(number, mellerud), self.herds[2])
+        self.assertEqual(inbox.herd_named(number, gotland), twin)
+        db.Herd.create(genebank=gotland, herd=f"G{number}")
+        self.assertIsNone(inbox.herd_named(number, gotland))  # G3 and M3 both: no guess
         breeder = self.holder(twin, address="uppfodare@example.org")
         self.assertEqual(self.ask(text="Fråga", herd=twin.herd).status_code, 200)  # the item's genebank's, Gotland
         (row,) = self.questions()

@@ -1375,7 +1375,8 @@ Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
   som kaninen kommer från: den sparade kaninens ursprungsbesättning, annars besättningen i numret som
   förslaget hittade, annars besättningen som lästs i numret eller som säljarens på ett tolkat intyg
   (inte på ett dokument vars typ har ändrats sedan tolkningen), och bara när `…/fraga-besattning`
-  hittar samma besättning på koden. Den är `null` när
+  hittar samma besättning på koden. Ett nummer som lästs utan bokstav söks bara bland postens genbanks
+  besättningar, och bara en träff räknas. Den är `null` när
   ingen av dem finns i Stamboken, när den är postens egen besättning, eller för en läsare som inte
   arbetar i postens genbank; då skriver handläggaren besättningen. Ämnesraden är "Fråga om ett inskick till Stamboken (ärende 12)".
 - **`…/fraga-genbanksansvarig`:** ett mejl till varje genbanksansvarig för postens genbank, utom den

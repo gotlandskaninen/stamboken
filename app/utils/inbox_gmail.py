@@ -741,7 +741,8 @@ def ask_breeder(
     else:
         if not isinstance(herd, str) or not herd.strip() or len(herd) > 20:
             raise inbox.InboxError(400, "Ange besättningen som ska få frågan.")
-        chosen = inbox.herd_named(herd, item.genebank_id, "")  # the code with its letter, as the form showed it
+        # The code with its letter, as the form showed it: never a number the API completes.
+        chosen = inbox.herd_named(herd, item.genebank_id) if re.match(r"\s*[A-Za-z]", herd) else None
         if chosen is None:
             raise inbox.InboxError(
                 400, f"Besättningen {herd.strip()} finns inte. Skriv koden med bokstav, till exempel G1274."

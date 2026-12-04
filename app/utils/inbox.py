@@ -43,7 +43,7 @@ from utils.database import (
 )
 from utils.herd_tracking import HerdTrackingError
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
-from utils.inbox_proposal import SALE_READING, _herd_read, build_proposal, sale_part
+from utils.inbox_proposal import HERD_NUMBER, SALE_READING, build_proposal, sale_part
 from utils.individual_commands import lock_individual_for_edit
 from utils.individual_number_v2 import NUMBER_PATTERN, parse_number
 from utils.individual_policy import Role
@@ -1632,21 +1632,20 @@ def require_saving(item, document, user):
         raise InboxError(409, "Dokumentet är redan klart.")
 
 
-def genebank_letter(genebank_id):
-    """The letter the genebank's herd numbers start with, for a number written without it; "" without a genebank."""
-    first = (
-        Herd.select(Herd.herd).where(Herd.genebank == genebank_id).order_by(Herd.herd).first() if genebank_id else None
-    )
-    return first.herd[:1] if first else ""
-
-
-def herd_named(text, genebank_id, letter):
+def herd_named(text, genebank_id):
     """
-    The herd in Stamboken a herd number names (G1274, 1274 or G 1274, `letter` where it has none), or None. A herd
-    code is unique only within its genebank: `genebank_id`'s herd first, else the only one, never a guess between two.
+    The herd in Stamboken a herd number names (G1274 or G 1274), or None. A herd code is unique only within its
+    genebank: `genebank_id`'s herd first, else the only one, never a guess between two. A number read without its
+    letter (1274) is looked for only among `genebank_id`'s herds, and found only if one of them has it.
     """
-    number = _herd_read(text, letter) if isinstance(text, str) and len(text) <= 20 else None
-    herds = list(Herd.select().where(Herd.herd == number).order_by(Herd.id)) if number else []
+    match = HERD_NUMBER.fullmatch(text) if isinstance(text, str) and len(text) <= 20 else None
+    if match is None:
+        return None
+    if not match[1]:
+        number = Herd.herd.regexp(f"^[A-Za-z]?{match[2]}$")  # the digits only, so nothing else reaches the pattern
+        herds = list(Herd.select().where((Herd.genebank == genebank_id) & number).limit(2)) if genebank_id else []
+        return herds[0] if len(herds) == 1 else None
+    herds = list(Herd.select().where(Herd.herd == f"{match[1].upper()}{match[2]}").order_by(Herd.id))
     own = [herd for herd in herds if herd.genebank_id == genebank_id]
     return own[0] if own else herds[0] if len(herds) == 1 else None
 
@@ -1676,12 +1675,11 @@ def breeder_herd(item, document):
         sale = raw.get(SALE_READING) if isinstance(raw.get(SALE_READING), dict) else {}
         found_number = number.split("-")[0] if isinstance(number, str) else None
         read = (found_number, raw.get("genbanksnr"), sale.get("saljare_besattning"))
-        letter = genebank_letter(item.genebank_id)
-        found = next(filter(None, (herd_named(text, item.genebank_id, letter) for text in read)), None)
+        found = next(filter(None, (herd_named(text, item.genebank_id) for text in read)), None)
     if found is None or found.id == item.herd_id:
         return None
     # The form sends the code back: suggest it only if the same lookup finds this herd again.
-    again = herd_named(found.herd, item.genebank_id, "")
+    again = herd_named(found.herd, item.genebank_id)
     return found if again is not None and again.id == found.id else None
 
 
