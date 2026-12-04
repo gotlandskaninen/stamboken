@@ -1337,7 +1337,9 @@ class ConfirmLitterSize(PolicyCommand):
             )
             if self.litter_size6w < (kits := alive.count()):
                 raise IndividualRefused(ALIVE_BELOW_KITS.format(kits=kits))
-        certified = Individual.certificate.is_null(False) | Individual.digital_certificate.is_null(False)
+        # Legacy stores "" for no paper certificate (as in certified_count).
+        paper = Individual.certificate.is_null(False) & (Individual.certificate != "")
+        certified = paper | Individual.digital_certificate.is_null(False)
         # confirming a preliminary count is no correction (5.8): the born count stays and the 6-week count is given
         confirms = (
             litter.litter_size6w_preliminary

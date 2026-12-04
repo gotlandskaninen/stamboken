@@ -1827,6 +1827,11 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
             (400, 400, "litter_size6w_required"),
         )
         self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
+        # The rabbit page's way on (#391): "" does not make the litter certified, so the count can be given.
+        counted = self._request(self.owner, "post", f"/api/v2/breeding/{litter.id}/antal", {"litter_size6w": 1})
+        self.assertEqual(counted.status_code, 200, counted.get_json())
+        retried = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
+        self.assertEqual(retried.status_code, 201, retried.get_json())
 
     def test_issuing_writes_nothing_to_s3(self):
         """Step A of stamboken-drift #69: the v2 PDF lives on the data volume only, and the legacy routes read it
