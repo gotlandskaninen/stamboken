@@ -68,6 +68,11 @@ import { PhotoViewer } from "./PhotoViewer";
 import { SalePanel } from "./SalePanel";
 import styles from "../inkorg.module.css";
 
+const QUESTION_TO: Record<string, string> = {
+  avsandaren: "Fråga till avsändaren",
+  genbanksansvarig: "Fråga till genbanksansvarig",
+};
+
 const EVENT_LABEL: Record<string, string> = {
   inkommen: "Inkommet",
   oppnad: "Öppnat",
@@ -101,7 +106,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "fraga")
-    return `${d.to === "avsandaren" ? "Fråga till avsändaren" : label}${d.text ? `: ${d.text}` : ""}`;
+    return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
     return `${label}: ${d.outcome === "rattat" ? "Rättat" : "Stämmer"}`;
   // The personal link has no account: the history names it instead (a purchase notice).
@@ -632,11 +637,8 @@ export function WorkView({
               <AskBreeder
                 itemId={item.id}
                 replyTo={item.reply_to ?? null}
-                breeder={
-                  doc?.breeder_herd
-                    ? { document: doc.id, herd: doc.breeder_herd }
-                    : null
-                }
+                breederHerd={doc?.breeder_herd ?? null}
+                managers={item.genebank_id !== null}
                 // A part of the photo at an unsaved angle would be cut at the saved one.
                 documentId={doc && !masking && !unsavedAngle ? doc.id : null}
                 crop={

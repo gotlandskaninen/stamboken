@@ -1,9 +1,9 @@
-{% block subject %}{% if to_sender %}Om ditt inskick till Stamboken{% else %}Fråga om ett inskick till Stamboken{% endif %} (ärende {{ item_id }}){% endblock %}
+{% block subject %}{% if to_sender %}Om ditt inskick till Stamboken{% elif to_manager %}Fråga från inkorgen i Stamboken{% else %}Fråga om ett inskick till Stamboken{% endif %} (ärende {{ item_id }}){% endblock %}
 
 {% block body %}
 Hej!
 
-{% if to_sender %}Det här gäller det du skickade till Stamboken:{% else %}Vi lägger in ett intyg för en kanin från din besättning och har en fråga:{% endif %}
+{% if to_sender %}Det här gäller det du skickade till Stamboken:{% elif to_manager %}En handläggare i inkorgen har en fråga till dig som genbanksansvarig. Ärendet finns i inkorgen i Stamboken.{% else %}Vi lägger in ett intyg och har en fråga till dig:{% endif %}
 
 {{ text }}
 {% if crop %}

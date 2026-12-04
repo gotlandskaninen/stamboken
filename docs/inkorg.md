@@ -112,7 +112,7 @@ bort.
 |---|---|---|
 | `ny` | ingen har tagit posten | nej |
 | `tagen` | en handläggare har posten | ja |
-| `vantar_uppfodare` | en fråga till avsändaren eller uppfödaren är skickad (`…/fraga`); gränssnittet säger "Väntar på svar" | ja |
+| `vantar_uppfodare` | en fråga till avsändaren, uppfödaren eller genbanksansvarig är skickad (`…/fraga`, `…/svara`, `…/fraga-genbanksansvarig`); gränssnittet säger "Väntar på svar" | ja |
 | `vantar_foralder` | ett intyg kan inte sparas förrän en förälder finns | ja |
 | `hos_genbanksansvarig` | lämnad till genbanksansvarig för korrigering eller beslut | nej |
 | `ofullstandig` | något saknas; handläggaren har skrivit vad, och avsändaren har fått ett mejl | ja |
@@ -135,7 +135,7 @@ bort.
 | `tagen` | `…/lage` (öppna igen) | `klar`, `dubblett`, `skrap` | genbanksansvarig för postens genbank, admin; den som öppnar blir handläggare |
 | `tagen` | den sista föräldern posten väntar på sparas (var som helst i Stamboken) | `vantar_foralder` | systemet |
 | `tagen` | ett svar från avsändaren läses in (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)) | `vantar_uppfodare`, `ofullstandig` | systemet |
-| `vantar_uppfodare` | `…/fraga` | `tagen` | handläggaren |
+| `vantar_uppfodare` | `…/fraga`, `…/svara`, `…/fraga-genbanksansvarig` | `tagen` | handläggaren |
 | `vantar_foralder` | `…/lage`; något dokument måste ha `waiting_for` | `tagen` | handläggaren |
 | `hos_genbanksansvarig` | `…/lage`; handläggaren tas bort | `tagen` | handläggaren |
 | `ofullstandig` | `…/lage` med `note` (vad som saknas) | `tagen` | handläggaren |
@@ -260,7 +260,7 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 ```
 
 `herd_choices` är avsändarens besättningar för en post som saknar besättning (se
-[Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, och varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" mejlar (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)).
+[Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, och varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" föreslår (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)).
 `message` är `null` när texten är gallrad (se [Gallring](#gallring)). `sender_address` är avsändarens
 adress för en mejlad post och `null` för uppladdningar. Den nollas när posten är stängd och inget mejl
 till avsändaren väntar, och senast 30 dagar efter stängningen. `report_year` är årsrapportrundans år
@@ -385,9 +385,11 @@ annars `null`.
 
 `events` är postens historik, äldst först. `user` är `null` för systemets händelser. En `fraga`
 har också `mail`: `{"name": "Test Innehavare", "herd": "G1", "status": "sent"}`, alltså mottagarens
-namn (`null` för en mejlad posts adress, som historiken aldrig visar), besättningen och mejlkönens
+namn (`null` för en mejlad posts adress, som historiken aldrig visar; flera namn, med kommatecken
+emellan, för en fråga till genbanksansvarig), besättningen och mejlkönens
 status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`, `blocked`), eller
-`null` när raden i mejlkön saknas. Gränssnittet visar frågorna och svaren i ordning. Vid en fråga står
+`null` när raden i mejlkön saknas. För flera mejl visas den status som mest behöver ses: studsat
+eller misslyckat före köat, och skickat sist. Gränssnittet visar frågorna och svaren i ordning. Vid en fråga står
 "inget svar ännu" tills ett svar med frågans `question` har kommit, eller ett svar helt utan `question`
 (det hittades bara på ärendenumret) före nästa fråga.
 
@@ -406,7 +408,7 @@ status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`,
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
-| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`) eller `innehavaren` (`…/fraga`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
+| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
@@ -1333,13 +1335,15 @@ allt i registret är oförändrat sedan dess.
 
 ## Svara avsändaren och fråga uppfödaren
 
-### `POST /api/v2/inkorg/{id}/fraga` och `POST /api/v2/inkorg/{id}/svara`
+### `POST /api/v2/inkorg/{id}/fraga`, `…/svara` och `…/fraga-genbanksansvarig`
 
 **Vem:** handläggaren, med posten i läget `tagen`.
 
-`…/fraga` är "Fråga uppfödaren" och mejlar uppfödaren av kaninen på intyget. `…/svara` är "Svara avsändaren"
-och mejlar den som skickade in. De är två adresser, så att ett äldre API svarar 404 på ett svar till
-avsändaren i stället för att mejla innehavaren. Båda tar samma fält:
+`…/fraga` är "Fråga uppfödaren" och mejlar innehavaren av besättningen som handläggaren väljer.
+`…/svara` är "Svara avsändaren" och mejlar den som skickade in. `…/fraga-genbanksansvarig` är "Fråga
+genbanksansvarig" och mejlar genbankens andra genbanksansvariga. Varje mottagare har en egen adress,
+så att ett äldre API svarar 404 på en fråga det inte känner till i stället för att mejla någon annan.
+Alla tar samma fält:
 
 ```json
 {"text": "Står det G1-2112 eller G1-2113?", "document": 31, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}, "rotation": 90, "straighten": 0}
@@ -1348,9 +1352,10 @@ avsändaren i stället för att mejla innehavaren. Båda tar samma fält:
 | Fält | |
 |---|---|
 | `text` | krävs, högst 2000 tecken |
-| `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga` och `avsandaren` på `…/svara` |
+| `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga`, `avsandaren` på `…/svara` och `genbanksansvarig` på `…/fraga-genbanksansvarig` |
+| `herd` | krävs på `…/fraga`: besättningen vars innehavare får frågan (G1274, 1274 eller G 1274; utan bokstav gäller postens genbanks) |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
-| `document` | krävs med `crop`: dokumentet som utsnittet är ur. Krävs alltid på `…/fraga`: intyget vars uppfödare får frågan |
+| `document` | krävs med `crop`: dokumentet som utsnittet är ur |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |
 
 Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
@@ -1361,22 +1366,25 @@ Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
   giltig e-postadress. Det krävs ingen besättning.
   Ämnesraden är "Om ditt inskick till Stamboken (ärende 12)". Detaljsvaret visar mottagaren i
   `reply_to` (kontots eller medlemmens namn, eller adressen), och `null` när ingen kan få mejlet.
-- **`…/fraga`:** till uppfödaren, innehavaren enligt matrikeln (medlemskapets huvudmedlem) av
-  besättningen som kaninen på `document` kommer från: den sparade kaninens ursprungsbesättning, annars
-  besättningen i numret som förslaget hittade, annars besättningen som lästs i numret eller som
-  säljarens. Det är aldrig postens besättning som sådan: den är avsändarens, ofta en köpares.
-  Detaljsvaret visar besättningen i dokumentets `breeder_herd`, och `null` när den inte går att
-  läsa ut. Ämnesraden är "Fråga om ett inskick till Stamboken (ärende 12)".
+- **`…/fraga`:** till innehavaren av `herd` enligt matrikeln (medlemskapets huvudmedlem). API:t
+  väljer aldrig själv: postens besättning är avsändarens, ofta en köpares, och inte uppfödarens.
+  Gränssnittet fyller i dokumentets `breeder_herd`, som handläggaren kan ändra. Det är besättningen
+  som kaninen kommer från: den sparade kaninens ursprungsbesättning, annars besättningen i numret som
+  förslaget hittade, annars besättningen som lästs i numret eller som säljarens. Den är `null` när
+  ingen av dem finns i Stamboken eller när den är postens egen besättning; då skriver handläggaren
+  besättningen. Ämnesraden är "Fråga om ett inskick till Stamboken (ärende 12)".
+- **`…/fraga-genbanksansvarig`:** ett mejl till varje genbanksansvarig för postens genbank, utom den
+  som frågar, med en giltig e-postadress. Ämnesraden är "Fråga från inkorgen i Stamboken (ärende 12)".
 
 Med `crop` bifogas utsnittet som JPEG, skuret ur originalet när mejlet skickas, utom när originalet
 hunnit raderas. Är frågans text gallrad när mejlet ska gå stoppas det. En fråga till innehavaren
-stoppas också när posten har stängts. Ett svar till avsändaren går ändå, eftersom det kan vara
+eller till genbanksansvarig stoppas också när posten har stängts. Ett svar till avsändaren går ändå, eftersom det kan vara
 svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 
 Svaret kommer till föreningens brevlåda. Det läggs på posten som händelsen `svar`, med svarets
 foton som nya dokument, bara när Gmail har godkänt avsändarens domän och avsändaren är den som
-fick frågan, postens avsändare (uppladdarens konto, länkens medlem eller den mejlade postens adress)
-eller besättningens innehavare. Väntade posten på svaret
+fick frågan (också en genbanksansvarig, med sitt kontos adress), postens avsändare (uppladdarens
+konto, länkens medlem eller den mejlade postens adress) eller besättningens innehavare. Väntade posten på svaret
 (`vantar_uppfodare`) eller var den `ofullstandig` blir den `tagen` igen, och handläggaren får notisen
 `svar`. Mejlen om en ofullständig post ber avsändaren svara med det som saknas. Annars blir svaret en egen post med `maybe_item` (se
 [Mejlade poster](#mejlade-poster)).
@@ -1384,10 +1392,11 @@ eller besättningens innehavare. Väntade posten på svaret
 **Svar 200:** posten i listform.
 
 **Fel:** 400 utan text eller med för lång text, med ett `to` som inte hör till adressen, med `crop`
-utan `document`, på `…/fraga` utan `document`, eller med en rektangel utanför bilden; 403 när
-anroparen inte arbetar i kön; 404 när dokumentet inte hör till posten; 409 när anroparen inte är
-handläggare, posten inte är `tagen`, avsändaren inte kan få mejl (`…/svara`), eller uppfödarens
-besättning inte går att läsa ut eller saknar innehavare med e-post i matrikeln (`…/fraga`).
+utan `document`, med en rektangel utanför bilden, eller på `…/fraga` utan `herd` eller med en
+besättning som inte finns; 403 när anroparen inte arbetar i kön; 404 när dokumentet inte hör till
+posten; 409 när anroparen inte är handläggare, posten inte är `tagen`, avsändaren inte kan få mejl
+(`…/svara`), besättningen saknar innehavare med e-post i matrikeln (`…/fraga`), eller postens genbank
+saknas eller inte har någon annan genbanksansvarig med e-post (`…/fraga-genbanksansvarig`).
 
 ## Byte av kön på en kanin med intyg
 

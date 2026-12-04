@@ -1381,15 +1381,18 @@ def item_detail(item, user):
 
 def questions_sent(item):
     """
-    The mail of each question on the item (inlasning.fraga), by its `fraga` event: whom it went to, as a name (none
-    for a mailed item's address, which the history never shows) and the herd, and the mail queue's status.
+    The mail of each question on the item (inlasning.fraga), by its `fraga` event: whom it went to, as names (none
+    for a mailed item's address, which the history never shows) and the herd, and the mail queue's status. A question
+    to the genebank's managers is one mail each: their names, and the status that most needs seeing.
     """
     rows = list(
-        MailMessage.select().where(
+        MailMessage.select()
+        .where(
             (MailMessage.kind == "inlasning.fraga")
             & (MailMessage.ref_type == "inbox_item")
             & (MailMessage.ref_id == item.id)
         )
+        .order_by(MailMessage.id)
     )
     users = person_names([r.recipient_id for r in rows if r.recipient_kind == "user"])
     member_ids = [r.recipient_id for r in rows if r.recipient_kind == "member"]
@@ -1397,14 +1400,23 @@ def questions_sent(item):
     names = {"user": users, "member": {m.id: f"{m.first_name} {m.last_name}".strip() for m in members}}
     herds = Herd.select(Herd.id, Herd.herd).where(Herd.id.in_([r.herd_id for r in rows if r.herd_id]))
     numbers = {h.id: h.herd for h in herds}
+    sent = {}
+    for r in rows:
+        mail = sent.setdefault(r.params.get("event_id"), {"names": [], "herd": numbers.get(r.herd_id), "statuses": []})
+        mail["names"].append(names.get(r.recipient_kind, {}).get(r.recipient_id))
+        mail["statuses"].append(r.status)
     return {
-        r.params.get("event_id"): {
-            "name": names.get(r.recipient_kind, {}).get(r.recipient_id),
-            "herd": numbers.get(r.herd_id),
-            "status": r.status,
+        event_id: {
+            "name": ", ".join(filter(None, mail["names"])) or None,
+            "herd": mail["herd"],
+            "status": min(mail["statuses"], key=lambda s: _MAIL_CONCERN.index(s) if s in _MAIL_CONCERN else 0),
         }
-        for r in rows
+        for event_id, mail in sent.items()
     }
+
+
+# The mail queue's statuses, the one most in need of seeing first (questions_sent).
+_MAIL_CONCERN = ("bounced", "failed", "blocked", "queued", "sending", "logged", "cancelled", "sent")
 
 
 def open_item(item, user):
@@ -1603,31 +1615,33 @@ def require_saving(item, document, user):
         raise InboxError(409, "Dokumentet är redan klart.")
 
 
+def herd_named(item, text):
+    """The herd in Stamboken a herd number names (G1274, 1274 or G 1274, the letter the item's genebank's), or None."""
+    first = Herd.select(Herd.herd).where(Herd.genebank == item.genebank_id).order_by(Herd.herd).first()
+    letter = first.herd[:1] if first and item.genebank_id else ""  # for a number without its letter
+    number = _herd_read(text, letter) if isinstance(text, str) else None
+    return Herd.get_or_none(Herd.herd == number) if number else None
+
+
 def breeder_herd(item, document):
     """
-    "Fråga uppfödaren": the herd the rabbit on `document` comes from, whose holder bred it and filled in the paper
-    (as `saved` reasons): the bound rabbit's herd of origin, else the herd in the number its proposal found, else the
-    herd read in its number or as its seller's. A year form's is the item's herd, which it reports for. None when
-    none of these is a herd in Stamboken: the item's herd is the sender's, often a buyer's, and never stands in.
+    "Fråga uppfödaren" suggests the herd the rabbit on `document` comes from, whose holder bred it and filled in the
+    paper (as `saved` reasons): the bound rabbit's herd of origin, else the herd in the number its proposal found,
+    else the herd read in its number or as its seller's. None when none of these is a herd in Stamboken, or it is
+    the item's herd, the sender's own: then the handler chooses who is asked. The item's herd never stands in.
     """
-    if document.doc_type == "arsblankett":
-        return Herd.get_or_none(Herd.id == item.herd_id)
     rabbit = bound_rabbit(document)
     if rabbit is not None:
-        return Individual.get_by_id(rabbit).origin_herd
-    fields = (document.proposal or {}).get("fields") or {}
-    number = (fields.get("individual") or fields.get("paper_number") or {}).get("value")
-    raw = document.interpretation if isinstance(document.interpretation, dict) else {}
-    sale = raw.get(SALE_READING) if isinstance(raw.get(SALE_READING), dict) else {}
-    first = Herd.select(Herd.herd).where(Herd.genebank == item.genebank_id).order_by(Herd.herd).first()
-    letter = first.herd[:1] if first and item.genebank_id else ""  # for a number read without its letter
-    found_number = number.split("-")[0] if isinstance(number, str) else None
-    for text in (found_number, raw.get("genbanksnr"), sale.get("saljare_besattning")):
-        herd = _herd_read(text, letter) if isinstance(text, str) else None
-        found = Herd.get_or_none(Herd.herd == herd) if herd else None
-        if found is not None:
-            return found
-    return None
+        found = Individual.get_by_id(rabbit).origin_herd
+    else:
+        fields = (document.proposal or {}).get("fields") or {}
+        number = (fields.get("individual") or fields.get("paper_number") or {}).get("value")
+        raw = document.interpretation if isinstance(document.interpretation, dict) else {}
+        sale = raw.get(SALE_READING) if isinstance(raw.get(SALE_READING), dict) else {}
+        found_number = number.split("-")[0] if isinstance(number, str) else None
+        read = (found_number, raw.get("genbanksnr"), sale.get("saljare_besattning"))
+        found = next(filter(None, (herd_named(item, text) for text in read)), None)
+    return found if found is not None and found.id != item.herd_id else None
 
 
 def herd_holder(herd_id):

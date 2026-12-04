@@ -129,6 +129,7 @@
     "question": "To {{to}} · {{date}}",
     "toSender": "the sender",
     "toHolder": "the holder",
+    "toManagers": "the genebank managers",
     "noAnswer": "no reply yet",
     "mailStatus": {
       "queued": "waiting in the mail queue",

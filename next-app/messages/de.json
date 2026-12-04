@@ -129,6 +129,7 @@
     "question": "An {{to}} · {{date}}",
     "toSender": "den Absender",
     "toHolder": "den Halter",
+    "toManagers": "die Genbankverantwortlichen",
     "noAnswer": "noch keine Antwort",
     "mailStatus": {
       "queued": "wartet in der Mail-Warteschlange",

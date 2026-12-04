@@ -29,12 +29,14 @@ def _ask(item_id, to):
             body.get("rotation"),
             body.get("straighten"),
             to=to,
+            herd=body.get("herd") if to == "innehavaren" else None,
         )
 
     return _locked(item_id, _then_item(ask))
 
 
-# [Next.js] "Fråga uppfödaren": the handler mails a question to the herd's holder; the item waits for the answer.
+# [Next.js] "Fråga uppfödaren": the handler mails a question to the holder of the herd they chose (body "herd");
+# the item waits for the answer.
 @inbox_gmail_bp.route("/inkorg/<int:item_id>/fraga", methods=["POST"])
 @json_login_required
 @_queue_worker
@@ -49,6 +51,14 @@ def ask_breeder(item_id):
 @_queue_worker
 def answer_sender(item_id):
     return _ask(item_id, "avsandaren")
+
+
+# [Next.js] "Fråga genbanksansvarig": the same to the other managers of the item's genebank.
+@inbox_gmail_bp.route("/inkorg/<int:item_id>/fraga-genbanksansvarig", methods=["POST"])
+@json_login_required
+@_queue_worker
+def ask_managers(item_id):
+    return _ask(item_id, "genbanksansvarig")
 
 
 # [Next.js] The alarm at the top of the queue: the Gmail reader's last run and error.

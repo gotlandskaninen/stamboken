@@ -42,6 +42,7 @@ from utils.database import (
     InboxItem,
     MailMessage,
     Member,
+    User,
 )
 from utils.gmail import Gmail, HistoryTooOld
 from utils.log_masking import mask_cut, mask_tokens
@@ -535,11 +536,10 @@ def _reply_sender(msg, sender, item):
         return None
     asked = MailMessage.select(MailMessage.recipient_id).where(
         (MailMessage.kind == "inlasning.fraga")
-        & (MailMessage.recipient_kind == "member")
         & (MailMessage.ref_type == "inbox_item")
         & (MailMessage.ref_id == item.id)
     )
-    related = Member.id.in_(asked)
+    related = Member.id.in_(asked.where(MailMessage.recipient_kind == "member"))
     holder = inbox.herd_holder(item.herd_id)
     if holder:
         related |= Member.id == holder.id
@@ -557,6 +557,10 @@ def _reply_sender(msg, sender, item):
             return {"sender_member": member.id}
     if item.sender_user_id and sender == _normalize(item.sender_user.email):
         return {"sender_user": item.sender_user_id}
+    users = User.select(User.id, User.email).where(User.id.in_(asked.where(MailMessage.recipient_kind == "user")))
+    for asked_user in users.order_by(User.id):  # the genebank's managers asked (…/fraga-genbanksansvarig)
+        if sender == _normalize(asked_user.email):
+            return {"sender_user": asked_user.id}
     if original_sender:
         return {"sender_member": item.member_id} if item.member_id else {}
     return None
@@ -697,12 +701,15 @@ def _receipt_mail(params):
     return {"item_id": params["item_id"], "images": params["images"]} if found else None
 
 
-def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, straighten=None, *, to="innehavaren"):
+def ask_breeder(
+    item, user, text, document_id=None, crop=None, rotation=None, straighten=None, *, to="innehavaren", herd=None
+):
     """
-    "Fråga uppfödaren" (POST …/fraga) and "Svara avsändaren" (POST …/svara), by the item's handler: the question (and
-    the frame of the photo it is about) is an event on the item, inlasning.fraga goes to the breeder of the rabbit on
-    `document_id` (the holder of inbox.breeder_herd per the member register, never of the item's herd, which is the
-    sender's) or, `to` "avsandaren", to the item's sender (inbox.reply_recipient), and the item waits for the
+    "Fråga uppfödaren" (POST …/fraga), "Svara avsändaren" (POST …/svara) and "Fråga genbanksansvarig" (POST
+    …/fraga-genbanksansvarig), by the item's handler: the question (and the frame of the photo it is about) is an
+    event on the item, and inlasning.fraga goes to the holder of the `herd` the handler chose (the UI suggests the
+    certificate's breeder, inbox.breeder_herd; the item's herd never stands in, as it is the sender's), to the
+    item's sender (inbox.reply_recipient), or to each other manager of the item's genebank. The item waits for the
     answer. The answer comes back through read_message. The frame comes with the rotation
     and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     """
@@ -724,29 +731,35 @@ def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, st
         detail.update(document=document.id, rotation=document.rotation, straighten=document.straighten, crop=crop)
     herd_id = item.herd_id
     if to == "avsandaren":
-        recipient = inbox.reply_recipient(item)
-        if recipient is None:
+        recipients = [inbox.reply_recipient(item)]
+        if recipients[0] is None:
             raise inbox.InboxError(409, "Avsändaren kan inte få mejl: adressen saknas eller är inte bekräftad.")
+    elif to == "genbanksansvarig":
+        managers = inbox.queue_workers(item.genebank_id, managers_only=True) if item.genebank_id else []
+        recipients = [("user", u.id) for u in managers if u.id != user.id and _normalize(u.email) is not None]
+        if not recipients:
+            raise inbox.InboxError(409, "Postens genbank har ingen annan genbanksansvarig med e-post att fråga.")
     else:
-        if isinstance(document_id, bool) or not isinstance(document_id, int):
-            raise inbox.InboxError(400, "Ange dokumentet som frågan gäller.")
-        herd = inbox.breeder_herd(item, inbox.document_of(item, document_id))
-        if herd is None:
-            raise inbox.InboxError(409, "Uppfödarens besättning går inte att läsa ut av intyget. Svara avsändaren.")
-        holder = inbox.herd_holder(herd.id)
+        if not isinstance(herd, str) or not herd.strip():
+            raise inbox.InboxError(400, "Ange besättningen som ska få frågan.")
+        chosen = inbox.herd_named(item, herd)
+        if chosen is None:
+            raise inbox.InboxError(400, f"Besättningen {herd.strip()} finns inte i Stamboken.")
+        holder = inbox.herd_holder(chosen.id)
         if holder is None or _normalize(holder.email) is None:
-            raise inbox.InboxError(409, f"Besättningen {herd.herd} har ingen innehavare med e-post i matrikeln.")
-        recipient, herd_id = ("member", holder.id), herd.id
+            raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")
+        recipients, herd_id = [("member", holder.id)], chosen.id
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
-    enqueue_mail(
-        "inlasning.fraga",
-        *recipient,
-        {"item_id": item.id, "event_id": event.id},
-        ref=("inbox_item", item.id),
-        herd=herd_id,
-        genebank=item.genebank_id,
-        created_by=user.id,
-    )
+    for recipient in recipients:
+        enqueue_mail(
+            "inlasning.fraga",
+            *recipient,
+            {"item_id": item.id, "event_id": event.id},
+            ref=("inbox_item", item.id),
+            herd=herd_id,
+            genebank=item.genebank_id,
+            created_by=user.id,
+        )
     inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
     item.save()
 
@@ -775,6 +788,7 @@ def _question_mail(params):
     if event is None or "text" not in (event.detail or {}):
         return None
     to_sender = event.detail.get("to") == "avsandaren"  # a question from before #377 has no "to": the holder's
+    to_manager = event.detail.get("to") == "genbanksansvarig"
     if event.item.state in inbox.CLOSED_STATES and not to_sender:
         return None
     detail, attachments = event.detail, []
@@ -788,5 +802,6 @@ def _question_mail(params):
         "text": detail["text"],
         "crop": bool(attachments),
         "to_sender": to_sender,
+        "to_manager": to_manager,
         "attachments": attachments,
     }

@@ -56,6 +56,18 @@ describe("MailThread: questions and answers", () => {
           user: null,
           detail: { text: "Här är fotot.", question: null },
         },
+        {
+          id: 6,
+          at,
+          kind: "fraga",
+          user: handler,
+          detail: { text: "Godkänns färgen?", to: "genbanksansvarig" },
+          mail: {
+            name: "Ansvarig Ett, Ansvarig Två",
+            herd: "G1",
+            status: "sent",
+          },
+        },
       ],
     } as unknown as InboxDetail;
     render(<MailThread item={thread} />);
@@ -67,6 +79,10 @@ describe("MailThread: questions and answers", () => {
     expect(screen.getByText(/^Till Test Innehavare \(G1\) · /)).toBeVisible();
     expect(
       screen.getByText("Handläggare · studsade · inget svar ännu"),
+    ).toBeVisible();
+    // The managers by their role and names, not by the item's herd.
+    expect(
+      screen.getByText(/^Till genbanksansvarig, Ansvarig Ett, Ansvarig Två · /),
     ).toBeVisible();
   });
 });

@@ -129,6 +129,7 @@
     "question": "Till {{to}} · {{date}}",
     "toSender": "avsändaren",
     "toHolder": "innehavaren",
+    "toManagers": "genbanksansvarig",
     "noAnswer": "inget svar ännu",
     "mailStatus": {
       "queued": "väntar i mejlkön",

@@ -6,12 +6,13 @@ import { askBreeder, type AskTo } from "./ask";
 import styles from "../inkorg.module.css";
 
 /**
- * "Svara avsändaren" and "Fråga uppfödaren": a question by mail to the item's
- * sender (`replyTo`, who the API says gets it, null when nobody can) or to the
- * breeder of the rabbit on the document shown, the holder of `breeder.herd`
- * (the document's breeder_herd, null when it cannot be told), who answers by
- * replying. The form says who gets the mail
- * before it goes. With "Bifoga utsnitt" a frame lies on the photo (the caller
+ * "Svara avsändaren", "Fråga uppfödaren" and "Fråga genbanksansvarig": a
+ * question by mail to the item's sender (`replyTo`, who the API says gets it,
+ * null when nobody can), to the holder of a herd the handler chooses (filled
+ * in with `breederHerd`, the shown document's breeder_herd, when it can be
+ * told), or to the genebank's other managers (`managers`, when the item has a
+ * genebank). They answer by replying. The form says who gets the mail before
+ * it goes, never an address. With "Bifoga utsnitt" a frame lies on the photo (the caller
  * draws it with the photo's rectangle editor) and its part of the photo goes
  * along. `crop` is the frame in the document's saved rotation, as the API
  * takes it, and `turn` that rotation and the straighten it was drawn in.
@@ -19,7 +20,8 @@ import styles from "../inkorg.module.css";
 export function AskBreeder({
   itemId,
   replyTo,
-  breeder,
+  breederHerd,
+  managers,
   documentId,
   crop,
   turn,
@@ -27,7 +29,8 @@ export function AskBreeder({
 }: {
   itemId: number;
   replyTo: string | null;
-  breeder: { document: number; herd: string } | null;
+  breederHerd: string | null;
+  managers: boolean;
   documentId: number | null;
   crop: Rect | null;
   turn: { rotation: number; straighten: number } | null;
@@ -35,6 +38,7 @@ export function AskBreeder({
 }) {
   const [to, setTo] = useState<AskTo | null>(null);
   const [text, setText] = useState("");
+  const [herd, setHerd] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -47,13 +51,25 @@ export function AskBreeder({
 
   const label: Record<AskTo, string> = {
     avsandaren: "Svara avsändaren",
-    innehavaren: `Fråga uppfödaren (${breeder?.herd})`,
+    innehavaren: breederHerd
+      ? `Fråga uppfödaren (${breederHerd})`
+      : "Fråga uppfödaren",
+    genbanksansvarig: "Fråga genbanksansvarig",
   };
-  const choices = [
+  const choices: AskTo[] = [
     ...(replyTo ? (["avsandaren"] as const) : []),
-    ...(breeder ? (["innehavaren"] as const) : []),
+    "innehavaren",
+    ...(managers ? (["genbanksansvarig"] as const) : []),
   ];
-  if (!choices.length) return null;
+  const chosen = herd.trim().toUpperCase();
+  const goesTo: Record<AskTo, string> = {
+    avsandaren: `Mejlet går till ${replyTo}. Svaret hamnar här.`,
+    innehavaren: chosen
+      ? `Frågan går per mejl till innehavaren av ${chosen}. Svaret hamnar här.`
+      : "Uppfödaren går inte att läsa ut av intyget. Skriv besättningen som ska få frågan.",
+    genbanksansvarig:
+      "Frågan går per mejl till genbankens andra genbanksansvariga. Svaret hamnar här.",
+  };
 
   if (!to)
     return (
@@ -64,7 +80,10 @@ export function AskBreeder({
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
             aria-expanded={false}
-            onClick={() => setTo(choice)}
+            onClick={() => {
+              setHerd(breederHerd ?? "");
+              setTo(choice);
+            }}
           >
             {label[choice]}
           </button>
@@ -88,17 +107,27 @@ export function AskBreeder({
             text,
             part,
             to,
-            to === "innehavaren" ? (breeder?.document ?? null) : null,
+            to === "innehavaren" ? chosen : null,
           );
           if (res.ok) close();
           else setError(res.problem.detail);
         });
       }}
     >
+      {to === "innehavaren" && (
+        <label className="sb-label">
+          Besättning
+          <input
+            className="sb-input"
+            value={herd}
+            onChange={(e) => setHerd(e.target.value)}
+            maxLength={20}
+            required
+          />
+        </label>
+      )}
       <label className="sb-label">
-        {to === "avsandaren"
-          ? `Mejlet går till ${replyTo}. Svaret hamnar här.`
-          : `Frågan går per mejl till uppfödaren, innehavaren av ${breeder?.herd}. Svaret hamnar här.`}
+        {goesTo[to]}
         <textarea
           className="sb-input"
           value={text}
