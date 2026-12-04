@@ -1138,25 +1138,24 @@ class TestAskBreeder(GmailTest):
         detail = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()
         self.assertEqual((detail["documents"][0]["breeder_herd"], detail["can_ask_managers"]), (None, False))
 
-    def test_a_herd_code_in_two_genebanks_is_the_items_genebanks_and_a_reading_of_another_type_suggests_nothing(self):
+    def test_a_herd_code_in_two_genebanks_asks_nobody_and_a_reading_of_another_type_suggests_nothing(self):
         # A herd code is unique only within its genebank: M3 is Mellerud's, and here also a Gotland herd's.
-        twin = db.Herd.create(genebank=self.herds[0].genebank_id, herd=self.herds[2].herd)
-        for genebank, herd in ((self.herds[0].genebank_id, twin), (self.herds[2].genebank_id, self.herds[2])):
-            self.assertEqual(inbox.herd_named(twin.herd, genebank), herd)  # whichever row a lookup meets first
-        # Without its letter, a number is only the item's genebank's, and only when one herd there has it.
         gotland, mellerud = self.herds[0].genebank_id, self.herds[2].genebank_id
+        twin = db.Herd.create(genebank=gotland, herd=self.herds[2].herd)
+        self.holder(twin, address="uppfodare@example.org")
+        for genebank in (gotland, mellerud):
+            self.assertIsNone(inbox.herd_named(twin.herd, genebank))  # "innehavaren av M3" would not say which
+        self.assertEqual(self.ask(text="Fråga", herd=twin.herd).status_code, 400)
+        self.assertEqual(self.questions(), [])
+        # Without its letter, a number read is looked for among the item's genebank's herds: one, or none.
         number = twin.herd[1:]
         self.assertEqual(inbox.herd_named(number, mellerud), self.herds[2])
         self.assertEqual(inbox.herd_named(number, gotland), twin)
         db.Herd.create(genebank=gotland, herd=f"G{number}")
         self.assertIsNone(inbox.herd_named(number, gotland))  # G3 and M3 both: no guess
-        breeder = self.holder(twin, address="uppfodare@example.org")
-        self.assertEqual(self.ask(text="Fråga", herd=twin.herd).status_code, 200)  # the item's genebank's, Gotland
-        (row,) = self.questions()
-        self.assertEqual((row.recipient_id, row.herd_id), (breeder.id, twin.id))
         mellerud_rabbit = db.Individual.select().where(db.Individual.origin_herd == self.herds[2].id).first()
         db.InboxDocument.update(individual=mellerud_rabbit).where(db.InboxDocument.id == self.document.id).execute()
-        self.assertIsNone(self.suggested())  # its M3 is Mellerud's, but the code sent back would find Gotland's
+        self.assertIsNone(self.suggested())  # its M3: the code sent back would not find it alone
         db.InboxDocument.update(individual=None).where(db.InboxDocument.id == self.document.id).execute()
         self.read_as(self.document, {"genbanksnr": "G2"})
         self.assertEqual(self.suggested(), "G2")
@@ -1229,6 +1228,20 @@ class TestAskBreeder(GmailTest):
         mail.send_pending()
         self.assertEqual(relay.sent, [])
         self.assertEqual([q.status for q in self.questions()], ["cancelled"])
+
+    def test_a_question_that_reached_one_manager_shows_as_sent(self):
+        db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
+        self.user("ansvarig2@example.org", ("manager", self.herds[0].genebank_id))
+        resp = self.client.post(f"/api/v2/inkorg/{self.item_id}/fraga-genbanksansvarig", json={"text": "Fråga"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        db.User.update(_privileges="[]").where(db.User.id == self.manager.id).execute()  # one left the role
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual([to for _, _, to in relay.sent], [["ansvarig2@example.org"]])
+        shown = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["events"]
+        (mail_shown,) = [e["mail"] for e in shown if e["kind"] == "fraga"]
+        self.assertEqual(mail_shown["status"], "sent")  # the question went; one copy was stopped
+        self.assertEqual(len(mail_shown["name"].split(", ")), 2)
 
     def test_a_manager_never_asks_only_themselves_and_an_item_without_a_genebank_asks_nobody(self):
         db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()

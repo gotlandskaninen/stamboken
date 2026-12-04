@@ -1559,15 +1559,16 @@ Behöver du fråga något, till exempel om en siffra som är svår att läsa, fi
 **Svara avsändaren** mejlar den som skickade in ärendet, också när ärendet saknar besättning.
 **Fråga uppfödaren** mejlar innehavaren av en besättning enligt matrikeln. Besättningen som
 kaninen på intyget kommer från är ifylld, till exempel **Fråga uppfödaren (G1274)**, och du kan
-skriva en annan. Går uppfödaren inte att läsa ut av intyget, eller är det avsändarens egen
-besättning, skriver du själv besättningen som ska få frågan. **Fråga genbanksansvarig** mejlar
-genbankens andra genbanksansvariga. Formuläret visar vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka**. Med **Bifoga utsnitt**
-lägger sig en streckad ram på fotot; dra ramen runt det frågan gäller, så följer den delen av
-fotot med mejlet. Ärendet väntar på svar tills svaret kommer. Frågorna och svaren syns överst i
-ärendet, med vem frågan gick till, om mejlet har skickats och om svaret har kommit. När svaret
-kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från någon annan, eller
-från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden **Gäller kanske**
-och en länk till ditt ärende.
+skriva en annan: hela koden med bokstav, i en genbank där du arbetar. Går uppfödaren inte att
+läsa ut av intyget, eller är det avsändarens egen besättning, skriver du själv besättningen som
+ska få frågan. **Fråga genbanksansvarig** mejlar genbankens andra genbanksansvariga. Formuläret
+visar vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka**. Med
+**Bifoga utsnitt** lägger sig en streckad ram på fotot; dra ramen runt det frågan gäller, så
+följer den delen av fotot med mejlet. Ärendet väntar på svar tills svaret kommer. Frågorna och
+svaren syns överst i ärendet, med vem frågan gick till, om mejlet har skickats och om svaret har
+kommit. När svaret kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från
+någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden
+**Gäller kanske** och en länk till ditt ärende.
 
 Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går

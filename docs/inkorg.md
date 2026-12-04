@@ -389,7 +389,7 @@ namn (`null` för en mejlad posts adress, som historiken aldrig visar; flera nam
 emellan, för en fråga till genbanksansvarig), besättningen och mejlkönens
 status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`, `blocked`), eller
 `null` när raden i mejlkön saknas. För flera mejl visas den status som mest behöver ses: studsat
-eller misslyckat före köat, och skickat sist. Gränssnittet visar frågorna och svaren i ordning. Vid en fråga står
+eller misslyckat före köat, och skickat före stoppat (frågan gick, fast ett mejl stoppades). Gränssnittet visar frågorna och svaren i ordning. Vid en fråga står
 "inget svar ännu" tills ett svar med frågans `question` har kommit, eller, för en fråga till
 avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret) före nästa fråga. En
 `svar` har också `from`: namnet på medlemmen eller kontot som svarade, eller `null`.
@@ -1356,7 +1356,7 @@ Alla tar samma fält:
 |---|---|
 | `text` | krävs, högst 2000 tecken |
 | `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga-besattning`, `avsandaren` på `…/svara` och `genbanksansvarig` på `…/fraga-genbanksansvarig` |
-| `herd` | krävs på `…/fraga-besattning`: besättningen vars innehavare får frågan, med bokstav (G1274 eller G 1274), så att formuläret visar den som får frågan. En kod som finns i flera genbanker är postens genbanks |
+| `herd` | krävs på `…/fraga-besattning`: besättningen vars innehavare får frågan, med bokstav (G1274 eller G 1274), så att formuläret visar den som får frågan. En kod som finns i flera genbanker avvisas, eftersom formuläret inte kan säga vilken |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |

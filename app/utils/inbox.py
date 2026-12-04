@@ -1433,7 +1433,7 @@ def questions_sent(item):
 
 
 # The mail queue's statuses, the one most in need of seeing first (questions_sent).
-_MAIL_CONCERN = ("bounced", "failed", "blocked", "queued", "sending", "logged", "cancelled", "sent")
+_MAIL_CONCERN = ("bounced", "failed", "blocked", "queued", "sending", "logged", "sent", "cancelled")
 
 
 def open_item(item, user):
@@ -1635,8 +1635,9 @@ def require_saving(item, document, user):
 def herd_named(text, genebank_id):
     """
     The herd in Stamboken a herd number names (G1274 or G 1274), or None. A herd code is unique only within its
-    genebank: `genebank_id`'s herd first, else the only one, never a guess between two. A number read without its
-    letter (1274) is looked for only among `genebank_id`'s herds, and found only if one of them has it.
+    genebank, and "innehavaren av M3" would not say which of two: a code is found only when one herd in Stamboken
+    has it. A number read without its letter (1274) is looked for only among `genebank_id`'s herds, and found only
+    if one of them has it.
     """
     match = HERD_NUMBER.fullmatch(text) if isinstance(text, str) and len(text) <= 20 else None
     if match is None:
@@ -1645,9 +1646,8 @@ def herd_named(text, genebank_id):
         number = Herd.herd.regexp(f"^[A-Za-z]?{match[2]}$")  # the digits only, so nothing else reaches the pattern
         herds = list(Herd.select().where((Herd.genebank == genebank_id) & number).limit(2)) if genebank_id else []
         return herds[0] if len(herds) == 1 else None
-    herds = list(Herd.select().where(Herd.herd == f"{match[1].upper()}{match[2]}").order_by(Herd.id))
-    own = [herd for herd in herds if herd.genebank_id == genebank_id]
-    return own[0] if own else herds[0] if len(herds) == 1 else None
+    herds = list(Herd.select().where(Herd.herd == f"{match[1].upper()}{match[2]}").limit(2))
+    return herds[0] if len(herds) == 1 else None
 
 
 def other_managers(item, user):

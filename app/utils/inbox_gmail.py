@@ -745,7 +745,9 @@ def ask_breeder(
         chosen = inbox.herd_named(herd, item.genebank_id) if re.match(r"\s*[A-Za-z]", herd) else None
         if chosen is None:
             raise inbox.InboxError(
-                400, f"Besättningen {herd.strip()} finns inte. Skriv koden med bokstav, till exempel G1274."
+                400,
+                f"Besättningen {herd.strip()} finns inte i Stamboken, eller finns i flera genbanker. Skriv koden med "
+                "bokstav, till exempel G1274.",
             )
         if not inbox.can_handle(user, chosen.genebank_id):  # ADR-0014: the herd asked is the resource
             raise inbox.InboxError(403, f"Du arbetar inte i genbanken som besättningen {chosen.herd} hör till.")
