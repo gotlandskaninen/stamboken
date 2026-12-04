@@ -1531,11 +1531,20 @@ ska kunna kvittera någons notiser.
 `individuals` är numren på kaninerna som sparats från inskicket, eller kaninen ett byte av kön gäller;
 länka till kaninens sida. `sex_change` är ett byte av kön, se
 [Byte av kön](#byte-av-kön-på-en-kanin-med-intyg), annars `null`.
-`exchange` är frågorna till uppladdaren ("Svara avsändaren", `…/svara`) och uppladdarens egna
-svar, äldst först: `kind` (`fraga` eller `svar`), `at` och `text` (`null` när texten är gallrad).
-Ett svar är uppladdarens när det kom från kontot, eller från en medlem som hör till kontot eller
-har kontots adress. Frågor till uppfödaren eller genbanksansvarig, och andras svar, visas inte.
-Handläggare, namn och adresser visas aldrig för uppladdaren, och inte heller resten av historiken.
+`exchange` är våra mejl till uppladdaren och uppladdarens egna svar, äldst först: `kind`, `at`
+och `text`. `fraga` är ett mejl från "Svara avsändaren" (`…/svara`) eller anteckningen när posten
+markerades ofullständig, och `svar` är uppladdarens svar.
+
+- Ett svar är uppladdarens när det kom från kontot, från en medlem som är kopplad till kontot, eller
+  från kontots adress när svaret kom in. Mejlläsaren märker det sista med `uploader` på händelsen.
+  Adressen jämförs aldrig när listan visas, eftersom en medlem kan ha fått adressen senare.
+- Frågor till uppfödaren eller genbanksansvarig visas inte, och inte heller svaren på dem eller
+  andras svar.
+- En gallrad rad visas inte. Gallringen tar texten och vem som svarade.
+- Svaret har inga fält för namn, handläggare eller adresser. Texten visas som den mejlades, så det
+  som handläggaren skrev i frågan syns för uppladdaren.
+- Sidan ber om ett svar bara när `status` är `fragat` och den senaste raden är ett mejl från oss.
+
 Den som skickade in med mejl eller via årsrapportens länk har ingen sida Mina inskick och ser
 frågorna bara i sin mejl.
 

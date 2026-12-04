@@ -20,11 +20,11 @@ export interface Inskick {
   exchange?: InskickMessage[];
 }
 
-/** One question to the sender (`fraga`) or one of the sender's answers (`svar`); a purged text is null. */
+/** One mail of ours to the sender (`fraga`) or one of the sender's answers (`svar`); a purged one is left out. */
 export interface InskickMessage {
   kind: "fraga" | "svar";
   at: string;
-  text: string | null;
+  text: string;
 }
 
 /** A request to change the sex of a rabbit with a certificate (#368); `number` is the rabbit's. */

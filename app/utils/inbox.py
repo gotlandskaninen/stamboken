@@ -1503,32 +1503,36 @@ def my_uploads(user):
 
 def _sender_exchange(items, user):
     """
-    "Mina inskick": each item's questions to its sender (…/svara) and the sender's own answers, oldest first, as
-    {kind, at, text}. No name and no address: a question to the breeder or the managers, and an answer from anyone
-    else, are not the sender's to see. An answer is the sender's when it came from the account or from a member who
-    is the account's, or has its address (the reader matched a reply to a member before the account).
+    "Mina inskick": each item's mails to its sender (…/svara, and the note on an incomplete item) and the sender's own
+    answers to them, oldest first, as {kind, at, text}. No name and no address. A question to the breeder or the
+    managers, an answer to one, and anyone else's answer are not the sender's to see. An answer is the sender's when
+    it came from the account, from a member linked to it, or from the account's address when it came in (`uploader`,
+    set by the Gmail reader): an address compared now could be someone else's since. A purged row is left out.
     """
     if not items:
         return {}
-    address = (user.email or "").strip().lower()
-    own = Member.user == user.id
-    if address:
-        own |= fn.LOWER(fn.TRIM(Member.email)) == address
-    members = {member.id for member in Member.select(Member.id).where(own)}
+    own = InboxEvent.detail.contains({"sender_user": user.id}) | InboxEvent.detail.contains({"uploader": True})
+    for member in Member.select(Member.id).where(Member.user == user.id):
+        own |= InboxEvent.detail.contains({"sender_member": member.id})
+    to_sender = ((InboxEvent.kind == "fraga") & InboxEvent.detail.contains({"to": "avsandaren"})) | (
+        (InboxEvent.kind == "lage") & InboxEvent.detail.contains({"to": "ofullstandig"})
+    )
     events = (
         InboxEvent.select()
-        .where(InboxEvent.item.in_([item.id for item in items]) & InboxEvent.kind.in_(("fraga", "svar")))
+        .where(InboxEvent.item.in_([item.id for item in items]) & (to_sender | ((InboxEvent.kind == "svar") & own)))
         .order_by(InboxEvent.at, InboxEvent.id)
     )
-    exchange = {}
+    exchange, asked = {}, set()
     for event in events:
         detail = event.detail or {}
-        to_sender = event.kind == "fraga" and detail.get("to") == "avsandaren"
-        answer = event.kind == "svar" and (
-            detail.get("sender_user") == user.id or detail.get("sender_member") in members
-        )
-        if to_sender or answer:
-            row = {"kind": event.kind, "at": _iso(event.at), "text": detail.get("text")}
+        answer = event.kind == "svar"
+        if not answer:
+            asked.add(event.id)
+        elif detail.get("question") is not None and detail["question"] not in asked:
+            continue  # their answer to a question that went to the breeder or the managers
+        text = detail.get("text" if event.kind != "lage" else "note")
+        if text:
+            row = {"kind": "svar" if answer else "fraga", "at": _iso(event.at), "text": text}
             exchange.setdefault(event.item_id, []).append(row)
     return exchange
 

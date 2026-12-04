@@ -485,8 +485,18 @@ class TestSorting(GmailTest):
         (event,) = item.events.where(db.InboxEvent.kind == "svar")
         self.assertEqual(event.detail["text"], "Det är G1-2112.")
         self.assertEqual(event.detail["subject"], "Re: Fråga")
+        self.assertNotIn("uploader", event.detail)  # not the uploader's address: not theirs on Mina inskick
         (notice,) = db.Notice.select().where(db.Notice.kind == "svar")
         self.assertEqual((notice.user_id, notice.item_id), (self.helper.id, item.id))
+
+    def test_a_reply_from_the_uploaders_address_is_marked_theirs_also_when_a_member_has_the_address(self):
+        holder = self.holder(self.herds[0])  # the uploader holds the herd, with the account's address
+        db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()
+        item = self.waiting()
+        self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})", body="Mitt svar."))
+        self.read()
+        (event,) = item.events.where(db.InboxEvent.kind == "svar")
+        self.assertEqual((event.detail["sender_member"], event.detail.get("uploader")), (holder.id, True))
 
     def test_anonymizing_the_replier_erases_only_their_reply_on_another_users_upload(self):
         holder = self.holder(self.herds[0])

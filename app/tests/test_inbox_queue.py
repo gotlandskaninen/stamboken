@@ -7,6 +7,7 @@ from datetime import timedelta  # noqa: E402
 
 import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
+import utils.inbox_purge as inbox_purge  # noqa: E402
 import utils.mail as mail  # noqa: E402
 
 from tests.inbox_fixtures import InboxTest  # noqa: E402
@@ -698,36 +699,41 @@ class TestUploaderAndNotices(InboxTest):
             person = dict(first_name="Test", last_name="Medlem", email=email, membership=membership, user=user)
             return db.Member.create(**person).id
 
-        linked, same_address, holder = (
-            member(None, self.owner.id),
-            member(" Agare@example.org"),
-            member("x@example.org"),
-        )
-        events = [
-            ("fraga", {"text": "Vilket år?", "to": "avsandaren"}),
-            ("fraga", {"text": "Vilken färg?", "to": "innehavaren", "herd": "G2"}),  # to the breeder
-            ("fraga", {"text": "Godkänns färgen?", "to": "genbanksansvarig"}),  # to the managers
-            ("svar", {"text": "2025.", "question": None, "sender_user": self.owner.id}),
-            ("svar", {"text": "Från kontots medlem.", "sender_member": linked}),
-            ("svar", {"text": "Från min adress.", "sender_member": same_address}),
-            ("svar", {"text": "Viltgrå.", "sender_member": holder}),  # the breeder's answer
-            ("svar", {"text": "Ja.", "sender_user": self.manager.id}),  # a manager's answer
-            ("svar", {"text": "Okänd.", "sender_member": None}),
-        ]
-        for kind, detail in events:
-            db.InboxEvent.create(item=mine, user=self.helper.id if kind == "fraga" else None, kind=kind, detail=detail)
+        linked, unlinked = member(None, self.owner.id), member("ny@example.org")
+        breeder = member("agare@example.org", self.manager.id)  # the breeder, whose address is the uploader's since
+
+        def event(kind, **detail):
+            user = self.helper.id if kind != "svar" else None
+            return db.InboxEvent.create(item=mine, user=user, kind=kind, detail=detail).id
+
+        asked = event("fraga", text="Vilket år?", to="avsandaren")
+        to_breeder = event("fraga", text="Vilken färg?", to="innehavaren", herd="G2")
+        event("fraga", text="Godkänns färgen?", to="genbanksansvarig")
+        event("lage", **{"from": "tagen", "to": "ofullstandig", "note": "Baksidan saknas."})
+        event("svar", text="2025.", question=asked, sender_user=self.owner.id)
+        event("svar", text="Från kontots medlem.", sender_member=linked)
+        event("svar", text="Från min adress då.", sender_member=unlinked, uploader=True)
+        event("svar", text="Viltgrå.", question=to_breeder, sender_member=breeder)  # not theirs, though the address is
+        event("svar", text="Också viltgrå.", question=to_breeder, sender_user=self.owner.id)  # to a question not shown
+        event("svar", text="Ja.", sender_user=self.manager.id)
+        event("svar", text="Okänd.", sender_member=None)
         self.login("agare@example.org")  # the address is the account's login
         (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
         self.assertEqual(
             [(row["kind"], row["text"]) for row in shown["exchange"]],
             [
                 ("fraga", "Vilket år?"),
+                ("fraga", "Baksidan saknas."),
                 ("svar", "2025."),
                 ("svar", "Från kontots medlem."),
-                ("svar", "Från min adress."),
+                ("svar", "Från min adress då."),
             ],
         )
         self.assertTrue(all(set(row) == {"kind", "at", "text"} for row in shown["exchange"]))  # no name, no address
+
+        inbox_purge._clear_text([mine.id])  # the purge takes the text and who answered: nothing is left to show
+        (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+        self.assertEqual(shown["exchange"], [])
 
     def test_my_uploads_leave_out_a_held_photo_of_every_purpose(self):
         sent = self.item(0)

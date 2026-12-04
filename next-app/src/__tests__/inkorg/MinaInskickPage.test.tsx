@@ -61,7 +61,7 @@ describe("Mina inskick", () => {
     expect(screen.getByText("ärende 7")).toBeTruthy();
   });
 
-  it("shows the questions to the sender and the sender's answers, and asks for an answer by mail", async () => {
+  it("shows our mails to the sender and the sender's answers, and asks for an answer only while one waits", async () => {
     const item = {
       id: 9,
       herd: "G1",
@@ -69,6 +69,11 @@ describe("Mina inskick", () => {
       status: "fragat",
       received_at: "2026-12-01T09:00:00+00:00",
       individuals: [],
+    };
+    const asked = {
+      kind: "fraga",
+      at: "2026-12-04T09:00:00+00:00",
+      text: "Och kullen?",
     };
     api.mockResolvedValueOnce({
       items: [
@@ -81,26 +86,28 @@ describe("Mina inskick", () => {
               text: "Vilket år?",
             },
             { kind: "svar", at: "2026-12-03T09:00:00+00:00", text: "2025." },
-            { kind: "fraga", at: "2026-12-04T09:00:00+00:00", text: null },
+            asked,
           ],
         },
-        { ...item, id: 10, exchange: [] }, // an older API has none either
+        { ...item, id: 10, exchange: [] }, // nothing to the sender, and an older API has none either
+        { ...item, id: 11, status: "avslutat", exchange: [asked] }, // closed: an answer would not reach it
+        { ...item, id: 12, status: "under_arbete", exchange: [asked] },
       ],
     });
     render(await MinaInskickPage());
-    const thread = screen.getByRole("list", { name: "Frågor och svar" });
-    expect(thread.textContent).toContain("Vår fråga");
-    expect(screen.getByText("Vilket år?")).toBeTruthy();
-    expect(screen.getByText(/^Ditt svar · /)).toBeTruthy();
-    expect(screen.getByText("2025.")).toBeTruthy();
+    const [thread] = screen.getAllByRole("list", { name: "Frågor och svar" });
+    expect(thread.textContent).toContain("Vårt mejl");
+    expect(thread.textContent).toContain("Vilket år?");
+    expect(thread.textContent).toMatch(/Ditt svar · .*2025\./);
     expect(
       screen.getAllByRole("list", { name: "Frågor och svar" }),
-    ).toHaveLength(1);
+    ).toHaveLength(3);
     expect(
-      screen.getAllByText(
-        "Svara på mejlet med frågan, så kommer svaret till oss.",
-      ),
-    ).toHaveLength(1); // only where a question waits
+      screen.getAllByText("Svara på vårt mejl, så kommer svaret till oss."),
+    ).toHaveLength(1);
+    expect(document.querySelector("#arende-9")!.textContent).toContain(
+      "Svara på vårt mejl",
+    );
   });
 
   it("shows the notice and an empty list when the demo API is missing", async () => {

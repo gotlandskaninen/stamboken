@@ -81,6 +81,10 @@
 .exchange p {
   margin: 0;
 }
+.reply {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
 .message {
   font-size: 14px;
   white-space: pre-wrap;
