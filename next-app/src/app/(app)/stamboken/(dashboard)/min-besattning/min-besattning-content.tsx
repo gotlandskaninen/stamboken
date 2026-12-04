@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import NextLink from "next/link";
 
 import { useUser } from "@/lib/user-context";
 import { useMode } from "@/lib/mode-context";
@@ -405,30 +406,30 @@ export default function MinBesattningContent({
     );
   }
 
-  if (!herdData || !userHerdId) {
-    const isTransientError = userHerdId && !herdData;
+  if (!userHerdId) {
     return (
       <div className={`${styles["mb-container"]} ${styles["mb-main"]}`}>
         <div className={styles["mb-empty"]}>
-          <h2 className="sb-h6">
-            {!userHerdId
-              ? "Ingen besättning hittad"
-              : "Kunde inte ladda besättningsdata"}
-          </h2>
-          <p>
-            {!userHerdId
-              ? "Du verkar inte vara ägare till någon besättning."
-              : "Ett fel uppstod när besättningsdata skulle hämtas."}
-          </p>
-          {isTransientError && (
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary"
-              onClick={() => router.refresh()}
-            >
-              Försök igen
-            </button>
-          )}
+          <h2 className="sb-h6">Ingen besättning hittad</h2>
+          <p>Du verkar inte vara ägare till någon besättning.</p>
+        </div>
+      </div>
+    );
+  }
+
+  // The API returns null for an unknown herd or one the user cannot see; a retry cannot help
+  if (!herdData) {
+    return (
+      <div className={`${styles["mb-container"]} ${styles["mb-main"]}`}>
+        <div className={styles["mb-empty"]}>
+          <h2 className="sb-h6">{t("herdPage.notFoundTitle")}</h2>
+          <p>{t("herdPage.notFoundText", { herd: userHerdId })}</p>
+          <NextLink
+            className="sb-btn sb-btn-secondary"
+            href="/stamboken/min-besattning"
+          >
+            {t("herdPage.backToMyHerd")}
+          </NextLink>
         </div>
       </div>
     );
@@ -457,7 +458,12 @@ export default function MinBesattningContent({
         actions={
           user?.is_owner && user.is_owner.length > 1 ? (
             <HerdSwitcher
-              herds={user.is_owner.map((id) => ({ id, label: id }))}
+              herds={user.is_owner.map((id) => ({
+                id,
+                label: user.inactive_herds?.includes(id)
+                  ? `${id} (${t("herdPage.inactive")})`
+                  : id,
+              }))}
               active={userHerdId}
             />
           ) : undefined

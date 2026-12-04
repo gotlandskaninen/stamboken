@@ -19,8 +19,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams("tab=breeding"),
 }));
+const userState = vi.hoisted(() => ({
+  user: { is_owner: ["G9001"] } as Record<string, unknown>,
+}));
 vi.mock("@/lib/user-context", () => ({
-  useUser: () => ({ is_owner: ["G9001"] }),
+  useUser: () => userState.user,
 }));
 vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification: vi.fn() }),
@@ -62,6 +65,49 @@ const { default: MinBesattningContent } = await import(
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  userState.user = { is_owner: ["G9001"] };
+});
+
+describe("a herd that does not exist or is not accessible (#398)", () => {
+  it("says so plainly and links back to Min besättning, with no retry", () => {
+    render(
+      <MinBesattningContent
+        herd={null}
+        breedings={null}
+        herdNumber="G404"
+        initialTab={null}
+      />,
+    );
+    expect(
+      screen.getByText(/finns inte, eller så har du inte tillgång till den/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Ett fel uppstod", { exact: false })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Försök igen" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Till Min besättning" }),
+    ).toHaveAttribute("href", "/stamboken/min-besattning");
+  });
+});
+
+describe("the herd switcher (#398)", () => {
+  it("marks inactive herds", () => {
+    userState.user = {
+      is_owner: ["G9001", "G9002"],
+      inactive_herds: ["G9002"],
+    };
+    render(
+      <MinBesattningContent
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={[]}
+        herdNumber="G9001"
+        initialTab={null}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "G9002 (inaktiv)" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "G9001" })).toBeVisible();
+  });
 });
 
 describe("+ Ny kull when the birth is refused (#352)", () => {

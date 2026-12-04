@@ -11,6 +11,7 @@ export interface UserContext {
   is_admin: boolean;
   is_manager: number[] | null; // genebank IDs the user manages, or null
   is_owner: string[] | null; // herd number STRINGS (e.g. "G1274"), not IDs — or null
+  inactive_herds?: string[]; // the herds in is_owner that are inactive
   is_matrikel_admin: boolean; // full matrikel CRUD, no studbook rights (member-v2)
   profile_picture: string | null;
   google_picture: string | null;

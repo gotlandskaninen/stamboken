@@ -227,6 +227,12 @@
     "slaughtered": "Geschlachtet",
     "sold": "Verkauft"
   },
+  "herdPage": {
+    "inactive": "inaktiv",
+    "notFoundTitle": "Bestand nicht gefunden",
+    "notFoundText": "Der Bestand {{herd}} existiert nicht, oder du hast keinen Zugriff darauf.",
+    "backToMyHerd": "Zu Mein Bestand"
+  },
   "breeding": {
     "newLitter": "Neuer Wurf",
     "mother": "Mutter",
