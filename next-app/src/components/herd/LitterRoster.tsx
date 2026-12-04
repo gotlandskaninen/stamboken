@@ -475,7 +475,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                                   <em>{t("litterRoster.suggestionSuffix")}</em>
                                 </span>
                               </Tooltip>
-                            ) : (
+                            ) : bunny.fate === "undecided" ? (
+                              // Only a kit still to be decided lacks a number for want of room
                               <Tooltip
                                 title={t("litterRoster.atCapTooltip")}
                                 arrow
@@ -484,7 +485,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                                   {t("litterRoster.atCap")}
                                 </span>
                               </Tooltip>
-                            )}
+                            ) : null}
 
                             {/* Name/marking from the edit dialog */}
                             {bunny.label && (
@@ -579,11 +580,11 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                                     ? t("litterRoster.registerDisabledAge", {
                                         days: daysUntilRegister,
                                       })
-                                    : atCap
-                                      ? t("litterRoster.registerDisabledCap")
-                                      : bunny.fate === "culled" ||
-                                          bunny.fate === "died"
-                                        ? t("litterRoster.registerDisabledFate")
+                                    : bunny.fate === "culled" ||
+                                        bunny.fate === "died"
+                                      ? t("litterRoster.registerDisabledFate")
+                                      : atCap
+                                        ? t("litterRoster.registerDisabledCap")
                                         : t("litterRoster.registerTooltip")
                                 }
                                 arrow

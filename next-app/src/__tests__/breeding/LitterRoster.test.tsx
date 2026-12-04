@@ -192,3 +192,29 @@ describe("LitterRoster with rabbits that have no roster row", () => {
     ).toBeNull();
   });
 });
+
+describe("LitterRoster kits without a suggested number", () => {
+  it("says the litter is full only for a kit still to be decided", async () => {
+    const noNumber = (id: number, fate: string) => ({
+      ...kit(id, fate),
+      provisional_number: null,
+    });
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [
+        noNumber(1, "culled"),
+        noNumber(2, "died"),
+        noNumber(3, "undecided"),
+      ],
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 9 }}
+        herdId="G1"
+      />,
+    );
+    const rows = await screen.findAllByTestId("kit-row");
+    const full = rows.map((r) => r.textContent?.includes("Kullen är full"));
+    expect(full).toEqual([false, false, true]);
+  });
+});
