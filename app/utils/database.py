@@ -1625,6 +1625,7 @@ class User(BaseModel, UserMixin):
         """
         Returns the information that is needed in the frontend.
         """
+        herds = self._accessible_herds()  # once: is_owner and inactive_herds both derive from it
         return {
             "id": self.id,
             "email": self.email,
@@ -1634,8 +1635,8 @@ class User(BaseModel, UserMixin):
             "is_admin": self.is_admin,
             "is_matrikel_admin": self.is_matrikel_admin,
             "is_manager": self.is_manager,
-            "is_owner": self.is_owner,
-            "inactive_herds": self.inactive_herds,
+            "is_owner": [h.herd for h in herds] or None,
+            "inactive_herds": [h.herd for h in herds if not h.is_active],
             # Profile picture data
             "profile_picture": self.profile_picture,
             "google_picture": self.google_picture,
