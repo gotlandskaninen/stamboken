@@ -4591,7 +4591,7 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
             sizes = (values.get("litter_size", stored_sizes[0]), values.get("litter_size6w", stored_sizes[1]))
             if sizes != stored_sizes and None not in sizes and int(sizes[1]) > int(sizes[0]):
                 return LITTER_SIZE6W_ABOVE_BORN
-            written = [None if new in (None, old) else int(new) for new, old in zip(sizes, stored_sizes)]
+            written = [None if new in (None, old) else int(new) for new, old in zip(sizes, stored_sizes, strict=True)]
             if refusal := count_floor_refusal(stored, *written):  # the kits in the litter, as update_breeding
                 return refusal
     if table_name == "breeding" and ("father_id" in values or "mother_id" in values):
