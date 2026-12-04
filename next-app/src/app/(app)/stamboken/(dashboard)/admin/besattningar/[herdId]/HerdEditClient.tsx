@@ -59,14 +59,23 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
       setStart(fresh);
       setForm(fresh);
     } else if (!after) {
-      // A reloaded herd (after a save or a contact answer): untouched fields follow it, a draft stays.
+      // A reloaded herd (after a save or a contact answer): untouched fields follow it,
+      // a draft the server already holds is no longer a change, another draft stays.
       const keys = Object.keys(fresh) as (keyof typeof fresh)[];
-      const follow = (base: typeof form) =>
+      const untouched = (k: keyof typeof form) => form[k] === start[k];
+      setStart(
         Object.fromEntries(
-          keys.map((k) => [k, form[k] === start[k] ? fresh[k] : base[k]]),
-        ) as typeof form;
-      setStart(follow(start));
-      setForm(follow(form));
+          keys.map((k) => [
+            k,
+            untouched(k) || form[k] === fresh[k] ? fresh[k] : start[k],
+          ]),
+        ) as typeof start,
+      );
+      setForm(
+        Object.fromEntries(
+          keys.map((k) => [k, untouched(k) ? fresh[k] : form[k]]),
+        ) as typeof form,
+      );
     }
   }
   const contact = herd.contact;
@@ -114,6 +123,8 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
         // only the sent fields: a reloaded herd may already have moved the others
         setStart((s) => ({ ...s, ...sent }));
         setSaved(true);
+        // a reload after the answer is surely after the write: the sent fields follow it
+        router.refresh();
       }
     });
 
@@ -184,6 +195,7 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
                   id={`herd-${key}`}
                   className="sb-input"
                   value={form[key]}
+                  disabled={pending}
                   onChange={(e) => change({ [key]: e.target.value })}
                 />
               </div>
@@ -192,6 +204,7 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
               control={
                 <Switch
                   checked={form.is_active}
+                  disabled={pending}
                   onChange={(e) => change({ is_active: e.target.checked })}
                 />
               }
