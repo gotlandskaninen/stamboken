@@ -680,11 +680,54 @@ class TestUploaderAndNotices(InboxTest):
                     "documents": 1,
                     "individuals": [],
                     "sex_change": None,
+                    "exchange": [],
                 }
             ],
         )
         self.assertNotIn(other.id, [i["id"] for i in resp.get_json()["items"]])
         self.assertNotIn("assigned_to", resp.get_json()["items"][0])
+
+    def test_my_uploads_show_the_questions_to_me_and_my_own_answers_and_nothing_else(self):
+        mine = self.item(0)
+        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
+
+        def member(email, user=None):
+            membership = db.Membership.create(
+                member_number=990 + db.Membership.select().count()
+            )  # one main member each
+            person = dict(first_name="Test", last_name="Medlem", email=email, membership=membership, user=user)
+            return db.Member.create(**person).id
+
+        linked, same_address, holder = (
+            member(None, self.owner.id),
+            member(" Agare@example.org"),
+            member("x@example.org"),
+        )
+        events = [
+            ("fraga", {"text": "Vilket år?", "to": "avsandaren"}),
+            ("fraga", {"text": "Vilken färg?", "to": "innehavaren", "herd": "G2"}),  # to the breeder
+            ("fraga", {"text": "Godkänns färgen?", "to": "genbanksansvarig"}),  # to the managers
+            ("svar", {"text": "2025.", "question": None, "sender_user": self.owner.id}),
+            ("svar", {"text": "Från kontots medlem.", "sender_member": linked}),
+            ("svar", {"text": "Från min adress.", "sender_member": same_address}),
+            ("svar", {"text": "Viltgrå.", "sender_member": holder}),  # the breeder's answer
+            ("svar", {"text": "Ja.", "sender_user": self.manager.id}),  # a manager's answer
+            ("svar", {"text": "Okänd.", "sender_member": None}),
+        ]
+        for kind, detail in events:
+            db.InboxEvent.create(item=mine, user=self.helper.id if kind == "fraga" else None, kind=kind, detail=detail)
+        self.login("agare@example.org")  # the address is the account's login
+        (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+        self.assertEqual(
+            [(row["kind"], row["text"]) for row in shown["exchange"]],
+            [
+                ("fraga", "Vilket år?"),
+                ("svar", "2025."),
+                ("svar", "Från kontots medlem."),
+                ("svar", "Från min adress."),
+            ],
+        )
+        self.assertTrue(all(set(row) == {"kind", "at", "text"} for row in shown["exchange"]))  # no name, no address
 
     def test_my_uploads_leave_out_a_held_photo_of_every_purpose(self):
         sent = self.item(0)

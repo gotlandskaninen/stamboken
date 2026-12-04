@@ -1513,7 +1513,9 @@ ska kunna kvittera någons notiser.
 ```json
 {
   "items": [
-    {"id": 12, "status": "klart", "received_at": "2026-11-14T08:01:02+00:00", "herd": "G1", "documents": 2, "individuals": ["G1-2511"]}
+    {"id": 12, "status": "klart", "received_at": "2026-11-14T08:01:02+00:00", "herd": "G1", "documents": 2, "individuals": ["G1-2511"],
+     "sex_change": null, "exchange": [{"kind": "fraga", "at": "2026-11-15T09:00:00+00:00", "text": "Vilket år?"},
+                                      {"kind": "svar", "at": "2026-11-15T12:00:00+00:00", "text": "2025."}]}
   ]
 }
 ```
@@ -1529,7 +1531,13 @@ ska kunna kvittera någons notiser.
 `individuals` är numren på kaninerna som sparats från inskicket, eller kaninen ett byte av kön gäller;
 länka till kaninens sida. `sex_change` är ett byte av kön, se
 [Byte av kön](#byte-av-kön-på-en-kanin-med-intyg), annars `null`.
-Handläggare och historik visas inte för uppladdaren.
+`exchange` är frågorna till uppladdaren ("Svara avsändaren", `…/svara`) och uppladdarens egna
+svar, äldst först: `kind` (`fraga` eller `svar`), `at` och `text` (`null` när texten är gallrad).
+Ett svar är uppladdarens när det kom från kontot, eller från en medlem som hör till kontot eller
+har kontots adress. Frågor till uppfödaren eller genbanksansvarig, och andras svar, visas inte.
+Handläggare, namn och adresser visas aldrig för uppladdaren, och inte heller resten av historiken.
+Den som skickade in med mejl eller via årsrapportens länk har ingen sida Mina inskick och ser
+frågorna bara i sin mejl.
 
 ## Notiser
 

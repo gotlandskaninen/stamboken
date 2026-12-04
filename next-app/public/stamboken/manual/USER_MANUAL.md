@@ -1030,7 +1030,9 @@ kopplad till ditt konto." Se [Uppdatera din profil](#uppdatera-din-profil).
 Dina inskick, nyast först. Varje inskick visar "ärende" och numret, datum,
 besättning, antal bilder och hur långt vi har kommit: **Mottaget**, **Under arbete**,
 **Vi har frågat dig något**, **Klart** eller **Avslutat**. När inskicket är klart
-länkas kaninerna som lagts in. Knappen **Ladda upp intyg** öppnar
+länkas kaninerna som lagts in. Har vi mejlat dig en fråga om inskicket står den under
+inskicket som **Vår fråga**, med datum, och ditt svar som **Ditt svar**. Väntar en fråga
+på svar står det **Svara på mejlet med frågan, så kommer svaret till oss.** Knappen **Ladda upp intyg** öppnar
 [Ladda upp intyg](#ladda-upp-intyg). Har du inget inskick förklarar sidan vad den är
 till för. Se [Ladda upp intyg](#ladda-upp-intyg).
 

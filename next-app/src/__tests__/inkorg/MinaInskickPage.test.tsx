@@ -61,6 +61,48 @@ describe("Mina inskick", () => {
     expect(screen.getByText("ärende 7")).toBeTruthy();
   });
 
+  it("shows the questions to the sender and the sender's answers, and asks for an answer by mail", async () => {
+    const item = {
+      id: 9,
+      herd: "G1",
+      documents: 1,
+      status: "fragat",
+      received_at: "2026-12-01T09:00:00+00:00",
+      individuals: [],
+    };
+    api.mockResolvedValueOnce({
+      items: [
+        {
+          ...item,
+          exchange: [
+            {
+              kind: "fraga",
+              at: "2026-12-02T09:00:00+00:00",
+              text: "Vilket år?",
+            },
+            { kind: "svar", at: "2026-12-03T09:00:00+00:00", text: "2025." },
+            { kind: "fraga", at: "2026-12-04T09:00:00+00:00", text: null },
+          ],
+        },
+        { ...item, id: 10, exchange: [] }, // an older API has none either
+      ],
+    });
+    render(await MinaInskickPage());
+    const thread = screen.getByRole("list", { name: "Frågor och svar" });
+    expect(thread.textContent).toContain("Vår fråga");
+    expect(screen.getByText("Vilket år?")).toBeTruthy();
+    expect(screen.getByText(/^Ditt svar · /)).toBeTruthy();
+    expect(screen.getByText("2025.")).toBeTruthy();
+    expect(
+      screen.getAllByRole("list", { name: "Frågor och svar" }),
+    ).toHaveLength(1);
+    expect(
+      screen.getAllByText(
+        "Svara på mejlet med frågan, så kommer svaret till oss.",
+      ),
+    ).toHaveLength(1); // only where a question waits
+  });
+
   it("shows the notice and an empty list when the demo API is missing", async () => {
     mode = "demo";
     vi.stubEnv("API_TEST_INTERNAL_URL", undefined);

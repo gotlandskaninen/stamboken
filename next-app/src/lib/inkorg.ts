@@ -16,6 +16,15 @@ export interface Inskick {
   documents: number;
   individuals: string[];
   sex_change?: SexChange | null;
+  /** The questions to the sender and the sender's own answers, oldest first; never a name or an address. */
+  exchange?: InskickMessage[];
+}
+
+/** One question to the sender (`fraga`) or one of the sender's answers (`svar`); a purged text is null. */
+export interface InskickMessage {
+  kind: "fraga" | "svar";
+  at: string;
+  text: string | null;
 }
 
 /** A request to change the sex of a rabbit with a certificate (#368); `number` is the rabbit's. */

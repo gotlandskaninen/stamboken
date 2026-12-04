@@ -1485,6 +1485,7 @@ def my_uploads(user):
         for item_id, number in query.tuples():
             rabbits.setdefault(item_id, []).append(number)
     asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
+    exchange = _sender_exchange(items, user)
     return [
         {
             "id": item.id,
@@ -1494,9 +1495,42 @@ def my_uploads(user):
             "documents": listed[item.id]["documents"],
             "individuals": [asked[item.id]["number"]] if item.id in asked else rabbits.get(item.id, []),
             "sex_change": asked.get(item.id),
+            "exchange": exchange.get(item.id, []),
         }
         for item in items
     ]
+
+
+def _sender_exchange(items, user):
+    """
+    "Mina inskick": each item's questions to its sender (…/svara) and the sender's own answers, oldest first, as
+    {kind, at, text}. No name and no address: a question to the breeder or the managers, and an answer from anyone
+    else, are not the sender's to see. An answer is the sender's when it came from the account or from a member who
+    is the account's, or has its address (the reader matched a reply to a member before the account).
+    """
+    if not items:
+        return {}
+    address = (user.email or "").strip().lower()
+    own = Member.user == user.id
+    if address:
+        own |= fn.LOWER(fn.TRIM(Member.email)) == address
+    members = {member.id for member in Member.select(Member.id).where(own)}
+    events = (
+        InboxEvent.select()
+        .where(InboxEvent.item.in_([item.id for item in items]) & InboxEvent.kind.in_(("fraga", "svar")))
+        .order_by(InboxEvent.at, InboxEvent.id)
+    )
+    exchange = {}
+    for event in events:
+        detail = event.detail or {}
+        to_sender = event.kind == "fraga" and detail.get("to") == "avsandaren"
+        answer = event.kind == "svar" and (
+            detail.get("sender_user") == user.id or detail.get("sender_member") in members
+        )
+        if to_sender or answer:
+            row = {"kind": event.kind, "at": _iso(event.at), "text": detail.get("text")}
+            exchange.setdefault(event.item_id, []).append(row)
+    return exchange
 
 
 SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module
