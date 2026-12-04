@@ -834,6 +834,21 @@ class TestLitterMovedToAnotherYearOrHerd(DatabaseTest):
         self.assertIn("genbanksansvarig", response.get_json()["detail"])
         self.assertEqual(self._numbers(self.kits), ["G1-2591", "G1-2592"])
 
+    def test_a_breeder_is_refused_when_a_kit_has_a_current_pdf_without_its_number(self):
+        """A current v2 certificate whose number was lost (37→38) is a certificate, as state_for counts it."""
+        db.DigitalCertificateV2.create(
+            individual=self.kits[0], issued_by=self.manager, file_path="cert.pdf", checksum="0" * 64
+        )
+        response = self._patch("owner", self.litter, {"birth_date": "2026-01-03"})
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertEqual(self._numbers(self.kits), ["G1-2591", "G1-2592"])
+
+    def test_an_empty_paper_certificate_is_no_certificate(self):
+        db.Individual.update(certificate="").where(db.Individual.id == self.kits[0].id).execute()
+        response = self._patch("owner", self.litter, {"birth_date": "2026-01-03"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self._numbers(self.kits), ["G1-2631", "G1-2632"])
+
     def test_a_new_number_held_by_another_rabbit_changes_nothing(self):
         moved_away = db.Breeding.get(db.Breeding.litter_number == 1, db.Breeding.birth_date == date(2026, 1, 10))
         self._kit("G1-2632", moved_away)  # a rabbit moved to litter 1 keeps the number litter 3's second kit would get

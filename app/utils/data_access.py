@@ -85,7 +85,7 @@ from utils.individual_commands import update_birth_date_herd_tracking  # isort:s
 from utils.individual_commands import update_bodyfat, update_weights  # isort:skip
 from utils.individual_commands import IndividualRefused, execute, purge_command_free_text  # isort:skip
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
-from utils.individual_commands import lock_mother_litters  # isort:skip
+from utils.individual_commands import certified, lock_mother_litters  # isort:skip
 from utils.individual_commands import ALIVE_BELOW_KITS, BORN_BELOW_KITS, kits_alive_at_6_weeks, kits_in_litter  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
 from utils import settings  # isort:skip
@@ -3660,9 +3660,7 @@ def update_breeding(form, user_uuid):
             if (
                 changes.keys() & {"mother", "father", "birth_date"}
                 and not is_manager_of(user, stored_genebank)
-                and kits.clone()
-                .where(Individual.certificate.is_null(False) | Individual.digital_certificate.is_null(False))
-                .exists()
+                and kits.clone().where(certified()).exists()
             ):
                 return {
                     "status": "error",

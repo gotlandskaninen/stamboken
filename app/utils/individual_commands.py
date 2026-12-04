@@ -273,6 +273,13 @@ def state_for(individual) -> State:
     )
 
 
+def certified():
+    """The rabbits state_for counts as certified, as a query condition: a paper or digital number, or a current PDF."""
+    current = DigitalCertificateV2.select(DigitalCertificateV2.individual).where(DigitalCertificateV2.is_current)
+    paper = Individual.certificate.is_null(False) & (Individual.certificate != "")
+    return paper | Individual.digital_certificate.is_null(False) | Individual.id.in_(current)
+
+
 def _shared_guards(ctx, commands):
     """Every write, whatever its commands: permission, then voided, both under the lock (IR-03, IR-05)."""
     herd_scoped = bool(commands) and all(
