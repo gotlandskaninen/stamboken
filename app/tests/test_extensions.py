@@ -23,7 +23,7 @@ class TestExtensions(DatabaseTest):
         APP.config["TESTING"] = True
         self.client = APP.test_client(use_cookies=True)
         super().setUp()
-        limiter.reset()  # an earlier test in this worker may have left a login counted
+        limiter.reset()  # earlier tests in the same worker may have left login hits
 
     def test_limiter_shared_instance(self):
         """herdbook.limiter IS extensions.limiter — one object, so the

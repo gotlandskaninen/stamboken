@@ -43,6 +43,7 @@ const PAGES: Record<string, [Role, Target]> = {
   "/stamboken/profil": ["owner", "/stamboken/profil"],
   "/stamboken/provparning": ["owner", "/stamboken/provparning"],
   "/stamboken/fargatlas": ["owner", "/stamboken/fargatlas"],
+  "/stamboken/blanketter": ["owner", "/stamboken/blanketter"],
   "/stamboken/alla-kaniner": ["owner", "/stamboken/alla-kaniner"],
   "/stamboken/genetik": ["owner", "/stamboken/genetik"],
   "/stamboken/individ/[number]": ["owner", "/stamboken/individ/G1274-2112"],

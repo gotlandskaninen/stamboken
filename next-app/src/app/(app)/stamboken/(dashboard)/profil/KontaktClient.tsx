@@ -246,6 +246,8 @@ export function KontaktClient({
             style={{ marginTop: 16 }}
           >
             Nu är adressen bytt. Du är utloggad och får logga in igen.{" "}
+            {/* A full load: the session ended, so nothing cached may remain */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/auth/sign-in?return_to=/stamboken/profil">Logga in</a>
           </div>
         )}

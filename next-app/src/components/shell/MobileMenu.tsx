@@ -9,7 +9,12 @@ import {
   hasAnyVisible,
   isMemberAdmin,
 } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
-import { badgeLabel, navItemsFor, RESURSER } from "./nav-items";
+import {
+  badgeLabel,
+  mayFetchForms,
+  navItemsFor,
+  resurserFor,
+} from "./nav-items";
 import { SbIcon, type SbIconName } from "./SbIcon";
 import { signOut, usePendingCount } from "./useAccount";
 import styles from "./topbar.module.css";
@@ -97,7 +102,7 @@ export function MobileMenu({
         {t("sidebar.resurser")}
       </h2>
       <ul className={styles.mobileNavLista} aria-labelledby="mobil-resurser">
-        {RESURSER.map((r) => {
+        {resurserFor(mayFetchForms(user)).map((r) => {
           const active = !r.extern && pathname.startsWith(r.href);
           return (
             <li key={r.key}>

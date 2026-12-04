@@ -30,7 +30,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
           # Only include linters we want (v8 doesn't allow mixing true/false)
-          # JS/TS disabled: super-linter lacks Next.js deps, ESLint runs locally via 'pnpm lint' and pre-commit hook
+          # JS/TS disabled: super-linter lacks Next.js deps, ESLint runs in next_tests.yml
           VALIDATE_PYTHON_RUFF: true
           VALIDATE_BASH: true
           VALIDATE_MARKDOWN: true

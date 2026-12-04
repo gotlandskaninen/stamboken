@@ -4,17 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { badgeLabel, navItemsFor, RESURSER } from "./nav-items";
+import { badgeLabel, navItemsFor, resurserFor } from "./nav-items";
 import styles from "./topbar.module.css";
 
 export function TopbarNav({
   worksInQueue = false,
   unread = 0,
   hasHerd = true,
+  forms = hasHerd,
 }: {
   worksInQueue?: boolean;
   unread?: number;
   hasHerd?: boolean;
+  forms?: boolean;
 }) {
   const pathname = usePathname();
   const { t } = useTranslation();
@@ -43,13 +45,14 @@ export function TopbarNav({
           </Link>
         );
       })}
-      <Resurser />
+      <Resurser forms={forms} />
     </nav>
   );
 }
 
 /** The "Resurser" submenu: opens on click, closes on Escape, a click outside or a choice. */
-function Resurser() {
+function Resurser({ forms }: { forms: boolean }) {
+  const resurser = resurserFor(forms);
   const pathname = usePathname();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -69,7 +72,7 @@ function Resurser() {
       document.removeEventListener("keydown", escape);
     };
   }, [open]);
-  const active = RESURSER.some((r) => !r.extern && pathname.startsWith(r.href));
+  const active = resurser.some((r) => !r.extern && pathname.startsWith(r.href));
   return (
     <div ref={ref} className={styles.navGrupp}>
       <button
@@ -91,7 +94,7 @@ function Resurser() {
       </button>
       {open && (
         <ul id="resurser-meny" className={styles.navMeny}>
-          {RESURSER.map((r) => (
+          {resurser.map((r) => (
             <li key={r.key}>
               <Link
                 href={r.href}

@@ -19,6 +19,7 @@ const PAGES = [
   "/stamboken/individ/G1274-2112",
   "/stamboken/provparning",
   "/stamboken/fargatlas",
+  "/stamboken/blanketter",
   "/stamboken/alla-kaniner",
 ];
 
