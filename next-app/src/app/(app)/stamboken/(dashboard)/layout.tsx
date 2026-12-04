@@ -61,7 +61,8 @@ export default async function DashboardLayout({
           name_on_check_page: checkPage ? checkPage.show : undefined,
         }}
       >
-        <ModeProvider mode={mode}>
+        {/* A refresh after a switch in another tab remounts the page: no form typed in one environment saves in the other. */}
+        <ModeProvider key={mode} mode={mode}>
           <DashboardShell inbox={inbox}>{children}</DashboardShell>
         </ModeProvider>
       </UserProvider>

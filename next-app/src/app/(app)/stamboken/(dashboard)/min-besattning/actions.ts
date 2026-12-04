@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
+import type { Mode } from "@/lib/mode";
 import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 
 interface Breeding {
@@ -23,17 +24,21 @@ type ActionResult<T = void> =
   | { success: true; data: T }
   | { success: false; error: string; status?: number; type?: string };
 
-export async function registerBreeding(data: {
-  mother: string;
-  father: string;
-  date: string;
-  notes?: string;
-  breeding_herd: string;
-}): Promise<ActionResult<Breeding>> {
+export async function registerBreeding(
+  data: {
+    mother: string;
+    father: string;
+    date: string;
+    notes?: string;
+    breeding_herd: string;
+  },
+  env: Mode,
+): Promise<ActionResult<Breeding>> {
   try {
     const breeding = await fetchApi<Breeding>("/v2/breeding", {
       method: "POST",
       body: JSON.stringify(data),
+      expectedMode: env,
     });
     revalidatePath("/stamboken/min-besattning");
     return { success: true, data: breeding };
@@ -54,6 +59,7 @@ export async function registerBirth(
     litter_size6w?: number | null;
     notes?: string;
   },
+  env: Mode,
 ): Promise<ActionResult<Breeding>> {
   try {
     const breeding = await fetchApi<Breeding>(
@@ -61,6 +67,7 @@ export async function registerBirth(
       {
         method: "POST",
         body: JSON.stringify(data),
+        expectedMode: env,
       },
     );
     revalidatePath("/stamboken/min-besattning");
@@ -77,11 +84,13 @@ export async function registerBirth(
 export async function updateBreeding(
   breedingId: number,
   data: Record<string, unknown>,
+  env: Mode,
 ): Promise<ActionResult<Breeding>> {
   try {
     const breeding = await fetchApi<Breeding>(`/v2/breeding/${breedingId}`, {
       method: "PATCH",
       body: JSON.stringify(data),
+      expectedMode: env,
     });
     revalidatePath("/stamboken/min-besattning");
     return { success: true, data: breeding };
@@ -98,6 +107,7 @@ export async function updateBreeding(
 export async function confirmLitterCount(
   breedingId: number,
   count: number,
+  env: Mode,
 ): Promise<ActionResult<Breeding>> {
   if (!Number.isSafeInteger(breedingId) || breedingId <= 0) {
     return { success: false, error: "Kullen finns inte." };
@@ -105,7 +115,11 @@ export async function confirmLitterCount(
   try {
     const breeding = await fetchApi<Breeding>(
       `/v2/breeding/${breedingId}/antal`,
-      { method: "POST", body: JSON.stringify({ litter_size6w: count }) },
+      {
+        method: "POST",
+        body: JSON.stringify({ litter_size6w: count }),
+        expectedMode: env,
+      },
     );
     revalidatePath("/stamboken/min-besattning");
     return { success: true, data: breeding };
@@ -120,6 +134,7 @@ export async function confirmLitterCount(
 
 export async function deleteBreeding(
   breedingId: number,
+  env: Mode,
   // only a mating without a birth: the API decides under the row lock (#352)
   onlyOpen = false,
 ): Promise<ActionResult> {
@@ -128,6 +143,7 @@ export async function deleteBreeding(
       `/v2/breeding/${breedingId}${onlyOpen ? "?only_open=1" : ""}`,
       {
         method: "DELETE",
+        expectedMode: env,
       },
     );
     revalidatePath("/stamboken/min-besattning");
@@ -144,6 +160,7 @@ export async function deleteBreeding(
 export async function updateHerd(
   herdId: string,
   data: Record<string, unknown>,
+  env: Mode,
 ): Promise<ActionResult<Herd>> {
   try {
     const herd = await fetchApi<Herd>(
@@ -151,6 +168,7 @@ export async function updateHerd(
       {
         method: "PATCH",
         body: JSON.stringify(data),
+        expectedMode: env,
       },
     );
     revalidatePath("/stamboken/min-besattning");
@@ -235,11 +253,13 @@ export async function checkIndividualNumber(
     | { breeding_id: number }
     | { mother: string; father: string; birth_date: string }
   ) & { paper_number: string; paper_certificate?: string },
+  env: Mode,
 ): Promise<ActionResult<NumberCheck>> {
   try {
     const result = await fetchApi<NumberCheck>("/v2/individual/number-check", {
       method: "POST",
       body: JSON.stringify(data),
+      expectedMode: env,
     });
     return { success: true, data: result };
   } catch (e) {
@@ -272,6 +292,7 @@ export async function registerIndividual(
     /** Lägg till kanin: the open mating the dialog named, null for none (#352) */
     open_mating_id?: number | null;
   },
+  env: Mode,
 ): Promise<
   | {
       success: true;
@@ -296,6 +317,7 @@ export async function registerIndividual(
     }>("/v2/individual", {
       method: "POST",
       body: JSON.stringify(data),
+      expectedMode: env,
     });
     revalidatePath("/stamboken/min-besattning");
     return {
@@ -412,6 +434,7 @@ export async function renumberLitters(
   herdId: string,
   year: number,
   confirm: boolean,
+  env: Mode,
 ): Promise<RenumberActionResult> {
   try {
     const result = await fetchApi<{ changes: Record<string, unknown>[] }>(
@@ -419,6 +442,7 @@ export async function renumberLitters(
       {
         method: "POST",
         body: JSON.stringify({ herd_id: herdId, year, confirm }),
+        expectedMode: env,
       },
     );
     if (confirm) {
@@ -471,6 +495,7 @@ export async function getLitterRoster(
 
 export async function addBunnies(
   breedingId: number,
+  env: Mode,
   count?: number,
   fields?: {
     observed_sex?: string;
@@ -485,6 +510,7 @@ export async function addBunnies(
       {
         method: "POST",
         body: JSON.stringify({ count, ...fields }),
+        expectedMode: env,
       },
     );
     revalidatePath("/stamboken/min-besattning");
@@ -512,9 +538,15 @@ export async function getAuditHistory(
   }
 }
 
-export async function deleteBunny(bunnyId: number): Promise<ActionResult> {
+export async function deleteBunny(
+  bunnyId: number,
+  env: Mode,
+): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/bunny/${bunnyId}`, { method: "DELETE" });
+    await fetchApi(`/v2/bunny/${bunnyId}`, {
+      method: "DELETE",
+      expectedMode: env,
+    });
     revalidatePath("/stamboken/min-besattning");
     return { success: true, data: undefined };
   } catch (e) {
@@ -528,6 +560,7 @@ export async function deleteBunny(bunnyId: number): Promise<ActionResult> {
 export async function reorderRoster(
   breedingId: number,
   order: number[],
+  env: Mode,
 ): Promise<ActionResult<RosterBunny[] | null>> {
   try {
     const result = await fetchApi<{ roster: RosterBunny[] }>(
@@ -535,6 +568,7 @@ export async function reorderRoster(
       {
         method: "POST",
         body: JSON.stringify({ order }),
+        expectedMode: env,
       },
     );
     return {
@@ -564,6 +598,7 @@ export async function patchBunny(
       | "culled"
       | "died";
   },
+  env: Mode,
 ): Promise<ActionResult<Record<string, unknown>>> {
   try {
     const result = await fetchApi<Record<string, unknown>>(
@@ -571,6 +606,7 @@ export async function patchBunny(
       {
         method: "PATCH",
         body: JSON.stringify(fields),
+        expectedMode: env,
       },
     );
     revalidatePath("/stamboken/min-besattning");
@@ -618,6 +654,7 @@ export type PromoteActionResult =
 export async function promoteBunny(
   bunnyId: number,
   payload: PromotePayload,
+  env: Mode,
 ): Promise<PromoteActionResult> {
   try {
     const resp = await fetchApi<{
@@ -627,6 +664,7 @@ export async function promoteBunny(
     }>(`/v2/bunny/${bunnyId}/promote`, {
       method: "POST",
       body: JSON.stringify(payload),
+      expectedMode: env,
     });
     revalidatePath("/stamboken/min-besattning");
     return {
@@ -667,10 +705,14 @@ export async function getColors(): Promise<Record<
   }
 }
 
-export async function unpromoteBunny(bunnyId: number): Promise<ActionResult> {
+export async function unpromoteBunny(
+  bunnyId: number,
+  env: Mode,
+): Promise<ActionResult> {
   try {
     await fetchApi(`/v2/bunny/${bunnyId}/unpromote`, {
       method: "POST",
+      expectedMode: env,
     });
     revalidatePath("/stamboken/min-besattning");
     return { success: true, data: undefined };

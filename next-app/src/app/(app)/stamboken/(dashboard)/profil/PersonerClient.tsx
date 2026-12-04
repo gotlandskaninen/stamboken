@@ -21,6 +21,7 @@ import {
 import { MANUAL_PATH } from "@/lib/constants";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { useMode } from "@/lib/mode-context";
 import { ROLE_LABELS } from "./types";
 import type { MyGrant, MyHerd, MyPerson } from "./types";
 import styles from "./profil.module.css";
@@ -62,6 +63,7 @@ export function PersonerClient({
   const [pending, startTransition] = useTransition();
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
+  const env = useMode();
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [grantPerson, setGrantPerson] = useState<MyPerson | null>(null);
@@ -79,13 +81,16 @@ export function PersonerClient({
 
   const handleAdd = () => {
     startTransition(async () => {
-      const result = await addMyPerson({
-        first_name: form.first_name.trim(),
-        last_name: form.last_name.trim(),
-        email: form.email.trim() || undefined,
-        phone: form.phone.trim() || undefined,
-        role: form.role,
-      });
+      const result = await addMyPerson(
+        {
+          first_name: form.first_name.trim(),
+          last_name: form.last_name.trim(),
+          email: form.email.trim() || undefined,
+          phone: form.phone.trim() || undefined,
+          role: form.role,
+        },
+        env,
+      );
       if (result.ok) {
         setAddOpen(false);
         setForm(EMPTY_FORM);
@@ -107,7 +112,7 @@ export function PersonerClient({
   const handleGrant = () => {
     if (!grantPerson || grantHerd === "") return;
     startTransition(async () => {
-      const result = await createMyGrant(grantPerson.id, grantHerd);
+      const result = await createMyGrant(grantPerson.id, grantHerd, env);
       if (result.ok) {
         setGrantPerson(null);
         setGrantHerd("");
@@ -120,7 +125,7 @@ export function PersonerClient({
 
   const handleRenew = (grantId: number) => {
     startTransition(async () => {
-      const result = await renewMyGrant(grantId);
+      const result = await renewMyGrant(grantId, env);
       if (result.ok) {
         showSnackbar("Åtkomst förnyad", "success");
       } else {
@@ -131,7 +136,7 @@ export function PersonerClient({
 
   const handleRevoke = (grantId: number) => {
     startTransition(async () => {
-      const result = await revokeMyGrant(grantId);
+      const result = await revokeMyGrant(grantId, env);
       if (result.ok) {
         showSnackbar("Åtkomst återkallad", "success");
       } else {
@@ -143,7 +148,7 @@ export function PersonerClient({
   const handleRemove = () => {
     if (!personToRemove) return;
     startTransition(async () => {
-      const result = await removeMyPerson(personToRemove.id);
+      const result = await removeMyPerson(personToRemove.id, env);
       setPersonToRemove(null);
       if (result.ok) {
         showSnackbar("Person borttagen", "success");

@@ -18,6 +18,7 @@ import {
   DropResult,
 } from "@hello-pangea/dnd";
 import { useTranslation } from "react-i18next";
+import { useMode } from "@/lib/mode-context";
 import dynamic from "next/dynamic";
 import {
   getLitterRoster,
@@ -65,6 +66,7 @@ const FATE_OPTIONS = [
 
 export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const { t } = useTranslation();
+  const env = useMode();
   const [roster, setRoster] = useState<RosterBunny[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -130,6 +132,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     startTransition(async () => {
       const result = await addBunnies(
         breeding.id,
+        env,
         Math.min(Number(addCount) || 1, maxAdd),
       );
       if (result.success) {
@@ -155,6 +158,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       const res = await reorderRoster(
         breeding.id,
         newRoster.map((b) => b.id),
+        env,
       );
       if (res.success) {
         if (res.data) {
@@ -185,14 +189,14 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       if (bunny.observed_color) fields.observed_color = bunny.observed_color;
       if (bunny.notes) fields.notes = bunny.notes;
 
-      const res = await addBunnies(breeding.id, 1, fields);
+      const res = await addBunnies(breeding.id, env, 1, fields);
       const created = res.success ? (res.data?.[0] ?? null) : null;
       if (!created) {
         setAddError(t("litterRoster.errorUndo"));
         return;
       }
       if (bunny.fate !== "undecided") {
-        await patchBunny(created.id, { fate: bunny.fate });
+        await patchBunny(created.id, { fate: bunny.fate }, env);
       }
       // Put the recreated kit back at its original position
       const fresh = await getLitterRoster(breeding.id);
@@ -201,7 +205,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           .map((b) => b.id)
           .filter((id) => id !== created.id);
         ids.splice(Math.min(index, ids.length), 0, created.id);
-        await reorderRoster(breeding.id, ids);
+        await reorderRoster(breeding.id, ids, env);
       }
       await fetchRoster();
     });
@@ -213,7 +217,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     const prev = roster;
     setRoster((r) => r.map((b) => (b.id === bunnyId ? { ...b, fate } : b)));
     startTransition(async () => {
-      const res = await patchBunny(bunnyId, { fate });
+      const res = await patchBunny(bunnyId, { fate }, env);
       if (!res.success) {
         setRoster(prev);
         setAddError(t("litterRoster.errorFate"));
@@ -238,7 +242,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const handleMarkDead = () => {
     startTransition(async () => {
       for (const id of deadChoice) {
-        const res = await patchBunny(id, { fate: "died" });
+        const res = await patchBunny(id, { fate: "died" }, env);
         if (!res.success) {
           setAddError(t("litterRoster.errorFate"));
           break;

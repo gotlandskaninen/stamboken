@@ -5,6 +5,7 @@ import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { BreedingList } from "@/components/herd/BreedingList";
 import { checkLitterOrder } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/min-besattning/actions",
   async (original) => ({

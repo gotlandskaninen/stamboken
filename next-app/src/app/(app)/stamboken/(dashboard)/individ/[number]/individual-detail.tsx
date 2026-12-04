@@ -329,30 +329,32 @@ export function IndividualDetail({
 
   const handleVoidConfirm = (reason: string, operationId: string) => {
     if (!voidTarget) return;
-    const { row, mode } = voidTarget;
+    const { row, mode: voidMode } = voidTarget; // `mode` stays the page's environment
     startTransition(async () => {
       const result =
-        mode === "undoOperation"
+        voidMode === "undoOperation"
           ? await undoHerdTrackingOperation(
               individual.number || "",
               undoTargetOperationId(row),
               reason,
               operationId,
+              mode,
             )
           : await voidHerdTracking(
               individual.number || "",
               row.id,
               reason,
               operationId,
+              mode,
             );
       if (result.success) {
         setVoidTarget(null);
         setJustSold(false);
         const msg =
-          mode === "undoOperation"
+          voidMode === "undoOperation"
             ? "Åtgärden är ångrad."
             : t(
-                mode === "undoSale"
+                voidMode === "undoSale"
                   ? "individual.history.undone"
                   : "individual.history.voided",
               );
@@ -379,6 +381,7 @@ export function IndividualDetail({
       const result = await correctHerdTracking(
         individual.number || "",
         payload,
+        mode,
       );
       if (result.success) {
         setCorrectionOpen(false);
@@ -434,11 +437,25 @@ export function IndividualDetail({
   const [formData, setFormData] = React.useState<Partial<Individual>>({});
   const [discardDialogOpen, setDiscardDialogOpen] = React.useState(false);
   const [deathDialogOpen, setDeathDialogOpen] = React.useState(false);
-  // ?salj=1&till=<herd>&datum=<date>: the queue's purchase notice opens the sale, filled in (Registrera försäljningen)
-  const [sellDialogOpen, setSellDialogOpen] = React.useState(
-    () => searchParams.get("salj") === "1",
-  );
+  // ?salj=1&till=<herd>&datum=<date>&miljo=<env>: the queue's purchase notice opens the sale, filled in
+  // (Registrera försäljningen), only in the environment the notice was shown in.
+  const saleLink =
+    searchParams.get("salj") === "1" && searchParams.get("miljo") === mode;
+  const [sellDialogOpen, setSellDialogOpen] = React.useState(saleLink);
   const [sellError, setSellError] = React.useState<string | null>(null);
+  // The notice's link opens the sale once: a remount after an environment switch must not open it again, filled in.
+  const closeSale = () => {
+    setSellDialogOpen(false);
+    // The address as it is now: a sale that returns after the user left must not clear the next page's.
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("salj")) return;
+    for (const key of ["salj", "till", "datum", "miljo"]) params.delete(key);
+    window.history.replaceState(
+      null,
+      "",
+      params.toString() ? `?${params}` : window.location.pathname,
+    );
+  };
 
   const displayName = individual.name || individual.number || "";
   const herdName =
@@ -457,9 +474,11 @@ export function IndividualDetail({
     [individual.genebank_id],
   );
 
-  // Restore form state from localStorage on mount
+  // Restore form state from localStorage on mount, also when ?edit=true opened the form
+  const draftRestored = React.useRef(false);
   useEffect(() => {
-    if (isEditing) return;
+    if (isEditing && draftRestored.current) return;
+    draftRestored.current = true;
     const { id: draftId, ...saved } = loadFormData(draftKey) ?? {};
     // A draft from a rabbit that had this number before a renumber is not this rabbit's; one without an id
     // (saved before drafts carried it) cannot tell, so it goes too.
@@ -509,7 +528,8 @@ export function IndividualDetail({
   useEffect(() => {
     if (isDirty) {
       saveFormData(draftKey, { ...formData, id: individual.id });
-    } else if (isEditing) {
+    } else if (isEditing && Object.keys(formData).length > 0) {
+      // Only a form typed back to the saved values clears the draft; one opened with ?edit=true and untouched keeps it.
       clearFormData(draftKey);
     }
   }, [formData, isDirty, isEditing, draftKey, individual.id]);
@@ -644,7 +664,7 @@ export function IndividualDetail({
         ...(buyer ? { buyer } : {}),
       });
       if (result.success) {
-        setSellDialogOpen(false);
+        closeSale();
         setJustSold(true);
         const msg = t("individual.sell.moved", { name: displayName, herd });
         showSnackbar(msg, "success");
@@ -968,10 +988,10 @@ export function IndividualDetail({
       <SellRabbitDialog
         open={sellDialogOpen && canSell}
         initial={{
-          herd: searchParams.get("till"),
-          date: searchParams.get("datum"),
+          herd: saleLink ? searchParams.get("till") : null,
+          date: saleLink ? searchParams.get("datum") : null,
         }}
-        onClose={() => setSellDialogOpen(false)}
+        onClose={closeSale}
         onConfirm={handleSell}
         loadHerds={loadHerds}
         individualName={individual.name || ""}

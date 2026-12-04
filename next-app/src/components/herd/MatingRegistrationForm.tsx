@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useMode } from "@/lib/mode-context";
 import {
   Box,
   Button,
@@ -44,9 +45,9 @@ interface MatingRegistrationFormProps {
   isSubmitting?: boolean;
 }
 
-function getInitialFormData(herdId?: string): MatingFormData {
+function getInitialFormData(storageKey: string): MatingFormData {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY_PREFIX + (herdId || ""));
+    const saved = localStorage.getItem(storageKey);
     if (saved) {
       const parsed = JSON.parse(saved);
       return {
@@ -120,9 +121,10 @@ export function MatingRegistrationForm({
   isSubmitting = false,
 }: MatingRegistrationFormProps) {
   const { t } = useTranslation();
-  const storageKey = STORAGE_KEY_PREFIX + herdId;
+  // The draft stays in the environment it was typed in.
+  const storageKey = `${STORAGE_KEY_PREFIX}${useMode()}-${herdId}`;
   const [formData, setFormData] = useState<MatingFormData>(() =>
-    getInitialFormData(herdId),
+    getInitialFormData(storageKey),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
 

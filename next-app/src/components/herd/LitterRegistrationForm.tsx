@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useMode } from "@/lib/mode-context";
 import {
   Box,
   Button,
@@ -49,9 +50,9 @@ interface LitterRegistrationFormProps {
   isSubmitting?: boolean;
 }
 
-function getInitialFormData(herdId?: string): LitterFormData {
+function getInitialFormData(storageKey: string): LitterFormData {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY_PREFIX + (herdId || ""));
+    const saved = localStorage.getItem(storageKey);
     if (saved) {
       const parsed = JSON.parse(saved);
       return {
@@ -128,9 +129,10 @@ export function LitterRegistrationForm({
   isSubmitting = false,
 }: LitterRegistrationFormProps) {
   const { t } = useTranslation();
-  const storageKey = STORAGE_KEY_PREFIX + herdId;
+  // The draft stays in the environment it was typed in.
+  const storageKey = `${STORAGE_KEY_PREFIX}${useMode()}-${herdId}`;
   const [formData, setFormData] = useState<LitterFormData>(() =>
-    getInitialFormData(herdId),
+    getInitialFormData(storageKey),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
 

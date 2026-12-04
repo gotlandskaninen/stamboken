@@ -11,6 +11,7 @@ import {
   within,
 } from "@testing-library/react";
 
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   reconcileDocument: vi.fn(async () => null),
   saveCertificate: vi.fn(),
@@ -318,6 +319,7 @@ describe("CertificateForm's table for a new rabbit", () => {
         farmor: "G9003-2112",
         mother: "G9001-2211",
       }),
+      "prod",
     );
     expect(
       within(rowOf("Far")).getByText("finns inte i registret"),
@@ -396,6 +398,7 @@ describe("CertificateForm's table for a new rabbit", () => {
         litter_size: 5,
         litter_size6w: 4,
       }),
+      "prod",
     );
     const plan = screen.getByRole("region", { name: "När du sparar" });
     expect(plan).toHaveTextContent(
@@ -683,6 +686,7 @@ describe("CertificateForm's table for a new rabbit", () => {
       12,
       31,
       expect.objectContaining({ mother: "G9001-2211", father: "G9002-2311" }),
+      "prod",
     );
   });
 
@@ -740,7 +744,7 @@ describe("CertificateForm saves as before the move", () => {
     type("Morfar", "G9004-2011"); // compared, never saved
     fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
-    expect(saveCertificate).toHaveBeenCalledWith(12, 31, NEW_RABBIT);
+    expect(saveCertificate).toHaveBeenCalledWith(12, 31, NEW_RABBIT, "prod");
   });
 
   it("keeps the Päls choice: Rex is sent", async () => {
@@ -753,10 +757,15 @@ describe("CertificateForm saves as before the move", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
     fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
     await waitFor(() =>
-      expect(saveCertificate).toHaveBeenCalledWith(12, 31, {
-        ...NEW_RABBIT,
-        rex: true,
-      }),
+      expect(saveCertificate).toHaveBeenCalledWith(
+        12,
+        31,
+        {
+          ...NEW_RABBIT,
+          rex: true,
+        },
+        "prod",
+      ),
     );
   });
 
@@ -859,6 +868,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
         paper_certificate: "SYN-777",
         morfar: "",
       }),
+      "prod",
     );
     type("Individnummer i Stamboken", "G9001-241");
     await wait(200);
@@ -875,6 +885,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
         individual: "G9001-2411",
         morfar: "G9004-2011",
       }),
+      "prod",
     );
   });
 
@@ -915,6 +926,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       12,
       31,
       expect.objectContaining({ individual: "G9001-2411", name: "Elsa" }),
+      "prod",
     );
     expect(registryOf("Namn")).toHaveTextContent("Elsa");
   });
@@ -1093,12 +1105,17 @@ describe("CertificateForm saves a paper certificate as before the table", () => 
     type("Intygsnummer", " AB 12 ");
     fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
     await waitFor(() =>
-      expect(saveCertificate).toHaveBeenCalledWith(12, 31, {
-        action: "pappersintyg",
-        individual: "G9001-2411",
-        paper_number: "G9001-2411",
-        paper_certificate: "AB 12", // trimmed only, as saving compares it
-      }),
+      expect(saveCertificate).toHaveBeenCalledWith(
+        12,
+        31,
+        {
+          action: "pappersintyg",
+          individual: "G9001-2411",
+          paper_number: "G9001-2411",
+          paper_certificate: "AB 12", // trimmed only, as saving compares it
+        },
+        "prod",
+      ),
     );
   });
 
@@ -1113,12 +1130,17 @@ describe("CertificateForm saves a paper certificate as before the table", () => 
     type("Morfar", "G9004-2011");
     fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
     await waitFor(() => expect(saveCertificate).toHaveBeenCalled());
-    expect(saveCertificate).toHaveBeenCalledWith(12, 31, {
-      action: "pappersintyg",
-      individual: "G9001-2411",
-      paper_certificate: "SYN-777",
-      paper_number: "G9001-2411",
-    });
+    expect(saveCertificate).toHaveBeenCalledWith(
+      12,
+      31,
+      {
+        action: "pappersintyg",
+        individual: "G9001-2411",
+        paper_certificate: "SYN-777",
+        paper_number: "G9001-2411",
+      },
+      "prod",
+    );
   });
 
   it("places a refusal at its row", async () => {
@@ -1218,6 +1240,7 @@ describe("CertificateForm's mandatory rows", () => {
         12,
         31,
         expect.objectContaining({ sex: null, color: "viltgrå" }),
+        "prod",
       ),
     );
   });
@@ -1299,6 +1322,7 @@ describe("CertificateForm's mandatory rows", () => {
           12,
           31,
           expect.objectContaining({ color: "viltgrå" }),
+          "prod",
         ),
       );
     });

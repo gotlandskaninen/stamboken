@@ -12,11 +12,12 @@ interface ProfileResponse {
   message?: string;
 }
 
-export async function updateProfilePicture(formData: FormData) {
+export async function updateProfilePicture(formData: FormData, env: Mode) {
   try {
     const result = await fetchApi<ProfileResponse>("/profile", {
       method: "PATCH",
       body: formData,
+      expectedMode: env,
     });
     if (result.status === "error") {
       return {
@@ -35,11 +36,15 @@ export async function updateProfilePicture(formData: FormData) {
   }
 }
 
-export async function updateSettings(data: { use_google_picture: boolean }) {
+export async function updateSettings(
+  data: { use_google_picture: boolean },
+  env: Mode,
+) {
   try {
     const result = await fetchApi<ProfileResponse>("/profile", {
       method: "PATCH",
       body: JSON.stringify(data),
+      expectedMode: env,
     });
     if (result.status === "error") {
       return {
@@ -87,14 +92,14 @@ export async function updateContact(
     postal_code?: string;
     city?: string;
   },
-  expectedMode?: Mode,
+  env: Mode,
 ): Promise<ContactResult> {
   try {
     const me = await fetchApi<{
       email_code_sent?: boolean;
       email_refused?: string;
     }>("/v2/members/me/contact", {
-      expectedMode,
+      expectedMode: env,
       method: "PATCH",
       body: JSON.stringify(patch),
       headers: { "Content-Type": "application/json" },
@@ -109,11 +114,11 @@ export async function updateContact(
 }
 
 // Avbryt: the session's pending code stops working on the server too.
-export async function cancelEmailCode(expectedMode?: Mode): Promise<Result> {
+export async function cancelEmailCode(env: Mode): Promise<Result> {
   try {
     await fetchApi("/v2/members/me/contact/kod", {
       method: "DELETE",
-      expectedMode,
+      expectedMode: env,
     });
     return { ok: true };
   } catch (err) {
@@ -125,11 +130,11 @@ export async function cancelEmailCode(expectedMode?: Mode): Promise<Result> {
 // the form asks the member to sign in again.
 export async function verifyEmailCode(
   code: string,
-  expectedMode?: Mode,
+  env: Mode,
 ): Promise<Result> {
   try {
     await fetchApi("/v2/members/me/contact/verifiera", {
-      expectedMode,
+      expectedMode: env,
       method: "POST",
       body: JSON.stringify({ code }),
       headers: { "Content-Type": "application/json" },
@@ -142,6 +147,7 @@ export async function verifyEmailCode(
 
 export async function updateConsent(
   consent: Partial<Consent> & { text_version: string },
+  env: Mode,
 ): Promise<ConsentResult> {
   try {
     const me = await fetchApi<{
@@ -150,6 +156,7 @@ export async function updateConsent(
     }>("/v2/members/me/consent", {
       method: "PATCH",
       body: JSON.stringify(consent),
+      expectedMode: env,
       headers: { "Content-Type": "application/json" },
     });
     revalidatePath("/stamboken/profil");
@@ -163,19 +170,23 @@ export async function updateConsent(
   }
 }
 
-export async function addMyPerson(input: {
-  first_name: string;
-  last_name: string;
-  email?: string;
-  phone?: string;
-  role: "familjemedlem" | "skotare";
-}): Promise<AddPersonResult> {
+export async function addMyPerson(
+  input: {
+    first_name: string;
+    last_name: string;
+    email?: string;
+    phone?: string;
+    role: "familjemedlem" | "skotare";
+  },
+  env: Mode,
+): Promise<AddPersonResult> {
   try {
     const data = await fetchApi<{ duplicate_contact_email?: boolean }>(
       "/v2/my-membership/persons",
       {
         method: "POST",
         body: JSON.stringify(input),
+        expectedMode: env,
         headers: { "Content-Type": "application/json" },
       },
     );
@@ -186,10 +197,14 @@ export async function addMyPerson(input: {
   }
 }
 
-export async function removeMyPerson(personId: number): Promise<Result> {
+export async function removeMyPerson(
+  personId: number,
+  env: Mode,
+): Promise<Result> {
   try {
     await fetchApi(`/v2/my-membership/persons/${personId}`, {
       method: "DELETE",
+      expectedMode: env,
     });
     revalidatePath("/stamboken/profil");
     return { ok: true };
@@ -201,11 +216,13 @@ export async function removeMyPerson(personId: number): Promise<Result> {
 export async function createMyGrant(
   personId: number,
   herdId: number,
+  env: Mode,
 ): Promise<Result> {
   try {
     await fetchApi(`/v2/my-membership/persons/${personId}/grants`, {
       method: "POST",
       body: JSON.stringify({ herd_id: herdId }),
+      expectedMode: env,
       headers: { "Content-Type": "application/json" },
     });
     revalidatePath("/stamboken/profil");
@@ -215,10 +232,14 @@ export async function createMyGrant(
   }
 }
 
-export async function renewMyGrant(grantId: number): Promise<Result> {
+export async function renewMyGrant(
+  grantId: number,
+  env: Mode,
+): Promise<Result> {
   try {
     await fetchApi(`/v2/my-membership/grants/${grantId}/renew`, {
       method: "POST",
+      expectedMode: env,
     });
     revalidatePath("/stamboken/profil");
     return { ok: true };
@@ -227,10 +248,14 @@ export async function renewMyGrant(grantId: number): Promise<Result> {
   }
 }
 
-export async function revokeMyGrant(grantId: number): Promise<Result> {
+export async function revokeMyGrant(
+  grantId: number,
+  env: Mode,
+): Promise<Result> {
   try {
     await fetchApi(`/v2/my-membership/grants/${grantId}`, {
       method: "DELETE",
+      expectedMode: env,
     });
     revalidatePath("/stamboken/profil");
     return { ok: true };

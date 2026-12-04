@@ -2,11 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { reviewBuyerEmail } from "../../actions";
+import { useMode } from "@/lib/mode-context";
 import styles from "../../../inskick/inskick.module.css";
 
 export type ReviewBuyer = { id: number; name: string; email: string };
 
 export function BuyerEmailReview({ buyer }: { buyer: ReviewBuyer }) {
+  const env = useMode();
   const [name, setName] = useState(buyer.name);
   const [email, setEmail] = useState(buyer.email);
   const [error, setError] = useState("");
@@ -23,6 +25,7 @@ export function BuyerEmailReview({ buyer }: { buyer: ReviewBuyer }) {
           const result = await reviewBuyerEmail(
             buyer.id,
             changed ? { name, email } : { confirm: true },
+            env,
           );
           if (result.ok) setDone(true);
           else setError(result.error);

@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { fetchApi } from "@/lib/api";
 
 let mode = "prod";
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => ({ value: mode }) }),
 }));

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { fetchApi } from "@/lib/api";
+import type { Mode } from "@/lib/mode";
 import type { MembershipStatus } from "@/lib/membershipStatus";
 import type {
   BillingAddress,
@@ -62,10 +63,12 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 export async function updateMembership(
   id: number,
   patch: MembershipPatch,
+  env: Mode,
 ): Promise<ActionResult> {
   try {
     await fetchApi(`/v2/memberships/${id}`, {
       method: "PATCH",
+      expectedMode: env,
       body: JSON.stringify(patch),
       headers: JSON_HEADERS,
     });
@@ -78,10 +81,12 @@ export async function updateMembership(
 
 export async function createMembership(
   input: MembershipCreateInput,
+  env: Mode,
 ): Promise<ActionResult & { id?: number }> {
   try {
     const data = await fetchApi<{ id: number }>("/v2/memberships", {
       method: "POST",
+      expectedMode: env,
       body: JSON.stringify(input),
       headers: JSON_HEADERS,
     });
@@ -92,9 +97,15 @@ export async function createMembership(
   }
 }
 
-export async function retireMembership(id: number): Promise<ActionResult> {
+export async function retireMembership(
+  id: number,
+  env: Mode,
+): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/memberships/${id}`, { method: "DELETE" });
+    await fetchApi(`/v2/memberships/${id}`, {
+      method: "DELETE",
+      expectedMode: env,
+    });
     revalidateMatrikel(id);
     return { ok: true };
   } catch (err) {
@@ -105,11 +116,17 @@ export async function retireMembership(id: number): Promise<ActionResult> {
 export async function addPerson(
   membershipId: number,
   person: PersonInput,
+  env: Mode,
 ): Promise<AddPersonResult> {
   try {
     const data = await fetchApi<{ duplicate_contact_email?: boolean }>(
       `/v2/memberships/${membershipId}/persons`,
-      { method: "POST", body: JSON.stringify(person), headers: JSON_HEADERS },
+      {
+        method: "POST",
+        expectedMode: env,
+        body: JSON.stringify(person),
+        headers: JSON_HEADERS,
+      },
     );
     revalidateMatrikel(membershipId);
     return {
@@ -125,10 +142,12 @@ export async function updatePerson(
   membershipId: number,
   personId: number,
   patch: Partial<PersonInput>,
+  env: Mode,
 ): Promise<ActionResult> {
   try {
     await fetchApi(`/v2/persons/${personId}`, {
       method: "PATCH",
+      expectedMode: env,
       body: JSON.stringify(patch),
       headers: JSON_HEADERS,
     });
@@ -142,9 +161,13 @@ export async function updatePerson(
 export async function removePerson(
   membershipId: number,
   personId: number,
+  env: Mode,
 ): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/persons/${personId}`, { method: "DELETE" });
+    await fetchApi(`/v2/persons/${personId}`, {
+      method: "DELETE",
+      expectedMode: env,
+    });
     revalidateMatrikel(membershipId);
     return { ok: true };
   } catch (err) {
@@ -155,9 +178,13 @@ export async function removePerson(
 export async function reactivatePerson(
   membershipId: number,
   personId: number,
+  env: Mode,
 ): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/persons/${personId}/reactivate`, { method: "POST" });
+    await fetchApi(`/v2/persons/${personId}/reactivate`, {
+      method: "POST",
+      expectedMode: env,
+    });
     revalidateMatrikel(membershipId);
     return { ok: true };
   } catch (err) {
@@ -168,9 +195,13 @@ export async function reactivatePerson(
 export async function anonymizePerson(
   membershipId: number,
   personId: number,
+  env: Mode,
 ): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/persons/${personId}/anonymize`, { method: "POST" });
+    await fetchApi(`/v2/persons/${personId}/anonymize`, {
+      method: "POST",
+      expectedMode: env,
+    });
     revalidateMatrikel(membershipId);
     return { ok: true };
   } catch (err) {
@@ -181,10 +212,12 @@ export async function anonymizePerson(
 export async function setMainMember(
   membershipId: number,
   personId: number,
+  env: Mode,
 ): Promise<ActionResult> {
   try {
     await fetchApi(`/v2/memberships/${membershipId}/main-member`, {
       method: "POST",
+      expectedMode: env,
       body: JSON.stringify({ person_id: personId }),
       headers: JSON_HEADERS,
     });
@@ -199,10 +232,12 @@ export async function createGrant(
   membershipId: number,
   personId: number,
   grant: { herd_id: number; valid_until?: string },
+  env: Mode,
 ): Promise<ActionResult> {
   try {
     await fetchApi(`/v2/persons/${personId}/grants`, {
       method: "POST",
+      expectedMode: env,
       body: JSON.stringify(grant),
       headers: JSON_HEADERS,
     });
@@ -216,9 +251,13 @@ export async function createGrant(
 export async function renewGrant(
   membershipId: number,
   grantId: number,
+  env: Mode,
 ): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/grants/${grantId}/renew`, { method: "POST" });
+    await fetchApi(`/v2/grants/${grantId}/renew`, {
+      method: "POST",
+      expectedMode: env,
+    });
     revalidateMatrikel(membershipId);
     return { ok: true };
   } catch (err) {
@@ -229,9 +268,13 @@ export async function renewGrant(
 export async function revokeGrant(
   membershipId: number,
   grantId: number,
+  env: Mode,
 ): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/grants/${grantId}`, { method: "DELETE" });
+    await fetchApi(`/v2/grants/${grantId}`, {
+      method: "DELETE",
+      expectedMode: env,
+    });
     revalidateMatrikel(membershipId);
     return { ok: true };
   } catch (err) {
@@ -253,6 +296,7 @@ export async function linkPersonUser(
   membershipId: number,
   personId: number,
   userId: number,
+  env: Mode,
   confirmedHerdIds?: number[],
 ): Promise<LinkResult> {
   const body = confirmedHerdIds
@@ -261,6 +305,7 @@ export async function linkPersonUser(
   try {
     await fetchApi(`/v2/persons/${personId}/link-user`, {
       method: "POST",
+      expectedMode: env,
       body: JSON.stringify(body),
       headers: JSON_HEADERS,
     });
@@ -288,9 +333,13 @@ export async function linkPersonUser(
 export async function unlinkPersonUser(
   membershipId: number,
   personId: number,
+  env: Mode,
 ): Promise<ActionResult> {
   try {
-    await fetchApi(`/v2/persons/${personId}/link-user`, { method: "DELETE" });
+    await fetchApi(`/v2/persons/${personId}/link-user`, {
+      method: "DELETE",
+      expectedMode: env,
+    });
     revalidateMatrikel(membershipId);
     return { ok: true };
   } catch (err) {
@@ -301,6 +350,7 @@ export async function unlinkPersonUser(
 export async function linkMembershipHerd(
   membershipId: number,
   herdId: number,
+  env: Mode,
   confirmToken?: string,
 ): Promise<
   | { ok: true }
@@ -310,6 +360,7 @@ export async function linkMembershipHerd(
   try {
     await fetchApi(`/v2/memberships/${membershipId}/herds`, {
       method: "POST",
+      expectedMode: env,
       body: JSON.stringify({ herd_id: herdId, confirm_token: confirmToken }),
       headers: JSON_HEADERS,
     });

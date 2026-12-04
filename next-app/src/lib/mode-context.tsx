@@ -18,6 +18,11 @@ export function ModeProvider({
   return <ModeCtx.Provider value={mode}>{children}</ModeCtx.Provider>;
 }
 
+/** Null outside the stamboken and medlem layouts, on pages without an environment. */
+export function useOptionalMode() {
+  return useContext(ModeCtx);
+}
+
 export function useMode() {
   const ctx = useContext(ModeCtx);
   if (!ctx) throw new Error("useMode must be used within ModeProvider");

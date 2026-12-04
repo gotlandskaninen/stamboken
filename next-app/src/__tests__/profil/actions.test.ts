@@ -50,12 +50,13 @@ describe("profil/actions", () => {
       const formData = new FormData();
       formData.append("profile_picture", new Blob(["img"]), "test.jpg");
 
-      const result = await updateProfilePicture(formData);
+      const result = await updateProfilePicture(formData, "prod");
 
       expect(result).toEqual({ success: true });
       expect(fetchApi).toHaveBeenCalledWith("/profile", {
         method: "PATCH",
         body: formData,
+        expectedMode: "prod",
       });
       expect(revalidatePath).toHaveBeenCalledWith("/stamboken/profil");
     });
@@ -69,7 +70,7 @@ describe("profil/actions", () => {
       vi.mocked(fetchApi).mockRejectedValue(err);
       const formData = new FormData();
 
-      const result = await updateProfilePicture(formData);
+      const result = await updateProfilePicture(formData, "prod");
 
       expect(result).toEqual({ success: false, error: "File too large" });
       expect(revalidatePath).not.toHaveBeenCalled();
@@ -82,7 +83,7 @@ describe("profil/actions", () => {
       });
       const formData = new FormData();
 
-      const result = await updateProfilePicture(formData);
+      const result = await updateProfilePicture(formData, "prod");
 
       expect(result).toEqual({
         success: false,
@@ -96,12 +97,13 @@ describe("profil/actions", () => {
     it("calls fetchApi with JSON and revalidates", async () => {
       vi.mocked(fetchApi).mockResolvedValue({ status: "updated" });
 
-      const result = await updateSettings({ use_google_picture: true });
+      const result = await updateSettings({ use_google_picture: true }, "prod");
 
       expect(result).toEqual({ success: true });
       expect(fetchApi).toHaveBeenCalledWith("/profile", {
         method: "PATCH",
         body: JSON.stringify({ use_google_picture: true }),
+        expectedMode: "prod",
       });
       expect(revalidatePath).toHaveBeenCalledWith("/stamboken/profil");
     });
@@ -114,7 +116,10 @@ describe("profil/actions", () => {
       });
       vi.mocked(fetchApi).mockRejectedValue(err);
 
-      const result = await updateSettings({ use_google_picture: false });
+      const result = await updateSettings(
+        { use_google_picture: false },
+        "prod",
+      );
 
       expect(result).toEqual({
         success: false,
@@ -128,7 +133,7 @@ describe("profil/actions", () => {
         message: "Failed to update profile",
       });
 
-      const result = await updateSettings({ use_google_picture: true });
+      const result = await updateSettings({ use_google_picture: true }, "prod");
 
       expect(result).toEqual({
         success: false,
