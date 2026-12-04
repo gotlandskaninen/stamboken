@@ -1,6 +1,7 @@
 "use server";
 
 import { fetchApi, ApiError } from "@/lib/api";
+import type { Mode } from "@/lib/mode";
 
 export type TyckTillResult =
   | {
@@ -17,6 +18,7 @@ export type TyckTillResult =
 // may take up to ten seconds (docs/tyck-till.md).
 export async function sendTyckTill(
   formData: FormData,
+  env: Mode,
 ): Promise<TyckTillResult> {
   try {
     const res = await fetchApi<{
@@ -24,7 +26,12 @@ export async function sendTyckTill(
       visibility: "publik" | "privat";
       images: number;
       reply_to: string | null;
-    }>("/v2/tyck-till", { method: "POST", body: formData, timeout: 30000 });
+    }>("/v2/tyck-till", {
+      method: "POST",
+      body: formData,
+      timeout: 30000,
+      expectedMode: env,
+    });
     return {
       ok: true,
       issueUrl: res.issue_url,
