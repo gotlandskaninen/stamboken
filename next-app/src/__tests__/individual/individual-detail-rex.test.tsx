@@ -587,6 +587,16 @@ describe("individual-detail länkar till egen besättning (#398)", () => {
     ]);
   });
 
+  it("med två besättningar länkar den till den kaninen står i", () => {
+    search.value = "";
+    user.value = { is_admin: false, is_owner: ["G7", "G8"] };
+    render(ui({ ...individual, herd: "G8" }));
+    expect(hrefs()).toEqual([
+      "/stamboken/min-besattning?herd=G8",
+      "/stamboken/min-besattning?herd=G8&tab=individuals",
+    ]);
+  });
+
   it("utan egen besättning länkar den till Min besättning utan besättning", () => {
     search.value = "";
     user.value = { is_admin: true };

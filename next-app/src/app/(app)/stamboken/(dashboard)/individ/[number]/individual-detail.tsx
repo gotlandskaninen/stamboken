@@ -414,9 +414,9 @@ export function IndividualDetail({
       ? individual.herd.herd
       : (individual.herd as string);
 
-  // The links go to the user's own herd (the one Min besättning opens by
-  // default), not to the herd the rabbit is in now.
-  const ownHerd = user.is_owner?.[0];
+  // The links go to the user's own herd: the rabbit's herd if the user owns
+  // it, else the one Min besättning opens by default.
+  const ownHerd = user.is_owner?.includes(herdId) ? herdId : user.is_owner?.[0];
 
   // "Provpara" prefills the test-mating page with this animal on its side.
   const testMateHref =
