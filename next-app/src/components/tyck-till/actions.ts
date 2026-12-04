@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Mode } from "@/lib/mode";
 
@@ -16,8 +17,8 @@ export type TyckTillResult =
 // Not forceProd: a logged-in tester in the testmiljö reaches api-test, whose
 // issues get the label `testmiljö`. 30 s: the images are encoded and GitHub
 // may take up to ten seconds (docs/tyck-till.md).
-// A page without an environment (the public site) routes by the cookie as before, an anonymous visitor to
-// production, so it is not isolated to the test environment.
+// A page without an environment (the public site) routes by the cookie as before: an anonymous visitor goes
+// to production. A signed-in one is isolated to the test environment like every other write.
 export async function sendTyckTill(
   formData: FormData,
   env: Mode,
@@ -34,7 +35,8 @@ export async function sendTyckTill(
       body: formData,
       timeout: 30000,
       expectedMode: env,
-      isolateDemo: pageHasEnvironment,
+      isolateDemo:
+        pageHasEnvironment || !!(await cookies()).get("session")?.value,
     });
     return {
       ok: true,
