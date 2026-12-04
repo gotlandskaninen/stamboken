@@ -8,6 +8,8 @@ isort:skip_file
 """
 
 import os
+import threading
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import date, timedelta
@@ -449,6 +451,40 @@ class TestMovedLitterLockOrder(DatabaseTest):
         self.assertTrue({2025, 2026} <= set(locks[0]), locks[0])
         self.assertEqual(locks[1][0], litter.id, "then the litter's own row")
         self.assertEqual(db.Breeding.get_by_id(litter.id).litter_number, 1)
+
+
+@unittest.skipUnless(_USE_POSTGRES, "a second connection's uncommitted litter number needs PostgreSQL")
+class TestMovedIntoAnEmptyHerdYear(DatabaseTest):
+    """
+    A herd/year without a litter has no row to lock: a litter moved there while another transaction moves one in
+    waits on the litter-number index, then takes the next number instead of answering 500 (#397).
+    """
+
+    def test_the_second_move_takes_the_next_number(self):
+        g1, g2 = self.herds[0], self.herds[1]
+        first = db.Breeding.create(breeding_herd_id=g1, birth_date=date(2025, 5, 1), litter_number=1, litter_size=2)
+        second = db.Breeding.create(breeding_herd_id=g1, birth_date=date(2024, 5, 1), litter_number=1, litter_size=2)
+        moved = threading.Event()
+
+        def move_first_into_g2_2026():  # another transaction on its own connection, committed a moment later
+            try:
+                with db.DATABASE.atomic():
+                    db.Breeding.update(breeding_herd_id=g2, birth_date=date(2026, 5, 1)).where(
+                        db.Breeding.id == first.id
+                    ).execute()
+                    moved.set()
+                    time.sleep(1)
+            finally:
+                db.DATABASE.close()
+
+        thread = threading.Thread(target=move_first_into_g2_2026)
+        thread.start()
+        self.assertTrue(moved.wait(timeout=10))
+        form = {"id": second.id, "breeding_herd": "G2", "birth_date": "2026-06-01"}
+        result = da.update_breeding(form, self.admin.uuid)
+        thread.join(timeout=10)
+        self.assertEqual(result["status"], "success", result)
+        self.assertEqual(db.Breeding.get_by_id(second.id).litter_number, 2)
 
 
 class TestCanonicalBreedingId(DatabaseTest):

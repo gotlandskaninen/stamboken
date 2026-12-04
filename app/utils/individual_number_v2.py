@@ -9,7 +9,7 @@ import re
 import uuid
 from datetime import date, datetime, timedelta
 
-from peewee import DoesNotExist, fn
+from peewee import DoesNotExist, IntegrityError, fn
 
 from utils import number_assets
 from utils.certificate_lifecycle import CertState, Event, check
@@ -928,12 +928,23 @@ def save_moved_litter(litter, old_herd, old_year):
     """
     new_year = litter_year(litter)
     others = herd_year(litter.breeding_herd_id, new_year).where(Breeding.id != litter.id)
-    number = (others.select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1
     to = (litter.breeding_herd_id.herd, str(new_year)[2:4])
-    change = _litter_change(old_herd.herd, str(old_year)[2:4], litter, number, to=to)
-    _check_number_conflicts([change])
-    litter.litter_number = number
-    litter.save()  # herd, date and number in one write: the number is free in the new herd/year
+    old_number = litter.litter_number
+    for retry in (False, True):
+        number = (others.select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1
+        change = _litter_change(old_herd.herd, str(old_year)[2:4], litter, number, to=to)
+        _check_number_conflicts([change])
+        litter.litter_number = number
+        try:
+            with DATABASE.atomic():  # savepoint: herd, date and number in one write
+                litter.save()
+            break
+        except IntegrityError:
+            # A herd/year without a litter has no row to lock: a litter moved there meanwhile took the number, as
+            # register_birth's retry finds. Read the next one after it.
+            litter.litter_number = old_number
+            if retry:
+                raise
     _apply_changes([change])  # the rabbits; its litter writes repeat the number on the row saved there
     return change
 
