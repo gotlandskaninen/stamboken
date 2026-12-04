@@ -245,7 +245,7 @@ function IntroSection() {
               Stamboken Online
             </Link>
             . Datormallen för genbanksintyg och det tomma försäljningsbeviset
-            hämtar du i Stamboken: logga in och välj{" "}
+            hämtar du i Stamboken Online: logga in och välj{" "}
             <Link href="/stamboken/blanketter" style={inlineLinkStyle}>
               Resurser
             </Link>

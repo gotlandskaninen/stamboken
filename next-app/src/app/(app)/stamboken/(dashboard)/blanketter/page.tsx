@@ -1,5 +1,6 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Masthead } from "@/components/shell/Masthead";
+import { mayFetchForms } from "@/components/shell/nav-items";
 import styles from "@/components/fargatlas/fargatlas.module.css";
 import { getUser } from "@/lib/auth";
 import { isTestHost } from "@/lib/mode";
@@ -21,11 +22,33 @@ const BLANKETTER = [
   },
 ];
 
+/** Whether ops have put the file on the server: a HEAD to the download itself, which logs nothing. */
+async function finns(namn: string): Promise<boolean> {
+  const base = process.env.API_INTERNAL_URL || "http://api:9090";
+  try {
+    const res = await fetch(`${base}/api/v2/blanketter/${namn}.pdf`, {
+      method: "HEAD",
+      headers: { Cookie: `session=${(await cookies()).get("session")?.value}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.status !== 404;
+  } catch {
+    return true; // unknown: keep the link, the download answers for itself
+  }
+}
+
 export default async function BlanketterPage() {
   // The download is production's, in either mode, so production's user decides.
   const [user, h] = await Promise.all([getUser(true), headers()]);
-  const far = !!(user?.is_owner?.length || user?.is_manager || user?.is_admin);
+  const far = mayFetchForms(user);
   const demo = isTestHost(h);
+  const blanketter =
+    far && !demo
+      ? await Promise.all(
+          BLANKETTER.map(async (b) => ({ ...b, finns: await finns(b.namn) })),
+        )
+      : [];
   return (
     <>
       <Masthead eyebrow="Resurser" title="Blanketter" />
@@ -40,18 +63,22 @@ export default async function BlanketterPage() {
           </p>
         ) : (
           <>
-            {BLANKETTER.map((b) => (
+            {blanketter.map((b) => (
               <section key={b.namn}>
                 <h2>{b.rubrik}</h2>
                 <p className={styles.intro}>{b.text}</p>
                 <p>
-                  <a
-                    className="sb-btn"
-                    href={`/api/v2/blanketter/${b.namn}.pdf`}
-                    download
-                  >
-                    Ladda ner {b.rubrik.toLowerCase()} (PDF)
-                  </a>
+                  {b.finns ? (
+                    <a
+                      className="sb-btn"
+                      href={`/api/v2/blanketter/${b.namn}.pdf`}
+                      download
+                    >
+                      Ladda ner {b.rubrik.toLowerCase()} (PDF)
+                    </a>
+                  ) : (
+                    "Blanketten finns inte att ladda ner än."
+                  )}
                 </p>
               </section>
             ))}

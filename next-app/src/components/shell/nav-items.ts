@@ -69,7 +69,17 @@ export const RESURSER: (NavItem & { extern?: boolean })[] = [
   },
 ];
 
-// "Blanketter" only for those with a herd, and for managers and admins (the same rule as the download in Flask).
+// The same rule as the download in Flask: a herd, or a manager or admin.
+export function mayFetchForms(
+  user:
+    | { is_owner?: unknown[] | null; is_manager?: unknown; is_admin?: boolean }
+    | null
+    | undefined,
+): boolean {
+  return !!(user?.is_owner?.length || user?.is_manager || user?.is_admin);
+}
+
+// "Blanketter" only for those who may fetch them.
 export function resurserFor(forms: boolean) {
   return RESURSER.filter((r) => forms || r.key !== "blanketter");
 }

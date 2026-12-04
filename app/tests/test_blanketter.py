@@ -37,10 +37,7 @@ class BlanketterTest(DatabaseTest):
         self.client.post("/api/login", json={"username": email, "password": password})
 
     def logged(self):
-        return [
-            (row.changed_by, row.new_data)
-            for row in db.AuditLog.select().where(db.AuditLog.operation == "READ")
-        ]
+        return [(row.changed_by, row.new_data) for row in db.AuditLog.select().where(db.AuditLog.operation == "READ")]
 
     def test_anonymous(self):
         self.assertEqual(self.client.get(URL).status_code, 401)
@@ -58,9 +55,7 @@ class BlanketterTest(DatabaseTest):
             self.assertEqual((response.status_code, response.data), (200, PDF))
         self.assertIn("forsaljningsbevis.pdf", response.headers["Content-Disposition"])
         self.assertEqual(response.headers["Cache-Control"], "no-store, private")
-        self.assertEqual(
-            self.logged(), [("owner", {"action": "blankett-forsaljningsbevis"})] * 2
-        )
+        self.assertEqual(self.logged(), [("owner", {"action": "blankett-forsaljningsbevis"})] * 2)
 
     def test_head_is_not_logged(self):
         self.login("owner", "pass")
@@ -75,9 +70,10 @@ class BlanketterTest(DatabaseTest):
 
     def test_no_log_no_file(self):
         self.login("owner", "pass")
-        APP.config["PROPAGATE_EXCEPTIONS"] = False
-        self.addCleanup(APP.config.pop, "PROPAGATE_EXCEPTIONS")
-        with mock.patch("blueprints.blanketter.log_export", side_effect=RuntimeError("audit down")):
+        with (
+            mock.patch.dict(APP.config, {"PROPAGATE_EXCEPTIONS": False}),
+            mock.patch("blueprints.blanketter.log_export", side_effect=RuntimeError("audit down")),
+        ):
             response = self.client.get(URL)
         self.assertEqual(response.status_code, 500)
         self.assertNotIn(PDF, response.data)
