@@ -218,7 +218,8 @@ describe("SalesDialog", () => {
     fireEvent.click(within(first).getByText("Godkänn"));
     await waitFor(() => expect(onDecided).toHaveBeenCalled());
     expect(approveSale).toHaveBeenCalledWith(7, "demo");
-    expect(saleProposals).toHaveBeenCalledTimes(2);
+    // The reload follows onDecided inside the same transition.
+    await waitFor(() => expect(saleProposals).toHaveBeenCalledTimes(2));
   });
 
   it("requires a reason and a choice before Avvisa", async () => {

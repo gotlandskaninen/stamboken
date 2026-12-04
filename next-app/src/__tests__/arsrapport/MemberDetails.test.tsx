@@ -233,6 +233,12 @@ describe("MemberDetails", () => {
     fireEvent.change(screen.getByLabelText("Kod"), {
       target: { value: "1234 5678" },
     });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Byt adress" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Byt adress" }));
     const login = await screen.findByRole("link", { name: "Logga in" });
     expect(verifyReportEmailCode).toHaveBeenCalledWith(

@@ -145,6 +145,12 @@ describe("KontaktClient", () => {
     expect(input.getAttribute("inputmode")).toBe("numeric");
     expect(input.getAttribute("autocomplete")).toBe("one-time-code");
     fireEvent.change(input, { target: { value: "0482 7195" } });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Byt adress" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Byt adress" }));
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toContain(
@@ -168,6 +174,12 @@ describe("KontaktClient", () => {
     fireEvent.change(await screen.findByLabelText("Kod"), {
       target: { value: "12345678" },
     });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Byt adress" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Byt adress" }));
     await waitFor(() =>
       expect(showSnackbar).toHaveBeenCalledWith(
@@ -189,10 +201,16 @@ describe("KontaktClient", () => {
     expect(screen.getByText(/ny@example\.org/)).toBeDefined();
     expect(email.disabled).toBe(true);
     vi.mocked(cancelEmailCode).mockResolvedValue({ ok: true });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Avbryt" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     await waitFor(() => expect(cancelEmailCode).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByLabelText("Kod")).toBeNull());
-    expect(email.disabled).toBe(false);
+    await waitFor(() => expect(email.disabled).toBe(false));
     expect(email.value).toBe(initial.email);
   });
 
@@ -228,6 +246,12 @@ describe("KontaktClient", () => {
     fireEvent.change(screen.getByLabelText("Telefon"), {
       target: { value: "070-7654321" },
     });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Spara" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateContact).toHaveBeenCalledTimes(2));
     const second = vi.mocked(updateContact).mock.calls[1][0];

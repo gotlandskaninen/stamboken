@@ -48,6 +48,11 @@ it("shows the same delivery message and accepts grouped digits on a phone", asyn
   expect(code).toHaveAttribute("inputmode", "numeric");
   expect(code).toHaveAttribute("autocomplete", "one-time-code");
   fireEvent.change(code, { target: { value: "0123 - 4567" } });
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Logga in med kod" }),
+    ).toBeEnabled(),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Logga in med kod" }));
   await screen.findByRole("alert");
   expect(actions.verifyLoginCode).toHaveBeenCalledWith(
@@ -81,6 +86,7 @@ it("removes the fragment from the same history entry, shows the name, then reque
     "test-token",
     undefined,
   );
+  await waitFor(() => expect(confirm).toBeEnabled());
   fireEvent.click(confirm);
   await waitFor(() =>
     expect(actions.redeemLoginLink).toHaveBeenLastCalledWith("test-token", 12),
@@ -167,6 +173,11 @@ it("clears the agreement when updated rules arrive after submission", async () =
   rerender(form("Nya regler", "b".repeat(64)));
   expect(screen.getByText("Nya regler")).toBeVisible();
   expect(screen.getByRole("checkbox")).not.toBeChecked();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Skapa mitt konto" }),
+    ).toBeEnabled(),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Skapa mitt konto" }));
   expect(screen.getByRole("alert")).toHaveTextContent("Kryssa först i rutan");
   expect(actions.createMemberAccount).toHaveBeenCalledTimes(1);

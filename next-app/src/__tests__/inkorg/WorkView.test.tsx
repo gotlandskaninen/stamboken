@@ -743,6 +743,11 @@ describe("WorkView: straightening the photo", () => {
       });
       await arrives(0);
       expect(screen.queryByText(/Ramen ligger runt pappret/)).toBeNull();
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Bekräfta maskningen och nästa" }),
+        ).toBeEnabled(),
+      );
       fireEvent.click(
         screen.getByRole("button", { name: "Bekräfta maskningen och nästa" }),
       );
