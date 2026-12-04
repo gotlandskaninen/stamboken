@@ -490,36 +490,39 @@ class TestSorting(GmailTest):
         self.assertEqual((notice.user_id, notice.item_id), (self.helper.id, item.id))
 
     def test_a_reply_from_the_uploaders_address_is_marked_theirs_also_when_a_member_has_the_address(self):
-        holder = self.holder(self.herds[0])  # the uploader holds the herd, with the account's address
+        holder = self.holder(self.herds[0])  # a member without an account, with the account's address
         db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()
         item = self.waiting()
-        self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})", body="Mitt svar."))
-        self.read()
-        (event,) = item.events.where(db.InboxEvent.kind == "svar")
-        self.assertEqual((event.detail["sender_member"], event.detail.get("uploader")), (holder.id, True))
+
+        def answer(body, **headers):
+            self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})", body=body, **headers))
+            self.read()
+            return item.events.where(db.InboxEvent.detail.contains({"text": body})).get()
+
+        first = answer("Mitt svar.")
+        self.assertEqual((first.detail["sender_member"], first.detail.get("uploader")), (holder.id, True))
+        # Our mail to the uploader (here the one on an incomplete item), answered from their address: theirs.
+        ours = answer("Här är baksidan.", In_Reply_To=self.our_mail(item, "inlasning.ofullstandig"))
+        self.assertEqual((ours.detail.get("sender_user"), ours.detail.get("sender_member")), (self.owner.id, None))
 
         holder.user = self.manager.id  # the address is a member's with an account of their own: their answer
         holder.save()
-        self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})", body="Uppfödarens svar."))
-        self.read()
-        later = item.events.where(db.InboxEvent.detail.contains({"text": "Uppfödarens svar."})).get()
+        later = answer("Uppfödarens svar.")
         self.assertEqual((later.detail["sender_member"], later.detail.get("uploader")), (holder.id, None))
+        ours_again = answer("Och framsidan.", In_Reply_To=self.our_mail(item, "inlasning.ofullstandig"))
+        self.assertEqual(ours_again.detail.get("sender_user"), self.owner.id)
 
-        # Our mail to the uploader (here the one on an incomplete item), answered from their address: theirs, and the
-        # other member's erasure does not touch it.
-        reply = message(
-            subject="Re: Komplettering",
-            body="Här är baksidan.",
-            In_Reply_To=self.our_mail(item, "inlasning.ofullstandig"),
-        )
-        self.fake.deliver(reply)
-        self.read()
-        answer = item.events.where(db.InboxEvent.detail.contains({"text": "Här är baksidan."})).get()
-        self.assertEqual((answer.detail.get("sender_user"), answer.detail.get("sender_member")), (self.owner.id, None))
+        holder.user = None  # an account with roles is not anonymized; the person is
+        holder.save()
+        matrikel.anonymize_person(holder, self.admin)  # the other person's erasure leaves the uploader's answers
+        for kept in (ours, ours_again):
+            self.assertEqual(db.InboxEvent.get_by_id(kept.id).detail, kept.detail)
+        self.assertNotIn("text", db.InboxEvent.get_by_id(later.id).detail)
 
     def test_a_reply_from_an_address_two_members_share_is_not_the_uploaders_when_one_has_another_account(self):
-        self.holder(self.herds[0])  # no account, and first in the order
-        db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()
+        linked = self.holder(self.herds[0])  # the uploader's own member, first in the order
+        linked.user = self.owner.id
+        linked.save()
         item = self.waiting()
         membership = db.Membership.create(member_number=990)
         other = db.Member.create(
@@ -529,7 +532,17 @@ class TestSorting(GmailTest):
         self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})", body="Det andra svaret."))
         self.read()
         (event,) = item.events.where(db.InboxEvent.kind == "svar")
-        self.assertNotIn("uploader", event.detail)
+        self.assertEqual((event.detail["sender_member"], event.detail.get("uploader")), (other.id, None))
+        self.assertEqual(inbox.my_uploads(self.owner)[0]["exchange"], [])  # not on the uploader's page
+
+        # An answer to our mail to one of them is that member's.
+        row_id = mail.enqueue_mail(
+            "inlasning.fraga", "member", linked.id, {"item_id": item.id}, ref=("inbox_item", item.id)
+        )
+        self.fake.deliver(message(subject="Re: Fråga", body="Till den första.", In_Reply_To=mail.message_id(row_id)))
+        self.read()
+        answer = item.events.where(db.InboxEvent.detail.contains({"text": "Till den första."})).get()
+        self.assertEqual((answer.detail["sender_member"], answer.detail.get("uploader")), (linked.id, None))
 
     def test_anonymizing_the_replier_erases_only_their_reply_on_another_users_upload(self):
         holder = self.holder(self.herds[0])

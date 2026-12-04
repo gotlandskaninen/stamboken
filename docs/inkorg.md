@@ -1537,11 +1537,17 @@ och `text`. `fraga` är ett mejl från "Svara avsändaren" (`…/svara`) eller a
 markerades ofullständig, och `svar` är uppladdarens svar.
 
 - Ett svar är uppladdarens när det kom från kontot, från en medlem som är kopplad till kontot, eller
-  från kontots adress när svaret kom in. Mejlläsaren märker det sista med `uploader` på händelsen.
-  Har en medlem som är kopplad till ett annat konto samma adress kan adressen inte avgöra vems svaret
-  är. Då sparas svaret som uppladdarens (`sender_user`) bara när det svarar på ett mejl som vi skickade
-  till uppladdaren, och annars visas det inte. Adressen jämförs aldrig när listan visas, eftersom en
-  medlem kan ha fått adressen senare.
+  från kontots adress när svaret kom in. Mejlläsaren avgör det när svaret kommer in:
+  - Ett svar från kontots adress på ett mejl som vi skickade till uppladdaren sparas som
+    uppladdarens (`sender_user`), också när en medlem har samma adress.
+  - Annars jämförs adressen med medlemmarna som hör till posten: innehavaren, de tillfrågade och
+    länkens medlem. Ett svar på ett mejl till en av dem sparas under den medlemmen. Har en medlem med
+    ett annat konto adressen sparas svaret annars under den medlemmen, eftersom adressen inte kan
+    avgöra vems svaret är.
+  - Svaret märks med `uploader` när det kom från kontots adress och ingen av medlemmarna med adressen
+    har ett annat konto. Ett svar under en medlem med ett annat konto visas aldrig.
+
+  Adressen jämförs aldrig när listan visas, eftersom en medlem kan ha fått adressen senare.
 - Ett svar utan text, till exempel med bara bilder, har `text` `null`.
 - Frågor till uppfödaren eller genbanksansvarig visas inte, och inte heller svaren på dem eller
   andras svar.

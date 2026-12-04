@@ -536,6 +536,10 @@ def _reply_sender(msg, sender, item, mailed=None):
         return None
     if item.ref_type == inbox.SEX_CHANGE:  # decided on the rabbit's page, where an answer would go unseen (#368)
         return None
+    # From the uploader's address as it is now: Mina inskick shows it as their answer, whatever the address is later.
+    uploader = item.sender_user_id is not None and sender == _normalize(item.sender_user.email)
+    if uploader and mailed == ("user", item.sender_user_id):
+        return {"sender_user": item.sender_user_id}  # our mail to the uploader, answered from their address
     asked = MailMessage.select(MailMessage.recipient_id).where(
         (MailMessage.kind == "inlasning.fraga")
         & (MailMessage.ref_type == "inbox_item")
@@ -556,15 +560,16 @@ def _reply_sender(msg, sender, item, mailed=None):
         .where(related)
         .order_by((Member.role == "huvudmedlem").desc(), Member.id)
     )
-    # From the uploader's address as it is now: Mina inskick shows it as their answer, whatever the address is later.
-    uploader = item.sender_user_id is not None and sender == _normalize(item.sender_user.email)
     found = [member for member in members.for_update("FOR SHARE NOWAIT") if sender == _normalize(member.email)]
+    # The member our mail went to, if the address is theirs. Else, on an upload, a member with an account other than
+    # the uploader's may have written it: theirs, and never marked the uploader's.
+    named = [member for member in found if mailed == ("member", member.id)]
+    others = (
+        [member for member in found if member.user_id not in (None, item.sender_user_id)] if item.sender_user_id else []
+    )
     if found:
-        mine = all(member.user_id in (None, item.sender_user_id) for member in found)
-        if uploader and not mine and mailed == ("user", item.sender_user_id):
-            return {"sender_user": item.sender_user_id}  # our mail to the uploader, answered from their address
-        # A member with an account of their own has the address too: whose answer it is, the address cannot say.
-        return {"sender_member": found[0].id, **({"uploader": True} if uploader and mine else {})}
+        chosen = (named or others or found)[0]
+        return {"sender_member": chosen.id, **({"uploader": True} if uploader and not others else {})}
     if uploader:
         return {"sender_user": item.sender_user_id}
     users = User.select(User.id, User.email).where(User.id.in_(asked.where(MailMessage.recipient_kind == "user")))
