@@ -38,7 +38,8 @@ export function AskBreeder({
 }) {
   const [to, setTo] = useState<AskTo | null>(null);
   const [text, setText] = useState("");
-  const [herd, setHerd] = useState("");
+  // null: the field shows the suggestion, and follows it while the handler has not typed.
+  const [herd, setHerd] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -61,7 +62,8 @@ export function AskBreeder({
     "innehavaren",
     ...(managers ? (["genbanksansvarig"] as const) : []),
   ];
-  const chosen = herd.trim().toUpperCase();
+  const shown = herd ?? breederHerd ?? "";
+  const chosen = shown.trim().toUpperCase();
   const goesTo: Record<AskTo, string> = {
     avsandaren: `Mejlet går till ${replyTo}. Svaret hamnar här.`,
     innehavaren: chosen
@@ -81,7 +83,7 @@ export function AskBreeder({
             className="sb-btn sb-btn-secondary sb-btn-sm"
             aria-expanded={false}
             onClick={() => {
-              setHerd(breederHerd ?? "");
+              setHerd(null);
               setTo(choice);
             }}
           >
@@ -119,7 +121,7 @@ export function AskBreeder({
           Besättning
           <input
             className="sb-input"
-            value={herd}
+            value={shown}
             onChange={(e) => setHerd(e.target.value)}
             maxLength={20}
             required

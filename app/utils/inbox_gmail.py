@@ -741,9 +741,11 @@ def ask_breeder(
     else:
         if not isinstance(herd, str) or not herd.strip() or len(herd) > 20:
             raise inbox.InboxError(400, "Ange besättningen som ska få frågan.")
-        chosen = inbox.herd_named(herd, item.genebank_id, inbox.genebank_letter(item.genebank_id))
+        chosen = inbox.herd_named(herd, item.genebank_id, "")  # the code with its letter, as the form showed it
         if chosen is None:
-            raise inbox.InboxError(400, f"Besättningen {herd.strip()} finns inte i Stamboken, eller i flera genbanker.")
+            raise inbox.InboxError(
+                400, f"Besättningen {herd.strip()} finns inte. Skriv koden med bokstav, till exempel G1274."
+            )
         if not inbox.can_handle(user, chosen.genebank_id):  # ADR-0014: the herd asked is the resource
             raise inbox.InboxError(403, f"Du arbetar inte i genbanken som besättningen {chosen.herd} hör till.")
         holder = inbox.herd_holder(chosen.id)

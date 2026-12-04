@@ -1678,7 +1678,11 @@ def breeder_herd(item, document):
         read = (found_number, raw.get("genbanksnr"), sale.get("saljare_besattning"))
         letter = genebank_letter(item.genebank_id)
         found = next(filter(None, (herd_named(text, item.genebank_id, letter) for text in read)), None)
-    return found if found is not None and found.id != item.herd_id else None
+    if found is None or found.id == item.herd_id:
+        return None
+    # The form sends the code back: suggest it only if the same lookup finds this herd again.
+    again = herd_named(found.herd, item.genebank_id, "")
+    return found if again is not None and again.id == found.id else None
 
 
 def herd_holder(herd_id):

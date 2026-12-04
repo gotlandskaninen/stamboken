@@ -1356,7 +1356,7 @@ Alla tar samma fält:
 |---|---|
 | `text` | krävs, högst 2000 tecken |
 | `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga-besattning`, `avsandaren` på `…/svara` och `genbanksansvarig` på `…/fraga-genbanksansvarig` |
-| `herd` | krävs på `…/fraga-besattning`: besättningen vars innehavare får frågan (G1274, 1274 eller G 1274; utan bokstav gäller postens genbanks). En kod som finns i flera genbanker är postens genbanks |
+| `herd` | krävs på `…/fraga-besattning`: besättningen vars innehavare får frågan, med bokstav (G1274 eller G 1274), så att formuläret visar den som får frågan. En kod som finns i flera genbanker är postens genbanks |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |
@@ -1374,7 +1374,8 @@ Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
   Gränssnittet fyller i dokumentets `breeder_herd`, som handläggaren kan ändra. Det är besättningen
   som kaninen kommer från: den sparade kaninens ursprungsbesättning, annars besättningen i numret som
   förslaget hittade, annars besättningen som lästs i numret eller som säljarens på ett tolkat intyg
-  (inte på ett dokument vars typ har ändrats sedan tolkningen). Den är `null` när
+  (inte på ett dokument vars typ har ändrats sedan tolkningen), och bara när `…/fraga-besattning`
+  hittar samma besättning på koden. Den är `null` när
   ingen av dem finns i Stamboken, när den är postens egen besättning, eller för en läsare som inte
   arbetar i postens genbank; då skriver handläggaren besättningen. Ämnesraden är "Fråga om ett inskick till Stamboken (ärende 12)".
 - **`…/fraga-genbanksansvarig`:** ett mejl till varje genbanksansvarig för postens genbank, utom den

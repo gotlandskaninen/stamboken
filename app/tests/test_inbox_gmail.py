@@ -1147,6 +1147,10 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(self.ask(text="Fråga", herd=twin.herd).status_code, 200)  # the item's genebank's, Gotland
         (row,) = self.questions()
         self.assertEqual((row.recipient_id, row.herd_id), (breeder.id, twin.id))
+        mellerud_rabbit = db.Individual.select().where(db.Individual.origin_herd == self.herds[2].id).first()
+        db.InboxDocument.update(individual=mellerud_rabbit).where(db.InboxDocument.id == self.document.id).execute()
+        self.assertIsNone(self.suggested())  # its M3 is Mellerud's, but the code sent back would find Gotland's
+        db.InboxDocument.update(individual=None).where(db.InboxDocument.id == self.document.id).execute()
         self.read_as(self.document, {"genbanksnr": "G2"})
         self.assertEqual(self.suggested(), "G2")
         db.InboxDocument.update(doc_type="arsblankett", interpretation_status="av").where(
@@ -1170,7 +1174,8 @@ class TestAskBreeder(GmailTest):
             with self.subTest(reading=reading):
                 self.read_as(self.document, reading)
                 self.assertIsNone(self.suggested())
-        for herd, status in ((None, 400), (" " * 21 + "G1", 400), ("M3", 403)):  # M3: Mellerud, not the helper's
+        # 1: no letter, so the form would not show the herd asked; M3: Mellerud, not the helper's.
+        for herd, status in ((None, 400), (" " * 21 + "G1", 400), ("1", 400), ("M3", 403)):
             with self.subTest(herd=herd):
                 self.assertEqual(self.ask(text="Fråga", herd=herd).status_code, status)
         self.assertEqual((self.questions(), db.InboxItem.get_by_id(self.item_id).state), ([], "tagen"))

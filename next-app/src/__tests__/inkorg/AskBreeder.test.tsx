@@ -25,23 +25,26 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const props = (
+  replyTo: string | null,
+  breederHerd: string | null,
+  managers = false,
+) => ({
+  itemId: 12,
+  replyTo,
+  breederHerd,
+  managers,
+  documentId: null,
+  crop: null,
+  turn: null,
+  onFrame: () => {},
+});
+
 const ask = (
   replyTo: string | null,
   breederHerd: string | null,
   managers = false,
-) =>
-  render(
-    <AskBreeder
-      itemId={12}
-      replyTo={replyTo}
-      breederHerd={breederHerd}
-      managers={managers}
-      documentId={null}
-      crop={null}
-      turn={null}
-      onFrame={() => {}}
-    />,
-  );
+) => render(<AskBreeder {...props(replyTo, breederHerd, managers)} />);
 
 const send = (text: string) => {
   askBreeder.mockResolvedValue({ ok: true, data: {} });
@@ -95,6 +98,20 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
         "M3",
       ),
     );
+  });
+
+  it("follows the suggestion until the handler types, so a withdrawn one never goes", () => {
+    const { rerender } = ask(null, "G2");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fråga uppfödaren (G2)" }),
+    );
+    // The document became a yearly form: the API no longer suggests G2.
+    rerender(<AskBreeder {...props(null, null)} />);
+    const herd = screen.getByRole("textbox", { name: "Besättning" });
+    expect(herd).toHaveValue("");
+    fireEvent.change(herd, { target: { value: "G7" } });
+    rerender(<AskBreeder {...props(null, "G2")} />);
+    expect(herd).toHaveValue("G7"); // the handler's own choice stays
   });
 
   it("lets the handler choose the herd when the breeder cannot be told, and asks the genebank's managers", async () => {
