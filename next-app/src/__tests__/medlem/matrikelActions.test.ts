@@ -33,13 +33,15 @@ beforeEach(() => {
 
 describe("matrikel server actions", () => {
   it("updateMembership PATCHes /v2/memberships/<id> and revalidates list + detail", async () => {
-    const result = await updateMembership(5, {
-      membership_status: "inactive",
-      member_number: 42,
-    });
+    const result = await updateMembership(
+      5,
+      { membership_status: "inactive", member_number: 42 },
+      "prod",
+    );
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/memberships/5", {
       method: "PATCH",
+      expectedMode: "prod",
       body: JSON.stringify({
         membership_status: "inactive",
         member_number: 42,
@@ -60,10 +62,11 @@ describe("matrikel server actions", () => {
       city: "Visby",
       allocate: true,
     };
-    const result = await createMembership(input);
+    const result = await createMembership(input, "prod");
     expect(result).toEqual({ ok: true, id: 77 });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/memberships", {
       method: "POST",
+      expectedMode: "prod",
       body: JSON.stringify(input),
       headers: { "Content-Type": "application/json" },
     });
@@ -71,10 +74,11 @@ describe("matrikel server actions", () => {
   });
 
   it("retireMembership DELETEs /v2/memberships/<id> and revalidates list + detail", async () => {
-    const result = await retireMembership(5);
+    const result = await retireMembership(5, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/memberships/5", {
       method: "DELETE",
+      expectedMode: "prod",
     });
     expect(revalidatePathMock).toHaveBeenCalledWith("/medlem/matrikel/5");
     expect(revalidatePathMock).toHaveBeenCalledWith("/medlem/matrikel");
@@ -82,85 +86,100 @@ describe("matrikel server actions", () => {
 
   it("addPerson POSTs to /v2/memberships/<id>/persons and surfaces the duplicate-email flag", async () => {
     fetchApiMock.mockResolvedValue({ duplicate_contact_email: true });
-    const result = await addPerson(5, {
-      first_name: "Bo",
-      last_name: "Ek",
-      email: "bo@example.com",
-      phone: null,
-      role: "familjemedlem",
-    });
+    const result = await addPerson(
+      5,
+      {
+        first_name: "Bo",
+        last_name: "Ek",
+        email: "bo@example.com",
+        phone: null,
+        role: "familjemedlem",
+      },
+      "demo",
+    );
     expect(result).toEqual({ ok: true, duplicateContactEmail: true });
     expect(fetchApiMock).toHaveBeenCalledWith(
       "/v2/memberships/5/persons",
-      expect.objectContaining({ method: "POST" }),
+      expect.objectContaining({ method: "POST", expectedMode: "demo" }),
     );
   });
 
   it("updatePerson PATCHes /v2/persons/<id>", async () => {
-    const result = await updatePerson(5, 9, {
-      first_name: "Bo",
-      last_name: "Ek",
-    });
+    const result = await updatePerson(
+      5,
+      9,
+      { first_name: "Bo", last_name: "Ek" },
+      "prod",
+    );
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/persons/9", {
       method: "PATCH",
+      expectedMode: "prod",
       body: JSON.stringify({ first_name: "Bo", last_name: "Ek" }),
       headers: { "Content-Type": "application/json" },
     });
   });
 
   it("removePerson DELETEs /v2/persons/<id>", async () => {
-    const result = await removePerson(5, 9);
+    const result = await removePerson(5, 9, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/persons/9", {
       method: "DELETE",
+      expectedMode: "prod",
     });
   });
 
   it("anonymizePerson POSTs /v2/persons/<id>/anonymize", async () => {
-    const result = await anonymizePerson(5, 9);
+    const result = await anonymizePerson(5, 9, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/persons/9/anonymize", {
       method: "POST",
+      expectedMode: "prod",
     });
   });
 
   it("setMainMember POSTs person_id to /v2/memberships/<id>/main-member", async () => {
-    const result = await setMainMember(5, 9);
+    const result = await setMainMember(5, 9, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/memberships/5/main-member", {
       method: "POST",
+      expectedMode: "prod",
       body: JSON.stringify({ person_id: 9 }),
       headers: { "Content-Type": "application/json" },
     });
   });
 
   it("createGrant POSTs herd_id and valid_until to /v2/persons/<id>/grants", async () => {
-    const result = await createGrant(5, 9, {
-      herd_id: 3,
-      valid_until: "2027-07-11",
-    });
+    const result = await createGrant(
+      5,
+      9,
+      { herd_id: 3, valid_until: "2027-07-11" },
+      "prod",
+    );
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/persons/9/grants", {
       method: "POST",
+      expectedMode: "prod",
       body: JSON.stringify({ herd_id: 3, valid_until: "2027-07-11" }),
       headers: { "Content-Type": "application/json" },
     });
   });
 
   it("renewGrant POSTs /v2/grants/<id>/renew", async () => {
-    const result = await renewGrant(5, 3);
+    const result = await renewGrant(5, 3, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/grants/3/renew", {
       method: "POST",
+      expectedMode: "prod",
     });
   });
 
   it("revokeGrant DELETEs /v2/grants/<id>", async () => {
-    const result = await revokeGrant(5, 3);
+    const result = await revokeGrant(5, 3, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/grants/3", {
       method: "DELETE",
+      expectedMode: "prod",
     });
   });
 
@@ -168,7 +187,7 @@ describe("matrikel server actions", () => {
     fetchApiMock.mockRejectedValue({
       detail: "Sista aktiva huvudmedlemmen kan inte tas bort",
     });
-    const result = await removePerson(5, 9);
+    const result = await removePerson(5, 9, "prod");
     expect(result).toEqual({
       ok: false,
       error: "Sista aktiva huvudmedlemmen kan inte tas bort",
@@ -183,12 +202,13 @@ it("forwards the herd preview and only revalidates after confirmation", async ()
     type: "confirm-required",
     extensions: confirmation,
   });
-  expect(await linkMembershipHerd(5, 3)).toEqual({
+  expect(await linkMembershipHerd(5, 3, "prod")).toEqual({
     ok: false,
     confirmRequired: confirmation,
   });
   const request = {
     method: "POST",
+    expectedMode: "prod",
     headers: { "Content-Type": "application/json" },
   };
   expect(fetchApiMock).toHaveBeenCalledWith("/v2/memberships/5/herds", {
@@ -196,7 +216,7 @@ it("forwards the herd preview and only revalidates after confirmation", async ()
     body: JSON.stringify({ herd_id: 3 }),
   });
   expect(revalidatePathMock).not.toHaveBeenCalled();
-  expect(await linkMembershipHerd(5, 3, "hash")).toEqual({ ok: true });
+  expect(await linkMembershipHerd(5, 3, "prod", "hash")).toEqual({ ok: true });
   expect(fetchApiMock).toHaveBeenLastCalledWith("/v2/memberships/5/herds", {
     ...request,
     body: JSON.stringify({ herd_id: 3, confirm_token: "hash" }),
@@ -215,7 +235,7 @@ describe("kontokoppling server actions", () => {
       },
     });
     fetchApiMock.mockRejectedValue(err);
-    const result = await linkPersonUser(5, 9, 42);
+    const result = await linkPersonUser(5, 9, 42, "prod");
     expect(result).toEqual({
       ok: false,
       confirmRequired: {
@@ -224,6 +244,7 @@ describe("kontokoppling server actions", () => {
     });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/persons/9/link-user", {
       method: "POST",
+      expectedMode: "prod",
       body: JSON.stringify({ user_id: 42 }),
       headers: { "Content-Type": "application/json" },
     });
@@ -232,10 +253,11 @@ describe("kontokoppling server actions", () => {
 
   it("linkPersonUser confirms with the exact herd ids and revalidates", async () => {
     fetchApiMock.mockResolvedValue({ id: 9 });
-    const result = await linkPersonUser(5, 9, 42, [3]);
+    const result = await linkPersonUser(5, 9, 42, "prod", [3]);
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/persons/9/link-user", {
       method: "POST",
+      expectedMode: "prod",
       body: JSON.stringify({
         user_id: 42,
         confirm: true,
@@ -259,7 +281,7 @@ describe("kontokoppling server actions", () => {
       },
     });
     fetchApiMock.mockRejectedValue(err);
-    const result = await linkPersonUser(5, 9, 42, [3]);
+    const result = await linkPersonUser(5, 9, 42, "prod", [3]);
     expect(result).toMatchObject({
       ok: false,
       confirmRequired: { conveysHerds: [{ id: 3 }, { id: 4 }] },
@@ -267,10 +289,11 @@ describe("kontokoppling server actions", () => {
   });
 
   it("unlinkPersonUser DELETEs and revalidates", async () => {
-    const result = await unlinkPersonUser(5, 9);
+    const result = await unlinkPersonUser(5, 9, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith("/v2/persons/9/link-user", {
       method: "DELETE",
+      expectedMode: "prod",
     });
     expect(revalidatePathMock).toHaveBeenCalledWith("/medlem/matrikel");
   });
@@ -286,7 +309,7 @@ it.each([
   "classifies herd link error %i %s",
   async (status, type, resetSelection) => {
     fetchApiMock.mockRejectedValueOnce({ status, type, detail: "Testfel" });
-    expect(await linkMembershipHerd(5, 3)).toEqual({
+    expect(await linkMembershipHerd(5, 3, "prod")).toEqual({
       ok: false,
       error: "Testfel",
       resetSelection,

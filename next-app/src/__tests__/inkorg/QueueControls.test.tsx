@@ -17,6 +17,7 @@ const actions = vi.hoisted(() => ({
   undoAssignment: vi.fn(),
 }));
 const push = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => actions);
 
@@ -79,7 +80,7 @@ describe("handläggning och ångra", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Börja registrera" }));
     });
-    expect(actions.takeItem).toHaveBeenCalledWith(12, undefined);
+    expect(actions.takeItem).toHaveBeenCalledWith(12, "prod", undefined);
     expect(push).toHaveBeenCalledWith("/stamboken/inkorg/12");
     expect(screen.getByRole("heading")).toHaveFocus();
     view.rerender(
@@ -91,7 +92,7 @@ describe("handläggning och ångra", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Ångra" }));
     });
-    expect(actions.undoAssignment).toHaveBeenCalledWith("taken");
+    expect(actions.undoAssignment).toHaveBeenCalledWith("taken", "prod");
     expect(screen.getByRole("status")).toHaveTextContent(
       "Ändringen har ångrats. Mejlet kunde inte skickas om.",
     );
@@ -118,8 +119,8 @@ describe("handläggning och ångra", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(String(detail));
     await act(async () => fireEvent.click(undo()));
     expect(actions.undoAssignment.mock.calls).toEqual([
-      ["same-token"],
-      ["same-token"],
+      ["same-token", "prod"],
+      ["same-token", "prod"],
     ]);
     expect(screen.getByRole("status")).toHaveTextContent(
       "Ändringen har ångrats.",
@@ -161,7 +162,7 @@ describe("handläggning och ångra", () => {
         screen.getByRole("button", { name: "Ta över från Handläggare" }),
       );
     });
-    expect(actions.takeItem).toHaveBeenCalledWith(12, {
+    expect(actions.takeItem).toHaveBeenCalledWith(12, "prod", {
       assigned_to: other.id,
       assigned_at: "2026-11-14T08:00:00+00:00",
     });
@@ -191,7 +192,7 @@ describe("handläggning och ångra", () => {
       putBack.focus();
       fireEvent.click(putBack);
     });
-    expect(actions.releaseItem).toHaveBeenCalledWith(12);
+    expect(actions.releaseItem).toHaveBeenCalledWith(12, "prod");
     expect(screen.getByRole("heading")).toHaveFocus();
     expect(screen.getByRole("status")).toHaveTextContent(
       "Du lade tillbaka ärende 12.",
@@ -199,7 +200,7 @@ describe("handläggning och ångra", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Ångra" }));
     });
-    expect(actions.undoAssignment).toHaveBeenCalledWith("released");
+    expect(actions.undoAssignment).toHaveBeenCalledWith("released", "prod");
   });
 });
 
@@ -247,11 +248,16 @@ describe("tilldelning av en besättning", () => {
         screen.getByRole("button", { name: "Tilldela 4 ärenden" }),
       );
     });
-    expect(actions.assignHerd).toHaveBeenCalledWith("G9001", 3, "preview");
+    expect(actions.assignHerd).toHaveBeenCalledWith(
+      "G9001",
+      3,
+      "preview",
+      "prod",
+    );
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Ångra" }));
     });
-    expect(actions.undoAssignment).toHaveBeenCalledWith("batch");
+    expect(actions.undoAssignment).toHaveBeenCalledWith("batch", "prod");
   });
 
   it("disables assignment on herd change and reloads a refused preview for review", async () => {

@@ -159,14 +159,28 @@ describe("arsrapport actions", () => {
         {
           method: "POST",
           body: '{"email":"new@example.org"}',
+          expectedMode: "demo",
           isolateDemo: true,
         },
       ],
       [
         url + "/verifiera",
-        { method: "POST", body: '{"code":"12345678"}', isolateDemo: true },
+        {
+          method: "POST",
+          body: '{"code":"12345678"}',
+          expectedMode: "demo",
+          isolateDemo: true,
+        },
       ],
-      [url + "/kod", { method: "DELETE", body: undefined, isolateDemo: true }],
+      [
+        url + "/kod",
+        {
+          method: "DELETE",
+          body: undefined,
+          expectedMode: "demo",
+          isolateDemo: true,
+        },
+      ],
     ]);
     modeCookie = "prod";
     expect((await calls()).every((result) => !result.ok)).toBe(true);
@@ -186,11 +200,21 @@ describe("arsrapport actions", () => {
     expect(fetchApi.mock.calls).toEqual([
       [
         `${path}/kontakt`,
-        { method: "PATCH", body: '{"phone":""}', isolateDemo: true },
+        {
+          method: "PATCH",
+          body: '{"phone":""}',
+          expectedMode: "demo",
+          isolateDemo: true,
+        },
       ],
       [
         `${path}/publicering`,
-        { method: "PUT", body: JSON.stringify(answer), isolateDemo: true },
+        {
+          method: "PUT",
+          body: JSON.stringify(answer),
+          expectedMode: "demo",
+          isolateDemo: true,
+        },
       ],
     ]);
     modeCookie = "prod";
@@ -222,7 +246,10 @@ describe("arsrapport actions", () => {
         byHost: true,
       });
       await login("G9001", 2026, answer, "demo");
-      expect(fetchApi).toHaveBeenCalledWith(url, options);
+      expect(fetchApi).toHaveBeenCalledWith(url, {
+        ...options,
+        expectedMode: "demo",
+      });
       modeCookie = "prod";
       expect(await login("G9001", 2026, answer, "demo")).toMatchObject({
         ok: false,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import { Checkbox, FormControlLabel, MenuItem, Select } from "@mui/material";
 import { ConfirmDialog } from "@/app/(app)/stamboken/(dashboard)/admin/_components/ConfirmDialog";
 import { useSnackbar } from "@/components/SnackbarProvider";
@@ -34,6 +35,7 @@ export function MembershipFormCard({
 }: {
   membership: MembershipDetail;
 }) {
+  const env = useMode();
   const [pending, startTransition] = useTransition();
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
@@ -138,7 +140,7 @@ export function MembershipFormCard({
       patch.member_number = parsedNumber;
     }
     run(
-      () => updateMembership(membership.id, patch),
+      () => updateMembership(membership.id, patch, env),
       "Kunde inte spara medlemskapet",
       "Medlemskapet sparat",
     );
@@ -460,7 +462,7 @@ export function MembershipFormCard({
         onConfirm={() =>
           run(
             async () => {
-              const result = await retireMembership(membership.id);
+              const result = await retireMembership(membership.id, env);
               // The RSC page revalidates, but useState never re-reads its
               // initial prop — without this the Status select keeps the
               // pre-retire value and the next Spara would PATCH it back.

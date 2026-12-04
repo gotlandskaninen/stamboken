@@ -1,5 +1,6 @@
 "use client";
 
+import { useMode } from "@/lib/mode-context";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,6 +30,7 @@ export function ItemControls({
   myGenebanks: number[] | null;
 }) {
   const { t } = useTranslation();
+  const env = useMode();
   const router = useRouter();
   const { offerUndo } = useQueueUndo();
   const [pending, start] = useTransition();
@@ -47,9 +49,10 @@ export function ItemControls({
     start(async () => {
       const res =
         action === "release"
-          ? await releaseItem(item.id)
+          ? await releaseItem(item.id, env)
           : await takeItem(
               item.id,
+              env,
               action === "over" ? shownAssignment(item) : undefined,
             );
       if (!res.ok) return setError(res.problem.detail);

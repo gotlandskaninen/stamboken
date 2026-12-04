@@ -220,7 +220,7 @@ describe("CasePane", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
     await waitFor(() =>
-      expect(changeState).toHaveBeenCalledWith(12, "ofullstandig", {
+      expect(changeState).toHaveBeenCalledWith(12, "ofullstandig", "prod", {
         note: "Bifoga bevis.png.",
       }),
     );

@@ -12,6 +12,7 @@ vi.mock(
 vi.mock("@/components/SnackbarProvider", () => ({
   useSnackbar: () => ({ showSnackbar: vi.fn() }),
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 
 import AuditTimeline from "@/components/audit/AuditTimeline";
 import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";

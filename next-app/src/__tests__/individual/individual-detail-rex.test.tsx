@@ -9,6 +9,8 @@ import {
 } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { Individual } from "@/redux/api/apiSlice";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 
 const {
   updateIndividual,
@@ -31,7 +33,7 @@ const {
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   updateIndividual,
-  getGenebankHerds: vi.fn(),
+  getGenebankHerds: vi.fn(() => new Promise(() => {})),
   voidHerdTracking: vi.fn(),
   correctHerdTracking: vi.fn(),
   undoHerdTrackingOperation: vi.fn(),
@@ -108,23 +110,27 @@ const ui = (ind: Individual) => (
 );
 
 describe("individual-detail päls", () => {
-  it("sparar rex och visar den efter omläsning", async () => {
-    updateIndividual.mockResolvedValue({ success: true });
-    const { rerender } = render(ui(individual));
-    fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
-    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
-    await waitFor(() =>
-      expect(updateIndividual).toHaveBeenCalledWith(
-        "G1-2401",
-        expect.objectContaining({ rex: true }),
-        "prod",
-      ),
-    );
-    // Omläsning: servern ger tillbaka individen med rex true
-    rerender(ui({ ...individual, rex: true }));
-    await waitFor(() => expect(screen.getByText("Rex")).toBeDefined());
-    expect(screen.queryByRole("radio")).toBeNull(); // redigeringen stängd efter sparat
-  });
+  it.each(["prod", "demo"])(
+    "sparar rex och visar den efter omläsning (%s)",
+    async (env) => {
+      mode.value = env;
+      updateIndividual.mockResolvedValue({ success: true });
+      const { rerender } = render(ui(individual));
+      fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
+      fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+      await waitFor(() =>
+        expect(updateIndividual).toHaveBeenCalledWith(
+          "G1-2401",
+          expect.objectContaining({ rex: true }),
+          env,
+        ),
+      );
+      // Omläsning: servern ger tillbaka individen med rex true
+      rerender(ui({ ...individual, rex: true }));
+      await waitFor(() => expect(screen.getByText("Rex")).toBeDefined());
+      expect(screen.queryByRole("radio")).toBeNull(); // redigeringen stängd efter sparat
+    },
+  );
 });
 
 describe("individual-detail namn och kön (#368)", () => {
@@ -517,5 +523,50 @@ describe("utkastet stannar i sin miljö", () => {
       await screen.findByRole("button", { name: /Redigera/ }),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+  });
+});
+
+describe("köpanmälans länk och utkast vid ?edit=true", () => {
+  const withPickers = (ind: Individual) => (
+    <LocalizationProvider dateAdapter={AdapterDateFns}>
+      {ui(ind)}
+    </LocalizationProvider>
+  );
+
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("köpanmälans länk öppnar försäljningen en gång", () => {
+    search.value = "salj=1&till=G2&datum=2026-01-01&miljo=prod";
+    window.history.replaceState(null, "", `/?${search.value}`);
+    const replace = vi.spyOn(window.history, "replaceState");
+    render(withPickers({ ...individual, can_transfer: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(replace).toHaveBeenCalledWith(null, "", "/");
+    replace.mockRestore();
+  });
+
+  it("en försäljning som stängs efter att användaren gått vidare lämnar nästa sidas adress", () => {
+    search.value = "salj=1&till=G2&datum=2026-01-01&miljo=prod";
+    render(withPickers({ ...individual, can_transfer: true }));
+    window.history.replaceState(null, "", "/min-besattning?herd=G1"); // another page by the time it closes
+    const replace = vi.spyOn(window.history, "replaceState");
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(replace).not.toHaveBeenCalled();
+    replace.mockRestore();
+  });
+
+  it("en köpanmälan från den andra miljön öppnar inte försäljningen", () => {
+    search.value = "salj=1&till=G2&datum=2026-01-01&miljo=demo";
+    render(withPickers({ ...individual, can_transfer: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("sidan öppnad med ?edit=true tar fram utkastet", () => {
+    saveFormData("prod-G1-2401", { name: "Nytt", id: 1 }); // search is edit=true
+    render(ui({ ...individual, is_registered: false }));
+    expect(
+      (screen.getByRole("textbox", { name: "Namn" }) as HTMLInputElement).value,
+    ).toBe("Nytt");
+    expect(localStorage.getItem("herdbook-edit-prod-G1-2401")).not.toBeNull();
   });
 });

@@ -16,6 +16,7 @@ const { link, snackbar, notify } = vi.hoisted(() => ({
   snackbar: vi.fn(),
   notify: vi.fn(),
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/medlem/matrikel/actions", () => ({
   linkMembershipHerd: link,
 }));
@@ -188,7 +189,7 @@ describe("KopplaBesattningDialog", () => {
         /Test Kontakt blir kontaktperson.*visas inte förrän någon väljer/,
       ),
     ).toBeInTheDocument();
-    expect(link).toHaveBeenCalledWith(3, 8, undefined);
+    expect(link).toHaveBeenCalledWith(3, 8, "prod", undefined);
 
     link.mockResolvedValueOnce({
       ok: false,
@@ -215,7 +216,7 @@ describe("KopplaBesattningDialog", () => {
       ),
     ).toHaveTextContent(ownerRights);
     expect(screen.queryByText(/testkonto/)).not.toBeInTheDocument();
-    expect(link).toHaveBeenLastCalledWith(3, 8, "first");
+    expect(link).toHaveBeenLastCalledWith(3, 8, "prod", "first");
     expect(snackbar).not.toHaveBeenCalled();
 
     link.mockResolvedValueOnce({ ok: true });
@@ -223,7 +224,7 @@ describe("KopplaBesattningDialog", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    expect(link).toHaveBeenLastCalledWith(3, 8, "next");
+    expect(link).toHaveBeenLastCalledWith(3, 8, "prod", "next");
     expect(snackbar).toHaveBeenCalledWith("Besättning kopplad", "success");
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ type: "success" }),
@@ -367,7 +368,7 @@ describe("KopplaBesattningDialog", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    expect(link).toHaveBeenLastCalledWith(3, 8, "first");
+    expect(link).toHaveBeenLastCalledWith(3, 8, "prod", "first");
   });
 
   it("returns to the bank when the selected herd becomes unavailable", async () => {

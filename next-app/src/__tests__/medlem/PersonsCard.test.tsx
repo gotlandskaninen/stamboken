@@ -16,6 +16,7 @@ const { showSnackbarMock, addNotificationMock } = vi.hoisted(() => ({
   addNotificationMock: vi.fn(),
 }));
 
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/medlem/matrikel/actions", () => ({
   addPerson: vi.fn(),
   anonymizePerson: vi.fn(),
@@ -149,9 +150,14 @@ describe("PersonsCard — organisationens kontaktperson", () => {
     });
     fireEvent.click(dialog.getByRole("button", { name: "Spara" }));
     await waitFor(() =>
-      expect(updatePerson).toHaveBeenCalledWith(1, 11, {
-        email: "kontakt@example.com",
-      }),
+      expect(updatePerson).toHaveBeenCalledWith(
+        1,
+        11,
+        {
+          email: "kontakt@example.com",
+        },
+        "prod",
+      ),
     );
   });
 
@@ -215,9 +221,14 @@ describe("PersonsCard — importerad rad utan förnamn", () => {
     expect(save).toBeEnabled();
     fireEvent.click(save);
     await waitFor(() =>
-      expect(updatePerson).toHaveBeenCalledWith(1, 21, {
-        phone: "070-1234567",
-      }),
+      expect(updatePerson).toHaveBeenCalledWith(
+        1,
+        21,
+        {
+          phone: "070-1234567",
+        },
+        "prod",
+      ),
     );
   });
 });
@@ -289,7 +300,12 @@ describe("PersonsCard — rollval vid redigering", () => {
     fireEvent.click(screen.getByRole("option", { name: "Skötare" }));
     fireEvent.click(dialog.getByRole("button", { name: "Spara" }));
     await waitFor(() =>
-      expect(updatePerson).toHaveBeenCalledWith(1, 12, { role: "skotare" }),
+      expect(updatePerson).toHaveBeenCalledWith(
+        1,
+        12,
+        { role: "skotare" },
+        "prod",
+      ),
     );
   });
 
@@ -305,9 +321,14 @@ describe("PersonsCard — rollval vid redigering", () => {
     });
     fireEvent.click(dialog.getByRole("button", { name: "Spara" }));
     await waitFor(() =>
-      expect(updatePerson).toHaveBeenLastCalledWith(1, 12, {
-        phone: "070-1234567",
-      }),
+      expect(updatePerson).toHaveBeenLastCalledWith(
+        1,
+        12,
+        {
+          phone: "070-1234567",
+        },
+        "prod",
+      ),
     );
   });
 
@@ -359,7 +380,9 @@ describe("PersonsCard — Avsluta och Återaktivera", () => {
     openMenu(/David Avslutad/);
     fireEvent.click(screen.getByRole("menuitem", { name: "Återaktivera" }));
     fireEvent.click(screen.getByRole("button", { name: "Bekräfta" }));
-    await waitFor(() => expect(reactivatePerson).toHaveBeenCalledWith(1, 14));
+    await waitFor(() =>
+      expect(reactivatePerson).toHaveBeenCalledWith(1, 14, "prod"),
+    );
   });
 
   it("offers no Återaktivera for an active person", () => {

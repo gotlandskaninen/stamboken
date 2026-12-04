@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import { Dialog } from "@mui/material";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
-import { readModeCookieClient } from "@/lib/mode";
+import type { Mode } from "@/lib/mode";
 import { linkPersonUser } from "../actions";
 import type { Person } from "../types";
 import { personName, roleLabel } from "../types";
@@ -15,9 +16,10 @@ import styles from "../../medlem.module.css";
 type UserHit = { id: number; username: string | null; email: string };
 type Conveys = { id: number; herd: string; herd_name: string | null }[];
 
-function searchBase(): string {
+// The tab's environment: the account found is linked there.
+function searchBase(env: Mode): string {
   const test = process.env.NEXT_PUBLIC_API_TEST_URL;
-  return readModeCookieClient() === "demo" && test ? test : "/api";
+  return env === "demo" && test ? test : "/api";
 }
 
 export function KopplaKontoDialog({
@@ -35,6 +37,7 @@ export function KopplaKontoDialog({
   organizationName?: string | null;
   onClose: () => void;
 }) {
+  const env = useMode();
   const [q, setQ] = useState("");
   const debounced = useDebounce(q, 300);
   const [hits, setHits] = useState<UserHit[]>([]);
@@ -68,7 +71,7 @@ export function KopplaKontoDialog({
     if (!open || query.length < 2 || q.trim() !== query) return;
     const ctrl = new AbortController();
     const reqId = ++searchReq.current;
-    fetch(`${searchBase()}/v2/users/search?q=${encodeURIComponent(query)}`, {
+    fetch(`${searchBase(env)}/v2/users/search?q=${encodeURIComponent(query)}`, {
       credentials: "include",
       signal: ctrl.signal,
     })
@@ -78,7 +81,7 @@ export function KopplaKontoDialog({
       })
       .catch(() => {});
     return () => ctrl.abort();
-  }, [debounced, q, open]);
+  }, [debounced, q, open, env]);
 
   const select = (u: UserHit) => {
     setSelected(u);
@@ -104,6 +107,7 @@ export function KopplaKontoDialog({
         membershipId,
         person.id,
         selected.id,
+        env,
         conveys ? conveys.map((h) => h.id) : undefined,
       );
       if (result.ok) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
 import styles from "../inkorg.module.css";
@@ -36,6 +37,7 @@ export function AskBreeder({
   turn: { rotation: number; straighten: number } | null;
   onFrame: (on: boolean) => void;
 }) {
+  const env = useMode();
   const [to, setTo] = useState<AskTo | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +84,7 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
-          const res = await askBreeder(itemId, text, part, to);
+          const res = await askBreeder(itemId, text, env, part, to);
           if (res.ok) close();
           else setError(res.problem.detail);
         });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMode } from "@/lib/mode-context";
 import {
   createContext,
   useContext,
@@ -42,6 +43,7 @@ export function useQueueUndo() {
 // The inbox layout stays mounted when a taken item opens in the registration view.
 export function QueueUndoProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
+  const env = useMode();
   const [notice, setNotice] = useState<Notice | null>(null);
   const [revision, setRevision] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -65,7 +67,7 @@ export function QueueUndoProvider({ children }: { children: ReactNode }) {
     if (!notice?.token || pending) return;
     const token = notice.token;
     start(async () => {
-      const res = await undoAssignment(token);
+      const res = await undoAssignment(token, env);
       setRevision((r) => r + 1);
       const retryable =
         !res.ok &&

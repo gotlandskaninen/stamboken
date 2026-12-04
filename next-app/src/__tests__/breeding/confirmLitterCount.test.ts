@@ -18,7 +18,7 @@ describe("confirmLitterCount", () => {
   test.each([Number.NaN, 1.5, 0, -3, 2 ** 53])(
     "refuses the litter id %s before any request",
     async (id) => {
-      expect(await confirmLitterCount(id, 3)).toEqual({
+      expect(await confirmLitterCount(id, 3, "prod")).toEqual({
         success: false,
         error: "Kullen finns inte.",
       });
@@ -28,13 +28,14 @@ describe("confirmLitterCount", () => {
 
   test("posts the count of a valid litter", async () => {
     mockedFetch.mockResolvedValue({ id: 7 });
-    expect(await confirmLitterCount(7, 3)).toEqual({
+    expect(await confirmLitterCount(7, 3, "demo")).toEqual({
       success: true,
       data: { id: 7 },
     });
     expect(mockedFetch).toHaveBeenCalledWith("/v2/breeding/7/antal", {
       method: "POST",
       body: JSON.stringify({ litter_size6w: 3 }),
+      expectedMode: "demo",
     });
   });
 });

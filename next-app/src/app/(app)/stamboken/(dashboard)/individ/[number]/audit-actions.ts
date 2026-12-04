@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
+import type { Mode } from "@/lib/mode";
 
 export async function revertAuditEntry(
   auditId: number,
+  env: Mode,
   fields?: string[],
   revalidate?: string,
 ) {
@@ -14,6 +16,7 @@ export async function revertAuditEntry(
       {
         method: "POST",
         body: fields ? JSON.stringify({ fields }) : undefined,
+        expectedMode: env,
       },
     );
     if (revalidate) revalidatePath(revalidate);
@@ -31,12 +34,13 @@ export async function restoreRecord(
   tableName: string,
   recordId: string | number,
   auditId: number,
+  env: Mode,
   revalidate?: string,
 ) {
   try {
     const result = await fetchApi<{ status: string; message: string }>(
       `/audit-log/${tableName}/${recordId}/restore/${auditId}`,
-      { method: "POST" },
+      { method: "POST", expectedMode: env },
     );
     if (revalidate) revalidatePath(revalidate);
     return { success: true as const, message: result.message };

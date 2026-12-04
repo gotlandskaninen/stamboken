@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useMode } from "@/lib/mode-context";
 import { CoatChoice } from "@/components/herd/CoatChoice";
 import {
   ProposalChecks,
@@ -79,6 +80,7 @@ export function CertificateForm({
   // The reading may finish while the form is open. What the handler has typed
   // is never replaced: an untouched form takes the reading, a touched one is
   // offered it ("Fyll i det inlästa").
+  const env = useMode();
   const latest = shownProposal(doc);
   const [applied, setApplied] = useState(latest !== null);
   const [touched, setTouched] = useState(false);
@@ -165,7 +167,7 @@ export function CertificateForm({
         sent = typed.current;
         trial = undefined;
         try {
-          result = await reconcileDocument(itemId, doc.id, sent.values);
+          result = await reconcileDocument(itemId, doc.id, sent.values, env);
         } catch {
           result = null; // the request never reached the API
         }
@@ -174,7 +176,7 @@ export function CertificateForm({
         if (result && sent.payload && saving.current) dirty.current = true;
         else if (result && sent.payload && sent === typed.current) {
           try {
-            trial = await trySave(itemId, doc.id, sent.payload);
+            trial = await trySave(itemId, doc.id, sent.payload, env);
           } catch {
             trial = null;
           }
@@ -186,7 +188,7 @@ export function CertificateForm({
     if (dirty.current) return; // asked again once the save is done
     setFailed(result === null);
     if (result) setAnswer({ version: sent.version, result, trial });
-  }, [itemId, doc.id]);
+  }, [itemId, doc.id, env]);
   useEffect(() => {
     typed.current = {
       version,
@@ -216,7 +218,7 @@ export function CertificateForm({
         saving.current = true;
         let res;
         try {
-          res = await saveCertificate(itemId, doc.id, asMatched(payload));
+          res = await saveCertificate(itemId, doc.id, asMatched(payload), env);
         } finally {
           saving.current = false;
         }

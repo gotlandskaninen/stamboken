@@ -54,10 +54,11 @@ describe("my-membership actions", () => {
       email: "kim@example.com",
       role: "familjemedlem" as const,
     };
-    const result = await addMyPerson(input);
+    const result = await addMyPerson(input, "prod");
     expect(result).toEqual({ ok: true, duplicateEmail: true });
     expect(fetchApi).toHaveBeenCalledWith("/v2/my-membership/persons", {
       method: "POST",
+      expectedMode: "prod",
       body: JSON.stringify(input),
       headers: { "Content-Type": "application/json" },
     });
@@ -66,11 +67,14 @@ describe("my-membership actions", () => {
 
   it("addMyPerson returns duplicateEmail=false when the flag is absent", async () => {
     vi.mocked(fetchApi).mockResolvedValue({ id: 8 });
-    const result = await addMyPerson({
-      first_name: "Sam",
-      last_name: "Svensson",
-      role: "skotare",
-    });
+    const result = await addMyPerson(
+      {
+        first_name: "Sam",
+        last_name: "Svensson",
+        role: "skotare",
+      },
+      "prod",
+    );
     expect(result).toEqual({ ok: true, duplicateEmail: false });
   });
 
@@ -78,11 +82,14 @@ describe("my-membership actions", () => {
     vi.mocked(fetchApi).mockRejectedValue(
       apiError("Endast huvudmedlem får hantera personer."),
     );
-    const result = await addMyPerson({
-      first_name: "A",
-      last_name: "B",
-      role: "skotare",
-    });
+    const result = await addMyPerson(
+      {
+        first_name: "A",
+        last_name: "B",
+        role: "skotare",
+      },
+      "prod",
+    );
     expect(result).toEqual({
       ok: false,
       error: "Endast huvudmedlem får hantera personer.",
@@ -92,22 +99,24 @@ describe("my-membership actions", () => {
 
   it("removeMyPerson DELETEs the person and revalidates", async () => {
     vi.mocked(fetchApi).mockResolvedValue(undefined);
-    const result = await removeMyPerson(5);
+    const result = await removeMyPerson(5, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApi).toHaveBeenCalledWith("/v2/my-membership/persons/5", {
       method: "DELETE",
+      expectedMode: "prod",
     });
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/profil");
   });
 
   it("createMyGrant POSTs herd_id to the person's grants endpoint", async () => {
     vi.mocked(fetchApi).mockResolvedValue({ id: 9 });
-    const result = await createMyGrant(5, 3);
+    const result = await createMyGrant(5, 3, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApi).toHaveBeenCalledWith(
       "/v2/my-membership/persons/5/grants",
       {
         method: "POST",
+        expectedMode: "prod",
         body: JSON.stringify({ herd_id: 3 }),
         headers: { "Content-Type": "application/json" },
       },
@@ -117,25 +126,27 @@ describe("my-membership actions", () => {
 
   it("renewMyGrant POSTs to the renew endpoint", async () => {
     vi.mocked(fetchApi).mockResolvedValue({ id: 9 });
-    const result = await renewMyGrant(9);
+    const result = await renewMyGrant(9, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApi).toHaveBeenCalledWith("/v2/my-membership/grants/9/renew", {
       method: "POST",
+      expectedMode: "prod",
     });
   });
 
   it("revokeMyGrant DELETEs the grant", async () => {
     vi.mocked(fetchApi).mockResolvedValue(undefined);
-    const result = await revokeMyGrant(9);
+    const result = await revokeMyGrant(9, "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApi).toHaveBeenCalledWith("/v2/my-membership/grants/9", {
       method: "DELETE",
+      expectedMode: "prod",
     });
   });
 
   it("revokeMyGrant surfaces the error detail and skips revalidation", async () => {
     vi.mocked(fetchApi).mockRejectedValue(apiError("Åtkomsten finns inte."));
-    const result = await revokeMyGrant(9);
+    const result = await revokeMyGrant(9, "prod");
     expect(result).toEqual({ ok: false, error: "Åtkomsten finns inte." });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -149,10 +160,11 @@ describe("my-membership actions", () => {
       postal_code: "623 55",
       city: "Visby",
     };
-    const result = await updateContact(patch);
+    const result = await updateContact(patch, "prod");
     expect(result).toEqual({ ok: true, codeSent: false });
     expect(fetchApi).toHaveBeenCalledWith("/v2/members/me/contact", {
       method: "PATCH",
+      expectedMode: "prod",
       body: JSON.stringify(patch),
       headers: { "Content-Type": "application/json" },
     });
@@ -161,7 +173,7 @@ describe("my-membership actions", () => {
 
   it("updateContact says when a code went to a new address", async () => {
     vi.mocked(fetchApi).mockResolvedValue({ email_code_sent: true });
-    expect(await updateContact({ email: "ny@example.org" })).toEqual({
+    expect(await updateContact({ email: "ny@example.org" }, "prod")).toEqual({
       ok: true,
       codeSent: true,
     });
@@ -172,7 +184,7 @@ describe("my-membership actions", () => {
       email_code_sent: false,
       email_refused: "E-postadressen kan inte bytas i testmiljön.",
     });
-    expect(await updateContact({ email: "ny@example.org" })).toEqual({
+    expect(await updateContact({ email: "ny@example.org" }, "prod")).toEqual({
       ok: true,
       codeSent: false,
       emailRefused: "E-postadressen kan inte bytas i testmiljön.",
@@ -181,23 +193,25 @@ describe("my-membership actions", () => {
 
   it("cancelEmailCode DELETEs the session's pending code", async () => {
     vi.mocked(fetchApi).mockResolvedValue(undefined);
-    expect(await cancelEmailCode()).toEqual({ ok: true });
+    expect(await cancelEmailCode("prod")).toEqual({ ok: true });
     expect(fetchApi).toHaveBeenCalledWith("/v2/members/me/contact/kod", {
       method: "DELETE",
+      expectedMode: "prod",
     });
   });
 
   it("verifyEmailCode POSTs the code and leaves the ended session alone", async () => {
     vi.mocked(fetchApi).mockResolvedValue({});
-    expect(await verifyEmailCode("0482 7195")).toEqual({ ok: true });
+    expect(await verifyEmailCode("0482 7195", "prod")).toEqual({ ok: true });
     expect(fetchApi).toHaveBeenCalledWith("/v2/members/me/contact/verifiera", {
       method: "POST",
+      expectedMode: "prod",
       body: JSON.stringify({ code: "0482 7195" }),
       headers: { "Content-Type": "application/json" },
     });
     expect(revalidatePath).not.toHaveBeenCalled();
     vi.mocked(fetchApi).mockRejectedValue(apiError("Koden stämmer inte."));
-    expect(await verifyEmailCode("1")).toEqual({
+    expect(await verifyEmailCode("1", "prod")).toEqual({
       ok: false,
       error: "Koden stämmer inte.",
     });
@@ -211,11 +225,15 @@ describe("my-membership actions", () => {
       publication_consent: merged,
       consent_answered: true,
     });
-    const result = await updateConsent({ email: false, text_version: "v" });
+    const result = await updateConsent(
+      { email: false, text_version: "v" },
+      "prod",
+    );
     // The merged row comes back so the client can re-base its next diff.
     expect(result).toEqual({ ok: true, consent: merged, answered: true });
     expect(fetchApi).toHaveBeenCalledWith("/v2/members/me/consent", {
       method: "PATCH",
+      expectedMode: "prod",
       body: JSON.stringify({ email: false, text_version: "v" }),
       headers: { "Content-Type": "application/json" },
     });
