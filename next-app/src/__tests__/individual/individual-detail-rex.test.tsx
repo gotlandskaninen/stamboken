@@ -110,23 +110,27 @@ const ui = (ind: Individual) => (
 );
 
 describe("individual-detail päls", () => {
-  it("sparar rex och visar den efter omläsning", async () => {
-    updateIndividual.mockResolvedValue({ success: true });
-    const { rerender } = render(ui(individual));
-    fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
-    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
-    await waitFor(() =>
-      expect(updateIndividual).toHaveBeenCalledWith(
-        "G1-2401",
-        expect.objectContaining({ rex: true }),
-        "prod",
-      ),
-    );
-    // Omläsning: servern ger tillbaka individen med rex true
-    rerender(ui({ ...individual, rex: true }));
-    await waitFor(() => expect(screen.getByText("Rex")).toBeDefined());
-    expect(screen.queryByRole("radio")).toBeNull(); // redigeringen stängd efter sparat
-  });
+  it.each(["prod", "demo"])(
+    "sparar rex och visar den efter omläsning (%s)",
+    async (env) => {
+      mode.value = env;
+      updateIndividual.mockResolvedValue({ success: true });
+      const { rerender } = render(ui(individual));
+      fireEvent.click(screen.getByRole("radio", { name: "Rex" }));
+      fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+      await waitFor(() =>
+        expect(updateIndividual).toHaveBeenCalledWith(
+          "G1-2401",
+          expect.objectContaining({ rex: true }),
+          env,
+        ),
+      );
+      // Omläsning: servern ger tillbaka individen med rex true
+      rerender(ui({ ...individual, rex: true }));
+      await waitFor(() => expect(screen.getByText("Rex")).toBeDefined());
+      expect(screen.queryByRole("radio")).toBeNull(); // redigeringen stängd efter sparat
+    },
+  );
 });
 
 describe("individual-detail namn och kön (#368)", () => {
@@ -529,12 +533,25 @@ describe("köpanmälans länk och utkast vid ?edit=true", () => {
     </LocalizationProvider>
   );
 
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
   it("köpanmälans länk öppnar försäljningen en gång", () => {
     search.value = "salj=1&till=G2&datum=2026-01-01&miljo=prod";
+    window.history.replaceState(null, "", `/?${search.value}`);
     const replace = vi.spyOn(window.history, "replaceState");
     render(withPickers({ ...individual, can_transfer: true }));
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     expect(replace).toHaveBeenCalledWith(null, "", "/");
+    replace.mockRestore();
+  });
+
+  it("en försäljning som stängs efter att användaren gått vidare lämnar nästa sidas adress", () => {
+    search.value = "salj=1&till=G2&datum=2026-01-01&miljo=prod";
+    render(withPickers({ ...individual, can_transfer: true }));
+    window.history.replaceState(null, "", "/min-besattning?herd=G1"); // another page by the time it closes
+    const replace = vi.spyOn(window.history, "replaceState");
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(replace).not.toHaveBeenCalled();
     replace.mockRestore();
   });
 

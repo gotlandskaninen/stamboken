@@ -446,7 +446,8 @@ export function IndividualDetail({
   // The notice's link opens the sale once: a remount after an environment switch must not open it again, filled in.
   const closeSale = () => {
     setSellDialogOpen(false);
-    const params = new URLSearchParams(searchParams.toString());
+    // The address as it is now: a sale that returns after the user left must not clear the next page's.
+    const params = new URLSearchParams(window.location.search);
     if (!params.has("salj")) return;
     for (const key of ["salj", "till", "datum", "miljo"]) params.delete(key);
     window.history.replaceState(
