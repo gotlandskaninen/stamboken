@@ -140,10 +140,12 @@ describe("updateIndividual", () => {
         detail: "Kaninen har intyg.",
       }),
     );
-    expect(await updateIndividual("G1-2401", { name: "Nytt" })).toEqual({
-      success: false,
-      error: "Kaninen har intyg.",
-    });
+    expect(await updateIndividual("G1-2401", { name: "Nytt" }, "prod")).toEqual(
+      {
+        success: false,
+        error: "Kaninen har intyg.",
+      },
+    );
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2401");
   });
 
@@ -151,7 +153,16 @@ describe("updateIndividual", () => {
     mockedFetch.mockRejectedValue(
       new ApiError({ status: 400, title: "Bad Request", detail: "Fel." }),
     );
-    await updateIndividual("G1-2401", { name: "Nytt" });
+    await updateIndividual("G1-2401", { name: "Nytt" }, "prod");
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  test("the save is sent for the page's environment (#373)", async () => {
+    mockedFetch.mockResolvedValue({ id: 1 });
+    await updateIndividual("G1-2401", { name: "Nytt" }, "demo");
+    expect(mockedFetch).toHaveBeenCalledWith(
+      "/individual/G1-2401",
+      expect.objectContaining({ method: "PATCH", expectedMode: "demo" }),
+    );
   });
 });

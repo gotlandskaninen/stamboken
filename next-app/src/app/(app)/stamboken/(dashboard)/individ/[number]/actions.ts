@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { GenebankHerd } from "@/utils/saleRules";
+import type { Mode } from "@/lib/mode";
 
 interface Individual {
   id: number;
@@ -14,6 +15,7 @@ interface Individual {
 export async function updateIndividual(
   number: string,
   data: Record<string, unknown>,
+  expectedMode: Mode, // the page's environment: a form left open never saves in the other one
 ) {
   try {
     const updated = await fetchApi<Individual>(
@@ -21,6 +23,7 @@ export async function updateIndividual(
       {
         method: "PATCH",
         body: JSON.stringify(data),
+        expectedMode,
       },
     );
     revalidatePath(`/stamboken/individ/${number}`);
@@ -149,4 +152,88 @@ export async function undoHerdTrackingOperation(
   } catch (e) {
     return htFailure(e, "undoHerdTrackingOperation", number, operationId);
   }
+}
+
+type SexActionResult = { success: true } | { success: false; error: string };
+
+async function sexAction(
+  number: string,
+  path: string,
+  body: unknown,
+  label: string,
+  request: {
+    url?: string;
+    method?: string;
+    expectedMode?: Mode;
+    timeout?: number;
+  } = {},
+): Promise<SexActionResult> {
+  const {
+    url = `/v2/individual/${encodeURIComponent(number)}/kon${path}`,
+    method = "POST",
+    expectedMode,
+    timeout,
+  } = request;
+  try {
+    await fetchApi(url, {
+      method,
+      body: JSON.stringify(body),
+      expectedMode,
+      timeout,
+    });
+    revalidatePath(`/stamboken/individ/${number}`);
+    return { success: true };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      // 409: the rabbit or the case changed meanwhile, so show the page as it is now.
+      if (e.status === 409) revalidatePath(`/stamboken/individ/${number}`);
+      return { success: false, error: e.detail };
+    }
+    // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
+    console.error(`${label} failed:`, number, e);
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
+// `expectedMode` in the actions below is the page's environment: a tab left open in demo never writes production.
+
+/** Send a request to change the sex of a rabbit with a certificate (#368). */
+export async function requestSexChange(
+  number: string,
+  id: number,
+  sex: "female" | "male",
+  expectedMode: Mode,
+): Promise<SexActionResult> {
+  return sexAction(number, "", { id, sex }, "requestSexChange", {
+    expectedMode,
+  });
+}
+
+/** The breeder updates the digital certificate after correcting the sex (#368); a v1 one keeps its original. */
+export async function updateCertificate(
+  number: string,
+  expectedMode: Mode,
+): Promise<SexActionResult> {
+  const url = `/v2/certificates/update/${encodeURIComponent(number)}`;
+  return sexAction(number, "", {}, "updateCertificate", {
+    url,
+    method: "PATCH",
+    expectedMode,
+    // A v1 original is fetched and archived, and the PDF rendered and signed; nginx gives up at 60 s.
+    timeout: 50000,
+  });
+}
+
+/** The genebank manager approves or rejects a sex request; a rejection needs a reason. */
+export async function decideSexChange(
+  number: string,
+  itemId: number,
+  approve: boolean,
+  reason: string | undefined,
+  expectedMode: Mode,
+): Promise<SexActionResult> {
+  const body = approve ? { approve } : { approve, reason };
+  return sexAction(number, `/${itemId}`, body, "decideSexChange", {
+    expectedMode,
+  });
 }

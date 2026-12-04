@@ -18,6 +18,7 @@ import unittest
 from collections import Counter
 from unittest.mock import patch
 
+import blueprints.certificates as certificate_routes
 import utils.cert_service_v2 as cert_service
 import utils.database as db
 from hypothesis import HealthCheck, settings
@@ -153,6 +154,7 @@ class TestCertificateStateMachine(CertV2Mixin, FlaskTest):
             patch.object(cert_service._generator, "generate_pedigree", return_value=b"%PDF-1.4 stub"),
             patch.object(cert_service, "sign_pdf", side_effect=lambda pdf, **kw: pdf),
             patch.object(cert_service, "write_durably"),
+            patch.object(certificate_routes, "keep_original"),  # the v1 original: test_cli_reissue_v1.py
         )
         for stub in stubs:
             stub.start()

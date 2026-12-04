@@ -1,16 +1,37 @@
 import React from "react";
-import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import "@/i18n";
 import { ModeProvider } from "@/lib/mode-context";
 import type { Mode } from "@/lib/mode";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
 import type { Individual } from "@/redux/api/apiSlice";
 
+const { updateCertificate, showSnackbar } = vi.hoisted(() => ({
+  updateCertificate: vi.fn(),
+  showSnackbar: vi.fn(),
+}));
+vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
+  updateCertificate,
+}));
+vi.mock("@/components/SnackbarProvider", () => ({
+  useSnackbar: () => ({ showSnackbar }),
+}));
+
 const TOKEN = "3f2a9c1e-0000-4000-8000-000000000001";
 const V2 = { verification_token: TOKEN, issued_at: "2026-11-23T23:30:00" };
 
-function renderFor(fields: Partial<Individual>, mode: Mode = "prod") {
+function renderFor(
+  fields: Partial<Individual>,
+  mode: Mode = "prod",
+  onUpdated?: () => void,
+) {
   const individual = {
     number: "G1274-2301",
     digital_certificate: "4711",
@@ -20,7 +41,7 @@ function renderFor(fields: Partial<Individual>, mode: Mode = "prod") {
   } as Individual;
   return render(
     <ModeProvider mode={mode}>
-      <DigitalCertificate individual={individual} />
+      <DigitalCertificate individual={individual} onUpdated={onUpdated} />
     </ModeProvider>,
   );
 }
@@ -36,7 +57,10 @@ const verifyLink = () =>
 const ONLY_FOR =
   "Bara kaninens ägare, uppfödaren och genbanksansvarig kan hämta intyget.";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 describe("DigitalCertificate", () => {
   it("opens the PDF in a new tab for those who may, with the verification page beside it", () => {
@@ -98,5 +122,53 @@ describe("DigitalCertificate", () => {
       current_certificate: null,
     });
     expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("Uppdatera intyget (#368)", () => {
+  const button = () =>
+    screen.queryByRole("button", { name: "Uppdatera intyget" });
+
+  it("uppfödaren uppdaterar intyget i sidans miljö", async () => {
+    updateCertificate.mockResolvedValue({ success: true });
+    const onUpdated = vi.fn();
+    renderFor({ can_issue_certificate: true }, "prod", onUpdated);
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(
+        "Intyget är uppdaterat.",
+        "success",
+      ),
+    );
+    expect(updateCertificate).toHaveBeenCalledWith("G1274-2301", "prod");
+    expect(onUpdated).toHaveBeenCalled();
+  });
+
+  it("ett fel visas och intyget räknas inte som uppdaterat", async () => {
+    updateCertificate.mockResolvedValue({
+      success: false,
+      error: "Intyget uppdaterades inte. Försök igen senare.",
+    });
+    const onUpdated = vi.fn();
+    renderFor({ can_issue_certificate: true }, "prod", onUpdated);
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(
+        "Intyget uppdaterades inte. Försök igen senare.",
+        "error",
+      ),
+    );
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it("bara uppfödaren får knappen, och bara med ett intygsnummer", () => {
+    renderFor({ can_issue_certificate: false });
+    expect(button()).toBeNull();
+    cleanup();
+    renderFor({ can_issue_certificate: true, digital_certificate: null });
+    expect(button()).toBeNull();
+    cleanup();
+    renderFor({ can_issue_certificate: true }, "demo"); // the test environment writes no certificate files
+    expect(button()).toBeNull();
   });
 });

@@ -4457,7 +4457,8 @@ def get_audit_history(table_name, record_id, page=1, per_page=25, changed_by=Non
 # - individual: origin_herd_id and breeding_id (the BIRTH herd_tracking row, the litter's pedigree
 #   check), number (certificate PDF and photo keys), digital_certificate and certificate (digital
 #   is issued only with a signed PDF and clears the paper one; clearing either opens unpromote's
-#   certificate guard), voided, voided_at, is_active.
+#   certificate guard), voided, voided_at, is_active, sex (#368: ChangeSex's rules, the
+#   certificate's and the litters', and a sex request's approval).
 # - breeding: birth_date and breeding_herd_id (the kits' BIRTH rows and numbers), litter_number
 #   (the kits' numbers; renumbering passes through a temporary negative value).
 _AUDIT_UNDO_SKIP = {
@@ -4471,6 +4472,7 @@ _AUDIT_UNDO_SKIP = {
         "voided",
         "voided_at",
         "is_active",
+        "sex",
     },
     "breeding": {"birth_date", "breeding_herd_id", "litter_number"},
 }
@@ -4564,10 +4566,15 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
         kits = Individual.select(Individual.id).where(Individual.breeding_id == stored.id)
         kit_ids = [kit.id for kit in kits]
         new_parents = [p for p in (father, mother) if p is not None and p not in (stored.father_id, stored.mother_id)]
-        lock_individuals(kit_ids + new_parents)
+        lock_individuals(kit_ids + [p for p in (father, mother) if p is not None])  # a sex change waits (#368)
         # An unpromoted (voided) rabbit cannot become a parent again; decided under its lock.
         if Individual.select().where(Individual.id.in_(new_parents) & Individual.voided).exists():
             return "Föräldern är makulerad och kan inte återställas"
+        # A role its sex contradicts, as the litter's own writes check it: the sex may have changed since (#368).
+        # Both resulting parents, also a stored one swapped into the other role or named twice.
+        rows = {row.id: row for row in Individual.select().where(Individual.id.in_([father, mother]))}
+        if errors := validate_parent_roles(rows.get(mother), rows.get(father)):
+            return errors[0]
         return pedigree_cycle_error(kit_ids, father, mother)
     return None
 

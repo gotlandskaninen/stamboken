@@ -192,7 +192,8 @@ Kod: `certificate`, `digital_certificate` · Legacy-manual: "intyg", "genbanksin
 **Intygsnummer**\
 Numret på kaninens intyg. På ett pappersintyg är det numret som står tryckt; ett digitalt intyg får
 sitt nummer av Stamboken. När kaninen har ett intygsnummer kan uppfödaren inte längre ändra
-individnummer, härstamning eller kön, bara namn, färg och anteckningar.\
+individnummer eller härstamning. Uppfödaren ändrar könet så länge kaninen finns kvar i
+besättningen där den föddes; har den bytt besättning blir ett nytt kön ett ärende till genbanksansvarig.\
 Kod: `certificate` (papper), `digital_certificate` (digitalt) · Legacy-manual: "intygsnummer" · Legacy: "Intygsnummer", "Nummer på pappersintyg" · Nytt UI: "Intygsnummer"
 
 **Juridisk person**\

@@ -27,13 +27,14 @@ Driften av mejlläsningen står i [inkorg-gmail.md](inkorg-gmail.md).
 15. [Maskning och kopian på kaninen](#maskning-och-kopian-på-kaninen)
 16. [Bilderna](#bilderna)
 17. [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)
-18. [Mejlade poster](#mejlade-poster)
-19. [Mina inskick](#mina-inskick)
-20. [Notiser](#notiser)
-21. [Mejl](#mejl)
-22. [Tolkning](#tolkning)
-23. [Gallring](#gallring)
-24. [Gränser och sådant gränssnittet behöver veta](#gränser-och-sådant-gränssnittet-behöver-veta)
+18. [Byte av kön på en kanin med intyg](#byte-av-kön-på-en-kanin-med-intyg)
+19. [Mejlade poster](#mejlade-poster)
+20. [Mina inskick](#mina-inskick)
+21. [Notiser](#notiser)
+22. [Mejl](#mejl)
+23. [Tolkning](#tolkning)
+24. [Gallring](#gallring)
+25. [Gränser och sådant gränssnittet behöver veta](#gränser-och-sådant-gränssnittet-behöver-veta)
 
 ## Begrepp
 
@@ -218,7 +219,8 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 ```
 
 - `kind`: `upload`, `mail` (ett mejl med bilagor) eller `meddelande` (ett mejl utan bilagor);
-  `kontroll` och `avisering` kommer med senare delar.
+  `kontroll` för det som avgörs någon annanstans (`ref_type`: ett försäljningsförslag, en köpanmälan,
+  ett foto från årsrapporten eller ett [byte av kön](#byte-av-kön-på-en-kanin-med-intyg)).
 - `herd`: besättningsnumret uppladdaren valde. För ett mejl gissningen från avsändarens adress i
   matrikeln, och `null` (okänd) när adressen inte finns där eller medlemskapet har flera
   besättningar; `genebank_id` är då också `null` om besättningarna ligger i olika genbanker.
@@ -265,6 +267,8 @@ till avsändaren väntar, och senast 30 dagar efter stängningen. `report_year` 
 för en post med `ref_type` `sale_proposal`, vars statusvy avgör förslaget, och för en köpanmälan
 (`kopanmalan`) som ett väntande förslag matchar; annars `null`. `ref_data` är en köpanmälans fält
 (`number`, `from_herd`, `date`, `individual_id`, se [arsrapport.md](arsrapport.md#köpanmälan)), annars `null`.
+`sex_change` är ett byte av kön (`ref_type` `kon`), se [Byte av kön](#byte-av-kön-på-en-kanin-med-intyg),
+annars `null`.
 
 ### Dokument
 
@@ -1381,6 +1385,61 @@ dokumentet inte hör till posten; 409 när anroparen inte är handläggare, post
 avsändaren inte kan få mejl (`…/svara`), eller besättningen saknar innehavare med e-post i matrikeln
 (`…/fraga`).
 
+## Byte av kön på en kanin med intyg
+
+Könet står på intyget, och uppfödaren har intygat det (#368). Så länge kaninen finns kvar i besättningen där den
+föddes ändrar ägaren och skötaren könet direkt under Redigera (`PATCH /api/individual/{nummer}`), och
+genbanksansvarig för kaninens genbank och admin gör det alltid. Regeln är kommandot `ChangeSex` i
+behörighetstabellen (`individual_policy.py`), så den gäller varje skrivväg, också gamla appens
+`PATCH /api/individual`. Med ett pappersintyg säger sidan efteråt att pappret ska rättas. Ett digitalt intyg
+uppdaterar uppfödaren med **Uppdatera intyget** under intyget på kaninens sida, som alltid finns där för
+uppfödaren och anropar `PATCH /api/v2/certificates/update/{nummer}`. Har
+kaninen bytt besättning skickar ägaren och skötaren i stället ett ärende,
+som blir en post i inkorgen: `kind` `kontroll`, `ref_type` `kon`, `ref_id` kaninens id och `ref_data`
+`{"before": "female", "after": "male"}`, med avsändaren som `sender`. Posten har inga dokument och avgörs på
+kaninens sida, inte i inkorgen: `…/lage` ger 409, så posten stängs bara av beslutet och öppnas aldrig igen. Ett
+mejlsvar på posten fästs inte vid den, eftersom kaninens sida inte visar det: det blir en ny post med `maybe_item`.
+Kön visar inga knappar för posten: `…/ta`, `…/ta-over`, `…/tilldela`, `…/fraga` och `…/svara` ger 409, och
+"Tilldela besättning" tar inte med den. Registreringen av en kanin med ett väntande ärende
+kan inte ångras (`POST /api/v2/bunny/{id}/unpromote` ger 409 `sex_request_open`) förrän ärendet är avgjort.
+Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
+`PATCH /api/v2/certificates/update/{nummer}` prövar ett nytt kön mot samma regel. Ersätter den ett v1-intyg
+arkiveras originalet först, som i `flask certificates reissue-v1`. Saknas originalet, eller är det ett annat intygs
+fil, ger den 409 och skriver ingenting; går S3 inte att nå ger den 503.
+
+Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som avgör ärenden),
+`sex_by_request` (`true` för den som har kaninen men bara får ändra könet genom ett ärende),
+`can_issue_certificate` (`true` för uppfödaren, som uppdaterar intyget) och `sex_request`, det öppna ärendet
+eller `null`:
+`{"item_id": 12, "before": "female", "after": "male", "received_at": "…", "sender": "Testa Testsson"}`. Det visas för den som
+får ändra kaninen; `sender` bara för en `sex_editor`.
+
+### `POST /api/v2/individual/{nummer}/kon`
+
+**Vem:** ägaren och skötaren, prövat mot besättningens id (en besättningskod är unik bara inom sin
+genbank). `{"id": 31, "sex": "male"}`, med kaninens id från sidan.
+**Svar 201:** `{"item_id": 12}`.
+**Fel:** 400 för ett annat kön än `female` eller `male`; 403 för den som inte får ändra kaninen; 404;
+409 när numret hör till en annan kanin, anroparen får ändra könet direkt (kaninen saknar intyg eller finns kvar
+i besättningen där den föddes, eller anroparen är genbanksansvarig eller admin), kaninen redan har könet, är förälder i en kull, eller ett ärende redan väntar.
+
+### `POST /api/v2/individual/{nummer}/kon/{item_id}`
+
+**Vem:** genbanksansvarig för kaninens genbank, admin. `{"approve": true}` sparar könet som
+genbanksansvarigs ändring (`ChangeSex` i kommandologgen); `{"approve": false, "reason": "…"}`
+avslår, och skälet (högst 1000 tecken) visas för avsändaren. Båda stänger posten (`klar`), loggar
+händelsen `kon_godkand` eller `kon_avslagen` (med `reason`) och ger avsändaren notisen `klar` och
+mejlet `inlasning.kon`.
+**Svar 200:** `{"decision": "godkand"}` eller `{"decision": "avslagen"}`.
+**Fel:** 400 utan `approve` eller utan skäl; 403; 404 när ärendet inte gäller kaninen; 409 när ärendet
+redan är avgjort, kaninen har bytt till ett tredje kön sedan ärendet skickades eller är förälder i en kull. Har
+kaninen redan fått det begärda könet (genbanksansvarig ändrade det direkt) stänger ett godkännande posten utan
+att skriva något.
+
+Postens detalj och Mina inskick har `sex_change`:
+`{"before": "female", "after": "male", "number": "G1-2112", "decision": "avslagen", "reason": "…"}`.
+`number` är kaninens nummer nu; `decision` och `reason` är `null` tills ärendet är avgjort.
+
 ## Mejlade poster
 
 Jobbet `inbox_gmail` läser föreningens brevlåda var femte minut när `INLASNING_GMAIL=on` (drift
@@ -1445,7 +1504,9 @@ ska kunna kvittera någons notiser.
 | `klart` | Klart | `klar` |
 | `avslutat` | Avslutat | `dubblett`, `skrap` |
 
-`individuals` är numren på kaninerna som sparats från inskicket; länka till kaninens sida.
+`individuals` är numren på kaninerna som sparats från inskicket, eller kaninen ett byte av kön gäller;
+länka till kaninens sida. `sex_change` är ett byte av kön, se
+[Byte av kön](#byte-av-kön-på-en-kanin-med-intyg), annars `null`.
 Handläggare och historik visas inte för uppladdaren.
 
 ## Notiser
@@ -1511,6 +1572,10 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
   när Gmail har godkänt avsändarens domän (SPF eller DKIM), och högst ett per avsändare och dygn.
 - **`inlasning.fraga`** till avsändaren eller besättningens innehavare, se
   [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
+- **`inlasning.kon`** till avsändaren av ett ärende om kön när det är avgjort, se
+  [Byte av kön på en kanin med intyg](#byte-av-kön-på-en-kanin-med-intyg). Ämnesraden är "G1-2112 är nu
+  hane i Stamboken (ärende 12)" eller "Könet på G1-2112 ändras inte (ärende 12)", och ett avslag har
+  skälet. Mejlet länkar till `/stamboken/inskick`.
 - **`inlasning.ofullstandig`** till uppladdaren, eller till avsändarens adress för en mejlad post,
   när posten markeras `ofullstandig`. Ämnesraden är "Något saknas i ditt inskick (ärende 12)", och
   mejlet har handläggarens anteckning och datumet då posten tas bort (se [Gallring](#gallring)).
@@ -1703,7 +1768,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Bevisets original | också när kaninen sålts vidare: en senare `TRANSFER` från köparens besättning som inte är makulerad. Försäljningens rad i besättningshistoriken står kvar |
 | Postens `message` samt `text`, `subject`, `note`, `not_saved` och `not_saved_reasons` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
 | Händelsen `oppnad` | 13 månader efter händelsen |
-| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor | 13 månader efter stängningen |
+| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, och ett avgjort byte av kön (med avslagets skäl) | 13 månader efter stängningen |
 | En post i läget `skrap` | 30 dagar efter stängningen |
 | Ett foto från årsrapporten som hålls för ett köp eller en kanin (`ref_data` `syfte`) och inte har skickats, blivit en anmälans eller bundits till en kanin | ett dygn efter att det kom in, med sin fil, om inget har sparats från det i kön |
 | En post i läget `ofullstandig` | 12 månader efter postens gallringsstart; mejl när den markeras och efter 11 månader (se [Mejl](#mejl)) |
