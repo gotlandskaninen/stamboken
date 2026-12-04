@@ -50,11 +50,24 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
   useEffect(() => {
     latest.current = herd;
   });
-  if (after && herd !== after) {
-    setAfter(null);
+  const [seen, setSeen] = useState(herd);
+  if (herd !== seen) {
+    setSeen(herd);
     const fresh = fields(herd);
-    setStart(fresh);
-    setForm(fresh);
+    if (after && herd !== after) {
+      setAfter(null);
+      setStart(fresh);
+      setForm(fresh);
+    } else if (!after) {
+      // A reloaded herd (after a save or a contact answer): untouched fields follow it, a draft stays.
+      const keys = Object.keys(fresh) as (keyof typeof fresh)[];
+      const follow = (base: typeof form) =>
+        Object.fromEntries(
+          keys.map((k) => [k, form[k] === start[k] ? fresh[k] : base[k]]),
+        ) as typeof form;
+      setStart(follow(start));
+      setForm(follow(form));
+    }
   }
   const contact = herd.contact;
   // no contact person: mode ingen, or a compared herd whose membership has no active person left
@@ -80,14 +93,15 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
       // Contact fields go through the contact editor below, never this PATCH.
       const patch: UpdateHerdFields = {};
       const shown: NonNullable<UpdateHerdFields["place_shown"]> = {};
+      const sent: Partial<typeof form> = {};
       for (const key of ["wire_phone", "www"] as const)
         if (form[key] !== start[key]) {
           patch[key] = form[key] || null;
           shown[key] = { value: start[key] || null }; // the server saves only against it
+          sent[key] = form[key];
         }
-      if (form.is_active !== start.is_active) patch.is_active = form.is_active;
-      if (Object.keys(patch).length === 0)
-        return setError("Inga ändringar att spara.");
+      if (form.is_active !== start.is_active)
+        patch.is_active = sent.is_active = form.is_active;
       if (Object.keys(shown).length) patch.place_shown = shown;
       const result = await updateHerd(herd.herd, patch);
       if (result?.status === 409 && result.type === "contact-changed") {
@@ -97,7 +111,8 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
         router.refresh();
       } else if (result?.error) setError(result.error);
       else {
-        setStart(form); // saved: the form is no longer changed
+        // only the sent fields: a reloaded herd may already have moved the others
+        setStart((s) => ({ ...s, ...sent }));
         setSaved(true);
       }
     });
@@ -195,7 +210,8 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
                 {error}
               </div>
             )}
-            {saved && (
+            {/* a field typed during the save is not saved: no receipt for it */}
+            {saved && !dirty && (
               <div
                 className={`${ds["ad-banner"]} ${ds["ad-banner-success"]}`}
                 role="status"
@@ -221,7 +237,7 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
         <section className="sb-card">
           <div className={ds["ad-card-head"]}>
             <h3 className={`sb-h6 ${ds["ad-card-title"]}`}>
-              Ägare
+              Ägare{" "}
               {herd.owners.length > 1 && (
                 <span className={ds["ad-count"]}>{herd.owners.length}</span>
               )}

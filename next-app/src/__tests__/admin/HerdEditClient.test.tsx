@@ -230,6 +230,64 @@ describe("HerdEditClient contact", () => {
     expect(spara).toBeEnabled();
   });
 
+  it("a field typed during the save keeps its draft and gets no receipt", async () => {
+    let done!: () => void;
+    updateHerd.mockReturnValue(new Promise<void>((r) => (done = r)));
+    render(<HerdEditClient herd={herd()} />);
+    const www = screen.getByRole("textbox", { name: "Hemsida" });
+    fireEvent.change(www, { target: { value: "https://a.example.invalid" } });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(updateHerd).toHaveBeenCalled());
+    fireEvent.change(www, { target: { value: "https://b.example.invalid" } });
+    done();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Spara" })).toBeEnabled(),
+    );
+    expect(www).toHaveValue("https://b.example.invalid");
+    expect(screen.queryByText("Ändringen är sparad.")).toBeNull();
+  });
+
+  it("after a save the untouched fields follow the reloaded herd", async () => {
+    updateHerd.mockResolvedValue(undefined);
+    const { rerender } = render(
+      <HerdEditClient herd={herd({ wire_phone: "0498-12 34 56" })} />,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Hemsida" }), {
+      target: { value: "https://example.invalid" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await screen.findByText("Ändringen är sparad.");
+    // meanwhile another admin erased the phone and made the herd inactive
+    rerender(
+      <HerdEditClient
+        herd={herd({ www: "https://example.invalid", is_active: false })}
+      />,
+    );
+    expect(screen.getByLabelText("Besättningen är aktiv")).not.toBeChecked();
+    expect(
+      screen.getByRole("textbox", { name: "Fast telefonnummer" }),
+    ).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Spara" })).toBeDisabled();
+    expect(screen.getByText("Ändringen är sparad.")).toBeInTheDocument();
+  });
+
+  it("the owners heading reads its count as a word apart", () => {
+    const owners = [
+      { id: 1, username: "anna", fullname: "Anna Exempel" },
+      { id: 2, username: "ida", fullname: null },
+    ];
+    render(<HerdEditClient herd={herd({ owners })} />);
+    // a screen reader reads the text as is: "Ägare2" without the space
+    expect(screen.getByRole("heading", { name: /Ägare/ }).textContent).toBe(
+      "Ägare 2",
+    );
+    expect(screen.getByRole("link", { name: "Anna Exempel" })).toHaveAttribute(
+      "href",
+      "/stamboken/admin/anvandare/1",
+    );
+    expect(screen.getByRole("link", { name: "ida" })).toBeInTheDocument();
+  });
+
   it("focus goes back to Redigera when the editor closes", () => {
     render(<HerdEditClient herd={herd()} />);
     fireEvent.click(screen.getByRole("button", { name: "Redigera kontakt" }));
