@@ -122,6 +122,20 @@ class TestJob(InterpretationTest):
         build.assert_called_once()
         self.assertFalse(db.DB_PROXY.in_transaction())
 
+    def test_a_herd_chosen_while_the_model_reads_is_the_one_the_reading_is_checked_against(self):
+        item, _ = self.uploaded()
+
+        def chosen_meanwhile(image, schema):
+            db.InboxItem.update(herd=self.herds[1]).where(db.InboxItem.id == item.id).execute()
+            return READING
+
+        with (
+            mock.patch.object(interpreter, "build_proposal", wraps=interpreter.build_proposal) as build,
+            mock.patch.dict(interpreter.INTERPRETERS, {"gemma": chosen_meanwhile}),
+        ):
+            interpreter.interpret_next()
+        self.assertEqual(build.call_args.args[2], self.herds[1].id)
+
     def test_a_document_requeued_while_the_model_reads_keeps_waiting(self):
         _, (document,) = self.uploaded()
 

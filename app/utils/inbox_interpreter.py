@@ -374,6 +374,7 @@ def interpret_next():
         raw, cut = None, isinstance(exc, AnswerCut)
     with DB_PROXY.atomic():
         document = _locked(document_id, item.id)
+        item = InboxItem.get_by_id(item.id)  # its herd may have been chosen while the model read (…/besattning)
         if document is None or _claim(document) != claimed:
             return document_id
         if raw is None:
@@ -398,6 +399,7 @@ def interpret_next():
 
     with DB_PROXY.atomic():
         document = _locked(document_id, item.id)
+        item = InboxItem.get_by_id(item.id)
         if (
             document is None
             or (document.interpretation_status, document.interpreted_at) != ("klar", read_at)
