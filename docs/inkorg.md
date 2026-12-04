@@ -1536,10 +1536,10 @@ och `text`. `fraga` är ett mejl från "Svara avsändaren" (`…/svara`) eller a
 markerades ofullständig, och `svar` är uppladdarens svar.
 
 - Ett svar är uppladdarens när det kom från kontot, från en medlem som är kopplad till kontot, eller
-  från kontots adress när svaret kom in. Mejlläsaren märker det sista med `uploader` på händelsen,
-  men inte när adressen är en medlems som är kopplad till ett annat konto, utom när svaret gäller
-  vårt mejl till uppladdaren (`…/svara`). Adressen jämförs aldrig
-  när listan visas, eftersom en medlem kan ha fått adressen senare.
+  från kontots adress när svaret kom in. Mejlläsaren märker det sista med `uploader` på händelsen.
+  Är adressen också en medlems som är kopplad till ett annat konto märks svaret bara när det gäller
+  vårt mejl till uppladdaren (`…/svara`). Adressen jämförs aldrig när listan visas, eftersom en
+  medlem kan ha fått adressen senare.
 - Ett svar med bara bilder har `text` `null`.
 - Frågor till uppfödaren eller genbanksansvarig visas inte, och inte heller svaren på dem eller
   andras svar.
