@@ -1240,6 +1240,29 @@ class TestAuditBlueprint(DatabaseTest):
         )
         return next(entry for entry in entries if column in (entry.changed_fields or []))
 
+    def test_undo_keeps_the_counts_at_or_above_the_kits_in_the_litter(self):
+        """An undo or a restore writes no count below the kits in the litter, the floors update_breeding keeps (#397)."""
+        from utils.individual_commands import ALIVE_BELOW_KITS, BORN_BELOW_KITS
+
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2020, 3, 1), litter_size=1, litter_size6w=0
+        )
+        db.Breeding.update(litter_size=3).where(db.Breeding.id == litter.id).execute()
+        born = self._update_entry_changing("breeding", litter.id, "litter_size")
+        for number in ("G1-2091", "G1-2092", "G1-2093"):
+            db.Individual.create(number=number, origin_herd=self.herds[0], breeding=litter)
+        self.login("man")
+
+        resp = self._revert(born)
+        self.assertEqual((resp.status_code, resp.get_json()["message"]), (409, BORN_BELOW_KITS.format(kits=3)))
+        db.Breeding.update(litter_size6w=3).where(db.Breeding.id == litter.id).execute()
+        resp = self._revert(self._update_entry_changing("breeding", litter.id, "litter_size6w"))
+        self.assertEqual((resp.status_code, resp.get_json()["message"]), (409, ALIVE_BELOW_KITS.format(kits=3)))
+        resp = self._restore("breeding", litter.id, born)
+        self.assertEqual((resp.status_code, resp.get_json()["message"]), (409, BORN_BELOW_KITS.format(kits=3)))
+        row = db.Breeding.get_by_id(litter.id)
+        self.assertEqual((row.litter_size, row.litter_size6w), (3, 3))
+
     def test_undo_keeps_alive_at_6_weeks_at_most_born(self):
         """Final review (24a65b0): (born 5, alive 4) -> (5, 2), then born corrected -> (3, 2). Reverting only the
         survivor change wrote (3, 4), past the rule update_breeding enforces. A restore of the whole snapshot

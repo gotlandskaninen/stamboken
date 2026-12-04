@@ -86,7 +86,7 @@ from utils.individual_commands import update_bodyfat, update_weights  # isort:sk
 from utils.individual_commands import IndividualRefused, execute, purge_command_free_text  # isort:skip
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters  # isort:skip
-from utils.individual_commands import ALIVE_BELOW_KITS, BORN_BELOW_KITS, kits_alive_at_6_weeks, kits_in_litter  # isort:skip
+from utils.individual_commands import count_floor_refusal  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
 from utils import settings  # isort:skip
 from extensions import session_redis  # isort:skip
@@ -3689,11 +3689,8 @@ def update_breeding(form, user_uuid):
             if new_sizes != stored_sizes and None not in locked_sizes and locked_sizes[1] > locked_sizes[0]:
                 return {"status": "error", "message": LITTER_SIZE6W_ABOVE_BORN}
             # The kits already in the litter are the floor of a count this request writes, as in ConfirmLitterSize.
-            if "litter_size" in changes and stored.litter_size < (floor := kits_in_litter(stored.id)):
-                return {"status": "error", "message": BORN_BELOW_KITS.format(kits=floor)}
-            six_weeks = changes.get("litter_size6w")
-            if six_weeks is not None and stored.birth_date and six_weeks < (floor := kits_alive_at_6_weeks(stored)):
-                return {"status": "error", "message": ALIVE_BELOW_KITS.format(kits=floor)}
+            if refusal := count_floor_refusal(stored, changes.get("litter_size"), changes.get("litter_size6w")):
+                return {"status": "error", "message": refusal}
             if parents_changed:  # re-read under the lock
                 stored.mother = Individual.get_or_none(Individual.id == stored.mother_id)
                 stored.father = Individual.get_or_none(Individual.id == stored.father_id)
@@ -4583,9 +4580,9 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
     Why an audit revert/restore that writes `values` (column -> value) to `table_name`/`record_id`
     is refused (a pedigree cycle or a voided parent), or None. Takes the herd-tracking locks in the global
     order first, so a concurrent update_breeding/update_individual/unpromote on the same rows
-    serialises with the check. Also refuses litter sizes that would leave more alive at 6 weeks than born,
-    the rule update_breeding enforces, decided on the row locked here and, as there, only when a size
-    changes: a restore that writes back a historical row's unchanged sizes is not refused for them.
+    serialises with the check. Also refuses litter sizes that would leave more alive at 6 weeks than born, or a
+    size below the kits in the litter, the rules update_breeding enforces, decided on the row locked here and, as
+    there, only when a size changes: a restore that writes back a historical row's unchanged sizes is not refused.
     """
     if table_name == "breeding" and ("litter_size" in values or "litter_size6w" in values):
         stored = Breeding.select().where(Breeding.id == int(record_id)).for_update().get_or_none()
@@ -4594,6 +4591,9 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
             sizes = (values.get("litter_size", stored_sizes[0]), values.get("litter_size6w", stored_sizes[1]))
             if sizes != stored_sizes and None not in sizes and int(sizes[1]) > int(sizes[0]):
                 return LITTER_SIZE6W_ABOVE_BORN
+            written = [None if new in (None, old) else int(new) for new, old in zip(sizes, stored_sizes)]
+            if refusal := count_floor_refusal(stored, *written):  # the kits in the litter, as update_breeding
+                return refusal
     if table_name == "breeding" and ("father_id" in values or "mother_id" in values):
         stored = Breeding.select().where(Breeding.id == int(record_id)).for_update().get_or_none()
         if stored is None:

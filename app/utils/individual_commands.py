@@ -1303,6 +1303,18 @@ def kits_alive_at_6_weeks(litter):
     return Individual.select().where((Individual.breeding == litter.id) & not_voided() & alive).count()
 
 
+def count_floor_refusal(litter, born=None, alive_6w=None):
+    """
+    Why writing the count born or alive at 6 weeks (None: not written) to the locked `litter` is refused, or None:
+    never below the kits already in the litter (ConfirmLitterSize's floors). update_breeding and the audit undo.
+    """
+    if born is not None and born < (kits := kits_in_litter(litter.id)):
+        return BORN_BELOW_KITS.format(kits=kits)
+    if alive_6w is not None and litter.birth_date and alive_6w < (kits := kits_alive_at_6_weeks(litter)):
+        return ALIVE_BELOW_KITS.format(kits=kits)
+    return None
+
+
 @dataclass(frozen=True)
 class ConfirmLitterSize(PolicyCommand):
     """
