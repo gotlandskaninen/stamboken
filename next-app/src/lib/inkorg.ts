@@ -22,7 +22,7 @@ export interface Inskick {
   waiting_for_you?: boolean;
 }
 
-/** One mail of ours to the sender (`fraga`) or one of the sender's answers (`svar`, null text: only photos). */
+/** One mail of ours to the sender (`fraga`) or one of the sender's answers (`svar`; null text: none, e.g. only photos). */
 export interface InskickMessage {
   kind: "fraga" | "svar";
   at: string;

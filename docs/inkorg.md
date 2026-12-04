@@ -1515,7 +1515,8 @@ ska kunna kvittera någons notiser.
   "items": [
     {"id": 12, "status": "klart", "received_at": "2026-11-14T08:01:02+00:00", "herd": "G1", "documents": 2, "individuals": ["G1-2511"],
      "sex_change": null, "exchange": [{"kind": "fraga", "at": "2026-11-15T09:00:00+00:00", "text": "Vilket år?"},
-                                      {"kind": "svar", "at": "2026-11-15T12:00:00+00:00", "text": "2025."}]}
+                                      {"kind": "svar", "at": "2026-11-15T12:00:00+00:00", "text": "2025."}],
+     "waiting_for_you": false}
   ]
 }
 ```
@@ -1541,7 +1542,7 @@ markerades ofullständig, och `svar` är uppladdarens svar.
   är. Då sparas svaret som uppladdarens (`sender_user`) bara när det svarar på ett mejl som vi skickade
   till uppladdaren, och annars visas det inte. Adressen jämförs aldrig när listan visas, eftersom en
   medlem kan ha fått adressen senare.
-- Ett svar med bara bilder har `text` `null`.
+- Ett svar utan text, till exempel med bara bilder, har `text` `null`.
 - Frågor till uppfödaren eller genbanksansvarig visas inte, och inte heller svaren på dem eller
   andras svar.
 - En gallrad rad visas inte, och inte heller ett svar som kommer senare på en gallrad fråga.

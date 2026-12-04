@@ -101,6 +101,9 @@ describe("Mina inskick", () => {
     expect(thread.textContent).toContain("Vilket år?");
     expect(thread.textContent).toMatch(/Ditt svar · .*2025\./);
     expect(thread.querySelectorAll("li")).toHaveLength(4);
+    expect(thread.querySelectorAll("li")[2].querySelectorAll("p")).toHaveLength(
+      1,
+    ); // the date, no empty text
     expect(
       screen.getAllByRole("list", { name: "Frågor och svar" }),
     ).toHaveLength(2);
