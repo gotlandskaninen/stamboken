@@ -1,13 +1,13 @@
-{% block subject %}Fråga om ett inskick till Stamboken (ärende {{ item_id }}){% endblock %}
+{% block subject %}{% if to_sender %}Om ditt inskick till Stamboken{% else %}Fråga om ett inskick till Stamboken{% endif %} (ärende {{ item_id }}){% endblock %}
 
 {% block body %}
 Hej!
 
-Vi lägger in ett intyg som gäller din besättning och har en fråga:
+{% if to_sender %}Det här gäller det du skickade till Stamboken:{% else %}Vi lägger in ett intyg som gäller din besättning och har en fråga:{% endif %}
 
 {{ text }}
 {% if crop %}
-Bilden i mejlet visar den del av fotot som frågan gäller.
+Bilden i mejlet visar den del av fotot som {% if to_sender %}det gäller{% else %}frågan gäller{% endif %}.
 {% endif %}
 Svara på det här mejlet och behåll ärendenumret i ämnesraden.
 {% endblock %}

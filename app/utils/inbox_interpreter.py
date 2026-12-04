@@ -351,9 +351,11 @@ def interpret_next():
         if oldest is None:
             return None
         document = _locked(oldest.id, oldest.item_id)
+        if document is None:  # erased since _waiting was read
+            return None
         item = InboxItem.get_by_id(oldest.item_id)
         # _waiting was read before the lock: an item closed or a document finished since is not claimed
-        if document is None or document.interpretation_status != "vantar" or document.done_at or item.closed_at:
+        if document.interpretation_status != "vantar" or document.done_at or item.closed_at:
             return None
         if document.attempts >= MAX_ATTEMPTS:  # the runs that tried it died
             _finish(document, "misslyckad")
@@ -376,6 +378,7 @@ def interpret_next():
         document = _locked(document_id, item.id)
         if document is None or _claim(document) != claimed:
             return document_id
+        item = InboxItem.get_by_id(item.id)  # its herd may have been chosen while the model read (…/besattning)
         if raw is None:
             if cut or document.attempts >= MAX_ATTEMPTS:
                 _finish(document, "misslyckad")
@@ -405,6 +408,7 @@ def interpret_next():
             or sale_ended_since(item.id, document_id, claimed_at)  # closed or finished meanwhile, even if undone
         ):
             return document_id
+        item = InboxItem.get_by_id(item.id)
         raw = {**document.interpretation, SALE_READING: sale}
         part = sale_part(raw, item.genebank_id, document.proposal["fields"])
         document.interpretation, document.proposal = raw, {**document.proposal, "sale": part}

@@ -15,7 +15,7 @@ beforeEach(() => {
   api.mockResolvedValue({});
 });
 
-describe("Fråga uppfödaren", () => {
+describe("Svara avsändaren och Fråga uppfödaren", () => {
   it("never puts an id that is not a whole number into the URL", async () => {
     const crop = { x: 0, y: 0, w: 1, h: 1 };
     expect((await askBreeder(1.5, "Fråga", "prod")).ok).toBe(false);
@@ -24,7 +24,7 @@ describe("Fråga uppfödaren", () => {
     expect(api).not.toHaveBeenCalled();
   });
 
-  it("sends the question, and the frame only with its document and the turn it was drawn in", async () => {
+  it("sends the question to whom it is for, and the frame only with its document and the turn it was drawn in", async () => {
     const crop = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 };
     const turn = { rotation: 90, straighten: 2.5 };
     await askBreeder(12, "Vilken färg?", "demo");
@@ -33,17 +33,25 @@ describe("Fråga uppfödaren", () => {
       crop,
       ...turn,
     });
+    await askBreeder(12, "Vilket år?", "prod", null, "avsandaren");
     expect(
       api.mock.calls.map((c) => [c[0], JSON.parse(c[1]!.body as string)]),
     ).toEqual([
       ["/v2/inkorg/12/fraga", { text: "Vilken färg?" }],
       [
         "/v2/inkorg/12/fraga",
-        { text: "Vilken färg?", document: 31, crop, ...turn },
+        {
+          text: "Vilken färg?",
+          document: 31,
+          crop,
+          ...turn,
+        },
       ],
+      ["/v2/inkorg/12/svara", { text: "Vilket år?" }],
     ]);
     expect(api.mock.calls.map((c) => c[1]?.expectedMode)).toEqual([
       "demo",
+      "prod",
       "prod",
     ]);
   });

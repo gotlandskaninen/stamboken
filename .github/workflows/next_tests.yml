@@ -1,0 +1,50 @@
+name: Next.js checks
+
+on:
+  pull_request:
+    branches: [main, 'release/**']
+  push:
+    # PRs are tested one by one, so this is the only run of what they add up to
+    branches: [main, 'release/**']
+
+permissions:
+  contents: read
+
+jobs:
+  next-checks:
+    name: Vitest, ESLint, tsc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: next-app
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # Before setup-node, whose pnpm cache needs pnpm on PATH
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: next-app/package.json
+
+      # Node 24 as in .docker/next-app and playwright.yml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: next-app/pnpm-lock.yaml
+
+      - id: install
+        run: pnpm install --frozen-lockfile
+
+      # All three report, also when an earlier one fails
+      - name: tsc
+        run: pnpm exec tsc --noEmit
+
+      - name: ESLint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm exec eslint .
+
+      - name: Vitest
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test

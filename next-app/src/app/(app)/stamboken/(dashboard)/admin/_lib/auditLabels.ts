@@ -45,6 +45,8 @@ const EXPORT_TITLES: Record<string, string> = {
   avelsprioritet: "Uttag: Avelsprioritet (CSV)",
   "avelsprioritet-lista": "Uttag: Avelsprioritet (listan på skärmen)",
   matr: "Uttag: matrikeln (MATR)",
+  "blankett-datormall": "Uttag: datormallen för genbanksintyg",
+  "blankett-forsaljningsbevis": "Uttag: tomt försäljningsbevis",
   "address-list": "Uttag: adresslistan till tryckeriet",
   koharen: "Uttag: Koharens lista över besättningar",
 };

@@ -169,18 +169,31 @@ export const checksPass = (doc: InboxDocument): boolean => {
   );
 };
 
+export interface HerdChoice {
+  herd: string;
+  genebank_id: number;
+  /** The certificates' (or the text's) letter points to this herd only. */
+  suggested: boolean;
+}
+
 export interface InboxEvent {
   id: number;
   at: string;
   kind: string;
   user: Person | null;
   detail: Record<string, unknown> | null;
+  /** A question's (`fraga`) mail: the recipient's name (never an address), the herd, the mail queue's status. */
+  mail?: { name: string | null; herd: string | null; status: string } | null;
 }
 
 export interface InboxDetail extends Omit<InboxItem, "documents"> {
   message: string | null;
   mentioned_individuals?: string[];
   sender_address: string | null;
+  /** Who "Svara avsändaren" mails (a name or the address); null when the sender cannot be mailed. */
+  reply_to?: string | null;
+  /** "Välj besättning": the sender's herds, while the item's herd may be chosen among them (docs/inkorg.md). */
+  herd_choices?: HerdChoice[];
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
   sender_authenticated: boolean | null;
   documents: InboxDocument[];
@@ -253,7 +266,7 @@ const HELD_STATES: ItemState[] = [
 export const STATE_LABEL: Record<ItemState, string> = {
   ny: "Ny",
   tagen: "Tagen",
-  vantar_uppfodare: "Väntar på uppfödaren",
+  vantar_uppfodare: "Väntar på svar",
   vantar_foralder: "Väntar på förälder",
   hos_genbanksansvarig: "Hos genbanksansvarig",
   ofullstandig: "Ofullständig",

@@ -680,6 +680,9 @@ describe("WorkView: straightening the photo", () => {
       },
     });
     render(view(item({ documents: [doc()] })));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Ramen" }), {
+      key: "m",
+    });
     fireEvent.click(screen.getByRole("button", { name: "Hitta pappret" }));
     expect(
       await screen.findByText(/inte med den sparade vridningen/),
@@ -688,20 +691,18 @@ describe("WorkView: straightening the photo", () => {
     const confirm = screen.getByRole("button", {
       name: "Bekräfta maskningen och nästa",
     });
-    await waitFor(() => expect(confirm).toBeEnabled()); // the refusal ends the transition
+    await waitFor(() => expect(confirm).toBeEnabled()); // the search is over
     fireEvent.click(confirm);
-    await waitFor(() =>
-      expect(actions.confirmMask).toHaveBeenCalledWith(
-        12,
-        31,
-        0,
-        0,
-        [],
-        UPPER_TWO_THIRDS,
-        "prod",
-        false,
-        false,
-      ),
+    expect(actions.confirmMask).toHaveBeenCalledWith(
+      12,
+      31,
+      0,
+      0,
+      [],
+      MOVED,
+      "prod",
+      false,
+      false,
     );
   });
 

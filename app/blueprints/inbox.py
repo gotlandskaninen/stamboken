@@ -513,6 +513,15 @@ def release(item_id):
     return _locked(item_id, _then_assignment(lambda item: inbox.release(item, current_user)))
 
 
+# [Next.js] "Välj besättning": the handler gives an item without a herd one of its sender's herds.
+@inbox_bp.route("/inkorg/<int:item_id>/besattning", methods=["POST"])
+@json_login_required
+@_queue_worker
+def choose_herd(item_id):
+    number = _body().get("herd")
+    return _locked(item_id, _then_item(lambda item: inbox.choose_herd(item, current_user, number)))
+
+
 @inbox_bp.route("/inkorg/<int:item_id>/tilldela", methods=["POST"])
 @json_login_required
 @_queue_worker
