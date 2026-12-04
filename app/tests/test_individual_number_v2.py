@@ -731,6 +731,34 @@ class TestProvisionalNumber(DatabaseTest):
         self.assertEqual(prov, f"{herd.herd}-3011")
 
 
+class TestNumberHeldElsewhere(DatabaseTest):
+    """A rabbit moved to another litter keeps its number: its old litter never mints that number again (#397)."""
+
+    def setUp(self):
+        super().setUp()
+        herd = self.herds[0]
+        self.old = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2030, 3, 1), litter_number=1, litter_size=4
+        )
+        moved_to = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 3, 2), litter_number=2)
+        db.Individual.create(number="G1-3011", origin_herd=herd, breeding=self.old)
+        db.Individual.create(number="G1-3012", origin_herd=herd, breeding=moved_to)  # moved out of the old litter
+        # Litter 10's first rabbit starts with litter 1's prefix but is no position of litter 1.
+        ten = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 12, 1), litter_number=10)
+        db.Individual.create(number="G1-30103", origin_herd=herd, breeding=ten)
+
+    def test_the_moved_rabbits_position_is_not_free(self):
+        state = _get_litter_state("G1", self.old)
+        self.assertEqual(state["available_positions"], [3, 4, 5, 6, 7, 8, 9])
+        # The rabbit is not the litter's any more: it counts neither as registered nor against litter_size.
+        self.assertEqual((state["current_count"], state["blocked_count"]), (1, 1))
+        self.assertEqual(generate_individual_number("G1", self.old), "G1-3013")
+        self.assertEqual(provisional_number(self.old, db.Bunny.create(breeding=self.old, slot_order=1)), "G1-3013")
+        with self.assertRaises(ValueError) as ctx:
+            generate_individual_number("G1", self.old, position=2)
+        self.assertEqual(str(ctx.exception), "position_taken")
+
+
 class TestNextIndividualNumberStored(DatabaseTest):
     """Legacy next_individual_number reads the stored Breeding.litter_number."""
 

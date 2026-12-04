@@ -168,7 +168,8 @@ def _get_litter_state(herd_identifier: str, breeding: Breeding) -> dict:
         prefix: number prefix (e.g. "G1274-261")
         used_positions: sorted list of currently used (live) positions
         retired_positions: sorted list of slots held by voided siblings (never reissued)
-        available_positions: sorted free positions in 1..9 minus (used ∪ retired)
+        available_positions: sorted free positions in 1..9 minus (used ∪ retired) and minus positions whose full
+            number a rabbit outside the litter holds (one moved to another litter keeps its number)
         current_count: number of live (non-voided) registered individuals
         blocked_count: size of (used ∪ retired) — what counts against the cap
         max_count: smallest of HARD_CEILING, litter_size
@@ -232,7 +233,11 @@ def _get_litter_state(herd_identifier: str, breeding: Breeding) -> dict:
     past_6w = date.today() >= birth_date + SIX_WEEKS
     certified_max_count = breeding.litter_size6w if past_6w else None
 
-    available_positions = sorted(p for p in range(1, HARD_CEILING + 1) if p not in blocked_positions)
+    # The exact full numbers, not a prefix match: litter 1's prefix starts litter 10's numbers too.
+    numbers = {f"{prefix}{p}": p for p in range(1, HARD_CEILING + 1)}
+    held = Individual.select(Individual.number).where(Individual.number.in_(list(numbers)))
+    taken = blocked_positions | {numbers[number] for (number,) in held.tuples()}
+    available_positions = sorted(p for p in range(1, HARD_CEILING + 1) if p not in taken)
 
     return {
         "prefix": prefix,
@@ -386,11 +391,13 @@ def generate_individual_number(
     # Retired slots are permanently consumed, so they count toward the cap.
     if state["blocked_count"] >= state["max_count"]:
         raise ValueError(state["limited_by"] if state["limited_by"] != "ceiling" else "max_reached")
+    if not state["available_positions"]:  # the rest held by rabbits moved to other litters
+        raise ValueError("max_reached")
 
     if position is not None:
         if not (1 <= position <= HARD_CEILING):
             raise ValueError("position_out_of_range")
-        if position in state["used_positions"] or position in state["retired_positions"]:
+        if position not in state["available_positions"]:
             raise ValueError("position_taken")
         return f"{state['prefix']}{position}"
 
