@@ -1283,6 +1283,19 @@ class RegisterLitter(PolicyCommand):
         ctx.record(type(self).__name__, None, {**after, "litter_size": self.litter_size, "preliminary": preliminary})
 
 
+def kits_in_litter(litter_id):
+    """The floor of a litter's count born: its registered rabbits and the roster's rows without one."""
+    registered = Individual.select().where((Individual.breeding == litter_id) & not_voided()).count()
+    return registered + Bunny.select().where((Bunny.breeding == litter_id) & Bunny.individual.is_null(True)).count()
+
+
+def kits_alive_at_6_weeks(litter):
+    """The floor of a litter's count alive at 6 weeks: its registered rabbits alive then (the roster: #79)."""
+    six_weeks = litter.birth_date + timedelta(weeks=6)
+    alive = Individual.death_date.is_null(True) | (Individual.death_date >= six_weeks)
+    return Individual.select().where((Individual.breeding == litter.id) & not_voided() & alive).count()
+
+
 @dataclass(frozen=True)
 class ConfirmLitterSize(PolicyCommand):
     """
@@ -1320,23 +1333,13 @@ class ConfirmLitterSize(PolicyCommand):
 
     def check_dates(self, ctx):
         litter = self._litter(ctx)
-        if self.litter_size is not None:
-            registered = Individual.select().where((Individual.breeding == litter.id) & not_voided()).count()
-            unlinked = Bunny.select().where((Bunny.breeding == litter.id) & Bunny.individual.is_null(True)).count()
-            if self.litter_size < registered + unlinked:
-                raise IndividualRefused(BORN_BELOW_KITS.format(kits=registered + unlinked))
+        if self.litter_size is not None and self.litter_size < (kits := kits_in_litter(litter.id)):
+            raise IndividualRefused(BORN_BELOW_KITS.format(kits=kits))
         born = self.litter_size if self.litter_size is not None else litter.litter_size
         if born is None or born < 1 or (self.litter_size6w is not None and not 0 <= self.litter_size6w <= born):
             raise IndividualRefused(LITTER_SIZE6W_ABOVE_BORN)
-        if self.litter_size6w is not None:  # the registered kits alive at 6 weeks are the floor (the roster: #79)
-            six_weeks = litter.birth_date + timedelta(weeks=6)
-            alive = Individual.select().where(
-                (Individual.breeding == litter.id)
-                & not_voided()
-                & (Individual.death_date.is_null(True) | (Individual.death_date >= six_weeks))
-            )
-            if self.litter_size6w < (kits := alive.count()):
-                raise IndividualRefused(ALIVE_BELOW_KITS.format(kits=kits))
+        if self.litter_size6w is not None and self.litter_size6w < (kits := kits_alive_at_6_weeks(litter)):
+            raise IndividualRefused(ALIVE_BELOW_KITS.format(kits=kits))
         certified = Individual.certificate.is_null(False) | Individual.digital_certificate.is_null(False)
         # confirming a preliminary count is no correction (5.8): the born count stays and the 6-week count is given
         confirms = (

@@ -1668,7 +1668,7 @@ class TestCertificateLockOrder(CertV2Mixin, FlaskTest):
         response, statements = self._capture(
             "post",
             f"/api/v2/certificates/issue/{individual.number}",
-            {"color_id": 1, "litter_size": 5, "litter_size6w": 1},
+            {"color_id": 1, "litter_size": 5, "litter_size6w": 2},  # the litter's 2 kits alive at 6 weeks (#397)
         )
         self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
         self._assert_order(statements, individual)
@@ -1680,7 +1680,7 @@ class TestCertificateLockOrder(CertV2Mixin, FlaskTest):
         response, statements = self._capture(
             "patch",
             f"/api/v2/certificates/update/{individual.number}",
-            {"litter_size": 5, "litter_size6w": 1},
+            {"litter_size": 5, "litter_size6w": 2},  # the litter's 2 kits alive at 6 weeks (#397)
         )
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         self._assert_order(statements, individual)

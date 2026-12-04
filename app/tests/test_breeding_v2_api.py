@@ -14,6 +14,7 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
+import utils.individual_commands as ic  # noqa: E402
 import utils.settings as settings  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 from moto import mock_aws  # noqa: E402
@@ -677,6 +678,68 @@ class TestAliveAt6WeeksWithinLitterSize(DatabaseTest):
         )
         self.assertEqual((response.status_code, response.get_json().get("detail")), (400, self.MESSAGE))
         self.assertIsNone(db.Breeding.get_by_id(litter.id).litter_size6w)
+
+
+class TestEditCountFloors(DatabaseTest):
+    """ "Ändra kull" keeps the counts at or above the kits already in the litter, as ConfirmLitterSize does (#397)."""
+
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+        self.client.post("/api/login", json={"username": "admin", "password": "pass"})
+        herd = self.herds[0]
+        self.litter = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2025, 1, 10), litter_number=1, litter_size=4, litter_size6w=2
+        )
+        alive = db.Individual.create(number="G1-2511", origin_herd=herd, breeding=self.litter)
+        died_young = db.Individual.create(
+            number="G1-2512", origin_herd=herd, breeding=self.litter, death_date=date(2025, 1, 20)
+        )
+        for slot, kit in enumerate((alive, died_young), start=1):
+            db.Bunny.create(breeding=self.litter, slot_order=slot, individual=kit, fate="registered")
+            ht_row("BIRTH", individual=kit, herd=herd, herd_tracking_date=self.litter.birth_date)
+        db.Bunny.create(breeding=self.litter, slot_order=3)  # a kit not registered
+
+    def _patch(self, body):
+        response = self.client.patch(f"/api/v2/breeding/{self.litter.id}", json=body)
+        return response.status_code, response.get_json().get("detail")
+
+    def _sizes(self):
+        stored = db.Breeding.get_by_id(self.litter.id)
+        return stored.litter_size, stored.litter_size6w
+
+    def test_born_is_at_least_the_registered_kits_and_the_roster_rows_without_one(self):
+        self.assertEqual(self._patch({"litter_size": 2}), (400, ic.BORN_BELOW_KITS.format(kits=3)))
+        self.assertEqual(self._sizes(), (4, 2))
+        self.assertEqual(self._patch({"litter_size": 3})[0], 200)
+
+    def test_alive_at_6_weeks_is_at_least_the_registered_kits_alive_then(self):
+        self.assertEqual(self._patch({"litter_size6w": 0}), (400, ic.ALIVE_BELOW_KITS.format(kits=1)))
+        self.assertEqual(self._sizes(), (4, 2))
+        self.assertEqual(self._patch({"litter_size6w": 1})[0], 200)
+
+    def test_alive_at_6_weeks_is_never_negative(self):
+        self.assertEqual(self._patch({"litter_size6w": -1}), (400, ic.LITTER_SIZE6W_ABOVE_BORN))
+        self.assertEqual(self._sizes(), (4, 2))
+        unborn = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2025, 1, 1))
+        birth = self.client.post(
+            f"/api/v2/breeding/{unborn.id}/birth", json={"date": "2025-02-01", "litter_size": 3, "litter_size6w": -1}
+        )
+        self.assertEqual((birth.status_code, birth.get_json().get("detail")), (400, ic.LITTER_SIZE6W_ABOVE_BORN))
+        self.assertIsNone(db.Breeding.get_by_id(unborn.id).birth_date)
+
+    def test_a_count_and_a_birth_date_in_one_edit(self):
+        self.assertEqual(self._patch({"litter_size": 3, "birth_date": "2025-01-11"})[0], 200)
+        stored = db.Breeding.get_by_id(self.litter.id)
+        self.assertEqual((stored.litter_size, stored.birth_date), (3, date(2025, 1, 11)))
+
+    def test_an_old_row_below_the_floor_still_saves_its_other_edits(self):
+        """Legacy echoes the whole row: an unchanged count is not checked."""
+        db.Breeding.update(litter_size=2, litter_size6w=0).where(db.Breeding.id == self.litter.id).execute()
+        self.assertEqual(self._patch({"litter_size": 2, "litter_size6w": 0, "birth_notes": "noterat"})[0], 200)
+        self.assertEqual(db.Breeding.get_by_id(self.litter.id).birth_notes, "noterat")
 
 
 class TestRenumberMovesCertificate(DatabaseTest):

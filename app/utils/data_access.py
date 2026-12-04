@@ -85,6 +85,7 @@ from utils.individual_commands import update_bodyfat, update_weights  # isort:sk
 from utils.individual_commands import IndividualRefused, execute, purge_command_free_text  # isort:skip
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import lock_mother_litters  # isort:skip
+from utils.individual_commands import ALIVE_BELOW_KITS, BORN_BELOW_KITS, kits_alive_at_6_weeks, kits_in_litter  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
 from utils import settings  # isort:skip
 from extensions import session_redis  # isort:skip
@@ -3332,7 +3333,7 @@ def register_birth(form, user_uuid):
         litter_size = int(form.get("litter_size", None))
         if litter_size <= 0:
             errors += ["Litter size must be larger than zero."]
-        elif form.get("litter_size6w") is not None and int(form["litter_size6w"]) > litter_size:
+        elif form.get("litter_size6w") is not None and not 0 <= int(form["litter_size6w"]) <= litter_size:
             errors += [LITTER_SIZE6W_ABOVE_BORN]
     except ValueError:
         errors += ["Unknown litter size."]
@@ -3574,8 +3575,9 @@ def update_breeding(form, user_uuid):
             changes.get("litter_size", breeding.litter_size),
             None if new_litter_size6w is None else int(new_litter_size6w),
         )
-        if not errors and new_sizes != stored_sizes and None not in new_sizes and new_sizes[1] > new_sizes[0]:
-            errors += [LITTER_SIZE6W_ABOVE_BORN]
+        above_born = None not in new_sizes and new_sizes[1] > new_sizes[0]
+        if not errors and new_sizes != stored_sizes and (above_born or (new_sizes[1] or 0) < 0):
+            errors += [LITTER_SIZE6W_ABOVE_BORN]  # ConfirmLitterSize's refusal for a negative count too
         # Compared as an int: a string echo ("3") of the read value is no change and must not revert
         # a correction committed before the lock.
         if new_sizes[1] != breeding.litter_size6w:
@@ -3668,6 +3670,12 @@ def update_breeding(form, user_uuid):
             locked_sizes = (stored.litter_size, stored.litter_size6w)
             if new_sizes != stored_sizes and None not in locked_sizes and locked_sizes[1] > locked_sizes[0]:
                 return {"status": "error", "message": LITTER_SIZE6W_ABOVE_BORN}
+            # The kits already in the litter are the floor of a count this request writes, as in ConfirmLitterSize.
+            if "litter_size" in changes and stored.litter_size < (floor := kits_in_litter(stored.id)):
+                return {"status": "error", "message": BORN_BELOW_KITS.format(kits=floor)}
+            six_weeks = changes.get("litter_size6w")
+            if six_weeks is not None and stored.birth_date and six_weeks < (floor := kits_alive_at_6_weeks(stored)):
+                return {"status": "error", "message": ALIVE_BELOW_KITS.format(kits=floor)}
             if parents_changed:  # re-read under the lock
                 stored.mother = Individual.get_or_none(Individual.id == stored.mother_id)
                 stored.father = Individual.get_or_none(Individual.id == stored.father_id)
