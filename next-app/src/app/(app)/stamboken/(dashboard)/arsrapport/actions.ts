@@ -60,6 +60,7 @@ async function call<T>(
     const data = await fetchApi<T>(url, {
       method,
       body: JSON.stringify(body),
+      expectedMode: env,
       ...options,
     });
     return { ok: true, data };
