@@ -35,6 +35,13 @@ function parse(text: string): Block {
       buf += " ";
       continue;
     }
+    // ${name} is a variable inside an argument, not a block.
+    if (ch === "$" && text[i + 1] === "{") {
+      const end = text.indexOf("}", i);
+      buf += text.slice(i, end + 1);
+      i = end;
+      continue;
+    }
     if (ch === '"' || ch === "'") {
       quote = ch;
       buf += ch;
@@ -129,10 +136,12 @@ describe("nginx security headers in location blocks", () => {
       server { location / {
         return 302 '/a#b'; # a comment; with { and }
         add_header Cache-Control "x; y" always;
+        add_header X-Request-ID \${request_id};
       } }`);
     expect(root.children.map((b) => b.head)).toEqual(["server"]);
     expect(root.children[0].children[0].headers).toEqual([
       'add_header Cache-Control "x; y" always',
+      "add_header X-Request-ID ${request_id}",
     ]);
   });
 
@@ -175,8 +184,14 @@ describe("nginx security headers in location blocks", () => {
     "%s repeats the headers it would inherit",
     (_name, c) => {
       const { own, inherited } = c as Case;
-      expect(own).toEqual(expect.arrayContaining(inherited));
+      // Every inherited header exactly as its server sends it: no line missing,
+      // and no second line with another value (browsers use the first HSTS).
       const names = new Set(inherited.map(headerName));
+      for (const name of names) {
+        const lines = (set: string[]) =>
+          set.filter((h) => headerName(h) === name);
+        expect(lines(own)).toEqual(lines(inherited));
+      }
       expect(
         own.filter(
           (h) => serverLevel.has(headerName(h)) && !names.has(headerName(h)),
