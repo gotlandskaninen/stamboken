@@ -37,10 +37,10 @@ function parse(text: string): Block {
     }
     // ${name} is a variable inside an argument, not a block.
     if (ch === "$" && text[i + 1] === "{") {
-      const end = text.indexOf("}", i);
-      if (end === -1) throw new Error("unclosed ${ in an nginx config");
-      buf += text.slice(i, end + 1);
-      i = end;
+      const variable = /^\$\{\w+\}/.exec(text.slice(i))?.[0];
+      if (!variable) throw new Error("unclosed ${ in an nginx config");
+      buf += variable;
+      i += variable.length - 1;
       continue;
     }
     if (ch === '"' || ch === "'") {
@@ -153,6 +153,7 @@ describe("nginx security headers in location blocks", () => {
       "strict-transport-security",
     );
     expect(() => parse("add_header X ${a")).toThrow();
+    expect(() => parse("error_log ${a.log; add_header X ${b};")).toThrow();
   });
 
   it("finds the production vhosts", () => {
