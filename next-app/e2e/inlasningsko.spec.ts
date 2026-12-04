@@ -193,6 +193,33 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       await expect
         .poll(async () => (await canvasSize())[0])
         .toBeGreaterThan(300);
+      // Two fingers spread on the photo zoom it (#388): Chromium's own touch handling, which jsdom has not.
+      const photo = desk.getByRole("region", { name: /^Fotot\./ });
+      await photo.scrollIntoViewIfNeeded();
+      const box = (await photo.boundingBox())!;
+      const fingers = (spread: number) =>
+        [-1, 1].map((side) => ({
+          x: box.x + box.width / 2 + (side * spread) / 2,
+          y: box.y + box.height / 2,
+        }));
+      const cdp = await desk.context().newCDPSession(desk);
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: fingers(80),
+      });
+      for (const spread of [120, 160, 200, 240])
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: fingers(spread),
+        });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await expect(desk.getByText("300 %", { exact: true })).toBeVisible();
+      for (let i = 0; i < 3; i++)
+        await desk.getByRole("button", { name: "Zooma ut" }).click();
+      await expect(desk.getByText("100 %", { exact: true })).toBeVisible();
       await desk.getByRole("button", { name: /Vrid höger/ }).click();
       await expect
         .poll(async () => {

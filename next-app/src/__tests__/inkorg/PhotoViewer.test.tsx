@@ -8,7 +8,10 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { PhotoViewer } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer";
+import {
+  PhotoViewer,
+  type MaskLayer,
+} from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer";
 
 afterEach(() => {
   cleanup();
@@ -23,8 +26,15 @@ const HEIGHT = 300;
  * A viewport of 400 × 300 px over a photo of the same size at 100 %: jsdom lays nothing out, so the photo's
  * size follows its zoom and the scroll is cut back at the edges, as a browser does.
  */
-function setup() {
-  render(<PhotoViewer src="/foto.jpg" rotation={0} onRotate={() => {}} />);
+function setup(mask?: MaskLayer) {
+  render(
+    <PhotoViewer
+      src="/foto.jpg"
+      rotation={0}
+      onRotate={() => {}}
+      mask={mask}
+    />,
+  );
   const region = screen.getByRole("region", { name: /^Fotot\./ });
   const stage = region.firstElementChild as HTMLElement;
   const factor = () => parseFloat(stage.style.width) / 100;
@@ -180,6 +190,105 @@ describe("PhotoViewer: the mouse wheel zooms", () => {
     wheel(region, 100, { x: 200, y: 150 });
     // 600 px wide now (at most 200 px of scroll): 375 px into it under the pointer.
     expect(region.scrollLeft).toBe(175);
+  });
+});
+
+type Finger = { x: number; y: number; on?: Element };
+
+/** A touch event with fingers at screen points, each on the region unless it names its own element. */
+function touch(region: HTMLElement, type: string, fingers: Finger[]) {
+  const event = Object.assign(
+    new Event(type, { bubbles: true, cancelable: true }),
+    {
+      touches: fingers.map(({ x, y, on = region }) => ({
+        clientX: x,
+        clientY: y,
+        target: on,
+      })),
+    },
+  );
+  act(() => {
+    region.dispatchEvent(event);
+  });
+  return event;
+}
+
+/** Two fingers `spread` px apart on a level line, with the point (x, y) between them. */
+const pair = (x: number, y: number, spread: number): Finger[] => [
+  { x: x - spread / 2, y },
+  { x: x + spread / 2, y },
+];
+
+describe("PhotoViewer: two fingers zoom (#388)", () => {
+  it("zooms about the point between the fingers, and leaves one finger to the browser", () => {
+    const region = setup();
+    touch(region, "touchstart", [{ x: 100, y: 150 }]);
+    expect(
+      touch(region, "touchmove", [{ x: 100, y: 120 }]).defaultPrevented,
+    ).toBe(false);
+    touch(region, "touchstart", pair(100, 150, 100));
+    expect(
+      touch(region, "touchmove", pair(100, 150, 200)).defaultPrevented,
+    ).toBe(true);
+    expect(screen.getByText("200 %")).toBeInTheDocument();
+    // Twice as large: the point 100 px in is now 200 px in, so scroll 100 px to keep it between the fingers.
+    expect([region.scrollLeft, region.scrollTop]).toEqual([100, 150]);
+  });
+
+  it("moves the photo with the fingers, and the buttons step on from a zoom between two steps", () => {
+    const region = setup();
+    touch(region, "touchstart", pair(100, 150, 100));
+    touch(region, "touchmove", pair(100, 150, 250));
+    expect(screen.getByText("250 %")).toBeInTheDocument();
+    expect(region.scrollLeft).toBe(150);
+    touch(region, "touchmove", pair(70, 150, 250)); // both fingers 30 px to the left
+    expect(region.scrollLeft).toBe(180);
+    touch(region, "touchend", []);
+    fireEvent.click(screen.getByRole("button", { name: "Zooma in" }));
+    expect(screen.getByText("300 %")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Zooma ut" }));
+    expect(screen.getByText("200 %")).toBeInTheDocument();
+  });
+
+  it("stops at 600 %, then only moves the photo, and leaves no old aim for the next step", () => {
+    const region = setup();
+    touch(region, "touchstart", pair(200, 150, 100));
+    touch(region, "touchmove", pair(200, 150, 1000));
+    expect(screen.getByText("600 %")).toBeInTheDocument();
+    expect([region.scrollLeft, region.scrollTop]).toEqual([1000, 750]);
+    touch(region, "touchmove", pair(200, 100, 1200)); // wider still, and 50 px up
+    expect(screen.getByText("600 %")).toBeInTheDocument();
+    expect([region.scrollLeft, region.scrollTop]).toEqual([1000, 800]);
+    touch(region, "touchend", []);
+    fireEvent.click(screen.getByRole("button", { name: "Zooma ut" }));
+    expect(screen.getByText("400 %")).toBeInTheDocument();
+    // No finger to zoom about: the scroll stays, as far as the smaller photo allows.
+    expect([region.scrollLeft, region.scrollTop]).toEqual([1000, 800]);
+  });
+
+  it("never starts with a finger on a masking rectangle, whose drag measures the photo once", async () => {
+    loadedPhoto(400, 300);
+    const noop = () => {};
+    const region = setup({
+      rects: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
+      selected: null,
+      onSelect: noop,
+      onChange: noop,
+      onRemove: noop,
+    });
+    const box = await screen.findByRole("button", {
+      name: /^Svart ruta 1 av 1\./,
+    });
+    touch(region, "touchstart", [
+      { x: 60, y: 45, on: box },
+      { x: 200, y: 150 },
+    ]);
+    const moved = touch(region, "touchmove", [
+      { x: 0, y: 45, on: box },
+      { x: 300, y: 150 },
+    ]);
+    expect(moved.defaultPrevented).toBe(false);
+    expect(screen.getByText("100 %")).toBeInTheDocument();
   });
 });
 
