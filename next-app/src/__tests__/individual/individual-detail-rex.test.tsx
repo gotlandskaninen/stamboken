@@ -17,6 +17,7 @@ const {
   updateCertificate,
   showSnackbar,
   search,
+  mode,
   user,
 } = vi.hoisted(() => ({
   updateIndividual: vi.fn(),
@@ -25,6 +26,7 @@ const {
   decideSexChange: vi.fn(),
   updateCertificate: vi.fn(),
   search: { value: "edit=true" },
+  mode: { value: "prod" },
   user: { value: { is_admin: true } as Record<string, unknown> },
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
@@ -64,7 +66,7 @@ vi.mock("@/components/individual/NotesSection", () => ({
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(search.value),
 }));
-vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => mode.value }));
 vi.mock("@/lib/user-context", () => ({
   useUser: () => user.value,
 }));
@@ -86,6 +88,7 @@ afterEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   search.value = "edit=true";
+  mode.value = "prod";
   user.value = { is_admin: true };
 });
 
@@ -465,8 +468,36 @@ describe("raden om intyget efter ett nytt kön (#368)", () => {
     ).toBeDefined();
   });
 
+  it("ett gällande intyg vars nummer har tappats behåller könet", async () => {
+    await saveSex({
+      ...breeder,
+      digital_certificate: null,
+      current_certificate: { verification_token: "t", issued_at: "2026-01-01" },
+    } as Individual);
+    expect(
+      await screen.findByText("Intyget visar könet från när det utfärdades."),
+    ).toBeDefined();
+  });
+
   it("en kanin utan intyg får ingen rad", async () => {
     await saveSex({ ...breeder, digital_certificate: null } as Individual);
     expect(screen.queryByText(/Intyget visar|pappersintyget/)).toBeNull();
+  });
+});
+
+describe("utkastet stannar i sin miljö", () => {
+  it("ett utkast från produktion öppnas inte i testmiljön, och tvärtom", async () => {
+    search.value = "";
+    saveFormData("G1-2401", { sex: "male", id: 1 });
+    mode.value = "demo";
+    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    expect(
+      await screen.findByRole("button", { name: /Redigera/ }),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
+    cleanup();
+    mode.value = "prod";
+    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    expect(await screen.findByRole("button", { name: "Spara" })).toBeDefined();
   });
 });

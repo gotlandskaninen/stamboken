@@ -295,6 +295,8 @@ export function IndividualDetail({
   const { t } = useTranslation();
   const [isPending, startTransition] = useTransition();
   const mode = useMode();
+  // Demo and production share the browser's storage, and the rabbit's number and id: a draft stays in its own.
+  const draftKey = `${mode === "demo" ? "demo-" : ""}${individual.number || ""}`;
   const undoableSale = latestUndoableSale(history);
   const [justSold, setJustSold] = React.useState(false);
   // A new name on a rabbit with a digital certificate, which keeps the name it was issued with (#368).
@@ -302,7 +304,7 @@ export function IndividualDetail({
   // A request to change the sex of a rabbit with a certificate went to the genebank manager (#368).
   const [sexSent, setSexSent] = React.useState(false);
   // A new sex saved on a rabbit with a certificate: the paper one is corrected by hand, a digital one updated (#368).
-  const [resexed, setResexed] = React.useState<"paper" | "digital" | null>(
+  const [resexed, setResexed] = React.useState<"paper" | "old" | "kept" | null>(
     null,
   );
   const [voidTarget, setVoidTarget] = React.useState<{
@@ -457,19 +459,18 @@ export function IndividualDetail({
   // Restore form state from localStorage on mount
   useEffect(() => {
     if (isEditing) return;
-    const { id: draftId, ...saved } =
-      loadFormData(individual.number || "") ?? {};
+    const { id: draftId, ...saved } = loadFormData(draftKey) ?? {};
     // A draft from a rabbit that had this number before a renumber is not this rabbit's; one without an id
     // (saved before drafts carried it) cannot tell, so it goes too.
     if (draftId !== individual.id) {
-      clearFormData(individual.number || "");
+      clearFormData(draftKey);
       return;
     }
     if (Object.keys(saved).length > 0) {
       setFormData(saved);
       setIsEditing(true);
     }
-  }, [individual.number, individual.id, isEditing]);
+  }, [draftKey, individual.id, isEditing]);
 
   // Every write names the rabbit by id too: the server refuses if its number has passed to another rabbit.
   const save = (data: Record<string, unknown>) =>
@@ -502,11 +503,11 @@ export function IndividualDetail({
   // Auto-save to localStorage when formData changes
   useEffect(() => {
     if (isDirty) {
-      saveFormData(individual.number || "", { ...formData, id: individual.id });
+      saveFormData(draftKey, { ...formData, id: individual.id });
     } else if (isEditing) {
-      clearFormData(individual.number || "");
+      clearFormData(draftKey);
     }
-  }, [formData, isDirty, isEditing, individual.number, individual.id]);
+  }, [formData, isDirty, isEditing, draftKey, individual.id]);
 
   const handleSave = () => {
     startTransition(async () => {
@@ -535,10 +536,14 @@ export function IndividualDetail({
           !sexChanged
             ? null
             : saved?.digital_certificate
-              ? "digital"
-              : saved?.certificate
-                ? "paper"
-                : null,
+              ? individual.can_issue_certificate
+                ? "old" // the breeder updates it on the certificate card
+                : "kept"
+              : saved?.current_certificate
+                ? "kept" // its number was lost: no update for it
+                : saved?.certificate
+                  ? "paper"
+                  : null,
         );
       }
       if (requestedSex) {
@@ -559,14 +564,14 @@ export function IndividualDetail({
         }
         setSexSent(true);
       }
-      clearFormData(individual.number || "");
+      clearFormData(draftKey);
       setFormData({});
       setIsEditing(false);
     });
   };
 
   const handleCancel = () => {
-    clearFormData(individual.number || "");
+    clearFormData(draftKey);
     setFormData({});
     setIsEditing(false);
   };
@@ -767,11 +772,13 @@ export function IndividualDetail({
 
         {resexed && (
           <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
-            {resexed === "paper"
-              ? t("individual.edit.correctPaperSex")
-              : individual.can_issue_certificate
-                ? t("individual.edit.certificateOldSex")
-                : t("individual.edit.certificateKeepsSex")}
+            {t(
+              resexed === "paper"
+                ? "individual.edit.correctPaperSex"
+                : resexed === "old"
+                  ? "individual.edit.certificateOldSex"
+                  : "individual.edit.certificateKeepsSex",
+            )}
           </p>
         )}
 
@@ -784,7 +791,10 @@ export function IndividualDetail({
               certificateSlot={
                 <DigitalCertificate
                   individual={individual}
-                  onUpdated={() => setResexed(null)}
+                  onUpdated={() => {
+                    setResexed(null);
+                    setRenamed(false); // the new certificate has the new name too
+                  }}
                 />
               }
               actions={
