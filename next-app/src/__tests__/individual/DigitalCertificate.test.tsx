@@ -276,7 +276,7 @@ describe("Utfärda digitalt intyg (#391)", () => {
       screen
         .getByRole("link", { name: "Öppna Kullar i Min besättning" })
         .getAttribute("href"),
-    ).toBe("/stamboken/min-besattning?herd=G1274&tab=breeding");
+    ).toBe("/stamboken/min-besattning?herd=G1274&tab=breeding&breeding=31");
   });
 
   it("väntar medan sidan redigeras", () => {

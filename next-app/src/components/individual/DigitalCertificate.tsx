@@ -85,7 +85,7 @@ export function DigitalCertificate({
     const litters = (
       <NextLink
         className={`sb-link sb-link-tap ${styles.link}`}
-        href={`/stamboken/min-besattning?${herd ? `herd=${encodeURIComponent(herd)}&` : ""}tab=breeding`}
+        href={`/stamboken/min-besattning?${herd ? `herd=${encodeURIComponent(herd)}&` : ""}tab=breeding${individual.breeding ? `&breeding=${individual.breeding}` : ""}`}
       >
         {t("individual.certificate.toLitters")}
       </NextLink>
