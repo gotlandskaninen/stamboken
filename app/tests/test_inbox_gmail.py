@@ -1071,7 +1071,6 @@ class TestAskBreeder(GmailTest):
             {"text": "   "},
             {"text": "x" * 2001},
             {"text": "Fråga", "crop": {"x": 0, "y": 0, "w": 1, "h": 1}},
-            {"text": "Fråga", "to": "kopare"},
             {"text": "Fråga", "document": self.document.id, "crop": {"x": 0.5, "y": 0, "w": 0.6, "h": 1}},
         ):
             with self.subTest(body=body):
@@ -1138,7 +1137,7 @@ class TestAskBreeder(GmailTest):
         ):
             with self.subTest(recipient[0]):
                 self.assertIn(shown, self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["reply_to"])
-                resp = self.post(f"/{item.id}/fraga", text="Vilket år föddes den?", to="avsandaren")
+                resp = self.post(f"/{item.id}/svara", text="Vilket år föddes den?")
                 self.assertEqual(resp.status_code, 200, resp.get_json())
                 self.assertEqual(resp.get_json()["state"], "vantar_uppfodare")
                 (event,) = item.events.where(db.InboxEvent.kind == "fraga")
@@ -1174,18 +1173,47 @@ class TestAskBreeder(GmailTest):
         self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))]))
         self.read()
         by_mail = self.taken(self.items()[-1])
-        self.assertEqual(self.post(f"/{by_mail.id}/fraga", text="Fråga", to="avsandaren").status_code, 200)
+        self.assertEqual(self.post(f"/{by_mail.id}/svara", text="Fråga").status_code, 200)
         events = self.client.get(f"/api/v2/inkorg/{by_mail.id}").get_json()["events"]
         (question,) = [e for e in events if e["kind"] == "fraga"]
         self.assertEqual(question["mail"], {"name": None, "herd": None, "status": "queued"})
         self.assertNotIn(SENDER, str(question))
+
+    def link_upload(self, email):
+        membership = db.Membership.create(member_number=991)
+        member = db.Member.create(first_name="Länk", last_name="Medlem", email=email, membership=membership)
+        stored = [("inkorg/original/m.jpg", "m".rjust(64, "0"), QUALITY)]
+        return self.taken(inbox.create_upload(None, self.herds[0], None, stored, member=member)[0])
+
+    def test_a_link_member_without_an_address_is_not_offered_and_nothing_waits(self):
+        item = self.link_upload(email=None)
+        self.assertIsNone(self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["reply_to"])
+        self.assertEqual(self.post(f"/{item.id}/svara", text="Fråga").status_code, 409)
+        self.assertEqual((self.questions(), self.reload(item).state), ([], "tagen"))
+
+    def test_a_link_members_answer_finds_the_item_by_its_number_alone(self):
+        item = self.link_upload(email="lank@example.org")
+        self.assertEqual(self.post(f"/{item.id}/svara", text="Vilket år?").status_code, 200)
+        db.MailMessage.delete().execute()  # no mail of ours to point to: only the case number in the subject
+        dkim = "dkim=pass header.i=@example.org header.s=s1 header.b=AbC1"
+        subject = f"Sv: Om ditt inskick (ärende {item.id})"
+        self.fake.deliver(message(sender="lank@example.org", auth=dkim, subject=subject))
+        self.read()
+        self.assertEqual(self.reload(item).state, "tagen")
+        self.assertTrue(item.events.where(db.InboxEvent.kind == "svar").exists())
+
+    def test_an_older_api_never_mails_the_holder_for_a_reply_to_the_sender(self):
+        # …/fraga takes no recipient: a reply to the sender is …/svara, which an older API answers 404.
+        self.assertEqual(self.ask(text="Fråga", to="avsandaren").status_code, 200)
+        (row,) = self.questions()
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("member", self.asked.id))
 
     def test_an_unconfirmed_mail_sender_is_never_mailed(self):
         self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))], auth=None))
         self.read()
         item = self.taken(self.items()[-1])
         self.assertIsNone(self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["reply_to"])
-        resp = self.post(f"/{item.id}/fraga", text="Fråga", to="avsandaren")
+        resp = self.post(f"/{item.id}/svara", text="Fråga")
         self.assertEqual(resp.status_code, 409, resp.get_json())
         self.assertIn("inte bekräftad", resp.get_json()["detail"])
         self.assertEqual(self.questions(), [])
@@ -1197,7 +1225,7 @@ class TestAskBreeder(GmailTest):
         to_sender = self.taken(self.item(0))
         db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
         self.assertEqual(self.post(f"/{to_holder.id}/fraga", text="Fråga").status_code, 200)
-        self.assertEqual(self.post(f"/{to_sender.id}/fraga", text="Svar", to="avsandaren").status_code, 200)
+        self.assertEqual(self.post(f"/{to_sender.id}/svara", text="Svar").status_code, 200)
         for item in (to_holder, to_sender):
             inbox.change_state(self.reload(item), self.helper, "skrap")
         relay = self.relay()

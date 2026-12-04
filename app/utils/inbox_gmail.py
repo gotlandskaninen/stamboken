@@ -57,7 +57,6 @@ CROP_SIDE = 2000  # pixels, the longest side of the photo's part a question carr
 MIN_SIDE = 200  # pixels: an image with a shorter side is a signature logo or a tracking pixel, not a document
 STALLED_AFTER = timedelta(minutes=20)  # four missed runs: the reader has stopped
 FAILED_AFTER = 3  # runs in a row a message's content may fail before it is set aside for a human
-ASK_TO = ("avsandaren", "innehavaren")  # who …/fraga mails: the item's sender, or the herd's holder
 RETRY = "retry"  # gmail_processed.kind of a message that failed fewer times: read again by every run
 # One of our Message-IDs (utils.mail.message_id), of any environment: <mail-<row>.<16 hex>@<its hostname>>.
 _OUR_ID = re.compile(r"<mail-(\d{1,18})\.[0-9a-f]{16}@([A-Za-z0-9.-]+)>")
@@ -542,6 +541,8 @@ def _reply_sender(msg, sender, item):
     original_sender = sender == _normalize(item.sender_address)
     if original_sender:
         related |= _active_sender(sender)
+    if item.member_id and inbox.sender_recipient(item) == ("member", item.member_id):  # a link's upload: its member
+        related |= Member.id == item.member_id
     # Anonymization locks the person first. If it is underway, retry the mail after it commits.
     members = (
         Member.select(Member.id, Member.email).where(related).order_by((Member.role == "huvudmedlem").desc(), Member.id)
@@ -689,22 +690,20 @@ def _receipt_mail(params):
     return {"item_id": params["item_id"], "images": params["images"]} if found else None
 
 
-def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, straighten=None, to=None):
+def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, straighten=None, *, to="innehavaren"):
     """
-    "Svara avsändaren" and "Fråga uppfödaren" (POST …/fraga), by the item's handler: the question (and the frame of
-    the photo it is about) is an event on the item, inlasning.fraga goes to the item's sender (`to` "avsandaren", as
-    the item's other mails do: inbox.sender_recipient) or to the herd's holder per the member register (the default),
-    and the item waits for the answer. The answer comes back through read_message. The frame comes with the rotation
+    "Fråga uppfödaren" (POST …/fraga) and "Svara avsändaren" (POST …/svara), by the item's handler: the question (and
+    the frame of the photo it is about) is an event on the item, inlasning.fraga goes to the herd's holder per the
+    member register or, `to` "avsandaren", to the item's sender (inbox.reply_recipient), and the item waits for the
+    answer. The answer comes back through read_message. The frame comes with the rotation
     and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     """
     inbox.require_handler(item, user)
     if item.state != "tagen":
         raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att skicka en fråga.")
-    if to not in (None, *ASK_TO):
-        raise inbox.InboxError(400, f"to ska vara något av {', '.join(ASK_TO)}.")
     if not isinstance(text, str) or not text.strip() or len(text) > inbox.MAX_NOTE:
         raise inbox.InboxError(400, f"Skriv frågan, högst {inbox.MAX_NOTE} tecken.")
-    detail = {"text": mask_tokens(text.strip()), "to": to or "innehavaren"}
+    detail = {"text": mask_tokens(text.strip()), "to": to}
     if crop is not None:
         if isinstance(document_id, bool) or not isinstance(document_id, int):
             raise inbox.InboxError(400, "Ange dokumentet som utsnittet är ur.")
@@ -714,8 +713,8 @@ def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, st
         if drawn != (document.rotation, document.straighten):
             raise inbox.InboxError(409, "Fotot har vridits sedan utsnittet ritades. Rita utsnittet igen.")
         detail.update(document=document.id, rotation=document.rotation, straighten=document.straighten, crop=crop)
-    if detail["to"] == "avsandaren":
-        recipient = inbox.sender_recipient(item)
+    if to == "avsandaren":
+        recipient = inbox.reply_recipient(item)
         if recipient is None:
             raise inbox.InboxError(409, "Avsändaren kan inte få mejl: adressen saknas eller är inte bekräftad.")
     else:

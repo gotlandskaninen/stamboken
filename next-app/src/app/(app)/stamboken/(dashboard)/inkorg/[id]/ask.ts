@@ -8,14 +8,15 @@ import type { InboxItem, Rect } from "../lib";
 const isId = (n: unknown): n is number =>
   Number.isSafeInteger(n) && (n as number) > 0;
 
-/** Who …/fraga mails: the item's sender, or the herd's holder. */
+/** Who the question goes to: the item's sender (…/svara), or the herd's holder (…/fraga). */
 export type AskTo = "avsandaren" | "innehavaren";
 
 /**
- * "Svara avsändaren" and "Fråga uppfödaren" (POST …/fraga, docs/inkorg.md):
- * the question to `to`, and the framed part of a document's photo when there
- * is one, with the rotation and straighten it was drawn in: the API refuses it
- * when the photo has been turned since.
+ * "Svara avsändaren" (POST …/svara) and "Fråga uppfödaren" (POST …/fraga,
+ * docs/inkorg.md): the question to `to`, and the framed part of a document's
+ * photo when there is one, with the rotation and straighten it was drawn in:
+ * the API refuses it when the photo has been turned since. Two routes, so an
+ * older API refuses a reply to the sender rather than mail the holder.
  */
 export async function askBreeder(
   id: number,
@@ -40,15 +41,15 @@ export async function askBreeder(
   const body = part
     ? {
         text,
-        to,
         document: part.document,
         crop: part.crop,
         rotation: part.rotation,
         straighten: part.straighten,
       }
-    : { text, to };
+    : { text };
   try {
-    const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/fraga`, {
+    const path = to === "avsandaren" ? "svara" : "fraga";
+    const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/${path}`, {
       method: "POST",
       body: JSON.stringify(body),
     });

@@ -33,18 +33,17 @@ describe("Svara avsändaren och Fråga uppfödaren", () => {
     expect(
       api.mock.calls.map((c) => [c[0], JSON.parse(c[1]!.body as string)]),
     ).toEqual([
-      ["/v2/inkorg/12/fraga", { text: "Vilken färg?", to: "innehavaren" }],
+      ["/v2/inkorg/12/fraga", { text: "Vilken färg?" }],
       [
         "/v2/inkorg/12/fraga",
         {
           text: "Vilken färg?",
-          to: "innehavaren",
           document: 31,
           crop,
           ...turn,
         },
       ],
-      ["/v2/inkorg/12/fraga", { text: "Vilket år?", to: "avsandaren" }],
+      ["/v2/inkorg/12/svara", { text: "Vilket år?" }],
     ]);
   });
 });

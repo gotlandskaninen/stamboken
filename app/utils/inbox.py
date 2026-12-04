@@ -47,7 +47,7 @@ from utils.individual_commands import lock_individual_for_edit
 from utils.individual_number_v2 import NUMBER_PATTERN, parse_number
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
-from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, forget_recipient, mail_kind
+from utils.mail import MAIL_NO_LONGER_RELEVANT, _normalize, enqueue_mail, forget_recipient, mail_kind
 
 OPEN_STATES = ("ny", "tagen", "vantar_uppfodare", "vantar_foralder", "hos_genbanksansvarig", "ofullstandig")
 CLOSED_STATES = ("klar", "dubblett", "skrap")
@@ -818,9 +818,19 @@ def sender_recipient(item):
     return None
 
 
+def reply_recipient(item):
+    """sender_recipient for "Svara avsändaren", but None when the account or member it names has no address."""
+    recipient = sender_recipient(item)
+    if recipient is not None and recipient[0] != "inbox_sender":
+        model = User if recipient[0] == "user" else Member
+        if _normalize(model.select(model.email).where(model.id == recipient[1]).scalar()) is None:
+            return None
+    return recipient
+
+
 def reply_to(item):
     """Who "Svara avsändaren" mails, as the handler sees it before sending: a name, or the address; None if nobody."""
-    recipient = sender_recipient(item)
+    recipient = reply_recipient(item)
     if recipient is None:
         return None
     kind, ident = recipient

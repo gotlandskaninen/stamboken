@@ -401,7 +401,7 @@ som inget svar har följt före nästa fråga.
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
-| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` eller `innehavaren`, och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
+| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`) eller `innehavaren` (`…/fraga`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"]}`; `user` är `null`, `not_saved` bara när något inte sparades |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
@@ -1323,30 +1323,34 @@ allt i registret är oförändrat sedan dess.
 
 ## Svara avsändaren och fråga uppfödaren
 
-### `POST /api/v2/inkorg/{id}/fraga`
+### `POST /api/v2/inkorg/{id}/fraga` och `POST /api/v2/inkorg/{id}/svara`
 
 **Vem:** handläggaren, med posten i läget `tagen`.
 
+`…/fraga` är "Fråga uppfödaren" och mejlar besättningens innehavare. `…/svara` är "Svara avsändaren"
+och mejlar den som skickade in. De är två adresser, så att ett äldre API svarar 404 på ett svar till
+avsändaren i stället för att mejla innehavaren. Båda tar samma fält:
+
 ```json
-{"text": "Står det G1-2112 eller G1-2113?", "to": "innehavaren", "document": 31, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}, "rotation": 90, "straighten": 0}
+{"text": "Står det G1-2112 eller G1-2113?", "document": 31, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}, "rotation": 90, "straighten": 0}
 ```
 
 | Fält | |
 |---|---|
 | `text` | krävs, högst 2000 tecken |
-| `to` | `avsandaren` ("Svara avsändaren") eller `innehavaren` ("Fråga uppfödaren", standard) |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |
 
 Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
 
-- **`avsandaren`:** till samma mottagare som postens andra mejl (se [Mejl](#mejl)): uppladdarens
+- **`…/svara`:** till samma mottagare som postens andra mejl (se [Mejl](#mejl)): uppladdarens
   konto, länkens medlem för foton från årsrapportens länk, eller adressen en mejlad post kom från,
-  men bara när Gmail har godkänt den (`sender_authenticated`). Det krävs ingen besättning.
+  men bara när Gmail har godkänt den (`sender_authenticated`). Kontot eller medlemmen måste ha en
+  giltig e-postadress. Det krävs ingen besättning.
   Ämnesraden är "Om ditt inskick till Stamboken (ärende 12)". Detaljsvaret visar mottagaren i
   `reply_to` (kontots eller medlemmens namn, eller adressen), och `null` när ingen kan få mejlet.
-- **`innehavaren`:** till besättningens innehavare enligt matrikeln (medlemskapets huvudmedlem).
+- **`…/fraga`:** till besättningens innehavare enligt matrikeln (medlemskapets huvudmedlem).
   Ämnesraden är "Fråga om ett inskick till Stamboken (ärende 12)".
 
 Med `crop` bifogas utsnittet som JPEG, skuret ur originalet när mejlet skickas, utom när originalet
@@ -1356,18 +1360,18 @@ svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 
 Svaret kommer till föreningens brevlåda. Det läggs på posten som händelsen `svar`, med svarets
 foton som nya dokument, bara när Gmail har godkänt avsändarens domän och avsändaren är den som
-fick frågan, postens avsändare (uppladdarens konto eller den mejlade postens adress) eller besättningens innehavare. Väntade posten på svaret
+fick frågan, postens avsändare (uppladdarens konto, länkens medlem eller den mejlade postens adress)
+eller besättningens innehavare. Väntade posten på svaret
 (`vantar_uppfodare`) eller var den `ofullstandig` blir den `tagen` igen, och handläggaren får notisen
 `svar`. Mejlen om en ofullständig post ber avsändaren svara med det som saknas. Annars blir svaret en egen post med `maybe_item` (se
 [Mejlade poster](#mejlade-poster)).
 
 **Svar 200:** posten i listform.
 
-**Fel:** 400 utan text eller med för lång text, med okänt `to`, med `crop` utan `document` eller
-med en rektangel utanför bilden; 403 när anroparen inte arbetar i kön; 404 när dokumentet inte hör
-till posten; 409 när anroparen inte är handläggare, posten inte är `tagen`, avsändaren inte kan få
-mejl (`to` `avsandaren`), eller besättningen saknar innehavare med e-post i matrikeln (`to`
-`innehavaren`).
+**Fel:** 400 utan text eller med för lång text, med `crop` utan `document` eller med en rektangel
+utanför bilden; 403 när anroparen inte arbetar i kön; 404 när dokumentet inte hör till posten; 409
+när anroparen inte är handläggare, posten inte är `tagen`, avsändaren inte kan få mejl (`…/svara`),
+eller besättningen saknar innehavare med e-post i matrikeln (`…/fraga`).
 
 ## Mejlade poster
 
