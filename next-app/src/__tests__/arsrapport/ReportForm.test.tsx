@@ -1718,7 +1718,7 @@ describe("ReportForm", () => {
     const headline = await screen.findByText(
       /Klart\. Årsrapporten för G9001 kom in/,
     );
-    expect(document.activeElement).toBe(headline); // a screen reader hears it
+    await waitFor(() => expect(document.activeElement).toBe(headline)); // a screen reader hears it
     expect(a.dryRun).toHaveBeenCalledTimes(1);
     expect(a.submitReport).toHaveBeenCalledTimes(2);
     const [first, second] = a.submitReport.mock.calls.map(
