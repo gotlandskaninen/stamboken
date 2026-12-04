@@ -495,7 +495,8 @@ export function IndividualDetail({
         ...formData,
         id: individual.id,
       });
-    } else if (isEditing) {
+    } else if (isEditing && Object.keys(formData).length > 0) {
+      // Only a form typed back to the saved values clears the draft; one opened with ?edit=true and untouched keeps it.
       clearFormData(env, individual.number || "");
     }
   }, [formData, isDirty, isEditing, individual.number, individual.id, env]);

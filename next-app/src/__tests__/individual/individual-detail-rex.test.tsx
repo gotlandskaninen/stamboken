@@ -149,6 +149,12 @@ describe("individual-detail namn och kön (#368)", () => {
     expect(localStorage.getItem("herdbook-edit-demo-G1-2401")).toBeNull();
   });
 
+  it("sidan öppnad med ?edit=true raderar inte utkastet", () => {
+    saveFormData("demo", "G1-2401", { name: "Nytt", id: 1 }); // search is edit=true
+    render(ui({ ...individual, is_registered: false }));
+    expect(localStorage.getItem("herdbook-edit-demo-G1-2401")).not.toBeNull();
+  });
+
   it("ett utkast från den andra miljön tas inte fram", () => {
     search.value = "";
     saveFormData("prod", "G1-2401", { name: "Nytt", id: 1 });
