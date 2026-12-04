@@ -1344,6 +1344,7 @@ avsändaren i stället för att mejla innehavaren. Båda tar samma fält:
 | Fält | |
 |---|---|
 | `text` | krävs, högst 2000 tecken |
+| `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga` och `avsandaren` på `…/svara` |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |
@@ -1374,10 +1375,11 @@ eller besättningens innehavare. Väntade posten på svaret
 
 **Svar 200:** posten i listform.
 
-**Fel:** 400 utan text eller med för lång text, med `crop` utan `document` eller med en rektangel
-utanför bilden; 403 när anroparen inte arbetar i kön; 404 när dokumentet inte hör till posten; 409
-när anroparen inte är handläggare, posten inte är `tagen`, avsändaren inte kan få mejl (`…/svara`),
-eller besättningen saknar innehavare med e-post i matrikeln (`…/fraga`).
+**Fel:** 400 utan text eller med för lång text, med ett `to` som inte hör till adressen, med `crop`
+utan `document` eller med en rektangel utanför bilden; 403 när anroparen inte arbetar i kön; 404 när
+dokumentet inte hör till posten; 409 när anroparen inte är handläggare, posten inte är `tagen`,
+avsändaren inte kan få mejl (`…/svara`), eller besättningen saknar innehavare med e-post i matrikeln
+(`…/fraga`).
 
 ## Mejlade poster
 

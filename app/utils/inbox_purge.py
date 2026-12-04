@@ -116,7 +116,7 @@ def remove_originals(paths, folder="inkorg/original"):
 def _delete_rows(where):
     """
     In the caller's transaction: deletes the items matching `where`, with their documents, events and notices, and
-    the mail queue forgets their sender. An item that put something on a rabbit (_saved) stays, and loses its
+    the mail queue forgets their sender. An item that put something on a rabbit (inbox.saved_items) stays, and loses its
     originals and its text instead. Returns the paths for remove_originals.
     """
     ids = _lock(InboxItem.select(InboxItem.id).where(where))

@@ -1301,12 +1301,21 @@ class TestChooseHerd(GmailTest):
         # A wrong choice can be made again until something is saved through the item.
         self.assertEqual([c["herd"] for c in self.choices()], ["G1", "M3"])
         self.assertEqual(self.choose("G1").status_code, 200)
+        elsewhere = db.YearlyHerdReport.create(herd=self.herds[0].id, report_date=date.today(), data="{}")
         saves = {
             "rabbit": db.InboxDocument.update(individual=db.Individual.select().first()).where(
                 db.InboxDocument.id == document.id
             ),
             "sale or litter from the form": db.InboxOperation.insert(operation_id=uuid.uuid4(), document=document.id),
             "matrikel": db.InboxEvent.insert(item=self.mailed.id, kind="matrikel_andrad", detail={}),
+            "year form changed through another item": db.YearlyReportSubmission.insert(
+                report=elsewhere,
+                submission_key=uuid.uuid4(),
+                source="paper",
+                user=self.helper.id,
+                data={"inbox_item_id": self.mailed.id},
+                request_hash="h",
+            ),
             "year form": db.YearlyHerdReport.insert(
                 herd=self.herds[0].id, report_date=date.today(), data="{}", inbox_item_id=self.mailed.id
             ),
@@ -1320,6 +1329,7 @@ class TestChooseHerd(GmailTest):
                 db.InboxEvent.delete().where(db.InboxEvent.kind == "matrikel_andrad").execute()
                 db.YearlyHerdReport.delete().where(db.YearlyHerdReport.inbox_item_id == self.mailed.id).execute()
                 db.InboxOperation.delete().where(db.InboxOperation.document == document.id).execute()
+                db.YearlyReportSubmission.delete().execute()
 
     def reload_document(self, document):
         return db.InboxDocument.get_by_id(document.id)

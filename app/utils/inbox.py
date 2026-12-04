@@ -38,6 +38,7 @@ from utils.database import (
     User,
     YearlyHerdReport,
     YearlyReportRound,
+    YearlyReportSubmission,
     not_voided,
 )
 from utils.herd_tracking import HerdTrackingError
@@ -1618,6 +1619,10 @@ def _herd_refusal(item):
         saved_items().where(InboxDocument.item == item.id).exists()
         or item.events.where(InboxEvent.kind.in_(("sparad", "matrikel_andrad"))).exists()
         or YearlyHerdReport.select().where(YearlyHerdReport.inbox_item_id == item.id).exists()
+        # a later Ändra through another item moves the report's inbox_item_id; the submission keeps this one
+        or YearlyReportSubmission.select()
+        .where(YearlyReportSubmission.data.contains({"inbox_item_id": item.id}))
+        .exists()
     ):
         return "Något är redan sparat genom posten, så besättningen kan inte bytas."
     return None
