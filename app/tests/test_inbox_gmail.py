@@ -1220,6 +1220,16 @@ class TestAskBreeder(GmailTest):
         shown = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["events"]
         self.assertEqual([e["from"] for e in shown if e["kind"] == "svar"], [name])  # who answered, by name
 
+    def test_a_question_to_one_who_is_no_longer_a_manager_never_goes(self):
+        db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
+        resp = self.client.post(f"/api/v2/inkorg/{self.item_id}/fraga-genbanksansvarig", json={"text": "Fråga"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        db.User.update(_privileges="[]").where(db.User.id == self.manager.id).execute()  # left the role meanwhile
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual(relay.sent, [])
+        self.assertEqual([q.status for q in self.questions()], ["cancelled"])
+
     def test_a_manager_never_asks_only_themselves_and_an_item_without_a_genebank_asks_nobody(self):
         db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
         item = db.InboxItem.get_by_id(self.item_id)

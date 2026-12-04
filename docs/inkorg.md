@@ -1384,7 +1384,8 @@ Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
 
 Med `crop` bifogas utsnittet som JPEG, skuret ur originalet när mejlet skickas, utom när originalet
 hunnit raderas. Är frågans text gallrad när mejlet ska gå stoppas det. En fråga till innehavaren
-eller till genbanksansvarig stoppas också när posten har stängts. Ett svar till avsändaren går ändå, eftersom det kan vara
+eller till genbanksansvarig stoppas också när posten har stängts, och en fråga till genbanksansvarig när
+mottagaren inte längre är genbanksansvarig för postens genbank. Ett svar till avsändaren går ändå, eftersom det kan vara
 svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 
 Svaret kommer till föreningens brevlåda. Det läggs på posten som händelsen `svar`, med svarets

@@ -755,10 +755,11 @@ def ask_breeder(
         recipients, herd_id = [("member", holder.id)], chosen.id
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     for recipient in recipients:
+        manager = {"manager": recipient[1]} if to == "genbanksansvarig" else {}  # checked again when it goes
         enqueue_mail(
             "inlasning.fraga",
             *recipient,
-            {"item_id": item.id, "event_id": event.id},
+            {"item_id": item.id, "event_id": event.id, **manager},
             ref=("inbox_item", item.id),
             herd=herd_id,
             genebank=item.genebank_id,
@@ -787,7 +788,8 @@ def _cropped(document, rect, rotation, straighten):
 def _question_mail(params):
     """The question as it stands when the mail goes, with its frame cut from the original; none once its text is
     purged, nor, for a question to the holder, once the item is closed (a reply to the sender may be what closes it,
-    "Besvarat"). The frame is left out when the original is gone."""
+    "Besvarat"), nor to one who is no longer a manager of the item's genebank. The frame is left out when the original
+    is gone."""
     event = InboxEvent.get_or_none((InboxEvent.id == params["event_id"]) & (InboxEvent.item == params["item_id"]))
     if event is None or "text" not in (event.detail or {}):
         return None
@@ -795,6 +797,11 @@ def _question_mail(params):
     to_manager = event.detail.get("to") == "genbanksansvarig"
     if event.item.state in inbox.CLOSED_STATES and not to_sender:
         return None
+    if to_manager:
+        genebank = event.item.genebank_id
+        managers = inbox.queue_workers(genebank, managers_only=True) if genebank else []
+        if params.get("manager") not in {manager.id for manager in managers}:
+            return None
     detail, attachments = event.detail, []
     document = InboxDocument.get_or_none(InboxDocument.id == detail["document"]) if "crop" in detail else None
     if document is not None and document.original_path is not None:
