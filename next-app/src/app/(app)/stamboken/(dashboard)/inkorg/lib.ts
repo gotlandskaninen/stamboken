@@ -82,6 +82,8 @@ export interface InboxDocument {
   verified_at?: string | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */
   individual_genebank_id?: number | null;
+  /** "Fråga uppfödaren": the herd of the rabbit's breeder, as the item detail tells it (docs/inkorg.md). */
+  breeder_herd?: string | null;
 }
 
 // The image reading (docs/inkorg.md, "Tolkning"): its status on a document and

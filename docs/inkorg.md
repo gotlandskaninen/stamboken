@@ -260,7 +260,7 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 ```
 
 `herd_choices` är avsändarens besättningar för en post som saknar besättning (se
-[Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)).
+[Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, och varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" mejlar (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)).
 `message` är `null` när texten är gallrad (se [Gallring](#gallring)). `sender_address` är avsändarens
 adress för en mejlad post och `null` för uppladdningar. Den nollas när posten är stängd och inget mejl
 till avsändaren väntar, och senast 30 dagar efter stängningen. `report_year` är årsrapportrundans år
@@ -1337,7 +1337,7 @@ allt i registret är oförändrat sedan dess.
 
 **Vem:** handläggaren, med posten i läget `tagen`.
 
-`…/fraga` är "Fråga uppfödaren" och mejlar besättningens innehavare. `…/svara` är "Svara avsändaren"
+`…/fraga` är "Fråga uppfödaren" och mejlar uppfödaren av kaninen på intyget. `…/svara` är "Svara avsändaren"
 och mejlar den som skickade in. De är två adresser, så att ett äldre API svarar 404 på ett svar till
 avsändaren i stället för att mejla innehavaren. Båda tar samma fält:
 
@@ -1350,7 +1350,7 @@ avsändaren i stället för att mejla innehavaren. Båda tar samma fält:
 | `text` | krävs, högst 2000 tecken |
 | `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga` och `avsandaren` på `…/svara` |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
-| `document` | krävs med `crop`: dokumentet som utsnittet är ur |
+| `document` | krävs med `crop`: dokumentet som utsnittet är ur. Krävs alltid på `…/fraga`: intyget vars uppfödare får frågan |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |
 
 Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
@@ -1361,8 +1361,12 @@ Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
   giltig e-postadress. Det krävs ingen besättning.
   Ämnesraden är "Om ditt inskick till Stamboken (ärende 12)". Detaljsvaret visar mottagaren i
   `reply_to` (kontots eller medlemmens namn, eller adressen), och `null` när ingen kan få mejlet.
-- **`…/fraga`:** till besättningens innehavare enligt matrikeln (medlemskapets huvudmedlem).
-  Ämnesraden är "Fråga om ett inskick till Stamboken (ärende 12)".
+- **`…/fraga`:** till uppfödaren, innehavaren enligt matrikeln (medlemskapets huvudmedlem) av
+  besättningen som kaninen på `document` kommer från: den sparade kaninens ursprungsbesättning, annars
+  besättningen i numret som förslaget hittade, annars besättningen som lästs i numret eller som
+  säljarens. Det är aldrig postens besättning som sådan: den är avsändarens, ofta en köpares.
+  Detaljsvaret visar besättningen i dokumentets `breeder_herd`, och `null` när den inte går att
+  läsa ut. Ämnesraden är "Fråga om ett inskick till Stamboken (ärende 12)".
 
 Med `crop` bifogas utsnittet som JPEG, skuret ur originalet när mejlet skickas, utom när originalet
 hunnit raderas. Är frågans text gallrad när mejlet ska gå stoppas det. En fråga till innehavaren
@@ -1380,10 +1384,10 @@ eller besättningens innehavare. Väntade posten på svaret
 **Svar 200:** posten i listform.
 
 **Fel:** 400 utan text eller med för lång text, med ett `to` som inte hör till adressen, med `crop`
-utan `document` eller med en rektangel utanför bilden; 403 när anroparen inte arbetar i kön; 404 när
-dokumentet inte hör till posten; 409 när anroparen inte är handläggare, posten inte är `tagen`,
-avsändaren inte kan få mejl (`…/svara`), eller besättningen saknar innehavare med e-post i matrikeln
-(`…/fraga`).
+utan `document`, på `…/fraga` utan `document`, eller med en rektangel utanför bilden; 403 när
+anroparen inte arbetar i kön; 404 när dokumentet inte hör till posten; 409 när anroparen inte är
+handläggare, posten inte är `tagen`, avsändaren inte kan få mejl (`…/svara`), eller uppfödarens
+besättning inte går att läsa ut eller saknar innehavare med e-post i matrikeln (`…/fraga`).
 
 ## Byte av kön på en kanin med intyg
 

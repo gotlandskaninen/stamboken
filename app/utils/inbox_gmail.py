@@ -700,8 +700,9 @@ def _receipt_mail(params):
 def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, straighten=None, *, to="innehavaren"):
     """
     "Fråga uppfödaren" (POST …/fraga) and "Svara avsändaren" (POST …/svara), by the item's handler: the question (and
-    the frame of the photo it is about) is an event on the item, inlasning.fraga goes to the herd's holder per the
-    member register or, `to` "avsandaren", to the item's sender (inbox.reply_recipient), and the item waits for the
+    the frame of the photo it is about) is an event on the item, inlasning.fraga goes to the breeder of the rabbit on
+    `document_id` (the holder of inbox.breeder_herd per the member register, never of the item's herd, which is the
+    sender's) or, `to` "avsandaren", to the item's sender (inbox.reply_recipient), and the item waits for the
     answer. The answer comes back through read_message. The frame comes with the rotation
     and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     """
@@ -721,22 +722,28 @@ def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, st
         if drawn != (document.rotation, document.straighten):
             raise inbox.InboxError(409, "Fotot har vridits sedan utsnittet ritades. Rita utsnittet igen.")
         detail.update(document=document.id, rotation=document.rotation, straighten=document.straighten, crop=crop)
+    herd_id = item.herd_id
     if to == "avsandaren":
         recipient = inbox.reply_recipient(item)
         if recipient is None:
             raise inbox.InboxError(409, "Avsändaren kan inte få mejl: adressen saknas eller är inte bekräftad.")
     else:
-        holder = inbox.herd_holder(item.herd_id)
+        if isinstance(document_id, bool) or not isinstance(document_id, int):
+            raise inbox.InboxError(400, "Ange dokumentet som frågan gäller.")
+        herd = inbox.breeder_herd(item, inbox.document_of(item, document_id))
+        if herd is None:
+            raise inbox.InboxError(409, "Uppfödarens besättning går inte att läsa ut av intyget. Svara avsändaren.")
+        holder = inbox.herd_holder(herd.id)
         if holder is None or _normalize(holder.email) is None:
-            raise inbox.InboxError(409, "Besättningen har ingen innehavare med e-post i matrikeln.")
-        recipient = ("member", holder.id)
+            raise inbox.InboxError(409, f"Besättningen {herd.herd} har ingen innehavare med e-post i matrikeln.")
+        recipient, herd_id = ("member", holder.id), herd.id
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     enqueue_mail(
         "inlasning.fraga",
         *recipient,
         {"item_id": item.id, "event_id": event.id},
         ref=("inbox_item", item.id),
-        herd=item.herd_id,
+        herd=herd_id,
         genebank=item.genebank_id,
         created_by=user.id,
     )

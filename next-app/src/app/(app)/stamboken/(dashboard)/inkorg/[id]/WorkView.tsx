@@ -632,7 +632,11 @@ export function WorkView({
               <AskBreeder
                 itemId={item.id}
                 replyTo={item.reply_to ?? null}
-                herd={item.herd}
+                breeder={
+                  doc?.breeder_herd
+                    ? { document: doc.id, herd: doc.breeder_herd }
+                    : null
+                }
                 // A part of the photo at an unsaved angle would be cut at the saved one.
                 documentId={doc && !masking && !unsavedAngle ? doc.id : null}
                 crop={

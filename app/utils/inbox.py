@@ -43,7 +43,7 @@ from utils.database import (
 )
 from utils.herd_tracking import HerdTrackingError
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
-from utils.inbox_proposal import SALE_READING, build_proposal, sale_part
+from utils.inbox_proposal import SALE_READING, _herd_read, build_proposal, sale_part
 from utils.individual_commands import lock_individual_for_edit
 from utils.individual_number_v2 import NUMBER_PATTERN, parse_number
 from utils.individual_policy import Role
@@ -1359,7 +1359,10 @@ def item_detail(item, user):
         "sender_address": item.sender_address,
         "reply_to": reply_to(item),
         "herd_choices": herd_choices(item),
-        "documents": documents_json(documents, report_photo(item), user),
+        "documents": [
+            {**shown, "breeder_herd": getattr(breeder_herd(item, document), "herd", None)}
+            for shown, document in zip(documents_json(documents, report_photo(item), user), documents, strict=True)
+        ],
         "events": [
             {
                 "id": e.id,
@@ -1598,6 +1601,33 @@ def require_saving(item, document, user):
         raise InboxError(409, "Posten väntar. Gör den till tagen igen för att spara.")
     if document.done_at is not None:
         raise InboxError(409, "Dokumentet är redan klart.")
+
+
+def breeder_herd(item, document):
+    """
+    "Fråga uppfödaren": the herd the rabbit on `document` comes from, whose holder bred it and filled in the paper
+    (as `saved` reasons): the bound rabbit's herd of origin, else the herd in the number its proposal found, else the
+    herd read in its number or as its seller's. A year form's is the item's herd, which it reports for. None when
+    none of these is a herd in Stamboken: the item's herd is the sender's, often a buyer's, and never stands in.
+    """
+    if document.doc_type == "arsblankett":
+        return Herd.get_or_none(Herd.id == item.herd_id)
+    rabbit = bound_rabbit(document)
+    if rabbit is not None:
+        return Individual.get_by_id(rabbit).origin_herd
+    fields = (document.proposal or {}).get("fields") or {}
+    number = (fields.get("individual") or fields.get("paper_number") or {}).get("value")
+    raw = document.interpretation if isinstance(document.interpretation, dict) else {}
+    sale = raw.get(SALE_READING) if isinstance(raw.get(SALE_READING), dict) else {}
+    first = Herd.select(Herd.herd).where(Herd.genebank == item.genebank_id).order_by(Herd.herd).first()
+    letter = first.herd[:1] if first and item.genebank_id else ""  # for a number read without its letter
+    found_number = number.split("-")[0] if isinstance(number, str) else None
+    for text in (found_number, raw.get("genbanksnr"), sale.get("saljare_besattning")):
+        herd = _herd_read(text, letter) if isinstance(text, str) else None
+        found = Herd.get_or_none(Herd.herd == herd) if herd else None
+        if found is not None:
+            return found
+    return None
 
 
 def herd_holder(herd_id):

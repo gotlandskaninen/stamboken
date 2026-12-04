@@ -3,7 +3,7 @@
 {% block body %}
 Hej!
 
-{% if to_sender %}Det här gäller det du skickade till Stamboken:{% else %}Vi lägger in ett intyg som gäller din besättning och har en fråga:{% endif %}
+{% if to_sender %}Det här gäller det du skickade till Stamboken:{% else %}Vi lägger in ett intyg för en kanin från din besättning och har en fråga:{% endif %}
 
 {{ text }}
 {% if crop %}

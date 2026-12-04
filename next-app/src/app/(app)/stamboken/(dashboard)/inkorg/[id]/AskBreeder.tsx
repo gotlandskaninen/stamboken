@@ -5,15 +5,12 @@ import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
 import styles from "../inkorg.module.css";
 
-const LABEL: Record<AskTo, string> = {
-  avsandaren: "Svara avsändaren",
-  innehavaren: "Fråga uppfödaren",
-};
-
 /**
  * "Svara avsändaren" and "Fråga uppfödaren": a question by mail to the item's
  * sender (`replyTo`, who the API says gets it, null when nobody can) or to the
- * holder of `herd`, who answers by replying. The form says who gets the mail
+ * breeder of the rabbit on the document shown, the holder of `breeder.herd`
+ * (the document's breeder_herd, null when it cannot be told), who answers by
+ * replying. The form says who gets the mail
  * before it goes. With "Bifoga utsnitt" a frame lies on the photo (the caller
  * draws it with the photo's rectangle editor) and its part of the photo goes
  * along. `crop` is the frame in the document's saved rotation, as the API
@@ -22,7 +19,7 @@ const LABEL: Record<AskTo, string> = {
 export function AskBreeder({
   itemId,
   replyTo,
-  herd,
+  breeder,
   documentId,
   crop,
   turn,
@@ -30,7 +27,7 @@ export function AskBreeder({
 }: {
   itemId: number;
   replyTo: string | null;
-  herd: string | null;
+  breeder: { document: number; herd: string } | null;
   documentId: number | null;
   crop: Rect | null;
   turn: { rotation: number; straighten: number } | null;
@@ -48,9 +45,13 @@ export function AskBreeder({
     onFrame(false);
   };
 
+  const label: Record<AskTo, string> = {
+    avsandaren: "Svara avsändaren",
+    innehavaren: `Fråga uppfödaren (${breeder?.herd})`,
+  };
   const choices = [
     ...(replyTo ? (["avsandaren"] as const) : []),
-    ...(herd ? (["innehavaren"] as const) : []),
+    ...(breeder ? (["innehavaren"] as const) : []),
   ];
   if (!choices.length) return null;
 
@@ -65,7 +66,7 @@ export function AskBreeder({
             aria-expanded={false}
             onClick={() => setTo(choice)}
           >
-            {LABEL[choice]}
+            {label[choice]}
           </button>
         ))}
       </div>
@@ -74,7 +75,7 @@ export function AskBreeder({
   return (
     <form
       className={styles.ask}
-      aria-label={LABEL[to]}
+      aria-label={label[to]}
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
@@ -82,7 +83,13 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
-          const res = await askBreeder(itemId, text, part, to);
+          const res = await askBreeder(
+            itemId,
+            text,
+            part,
+            to,
+            to === "innehavaren" ? (breeder?.document ?? null) : null,
+          );
           if (res.ok) close();
           else setError(res.problem.detail);
         });
@@ -91,7 +98,7 @@ export function AskBreeder({
       <label className="sb-label">
         {to === "avsandaren"
           ? `Mejlet går till ${replyTo}. Svaret hamnar här.`
-          : `Frågan går per mejl till innehavaren av ${herd}. Svaret hamnar här.`}
+          : `Frågan går per mejl till uppfödaren, innehavaren av ${breeder?.herd}. Svaret hamnar här.`}
         <textarea
           className="sb-input"
           value={text}

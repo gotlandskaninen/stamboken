@@ -436,8 +436,11 @@ class TestSorting(GmailTest):
         inbox.change_state(taken, self.helper, "ofullstandig", note=f"Saknas, se {link}")
         self.assertNotIn(mac, str(list(taken.events.dicts())))
         asked = self.item(0)
+        certificate = asked.documents.get()
+        reading = {"interpretation_status": "klar", "interpretation": {"genbanksnr": "G1"}}
+        db.InboxDocument.update(**reading).where(db.InboxDocument.id == certificate.id).execute()
         inbox.take(asked, self.helper, over=False)
-        inbox_gmail.ask_breeder(asked, self.helper, f"Är det din länk? {link}")
+        inbox_gmail.ask_breeder(asked, self.helper, f"Är det din länk? {link}", certificate.id)
         self.assertNotIn(mac, str(list(asked.events.dicts())))
 
     def test_a_delivery_report_quoting_the_link_stores_no_token(self):  # FA3
@@ -985,10 +988,17 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(resp.status_code, 201, resp.get_json())
         self.item_id = resp.get_json()["item"]["id"]
         self.document = db.InboxDocument.get(db.InboxDocument.item == self.item_id)
+        self.read_as(self.document, {"genbanksnr": "G1"})  # the certificate of a rabbit bred in the item's herd
         inbox.take(db.InboxItem.get_by_id(self.item_id), self.helper, over=False)
         self.login("hjalp")
 
+    def read_as(self, document, reading):
+        db.InboxDocument.update(interpretation_status="klar", interpretation=reading).where(
+            db.InboxDocument.id == document.id
+        ).execute()
+
     def ask(self, **body):
+        body = {"document": self.document.id, **body}  # the certificate the question is about, as the UI sends it
         return self.client.post(f"/api/v2/inkorg/{self.item_id}/fraga", json=body)
 
     def questions(self):
@@ -1083,7 +1093,8 @@ class TestAskBreeder(GmailTest):
             {},
             {"text": "   "},
             {"text": "x" * 2001},
-            {"text": "Fråga", "crop": {"x": 0, "y": 0, "w": 1, "h": 1}},
+            {"text": "Fråga", "document": None, "crop": {"x": 0, "y": 0, "w": 1, "h": 1}},
+            {"text": "Fråga", "document": None},  # no certificate: whose breeder?
             {"text": "Fråga", "document": self.document.id, "crop": {"x": 0.5, "y": 0, "w": 0.6, "h": 1}},
         ):
             with self.subTest(body=body):
@@ -1102,6 +1113,34 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(self.ask(text="Fråga igen").status_code, 409)  # it already waits
         self.assertEqual(len(self.questions()), 1)
         self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "vantar_uppfodare")
+
+    def test_the_breeder_on_the_certificate_is_asked_never_the_holder_of_the_herd_the_item_came_for(self):
+        # A buyer (the item's herd, G1) sends in the paper they got with a rabbit bred in G2.
+        breeder = self.holder(self.herds[1], address="uppfodare@example.org", first_name="Uppfödare")
+        for reading in ({"genbanksnr": "G2"}, {"genbanksnr": "2"}, {"forsaljning": {"saljare_besattning": "G2"}}):
+            with self.subTest(reading=reading):
+                self.read_as(self.document, reading)
+                detail = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()
+                self.assertEqual(detail["documents"][0]["breeder_herd"], "G2")
+        resp = self.ask(text="Vilken färg har kaninen?")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        (row,) = self.questions()
+        self.assertEqual((row.recipient_kind, row.recipient_id, row.herd_id), ("member", breeder.id, self.herds[1].id))
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual([to for _, _, to in relay.sent], [["uppfodare@example.org"]])
+
+    def test_the_bound_rabbits_herd_of_origin_comes_first_and_without_a_breeder_nobody_is_mailed(self):
+        rabbit = db.Individual.select().where(db.Individual.origin_herd == self.herds[1].id).first()
+        db.InboxDocument.update(individual=rabbit).where(db.InboxDocument.id == self.document.id).execute()
+        detail = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()
+        self.assertEqual(detail["documents"][0]["breeder_herd"], "G2")  # not the G1 read on the paper
+        db.InboxDocument.update(individual=None).where(db.InboxDocument.id == self.document.id).execute()
+        self.read_as(self.document, {"genbanksnr": "G99"})  # no such herd
+        detail = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()
+        self.assertIsNone(detail["documents"][0]["breeder_herd"])
+        self.assertEqual(self.ask(text="Fråga").status_code, 409)
+        self.assertEqual((self.questions(), db.InboxItem.get_by_id(self.item_id).state), ([], "tagen"))
 
     def test_the_answer_of_the_one_asked_comes_back_to_the_handler(self):
         self.assertEqual(self.ask(text="Vilken färg har kaninen?").status_code, 200)
@@ -1140,7 +1179,8 @@ class TestAskBreeder(GmailTest):
         self.read()
         by_mail = self.taken(self.items()[-1])
         self.assertIsNone(by_mail.herd_id)  # an unknown sender: no herd, so no holder to ask
-        self.assertEqual(self.post(f"/{by_mail.id}/fraga", text="Fråga").status_code, 409)
+        unread = by_mail.documents.get().id
+        self.assertEqual(self.post(f"/{by_mail.id}/fraga", text="Fråga", document=unread).status_code, 409)
         relay = self.relay()
         mail.send_pending()  # the mail's receipt
         for item, recipient, address, shown in (
@@ -1240,7 +1280,7 @@ class TestAskBreeder(GmailTest):
         to_holder = db.InboxItem.get_by_id(self.item_id)
         to_sender = self.taken(self.item(0))
         db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
-        self.assertEqual(self.post(f"/{to_holder.id}/fraga", text="Fråga").status_code, 200)
+        self.assertEqual(self.post(f"/{to_holder.id}/fraga", text="Fråga", document=self.document.id).status_code, 200)
         self.assertEqual(self.post(f"/{to_sender.id}/svara", text="Svar").status_code, 200)
         for item in (to_holder, to_sender):
             inbox.change_state(self.reload(item), self.helper, "skrap")

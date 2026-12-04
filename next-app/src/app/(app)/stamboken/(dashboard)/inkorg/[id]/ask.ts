@@ -8,15 +8,16 @@ import type { InboxItem, Rect } from "../lib";
 const isId = (n: unknown): n is number =>
   Number.isSafeInteger(n) && (n as number) > 0;
 
-/** Who the question goes to: the item's sender (…/svara), or the herd's holder (…/fraga). */
+/** Who the question goes to: the item's sender (…/svara), or the certificate's breeder (…/fraga). */
 export type AskTo = "avsandaren" | "innehavaren";
 
 /**
  * "Svara avsändaren" (POST …/svara) and "Fråga uppfödaren" (POST …/fraga,
  * docs/inkorg.md): the question to `to`, and the framed part of a document's
  * photo when there is one, with the rotation and straighten it was drawn in:
- * the API refuses it when the photo has been turned since. Two routes, so an
- * older API refuses a reply to the sender rather than mail the holder.
+ * the API refuses it when the photo has been turned since. "Fråga uppfödaren"
+ * names the `document` whose breeder is asked. Two routes, so an older API
+ * refuses a reply to the sender rather than mail the holder.
  */
 export async function askBreeder(
   id: number,
@@ -28,8 +29,14 @@ export async function askBreeder(
     straighten: number;
   } | null = null,
   to: AskTo = "innehavaren",
+  document: number | null = null,
 ): Promise<ActionResult<InboxItem>> {
-  if (!isId(id) || typeof text !== "string" || (part && !isId(part.document)))
+  if (
+    !isId(id) ||
+    typeof text !== "string" ||
+    (part && !isId(part.document)) ||
+    (document !== null && !isId(document))
+  )
     return {
       ok: false,
       problem: {
@@ -46,7 +53,9 @@ export async function askBreeder(
         rotation: part.rotation,
         straighten: part.straighten,
       }
-    : { text };
+    : document !== null
+      ? { text, document }
+      : { text };
   try {
     const path = to === "avsandaren" ? "svara" : "fraga";
     const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/${path}`, {
