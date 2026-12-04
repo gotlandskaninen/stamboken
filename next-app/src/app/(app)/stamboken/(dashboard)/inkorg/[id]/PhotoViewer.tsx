@@ -310,8 +310,12 @@ export function PhotoViewer({
     const { width, height } = stage.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY, rect: mask.rects[i] };
     const target = e.currentTarget as HTMLElement;
-    target.setPointerCapture(e.pointerId);
-    dragging.current = true; // after the capture, which can throw before the release listeners are on
+    try {
+      target.setPointerCapture(e.pointerId);
+    } catch {
+      return; // the pointer is gone already (NotFoundError): no drag
+    }
+    dragging.current = true;
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
       const dx = (ev.clientX - start.x) / width;

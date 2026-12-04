@@ -432,8 +432,6 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
     box.setPointerCapture = () => {
       throw new DOMException("No active pointer", "NotFoundError");
     };
-    // React reports an error thrown in a handler and goes on.
-    vi.spyOn(console, "error").mockImplementation(() => {});
     act(() => pointer("pointerdown", 1, 60));
     box.setPointerCapture = vi.fn();
     // A mouse holds the rectangle; two fingers on the photo do not zoom meanwhile.
