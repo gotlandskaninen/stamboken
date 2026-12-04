@@ -581,7 +581,7 @@ export function RegisterRabbitDialog({
             </Alert>
             {success.certificate_error && (
               <Alert severity="warning" sx={{ mb: 2 }}>
-                {/^[a-z_]+$/.test(success.certificate_error)
+                {/^[a-z0-9_]+$/.test(success.certificate_error)
                   ? t("litterRoster.certificateErrorRetry")
                   : t("litterRoster.certificateError", {
                       error: success.certificate_error,

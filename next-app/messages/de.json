@@ -520,9 +520,9 @@
     "markDeadCancel": "Abbrechen",
     "markDeadCheckbox": "Jungtier {{position}} als tot markieren",
     "errorLitterSizeRequired": "Geben Sie die Anzahl der geborenen Jungtiere ein, bevor ein Jungtier registriert werden kann.",
-    "errorFullBorn": "Der Wurf ist voll: alle {{born}} geborenen Jungtiere haben bereits eine Individualnummer.",
-    "errorCertificateQuota": "Für den Wurf sind keine Zertifikate mehr übrig: {{max}} Zertifikate, so viele wie nach 6 Wochen lebten, sind bereits ausgestellt.",
-    "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Erstellen Sie das Zertifikat auf der Seite des Kaninchens.",
+    "errorFullBorn": "Der Wurf ist voll: bis zur Anzahl der geborenen Jungtiere ({{born}}) gibt es keine Individualnummern mehr.",
+    "errorCertificateQuota": "Für den Wurf sind keine Zertifikate mehr übrig: es wurden bereits so viele Zertifikate ausgestellt, wie nach 6 Wochen Jungtiere lebten.",
+    "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Sehen oder erstellen Sie das Zertifikat auf der Seite des Kaninchens.",
     "registerDisabledOrder": "Die Jungtiere werden von oben in der Wurfliste registriert. Ziehen Sie das Jungtier nach oben, wenn es vor den anderen registriert werden soll."
   },
   "bunny": {

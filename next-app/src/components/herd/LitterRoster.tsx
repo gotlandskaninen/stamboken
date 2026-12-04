@@ -272,11 +272,17 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const isUndecided = (b: RosterBunny) =>
     !b.individual && b.fate === "undecided";
   const firstUndecided = roster.find(isUndecided);
-  // Another kit to register after the one in the dialog
+  // The next kit after the one in the dialog, if the litter has a number for it
   const hasNextKit = roster.some(
-    (b) => b.id !== promoteBunnyId && isUndecided(b),
+    (b) =>
+      b.id !== promoteBunnyId && isUndecided(b) && b.provisional_number != null,
   );
   const activeEditBunny = roster.find((b) => b.id === editBunnyId) ?? null;
+  // After a registration or a refusal (the roster may have changed elsewhere)
+  const closePromote = () => {
+    setPromoteBunnyId(null);
+    fetchRoster();
+  };
 
   return (
     <div className={styles["mb-roster"]} data-testid="litter-roster">
@@ -704,16 +710,16 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           bunny={activeBunny}
           breeding={breeding}
           herdId={herdId}
-          onClose={() => setPromoteBunnyId(null)}
-          onPromoted={() => {
-            setPromoteBunnyId(null);
-            fetchRoster();
-          }}
+          onClose={closePromote}
+          onPromoted={closePromote}
           onRegisterAnother={
             hasNextKit
               ? async () => {
-                  const fresh = await fetchRoster();
-                  setPromoteBunnyId(fresh?.find(isUndecided)?.id ?? null);
+                  setPromoteBunnyId(null);
+                  const next = (await fetchRoster())?.find(isUndecided);
+                  if (next?.provisional_number != null) {
+                    setPromoteBunnyId(next.id);
+                  }
                 }
               : undefined
           }

@@ -215,11 +215,7 @@ export function BunnyPromoteDialog({
       case "litter_size_required":
         return t("litterRoster.errorLitterSizeRequired");
       case "certificate_quota_exceeded":
-        return breeding.litter_size6w != null
-          ? t("litterRoster.errorCertificateQuota", {
-              max: breeding.litter_size6w,
-            })
-          : raw;
+        return t("litterRoster.errorCertificateQuota");
       case "too_young": {
         const birthMs = breeding.birth_date
           ? new Date(breeding.birth_date).getTime()
@@ -473,7 +469,7 @@ export function BunnyPromoteDialog({
               {success.certificate_error && (
                 <Alert severity="warning" sx={{ mb: 2 }}>
                   {/* An API key such as individual_lookup_failed is no reason to show */}
-                  {/^[a-z_]+$/.test(success.certificate_error)
+                  {/^[a-z0-9_]+$/.test(success.certificate_error)
                     ? t("litterRoster.certificateErrorRetry")
                     : t("litterRoster.certificateError", {
                         error: success.certificate_error,

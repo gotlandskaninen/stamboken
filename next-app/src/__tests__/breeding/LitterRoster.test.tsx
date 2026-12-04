@@ -18,6 +18,28 @@ const { getLitterRoster, patchBunny, addBunnies } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+// The dialogs are loaded with next/dynamic: a stub shows the kit and the ways out
+vi.mock("next/dynamic", () => ({
+  default: () =>
+    function DialogStub(props: {
+      bunny: { id: number };
+      onClose: () => void;
+      onRegisterAnother?: () => void;
+    }) {
+      return (
+        <div role="dialog" aria-label={`Unge ${props.bunny.id}`}>
+          <button type="button" onClick={props.onClose}>
+            Avbryt
+          </button>
+          {props.onRegisterAnother && (
+            <button type="button" onClick={props.onRegisterAnother}>
+              Nästa
+            </button>
+          )}
+        </div>
+      );
+    },
+}));
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   getLitterRoster,
   patchBunny,
@@ -421,5 +443,70 @@ describe("LitterRoster after changes outside the roster", () => {
     });
     await screen.findByText("Kunde inte spara öde");
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("LitterRoster promote dialog", () => {
+  const litter = { id: 1, birth_date: "2025-01-10", litter_size: 9 };
+
+  it("reads the roster again when a refused registration is cancelled", async () => {
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
+    render(<LitterRoster breeding={litter} herdId="G1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Registrera" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Avbryt" }));
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens the next kit that can be registered", async () => {
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2)],
+    });
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1, "registered", { number: "G1-2511" }), kit(2)],
+    });
+    render(<LitterRoster breeding={litter} herdId="G1" />);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Registrera" }))[0],
+    );
+    await screen.findByRole("dialog", { name: "Unge 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Nästa" }));
+    // Closed at once, so nothing can be pressed while the roster is read
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await screen.findByRole("dialog", { name: "Unge 2" });
+  });
+
+  it("offers no next kit when the litter has no number left for it", async () => {
+    const full = { ...kit(2), provisional_number: null };
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1), full] });
+    render(<LitterRoster breeding={litter} herdId="G1" />);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Registrera" }))[0],
+    );
+    await screen.findByRole("dialog", { name: "Unge 1" });
+    expect(screen.queryByRole("button", { name: "Nästa" })).toBeNull();
+  });
+
+  it("opens nothing when the next kit lost its number meanwhile", async () => {
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2)],
+    });
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [
+        kit(1, "registered", { number: "G1-2511" }),
+        { ...kit(2), provisional_number: null },
+      ],
+    });
+    render(<LitterRoster breeding={litter} herdId="G1" />);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Registrera" }))[0],
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Nästa" }));
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

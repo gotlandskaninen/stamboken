@@ -532,9 +532,9 @@
     "markDeadCancel": "Avbryt",
     "markDeadCheckbox": "Markera unge {{position}} som död",
     "errorLitterSizeRequired": "Fyll i antal födda i kullen innan en unge kan registreras.",
-    "errorFullBorn": "Kullen är full: alla {{born}} födda ungar har redan individnummer.",
-    "errorCertificateQuota": "Kullen har inga fler intyg kvar: {{max}} intyg, lika många som var levande vid 6 veckor, är redan utfärdade.",
-    "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Skapa intyget från kaninens sida.",
+    "errorFullBorn": "Kullen är full: det finns inga fler individnummer upp till antal födda ({{born}}).",
+    "errorCertificateQuota": "Kullen har inga fler intyg kvar: det har redan utfärdats lika många intyg som det fanns levande ungar vid 6 veckor.",
+    "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
     "registerDisabledOrder": "Ungarna registreras uppifrån i kullistan. Dra ungen uppåt om den ska registreras före de andra."
   },
   "bunny": {

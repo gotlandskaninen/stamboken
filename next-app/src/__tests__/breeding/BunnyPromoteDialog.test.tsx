@@ -382,24 +382,28 @@ describe("BunnyPromoteDialog after a registration", () => {
     ).toBeNull();
   }, 20000);
 
-  it("says in Swedish that the certificate failed when the API gives a key", async () => {
-    promoteBunny.mockResolvedValue(promoted("individual_lookup_failed"));
-    render(
-      <BunnyPromoteDialog
-        open
-        onClose={() => {}}
-        onPromoted={() => {}}
-        bunny={undecidedKit}
-        breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
-        herdId="G1"
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
-    await screen.findByText(
-      "Kaninen är registrerad, men intyget kunde inte skapas. Skapa intyget från kaninens sida.",
-    );
-    expect(screen.queryByText(/individual_lookup_failed/)).toBeNull();
-  }, 20000);
+  it.each(["individual_lookup_failed", "roster_alive_exceeds_6w"])(
+    "says in Swedish that the certificate failed when the API gives %s",
+    async (key) => {
+      promoteBunny.mockResolvedValue(promoted(key));
+      render(
+        <BunnyPromoteDialog
+          open
+          onClose={() => {}}
+          onPromoted={() => {}}
+          bunny={undecidedKit}
+          breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+          herdId="G1"
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+      await screen.findByText(
+        "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
+      );
+      expect(screen.queryByText(new RegExp(key))).toBeNull();
+    },
+    20000,
+  );
 });
 
 describe("BunnyPromoteDialog refusals", () => {
@@ -412,12 +416,12 @@ describe("BunnyPromoteDialog refusals", () => {
     [
       "litter_full",
       "litter_size",
-      "Kullen är full: alla 4 födda ungar har redan individnummer.",
+      "Kullen är full: det finns inga fler individnummer upp till antal födda (4).",
     ],
     [
       "certificate_quota_exceeded",
       "Kullen har inga fler intyg kvar",
-      "Kullen har inga fler intyg kvar: 4 intyg, lika många som var levande vid 6 veckor, är redan utfärdade.",
+      "Kullen har inga fler intyg kvar: det har redan utfärdats lika många intyg som det fanns levande ungar vid 6 veckor.",
     ],
   ])(
     "explains %s",
