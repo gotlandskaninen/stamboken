@@ -742,6 +742,95 @@ class TestEditCountFloors(DatabaseTest):
         self.assertEqual(db.Breeding.get_by_id(self.litter.id).birth_notes, "noterat")
 
 
+class TestLitterMovedToAnotherYearOrHerd(DatabaseTest):
+    """
+    A litter moved to another year or herd takes the next free number there and its kits' numbers follow, as a birth
+    registered there would (Jonas 2026-12-04, #397). Before, it kept its number: gaps one way, a 500 the other.
+    """
+
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+        g1 = self.herds[0]
+        self.litter = self._litter(g1, date(2025, 12, 30), 9)
+        self.kits = [self._kit("G1-2591", self.litter), self._kit("G1-2592", self.litter)]
+        self._kit("G1-2511", self._litter(g1, date(2025, 3, 1), 1))
+        for number, born in ((1, date(2026, 1, 10)), (2, date(2026, 2, 20))):
+            self._kit(f"G1-26{number}1", self._litter(g1, born, number))
+
+    def _litter(self, herd, born, number):
+        return db.Breeding.create(breeding_herd_id=herd, birth_date=born, litter_number=number, litter_size=3)
+
+    def _kit(self, number, litter, **fields):
+        herd = litter.breeding_herd_id
+        kit = db.Individual.create(number=number, origin_herd=herd, breeding=litter, **fields)
+        ht_row("BIRTH", individual=kit, herd=herd, herd_tracking_date=litter.birth_date)
+        return kit
+
+    def _patch(self, user, litter, body):
+        self.client.post("/api/login", json={"username": user, "password": "pass"})
+        return self.client.patch(f"/api/v2/breeding/{litter.id}", json=body)
+
+    def _numbers(self, kits):
+        return [db.Individual.get_by_id(kit.id).number for kit in kits]
+
+    def _birth_row(self, kit):
+        return db.HerdTracking.get(
+            db.HerdTracking.individual == kit, db.HerdTracking.kind == "BIRTH", db.HerdTracking.voided_at.is_null()
+        )
+
+    def test_into_the_next_year_it_takes_that_years_next_number(self):
+        response = self._patch("man", self.litter, {"birth_date": "2026-01-03"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(db.Breeding.get_by_id(self.litter.id).litter_number, 3)
+        self.assertEqual(self._numbers(self.kits), ["G1-2631", "G1-2632"])
+        self.assertEqual(self._birth_row(self.kits[0]).herd_tracking_date, date(2026, 1, 3))
+
+    def test_into_the_year_before_it_takes_that_years_next_number(self):
+        first_of_2026 = db.Breeding.get(db.Breeding.litter_number == 1, db.Breeding.birth_date == date(2026, 1, 10))
+        kit = db.Individual.get(db.Individual.number == "G1-2611")
+        response = self._patch("man", first_of_2026, {"birth_date": "2025-12-31"})
+        self.assertEqual(response.status_code, 200, response.get_json())  # was a 500: 2025 has a litter 1
+        self.assertEqual(db.Breeding.get_by_id(first_of_2026.id).litter_number, 10)
+        self.assertEqual(self._numbers([kit]), ["G1-25101"])
+
+    def test_into_another_herd_it_takes_that_herds_next_number(self):
+        g2 = self.herds[1]
+        self._kit("G2-2511", self._litter(g2, date(2025, 5, 1), 1))
+        response = self._patch("man", self.litter, {"breeding_herd": "G2"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        moved = db.Breeding.get_by_id(self.litter.id)
+        self.assertEqual((moved.breeding_herd_id.herd, moved.litter_number), ("G2", 2))
+        self.assertEqual(self._numbers(self.kits), ["G2-2521", "G2-2522"])
+        self.assertEqual(self._birth_row(self.kits[0]).herd.herd, "G2")
+        self.assertEqual(db.Individual.get_by_id(self.kits[0].id).origin_herd.herd, "G2")
+
+    def test_a_breeder_with_uncertified_kits_may_move_it(self):
+        response = self._patch("owner", self.litter, {"birth_date": "2026-01-03"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self._numbers(self.kits), ["G1-2631", "G1-2632"])
+
+    def test_a_breeder_is_refused_when_a_kit_has_a_certificate(self):
+        db.Individual.update(certificate="C-397").where(db.Individual.id == self.kits[0].id).execute()
+        response = self._patch("owner", self.litter, {"birth_date": "2026-01-03"})
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("genbanksansvarig", response.get_json()["detail"])
+        self.assertEqual(self._numbers(self.kits), ["G1-2591", "G1-2592"])
+
+    def test_a_new_number_held_by_another_rabbit_changes_nothing(self):
+        moved_away = db.Breeding.get(db.Breeding.litter_number == 1, db.Breeding.birth_date == date(2026, 1, 10))
+        self._kit("G1-2632", moved_away)  # a rabbit moved to litter 1 keeps the number litter 3's second kit would get
+        response = self._patch("man", self.litter, {"birth_date": "2026-01-03"})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertIn("G1-2632", response.get_json()["detail"])
+        stored = db.Breeding.get_by_id(self.litter.id)
+        self.assertEqual((stored.birth_date, stored.litter_number), (date(2025, 12, 30), 9))
+        self.assertEqual(self._numbers(self.kits), ["G1-2591", "G1-2592"])
+        self.assertEqual(self._birth_row(self.kits[0]).herd_tracking_date, date(2025, 12, 30))
+
+
 class TestRenumberMovesCertificate(DatabaseTest):
     """The v1 certificate lives at S3 ``{number}/certificate.pdf``; renumbering must take it along.
 

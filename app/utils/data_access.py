@@ -76,6 +76,7 @@ from utils.herd_tracking import is_manager_of  # isort:skip
 from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, RosterAliveExceeds6w  # isort:skip
 from utils.individual_number_v2 import suggest_litter_number, validate_first_certificate  # isort:skip
 from utils.individual_number_v2 import litter_mismatch, parse_number  # isort:skip
+from utils.individual_number_v2 import IndividualNumberConflict, litter_year, lock_herd_year, save_moved_litter  # isort:skip
 from utils.pedigree_guard import CYCLE_PROBLEM, pedigree_cycle_error  # isort:skip
 from utils import number_assets  # isort:skip
 from utils.individual_commands import canonical_breeding_id  # isort:skip
@@ -3598,6 +3599,16 @@ def update_breeding(form, user_uuid):
     validation_input_changed = bool(changes.keys() & {"mother", "father", "breed_date", "birth_date", "litter_size"})
     # The BIRTH rows move below, in the same transaction as the breeding save.
     new_birth_date = changes.get("birth_date")
+    # A litter moved to another year or herd takes its new number there (save_moved_litter): both herd/years' litters
+    # are locked in ONE ascending call before the litter's own row, as lock_litter orders them. Only for a move: a
+    # certificate calls this for a count, holding the litter's row already.
+    seen = (breeding.breeding_herd_id_id, litter_year(breeding))
+    form_herd = Herd.get_or_none(Herd.herd == form["breeding_herd"]) if "breeding_herd" in form else None
+    born, mated = changes.get("birth_date", breeding.birth_date), changes.get("breed_date", breeding.breed_date)
+    moved_to = (
+        form_herd.id if form_herd is not None else seen[0],
+        litter_year(Breeding(birth_date=born, breed_date=mated)),
+    )
 
     # Birth-row replacements, kit origin changes and the breeding save are ONE transaction: a
     # refused sibling (HerdTrackingError) must leave every kit and the breeding untouched.
@@ -3613,9 +3624,12 @@ def update_breeding(form, user_uuid):
                 mothers = sorted({m for m in (now_mother, getattr(changes.get("mother"), "id", None)) if m})
             for mother_id in mothers:
                 lock_mother_litters(mother_id)
+            if moved_to != seen and None not in (seen[1], moved_to[1]):
+                lock_herd_year(*seen, other=moved_to)
             # LOCK ORDER: Breeding first, then individuals in ascending id in ONE call — the order
             # delete_breeding and set_litter_number/renumber_litters take.
             stored = Breeding.select().where(Breeding.id == breeding.id).for_update().get()
+            locked_herd, locked_year, locked_birth = stored.breeding_herd_id, litter_year(stored), stored.birth_date
             if litter_dates_changed and stored.mother_id is not None and stored.mother_id not in mothers:  # not ours
                 return {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."}
             # Authorize again under the lock: the pre-check above read an unlocked herd.
@@ -3716,23 +3730,24 @@ def update_breeding(form, user_uuid):
                 kit_ids = [kit.id for kit in kits.clone().select(Individual.id)]
                 if pedigree_cycle_error(kit_ids, stored.father_id, stored.mother_id):
                     return dict(CYCLE_PROBLEM)
-            if new_birth_date is not None:
-                for ind in kits.clone():  # read after the lock
-                    logger.info(f"Indi: {ind.number} birth: {ind.breeding.birth_date}")
-                    update_birth_date_herd_tracking(
-                        ind, user, new_date=new_birth_date, old_date=ind.breeding.birth_date
-                    )
-
-            # Check if breeding_herd has changed
-            # Update breeding_herd to new herd ID.
-            # Update all Indivuduals in breeding
             if herd_changed:
                 stored.breeding_herd_id = new_herd
-                # Breeding herd id changed
+            # Moved to another year or herd with its number: the next free number there, the kits' numbers following
+            # before their own writes below, which then keep them (#397).
+            now_at = (stored.breeding_herd_id_id, litter_year(stored))
+            if stored.litter_number is not None and now_at != (locked_herd.id, locked_year):
+                if ((locked_herd.id, locked_year), now_at) != (seen, moved_to):  # not what was locked
+                    return {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."}
+                save_moved_litter(stored, locked_herd, locked_year)
+            else:
+                stored.save()
+            if new_birth_date is not None:
+                for ind in kits.clone():  # read after the lock
+                    logger.info(f"Indi: {ind.number} birth: {locked_birth}")
+                    update_birth_date_herd_tracking(ind, user, new_date=new_birth_date, old_date=locked_birth)
+            if herd_changed:
                 for ind in kits.clone():
                     update_origin_herd_ind(ind, new_herd, user)
-
-            stored.save()
     except HerdTrackingError as exc:
         logger.warning(f"Rejected update of breeding {breeding.id}: {exc.detail}")
         return {
@@ -3745,6 +3760,14 @@ def update_breeding(form, user_uuid):
     except number_assets.AssetMoveError as exc:  # rolled back; legacy keeps its 200 error envelope
         logger.error(f"Breeding {breeding.id} not updated, a kit's certificate/photo could not follow: {exc}")
         return {"status": "error", "message": "Intyg eller foto kunde inte flyttas till det nya numret."}
+    except IndividualNumberConflict as exc:  # a moved litter's new number: rolled back
+        taken = ", ".join(exc.conflicts)
+        return {
+            "status": "error",
+            "message": f"Kullen kan inte flyttas: individnumret {taken} finns redan. Inget har ändrats.",
+            "problem_status": 409,
+            "title": "Conflict",
+        }
     result = {"status": "success"}
     if date_warnings:
         result["warnings"] = date_warnings

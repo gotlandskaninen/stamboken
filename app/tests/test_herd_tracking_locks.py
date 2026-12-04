@@ -435,6 +435,22 @@ class TestRenumberLockOrder(DatabaseTest):
         self.assertEqual(db.Individual.get_by_id(high.id).number, "G1-3011")
 
 
+class TestMovedLitterLockOrder(DatabaseTest):
+    """A litter moved to another year locks both years' litters in ONE ascending call before its own row (#397)."""
+
+    def test_both_herd_years_are_locked_first(self):
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2025, 12, 30), litter_number=4, litter_size=2
+        )
+        with capture_sql() as statements:
+            result = da.update_breeding({"id": litter.id, "birth_date": "2026-01-03"}, self.manager.uuid)
+        self.assertEqual(result["status"], "success", result)
+        locks = [params for sql, params in statements if _is_lock(sql) and 'FROM "breeding"' in sql]
+        self.assertTrue({2025, 2026} <= set(locks[0]), locks[0])
+        self.assertEqual(locks[1][0], litter.id, "then the litter's own row")
+        self.assertEqual(db.Breeding.get_by_id(litter.id).litter_number, 1)
+
+
 class TestCanonicalBreedingId(DatabaseTest):
     """A target breeding id the ORM would coerce is canonicalised before locking, or refused."""
 

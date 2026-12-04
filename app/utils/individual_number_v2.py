@@ -597,17 +597,21 @@ def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False
     return {"consistent": len(conflicts) == 0, "conflicts": conflicts}
 
 
-def _litter_change(herd_identifier: str, year_suffix: str, breeding: Breeding, new_number: int) -> dict:
+def _litter_change(
+    herd_identifier: str, year_suffix: str, breeding: Breeding, new_number: int, to: tuple | None = None
+) -> dict:
     """Build the change dict for moving one breeding to ``new_number``.
 
     Moves ALL individuals with the breeding — voided ones too (Fix 2). A voided
     number must track its breeding's litter digit; the ``voided`` flag is carried
-    so the renumber gate counts only LIVE individuals.
+    so the renumber gate counts only LIVE individuals. ``to``: the (herd identifier,
+    year suffix) of a litter moved to another herd or year (save_moved_litter).
     """
     individuals = list(Individual.select().where(Individual.breeding == breeding.id))
 
     old_prefix = f"{herd_identifier}-{year_suffix}{breeding.litter_number}"
-    new_prefix = f"{herd_identifier}-{year_suffix}{new_number}"
+    new_herd, new_year_suffix = to or (herd_identifier, year_suffix)
+    new_prefix = f"{new_herd}-{new_year_suffix}{new_number}"
 
     ind_changes = []
     for ind in individuals:
@@ -878,20 +882,26 @@ def litter_mismatch(number, litter, right):
     )
 
 
-def herd_year(herd, year):
-    """The herd's litters of `year`; a litter not born yet counts from its mating date + 30 days."""
-    return Breeding.select().where(
-        (Breeding.breeding_herd_id == herd)
-        & (DATABASE.extract_date("year", fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)) == year)
+def _in_herd_year(herd, year):
+    return (Breeding.breeding_herd_id == herd) & (
+        DATABASE.extract_date("year", fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)) == year
     )
 
 
-def lock_herd_year(herd, year, also=None):
+def herd_year(herd, year):
+    """The herd's litters of `year`; a litter not born yet counts from its mating date + 30 days."""
+    return Breeding.select().where(_in_herd_year(herd, year))
+
+
+def lock_herd_year(herd, year, also=None, other=None):
     """
     Lock the herd's litters of `year` in id order: the litter-number space, locked before any own litter. `also`: a
-    litter id locked in the same ascending call (an open mating whose mating date counts in another year).
+    litter id locked in the same ascending call (an open mating whose mating date counts in another year). `other`:
+    a second (herd, year) locked in the same call (a litter moved between them, save_moved_litter).
     """
     query = herd_year(herd, year)
+    if other is not None:
+        query = query.orwhere(_in_herd_year(*other))
     if also is not None:
         query = query.orwhere(Breeding.id == also)
     return list(query.order_by(Breeding.id).for_update())
@@ -900,6 +910,26 @@ def lock_herd_year(herd, year, also=None):
 def litter_year(breeding):
     ref = breeding.birth_date or (breeding.breed_date + timedelta(days=30) if breeding.breed_date else None)
     return ref.year if ref else None
+
+
+def save_moved_litter(litter, old_herd, old_year):
+    """
+    Save `litter`, its new herd or date set but not saved, moved from `old_herd`'s `old_year` with its number: it takes
+    the next free number of its new herd/year, max + 1 as a birth registered out of order gets (a renumber then puts
+    it in birth order), and its rabbits' numbers follow (#397). Call under lock_herd_year of both herd/years, before
+    the kits' own writes (their BIRTH rows), which then find their numbers already moved. Returns the change; raises
+    IndividualNumberConflict, with nothing written, when a new number is held outside the litter.
+    """
+    new_year = litter_year(litter)
+    others = herd_year(litter.breeding_herd_id, new_year).where(Breeding.id != litter.id)
+    number = (others.select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1
+    to = (litter.breeding_herd_id.herd, str(new_year)[2:4])
+    change = _litter_change(old_herd.herd, str(old_year)[2:4], litter, number, to=to)
+    _check_number_conflicts([change])
+    litter.litter_number = number
+    litter.save()  # herd, date and number in one write: the number is free in the new herd/year
+    _apply_changes([change])  # the rabbits; its litter writes repeat the number on the row saved there
+    return change
 
 
 def lock_litter(breeding_id):
