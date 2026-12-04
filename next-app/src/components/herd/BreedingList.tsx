@@ -142,7 +142,19 @@ export function BreedingList({
   const handleRegisterClick = async (b: any) => {
     if (!herdId || !b.birth_date) return;
     const year = new Date(b.birth_date).getFullYear();
-    const result = await checkLitterOrder(herdId, year, true);
+    // An unnumbered litter born before a numbered one of its year gets no number at registration: the renumber
+    // view numbers it (#397). shortcut: open matings with a number are not counted, as the server does; add them
+    // if one ever blocks a registration here.
+    const blocked =
+      b.litter_number == null &&
+      breedings.some(
+        (o: any) =>
+          o.litter_number != null &&
+          o.birth_date?.substring(0, 4) === b.birth_date.substring(0, 4) &&
+          (o.birth_date > b.birth_date ||
+            (o.birth_date === b.birth_date && o.id > b.id)),
+      );
+    const result = await checkLitterOrder(herdId, year, !blocked);
     if (result.success && !result.data.consistent) {
       setRenumber({
         phase: "conflict",

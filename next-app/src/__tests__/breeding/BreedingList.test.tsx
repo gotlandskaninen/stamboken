@@ -233,6 +233,27 @@ describe("BreedingList's register button", () => {
       expect(checkLitterOrder).toHaveBeenCalledWith("G1274", 2025, true),
     );
   });
+
+  it("asks with the renumber view for an unnumbered litter born before a numbered one (#397)", async () => {
+    const litter = { ...mockBreedings[1], birth_date: "2025-05-06" };
+    renderWithTheme(
+      <BreedingList
+        breedings={[
+          { ...litter, id: 6, birth_date: "2025-06-01", litter_number: 1 },
+          { ...litter, id: 5, litter_number: null },
+        ]}
+        isLoading={false}
+        canEdit
+        herdId="G1274"
+      />,
+    );
+    // newest first: the unnumbered May litter is the second card
+    fireEvent.click(screen.getAllByRole("button", { name: "Detaljer" })[1]);
+    fireEvent.click(screen.getByRole("button", { name: "addRabbit.title" }));
+    await vi.waitFor(() =>
+      expect(checkLitterOrder).toHaveBeenCalledWith("G1274", 2025, false),
+    );
+  });
 });
 
 describe("BreedingList opened from a to-do", () => {
