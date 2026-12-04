@@ -334,7 +334,7 @@ describe("individual-detail namn och kön (#368)", () => {
     saveFormData("prod-G1-2401", { name: "Den förra kaninens namn", ...draft });
     render(ui({ ...individual, is_registered: false }));
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
-    expect(localStorage.getItem("herdbook-edit-G1-2401")).toBeNull();
+    expect(localStorage.getItem("herdbook-edit-prod-G1-2401")).toBeNull();
   });
 
   it("en skötare öppnar Redigera och sparar namn och kön när kaninen saknar intyg", async () => {
