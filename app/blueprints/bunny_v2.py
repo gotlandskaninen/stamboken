@@ -276,7 +276,7 @@ def _issue_digital_certificate(individual, user_id) -> int:
                 ind_dict = da.get_individual(locked.number, user_id)
                 if ind_dict is None:
                     raise ValueError("individual_lookup_failed")
-                assign_certificate_number(locked)
+                assign_certificate_number(locked, user)
                 generate_and_store(locked, user, ind_dict, user_id)
             invalidate_caches(locked)
             individual.digital_certificate = locked.digital_certificate

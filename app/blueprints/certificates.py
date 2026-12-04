@@ -188,7 +188,7 @@ def issue_certificate(i_number):
                     raise _IndividualUpdateError(result)
             else:
                 _check_certificate_quota(individual.id)
-                assign_certificate_number(individual)
+                assign_certificate_number(individual, user)
             # The certificate prints the count alive at 6 weeks: never the preliminary copy of the count born.
             # After the writes above, which clear the mark for a changed count; a refusal rolls them back.
             litter_id = db.Individual.get_by_id(individual.id).breeding_id
@@ -278,7 +278,7 @@ def update_certificate(i_number):
                 if result and result.get("status") == "error":
                     raise _IndividualUpdateError(result)
             elif issue_digital:
-                assign_certificate_number(individual)
+                assign_certificate_number(individual, user)
             individual = db.Individual.get_by_id(individual.id)
             ind_dict = da.get_individual(individual.number, user_id)
             # A digital number without a current row is a v1 certificate: the new one says it replaces it (#142).

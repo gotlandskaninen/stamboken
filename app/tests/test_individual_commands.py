@@ -1167,6 +1167,37 @@ class TestChangeOriginHerd(IndividualTest):
         self.assertEqual(self._origin(), "G1")
 
 
+class TestCertificateIsALifeSign(IndividualTest):
+    """Issuing a certificate is a life sign (#398): an old migrated rabbit becomes active with its first certificate."""
+
+    def setUp(self):
+        super().setUp()
+        db.Herd.update(is_active=True).execute()
+        # G1-2112 has had no life sign for two years and no certificate: "Inaktiv" in the default filter
+        db.HerdTracking.update(herd_tracking_date=datetime.now() - timedelta(days=730)).where(
+            db.HerdTracking.individual == self.ind.id
+        ).execute()
+
+    def _active(self):
+        return db.Individual.get_by_id(self.ind.id).active
+
+    def _assert_becomes_active(self, issue):
+        self.assertFalse(self._active())
+        issue()
+        self.assertTrue(self._active())
+        self.assertEqual(db.coerce_date(db.latest_life_sign_date(self.ind.id)), datetime.now().date())
+
+    def test_digital_certificate_from_the_command(self):
+        self._assert_becomes_active(lambda: self._run(self.manager, IssueDigitalCertificate()))
+
+    def test_digital_certificate_by_the_breeder_of_a_sold_rabbit(self):
+        issue = lambda: ic.assign_certificate_number(db.Individual.get_by_id(self.ind.id), self.manager)  # noqa: E731
+        self._assert_becomes_active(issue)
+
+    def test_paper_certificate(self):
+        self._assert_becomes_active(lambda: self._run(self.manager, AssignPaperCertificate("P1")))
+
+
 class TestIssueDigitalCertificate(IndividualTest):
     def test_issue_assigns_next_number_and_clears_paper(self):
         """IR-20, IR-21: MAX+1 (100000 when there is none), and the paper number is cleared."""
