@@ -400,7 +400,7 @@ describe("BunnyPromoteDialog after a registration", () => {
       await screen.findByText(
         "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
       );
-      expect(screen.queryByText(new RegExp(key))).toBeNull();
+      expect(screen.queryByText(key, { exact: false })).toBeNull();
     },
     20000,
   );
