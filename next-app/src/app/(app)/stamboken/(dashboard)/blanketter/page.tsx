@@ -3,6 +3,7 @@ import { Masthead } from "@/components/shell/Masthead";
 import { mayFetchForms } from "@/components/shell/nav-items";
 import styles from "@/components/fargatlas/fargatlas.module.css";
 import { getUser } from "@/lib/auth";
+import { forwardedFor } from "@/lib/forwardedFor";
 import { isTestHost } from "@/lib/mode";
 
 export const dynamic = "force-dynamic";
@@ -22,19 +23,26 @@ const BLANKETTER = [
   },
 ];
 
-/** Whether ops have put the file on the server: a HEAD to the download itself, which logs nothing. */
-async function finns(namn: string): Promise<boolean> {
+/**
+ * The status of a HEAD to the download itself, which logs nothing: 200 when ops have put the file on the server,
+ * 404 when not; 0 when the API did not answer.
+ */
+async function status(namn: string): Promise<number> {
   const base = process.env.API_INTERNAL_URL || "http://api:9090";
   try {
     const res = await fetch(`${base}/api/v2/blanketter/${namn}.pdf`, {
       method: "HEAD",
-      headers: { Cookie: `session=${(await cookies()).get("session")?.value}` },
+      headers: {
+        Cookie: `session=${(await cookies()).get("session")?.value}`,
+        // The visitor's address, so the rate limit is theirs and not the Next server's.
+        ...forwardedFor(await headers()),
+      },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
-    return res.status !== 404;
+    return res.status;
   } catch {
-    return true; // unknown: keep the link, the download answers for itself
+    return 0;
   }
 }
 
@@ -46,7 +54,7 @@ export default async function BlanketterPage() {
   const blanketter =
     far && !demo
       ? await Promise.all(
-          BLANKETTER.map(async (b) => ({ ...b, finns: await finns(b.namn) })),
+          BLANKETTER.map(async (b) => ({ ...b, status: await status(b.namn) })),
         )
       : [];
   return (
@@ -68,7 +76,7 @@ export default async function BlanketterPage() {
                 <h2>{b.rubrik}</h2>
                 <p className={styles.intro}>{b.text}</p>
                 <p>
-                  {b.finns ? (
+                  {b.status === 200 ? (
                     <a
                       className="sb-btn"
                       href={`/api/v2/blanketter/${b.namn}.pdf`}
@@ -76,8 +84,10 @@ export default async function BlanketterPage() {
                     >
                       Ladda ner {b.rubrik.toLowerCase()} (PDF)
                     </a>
-                  ) : (
+                  ) : b.status === 404 ? (
                     "Blanketten finns inte att ladda ner än."
+                  ) : (
+                    "Blanketten går inte att hämta just nu. Ladda om sidan om en stund."
                   )}
                 </p>
               </section>
