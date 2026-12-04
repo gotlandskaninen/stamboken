@@ -68,6 +68,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const { t } = useTranslation();
   const env = useMode();
   const [roster, setRoster] = useState<RosterBunny[]>([]);
+  // The litter's rabbits without a roster row: they take places in the litter too
+  const [unlisted, setUnlisted] = useState<Record<string, unknown>[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
@@ -95,6 +97,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       const result = await getLitterRoster(breeding.id);
       if (result.success) {
         setRoster(result.data);
+        setUnlisted(result.unlisted ?? []);
       } else {
         setFetchError(result.error);
       }
@@ -123,8 +126,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // without a recorded size (legacy data) stay capped only by the per-request
   // limit of 20.
   const litterSize = breeding.litter_size ?? null;
-  const remaining =
-    litterSize != null ? Math.max(0, litterSize - roster.length) : null;
+  const kits = roster.length + unlisted.length;
+  const remaining = litterSize != null ? Math.max(0, litterSize - kits) : null;
   const maxAdd = remaining != null ? Math.min(20, Math.max(1, remaining)) : 20;
 
   const handleAddBunnies = () => {
@@ -261,14 +264,14 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       <div className={styles["mb-roster-head"]}>
         <span className="sb-eyebrow" style={{ letterSpacing: "0.1em" }}>
           {t("litterRoster.title")}
-          {roster.length > 0 &&
+          {kits > 0 &&
             ` (${
               litterSize != null
                 ? t("litterRoster.countOf", {
-                    added: roster.length,
+                    added: kits,
                     born: litterSize,
                   })
-                : roster.length
+                : kits
             })`}
         </span>
         {/* 6-week registration gate */}
@@ -378,11 +381,30 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         </Alert>
       )}
 
-      {!isLoading && !fetchError && roster.length === 0 && (
+      {!isLoading && !fetchError && kits === 0 && (
         <p className="sb-meta" style={{ margin: "4px 0 10px" }}>
           {t("litterRoster.emptyState")}
         </p>
       )}
+
+      {unlisted.map((individual) => (
+        <div
+          key={individual.id as number}
+          className={styles["mb-kit-row"]}
+          data-testid="unlisted-row"
+        >
+          <span className={styles["mb-kit-drag"]} />
+          <span className={styles["mb-kit-pos"]} />
+          <div className={styles["mb-kit-id"]}>
+            <span className={`sb-meta ${styles["mb-kit-number"]}`}>
+              {individual.number as string}
+            </span>
+            {typeof individual.name === "string" && (
+              <span className={styles["mb-kit-label"]}>{individual.name}</span>
+            )}
+          </div>
+        </div>
+      ))}
 
       {roster.length > 0 && (
         <DragDropContext onDragEnd={handleDragEnd}>

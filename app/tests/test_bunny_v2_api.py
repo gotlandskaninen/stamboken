@@ -140,6 +140,18 @@ class TestRosterAdd(DatabaseTest):
         self.assertEqual(data["litter_size"], 3)
         self.assertEqual(data["current_count"], 3)
 
+    def test_rabbits_without_a_roster_row_count_against_litter_size(self):
+        """Rabbits migrated from legacy (or added with "Lägg till kanin") take places in the litter too."""
+        b = _make_litter(self.herds[0], litter_size=6)
+        for pos in (1, 2):
+            db.Individual.create(number=f"{self.herds[0].herd}-301{pos}", origin_herd=self.herds[0], breeding=b)
+        self._login()
+        resp = self.client.post(f"/api/v2/breeding/{b.id}/bunnies", json={"count": 5})
+        self.assertEqual(resp.status_code, 409)
+        self.assertEqual(resp.get_json()["current_count"], 2)
+        resp = self.client.post(f"/api/v2/breeding/{b.id}/bunnies", json={"count": 4})
+        self.assertEqual(resp.status_code, 201)
+
     def test_add_without_litter_size_is_uncapped(self):
         b = _make_litter(self.herds[0], litter_size=None)
         self._login()
@@ -171,6 +183,23 @@ class TestRosterGet(DatabaseTest):
         self.assertEqual(len(data["roster"]), 1)
         self.assertIn("provisional_number", data["roster"][0])
         self.assertIsNotNone(data["roster"][0]["provisional_number"])
+
+    def test_get_roster_lists_rabbits_without_a_roster_row(self):
+        """A litter's rabbits with no roster row come back as `unlisted`; linked and voided ones do not."""
+        b = _make_litter(self.herds[0])
+        herd = self.herds[0].herd
+        unlisted = db.Individual.create(number=f"{herd}-3011", origin_herd=self.herds[0], breeding=b)
+        linked = db.Individual.create(number=f"{herd}-3012", origin_herd=self.herds[0], breeding=b)
+        db.Bunny.create(breeding=b, slot_order=1, individual=linked, fate="registered")
+        db.Individual.create(number=f"{herd}-3013", origin_herd=self.herds[0], breeding=b, voided=True)
+        self._login()
+        data = self.client.get(f"/api/v2/breeding/{b.id}/roster").get_json()
+        self.assertEqual([i["number"] for i in data["unlisted"]], [unlisted.number])
+        self.assertEqual(len(data["roster"]), 1)
+        # The suggested numbers continue after the unlisted rabbit's place.
+        self.assertEqual(self.client.post(f"/api/v2/breeding/{b.id}/bunnies", json={}).status_code, 201)
+        roster = self.client.get(f"/api/v2/breeding/{b.id}/roster").get_json()["roster"]
+        self.assertEqual(roster[1]["provisional_number"], f"{herd}-3014")
 
     def test_get_roster_owner_access(self):
         b = _make_litter(self.herds[0])

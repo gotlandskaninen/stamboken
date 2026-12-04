@@ -150,3 +150,45 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
     expect(screen.queryByText(/levande vid 6 veckor/)).toBeNull();
   });
 });
+
+describe("LitterRoster with rabbits that have no roster row", () => {
+  it("shows them and counts them against the litter size", async () => {
+    // A migrated litter: two rabbits with numbers, four kits on the roster
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [
+        kit(3, "culled"),
+        kit(4, "culled"),
+        kit(5, "culled"),
+        kit(6, "died"),
+      ],
+      unlisted: [
+        { id: 11, number: "G1-2511", name: "Första" },
+        { id: 12, number: "G1-2512", name: null },
+      ],
+    });
+    render(
+      <LitterRoster
+        breeding={{
+          id: 1,
+          birth_date: "2025-01-10",
+          litter_size: 6,
+          litter_size6w: 5,
+        }}
+        herdId="G1"
+      />,
+    );
+    const rows = await screen.findAllByTestId("unlisted-row");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "G1-2511Första",
+      "G1-2512",
+    ]);
+    expect(screen.getByText("Kullista (6 av 6)")).toBeTruthy();
+    expect(
+      screen.getByText("Alla 6 ungar är tillagda i kullistan."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /Lägg till ungar/ }),
+    ).toBeNull();
+  });
+});

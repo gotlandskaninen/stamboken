@@ -20,6 +20,7 @@ from utils.database import (
     Individual,
     User,
     lock_individuals,
+    not_voided,
 )
 from utils.herd_tracking import HerdTrackingError, lock_buyer_items, void_all_for_unpromote
 from utils.inbox_purge import remove_originals
@@ -103,7 +104,8 @@ def add_bunnies(breeding, count=1, **fields) -> list:
         # Cap the roster at the reported litter size ("born"); rosters created
         # before litter_size was set (or legacy data without it) stay uncapped.
         if locked.litter_size is not None:
-            current_count = Bunny.select().where(Bunny.breeding == breeding).count()
+            rows = Bunny.select().where(Bunny.breeding == breeding).count()
+            current_count = rows + unlisted_individuals(breeding).count()
             if current_count + count > locked.litter_size:
                 raise RosterActionError(
                     409,
@@ -118,6 +120,16 @@ def add_bunnies(breeding, count=1, **fields) -> list:
             bunny = Bunny.create(breeding=breeding, slot_order=current_max + 1 + i, **filtered)
             created.append(bunny)
         return created
+
+
+def unlisted_individuals(breeding):
+    """The litter's rabbits without a roster row: migrated from legacy, or added with "Lägg till kanin"."""
+    has_row = Bunny.select().where(Bunny.individual == Individual.id)
+    return (
+        Individual.select()
+        .where((Individual.breeding == breeding) & not_voided() & ~fn.EXISTS(has_row))
+        .order_by(Individual.number)
+    )
 
 
 def get_litter_roster(breeding) -> list:
@@ -680,7 +692,8 @@ def get_roster(bid):
         return problem(403, "Forbidden", "Åtkomst nekad")
 
     roster = get_litter_roster(breeding)
-    return jsonify({"roster": roster}), 200
+    unlisted = [individual.short_info() for individual in unlisted_individuals(breeding)]
+    return jsonify({"roster": roster, "unlisted": unlisted}), 200
 
 
 @bunny_v2_bp.route("/v2/breeding/<int:bid>/bunnies", methods=["POST"])
