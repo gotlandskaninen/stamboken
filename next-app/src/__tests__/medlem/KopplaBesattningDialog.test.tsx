@@ -123,6 +123,8 @@ async function chooseBank() {
 const button = (name: string) => screen.getByRole("button", { name });
 
 async function clickButton(name: string) {
+  // The last answer can show while its transition still holds the buttons.
+  await waitFor(() => expect(button(name)).toBeEnabled());
   await act(async () => {
     fireEvent.click(button(name));
   });
@@ -353,6 +355,7 @@ describe("KopplaBesattningDialog", () => {
     });
     await clickButton("Visa vad kopplingen ger");
     await screen.findByRole("button", { name: "Koppla" });
+    await waitFor(() => expect(button("Koppla")).toBeEnabled());
     expect(screen.queryByText("Försök igen")).not.toBeInTheDocument();
     link.mockResolvedValueOnce(error);
     await clickButton("Koppla");

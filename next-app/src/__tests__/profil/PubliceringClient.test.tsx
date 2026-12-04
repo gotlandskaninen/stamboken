@@ -224,6 +224,12 @@ describe("PubliceringClient", () => {
     await waitFor(() => expect(box("e-postadress").checked).toBe(false));
     view.rerender(<PubliceringClient initial={merged} answered />);
     vi.mocked(updateConsent).mockClear();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Spara" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
     save();
     await waitFor(() => expect(showSnackbar).toHaveBeenCalledTimes(2));
     expect(updateConsent).not.toHaveBeenCalled();

@@ -57,14 +57,8 @@ afterEach(async () => {
   cleanup();
   // a closed dialog's history.back() lands as a popstate later: not in the next test
   await new Promise((resolve) => setTimeout(resolve, 20));
-  vi.clearAllMocks();
-  find.mockImplementation(async () => undefined);
-  setup.mockImplementation(async () => ({
-    ok: true,
-    data: { farger: ["viltgrå"], aktor: "code-12" },
-  }));
-  suggest.mockImplementation(async () => null);
-  prepared.mockImplementation(async (file: File) => file);
+  // reset, not clear: a failed test's unused ...Once answers must not reach the next one
+  vi.resetAllMocks();
 });
 
 const input = (label: RegExp | string) => screen.getByLabelText(label);
@@ -144,15 +138,16 @@ describe("the photo", () => {
     expect(screen.queryByRole("img")).toBeNull();
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
-    expect(
-      screen.getByRole("img", { name: "Fotot av intyget" }),
-    ).toHaveAttribute("src", "blob:thumb");
+    const thumb = screen.getByRole("img", { name: "Fotot av intyget" });
+    await waitFor(() => expect(thumb).toHaveAttribute("src", "blob:thumb"));
     expect(screen.queryByLabelText("Ta foto av intyget")).toBeNull();
     expect(input("Byt foto")).not.toHaveAttribute("capture"); // a phone offers the camera and the files
     choosePhoto(photoFile("andra.jpg"));
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
     await screen.findByText("Fotot är uppladdat.");
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:thumb"); // the first photo's copy is freed
+    await waitFor(() =>
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:thumb"),
+    ); // the first photo's copy is freed
     const pdf = new File(["%PDF"], "intyg.pdf", { type: "application/pdf" });
     upload.mockResolvedValueOnce(uploaded(9));
     choosePhoto(pdf);
@@ -232,7 +227,9 @@ describe("the photo", () => {
     expect(await screen.findByText(gone)).toBeInTheDocument();
     expect(screen.getAllByText(gone)).toHaveLength(1); // at the photo, not again under the form
     expect(screen.queryByText("Fotot är uppladdat.")).toBeNull();
-    expect(document.activeElement).toBe(input("Ta foto av intyget"));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(input("Ta foto av intyget")),
+    );
     expect(
       screen.getByRole("button", { name: "Ladda upp fotot igen" }),
     ).toBeTruthy();
@@ -367,7 +364,8 @@ describe("the draft in the browser", () => {
   });
 
   it("warns before the tab is left while an uploaded photo is unsent, and says so in the close question", async () => {
-    upload.mockResolvedValueOnce(uploaded(7));
+    const sent = pending<Awaited<ReturnType<typeof uploadPhoto>>>();
+    upload.mockReturnValueOnce(sent.promise);
     const add = vi.spyOn(window, "addEventListener");
     const remove = vi.spyOn(window, "removeEventListener");
     const unloads = (spy: typeof add) =>
@@ -375,7 +373,8 @@ describe("the draft in the browser", () => {
     await opened();
     expect(unloads(add)).toBe(0); // no photo yet
     choosePhoto();
-    await screen.findByText("Fotot är uppladdat.");
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    await act(async () => sent.resolve(uploaded(7))); // runs the effects too
     expect(unloads(add)).toBe(1);
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
