@@ -89,6 +89,25 @@ describe("a herd that does not exist or is not accessible (#398)", () => {
       screen.getByRole("link", { name: "Till Min besättning" }),
     ).toHaveAttribute("href", "/stamboken/min-besattning");
   });
+
+  it("shows the error and a retry button when the fetch failed", () => {
+    render(
+      <MinBesattningContent
+        herd={null}
+        breedings={null}
+        herdNumber="G9001"
+        initialTab={null}
+        herdFetchFailed
+      />,
+    );
+    expect(
+      screen.getByText("Ett fel uppstod", { exact: false }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Försök igen" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/finns inte, eller så har du/)).toBeNull();
+  });
 });
 
 describe("the herd switcher (#398)", () => {

@@ -78,6 +78,7 @@ export default async function MinBesattningPage({
         herdNumber={userHerdNumber}
         initialTab={initialTab}
         reportTodo={reportTodo}
+        herdFetchFailed={herdResult.status === "rejected"}
       />
     </Suspense>
   );

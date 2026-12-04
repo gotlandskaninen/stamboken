@@ -34,6 +34,7 @@ interface MinBesattningContentProps {
   herdNumber: string | null;
   initialTab: string | null;
   reportTodo?: MyReport | null;
+  herdFetchFailed?: boolean;
 }
 
 export default function MinBesattningContent({
@@ -42,6 +43,7 @@ export default function MinBesattningContent({
   herdNumber,
   initialTab,
   reportTodo,
+  herdFetchFailed = false,
 }: MinBesattningContentProps) {
   const router = useRouter();
   const env = useMode();
@@ -412,6 +414,25 @@ export default function MinBesattningContent({
         <div className={styles["mb-empty"]}>
           <h2 className="sb-h6">Ingen besättning hittad</h2>
           <p>Du verkar inte vara ägare till någon besättning.</p>
+        </div>
+      </div>
+    );
+  }
+
+  // The fetch itself failed (timeout, 5xx): a retry can help
+  if (!herdData && herdFetchFailed) {
+    return (
+      <div className={`${styles["mb-container"]} ${styles["mb-main"]}`}>
+        <div className={styles["mb-empty"]}>
+          <h2 className="sb-h6">Kunde inte ladda besättningsdata</h2>
+          <p>Ett fel uppstod när besättningsdata skulle hämtas.</p>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={() => router.refresh()}
+          >
+            Försök igen
+          </button>
         </div>
       </div>
     );
