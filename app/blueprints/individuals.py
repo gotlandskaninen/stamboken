@@ -413,8 +413,9 @@ def update_individual_v2(number):
             user = da.fetch_user_info(user_uuid)
             if user is None or not user.can_edit(individual["id"]):
                 return problem(403, "Forbidden", "Forbidden")
-            # Kön (#368) is EditDescription's rule: on a certificate the genebank's manager or an admin changes it
-            # (others send a request, POST …/kon), and a parent keeps its sex. The name is the owner's to change.
+            # Kön (#368) is ChangeSex's rule: on a certificate the breeder (still holding the rabbit), the genebank's
+            # manager or an admin changes it (a buyer sends a request, POST …/kon), and a parent keeps its sex.
+            # The name is the owner's to change.
 
             error_response = _check_transfer(individual, form, user_uuid, buyer) or _check_origin_herd_change(
                 individual, form, user_uuid

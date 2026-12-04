@@ -101,7 +101,7 @@ def request_sex(user, individual_id, sex) -> InboxItem:
 
 def decide(user, item_id, *, individual_id, approve: bool, reason=None) -> InboxItem:
     """
-    Approves the request (the sex written as the decider's EditDescription) or rejects it with a reason. Either closes
+    Approves the request (the sex written as the decider's ChangeSex) or rejects it with a reason. Either closes
     the item ("klar") and tells its sender. The rabbit must still have the sex the request was made against.
     """
     if not approve:
