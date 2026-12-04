@@ -43,9 +43,11 @@
   border: 0;
 }
 
+/* The count and its help are one group, set apart from the attester and the buttons. */
 .field {
   display: grid;
-  gap: 6px;
+  gap: var(--sb-s-1);
+  margin-bottom: var(--sb-s-2);
 }
 
 .field :global(.sb-label) {
@@ -57,6 +59,14 @@
   width: 8ch;
   min-width: 96px;
   font-variant-numeric: tabular-nums;
+}
+
+.help {
+  margin: 0;
+  max-width: 40ch;
+  font-size: var(--sb-fs-xs);
+  line-height: 1.45;
+  color: var(--sb-ink-3);
 }
 
 .problem {

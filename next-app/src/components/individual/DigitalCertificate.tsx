@@ -166,7 +166,7 @@ export function DigitalCertificate({
               onChange={(event) => setCount(event.target.value)}
               aria-describedby={`${fieldId}-help`}
             />
-            <p id={`${fieldId}-help`} className={styles.note}>
+            <p id={`${fieldId}-help`} className={styles.help}>
               {t("individual.certificate.countHelp")}
             </p>
           </div>
