@@ -152,6 +152,19 @@ class TestRosterAdd(DatabaseTest):
         resp = self.client.post(f"/api/v2/breeding/{b.id}/bunnies", json={"count": 4})
         self.assertEqual(resp.status_code, 201)
 
+    def test_a_rabbit_whose_row_is_in_another_litter_counts_here(self):
+        """A rabbit moved to this litter keeps its row in the old one: here it still takes a place."""
+        b = _make_litter(self.herds[0], litter_size=2)
+        old = _make_litter(self.herds[0], litter_number=2)
+        moved = db.Individual.create(number=f"{self.herds[0].herd}-3011", origin_herd=self.herds[0], breeding=b)
+        db.Bunny.create(breeding=old, slot_order=1, individual=moved, fate="registered")
+        db.Bunny.create(breeding=b, slot_order=1)
+        self._login()
+        unlisted = self.client.get(f"/api/v2/breeding/{b.id}/roster").get_json()["unlisted"]
+        self.assertEqual([i["number"] for i in unlisted], [moved.number])
+        resp = self.client.post(f"/api/v2/breeding/{b.id}/bunnies", json={"count": 1})
+        self.assertEqual(resp.status_code, 409)
+
     def test_add_without_litter_size_is_uncapped(self):
         b = _make_litter(self.herds[0], litter_size=None)
         self._login()

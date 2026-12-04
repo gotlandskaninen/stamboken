@@ -124,7 +124,8 @@ def add_bunnies(breeding, count=1, **fields) -> list:
 
 def unlisted_individuals(breeding):
     """The litter's rabbits without a roster row: migrated from legacy, or added with "Lägg till kanin"."""
-    has_row = Bunny.select().where(Bunny.individual == Individual.id)
+    # This litter's rows only: a rabbit moved to another litter (ChangeBreeding) leaves its row behind
+    has_row = Bunny.select().where((Bunny.individual == Individual.id) & (Bunny.breeding == breeding))
     return (
         Individual.select()
         .where((Individual.breeding == breeding) & not_voided() & ~fn.EXISTS(has_row))
@@ -692,7 +693,7 @@ def get_roster(bid):
         return problem(403, "Forbidden", "Åtkomst nekad")
 
     roster = get_litter_roster(breeding)
-    unlisted = [individual.short_info() for individual in unlisted_individuals(breeding)]
+    unlisted = [{"id": i.id, "number": i.number, "name": i.name} for i in unlisted_individuals(breeding)]
     return jsonify({"roster": roster, "unlisted": unlisted}), 200
 
 

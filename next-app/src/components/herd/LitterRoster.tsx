@@ -224,6 +224,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       if (!res.success) {
         setRoster(prev);
         setAddError(t("litterRoster.errorFate"));
+      } else {
+        await fetchRoster(); // a fate moves the suggested numbers of the kits after it
       }
     });
   };
@@ -476,7 +478,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                                 </span>
                               </Tooltip>
                             ) : bunny.fate === "undecided" ? (
-                              // Only a kit still to be decided lacks a number for want of room
+                              // A kit with another fate gets no number by design: it is not "full"
                               <Tooltip
                                 title={t("litterRoster.atCapTooltip")}
                                 arrow
@@ -580,8 +582,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                                     ? t("litterRoster.registerDisabledAge", {
                                         days: daysUntilRegister,
                                       })
-                                    : bunny.fate === "culled" ||
-                                        bunny.fate === "died"
+                                    : bunny.fate !== "undecided"
                                       ? t("litterRoster.registerDisabledFate")
                                       : atCap
                                         ? t("litterRoster.registerDisabledCap")
@@ -617,7 +618,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       {/* Bulk-add control — hidden when the roster already matches "born" */}
       {remaining === 0 ? (
         <p className="sb-meta" style={{ marginTop: 8 }}>
-          {t("litterRoster.allAdded", { count: litterSize ?? 0 })}
+          {litterSize != null && kits > litterSize
+            ? t("litterRoster.overFull", { added: kits, born: litterSize })
+            : t("litterRoster.allAdded", { count: litterSize ?? 0 })}
         </p>
       ) : (
         <div

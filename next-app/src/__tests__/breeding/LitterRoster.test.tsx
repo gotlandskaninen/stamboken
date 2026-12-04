@@ -108,7 +108,12 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
   });
 
   it("leaves out a kit whose fate changed while choosing", async () => {
-    getLitterRoster.mockResolvedValue({ success: true, data: roster });
+    // The roster read again after the fate change has kit 4 Slaktad
+    getLitterRoster.mockResolvedValueOnce({ success: true, data: roster });
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: roster.map((b) => (b.id === 4 ? { ...b, fate: "culled" } : b)),
+    });
     patchBunny.mockResolvedValue({ success: true, data: {} });
     render(
       <LitterRoster
@@ -216,5 +221,65 @@ describe("LitterRoster kits without a suggested number", () => {
     const rows = await screen.findAllByTestId("kit-row");
     const full = rows.map((r) => r.textContent?.includes("Kullen är full"));
     expect(full).toEqual([false, false, true]);
+  });
+});
+
+describe("LitterRoster after a fate change", () => {
+  it("reads the roster again for the new suggested numbers", async () => {
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [{ ...kit(1, "culled"), provisional_number: null }],
+    });
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
+    patchBunny.mockResolvedValue({ success: true, data: {} });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 1 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.change(await screen.findByLabelText("Öde"), {
+      target: { value: "undecided" },
+    });
+    await screen.findByText("G1-2511");
+    expect(getLitterRoster).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("LitterRoster with more kits than were born", () => {
+  it("says so instead of calling the litter complete", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), kit(2)],
+      unlisted: [{ id: 11, number: "G1-2513", name: null }],
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 2 }}
+        herdId="G1"
+      />,
+    );
+    await screen.findByText(
+      "Kullistan har fler ungar än antalet födda (3 av 2). Ta bort de som inte hör till kullen.",
+    );
+    expect(screen.queryByText(/är tillagda i kullistan/)).toBeNull();
+  });
+});
+
+describe("LitterRoster Registrera on a kit that is not Obestämd", () => {
+  it("names the fate as the reason, not a full litter", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [{ ...kit(1, "kept_unregistered"), provisional_number: null }],
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 9 }}
+        herdId="G1"
+      />,
+    );
+    const button = await screen.findByRole("button", { name: "Registrera" });
+    fireEvent.mouseOver(button.parentElement!);
+    await screen.findByText("Bara en unge som är Obestämd kan registreras");
   });
 });
