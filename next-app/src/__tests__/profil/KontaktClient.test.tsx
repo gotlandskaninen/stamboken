@@ -199,7 +199,6 @@ describe("KontaktClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await screen.findByLabelText("Kod");
     expect(screen.getByText(/ny@example\.org/)).toBeDefined();
-    expect(email.disabled).toBe(true);
     vi.mocked(cancelEmailCode).mockResolvedValue({ ok: true });
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Avbryt" })).toHaveProperty(
@@ -207,6 +206,7 @@ describe("KontaktClient", () => {
         false,
       ),
     );
+    expect(email.disabled).toBe(true); // by the code step, not the request
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     await waitFor(() => expect(cancelEmailCode).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByLabelText("Kod")).toBeNull());

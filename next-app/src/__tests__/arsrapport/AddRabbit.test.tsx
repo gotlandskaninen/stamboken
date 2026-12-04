@@ -53,13 +53,7 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => "blob:thumb");
   URL.revokeObjectURL = vi.fn();
 });
-// Promises a test settles itself. One left open by a failed test would hold React's transition, and with it every
-// later test's.
-const unsettled: ((reason: Error) => void)[] = [];
 afterEach(async () => {
-  await act(async () =>
-    unsettled.splice(0).forEach((reject) => reject(new Error())),
-  );
   cleanup();
   // a closed dialog's history.back() lands as a popstate later: not in the next test
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -125,11 +119,7 @@ async function opened(onClose = vi.fn(), env?: "demo" | "prod") {
 }
 const pending = <T,>() => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r, reject) => {
-    resolve = r;
-    unsettled.push(reject);
-  });
-  promise.catch(() => undefined); // never taken up: no unhandled rejection
+  const promise = new Promise<T>((r) => (resolve = r));
   return { promise, resolve };
 };
 
@@ -374,7 +364,8 @@ describe("the draft in the browser", () => {
   });
 
   it("warns before the tab is left while an uploaded photo is unsent, and says so in the close question", async () => {
-    upload.mockResolvedValueOnce(uploaded(7));
+    const sent = pending<Awaited<ReturnType<typeof uploadPhoto>>>();
+    upload.mockReturnValueOnce(sent.promise);
     const add = vi.spyOn(window, "addEventListener");
     const remove = vi.spyOn(window, "removeEventListener");
     const unloads = (spy: typeof add) =>
@@ -382,8 +373,9 @@ describe("the draft in the browser", () => {
     await opened();
     expect(unloads(add)).toBe(0); // no photo yet
     choosePhoto();
-    await screen.findByText("Fotot är uppladdat.");
-    await waitFor(() => expect(unloads(add)).toBe(1));
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    await act(async () => sent.resolve(uploaded(7))); // runs the effects too
+    expect(unloads(add)).toBe(1);
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
