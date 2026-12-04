@@ -1,6 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { BuyerEmailReview } from "@/app/(app)/stamboken/(dashboard)/notiser/koparadress/[number]/BuyerEmailReview";
 import { reviewBuyerEmail } from "@/app/(app)/stamboken/(dashboard)/notiser/actions";
 
@@ -43,5 +49,8 @@ it("sends corrected fields for checking and keeps them editable on refusal", asy
     name: buyer.name,
     email: "ny@example.org",
   });
-  expect(screen.getByLabelText("E-postadress")).toBeEnabled();
+  // The error can show before the send's transition has unlocked the fields.
+  await waitFor(() =>
+    expect(screen.getByLabelText("E-postadress")).toBeEnabled(),
+  );
 });

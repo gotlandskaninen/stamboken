@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 
 const requestReportEmailCode = vi.fn();
@@ -258,7 +259,10 @@ describe("MemberDetails", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Skicka kod" }));
     await screen.findByLabelText("Kod");
-    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    // The code field can show while the request still holds the buttons.
+    const cancel = screen.getByRole("button", { name: "Avbryt" });
+    await waitFor(() => expect(cancel).toHaveProperty("disabled", false));
+    fireEvent.click(cancel);
     await screen.findByRole("button", { name: "Byt e-postadress" });
     expect(cancelReportEmailCode).toHaveBeenCalledWith("G9001", 2026, "demo");
   });
