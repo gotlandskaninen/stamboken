@@ -235,6 +235,16 @@ class TestSexRequest(FlaskTest):
                 self.assertEqual(response.status_code, 200, response.get_json())
                 self.assertEqual(self.sex(), sex)
 
+    def test_a_current_certificate_without_its_number_still_counts(self):
+        """migrate_37_to_38 left current PDF rows whose number was lost: the buyer still asks, as with a number."""
+        db.Individual.update(certificate=None).where(db.Individual.id == self.rabbit.id).execute()
+        db.DigitalCertificateV2.create(individual=self.rabbit, issued_by=self.admin, file_path="x.pdf", checksum="0")
+        self.login(self.owner)
+        self.assertTrue(self.app.get(f"/api/v2/individual/{self.rabbit.number}").get_json()["sex_by_request"])
+        self.assertEqual(self.app.patch(f"/api/individual/{self.rabbit.number}", json={"sex": "male"}).status_code, 409)
+        self.assertEqual(self.sex(), "female")
+        self.assertEqual(self.ask().status_code, 201)
+
     def test_the_breeder_changes_it_directly(self):
         """#368 (Jonas 2026-12-04): in its origin herd the sex is the breeder's to correct, certificate or not."""
         db.Individual.update(origin_herd=self.herds[0]).where(db.Individual.id == self.rabbit.id).execute()

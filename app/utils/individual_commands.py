@@ -263,8 +263,11 @@ def _herd_roles(user, herd) -> frozenset[Role]:
 
 
 def state_for(individual) -> State:
+    current_pdf = DigitalCertificateV2.select().where(  # a current certificate whose number was lost (37→38)
+        DigitalCertificateV2.individual == individual.id, DigitalCertificateV2.is_current
+    )
     return State(
-        certified=bool(individual.certificate or individual.digital_certificate),
+        certified=bool(individual.certificate or individual.digital_certificate) or current_pdf.exists(),
         outside_genebank=individual.current_herd.herd in OUTSIDE_GENEBANK_HERDS,
         at_origin=individual.current_herd.id == individual.origin_herd_id,
     )

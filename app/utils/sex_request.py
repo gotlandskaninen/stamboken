@@ -38,10 +38,6 @@ class SexRequestError(Exception):
         self.status, self.detail = status, detail
 
 
-def certified(individual) -> bool:
-    return bool(individual.certificate or individual.digital_certificate)
-
-
 def decides(user, individual) -> bool:
     """The rabbit's current genebank's manager, or an admin: who changes the sex on a certificate."""
     return bool(user and _herd_roles(user, individual.current_herd) & {Role.MANAGER_CURRENT, Role.ADMIN})
@@ -79,7 +75,7 @@ def request_sex(user, individual_id, sex) -> InboxItem:
         if not (user.owns_herd_of(rabbit.current_herd) or decides(user, rabbit)):  # by id, never by herd code
             raise SexRequestError(403, "Du får inte ändra den här kaninen.")
         if changes_directly(user, rabbit):
-            raise SexRequestError(409, UNCERTIFIED if not certified(rabbit) else "Ändra könet under Redigera.")
+            raise SexRequestError(409, "Ändra könet under Redigera." if state_for(rabbit).certified else UNCERTIFIED)
         if rabbit.sex == sex:
             raise SexRequestError(409, SAME)
         if parent_sex_conflict(rabbit.id, sex):
