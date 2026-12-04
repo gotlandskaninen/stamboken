@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { BuyerEmailReview } from "@/app/(app)/stamboken/(dashboard)/notiser/koparadress/[number]/BuyerEmailReview";
 import { reviewBuyerEmail } from "@/app/(app)/stamboken/(dashboard)/notiser/actions";
 
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/notiser/actions", () => ({
   reviewBuyerEmail: vi.fn(),
 }));
@@ -23,7 +24,7 @@ it("requires explicit confirmation to release an unchanged address", async () =>
   expect(await screen.findByRole("status")).toHaveTextContent(
     "Adressen är kontrollerad.",
   );
-  expect(reviewBuyerEmail).toHaveBeenCalledWith(7, { confirm: true });
+  expect(reviewBuyerEmail).toHaveBeenCalledWith(7, { confirm: true }, "prod");
 });
 
 it("sends corrected fields for checking and keeps them editable on refusal", async () => {
@@ -39,9 +40,13 @@ it("sends corrected fields for checking and keeps them editable on refusal", asy
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Kontrollera adressen.",
   );
-  expect(reviewBuyerEmail).toHaveBeenCalledWith(7, {
-    name: buyer.name,
-    email: "ny@example.org",
-  });
+  expect(reviewBuyerEmail).toHaveBeenCalledWith(
+    7,
+    {
+      name: buyer.name,
+      email: "ny@example.org",
+    },
+    "prod",
+  );
   expect(screen.getByLabelText("E-postadress")).toBeEnabled();
 });
