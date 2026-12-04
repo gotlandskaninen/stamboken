@@ -5,6 +5,7 @@ import shutil
 import tempfile
 from unittest import mock
 
+import utils.data_access as da
 import utils.database as db
 import utils.settings as settings
 from herdbook import APP, limiter
@@ -107,3 +108,10 @@ class BlanketterTest(DatabaseTest):
         self.client.post("/api/login", json={"username": "owner", "password": "pass"}, base_url=base)
         self.assertEqual(self.client.get(URL, base_url=base).status_code, 403)
         self.assertEqual(self.logged(), [])
+
+    def test_erasure_reaches_a_download_under_a_shared_name(self):
+        self.login("owner", "pass")
+        self.client.get(URL)
+        db.User.update(email="owner").where(db.User.id == self.viewer.id).execute()  # another account's name too
+        da.purge_user_audit_pii(self.owner.id, "owner", None)
+        self.assertEqual([by for by, _ in self.logged()], [f"raderad-{self.owner.id}"])
