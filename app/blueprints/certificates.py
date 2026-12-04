@@ -28,7 +28,6 @@ from utils.cert_service_v2 import (
 )
 from utils.cert_v1 import Stop as V1Stop
 from utils.cert_v1 import keep_original
-from utils.certificate_lifecycle import CertState
 from utils.certificates_v2 import (
     SigningUnavailableError,
     compute_checksum,
@@ -243,8 +242,11 @@ def update_certificate(i_number):
             else:
                 da.lock_individual_for_edit(individual.id)
             individual, ind_dict = _reread_under_lock(individual.id, user, form)
-            if individual.cert_state() == CertState.DIGITAL_NUMBER:  # a v1 certificate: its original is kept first
-                keep_original(individual)
+            current = db.DigitalCertificateV2.select().where(
+                db.DigitalCertificateV2.individual == individual.id, db.DigitalCertificateV2.is_current
+            )
+            if individual.digital_certificate is not None and not current.exists():
+                keep_original(individual)  # a v1 certificate, also beside an old paper number: its original first
             # Paper→digital conversion assigns a digital number (this also clears
             # the paper certificate, in IssueDigitalCertificate or the scoped helper).
             issue_digital = individual.digital_certificate is None

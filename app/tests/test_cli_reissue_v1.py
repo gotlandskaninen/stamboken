@@ -324,6 +324,12 @@ class UpdateReplacesV1Test(CertV2Mixin, FlaskTest):
         self.update(self.rabbit)
         self.assertFalse(self.update(self.rabbit))
 
+    def test_a_v1_certificate_beside_an_old_paper_number(self):
+        """The old backend left rows with both numbers; their v1 original is kept all the same."""
+        db.Individual.update(certificate="PAP-1").where(db.Individual.id == self.rabbit.id).execute()
+        self.assertTrue(self.update(self.rabbit))
+        self.assertEqual(self.archived(), download_certificate_s3(self.rabbit.number))
+
     def test_paper_to_digital(self):
         self.assertFalse(self.update(self.individuals[0]))  # certificate="12", no digital number
 
