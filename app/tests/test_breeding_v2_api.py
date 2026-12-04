@@ -583,6 +583,21 @@ class TestDeleteBreedingV2(DatabaseTest):
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "has_bunnies"))
         self.assertTrue(db.Bunny.select().where(db.Bunny.breeding == breeding.id).exists())
 
+    def test_delete_checks_the_herd_again_under_the_lock(self):
+        """A litter moved to another herd after the permission check is not deleted by the old herd's owner (#397)."""
+        breeding = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2030, 4, 1))
+        can_edit = db.User.can_edit
+
+        def moved_after_the_check(user, identifier):  # a manager moves the litter right after the first check
+            allowed = can_edit(user, identifier)
+            db.Breeding.update(breeding_herd_id=self.herds[1]).where(db.Breeding.id == breeding.id).execute()
+            return allowed
+
+        with patch.object(db.User, "can_edit", moved_after_the_check):
+            result = da.delete_breeding(breeding.id, self.owner.uuid)
+        self.assertEqual(result["status"], "error", result)
+        self.assertTrue(db.Breeding.select().where(db.Breeding.id == breeding.id).exists())
+
     def test_delete_only_open_keeps_a_born_litter(self):
         """+ Ny kull's undo (only_open): a birth saved after all, a lost answer's, is never deleted (#352)."""
         born = db.Breeding.create(

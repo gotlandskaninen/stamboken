@@ -3238,6 +3238,9 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
             # the individuals check, so the check reads state nobody can change
             # under us.
             breeding = Breeding.select().where(Breeding.id == id).for_update().get()
+            # Authorize again under the lock: the litter may have moved to another herd since the check above.
+            if not user.can_edit(breeding.breeding_herd_id.herd):
+                return {"status": "error", "message": "Du har inte rätt behörighet"}
             if keep_roster and Bunny.select().where(Bunny.breeding == breeding).exists():
                 return {"status": "error", "message": HAS_ROSTER}
             if only_open and (breeding.birth_date or breeding.birth_notes):
