@@ -114,7 +114,7 @@ const YEARLY = [
   },
   {
     title: "Årsrapport senast 31 januari",
-    desc: "Du lämnar den i Stamboken Online eller på pappersblanketten, som du skickar till genbanksansvarig. I Stamboken Online är dina kaniner redan ifyllda. Årsrapporten är också grunden för Jordbruksverkets stöd, som kräver minst en kull under året, hane och hona vid årsskiftet och betald medlemsavgift. Ett år utan kull ger inget stöd.",
+    desc: "Du lämnar den i Stamboken Online eller på pappersblanketten, som du skickar till genbanksansvarig. I Stamboken Online är dina kaniner redan ifyllda. Årsrapporten är också grunden för Jordbruksverkets stöd. Det kräver att du kan redovisa minst en kull under året, att det fanns minst en registrerad hane och en registrerad hona i besättningen vid årsskiftet och att medlemsavgiften är betald. Ett år utan kull ger inget stöd.",
   },
 ];
 
