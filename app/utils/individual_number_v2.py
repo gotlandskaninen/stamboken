@@ -522,7 +522,8 @@ def provisional_number(breeding: Breeding, bunny: Bunny) -> str | None:
         .count()
     )
 
-    if ahead_count >= len(available):
+    # Full as generate_individual_number refuses: no free position, or the cap counts (used ∪ retired) and ahead
+    if ahead_count >= len(available) or state["blocked_count"] + ahead_count >= state["max_count"]:
         return None
     return f"{state['prefix']}{available[ahead_count]}"
 

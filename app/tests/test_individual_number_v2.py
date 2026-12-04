@@ -730,6 +730,25 @@ class TestProvisionalNumber(DatabaseTest):
         prov = provisional_number(b, bn2)
         self.assertEqual(prov, f"{herd.herd}-3011")
 
+    def test_provisional_none_when_the_retired_slot_fills_litter_size(self):
+        """Born 3: kit 1 unpromoted (slot 1 retired), two registered at 2 and 3. The third has no number (#397)."""
+        herd, b = self._litter(litter_size=3)
+        db.Individual.create(number="G1-3011", origin_herd=herd, breeding=b, voided=True, voided_at=datetime.now())
+        for slot, number in ((1, "G1-3012"), (2, "G1-3013")):
+            kit = db.Individual.create(number=number, origin_herd=herd, breeding=b)
+            db.Bunny.create(breeding=b, slot_order=slot, fate="registered", individual=kit)
+        third = db.Bunny.create(breeding=b, slot_order=3)
+        with self.assertRaises(ValueError) as ctx:
+            generate_individual_number(herd.herd, b)
+        self.assertEqual(str(ctx.exception), "litter_size")
+        self.assertIsNone(provisional_number(b, third))
+
+    def test_provisional_none_for_a_kit_past_litter_size(self):
+        """Born 2, nothing registered yet: the first two kits get a number, a third row none."""
+        herd, b = self._litter(litter_size=2)
+        kits = [db.Bunny.create(breeding=b, slot_order=slot) for slot in (1, 2, 3)]
+        self.assertEqual([provisional_number(b, kit) for kit in kits], ["G1-3011", "G1-3012", None])
+
 
 class TestNumberHeldElsewhere(DatabaseTest):
     """A rabbit moved to another litter keeps its number: its old litter never mints that number again (#397)."""
