@@ -440,7 +440,7 @@ export function IndividualDetail({
     window.history.replaceState(
       null,
       "",
-      params.size ? `?${params}` : window.location.pathname,
+      params.toString() ? `?${params}` : window.location.pathname,
     );
   };
 
