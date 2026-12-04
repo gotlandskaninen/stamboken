@@ -998,6 +998,14 @@ class TestMoveToLitter(IndividualTest):
         self.assertEqual((row.breeding_id, row.slot_order), (litter.id, 2))
         self.assertFalse(db.Bunny.select().where(db.Bunny.breeding == old).exists())
 
+    def test_roster_row_left_in_a_third_litter_stays(self):
+        """A row left behind by an earlier move is in a litter this move never locks: it is not touched."""
+        ind = self.individuals[0]
+        third = self._litter()
+        row = db.Bunny.create(breeding=third, slot_order=1, individual=ind, fate="registered")
+        self._move(self.admin, self._litter(), ind=ind)
+        self.assertEqual(db.Bunny.get_by_id(row.id).breeding_id, third.id)
+
     def test_unknown_litter(self):
         refusal = self._refusal(self.owner, MoveToLitter(9999), target_breeding=9999)
         self.assertEqual(refusal.envelope, error("Unknown breeding event: '9999''"))
