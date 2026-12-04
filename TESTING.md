@@ -106,6 +106,8 @@ pnpm test           # vitest run
 pnpm exec eslint .  # `pnpm lint` kör eslint --fix och ändrar filer
 ```
 
+I Actions kör `next_tests.yml` de tre på PR:er och på `main`.
+
 ### Playwright (e2e)
 
 ```bash

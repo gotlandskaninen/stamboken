@@ -16,24 +16,51 @@ function confFiles(): string[] {
     .sort();
 }
 
-/** Every `location … { … }` block that proxies to next-app, comments removed. */
+/**
+ * Every `location … { … }` block that proxies to next-app, comments removed,
+ * with the proxy_set_header lines in effect there. nginx inherits them from the
+ * enclosing level only when a level has none of its own
+ * (ngx_http_proxy_module, proxy_set_header).
+ */
 function nextAppLocations(conf: string) {
   const lines = conf.split("\n").filter((l) => !l.trim().startsWith("#"));
-  const found: { header: string; body: string }[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*location\s.*\{\s*$/.test(lines[i])) continue;
+  const found: { header: string; headers: string }[] = [];
+  // The proxy_set_header lines of each enclosing block, innermost last.
+  const levels: string[][] = [[]];
+  const inEffect = () => levels.findLast((l) => l.length > 0) ?? [];
+  const ownHeaders = (from: number) => {
+    const own: string[] = [];
     let depth = 0;
-    const body: string[] = [];
-    for (let j = i; j < lines.length; j++) {
-      body.push(lines[j]);
+    for (let j = from; j < lines.length; j++) {
+      if (depth === 1 && /^\s*proxy_set_header\s/.test(lines[j]))
+        own.push(lines[j]);
       depth += (lines[j].match(/\{/g) ?? []).length;
       depth -= (lines[j].match(/\}/g) ?? []).length;
       if (depth <= 0) break;
     }
-    const text = body.join("\n");
-    if (/proxy_pass\s+http:\/\/(nextjs|next-app)\b/.test(text)) {
-      found.push({ header: lines[i].trim(), body: text });
+    return own;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const opens = (lines[i].match(/\{/g) ?? []).length;
+    const closes = (lines[i].match(/\}/g) ?? []).length;
+    if (opens > closes) levels.push(ownHeaders(i));
+    if (closes > opens) levels.pop();
+    if (!/^\s*location\s.*\{\s*$/.test(lines[i])) continue;
+    let depth = 0;
+    let proxies = false;
+    for (let j = i; j < lines.length; j++) {
+      // Only the block's own proxy_pass: a nested location is listed by itself.
+      if (
+        depth === 1 &&
+        /proxy_pass\s+http:\/\/(nextjs|next-app)\b/.test(lines[j])
+      )
+        proxies = true;
+      depth += (lines[j].match(/\{/g) ?? []).length;
+      depth -= (lines[j].match(/\}/g) ?? []).length;
+      if (depth <= 0) break;
     }
+    if (proxies)
+      found.push({ header: lines[i].trim(), headers: inEffect().join("\n") });
   }
   return found;
 }
@@ -63,12 +90,14 @@ describe("nginx forwarding headers for next-app", () => {
   });
 
   describe.each(proxying)("$file", ({ locations }) => {
-    it.each(locations.map((l) => [l.header, l.body]))(
+    it.each(locations.map((l) => [l.header, l.headers]))(
       "%s sets X-Real-IP and X-Forwarded-For",
-      (_header, body) => {
-        expect(body).toMatch(/proxy_set_header\s+X-Real-IP\s+\$remote_addr;/);
+      (_header, headers) => {
+        expect(headers).toMatch(
+          /proxy_set_header\s+X-Real-IP\s+\$remote_addr;/,
+        );
         // $http_x_forwarded_for would hand the client's own header through.
-        expect(body).toMatch(
+        expect(headers).toMatch(
           /proxy_set_header\s+X-Forwarded-For\s+(\$proxy_add_x_forwarded_for|\$remote_addr);/,
         );
       },

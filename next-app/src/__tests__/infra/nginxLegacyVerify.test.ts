@@ -13,7 +13,7 @@ const CONF = path.resolve(
 describe("v1 certificate QR on the public host", () => {
   const conf = fs.readFileSync(CONF, "utf8");
   const match = conf.match(
-    /^\s*location ~ (\S+) \{\s*\n\s*return 301 (\S+);\s*\n\s*\}/m,
+    /^\s*location ~ (\S+) \{\s*\n\s*return 301 (https:\/\/stamboken\.\S+);\s*\n\s*\}/m,
   );
 
   it("has a regex location that redirects to the legacy host", () => {

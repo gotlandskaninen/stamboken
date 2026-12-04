@@ -673,9 +673,11 @@ describe("WorkView: straightening the photo", () => {
       await screen.findByText(/inte med den sparade vridningen/),
     ).toBeInTheDocument();
     expect(actions.findPaper).toHaveBeenCalledWith(12, 31, 0, 0);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Bekräfta maskningen och nästa" }),
-    );
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta maskningen och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled()); // the search is over
+    fireEvent.click(confirm);
     expect(actions.confirmMask).toHaveBeenCalledWith(
       12,
       31,
