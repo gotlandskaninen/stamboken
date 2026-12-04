@@ -60,6 +60,7 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import { AskBreeder } from "./AskBreeder";
+import { ChooseHerd } from "./ChooseHerd";
 import { CertificateForm } from "./CertificateForm";
 import { MailFacts, MailThread, SenderUnconfirmed } from "./MailFacts";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
@@ -85,6 +86,7 @@ const EVENT_LABEL: Record<string, string> = {
   svar: "Svar inkommet",
   tolka_igen: "Tolkas igen",
   kontrollerad: "Kontrollerat",
+  besattning: "Besättning vald",
 };
 
 function eventText(e: InboxEvent): string {
@@ -95,6 +97,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "sparad")
     return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
+  if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "fraga")
     return `${d.to === "avsandaren" ? "Fråga till avsändaren" : label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
@@ -519,7 +522,17 @@ export function WorkView({
             </dd>
             <MailFacts item={item} />
             <dt>Besättning</dt>
-            <dd>{item.herd ?? "–"}</dd>
+            <dd>
+              {item.herd ??
+                (!noRole &&
+                item.state === "tagen" &&
+                item.assigned_to?.id === user.id &&
+                item.herd_choices?.length ? (
+                  <ChooseHerd itemId={item.id} choices={item.herd_choices} />
+                ) : (
+                  "–"
+                ))}
+            </dd>
             <dt>Inkommet</dt>
             <dd>
               {formatTime(item.received_at)} ({waited(item.received_at)})

@@ -19,7 +19,7 @@ Driften av mejlläsningen står i [inkorg-gmail.md](inkorg-gmail.md).
 7. [Ladda upp](#ladda-upp)
 8. [Kön](#kön)
 9. [Ta, ta över och tilldela](#ta-ta-över-och-tilldela)
-10. [Byta läge](#byta-läge)
+10. [Välja besättning](#välja-besättning) och [Byta läge](#byta-läge)
 11. [Dokument](#dokument)
 12. [Avstämning](#avstämning)
 13. [Spara det intyget visar](#spara-det-intyget-visar)
@@ -257,7 +257,8 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 }
 ```
 
-`reply_to` är vem "Svara avsändaren" mejlar (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)).
+`herd_choices` är avsändarens besättningar för en post som saknar besättning (se
+[Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)).
 `message` är `null` när texten är gallrad (se [Gallring](#gallring)). `sender_address` är avsändarens
 adress för en mejlad post och `null` för uppladdningar. Den nollas när posten är stängd och inget mejl
 till avsändaren väntar, och senast 30 dagar efter stängningen. `report_year` är årsrapportrundans år
@@ -406,6 +407,7 @@ som inget svar har följt före nästa fråga.
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
 | `kopia_borttagen` | `{"document": 31}`; den maskade kopian togs bort (`…/kopia`) |
+| `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
 | `matrikel_andrad` | `{"falt": ["konto", "epost"], "hoppade": ["telefon"], "submission_id": 12}`; en årsblankett ändrade uppgifter i matrikeln (`falt`) eller hoppade över dem, eftersom matrikeln ändrats efter blankettens datum (`hoppade`). Bara fältnamnen, aldrig värdena |
 
 När postens text gallras försvinner `text`, `subject`, `note`, `not_saved` och `not_saved_reasons`
@@ -643,6 +645,40 @@ Alla öppna poster för en besättning till en person.
 
 **Svar 200:** `{"assigned": [12, 15], "undo": "<token>"}`. En saknad revision ger **400**,
 en inaktuell revision ger **409**. Ett fel på någon post stoppar hela tilldelningen.
+
+## Välja besättning
+
+### `POST /api/v2/inkorg/{id}/besattning`
+
+**Vem:** handläggaren, med posten i läget `tagen`.
+
+En mejlad post får ingen besättning när avsändaren har flera besättningar i matrikeln (se
+[Mejlade poster](#mejlade-poster)), och har de besättningarna olika genbanker får posten ingen
+genbank heller. Detaljsvaret listar då avsändarens besättningar i `herd_choices`:
+
+```json
+[{"herd": "G1", "genebank_id": 1, "suggested": false}, {"herd": "M3", "genebank_id": 2, "suggested": true}]
+```
+
+`suggested` är sant för den enda besättning vars bokstav stämmer med bokstaven före numren som
+lästs på postens intyg eller som står i mejlets text, till exempel M för ett M-nummer. Pekar
+numren på flera av besättningarna föreslås ingen. Förslaget sparas aldrig av sig självt:
+handläggaren väljer. Listan är tom när posten har en besättning eller avsändaren inte finns i
+matrikeln.
+
+```json
+{"herd": "M3"}
+```
+
+Posten får besättningen och dess genbank, och händelsen `besattning`. Genbanken avgör vem som får
+arbeta med posten, så handläggaren måste arbeta i den. Förslagen på postens öppna dokument byggs om
+mot genbanken och besättningen.
+
+**Svar 200:** posten i listform.
+
+**Fel:** 400 när besättningen inte är en av avsändarens; 403 när anroparen inte arbetar i
+besättningens genbank; 409 när anroparen inte är handläggare, posten inte är `tagen` eller redan
+har en besättning.
 
 ## Byta läge
 

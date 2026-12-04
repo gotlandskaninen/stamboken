@@ -169,6 +169,13 @@ export const checksPass = (doc: InboxDocument): boolean => {
   );
 };
 
+export interface HerdChoice {
+  herd: string;
+  genebank_id: number;
+  /** The certificates' (or the text's) letter points to this herd only. */
+  suggested: boolean;
+}
+
 export interface InboxEvent {
   id: number;
   at: string;
@@ -185,6 +192,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   sender_address: string | null;
   /** Who "Svara avsändaren" mails (a name or the address); null when the sender cannot be mailed. */
   reply_to?: string | null;
+  /** "Välj besättning": the sender's herds, for an item without a herd whose sender has several. */
+  herd_choices?: HerdChoice[];
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
   sender_authenticated: boolean | null;
   documents: InboxDocument[];

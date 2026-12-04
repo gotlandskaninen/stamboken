@@ -42,7 +42,7 @@ from utils.database import (
 )
 from utils.herd_tracking import HerdTrackingError
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
-from utils.inbox_proposal import SALE_READING, build_proposal
+from utils.inbox_proposal import SALE_READING, build_proposal, sale_part
 from utils.individual_commands import lock_individual_for_edit
 from utils.individual_number_v2 import NUMBER_PATTERN, parse_number
 from utils.individual_policy import Role
@@ -1212,6 +1212,7 @@ def documents_json(documents, report=False, user=None):
 
 
 _MENTION = re.compile(rf"\b{NUMBER_PATTERN.pattern}\b")
+_LETTERED = re.compile(r"\s*([A-Za-z])\s*\d")  # the letter before a number read on a certificate
 
 
 def _rabbit_numbers(item, events, user):
@@ -1329,6 +1330,7 @@ def item_detail(item, user):
         "mentioned_individuals": _rabbit_numbers(item, events, user),
         "sender_address": item.sender_address,
         "reply_to": reply_to(item),
+        "herd_choices": herd_choices(item),
         "documents": documents_json(documents, report_photo(item), user),
         "events": [
             {
@@ -1566,6 +1568,65 @@ def herd_holder(herd_id):
         .order_by(Member.id)
         .first()
     )
+
+
+def _sender_herds(item):
+    """The herds of the membership of the item's sender in the member register (its `member`), as _match finds them."""
+    if item.member_id is None:
+        return []
+    membership = Member.select(Member.membership).where(Member.id == item.member_id).scalar()
+    if membership is None:
+        return []
+    return list(Herd.select(Herd.id, Herd.herd, Herd.genebank).where(Herd.membership == membership).order_by(Herd.herd))
+
+
+def herd_choices(item):
+    """
+    "Välj besättning" for an item without a herd whose sender the member register knows but has several herds:
+    [{herd, genebank_id, suggested}]. `suggested` marks the one herd whose letter the numbers read on its certificates
+    and written in its text all share; it is only a suggestion, as the item's genebank decides who may work it.
+    """
+    if item.herd_id is not None:
+        return []
+    herds = _sender_herds(item)
+    read = (str((d.interpretation or {}).get("genbanksnr") or "") for d in item.documents)
+    letters = {m[1].upper() for m in map(_LETTERED.match, read) if m}  # "Nr 9001" has no letter to speak of
+    letters |= {m[0][0].upper() for m in _MENTION.finditer(item.message or "") if parse_number(m[0])}
+    matching = [herd for herd in herds if herd.herd[:1].upper() in letters]
+    pick = matching[0] if len(matching) == 1 else None
+    return [{"herd": h.herd, "genebank_id": h.genebank_id, "suggested": h is pick} for h in herds]
+
+
+def choose_herd(item, user, number):
+    """
+    "Välj besättning" (POST …/besattning): the handler gives an item without a herd one of its sender's herds. The
+    herd's genebank becomes the item's and decides who may work it, so the handler must work in it. The proposals of
+    its open documents were built without that genebank and herd, so they are built again.
+    """
+    require_handler(item, user)
+    if item.state != "tagen":
+        raise InboxError(409, "Posten väntar. Arbeta vidare med den för att välja besättning.")
+    if item.herd_id is not None:
+        raise InboxError(409, "Posten har redan en besättning.")
+    herd = next((h for h in _sender_herds(item) if h.herd == number), None)
+    if herd is None:
+        raise InboxError(400, "Välj en av avsändarens besättningar.")
+    if not can_handle(user, herd.genebank_id):
+        raise InboxError(403, "Du arbetar inte i besättningens genbank.")
+    item.herd, item.genebank = herd.id, herd.genebank_id
+    item.save()
+    log_event(item, user, "besattning", herd=herd.herd)
+    documents = item.documents.where(
+        InboxDocument.done_at.is_null(True)
+        & (InboxDocument.interpretation_status == "klar")
+        & InboxDocument.interpretation.is_null(False)
+    )
+    for document in documents:
+        proposal = build_proposal(document.interpretation, item.genebank_id, item.herd_id)
+        if "sale" in (document.proposal or {}):  # the seller and buyer were read (inbox_interpreter)
+            proposal["sale"] = sale_part(document.interpretation, item.genebank_id, proposal["fields"])
+        document.proposal = proposal
+        document.save(only=[InboxDocument.proposal])
 
 
 def saved(item, document, user, individual, action, paper_number=None):

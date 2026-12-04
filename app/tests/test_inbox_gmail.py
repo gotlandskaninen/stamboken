@@ -1207,6 +1207,73 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(statuses, {to_holder.id: "cancelled", to_sender.id: "sent"})
 
 
+class TestChooseHerd(GmailTest):
+    """A known sender with herds in both genebanks: the mail gets no herd, and its handler chooses one (#377)."""
+
+    def setUp(self):
+        super().setUp()
+        self.member = self.holder(self.herds[0])  # G1, Gotland
+        db.Herd.update(membership=self.member.membership_id).where(db.Herd.id == self.herds[2].id).execute()  # M3
+        self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))], body="Två intyg."))
+        self.read()
+        self.mailed = self.items()[-1]
+        known = (self.mailed.member_id, self.mailed.herd_id, self.mailed.genebank_id)
+        self.assertEqual(known, (self.member.id, None, None))
+        inbox.take(self.mailed, self.helper, over=False)
+        self.login("hjalp")
+
+    def choices(self):
+        return self.client.get(f"/api/v2/inkorg/{self.mailed.id}").get_json()["herd_choices"]
+
+    def choose(self, herd):
+        return self.post(f"/{self.mailed.id}/besattning", herd=herd)
+
+    def read_as(self, number):
+        document = self.mailed.documents.get()
+        db.InboxDocument.update(
+            interpretation_status="klar", interpretation={"genbanksnr": number}, proposal={"fields": {}, "checks": []}
+        ).where(db.InboxDocument.id == document.id).execute()
+
+    def test_the_senders_herds_with_the_one_the_certificates_letter_points_to(self):
+        self.assertEqual(
+            self.choices(),
+            [
+                {"herd": "G1", "genebank_id": self.genebanks[0].id, "suggested": False},
+                {"herd": "M3", "genebank_id": self.genebanks[1].id, "suggested": False},
+            ],
+        )
+        self.read_as("M3-2201")
+        self.assertEqual([c["herd"] for c in self.choices() if c["suggested"]], ["M3"])
+        self.read_as("Nr 9001")  # no letter to speak of
+        self.assertFalse(any(c["suggested"] for c in self.choices()))
+        db.InboxItem.update(message="Gäller G1-2112 och M3-2201.").where(db.InboxItem.id == self.mailed.id).execute()
+        self.assertFalse(any(c["suggested"] for c in self.choices()))  # both genebanks: no suggestion
+
+    def test_the_handler_chooses_one_and_the_reading_is_checked_against_it(self):
+        self.read_as("G1-2112")
+        self.assertEqual(self.choose("G2").status_code, 400)  # not the sender's
+        self.assertEqual(self.choose(None).status_code, 400)
+        self.assertEqual(self.choose("M3").status_code, 403)  # a Gotland helper does not work in Mellerud's queue
+        self.assertIsNone(self.reload(self.mailed).herd_id)
+        resp = self.choose("G1")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual((resp.get_json()["herd"], resp.get_json()["genebank_id"]), ("G1", self.genebanks[0].id))
+        (event,) = self.mailed.events.where(db.InboxEvent.kind == "besattning")
+        self.assertEqual((event.user_id, event.detail), (self.helper.id, {"herd": "G1"}))
+        self.assertEqual(self.choices(), [])
+        self.assertIn("individual", self.mailed.documents.get().proposal["fields"])  # built again
+        self.assertEqual(self.choose("G1").status_code, 409)  # it has a herd now
+
+    def test_only_the_handler_of_a_taken_item(self):
+        self.login("man")
+        self.assertEqual(self.choose("G1").status_code, 409)
+        self.login("hjalp")
+        inbox._set_state(self.mailed, "vantar_uppfodare")  # pylint: disable=protected-access
+        self.mailed.save()
+        self.assertEqual(self.choose("G1").status_code, 409)
+        self.assertIsNone(self.reload(self.mailed).herd_id)
+
+
 class TestStatus(GmailTest):
     def status(self):
         resp = self.client.get("/api/v2/inkorg/status")
