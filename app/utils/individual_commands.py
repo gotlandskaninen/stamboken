@@ -35,10 +35,8 @@ from utils.database import (
     IndividualCommand,
     User,
     Weight,
-    coerce_date,
     current_holder_row,
     ht_not_voided,
-    latest_life_sign_date,
     lock_breedings,
     lock_individuals,
     not_voided,
@@ -838,20 +836,6 @@ def _verify_number(ctx, paper_number):
         raise IndividualRefused(envelope={**envelope, **conflict_extensions(check)})
 
 
-def record_certificate_life_sign(individual_id, user):
-    """
-    Issuing a certificate is a life sign (#398): an ATTESTATION in the holder's herd dated today, so an old
-    migrated rabbit with its first certificate is not left "Inaktiv". Nothing when it already has a life sign today.
-    """
-    today = date.today()
-    latest = latest_life_sign_date(individual_id)
-    if latest is not None and coerce_date(latest) >= today:
-        return
-    row = current_holder_row(individual_id)
-    holder = row.herd if row and row.herd_id else Individual.get_by_id(individual_id).origin_herd
-    record_herd_tracking(individual_id, holder, today, "ATTESTATION", user)
-
-
 @dataclass(frozen=True)
 class AssignPaperCertificate(PolicyCommand):
     """
@@ -909,8 +893,6 @@ class AssignPaperCertificate(PolicyCommand):
         ind.certificate = value
         if changed:
             check(before, self.event, ind.cert_state())
-            if value:
-                record_certificate_life_sign(ind.id, ctx.user)
 
     def verify(self, ctx):
         if self.certificate:
@@ -1070,10 +1052,9 @@ class IssueDigitalCertificate(PolicyCommand):
         ind.certificate = None
         ind.digital_certificate = number
         check(before, Event.ISSUE_NUMBER, ind.cert_state())
-        record_certificate_life_sign(ind.id, ctx.user)
 
 
-def assign_certificate_number(individual, user):
+def assign_certificate_number(individual):
     """Assign the next digital certificate number directly to the individual.
 
     Scoped write for issuance by the breeder (origin herd) when the rabbit
@@ -1095,7 +1076,6 @@ def assign_certificate_number(individual, user):
     individual.certificate = None
     individual.save(only=[Individual.digital_certificate, Individual.certificate, Individual.updated_at])
     check(before, Event.ISSUE_NUMBER, individual.cert_state())
-    record_certificate_life_sign(individual.id, user)
 
 
 GESTATION_DAYS = 31  # the middle of a rabbit's 26–38 days: the mating is put this long before a litter's birth

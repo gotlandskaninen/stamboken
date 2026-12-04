@@ -1207,13 +1207,12 @@ class TestAuditBlueprint(DatabaseTest):
             db.Individual.update(origin_herd=self.herds[1]).where(db.Individual.id == ind_id).execute()
 
         later = {
+            "digital_certificate": lambda: assign_certificate_number(db.Individual.get_by_id(ind_id)),
             "origin_herd_id": move_origin,
             "breeding_id": lambda: (
                 db.Individual.update(breeding=self.breeding[2]).where(db.Individual.id == ind_id).execute()
             ),
             "number": lambda: db.Individual.update(number="G1-9998").where(db.Individual.id == ind_id).execute(),
-            # Last: issuing records an ATTESTATION in the holder's herd, which a later origin move would contradict
-            "digital_certificate": lambda: assign_certificate_number(db.Individual.get_by_id(ind_id), self.admin),
         }
         self.login("man")
         for column, change in later.items():
@@ -1298,7 +1297,7 @@ class TestAuditBlueprint(DatabaseTest):
         bunny = self._roster_bunny()
         self.login("man")
         individual_id = self._promote(bunny, certificate_type="paper", paper_certificate="PAP-2")
-        assign_certificate_number(db.Individual.get_by_id(individual_id), self.admin)
+        assign_certificate_number(db.Individual.get_by_id(individual_id))
         digital = db.Individual.get_by_id(individual_id).digital_certificate
         entry = self._update_entry_changing("individual", individual_id, "digital_certificate")
         self.assertCountEqual(entry.changed_fields, ["certificate", "digital_certificate"])
