@@ -61,7 +61,18 @@ export const RESURSER: (NavItem & { extern?: boolean })[] = [
     icon: "book",
     extern: true,
   },
+  {
+    key: "blanketter",
+    i18nKey: "sidebar.blanketter",
+    href: "/stamboken/blanketter",
+    icon: "book",
+  },
 ];
+
+// "Blanketter" only for those with a herd, and for managers and admins (the same rule as the download in Flask).
+export function resurserFor(forms: boolean) {
+  return RESURSER.filter((r) => forms || r.key !== "blanketter");
+}
 
 // "Min besättning" only for those who own a herd; "Inkorg" only for those who work
 // in the intake queue (works_in_queue from /v2/inkorg/notiser/antal).

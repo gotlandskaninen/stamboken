@@ -244,6 +244,11 @@ function IntroSection() {
             <Link href="/stamboken-online" style={inlineLinkStyle}>
               Stamboken Online
             </Link>
+            . Datormallen för genbanksintyg och det tomma försäljningsbeviset
+            hämtar du i Stamboken: logga in och välj{" "}
+            <Link href="/stamboken/blanketter" style={inlineLinkStyle}>
+              Resurser
+            </Link>
             .
           </Typography>
         </Box>

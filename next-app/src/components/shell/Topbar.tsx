@@ -90,6 +90,9 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
             worksInQueue={inbox.works_in_queue}
             unread={inbox.unread}
             hasHerd={!!user?.is_owner?.length}
+            forms={
+              !!(user?.is_owner?.length || user?.is_manager || user?.is_admin)
+            }
           />
           <span className={styles.wideOnly}>
             <AdminMenu worksInQueue={inbox.works_in_queue} />

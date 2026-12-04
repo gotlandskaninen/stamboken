@@ -1,0 +1,88 @@
+"""The forms under Resurser (stamboken #339): only for users with a herd, and every download logged."""
+
+import os
+import shutil
+import tempfile
+from unittest import mock
+
+import utils.database as db
+import utils.settings as settings
+from herdbook import APP, limiter
+
+from tests.database_test import DatabaseTest
+
+URL = "/api/v2/blanketter/forsaljningsbevis.pdf"
+PDF = b"%PDF-1.4 test"
+
+
+class BlanketterTest(DatabaseTest):
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        for patcher in (
+            mock.patch.object(settings.service, "private_upload_folder", self.folder),
+            mock.patch.object(limiter, "enabled", False),  # a login per test
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        os.mkdir(os.path.join(self.folder, "blanketter"))
+        with open(os.path.join(self.folder, "blanketter", "forsaljningsbevis.pdf"), "wb") as handle:
+            handle.write(PDF)
+
+    def login(self, email, password):
+        self.client.post("/api/login", json={"username": email, "password": password})
+
+    def logged(self):
+        return [
+            (row.changed_by, row.new_data)
+            for row in db.AuditLog.select().where(db.AuditLog.operation == "READ")
+        ]
+
+    def test_anonymous(self):
+        self.assertEqual(self.client.get(URL).status_code, 401)
+        self.assertEqual(self.logged(), [])
+
+    def test_without_herd(self):
+        self.login("spec", "pass")
+        self.assertEqual(self.client.get(URL).status_code, 403)
+        self.assertEqual(self.logged(), [])
+
+    def test_owner_gets_the_file_and_each_download_is_logged(self):
+        self.login("owner", "pass")
+        for _ in range(2):
+            response = self.client.get(URL)
+            self.assertEqual((response.status_code, response.data), (200, PDF))
+        self.assertIn("forsaljningsbevis.pdf", response.headers["Content-Disposition"])
+        self.assertEqual(response.headers["Cache-Control"], "no-store, private")
+        self.assertEqual(
+            self.logged(), [("owner", {"action": "blankett-forsaljningsbevis"})] * 2
+        )
+
+    def test_head_is_not_logged(self):
+        self.login("owner", "pass")
+        self.assertEqual(self.client.head(URL).status_code, 200)
+        self.assertEqual(self.logged(), [])
+
+    def test_unknown_and_missing(self):
+        self.login("owner", "pass")
+        for name in ("annat", "datormall"):
+            self.assertEqual(self.client.get(f"/api/v2/blanketter/{name}.pdf").status_code, 404)
+        self.assertEqual(self.logged(), [])
+
+    def test_no_log_no_file(self):
+        self.login("owner", "pass")
+        APP.config["PROPAGATE_EXCEPTIONS"] = False
+        self.addCleanup(APP.config.pop, "PROPAGATE_EXCEPTIONS")
+        with mock.patch("blueprints.blanketter.log_export", side_effect=RuntimeError("audit down")):
+            response = self.client.get(URL)
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn(PDF, response.data)
+
+    def test_refused_in_the_demo(self):
+        self.login("owner", "pass")
+        with mock.patch.object(settings.service, "demo_instance", True):
+            self.assertEqual(self.client.get(URL).status_code, 403)

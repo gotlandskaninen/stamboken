@@ -29,6 +29,7 @@ from datetime import date, timedelta
 from typing import NamedTuple
 
 import click
+from blueprints.blanketter import BLANKETTER
 from flask.cli import AppGroup
 from PIL import Image, ImageDraw
 from utils import arsrapport, inbox, report_code, settings
@@ -1035,6 +1036,18 @@ def _blank_form():
     page.save(path, format="PDF", title="Tom årsblankett (testversion)")
 
 
+def _blanketter():
+    """One-page placeholders for the downloads under Resurser (blueprints/blanketter.py)."""
+    for filename in BLANKETTER.values():
+        path = inbox.private_path(f"blanketter/{filename}")
+        if os.path.isfile(path):
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        page = Image.new("RGB", (1240, 1754), "white")
+        ImageDraw.Draw(page).text((100, 100), "Blankett (testversion)", fill="black")
+        page.save(path, format="PDF", title="Blankett (testversion)")
+
+
 # A made-up determination key in the real key's shape; the real key is in the package ops builds, never in the repo.
 _TESTNYCKEL = {
     "version": "test",
@@ -1243,6 +1256,7 @@ def create_arsrapport_seed(verbose):
             },
         )
         _blank_form()
+        _blanketter()
 
     click.echo(f"\nSeed complete: {stats['created']} created, {stats['existing']} existing.")
     click.echo("\nTest users:")

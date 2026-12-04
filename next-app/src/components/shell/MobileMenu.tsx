@@ -9,7 +9,7 @@ import {
   hasAnyVisible,
   isMemberAdmin,
 } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
-import { badgeLabel, navItemsFor, RESURSER } from "./nav-items";
+import { badgeLabel, navItemsFor, resurserFor } from "./nav-items";
 import { SbIcon, type SbIconName } from "./SbIcon";
 import { signOut, usePendingCount } from "./useAccount";
 import styles from "./topbar.module.css";
@@ -97,23 +97,25 @@ export function MobileMenu({
         {t("sidebar.resurser")}
       </h2>
       <ul className={styles.mobileNavLista} aria-labelledby="mobil-resurser">
-        {RESURSER.map((r) => {
-          const active = !r.extern && pathname.startsWith(r.href);
-          return (
-            <li key={r.key}>
-              <Link
-                href={r.href}
-                onClick={onNavigate}
-                className={`${styles.mobileNavItem} ${active ? styles.mobileNavItemActive : ""}`}
-                aria-current={active ? "page" : undefined}
-                {...(r.extern && { target: "_blank", rel: "noopener" })}
-              >
-                <SbIcon name={r.icon} size={18} />
-                {t(r.i18nKey)}
-              </Link>
-            </li>
-          );
-        })}
+        {resurserFor(!!(hasHerd || user?.is_manager || user?.is_admin)).map(
+          (r) => {
+            const active = !r.extern && pathname.startsWith(r.href);
+            return (
+              <li key={r.key}>
+                <Link
+                  href={r.href}
+                  onClick={onNavigate}
+                  className={`${styles.mobileNavItem} ${active ? styles.mobileNavItemActive : ""}`}
+                  aria-current={active ? "page" : undefined}
+                  {...(r.extern && { target: "_blank", rel: "noopener" })}
+                >
+                  <SbIcon name={r.icon} size={18} />
+                  {t(r.i18nKey)}
+                </Link>
+              </li>
+            );
+          },
+        )}
       </ul>
       {(panel || member || worksInQueue) && (
         <>
