@@ -27,7 +27,8 @@ export function useMode() {
 /**
  * Renders `children`, read from `mode`, only while the layout shows that environment too. A switch in another tab
  * leaves this tab's layout (banner, menu) on the old one when it navigates; a refresh brings it along, and until
- * then nothing on the page can be written in an environment the banner does not show (#373).
+ * then the page is not shown under a banner of the other environment (#373). A switch after the page is shown is
+ * caught only by writes that send the page's environment as `expectedMode`.
  */
 export function RequireMode({
   mode,
