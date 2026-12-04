@@ -3191,13 +3191,15 @@ def register_breeding(form, user_uuid):
 
 
 BIRTH_KEPT = "Kullen har en registrerad födsel och tas inte bort."
+HAS_ROSTER = "Kullen har ungar i rostret — ta bort dem först."
 
 
-def delete_breeding(id, user_uuid, only_open=False):
+def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
     """
     Delete an empty breeding with `id` (if the
     given `user` has sufficient permissions). `only_open`: only a mating without a birth, decided under the row lock
     (+ Ny kull's undo of the mating it created, whose birth a lost answer may have saved after all, #352).
+    `keep_roster` (v2): refuse a litter with roster rows (HAS_ROSTER), decided under the row lock; legacy cascades them.
 
     The response will be on the format:
     JSON:  {
@@ -3234,6 +3236,8 @@ def delete_breeding(id, user_uuid, only_open=False):
             # the individuals check, so the check reads state nobody can change
             # under us.
             breeding = Breeding.select().where(Breeding.id == id).for_update().get()
+            if keep_roster and Bunny.select().where(Bunny.breeding == breeding).exists():
+                return {"status": "error", "message": HAS_ROSTER}
             if only_open and (breeding.birth_date or breeding.birth_notes):
                 return {"status": "error", "message": BIRTH_KEPT}
 

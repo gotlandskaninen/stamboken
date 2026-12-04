@@ -566,6 +566,22 @@ class TestDeleteBreedingV2(DatabaseTest):
         self.assertTrue(db.Breeding.select().where(db.Breeding.id == breeding.id).exists())
         self.assertTrue(db.Bunny.select().where(db.Bunny.breeding == breeding.id).exists())
 
+    def test_delete_refuses_a_roster_row_added_before_the_lock(self):
+        """The roster is read under the litter's lock: a row added after the route's first read still blocks (#397)."""
+        breeding = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2030, 4, 1), litter_size=2, mother=self.parents[0]
+        )
+
+        def add_roster_row(_breeding_id):  # runs between the route's first read and the delete's lock
+            db.Bunny.create(breeding=breeding, slot_order=1, fate="undecided")
+            return set()
+
+        self._login()
+        with patch("utils.cache_invalidation.get_genebank_ids_for_breeding", side_effect=add_roster_row):
+            response = self.client.delete(f"/api/v2/breeding/{breeding.id}")
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "has_bunnies"))
+        self.assertTrue(db.Bunny.select().where(db.Bunny.breeding == breeding.id).exists())
+
     def test_delete_only_open_keeps_a_born_litter(self):
         """+ Ny kull's undo (only_open): a birth saved after all, a lost answer's, is never deleted (#352)."""
         born = db.Breeding.create(
