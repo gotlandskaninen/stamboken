@@ -51,11 +51,16 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
   useEffect(() => {
     latest.current = herd;
   });
-  if (after && herd !== after) {
-    setAfter(null);
-    const fresh = fields(herd);
-    setStart(fresh);
-    setForm(fresh);
+  const [seen, setSeen] = useState(herd);
+  if (herd !== seen) {
+    setSeen(herd);
+    // a form without a draft follows any new herd, e.g. after a contact answer
+    if (after || !dirty) {
+      setAfter(null);
+      const fresh = fields(herd);
+      setStart(fresh);
+      setForm(fresh);
+    }
   }
   const locked = pending || after !== null;
   const contact = herd.contact;
@@ -74,10 +79,11 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
       setAnswering(false);
     }
   };
-  const save = () =>
+  const save = () => {
+    // outside the transition: it would hold them back till the reload, beside the new receipt
+    setError(null);
+    setSaved(false);
     startTransition(async () => {
-      setError(null);
-      setSaved(false);
       // Only what the admin changed: a stale start value must not overwrite a newer one.
       // Contact fields go through the contact editor below, never this PATCH.
       const patch: UpdateHerdFields = {};
@@ -107,6 +113,7 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
         router.refresh();
       }
     });
+  };
 
   return (
     <div className={ds["ad-detail-grid"]}>

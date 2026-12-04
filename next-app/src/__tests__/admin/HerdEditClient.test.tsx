@@ -246,6 +246,7 @@ describe("HerdEditClient contact", () => {
       await waitFor(() => expect(updateHerd).toHaveBeenCalled());
       expect(www).toBeDisabled();
       expect(active).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Spara" })).toBeDisabled();
     } finally {
       done(); // a transition left pending would hang the later tests
     }
@@ -263,7 +264,7 @@ describe("HerdEditClient contact", () => {
     expect(active).toBeEnabled();
   });
 
-  it("a newer value that arrives before the save answers wins after the reload", async () => {
+  it("a herd during the save keeps the draft, the herd after it replaces the form", async () => {
     let done!: () => void;
     updateHerd.mockReturnValue(new Promise<void>((r) => (done = r)));
     const { rerender } = render(<HerdEditClient herd={herd()} />);
@@ -272,7 +273,7 @@ describe("HerdEditClient contact", () => {
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     try {
       await waitFor(() => expect(updateHerd).toHaveBeenCalled());
-      // reloaded before the answer: is it before or after our write? Unknown, so the draft stays
+      // the router holds herds back till the save ends; should one come, the draft stays
       rerender(
         <HerdEditClient herd={herd({ www: "https://b.example.invalid" })} />,
       );
@@ -281,6 +282,7 @@ describe("HerdEditClient contact", () => {
       done();
     }
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(www).toHaveValue("https://a.example.invalid");
     // the reload asked for after the answer is after the write
     rerender(
       <HerdEditClient herd={herd({ www: "https://b.example.invalid" })} />,
@@ -316,7 +318,7 @@ describe("HerdEditClient contact", () => {
     expect(updateHerd.mock.calls[1][1]).not.toHaveProperty("is_active");
   });
 
-  it("after a save the untouched fields follow the reloaded herd", async () => {
+  it("after a save the reloaded herd replaces the whole form", async () => {
     updateHerd.mockResolvedValue(undefined);
     const { rerender } = render(
       <HerdEditClient herd={herd({ wire_phone: "0498-12 34 56" })} />,
@@ -338,6 +340,40 @@ describe("HerdEditClient contact", () => {
     ).toHaveValue("");
     expect(screen.getByRole("button", { name: "Spara" })).toBeDisabled();
     expect(screen.getByText("Ändringen är sparad.")).toBeInTheDocument();
+  });
+
+  it("a form without a draft follows a herd reloaded by a contact answer", async () => {
+    updateHerd.mockResolvedValue(undefined);
+    const { rerender } = render(
+      <HerdEditClient herd={herd({ wire_phone: "111" })} />,
+    );
+    // saved as 222 in another tab, then a contact answer here reloads the herd
+    rerender(<HerdEditClient herd={herd({ wire_phone: "222" })} />);
+    const phone = screen.getByRole("textbox", { name: "Fast telefonnummer" });
+    expect(phone).toHaveValue("222");
+    fireEvent.change(phone, { target: { value: "333" } });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(updateHerd).toHaveBeenCalled());
+    expect(updateHerd.mock.calls[0][1]).toStrictEqual({
+      wire_phone: "333",
+      place_shown: { wire_phone: { value: "222" } },
+    });
+  });
+
+  it("a new save clears the old error before the receipt shows", async () => {
+    updateHerd
+      .mockResolvedValueOnce({ error: "Något gick fel.", status: 500 })
+      .mockResolvedValueOnce(undefined);
+    render(<HerdEditClient herd={herd()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Hemsida" }), {
+      target: { value: "https://example.invalid" },
+    });
+    const spara = screen.getByRole("button", { name: "Spara" });
+    fireEvent.click(spara);
+    await screen.findByRole("alert");
+    fireEvent.click(spara);
+    await screen.findByText("Ändringen är sparad.");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("the owners heading reads its count as a word apart", () => {
