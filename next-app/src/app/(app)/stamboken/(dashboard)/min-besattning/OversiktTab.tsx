@@ -116,11 +116,25 @@ export default function OversiktTab({
     const ageDays = Math.floor(
       (now - new Date(b.birth_date).getTime()) / 86400000,
     );
-    const expected = b.litter_size6w ?? b.litter_size ?? 0;
-    // Registered kits are in individuals; roster rows with a decided fate
-    // (never the registered ones) are the other accounted-for kits
-    const accounted = (b.individuals?.length ?? 0) + (b.bunnies_decided ?? 0);
-    if (ageDays >= 42 && ageDays < 365 && accounted < expected) {
+    const decided = b.bunnies_decided ?? 0;
+    const undecided = b.bunnies_undecided ?? 0;
+    // The roster has one row per born kit, so with rows the born total is the
+    // target; litter_size6w excludes kits that died and would miscount them.
+    // Old litters without a roster keep the 6-week count.
+    const expected =
+      decided + undecided > 0
+        ? (b.litter_size ?? 0)
+        : (b.litter_size6w ?? b.litter_size ?? 0);
+    const accounted = (b.individuals?.length ?? 0) + decided;
+    // Issue #396: no row for litters born more than a year ago (calendar year)
+    const yearAgo = new Date(now);
+    yearAgo.setFullYear(yearAgo.getFullYear() - 1);
+    const underOneYear = new Date(b.birth_date).getTime() > yearAgo.getTime();
+    if (
+      ageDays >= 42 &&
+      underOneYear &&
+      (undecided > 0 || accounted < expected)
+    ) {
       todos.push({
         badge: "Kullista",
         badgeCls: "sb-badge-lera",

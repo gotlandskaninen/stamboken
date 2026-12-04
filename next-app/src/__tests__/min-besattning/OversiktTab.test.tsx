@@ -92,7 +92,8 @@ describe("OversiktTab Kullista (#396)", () => {
     litter_size: 6,
     litter_size6w: 5,
     individuals: [{ number: "G9001-2501" }, { number: "G9001-2502" }],
-    bunnies_decided: 3,
+    bunnies_decided: 0,
+    bunnies_undecided: 0,
     ...over,
   });
   const renderWith = (b: unknown[]) => {
@@ -109,13 +110,55 @@ describe("OversiktTab Kullista (#396)", () => {
     );
   };
 
-  it("clears when registered kits plus decided roster rows reach the count", () => {
-    renderWith([litter({})]);
+  it("clears when registered kits plus decided roster rows reach the born count", () => {
+    renderWith([litter({ bunnies_decided: 4 })]);
     expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
   });
 
   it("stays while a kit is unaccounted for", () => {
     renderWith([litter({ bunnies_decided: 2 })]);
+    expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+  });
+
+  it("stays when a kit that died before 6 weeks hides a living undecided kit", () => {
+    // 6 born, 5 alive at 6 weeks, 4 registered, 1 died row, 1 undecided row
+    renderWith([
+      litter({
+        individuals: [{}, {}, {}, {}],
+        bunnies_decided: 1,
+        bunnies_undecided: 1,
+      }),
+    ]);
+    expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+  });
+
+  it("stays when undecided rows remain although the counts add up", () => {
+    // 6 born, 4 alive at 6 weeks, 2 died + 2 registered + 2 undecided
+    renderWith([
+      litter({
+        litter_size6w: 4,
+        individuals: [{}, {}],
+        bunnies_decided: 2,
+        bunnies_undecided: 2,
+      }),
+    ]);
+    expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+  });
+
+  it("clears when the roster accounts for every born kit", () => {
+    // 6 born: 2 registered without rows, 3 culled rows, 1 died row
+    renderWith([
+      litter({
+        litter_size6w: 5,
+        individuals: [{}, {}],
+        bunnies_decided: 4,
+      }),
+    ]);
+    expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the 6-week count for a litter without roster rows", () => {
+    renderWith([litter({ individuals: [{}, {}, {}, {}] })]);
     expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
   });
 

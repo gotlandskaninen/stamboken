@@ -1760,6 +1760,16 @@ class TestBreedingEventsDecidedBunnies(DatabaseTest):
         events = da.get_breeding_events_with_ind(herd.herd, self.admin.uuid)
         event = next(e for e in events if e["id"] == breeding.id)
         self.assertEqual(event["bunnies_decided"], 4)
+        self.assertEqual(event["bunnies_undecided"], 1)
+
+    def test_litter_without_roster_counts_zero(self):
+        herd = self.herds[0]
+        breeding = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=datetime(2030, 3, 1), litter_size=6, litter_number=1
+        )
+        events = da.get_breeding_events_with_ind(herd.herd, self.admin.uuid)
+        event = next(e for e in events if e["id"] == breeding.id)
+        self.assertEqual((event["bunnies_decided"], event["bunnies_undecided"]), (0, 0))
 
 
 class TestCertificateRenameS3(DatabaseTest):

@@ -3027,7 +3027,23 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
             return []
         breedings_dict = []
         with DATABASE.atomic():
-            for breedings in Breeding.select().where(Breeding.breeding_herd_id == herd):
+            herd_breedings = list(Breeding.select().where(Breeding.breeding_herd_id == herd))
+            # Roster rows without a registered rabbit, one grouped query for the herd:
+            # decided = fate accounted for, undecided = a kit still waiting for one.
+            decided_fates = ["kept_unregistered", "sold_unregistered", "culled", "died"]
+            roster_counts = {
+                row.breeding_id: (int(row.decided or 0), int(row.undecided or 0))
+                for row in Bunny.select(
+                    Bunny.breeding.alias("breeding_id"),
+                    fn.SUM(Case(None, [(Bunny.fate.in_(decided_fates), 1)], 0)).alias("decided"),
+                    fn.SUM(Case(None, [((Bunny.fate == "undecided") & Bunny.individual.is_null(), 1)], 0)).alias(
+                        "undecided"
+                    ),
+                )
+                .where(Bunny.breeding.in_([x.id for x in herd_breedings]))
+                .group_by(Bunny.breeding)
+            }
+            for breedings in herd_breedings:
                 individuals_dict = []
                 for data in (
                     Individual.select(
@@ -3055,16 +3071,7 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
                     individuals_dict.append(ind)
                 b = breedings.as_dict()
                 b["individuals"] = individuals_dict
-                # Roster rows with a decided fate but no registered rabbit: kits the
-                # breeder has accounted for (registered ones are in "individuals").
-                b["bunnies_decided"] = (
-                    Bunny.select()
-                    .where(
-                        Bunny.breeding == breedings.id,
-                        Bunny.fate.in_(["kept_unregistered", "sold_unregistered", "culled", "died"]),
-                    )
-                    .count()
-                )
+                b["bunnies_decided"], b["bunnies_undecided"] = roster_counts.get(breedings.id, (0, 0))
                 breedings_dict.append(b)
 
             return breedings_dict
