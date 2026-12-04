@@ -85,7 +85,7 @@ export async function fetchApi<T>(
     : !forceProd && mode === "demo" && signedIn
       ? API_TEST_BASE
       : undefined;
-  const needsDemo = byHost ? testHost : mode === "demo" && signedIn;
+  const needsDemo = byHost ? testHost : mode === "demo";
   if (
     (isolateDemo || byHost) &&
     needsDemo &&

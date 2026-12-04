@@ -330,11 +330,11 @@ function Sheet({
     setSending(true);
     let res: TyckTillResult;
     try {
-      res = await sendTyckTill(fd, env);
+      res = await sendTyckTill(fd, env, tabMode !== null);
       // 409: the first call is still working. Same inskick_id, so it cannot double.
       for (let n = 0; !res.ok && res.status === 409 && n < RETRIES; n++) {
         await wait(2000);
-        res = await sendTyckTill(fd, env);
+        res = await sendTyckTill(fd, env, tabMode !== null);
       }
     } catch {
       res = { ok: false, status: 0, error: "" };

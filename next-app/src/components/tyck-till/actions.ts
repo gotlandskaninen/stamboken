@@ -16,9 +16,12 @@ export type TyckTillResult =
 // Not forceProd: a logged-in tester in the testmiljö reaches api-test, whose
 // issues get the label `testmiljö`. 30 s: the images are encoded and GitHub
 // may take up to ten seconds (docs/tyck-till.md).
+// A page without an environment (the public site) routes by the cookie as before, an anonymous visitor to
+// production, so it is not isolated to the test environment.
 export async function sendTyckTill(
   formData: FormData,
   env: Mode,
+  pageHasEnvironment: boolean,
 ): Promise<TyckTillResult> {
   try {
     const res = await fetchApi<{
@@ -31,6 +34,7 @@ export async function sendTyckTill(
       body: formData,
       timeout: 30000,
       expectedMode: env,
+      isolateDemo: pageHasEnvironment,
     });
     return {
       ok: true,
