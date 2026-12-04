@@ -196,17 +196,28 @@ describe("PhotoViewer: the mouse wheel zooms", () => {
 type Finger = { x: number; y: number; on?: Element };
 
 /** A touch event with fingers at screen points, each on the region unless it names its own element. */
-function touch(region: HTMLElement, type: string, fingers: Finger[]) {
-  const event = Object.assign(
-    new Event(type, { bubbles: true, cancelable: true }),
-    {
-      touches: fingers.map(({ x, y, on = region }) => ({
-        clientX: x,
-        clientY: y,
-        target: on,
-      })),
-    },
-  );
+function touchEvent(
+  region: HTMLElement,
+  type: string,
+  fingers: Finger[],
+  cancelable = true,
+) {
+  return Object.assign(new Event(type, { bubbles: true, cancelable }), {
+    touches: fingers.map(({ x, y, on = region }) => ({
+      clientX: x,
+      clientY: y,
+      target: on,
+    })),
+  });
+}
+
+function touch(
+  region: HTMLElement,
+  type: string,
+  fingers: Finger[],
+  cancelable = true,
+) {
+  const event = touchEvent(region, type, fingers, cancelable);
   act(() => {
     region.dispatchEvent(event);
   });
@@ -266,6 +277,48 @@ describe("PhotoViewer: two fingers zoom (#388)", () => {
     expect([region.scrollLeft, region.scrollTop]).toEqual([1000, 800]);
   });
 
+  it("lands where the last move says, however fast the fingers turn before a layout", () => {
+    const region = setup();
+    touch(region, "touchstart", pair(100, 150, 100));
+    act(() => {
+      // Apart and back together again within one frame.
+      for (const spread of [150, 100])
+        region.dispatchEvent(
+          touchEvent(region, "touchmove", pair(100, 150, spread)),
+        );
+    });
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+    expect([region.scrollLeft, region.scrollTop]).toEqual([0, 0]);
+  });
+
+  it("leaves the gesture to the browser once it scrolls with a finger that landed first", () => {
+    const region = setup();
+    touch(region, "touchstart", pair(100, 150, 100));
+    touch(region, "touchmove", pair(100, 150, 150), false);
+    touch(region, "touchmove", pair(100, 150, 200));
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+
+  it("needs both fingers on the photo, though the touches count the whole screen's", () => {
+    const region = setup();
+    const outside = { x: 500, y: 150, on: document.body };
+    touch(region, "touchstart", [outside, { x: 300, y: 150 }]);
+    const moved = touch(region, "touchmove", [outside, { x: 100, y: 150 }]);
+    expect(moved.defaultPrevented).toBe(false);
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+
+  it("ends when a finger lifts, so one landing outside the photo does not pick up the old spread", () => {
+    const region = setup();
+    touch(region, "touchstart", pair(100, 150, 100));
+    touch(region, "touchmove", pair(100, 150, 200));
+    touch(region, "touchend", [{ x: 50, y: 150 }]);
+    // The new finger landed outside: the photo hears no touchstart, only the moves.
+    const outside = { x: 350, y: 150, on: document.body };
+    touch(region, "touchmove", [{ x: 50, y: 150 }, outside]);
+    expect(screen.getByText("200 %")).toBeInTheDocument();
+  });
+
   it("never starts with a finger on a masking rectangle, whose drag measures the photo once", async () => {
     loadedPhoto(400, 300);
     const noop = () => {};
@@ -289,6 +342,45 @@ describe("PhotoViewer: two fingers zoom (#388)", () => {
     ]);
     expect(moved.defaultPrevented).toBe(false);
     expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+});
+
+describe("PhotoViewer: dragging a masking rectangle", () => {
+  it("follows the first finger only, and a second one lifting does not end the drag", async () => {
+    loadedPhoto(400, 300);
+    const onChange = vi.fn();
+    const noop = () => {};
+    setup({
+      rects: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
+      selected: null,
+      onSelect: noop,
+      onChange,
+      onRemove: noop,
+    });
+    const box = await screen.findByRole("button", {
+      name: /^Svart ruta 1 av 1\./,
+    });
+    box.setPointerCapture = vi.fn(); // jsdom has none
+    const pointer = (type: string, pointerId: number, x: number) =>
+      act(() => {
+        box.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            pointerId,
+            clientX: x,
+            clientY: 45,
+          }),
+        );
+      });
+    pointer("pointerdown", 1, 60);
+    pointer("pointerdown", 2, 100);
+    pointer("pointermove", 1, 100); // 40 px of a 400 px photo: a tenth
+    pointer("pointermove", 2, 300);
+    pointer("pointerup", 2, 300);
+    pointer("pointermove", 1, 140);
+    const xs = onChange.mock.calls.map(([, r]) => r.x);
+    expect(xs).toHaveLength(2);
+    expect(xs[0]).toBeCloseTo(0.2);
+    expect(xs[1]).toBeCloseTo(0.3);
   });
 });
 

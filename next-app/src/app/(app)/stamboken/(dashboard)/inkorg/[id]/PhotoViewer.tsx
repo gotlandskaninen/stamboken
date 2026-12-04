@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import {
@@ -110,10 +111,11 @@ export function PhotoViewer({
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(MIN_ZOOM);
-  // A wheel's or a pinch's aim: the pointer on screen, and the photo's point under it as fractions of the photo.
+  // A wheel zoom's aim: the pointer on screen, and the photo's point under it as fractions of the photo.
   const anchor = useRef<Anchor | null>(null);
   const shown = useRef(MIN_ZOOM); // the zoom last laid out, for the wheel's and the pinch's listeners
   const spun = useRef(0); // wheel travel not yet a whole step
+  const dragging = useRef(false); // a masking rectangle follows one finger at a time
   const [contrast, setContrast] = useState(100);
   const [pencil, setPencil] = useState(false);
 
@@ -208,11 +210,14 @@ export function PhotoViewer({
     const onTouchStart = (e: TouchEvent) => {
       pinch = null;
       const stage = stageRef.current;
-      // Not with a finger on a masking rectangle: its drag measures the photo once, at the press.
-      const onBox = Array.from(e.touches).some((t) =>
-        (t.target as Element).closest?.("button"),
+      // Both fingers on the photo (touches counts the whole screen's), and neither on a masking rectangle: its drag
+      // measures the photo once, at the press.
+      const onPhoto = Array.from(e.touches).every(
+        (t) =>
+          vp.contains(t.target as Node) &&
+          !(t.target as Element).closest("button"),
       );
-      if (e.touches.length !== 2 || onBox || !stage) return;
+      if (e.touches.length !== 2 || !onPhoto || !stage) return;
       const { spread, x, y } = fingers(e);
       const photo = stage.getBoundingClientRect();
       if (!spread || !photo.width || !photo.height) return;
@@ -226,21 +231,20 @@ export function PhotoViewer({
     const onTouchMove = (e: TouchEvent) => {
       const stage = stageRef.current;
       if (!pinch || e.touches.length !== 2 || !stage) return;
-      // Too late once the browser scrolls with the first finger: then it moves the photo too.
-      if (e.cancelable) e.preventDefault();
+      // The browser already scrolls with a finger that landed first: the gesture is its own.
+      if (!e.cancelable) return void (pinch = null);
+      e.preventDefault();
       const { spread, x, y } = fingers(e);
-      const at = { cx: x, cy: y, fx: pinch.fx, fy: pinch.fy };
       const next = fitZoom((pinch.zoom * spread) / pinch.spread);
-      // The same zoom lays nothing out, so the layout effect would keep the aim for a later step: move it now.
-      if (next === shown.current) return place(vp, stage, at);
-      anchor.current = at;
-      setZoom(next);
+      // Laid out at once, so the photo is placed at the zoom it shows, however fast the fingers turn.
+      if (next !== shown.current) flushSync(() => setZoom(next));
+      place(vp, stage, { cx: x, cy: y, fx: pinch.fx, fy: pinch.fy });
     };
     const onTouchEnd = (e: TouchEvent) => {
       if (e.touches.length !== 2) pinch = null;
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
-    vp.addEventListener("touchstart", onTouchStart);
+    vp.addEventListener("touchstart", onTouchStart, { passive: true });
     vp.addEventListener("touchmove", onTouchMove, { passive: false });
     vp.addEventListener("touchend", onTouchEnd);
     vp.addEventListener("touchcancel", onTouchEnd);
@@ -297,12 +301,15 @@ export function PhotoViewer({
     if (!mask || !stage) return;
     e.preventDefault();
     e.stopPropagation();
+    if (dragging.current) return; // a second finger, on this rectangle or another
+    dragging.current = true;
     mask.onSelect(i);
     const { width, height } = stage.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY, rect: mask.rects[i] };
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
       const dx = (ev.clientX - start.x) / width;
       const dy = (ev.clientY - start.y) / height;
       mask.onChange(
@@ -312,14 +319,17 @@ export function PhotoViewer({
           : resizeRect(start.rect, dx, dy, smallest(i)),
       );
     };
-    const end = () => {
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      dragging.current = false;
       target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", end);
-      target.removeEventListener("pointercancel", end);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
     };
     target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", end);
-    target.addEventListener("pointercancel", end);
+    // On the window: a rectangle removed mid-drag (Delete) no longer gets its finger's release.
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
   };
 
   const onRectKey = (e: React.KeyboardEvent, i: number) => {
