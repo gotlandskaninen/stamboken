@@ -11,6 +11,7 @@ import os
 import utils.data_access as da
 import utils.database as db
 import utils.settings as settings
+from botocore.exceptions import BotoCoreError, ClientError
 from flask import Blueprint, jsonify, request, session
 from peewee import DoesNotExist
 from utils.cert_service_v2 import (
@@ -25,12 +26,15 @@ from utils.cert_service_v2 import (
     normalize_color,
     update_breeding_if_changed,
 )
+from utils.cert_v1 import Stop as V1Stop
+from utils.cert_v1 import keep_original
+from utils.certificate_lifecycle import CertState
 from utils.certificates_v2 import (
     SigningUnavailableError,
     compute_checksum,
     verify_pdf_signature,
 )
-from utils.herd_tracking import sale_months
+from utils.herd_tracking import CONTACT_MANAGER, sale_months
 from utils.individual_commands import assign_certificate_number
 from utils.individual_number_v2 import RosterAliveExceeds6w
 
@@ -239,6 +243,8 @@ def update_certificate(i_number):
             else:
                 da.lock_individual_for_edit(individual.id)
             individual, ind_dict = _reread_under_lock(individual.id, user, form)
+            if individual.cert_state() == CertState.DIGITAL_NUMBER:  # a v1 certificate: its original is kept first
+                keep_original(individual)
             # Paper→digital conversion assigns a digital number (this also clears
             # the paper certificate, in IssueDigitalCertificate or the scoped helper).
             issue_digital = individual.digital_certificate is None
@@ -265,6 +271,10 @@ def update_certificate(i_number):
         return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
     except SigningUnavailableError:
         return problem(503, "Service Unavailable", "Certifikatsignering är tillfälligt otillgänglig")
+    except V1Stop as exc:  # as reissue-v1 refuses it, nothing is written (#368)
+        return problem(409, "Conflict", f"Det gamla intyget kunde inte sparas undan ({exc.reason}). {CONTACT_MANAGER}")
+    except (ClientError, BotoCoreError):
+        return problem(503, "Service Unavailable", "Det gamla intyget går inte att hämta just nu. Försök igen senare.")
 
     invalidate_caches(individual)
     return jsonify(_cert_entity(cert_row)), 200
