@@ -321,6 +321,7 @@ DEAD_FATES = ("died", "culled")
 
 # Refusal where litter_size6w (alive at 6 weeks) is written above litter_size (born).
 LITTER_SIZE6W_ABOVE_BORN = "Antal levande vid 6 veckor kan inte vara fler än antal födda."
+LITTER_SIZE6W_NEGATIVE = "Antal levande vid 6 veckor kan inte vara negativt."
 
 
 class RosterAliveExceeds6w(ValueError):

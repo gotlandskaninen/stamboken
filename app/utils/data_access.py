@@ -73,7 +73,7 @@ from utils.herd_tracking import BIRTH_HERD_CHANGED_REASON  # isort:skip
 from utils.herd_tracking import HerdTrackingError  # isort:skip
 from utils.herd_tracking import record_herd_tracking, replace_birth_row  # isort:skip
 from utils.herd_tracking import is_manager_of  # isort:skip
-from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, RosterAliveExceeds6w  # isort:skip
+from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, LITTER_SIZE6W_NEGATIVE, RosterAliveExceeds6w  # isort:skip
 from utils.individual_number_v2 import suggest_litter_number, validate_first_certificate  # isort:skip
 from utils.individual_number_v2 import litter_mismatch, parse_number  # isort:skip
 from utils.individual_number_v2 import IndividualNumberConflict, litter_year, lock_herd_year, save_moved_litter  # isort:skip
@@ -3334,7 +3334,9 @@ def register_birth(form, user_uuid):
         litter_size = int(form.get("litter_size", None))
         if litter_size <= 0:
             errors += ["Litter size must be larger than zero."]
-        elif form.get("litter_size6w") is not None and not 0 <= int(form["litter_size6w"]) <= litter_size:
+        elif form.get("litter_size6w") is not None and int(form["litter_size6w"]) < 0:
+            errors += [LITTER_SIZE6W_NEGATIVE]
+        elif form.get("litter_size6w") is not None and int(form["litter_size6w"]) > litter_size:
             errors += [LITTER_SIZE6W_ABOVE_BORN]
     except ValueError:
         errors += ["Unknown litter size."]
@@ -3576,9 +3578,10 @@ def update_breeding(form, user_uuid):
             changes.get("litter_size", breeding.litter_size),
             None if new_litter_size6w is None else int(new_litter_size6w),
         )
-        above_born = None not in new_sizes and new_sizes[1] > new_sizes[0]
-        if not errors and new_sizes != stored_sizes and (above_born or (new_sizes[1] or 0) < 0):
-            errors += [LITTER_SIZE6W_ABOVE_BORN]  # ConfirmLitterSize's refusal for a negative count too
+        if not errors and new_sizes != stored_sizes and (new_sizes[1] or 0) < 0:
+            errors += [LITTER_SIZE6W_NEGATIVE]
+        elif not errors and new_sizes != stored_sizes and None not in new_sizes and new_sizes[1] > new_sizes[0]:
+            errors += [LITTER_SIZE6W_ABOVE_BORN]
         # Compared as an int: a string echo ("3") of the read value is no change and must not revert
         # a correction committed before the lock.
         if new_sizes[1] != breeding.litter_size6w:

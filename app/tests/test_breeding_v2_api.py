@@ -721,13 +721,13 @@ class TestEditCountFloors(DatabaseTest):
         self.assertEqual(self._patch({"litter_size6w": 1})[0], 200)
 
     def test_alive_at_6_weeks_is_never_negative(self):
-        self.assertEqual(self._patch({"litter_size6w": -1}), (400, ic.LITTER_SIZE6W_ABOVE_BORN))
+        self.assertEqual(self._patch({"litter_size6w": -1}), (400, da.LITTER_SIZE6W_NEGATIVE))
         self.assertEqual(self._sizes(), (4, 2))
         unborn = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2025, 1, 1))
         birth = self.client.post(
             f"/api/v2/breeding/{unborn.id}/birth", json={"date": "2025-02-01", "litter_size": 3, "litter_size6w": -1}
         )
-        self.assertEqual((birth.status_code, birth.get_json().get("detail")), (400, ic.LITTER_SIZE6W_ABOVE_BORN))
+        self.assertEqual((birth.status_code, birth.get_json().get("detail")), (400, da.LITTER_SIZE6W_NEGATIVE))
         self.assertIsNone(db.Breeding.get_by_id(unborn.id).birth_date)
 
     def test_a_count_and_a_birth_date_in_one_edit(self):
