@@ -72,8 +72,8 @@ export function MailThread({ item, paneT }: MailProps) {
           text: e.detail?.text,
           meta: null,
         };
-      // Answered: a reply to this question's mail, or a reply that names no
-      // question (by the case number alone) before the next question.
+      // Answered: a reply to this question's mail, or a reply found by the
+      // case number alone (no `question` at all) before the next question.
       const next = exchange.slice(i + 1);
       const end = next.findIndex((n) => n.kind === "fraga");
       const answered =
@@ -81,7 +81,7 @@ export function MailThread({ item, paneT }: MailProps) {
           (n) => n.kind === "svar" && n.detail?.question === e.id,
         ) ||
         (end < 0 ? next : next.slice(0, end)).some(
-          (n) => n.kind === "svar" && n.detail?.question == null,
+          (n) => n.kind === "svar" && n.detail?.question === undefined,
         );
       const { to, meta } = questionMeta(e, answered, paneT);
       return {

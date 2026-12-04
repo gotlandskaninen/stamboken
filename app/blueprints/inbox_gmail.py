@@ -3,6 +3,7 @@ The intake queue's mail round trip (docs/inkorg.md): "Svara avsändaren" and "Fr
 reader's status for those working the queue. The rules live in utils/inbox_gmail.py (ADR-0007).
 """
 
+import utils.inbox as inbox
 import utils.inbox_gmail as inbox_gmail
 from flask import Blueprint, jsonify
 from flask_login import current_user
@@ -17,6 +18,8 @@ def _ask(item_id, to):
     body = _body()
 
     def ask(item):
+        if body.get("to") not in (None, to):  # a client of another version: never mail the wrong person
+            raise inbox.InboxError(400, f"to ska vara {to} här, eller utelämnas.")
         inbox_gmail.ask_breeder(
             item,
             current_user,

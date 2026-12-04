@@ -48,6 +48,14 @@ describe("MailThread: questions and answers", () => {
           user: null,
           detail: { text: "2025.", question: 2 },
         },
+        // A reply to another of our mails (a request to complete) answers no question.
+        {
+          id: 5,
+          at,
+          kind: "svar",
+          user: null,
+          detail: { text: "Här är fotot.", question: null },
+        },
       ],
     } as unknown as InboxDetail;
     render(<MailThread item={thread} />);

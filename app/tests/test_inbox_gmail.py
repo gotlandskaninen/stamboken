@@ -525,6 +525,8 @@ class TestSorting(GmailTest):
         self.assertEqual(self.reload(item).state, "tagen")
         (notice,) = db.Notice.select().where(db.Notice.kind == "svar")
         self.assertEqual(notice.user_id, self.helper.id)
+        answer = item.events.where(db.InboxEvent.kind == "svar").get().detail
+        self.assertIsNone(answer["question"])  # its In-Reply-To names our mail, which asked no question
 
         item = self.reload(item)
         inbox.change_state(item, self.helper, "ofullstandig", note="Beviset saknas också")
@@ -1203,11 +1205,13 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(self.reload(item).state, "tagen")
         self.assertNotIn("question", item.events.where(db.InboxEvent.kind == "svar").get().detail)  # none named
 
-    def test_an_older_api_never_mails_the_holder_for_a_reply_to_the_sender(self):
-        # …/fraga takes no recipient: a reply to the sender is …/svara, which an older API answers 404.
-        self.assertEqual(self.ask(text="Fråga", to="avsandaren").status_code, 200)
-        (row,) = self.questions()
-        self.assertEqual((row.recipient_kind, row.recipient_id), ("member", self.asked.id))
+    def test_a_body_naming_the_other_recipient_is_refused_and_mails_nobody(self):
+        # A reply to the sender is …/svara, which an older API answers 404; a client that names the recipient
+        # in the body of the other route is refused rather than mail the wrong person.
+        self.assertEqual(self.ask(text="Fråga", to="avsandaren").status_code, 400)
+        self.assertEqual(self.post(f"/{self.item_id}/svara", text="Fråga", to="innehavaren").status_code, 400)
+        self.assertEqual(self.questions(), [])
+        self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "tagen")
 
     def test_an_unconfirmed_mail_sender_is_never_mailed(self):
         self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))], auth=None))
@@ -1281,7 +1285,8 @@ class TestChooseHerd(GmailTest):
     def test_the_handler_chooses_one_and_the_reading_is_checked_against_it(self):
         self.read_as("G1-2112")
         document = self.mailed.documents.get()
-        db.InboxDocument.update(done_at=inbox.now()).where(db.InboxDocument.id == document.id).execute()  # dismissed
+        retyped = {"done_at": inbox.now(), "doc_type": "bevis", "interpretation_status": "av"}  # it keeps its reading
+        db.InboxDocument.update(**retyped).where(db.InboxDocument.id == document.id).execute()
         self.assertEqual(self.choose("G2").status_code, 400)  # not the sender's
         self.assertEqual(self.choose(None).status_code, 400)
         self.assertEqual(self.choose("M3").status_code, 403)  # a Gotland helper does not work in Mellerud's queue
@@ -1291,15 +1296,27 @@ class TestChooseHerd(GmailTest):
         self.assertEqual((resp.get_json()["herd"], resp.get_json()["genebank_id"]), ("G1", self.genebanks[0].id))
         (event,) = self.mailed.events.where(db.InboxEvent.kind == "besattning")
         self.assertEqual((event.user_id, event.detail), (self.helper.id, {"herd": "G1"}))
-        self.assertIn("individual", self.reload_document(document).proposal["fields"])  # built again, dismissed too
+        self.assertIn("individual", self.reload_document(document).proposal["fields"])  # rebuilt in any state
         # A wrong choice can be made again until something is saved through the item.
         self.assertEqual([c["herd"] for c in self.choices()], ["G1", "M3"])
         self.assertEqual(self.choose("G1").status_code, 200)
-        db.InboxDocument.update(individual=db.Individual.select().first()).where(
-            db.InboxDocument.id == document.id
-        ).execute()
-        self.assertEqual(self.choices(), [])
-        self.assertEqual(self.choose("G1").status_code, 409)
+        saves = {
+            "rabbit": db.InboxDocument.update(individual=db.Individual.select().first()).where(
+                db.InboxDocument.id == document.id
+            ),
+            "matrikel": db.InboxEvent.insert(item=self.mailed.id, kind="matrikel_andrad", detail={}),
+            "year form": db.YearlyHerdReport.insert(
+                herd=self.herds[0].id, report_date=date.today(), data="{}", inbox_item_id=self.mailed.id
+            ),
+        }
+        for name, save in saves.items():
+            with self.subTest(name):
+                save.execute()
+                self.assertEqual(self.choices(), [])
+                self.assertEqual(self.choose("G1").status_code, 409)
+                db.InboxDocument.update(individual=None).where(db.InboxDocument.id == document.id).execute()
+                db.InboxEvent.delete().where(db.InboxEvent.kind == "matrikel_andrad").execute()
+                db.YearlyHerdReport.delete().where(db.YearlyHerdReport.inbox_item_id == self.mailed.id).execute()
 
     def reload_document(self, document):
         return db.InboxDocument.get_by_id(document.id)

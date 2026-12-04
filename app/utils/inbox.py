@@ -1601,7 +1601,11 @@ def _herd_refusal(item):
     if item.herd_id is not None and not item.events.where(InboxEvent.kind == "besattning").exists():
         return "Posten har redan en besättning."
     bound = InboxDocument.individual.is_null(False) | InboxDocument.herd_tracking_id.is_null(False)
-    if item.documents.where(bound).exists():
+    if (
+        item.documents.where(bound).exists()
+        or item.events.where(InboxEvent.kind.in_(("sparad", "matrikel_andrad"))).exists()
+        or YearlyHerdReport.select().where(YearlyHerdReport.inbox_item_id == item.id).exists()
+    ):
         return "Något är redan sparat genom posten, så besättningen kan inte bytas."
     return None
 
@@ -1629,7 +1633,8 @@ def choose_herd(item, user, number):
     "Välj besättning" (POST …/besattning): the handler gives the item one of its sender's herds, or another of them
     until something is saved through it (_herd_refusal). The herd's genebank becomes the item's and decides who may
     work it, so the handler must work in it. The proposals of its read documents were built against another
-    genebank and herd, or none, so they are built again, also of one dismissed, which may be taken back.
+    genebank and herd, or none, so they are built again, whatever their status: one dismissed may be taken back,
+    and one retyped keeps its proposal, which is shown to whoever works the item's genebank.
     """
     require_handler(item, user)
     if item.state != "tagen":
@@ -1644,8 +1649,7 @@ def choose_herd(item, user, number):
     item.herd, item.genebank = herd.id, herd.genebank_id
     item.save()
     log_event(item, user, "besattning", herd=herd.herd)
-    read = (InboxDocument.interpretation_status == "klar") & InboxDocument.interpretation.is_null(False)
-    for document in item.documents.where(read):
+    for document in item.documents.where(InboxDocument.interpretation.is_null(False)):
         proposal = build_proposal(document.interpretation, item.genebank_id, item.herd_id)
         if "sale" in (document.proposal or {}):  # the seller and buyer were read (inbox_interpreter)
             proposal["sale"] = sale_part(document.interpretation, item.genebank_id, proposal["fields"])

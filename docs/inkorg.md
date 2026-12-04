@@ -384,8 +384,8 @@ har också `mail`: `{"name": "Test Innehavare", "herd": "G1", "status": "sent"}`
 namn (`null` för en mejlad posts adress, som historiken aldrig visar), besättningen och mejlkönens
 status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`, `blocked`), eller
 `null` när raden i mejlkön saknas. Gränssnittet visar frågorna och svaren i ordning. Vid en fråga står
-"inget svar ännu" tills ett svar med frågans `question` har kommit, eller ett svar utan `question`
-före nästa fråga.
+"inget svar ännu" tills ett svar med frågans `question` har kommit, eller ett svar helt utan `question`
+(det hittades bara på ärendenumret) före nästa fråga.
 
 | `kind` | `detail` |
 |---|---|
@@ -403,7 +403,7 @@ före nästa fråga.
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
 | `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`) eller `innehavaren` (`…/fraga`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
-| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` (händelsen `fraga` som svaret gäller) bara när svarets In-Reply-To pekar på frågans mejl |
+| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
@@ -667,7 +667,8 @@ numren på flera av besättningarna föreslås ingen. Förslaget sparas aldrig a
 handläggaren väljer. Listan är tom, och `…/besattning` svarar 409, när avsändaren inte finns i
 matrikeln, när Gmail inte har godkänt avsändarens adress (vem som helst kan skriva någon annans
 adress som avsändare), när posten kom med en besättning, eller när något redan har sparats genom
-posten. Ett val går alltså att göra om tills något sparas.
+posten: en kanin, en försäljning, en årsrapport eller en ändring i matrikeln. Ett val går alltså
+att göra om tills något sparas.
 
 ```json
 {"herd": "M3"}
@@ -675,7 +676,8 @@ posten. Ett val går alltså att göra om tills något sparas.
 
 Posten får besättningen och dess genbank, och händelsen `besattning`. Genbanken avgör vem som får
 arbeta med posten, så handläggaren måste arbeta i den. Förslagen på postens tolkade dokument byggs om
-mot genbanken och besättningen, också på ett avfärdat dokument, som kan tas tillbaka. En tolkning
+mot genbanken och besättningen, oavsett dokumentets läge: ett avfärdat dokument kan tas tillbaka,
+och ett dokument med ny typ behåller sitt förslag. En tolkning
 som pågår när besättningen väljs kontrolleras mot den nya besättningen.
 
 **Svar 200:** posten i listform.
