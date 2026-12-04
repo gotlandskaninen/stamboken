@@ -85,7 +85,7 @@ from utils.individual_commands import update_birth_date_herd_tracking  # isort:s
 from utils.individual_commands import update_bodyfat, update_weights  # isort:skip
 from utils.individual_commands import IndividualRefused, execute, purge_command_free_text  # isort:skip
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
-from utils.individual_commands import certified, lock_mother_litters  # isort:skip
+from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
 from utils.individual_commands import count_floor_refusal  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
 from utils import settings  # isort:skip
@@ -2423,6 +2423,9 @@ def update_individual(
             return {"status": "error", "message": f"{exception}"}
     if Individual.get(Individual.id == form["id"]).voided:
         return {"status": "error", "message": "Individual not found"}
+    origin = form.get("origin_herd")
+    # A numbered litter that follows its single kit to another herd takes its next number there (#397).
+    herd_years = origin_move_herd_years(form.get("breeding"), origin.get("herd")) if isinstance(origin, dict) else ()
     try:
         individual = execute(
             user,
@@ -2437,6 +2440,7 @@ def update_individual(
                 legacy=legacy,
             ),
             target_breeding=form.get("breeding"),
+            herd_years=herd_years,
         )
     except IndividualRefused as exc:
         return exc.envelope

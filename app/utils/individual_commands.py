@@ -63,12 +63,16 @@ from utils.herd_tracking import (
 )
 from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
+    IndividualNumberConflict,
     RosterAliveExceeds6w,
     conflict_extensions,
     kept_litter_number,
     litter_mismatch,
+    litter_year,
+    lock_herd_year,
     number_check,
     parse_number,
+    save_moved_litter,
     validate_first_certificate,
 )
 from utils.individual_policy import COMMAND_FIELDS, Role, State, allowed
@@ -139,6 +143,7 @@ class WriteContext:
     number_verified: bool = False  # _verify_number runs once per request, whichever command asks
     granted: frozenset[Role] = frozenset()  # the roles a Grant added to `roles`
     grant: "Grant | None" = None
+    herd_years: tuple = ()  # the (herd id, year) pairs execute locked first (origin_move_herd_years)
 
     def record(self, command, before, after, *, undoes=None, reason=None) -> uuid.UUID:
         """A command log row (ADR-0017); its operation_id now, the row with the others at the end of execute."""
@@ -301,12 +306,16 @@ def execute(
     with_parents: bool = False,
     grant: Grant | None = None,
     lock_also: tuple[int, ...] = (),
+    herd_years: tuple = (),
 ) -> Individual:
     """
     Run the commands `translate` builds from the locked row; raises their refusals unmapped. See Grant.
     `lock_also`: other individuals the commands read or write (RegisterLitter's father), locked with this one.
+    `herd_years`: origin_move_herd_years, the number spaces a litter that follows its kit moves between.
     """
     with DATABASE.atomic():
+        if herd_years:  # before any litter or rabbit, as update_breeding's move takes them (#397)
+            lock_herd_year(*herd_years[0], other=herd_years[1])
         if not lock_individual_for_edit(individual_id, target_breeding, with_parents, lock_also):
             raise IndividualRefused("Individual not found")  # an unknown id: a 404 to the caller, not a 500
         individual = Individual.get_by_id(individual_id)
@@ -321,6 +330,7 @@ def execute(
             breeding_after=individual.breeding_id if target is None else target,
             granted=granted,
             grant=grant,
+            herd_years=herd_years,
         )
         commands = translate(ctx)
         if not any(isinstance(command, MoveToLitter) for command in commands):
@@ -1032,11 +1042,41 @@ class ChangeOriginHerd(PolicyCommand):
                     "byts till en annan genbank."
                 )
             reason = f"{BIRTH_HERD_CHANGED_REASON}: {require_reason(self.reason)}"
-        replace_birth_row(ind, ctx.user, herd=new, reason=reason)
         if Individual.select().where(Individual.breeding_id == ind.breeding_id).count() == 1:
-            litter = Breeding.get_by_id(ind.breeding_id)
-            litter.breeding_herd_id = new.id
+            self._move_litter(ctx, Breeding.get_by_id(ind.breeding_id), new)
+        replace_birth_row(ind, ctx.user, herd=new, reason=reason)
+
+    @staticmethod
+    def _move_litter(ctx, litter, new):
+        """The kit's litter follows it; a numbered one as update_breeding moves one, its next number there (#397)."""
+        old, year = litter.breeding_herd_id, litter_year(litter)
+        litter.breeding_herd_id = new.id
+        if litter.litter_number is None or old.id == new.id:
             litter.save()
+            return
+        if ctx.herd_years != ((old.id, year), (new.id, year)):  # not the number spaces execute locked
+            raise IndividualRefused(LITTER_CHANGED)
+        try:
+            save_moved_litter(litter, old, year)
+        except IndividualNumberConflict as exc:
+            taken = ", ".join(exc.conflicts)
+            raise IndividualRefused(
+                f"Kullen kan inte flyttas: individnumret {taken} finns redan. Inget har ändrats."
+            ) from exc
+        ctx.individual.number = Individual.get_by_id(ctx.individual.id).number  # moved: a later save keeps it
+
+
+def origin_move_herd_years(breeding_id, herd_code):
+    """
+    The (herd id, year) number spaces a numbered litter moves between when its single kit's origin herd becomes
+    `herd_code` (ChangeOriginHerd), for execute to lock before the rabbit; () when no numbered litter would move.
+    """
+    litter = Breeding.get_or_none(Breeding.id == breeding_id) if breeding_id is not None else None
+    new = Herd.get_or_none(Herd.herd == herd_code) if isinstance(herd_code, str) else None
+    year = litter_year(litter) if litter is not None else None
+    if new is None or year is None or litter.litter_number is None or new.id == litter.breeding_herd_id_id:
+        return ()
+    return ((litter.breeding_herd_id_id, year), (new.id, year))
 
 
 @dataclass(frozen=True)
