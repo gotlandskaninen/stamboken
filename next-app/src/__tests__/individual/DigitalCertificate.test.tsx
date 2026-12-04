@@ -203,22 +203,77 @@ describe("Utfärda digitalt intyg (#391)", () => {
         "success",
       ),
     );
-    expect(issueCertificate).toHaveBeenCalledWith("G1274-2301", 7, "prod");
+    expect(issueCertificate).toHaveBeenCalledWith(
+      "G1274-2301",
+      7,
+      "prod",
+      undefined,
+    );
   });
 
-  it.each([
-    ["Ditt konto saknar namn.", "Ditt konto saknar namn."],
-    [
-      "certificate_quota_exceeded",
-      "Kullen har inga intyg kvar att ge (antal levande efter 6 veckor).",
-    ],
-  ])("visar endpointens fel: %s", async (error, shown) => {
-    issueCertificate.mockResolvedValue({ success: false, error });
-    renderFor(NONE);
+  it.each([["Ditt konto saknar namn.", "Ditt konto saknar namn."]])(
+    "visar endpointens fel: %s",
+    async (error, shown) => {
+      issueCertificate.mockResolvedValue({ success: false, error });
+      renderFor(NONE);
+      fireEvent.click(button()!);
+      await waitFor(() =>
+        expect(showSnackbar).toHaveBeenCalledWith(shown, "error"),
+      );
+    },
+  );
+
+  it.each(["litter_size6w_required", "litter_size6w_preliminary"])(
+    "frågar efter 6-veckorsantalet på kortet: %s",
+    async (rule) => {
+      issueCertificate
+        .mockResolvedValueOnce({ success: false, error: rule })
+        .mockResolvedValueOnce({ success: false, error: "För många." })
+        .mockResolvedValueOnce({ success: true });
+      renderFor(NONE);
+      fireEvent.click(button()!);
+      const field = await screen.findByRole("spinbutton");
+      expect(showSnackbar).not.toHaveBeenCalled();
+      const submit = () =>
+        screen.getByRole("button", { name: "Spara och utfärda intyget" });
+      fireEvent.change(field, { target: { value: "5" } });
+      await waitFor(() => expect(submit()).toHaveProperty("disabled", false));
+      fireEvent.click(submit());
+      expect((await screen.findByRole("alert")).textContent).toContain(
+        "För många.",
+      );
+      expect(issueCertificate).toHaveBeenLastCalledWith(
+        "G1274-2301",
+        7,
+        "prod",
+        5,
+      );
+      await waitFor(() => expect(submit()).toHaveProperty("disabled", false));
+      fireEvent.click(submit());
+      await waitFor(() =>
+        expect(showSnackbar).toHaveBeenCalledWith(
+          "Intyget är utfärdat.",
+          "success",
+        ),
+      );
+    },
+  );
+
+  it("en kullregel som fältet inte löser står kvar med länk till kullarna", async () => {
+    issueCertificate.mockResolvedValue({
+      success: false,
+      error: "certificate_quota_exceeded",
+    });
+    renderFor({ ...NONE, origin_herd: { herd: "G1274" } as never });
     fireEvent.click(button()!);
-    await waitFor(() =>
-      expect(showSnackbar).toHaveBeenCalledWith(shown, "error"),
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Kullen har inga intyg kvar",
     );
+    expect(
+      screen
+        .getByRole("link", { name: "Öppna Kullar i Min besättning" })
+        .getAttribute("href"),
+    ).toBe("/stamboken/min-besattning?herd=G1274&tab=breeding");
   });
 
   it("väntar medan sidan redigeras", () => {
