@@ -160,6 +160,16 @@ describe("fetchApi mode-aware base URL selection", () => {
       expect(url).toBe(`${PROD_HOST}/api/user`);
     });
 
+    it("an anonymous write in the default demo mode still goes to prod", async () => {
+      // Tyck till on a public page: no session, no sb_mode, so the page reads demo.
+      cookieGetMock.mockReturnValue(undefined);
+      const { fetchApi } = await import("@/lib/api");
+      await fetchApi("/v2/tyck-till", { method: "POST", expectedMode: "demo" });
+      expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe(
+        `${PROD_HOST}/api/v2/tyck-till`,
+      );
+    });
+
     it("empty session cookie value counts as anonymous -> prod", async () => {
       cookieGetMock.mockImplementation((name: string) =>
         name === "sb_mode"
