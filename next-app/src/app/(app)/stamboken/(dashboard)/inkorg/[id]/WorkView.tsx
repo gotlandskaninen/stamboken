@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { formatTime } from "@/lib/inkorg";
+import { formatTime, sexChangeText } from "@/lib/inkorg";
 import { useMode } from "@/lib/mode-context";
 import type { GenebankHerd } from "@/utils/saleRules";
 import {
@@ -86,6 +86,8 @@ const EVENT_LABEL: Record<string, string> = {
   svar: "Svar inkommet",
   tolka_igen: "Tolkas igen",
   kontrollerad: "Kontrollerat",
+  kon_godkand: "Kön godkänt",
+  kon_avslagen: "Kön inte godkänt",
   besattning: "Besättning vald",
 };
 
@@ -230,6 +232,7 @@ export function WorkView({
   // A purchase notice's photo is looked at and dismissed only: never read, so no type, format or Tolka igen.
   const purchase = item.ref_type === "kopanmalan";
   const saleProposal = item.ref_type === "sale_proposal";
+  const sexChange = item.ref_type === "kon" ? item.sex_change : null;
   const purchaseUpload = item.kind === "upload" ? item.ref_data : null;
   // Also reset when the handler changes: a turn made before the item was taken
   // was never saved, and the masking must start from the stored rotation.
@@ -632,6 +635,7 @@ export function WorkView({
           )}
 
           {!noRole &&
+            item.ref_type !== "kon" &&
             item.state === "tagen" &&
             item.assigned_to?.id === user.id && (
               <AskBreeder
@@ -913,7 +917,9 @@ export function WorkView({
         <section
           className={`sb-card ${styles.card} ${doc ? styles.registration : styles.hideEmpty}`}
           aria-label="Registrering"
-          hidden={purchase || !(doc || saleProposal || purchaseUpload)}
+          hidden={
+            purchase || !(doc || saleProposal || sexChange || purchaseUpload)
+          }
         >
           {saleProposal && (
             <p className={styles.note}>
@@ -926,6 +932,26 @@ export function WorkView({
                   >
                     Öppna statusvyn
                   </Link>
+                </>
+              )}
+            </p>
+          )}
+          {sexChange && (
+            <p className={styles.note}>
+              {sexChangeText(sexChange)}.{" "}
+              {sexChange.decision === "godkand" ? (
+                "Godkänt."
+              ) : sexChange.decision === "avslagen" ? (
+                `Avslaget: ${sexChange.reason ?? ""}`
+              ) : (
+                <>
+                  Avgörs på{" "}
+                  <Link
+                    href={`/stamboken/individ/${encodeURIComponent(sexChange.number)}`}
+                  >
+                    kaninens sida
+                  </Link>
+                  .
                 </>
               )}
             </p>

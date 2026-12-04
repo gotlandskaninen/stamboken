@@ -582,21 +582,36 @@ avbröts. Försök igen." och de valda bilderna ligger kvar. Efteråt hittar du 
 
 ### Redigera en kanin
 
-Du kan ändra namnet, färguppgifterna och anteckningarna på dina kaniner, också när
-kaninen har intyg. Kön ändrar du på en kanin utan intyg, men inte på en kanin som
-är förälder i en kull. Har kaninen ett intyg står könet på intyget, och då rättar
-genbanksansvarig det. Nummer, föräldrar och födelsedatum rättas av
-genbanksansvarig.
+Du kan ändra namnet, könet, färguppgifterna och anteckningarna på dina kaniner,
+också när kaninen har intyg. En kanin som är förälder i en kull byter inte kön.
+Nummer, föräldrar och födelsedatum rättas av genbanksansvarig.
 
 1. Öppna kaninens sida och klicka **Redigera**.
-2. Ändra i **Namn**, **Kön** (**Hona** eller **Hane**, när kaninen saknar intyg),
-   **Färg**, **Ögonfärg**, **Klofärg**, **Bukfärg**, **Päls** (**Normal** eller
+2. Ändra i **Namn**, **Kön** (**Hona** eller **Hane**), **Färg**, **Ögonfärg**, **Klofärg**, **Bukfärg**, **Päls** (**Normal** eller
    **Rex**), **Hårlag**, **Färganteckning** och **Anteckningar**.
 3. Klicka **Spara** i fältet "Osparade ändringar" längst ned. Bekräftelsen
    "G1274-2117 har uppdaterats." visas.
 
 Har kaninen ett digitalt intyg visar intyget namnet från när det utfärdades, och
 Stamboken visar det nya namnet. Sidan säger det när du har sparat ett nytt namn.
+Är du uppfödaren kan du klicka **Uppdatera intyget** under intyget på kaninens
+sida. Då får kaninen ett nytt intyg med uppgifterna som de är nu.
+
+Har kaninen ett intyg står könet på intyget. Finns kaninen kvar i besättningen där
+den föddes ändrar du könet direkt. Har den ett pappersintyg säger sidan sedan att
+du ska rätta könet på pappersintyget också. Har den ett digitalt intyg visar
+intyget det gamla könet tills uppfödaren klickar **Uppdatera intyget** under
+intyget.
+
+Har kaninen bytt besättning sparas inte det nya könet direkt, utan ändringen
+skickas som ett ärende till genbanksansvarig. Kaninens sida visar
+att ändringen väntar, och ärendet syns under **Mina inskick**. När
+genbanksansvarig har godkänt eller avslagit ändringen får du en notis och ett mejl, och under
+**Mina inskick** står beslutet, med skälet om ändringen avslogs.
+
+Är du genbanksansvarig ändrar du könet direkt. Ett ärende om kön visas på
+kaninens sida. Där klickar du **Godkänn**, eller **Avslå** och skriver varför.
+Ärendet finns också i inkorgen, med en länk till kaninen.
 
 Vill du ångra: klicka **Avsluta** och sedan **Kasta bort** i frågan "Kasta bort
 ändringar?". Utkast sparas i webbläsaren, så en påbörjad redigering öppnas igen

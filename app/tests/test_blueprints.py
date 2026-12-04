@@ -480,12 +480,14 @@ class TestUpdateIndividualV2(DatabaseTest):
             stored = db.Individual.get(db.Individual.number == number)
             self.assertEqual((stored.name, stored.sex), ("x" * 50, sex))
 
-    def test_patch_sex_refused_on_a_certified_rabbit(self):
-        """#368: on a certified rabbit the name changes, the sex is a 409 (also when issued while the form was open)."""
-        self.login("admin", "pass")
-        parents = {b.mother_id for b in db.Breeding.select()} | {b.father_id for b in db.Breeding.select()}
-        number = next(i.number for i in db.Individual.select() if i.id not in parents)
-        db.Individual.update(certificate="T-368", name="Intygsnamn", sex="female").where(
+    def test_patch_sex_refused_on_a_sold_certified_rabbit(self):
+        """
+        #368: on a certified rabbit bought from another herd the owner changes the name, and the sex is a 409 (also
+        when issued while the form was open): it goes to the genebank's manager (test_sex_request).
+        """
+        self.login("owner", "pass")
+        number = self.individuals[3].number  # G1-2112 in the owner's herd, no litter of its own, here bred in G2
+        db.Individual.update(certificate="T-368", name="Intygsnamn", sex="female", origin_herd=self.herds[1]).where(
             db.Individual.number == number
         ).execute()
         url = f"/api/individual/{number}"

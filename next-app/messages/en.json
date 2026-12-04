@@ -375,8 +375,16 @@
       "sex": "Sex",
       "female": "Female",
       "male": "Male",
-      "sexOnCertificate": "The sex is on the certificate. Contact the genebank manager if it needs to change.",
-      "certificateKeepsName": "The certificate shows the name from when it was issued."
+      "certificateKeepsName": "The certificate shows the name from when it was issued.",
+      "sexByRequest": "The sex is on the certificate. The change is sent to the genebank manager.",
+      "sexRequestWaiting": "The change to {{sex}} is waiting for the genebank manager.",
+      "sexRequestSent": "The change of sex has been sent to the genebank manager.",
+      "sexNotSent": "The other changes are saved, but the sex was not sent: {{error}}",
+      "correctPaperSex": "Correct the sex on the paper certificate too.",
+      "certificateOldSex": "The certificate shows the old sex.",
+      "certificateKeepsSex": "The certificate shows the sex from when it was issued.",
+      "updateCertificate": "Update the certificate",
+      "certificateUpdated": "The certificate has been updated."
     },
     "breadcrumb": {
       "myHerd": "My herd",
@@ -389,6 +397,17 @@
       "onlyFor": "Only the rabbit's owner, the breeder and the genebank manager can download the certificate.",
       "notInDemo": "The certificate is not shown in the test environment.",
       "issued": "Issued {{date}}"
+    },
+    "sexRequest": {
+      "asks": "{{sender}} asks to change the sex from {{before}} to {{after}} (case {{item}}, {{date}}).",
+      "asksOwner": "The owner asks to change the sex from {{before}} to {{after}} (case {{item}}, {{date}}).",
+      "approve": "Approve",
+      "reject": "Reject",
+      "reason": "Reason",
+      "sendReject": "Send rejection",
+      "error": "Could not decide the case.",
+      "female": "female",
+      "male": "male"
     }
   },
   "pedigree": {

@@ -27,6 +27,7 @@ from utils.individual_commands import (
     FREE_TEXT_FIELDS,
     FREE_TEXT_RETENTION,
     UNDO_REASON,
+    ChangeSex,
     EditDescription,
     IndividualRefused,
     RecordAttestation,
@@ -169,23 +170,35 @@ class TestUndo(UndoTest):
             ("Undo", {"notes": "ny"}, {"notes": None}, UNDO_REASON, self.owner.id),
         )
 
-    def test_owner_restores_no_sex_on_a_certified_rabbit(self):
-        """#368: the owner's undo restores the name but not the sex on a certificate; a manager's correction does."""
+    def test_owner_restores_no_sex_on_a_sold_certified_rabbit(self):
+        """
+        #368: once the rabbit has left its origin herd, the owner's undo restores the name but not the sex on a
+        certificate, also one an EditDescription logged before ChangeSex; a manager's correction does.
+        """
         self._set(certificate=None, digital_certificate=None, name="Gammal", sex="female")
         renamed = self._op(self.owner, EditDescription({"name": "Ny"}))
-        op = self._op(self.owner, EditDescription({"sex": "male"}))
-        self._set(certificate="T-368")
+        op = self._op(self.owner, ChangeSex({"sex": "male"}))
+        self._set(certificate="T-368", origin_herd=self.herds[1])
         undo(self.owner, renamed)
         self.assertEqual(self._stored().name, "Gammal")
+        self.assertEqual(self._refused(HerdTrackingConflict, self.owner, op).detail, ic.SEX_ON_CERTIFICATE)
+        db.IndividualCommand.update(command="EditDescription").where(db.IndividualCommand.operation_id == op).execute()
         self.assertEqual(self._refused(HerdTrackingConflict, self.owner, op).detail, ic.SEX_ON_CERTIFICATE)
         self.assertEqual(self._stored().sex, "male")
         undo(self.manager, op, "rättelse")
         self.assertEqual(self._stored().sex, "female")
 
+    def test_the_breeder_restores_the_sex_on_a_certificate(self):
+        """#368 (Jonas 2026-12-04): in its origin herd the rabbit's sex is its breeder's, certificate or not."""
+        self._set(certificate="T-368", digital_certificate=None, sex="female")
+        op = self._op(self.owner, ChangeSex({"sex": "male"}))
+        undo(self.owner, op)
+        self.assertEqual(self._stored().sex, "female")
+
     def test_a_parent_keeps_its_sex_on_undo(self):
         """#368: an undo restores no sex that contradicts a litter naming the rabbit as a parent."""
         self._set(certificate=None, digital_certificate=None, sex="male")
-        op = self._op(self.owner, EditDescription({"sex": "female"}))
+        op = self._op(self.owner, ChangeSex({"sex": "female"}))
         db.Breeding.create(breeding_herd_id=self.herds[0], mother=self.ind, birth_date=datetime(2024, 5, 1))
         self.assertEqual(self._refused(HerdTrackingConflict, self.owner, op).detail, ic.PARENT_KEEPS_SEX)
         self.assertEqual(self._stored().sex, "female")
@@ -382,7 +395,7 @@ class TestUndoApi(UndoTest, FlaskTest):
             db.IndividualCommand.operation_id == old
         ).execute()
         self._op(self.manager, EditDescription({"notes": "managerns"}))
-        undone = self._op(self.owner, EditDescription({"sex": "male"}))
+        undone = self._op(self.owner, ChangeSex({"sex": "male"}))
         undo(self.owner, undone)
         response = self._list(self.owner)
         self.assertEqual(response.status_code, 200)

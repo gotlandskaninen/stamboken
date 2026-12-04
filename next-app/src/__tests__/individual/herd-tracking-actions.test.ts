@@ -174,4 +174,13 @@ describe("updateIndividual", () => {
     await updateIndividual("G1-2401", { name: "Nytt" }, "prod");
     expect(revalidatePath).not.toHaveBeenCalled();
   });
+
+  test("the save is sent for the page's environment (#373)", async () => {
+    mockedFetch.mockResolvedValue({ id: 1 });
+    await updateIndividual("G1-2401", { name: "Nytt" }, "demo");
+    expect(mockedFetch).toHaveBeenCalledWith(
+      "/individual/G1-2401",
+      expect.objectContaining({ method: "PATCH", expectedMode: "demo" }),
+    );
+  });
 });

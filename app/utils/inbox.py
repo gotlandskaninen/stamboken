@@ -508,6 +508,7 @@ def paper_entry_filter(user_id):
 def take(item, user, *, over, expected=None, paper_entry=False):
     """ "Jag tar den", or with `over` "Ta över": the item becomes the user's, in "tagen"."""
     require_worker_of(item, user)
+    not_a_sex_request(item)
     if (
         paper_entry
         and not InboxItem.select().where(InboxItem.id == item.id, not_held(), paper_entry_filter(user.id)).exists()
@@ -538,6 +539,7 @@ def assign(item, by, to):
     """A manager or admin gives the item to `to`; an item waiting for something keeps waiting."""
     if not manages(by, item.genebank_id):
         raise InboxError(403, "Bara genbanksansvarig och admin kan tilldela poster.")
+    not_a_sex_request(item)
     if item.state in CLOSED_STATES:
         raise InboxError(409, "Posten är stängd.")
     if not can_handle(to, item.genebank_id):
@@ -582,7 +584,12 @@ def herd_items(herd, user):
             InboxItem.assigned_at,
             InboxItem.genebank,
         )
-        .where(InboxItem.herd == herd, InboxItem.state.in_(OPEN_STATES), not_held())
+        .where(
+            InboxItem.herd == herd,
+            InboxItem.state.in_(OPEN_STATES),
+            not_held(),
+            InboxItem.ref_type.is_null() | (InboxItem.ref_type != SEX_CHANGE),  # not_a_sex_request
+        )
         .order_by(InboxItem.id)
     )
 
@@ -686,8 +693,18 @@ def undo_assignments(receipts, user):
     return result
 
 
+def not_a_sex_request(item):
+    """
+    #368: a sex request is decided on the rabbit's page by its genebank's manager. The queue neither takes, gives,
+    asks about, closes nor reopens it: a reopened one would hide a second request, the others leave it waiting.
+    """
+    if item.ref_type == SEX_CHANGE:
+        raise InboxError(409, "Ärendet om kön avgörs på kaninens sida.")
+
+
 def change_state(item, user, state, *, note=None, duplicate_of=None):
     """POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM)."""
+    not_a_sex_request(item)
     answered = item.kind == "meddelande" or not item.documents.exists()
     if not isinstance(state, str):
         raise InboxError(400, f"state är en av {', '.join(TRANSITIONS)}.")
@@ -1355,6 +1372,7 @@ def item_detail(item, user):
             for e in events
         ],
         "registered": registered_rabbit(item),
+        "sex_change": sex_change(item) if item.ref_type == SEX_CHANGE else None,
     }
 
 
@@ -1427,6 +1445,7 @@ def my_uploads(user):
         )
         for item_id, number in query.tuples():
             rabbits.setdefault(item_id, []).append(number)
+    asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
     return [
         {
             "id": item.id,
@@ -1434,10 +1453,23 @@ def my_uploads(user):
             "received_at": listed[item.id]["received_at"],
             "herd": listed[item.id]["herd"],
             "documents": listed[item.id]["documents"],
-            "individuals": rabbits.get(item.id, []),
+            "individuals": [asked[item.id]["number"]] if item.id in asked else rabbits.get(item.id, []),
+            "sex_change": asked.get(item.id),
         }
         for item in items
     ]
+
+
+SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module
+
+
+def sex_change(item):
+    """A request to change a rabbit's sex (#368): the rabbit's number now, the sex before and after, the outcome."""
+    from utils.sex_request import decision  # pylint: disable=import-outside-toplevel  # it imports us
+
+    outcome, reason = decision(item) or (None, None)
+    number = Individual.select(Individual.number).where(Individual.id == item.ref_id).scalar()
+    return {**item.ref_data, "number": number, "decision": outcome, "reason": reason}
 
 
 def _notice_rabbit_numbers(user, notices):
@@ -1918,6 +1950,17 @@ def _item_done_mail(params):
     )
     numbers = list(dict.fromkeys(number for (number,) in query.tuples()))
     return {"item_id": item.id, "numbers": numbers, "account": item.sender_user_id is not None}
+
+
+@mail_kind("inlasning.kon", priority=1, category="T")
+def _sex_change_mail(params):
+    """To the sender of a sex request (#368) once it is decided: the outcome and a rejection's reason."""
+    item = InboxItem.get_or_none(InboxItem.id == params["item_id"])
+    change = sex_change(item) if item is not None and item.ref_type == SEX_CHANGE else None
+    if change is None or change["decision"] is None:
+        return None
+    after = {"female": "hona", "male": "hane"}[change["after"]]
+    return {**change, "after": after, "item_id": item.id, "account": item.sender_user_id is not None}
 
 
 @mail_kind("inlasning.paminnelse", priority=1, category="T")

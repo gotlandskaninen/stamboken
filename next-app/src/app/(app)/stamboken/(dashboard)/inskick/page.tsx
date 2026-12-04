@@ -7,6 +7,7 @@ import {
   formatDate,
   STATUS_BADGE,
   statusText,
+  sexChangeText,
   type Inskick,
 } from "@/lib/inkorg";
 import { MarkSeen } from "./MarkSeen";
@@ -74,25 +75,36 @@ export default async function MinaInskickPage() {
                   <span className="sb-meta">{formatDate(it.received_at)}</span>
                 </div>
                 <p className="sb-meta" style={{ margin: "6px 0 0" }}>
-                  Besättning {it.herd}, {it.documents}{" "}
-                  {it.documents === 1 ? "bild" : "bilder"}
+                  Besättning {it.herd}
+                  {!it.sex_change &&
+                    `, ${it.documents} ${it.documents === 1 ? "bild" : "bilder"}`}
                 </p>
-                {it.status === "klart" && it.individuals.length > 0 && (
+                {it.sex_change && (
                   <p className={styles.individuals}>
-                    Inlagd:{" "}
-                    {it.individuals.map((n, i) => (
-                      <span key={n}>
-                        {i > 0 && ", "}
-                        <Link
-                          href={`/stamboken/individ/${encodeURIComponent(n)}`}
-                          className="sb-link"
-                        >
-                          {n}
-                        </Link>
-                      </span>
-                    ))}
+                    {sexChangeText(it.sex_change)}
+                    {it.sex_change.decision === "godkand" && ". Godkänd"}
+                    {it.sex_change.decision === "avslagen" &&
+                      `. Avslagen: ${it.sex_change.reason ?? ""}`}
                   </p>
                 )}
+                {!it.sex_change &&
+                  it.status === "klart" &&
+                  it.individuals.length > 0 && (
+                    <p className={styles.individuals}>
+                      Inlagd:{" "}
+                      {it.individuals.map((n, i) => (
+                        <span key={n}>
+                          {i > 0 && ", "}
+                          <Link
+                            href={`/stamboken/individ/${encodeURIComponent(n)}`}
+                            className="sb-link"
+                          >
+                            {n}
+                          </Link>
+                        </span>
+                      ))}
+                    </p>
+                  )}
               </div>
             </section>
           ))

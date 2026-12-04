@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import utils.data_access as da
 import utils.genetics_service as genetics_service
+import utils.sex_request as sex_request
 from flask import Blueprint, jsonify, request, session
 from utils.database import (
     DB_PROXY,
@@ -21,14 +22,12 @@ from utils.database import (
     IndividualCommand,
 )
 from utils.herd_tracking import HerdTrackingError
+from utils.inbox import person_names
 from utils.individual_commands import (
-    PARENT_KEEPS_SEX,
-    SEX_ON_CERTIFICATE,
     IndividualRefused,
     Undo,
     execute,
     own_recent_commands,
-    parent_sex_conflict,
 )
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
 
@@ -177,11 +176,16 @@ def _with_viewer_rights(individual, user_uuid):
     (User.can_view_certificate, ADR-0016), the same check as GET /api/v2/certificates/<number>.
     `current_certificate`: the current v2 certificate's public verification link, for everyone who may see
     the rabbit; null for a v1 or paper certificate, which has no verification page.
+    `can_issue_certificate`: may issue or update the certificate (the breeder, User.can_issue_certificate, #141).
+    `sex_editor`: decides requests to change the sex (#368). `sex_by_request`: holds the rabbit but changes the sex
+    only by a request (a certificate, and the rabbit has left its origin herd). `sex_request`: the open request, for
+    those who may edit the rabbit; its sender's name only for a `sex_editor`.
     """
     user = da.fetch_user_info(user_uuid)
     model = Individual.get_by_id(individual["id"])
     individual["can_transfer"] = bool(user and user.can_transfer(individual["id"]))
     individual["can_view_certificate"] = bool(user and user.can_view_certificate(model))
+    individual["can_issue_certificate"] = bool(user and user.can_issue_certificate(model))
     current = (
         DigitalCertificateV2.select(DigitalCertificateV2.verification_token, DigitalCertificateV2.issued_at)
         .where((DigitalCertificateV2.individual == model) & (DigitalCertificateV2.is_current == True))  # noqa: E712
@@ -190,6 +194,25 @@ def _with_viewer_rights(individual, user_uuid):
     individual["current_certificate"] = (
         {"verification_token": str(current.verification_token), "issued_at": current.issued_at.isoformat()}
         if current
+        else None
+    )
+    individual["sex_editor"] = sex_request.decides(user, model)
+    individual["sex_by_request"] = bool(
+        user and user.owns_herd_of(model.current_herd) and not sex_request.changes_directly(user, model)
+    )
+    sees = user and (individual["sex_editor"] or user.owns_herd_of(model.current_herd))  # as request_sex asks
+    pending = sex_request.open_request(model.id) if sees else None
+    individual["sex_request"] = (
+        {
+            "item_id": pending.id,
+            "before": pending.ref_data["before"],
+            "after": pending.ref_data["after"],
+            "received_at": pending.received_at.isoformat(),
+            "sender": person_names([pending.sender_user_id]).get(pending.sender_user_id)
+            if individual["sex_editor"]
+            else None,
+        }
+        if pending
         else None
     )
     return individual
@@ -390,14 +413,9 @@ def update_individual_v2(number):
             user = da.fetch_user_info(user_uuid)
             if user is None or not user.can_edit(individual["id"]):
                 return problem(403, "Forbidden", "Forbidden")
-            # Kön (#368): on a certificate it changes through the genebank manager, and a parent keeps the sex its
-            # litters name it by. Read under the lock, so a certificate issued while the form was open is seen; an
-            # unchanged value is an echo. The name is the owner's to change, certificate or not.
-            sex = form.get("sex", individual["sex"])
-            if sex != individual["sex"] and individual["is_registered"]:
-                return problem(409, "Conflict", SEX_ON_CERTIFICATE)
-            if sex != individual["sex"] and parent_sex_conflict(individual["id"], sex):
-                return problem(409, "Conflict", PARENT_KEEPS_SEX)
+            # Kön (#368) is ChangeSex's rule: on a certificate the breeder (still holding the rabbit), the genebank's
+            # manager or an admin changes it (a buyer sends a request, POST …/kon), and a parent keeps its sex.
+            # The name is the owner's to change.
 
             error_response = _check_transfer(individual, form, user_uuid, buyer) or _check_origin_herd_change(
                 individual, form, user_uuid
@@ -471,6 +489,62 @@ def individual_commands_v2(number):
     if individual is None:
         return problem(404, "Not Found", f"No accessible individual with number {number}")
     return jsonify({"commands": own_recent_commands(da.fetch_user_info(user_uuid), individual["id"])}), 200
+
+
+_TITLES = {400: "Bad Request", 403: "Forbidden", 404: "Not Found", 409: "Conflict"}
+
+
+# [Next.js] The owner's or caretaker's request to change the sex of a rabbit with a certificate (#368).
+@individuals_bp.route("/v2/individual/<number>/kon", methods=["POST"])
+@json_login_required
+def request_sex_v2(number):
+    user_uuid = session.get("user_id")
+    individual = da.get_individual(number, user_uuid)
+    if individual is None:
+        return problem(404, "Not Found", f"No accessible individual with number {number}")
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return problem(400, "Bad Request", "Request body must be a JSON object")
+    if body.get("id", individual["id"]) != individual["id"]:
+        return problem(409, "Conflict", "Numret hör nu till en annan kanin. Ingenting sparades.")
+    try:
+        item = sex_request.request_sex(da.fetch_user_info(user_uuid), individual["id"], body.get("sex"))
+    except sex_request.SexRequestError as exc:
+        return problem(exc.status, _TITLES[exc.status], exc.detail)
+    except HerdTrackingError as exc:  # 409 from the lock helper: the rabbit's litter changed meanwhile
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
+    return jsonify({"item_id": item.id}), 201
+
+
+# [Next.js] The genebank's manager or an admin approves or rejects the request (#368).
+@individuals_bp.route("/v2/individual/<number>/kon/<int:item_id>", methods=["POST"])
+@json_login_required
+def decide_sex_v2(number, item_id):
+    user_uuid = session.get("user_id")
+    individual = da.get_individual(number, user_uuid)
+    if individual is None:
+        return problem(404, "Not Found", f"No accessible individual with number {number}")
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("approve"), bool):
+        return problem(400, "Bad Request", "Ange approve: true eller false.")
+    try:
+        sex_request.decide(
+            da.fetch_user_info(user_uuid),
+            item_id,
+            individual_id=individual["id"],
+            approve=body["approve"],
+            reason=body.get("reason"),
+        )
+    except sex_request.SexRequestError as exc:
+        return problem(exc.status, _TITLES[exc.status], exc.detail)
+    except HerdTrackingError as exc:  # the lock helper's 409, or the write's own refusal
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
+    except IndividualRefused as exc:  # as undo_individual_command_v2
+        message = exc.envelope.get("message")
+        if message == "Individual not found":
+            return problem(404, "Hittades inte", message)
+        return problem(403, "Åtkomst nekad", message)
+    return jsonify({"decision": "godkand" if body["approve"] else "avslagen"}), 200
 
 
 # [Next.js] Undo one's own change, or correct anyone's as an editor with a reason (ADR-0017).

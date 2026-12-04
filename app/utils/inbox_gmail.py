@@ -531,6 +531,8 @@ def _reply_sender(msg, sender, item):
     """The sender to record for erasure, {} for an unmatched original sender, or None if the reply cannot attach."""
     if item is None or item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
         return None
+    if item.ref_type == inbox.SEX_CHANGE:  # decided on the rabbit's page, where an answer would go unseen (#368)
+        return None
     asked = MailMessage.select(MailMessage.recipient_id).where(
         (MailMessage.kind == "inlasning.fraga")
         & (MailMessage.recipient_kind == "member")
@@ -704,6 +706,7 @@ def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, st
     and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     """
     inbox.require_handler(item, user)
+    inbox.not_a_sex_request(item)  # its answer would become a new item, leaving this one waiting
     if item.state != "tagen":
         raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att skicka en fråga.")
     if not isinstance(text, str) or not text.strip() or len(text) > inbox.MAX_NOTE:

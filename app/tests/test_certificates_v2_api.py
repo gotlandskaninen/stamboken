@@ -500,6 +500,54 @@ class TestCertificateV2Update(CertV2Mixin, FlaskTest):
             data = response.get_json()
             self.assertIn("verification_token", data)
 
+    def test_update_carries_the_breeders_new_sex(self):
+        """#368 (Jonas 2026-12-04): in its origin herd the breeder corrects the sex, and the certificate with it."""
+        self._start_mock_aws()
+        import utils.database as db
+
+        individual = self.individuals[3]  # G1-2112: the owner's herd is its origin herd, no litter of its own
+        db.Individual.update(certificate="T-368", sex="female").where(db.Individual.id == individual.id).execute()
+        with self.app as context:
+            context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
+            response = context.patch(f"/api/v2/certificates/update/{individual.number}", json={"sex": "male"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        refreshed = db.Individual.get_by_id(individual.id)
+        self.assertEqual(refreshed.sex, "male")
+        self.assertIsNotNone(refreshed.digital_certificate)
+
+    def test_update_refuses_a_new_sex_on_a_sold_rabbit(self):
+        """#368: once sold, the sex on its certificate changes by a request, also for one holding both herds."""
+        self._start_mock_aws()
+        import utils.database as db
+        from utils.individual_commands import SEX_ON_CERTIFICATE
+
+        individual = self.individuals[3]  # G1-2112 in the owner's G1, here bred in G2, which the owner holds too
+        db.Individual.update(certificate="T-368", sex="female", origin_herd=self.herds[1]).where(
+            db.Individual.id == individual.id
+        ).execute()
+        self.owner.add_role("owner", self.herds[1].id)
+        with self.app as context:
+            context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
+            response = context.patch(f"/api/v2/certificates/update/{individual.number}", json={"sex": "male"})
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, SEX_ON_CERTIFICATE))
+        refreshed = db.Individual.get_by_id(individual.id)
+        self.assertEqual((refreshed.sex, refreshed.digital_certificate), ("female", None))
+
+    def test_update_takes_a_null_sex_as_no_change(self):
+        """A null sex is no change, as in the old API (Codex r6): the paper certificate still converts."""
+        self._start_mock_aws()
+        import utils.database as db
+
+        individual = self.individuals[0]  # certificate="12", the owner's herd G1
+        db.Individual.update(sex="female").where(db.Individual.id == individual.id).execute()
+        with self.app as context:
+            context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
+            response = context.patch(f"/api/v2/certificates/update/{individual.number}", json={"sex": None})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        refreshed = db.Individual.get_by_id(individual.id)
+        self.assertEqual(refreshed.sex, "female")
+        self.assertIsNotNone(refreshed.digital_certificate)
+
     def test_update_converts_paper_to_digital(self):
         """PATCH on a paper-certificate individual assigns a digital number."""
         self._start_mock_aws()
