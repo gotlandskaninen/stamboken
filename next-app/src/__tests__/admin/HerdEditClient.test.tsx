@@ -213,7 +213,7 @@ describe("HerdEditClient contact", () => {
 
   it("Spara is off until a field changes, and a save stays on the page", async () => {
     updateHerd.mockResolvedValue(undefined);
-    render(<HerdEditClient herd={herd()} />);
+    const { rerender } = render(<HerdEditClient herd={herd()} />);
     const spara = screen.getByRole("button", { name: "Spara" });
     expect(spara).toBeDisabled();
     fireEvent.change(screen.getByRole("textbox", { name: "Hemsida" }), {
@@ -224,16 +224,20 @@ describe("HerdEditClient contact", () => {
       "Ändringen är sparad.",
     );
     expect(spara).toBeDisabled();
+    rerender(
+      <HerdEditClient herd={herd({ www: "https://example.invalid" })} />,
+    );
+    expect(screen.getByText("Ändringen är sparad.")).toBeInTheDocument();
     // a new change clears the receipt
     fireEvent.click(screen.getByLabelText("Besättningen är aktiv"));
     expect(screen.queryByText("Ändringen är sparad.")).toBeNull();
     expect(spara).toBeEnabled();
   });
 
-  it("the fields are locked while the save runs", async () => {
+  it("the fields are locked from the save till the reloaded herd", async () => {
     let done!: () => void;
     updateHerd.mockReturnValue(new Promise<void>((r) => (done = r)));
-    render(<HerdEditClient herd={herd()} />);
+    const { rerender } = render(<HerdEditClient herd={herd()} />);
     const www = screen.getByRole("textbox", { name: "Hemsida" });
     const active = screen.getByLabelText("Besättningen är aktiv");
     fireEvent.change(www, { target: { value: "https://a.example.invalid" } });
@@ -245,31 +249,18 @@ describe("HerdEditClient contact", () => {
     } finally {
       done(); // a transition left pending would hang the later tests
     }
-    await waitFor(() => expect(www).toBeEnabled());
+    // the save is over (Redigera follows `pending`), the form still waits for the herd as saved
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Redigera kontakt" }),
+      ).toBeEnabled(),
+    );
+    expect(www).toBeDisabled();
+    rerender(
+      <HerdEditClient herd={herd({ www: "https://a.example.invalid" })} />,
+    );
+    expect(www).toBeEnabled();
     expect(active).toBeEnabled();
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("a reload that already holds a draft takes it out of the next save", async () => {
-    updateHerd.mockResolvedValue(undefined);
-    const { rerender } = render(
-      <HerdEditClient herd={herd({ wire_phone: "0498-12 34 56" })} />,
-    );
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Fast telefonnummer" }),
-      { target: { value: "" } },
-    );
-    fireEvent.change(screen.getByRole("textbox", { name: "Hemsida" }), {
-      target: { value: "https://example.invalid" },
-    });
-    // a contact answer reloads the herd: someone else had already erased the phone
-    rerender(<HerdEditClient herd={herd({ wire_phone: null })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
-    await waitFor(() => expect(updateHerd).toHaveBeenCalled());
-    expect(updateHerd.mock.calls[0][1]).toStrictEqual({
-      www: "https://example.invalid",
-      place_shown: { www: { value: null } },
-    });
   });
 
   it("a newer value that arrives before the save answers wins after the reload", async () => {
@@ -296,6 +287,33 @@ describe("HerdEditClient contact", () => {
     );
     expect(www).toHaveValue("https://b.example.invalid");
     expect(screen.getByRole("button", { name: "Spara" })).toBeDisabled();
+  });
+
+  it("reloads during the save do not leave a phantom switch change", async () => {
+    let done!: () => void;
+    updateHerd.mockReturnValueOnce(new Promise<void>((r) => (done = r)));
+    const { rerender } = render(<HerdEditClient herd={herd()} />);
+    fireEvent.click(screen.getByLabelText("Besättningen är aktiv"));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    try {
+      await waitFor(() => expect(updateHerd).toHaveBeenCalled());
+      // two reloads before the answer, of unknown age
+      rerender(<HerdEditClient herd={herd({ is_active: false })} />);
+      rerender(<HerdEditClient herd={herd({ is_active: true })} />);
+    } finally {
+      done();
+    }
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    rerender(<HerdEditClient herd={herd({ is_active: false })} />);
+    expect(screen.getByLabelText("Besättningen är aktiv")).not.toBeChecked();
+    updateHerd.mockResolvedValue(undefined);
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Fast telefonnummer" }),
+      { target: { value: "0498-11 11 11" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(updateHerd).toHaveBeenCalledTimes(2));
+    expect(updateHerd.mock.calls[1][1]).not.toHaveProperty("is_active");
   });
 
   it("after a save the untouched fields follow the reloaded herd", async () => {

@@ -44,40 +44,20 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
   const dirty = (Object.keys(start) as (keyof typeof start)[]).some(
     (k) => form[k] !== start[k],
   );
-  // After a 409 the next herd to arrive replaces the form: `after` is the herd at that moment.
+  // After a save or a 409 the next herd to arrive replaces the form: `after` is the herd at that moment.
+  // The fields stay locked till then, so no draft is lost to it.
   const [after, setAfter] = useState<HerdDetail | null>(null);
   const latest = useRef(herd);
   useEffect(() => {
     latest.current = herd;
   });
-  const [seen, setSeen] = useState(herd);
-  if (herd !== seen) {
-    setSeen(herd);
+  if (after && herd !== after) {
+    setAfter(null);
     const fresh = fields(herd);
-    if (after && herd !== after) {
-      setAfter(null);
-      setStart(fresh);
-      setForm(fresh);
-    } else if (!after) {
-      // A reloaded herd (after a save or a contact answer): untouched fields follow it,
-      // a draft the server already holds is no longer a change, another draft stays.
-      const keys = Object.keys(fresh) as (keyof typeof fresh)[];
-      const untouched = (k: keyof typeof form) => form[k] === start[k];
-      setStart(
-        Object.fromEntries(
-          keys.map((k) => [
-            k,
-            untouched(k) || form[k] === fresh[k] ? fresh[k] : start[k],
-          ]),
-        ) as typeof start,
-      );
-      setForm(
-        Object.fromEntries(
-          keys.map((k) => [k, untouched(k) ? fresh[k] : form[k]]),
-        ) as typeof form,
-      );
-    }
+    setStart(fresh);
+    setForm(fresh);
   }
+  const locked = pending || after !== null;
   const contact = herd.contact;
   // no contact person: mode ingen, or a compared herd whose membership has no active person left
   const missing =
@@ -120,10 +100,10 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
         router.refresh();
       } else if (result?.error) setError(result.error);
       else {
-        // only the sent fields: a reloaded herd may already have moved the others
-        setStart((s) => ({ ...s, ...sent }));
+        setStart((s) => ({ ...s, ...sent })); // the receipt shows at once
         setSaved(true);
-        // a reload after the answer is surely after the write: the sent fields follow it
+        // a reload asked for after the answer is after the write: it replaces the form
+        setAfter(latest.current);
         router.refresh();
       }
     });
@@ -195,7 +175,7 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
                   id={`herd-${key}`}
                   className="sb-input"
                   value={form[key]}
-                  disabled={pending}
+                  disabled={locked}
                   onChange={(e) => change({ [key]: e.target.value })}
                 />
               </div>
@@ -204,7 +184,7 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
               control={
                 <Switch
                   checked={form.is_active}
-                  disabled={pending}
+                  disabled={locked}
                   onChange={(e) => change({ is_active: e.target.checked })}
                 />
               }
@@ -223,7 +203,6 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
                 {error}
               </div>
             )}
-            {/* a field typed during the save is not saved: no receipt for it */}
             {saved && !dirty && (
               <div
                 className={`${ds["ad-banner"]} ${ds["ad-banner-success"]}`}
@@ -236,7 +215,7 @@ export function HerdEditClient({ herd }: { herd: HerdDetail }) {
               <button
                 type="button"
                 className="sb-btn"
-                disabled={pending || editing || answering || !dirty}
+                disabled={locked || editing || answering || !dirty}
                 onClick={save}
               >
                 Spara
