@@ -235,11 +235,9 @@ export async function issueCertificate(
   number: string,
   id: number, // the rabbit the page showed: a number can move to another one
   expectedMode: Mode,
-  litterSize6w?: number, // the litter's count, saved or confirmed with the certificate
 ): Promise<SexActionResult> {
   const url = `/v2/certificates/issue/${encodeURIComponent(number)}`;
-  const body = { id, litter_size6w: litterSize6w }; // undefined is left out
-  const result = await sexAction(number, "", body, "issueCertificate", {
+  const result = await sexAction(number, "", { id }, "issueCertificate", {
     url,
     expectedMode,
     timeout: 50000, // the PDF is rendered and signed, as in updateCertificate

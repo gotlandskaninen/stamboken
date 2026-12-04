@@ -12,6 +12,7 @@ import {
   issueCertificate,
   updateCertificate,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
+import { confirmLitterCount } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import styles from "./DigitalCertificate.module.css";
 
 /** Refusals the count field answers. */
@@ -89,30 +90,38 @@ export function DigitalCertificate({
         {t("individual.certificate.toLitters")}
       </NextLink>
     );
+    const words = (error: string) =>
+      error === "unexpected_error"
+        ? t("individual.edit.unexpectedError")
+        : problemText({ detail: error });
     const issue = (litterSize6w?: number) =>
       startTransition(async () => {
         setProblem(null);
+        // The count first, as "Bekräfta antalet" in Min besättning: its own rights (the litter's herd,
+        // also after a sale) and rules. A refusal there issues nothing.
+        if (litterSize6w !== undefined) {
+          const saved = await confirmLitterCount(
+            individual.breeding!,
+            litterSize6w,
+            mode,
+          );
+          if (!saved.success) return setProblem(words(saved.error));
+          // Saved: a retry only issues.
+          setAskCount(false);
+        }
         const result = await issueCertificate(
           individual.number!,
           individual.id!,
           mode,
-          litterSize6w,
         );
         if (result.success) {
           onUpdated?.();
           return showSnackbar(t("individual.certificate.issuedNow"), "success");
         }
         const { error } = result;
-        const needsCount = COUNT_RULES.includes(error);
-        if (needsCount) setAskCount(true);
-        // The count field says what is missing; every other refusal of it is shown under it.
-        if (needsCount && litterSize6w === undefined) return;
-        const text =
-          error === "unexpected_error"
-            ? t("individual.edit.unexpectedError")
-            : problemText({ detail: error });
-        if (askCount || LITTER_RULES.includes(error)) setProblem(text);
-        else showSnackbar(text, "error");
+        if (COUNT_RULES.includes(error)) return setAskCount(true);
+        if (LITTER_RULES.includes(error)) setProblem(words(error));
+        else showSnackbar(words(error), "error");
       });
 
     const refusal = problem && (

@@ -1805,10 +1805,6 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         self.assertEqual((swapped.status_code, preliminary.status_code), (409, 400), preliminary.get_json())
         self.assertEqual(preliminary.get_json()["detail"], "litter_size6w_preliminary")
         self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
-        # The same count sent back confirms it.
-        confirmed = self._request(self.owner, "post", url, {"id": rabbit.id, "litter_size6w": 1})
-        self.assertEqual(confirmed.status_code, 201, confirmed.get_json())
-        self.assertFalse(db.Breeding.get_by_id(rabbit.breeding_id).litter_size6w_preliminary)
 
     def test_blank_paper_number_is_no_certificate(self):
         """Legacy create stores certificate="". The quota counts it as none,

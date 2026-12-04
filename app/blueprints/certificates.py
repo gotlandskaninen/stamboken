@@ -187,15 +187,8 @@ def issue_certificate(i_number):
             else:
                 _check_certificate_quota(individual.id)
                 assign_certificate_number(individual)
-            # A sent count equal to the preliminary copy confirms it too (update_breeding_if_changed writes
-            # changes only), as at registration.
-            if can_edit_individual and form.get("litter_size6w") is not None:
-                db.Breeding.update(litter_size6w_preliminary=False).where(
-                    db.Breeding.id == db.Individual.get_by_id(individual.id).breeding_id,
-                    db.Breeding.litter_size6w == int(form["litter_size6w"]),
-                ).execute()
             # The certificate prints the count alive at 6 weeks: never the preliminary copy of the count born.
-            # After the writes above, which clear the mark; a refusal rolls them back.
+            # After the writes above, which clear the mark for a changed count; a refusal rolls them back.
             litter_id = db.Individual.get_by_id(individual.id).breeding_id
             if litter_id and db.Breeding.get_by_id(litter_id).litter_size6w_preliminary:
                 raise _IndividualUpdateError({"message": LITTER_COUNT_PRELIMINARY})
