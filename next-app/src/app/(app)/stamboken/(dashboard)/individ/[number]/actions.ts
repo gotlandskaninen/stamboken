@@ -182,19 +182,21 @@ async function sexAction(
   }
 }
 
+// `expectedMode` in the actions below is the page's environment: a tab left open in demo never writes production.
+
 /** Send a request to change the sex of a rabbit with a certificate (#368). */
 export async function requestSexChange(
   number: string,
   id: number,
   sex: "female" | "male",
+  expectedMode: Mode,
 ): Promise<SexActionResult> {
-  return sexAction(number, "", { id, sex }, "requestSexChange");
+  return sexAction(number, "", { id, sex }, "requestSexChange", {
+    expectedMode,
+  });
 }
 
-/**
- * The breeder updates the digital certificate after correcting the sex (#368); a v1 one keeps its original.
- * `expectedMode` is the page's environment: a tab left open in demo never signs in production.
- */
+/** The breeder updates the digital certificate after correcting the sex (#368); a v1 one keeps its original. */
 export async function updateCertificate(
   number: string,
   expectedMode: Mode,
@@ -212,8 +214,11 @@ export async function decideSexChange(
   number: string,
   itemId: number,
   approve: boolean,
-  reason?: string,
+  reason: string | undefined,
+  expectedMode: Mode,
 ): Promise<SexActionResult> {
   const body = approve ? { approve } : { approve, reason };
-  return sexAction(number, `/${itemId}`, body, "decideSexChange");
+  return sexAction(number, `/${itemId}`, body, "decideSexChange", {
+    expectedMode,
+  });
 }

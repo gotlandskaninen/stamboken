@@ -3,6 +3,7 @@
 import React, { useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import type { Individual } from "@/redux/api/apiSlice";
+import { useMode } from "@/lib/mode-context";
 import { decideSexChange } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 
 type Request = NonNullable<Individual["sex_request"]>;
@@ -20,6 +21,7 @@ export function SexRequestPanel({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const mode = useMode();
 
   const sexText = (s: string | null) =>
     s === "male" || s === "female" ? t(`individual.sexRequest.${s}`) : "?";
@@ -32,6 +34,7 @@ export function SexRequestPanel({
         request.item_id,
         approve,
         approve ? undefined : reason.trim(),
+        mode,
       );
       if (!r.success)
         setError(

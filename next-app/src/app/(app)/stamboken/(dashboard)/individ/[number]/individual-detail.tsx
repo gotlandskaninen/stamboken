@@ -547,6 +547,7 @@ export function IndividualDetail({
           individual.number || "",
           individual.id!,
           requestedSex,
+          mode,
         );
         if (!sent.success) {
           if (!patchDirty) return failure(sent.error);

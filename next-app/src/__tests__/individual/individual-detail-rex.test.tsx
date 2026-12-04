@@ -142,7 +142,7 @@ describe("individual-detail namn och kön (#368)", () => {
     const payload = updateIndividual.mock.calls[0][1];
     expect(payload).not.toHaveProperty("sex");
     expect(payload).toMatchObject({ name: "Nytt", notes: "ny", herd: "G1" });
-    expect(requestSexChange).toHaveBeenCalledWith("G1-2401", 1, "male");
+    expect(requestSexChange).toHaveBeenCalledWith("G1-2401", 1, "male", "prod");
     expect(
       await screen.findByText(/Ändringen av kön har skickats/),
     ).toBeDefined();
@@ -162,7 +162,12 @@ describe("individual-detail namn och kön (#368)", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() =>
-      expect(requestSexChange).toHaveBeenCalledWith("G1-2401", 1, "male"),
+      expect(requestSexChange).toHaveBeenCalledWith(
+        "G1-2401",
+        1,
+        "male",
+        "prod",
+      ),
     );
     expect(updateIndividual).not.toHaveBeenCalled();
   });
@@ -253,6 +258,7 @@ describe("individual-detail namn och kön (#368)", () => {
         7,
         true,
         undefined,
+        "prod",
       ),
     );
   });
@@ -289,6 +295,7 @@ describe("individual-detail namn och kön (#368)", () => {
         7,
         false,
         "Fel kön",
+        "prod",
       ),
     );
   });
