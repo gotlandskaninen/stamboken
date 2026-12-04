@@ -1322,9 +1322,13 @@ saknar innehavare med e-post i matrikeln.
 
 ## Byte av kön på en kanin med intyg
 
-Könet står på intyget, och genbanksansvarig för kaninens genbank eller admin ändrar det (#368). De ändrar det
-direkt under Redigera (`PATCH /api/individual/{nummer}`). Regeln ligger i kommandot `EditDescription`, så
-den gäller varje skrivväg, också gamla appens `PATCH /api/individual`. Ägaren och skötaren skickar i stället ett ärende,
+Könet står på intyget, och uppfödaren har intygat det (#368). Så länge kaninen finns kvar i besättningen där den
+föddes ändrar ägaren och skötaren könet direkt under Redigera (`PATCH /api/individual/{nummer}`), och
+genbanksansvarig för kaninens genbank och admin gör det alltid. Regeln är kommandot `ChangeSex` i
+behörighetstabellen (`individual_policy.py`), så den gäller varje skrivväg, också gamla appens
+`PATCH /api/individual`. Med ett pappersintyg säger sidan efteråt att pappret ska rättas. Med ett digitalt intyg
+erbjuder den uppfödaren **Uppdatera intyget**, som anropar `PATCH /api/v2/certificates/update/{nummer}`. Har
+kaninen bytt besättning skickar ägaren och skötaren i stället ett ärende,
 som blir en post i inkorgen: `kind` `kontroll`, `ref_type` `kon`, `ref_id` kaninens id och `ref_data`
 `{"before": "female", "after": "male"}`, med avsändaren som `sender`. Posten har inga dokument och avgörs på
 kaninens sida, inte i inkorgen: `…/lage` ger 409, så posten stängs bara av beslutet och öppnas aldrig igen. Ett
@@ -1333,10 +1337,14 @@ Kön visar inga knappar för posten: `…/ta`, `…/ta-over`, `…/tilldela` och
 tar inte med den. Registreringen av en kanin med ett väntande ärende
 kan inte ångras (`POST /api/v2/bunny/{id}/unpromote` ger 409 `sex_request_open`) förrän ärendet är avgjort.
 Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
-`PATCH /api/v2/certificates/update/{nummer}` ändrar aldrig könet: ett annat kön än kaninens ger 409.
+`PATCH /api/v2/certificates/update/{nummer}` prövar ett nytt kön mot samma regel. Ersätter den ett v1-intyg
+arkiveras originalet först, som i `flask certificates reissue-v1`. Saknas originalet, eller är det ett annat intygs
+fil, ger den 409 och skriver ingenting; går S3 inte att nå ger den 503.
 
-Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som ändrar könet direkt och
-avgör ärenden) och `sex_request`, det öppna ärendet eller `null`:
+Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som avgör ärenden),
+`sex_by_request` (`true` för den som har kaninen men bara får ändra könet genom ett ärende),
+`can_issue_certificate` (`true` för uppfödaren, som uppdaterar intyget) och `sex_request`, det öppna ärendet
+eller `null`:
 `{"item_id": 12, "before": "female", "after": "male", "received_at": "…", "sender": "Testa Testsson"}`. Det visas för den som
 får ändra kaninen; `sender` bara för en `sex_editor`.
 
@@ -1346,13 +1354,13 @@ får ändra kaninen; `sender` bara för en `sex_editor`.
 genbank). `{"id": 31, "sex": "male"}`, med kaninens id från sidan.
 **Svar 201:** `{"item_id": 12}`.
 **Fel:** 400 för ett annat kön än `female` eller `male`; 403 för den som inte får ändra kaninen; 404;
-409 när numret hör till en annan kanin, kaninen saknar intyg (då ändras könet direkt), anroparen är
-genbanksansvarig eller admin, kaninen redan har könet, är förälder i en kull, eller ett ärende redan väntar.
+409 när numret hör till en annan kanin, anroparen får ändra könet direkt (kaninen saknar intyg eller finns kvar
+i besättningen där den föddes, eller anroparen är genbanksansvarig eller admin), kaninen redan har könet, är förälder i en kull, eller ett ärende redan väntar.
 
 ### `POST /api/v2/individual/{nummer}/kon/{item_id}`
 
 **Vem:** genbanksansvarig för kaninens genbank, admin. `{"approve": true}` sparar könet som
-genbanksansvarigs ändring (`EditDescription` i kommandologgen); `{"approve": false, "reason": "…"}`
+genbanksansvarigs ändring (`ChangeSex` i kommandologgen); `{"approve": false, "reason": "…"}`
 avslår, och skälet (högst 1000 tecken) visas för avsändaren. Båda stänger posten (`klar`), loggar
 händelsen `kon_godkand` eller `kon_avslagen` (med `reason`) och ger avsändaren notisen `klar` och
 mejlet `inlasning.kon`.

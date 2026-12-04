@@ -595,8 +595,13 @@ Nummer, föräldrar och födelsedatum rättas av genbanksansvarig.
 Har kaninen ett digitalt intyg visar intyget namnet från när det utfärdades, och
 Stamboken visar det nya namnet. Sidan säger det när du har sparat ett nytt namn.
 
-Har kaninen ett intyg står könet på intyget. Då sparas inte det nya könet direkt,
-utan ändringen skickas som ett ärende till genbanksansvarig. Kaninens sida visar
+Har kaninen ett intyg står könet på intyget. Finns kaninen kvar i besättningen där
+den föddes ändrar du könet direkt. Har den ett pappersintyg säger sidan sedan att
+du ska rätta könet på pappersintyget också. Har den ett digitalt intyg visar
+intyget det gamla könet tills uppfödaren klickar **Uppdatera intyget**.
+
+Har kaninen bytt besättning sparas inte det nya könet direkt, utan ändringen
+skickas som ett ärende till genbanksansvarig. Kaninens sida visar
 att ändringen väntar, och ärendet syns under **Mina inskick**. När
 genbanksansvarig har godkänt eller avslagit ändringen får du en notis och ett mejl, och under
 **Mina inskick** står beslutet, med skälet om ändringen avslogs.
