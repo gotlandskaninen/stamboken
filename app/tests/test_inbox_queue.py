@@ -727,6 +727,8 @@ class TestUploaderAndNotices(InboxTest):
         self.assertTrue(all(set(row) == {"kind", "at", "text"} for row in shown["exchange"]))  # no name, no address
 
         inbox_purge._clear_text([mine.id])  # the purge takes the text and who answered: nothing is left to show
+        marked = mine.events.where(db.InboxEvent.kind == "svar").order_by(db.InboxEvent.id).first()
+        self.assertEqual(set(marked.detail) & {"text", "sender_user", "uploader"}, set())
         event("svar", text="Sent svar.", question=asked, sender_user=self.owner.id, uploader=True)  # it may quote it
         (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
         self.assertEqual(shown["exchange"], [])

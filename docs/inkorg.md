@@ -1537,16 +1537,18 @@ och `text`. `fraga` är ett mejl från "Svara avsändaren" (`…/svara`) eller a
 markerades ofullständig, och `svar` är uppladdarens svar.
 
 - Ett svar är uppladdarens bara när mejlläsaren märkte det med `uploader` när det kom in. Svaret
-  ska komma från kontots adress och svara på ett mejl som vi skickade till uppladdaren: "Svara
-  avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som uppladdarens
-  (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering inte tar det.
+  ska komma från kontots adress och svara på ett mejl som vi skickade till uppladdaren, till exempel
+  från "Svara avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som
+  uppladdarens (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering
+  inte tar det.
 - Andra svar visas inte. Det gäller svar som bara hittades på "(ärende N)", svar från en annan adress
   och svar från tiden före märkningen. En adress kan vara delad, eller ha bytt ägare, så adressen
   ensam avgör inte vems svaret är.
 - Ett svar utan text, till exempel med bara bilder, har `text` `null`.
 - Frågor till uppfödaren eller genbanksansvarig visas inte, och inte heller svaren på dem eller
   andras svar.
-- En gallrad rad visas inte, och inte heller ett svar som kommer senare på en gallrad fråga.
+- En gallrad rad visas inte, och inte heller ett svar som kommer senare på en gallrad fråga från
+  "Svara avsändaren".
   Gallringen tar texten och vem som svarade.
 - Svaret har inga fält för namn, handläggare eller adresser. Texten visas som den mejlades, så det
   som handläggaren skrev i frågan syns för uppladdaren.
