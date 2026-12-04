@@ -28,9 +28,12 @@ import styles from "./DigitalCertificate.module.css";
 export function DigitalCertificate({
   individual,
   onUpdated,
+  isEditing,
 }: {
   individual: Individual;
   onUpdated?: () => void;
+  /** The certificate prints the saved data: no first one while the page is edited. */
+  isEditing?: boolean;
 }) {
   const { t } = useTranslation();
   const mode = useMode();
@@ -48,9 +51,12 @@ export function DigitalCertificate({
     !demo;
   if (!individual.number || (!certified && !canIssueFirst)) return null;
 
-  const run = (action: typeof updateCertificate, done: string) =>
+  const run = (
+    action: () => ReturnType<typeof updateCertificate>,
+    done: string,
+  ) =>
     startTransition(async () => {
-      const result = await action(individual.number!, mode);
+      const result = await action();
       if (!result.success)
         return showSnackbar(
           result.error === "unexpected_error"
@@ -70,12 +76,22 @@ export function DigitalCertificate({
           type="button"
           className="sb-btn sb-btn-secondary sb-btn-sm"
           onClick={() =>
-            run(issueCertificate, "individual.certificate.issuedNow")
+            run(
+              () => issueCertificate(individual.number!, individual.id!, mode),
+              "individual.certificate.issuedNow",
+            )
           }
-          disabled={isPending}
+          disabled={isPending || isEditing}
         >
           {t("individual.certificate.issue")}
         </button>
+        <p className={styles.note}>
+          {t(
+            isEditing
+              ? "individual.certificate.saveFirst"
+              : "addRabbit.certificateAttester",
+          )}
+        </p>
       </div>
     );
 
@@ -135,7 +151,10 @@ export function DigitalCertificate({
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
             onClick={() =>
-              run(updateCertificate, "individual.edit.certificateUpdated")
+              run(
+                () => updateCertificate(individual.number!, mode),
+                "individual.edit.certificateUpdated",
+              )
             }
             disabled={isPending}
           >

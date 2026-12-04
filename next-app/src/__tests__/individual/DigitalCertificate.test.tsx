@@ -35,8 +35,10 @@ function renderFor(
   fields: Partial<Individual>,
   mode: Mode = "prod",
   onUpdated?: () => void,
+  isEditing?: boolean,
 ) {
   const individual = {
+    id: 7,
     number: "G1274-2301",
     digital_certificate: "4711",
     can_view_certificate: true,
@@ -45,7 +47,11 @@ function renderFor(
   } as Individual;
   return render(
     <ModeProvider mode={mode}>
-      <DigitalCertificate individual={individual} onUpdated={onUpdated} />
+      <DigitalCertificate
+        individual={individual}
+        onUpdated={onUpdated}
+        isEditing={isEditing}
+      />
     </ModeProvider>,
   );
 }
@@ -197,7 +203,7 @@ describe("Utfärda digitalt intyg (#391)", () => {
         "success",
       ),
     );
-    expect(issueCertificate).toHaveBeenCalledWith("G1274-2301", "prod");
+    expect(issueCertificate).toHaveBeenCalledWith("G1274-2301", 7, "prod");
   });
 
   it.each([
@@ -213,6 +219,14 @@ describe("Utfärda digitalt intyg (#391)", () => {
     await waitFor(() =>
       expect(showSnackbar).toHaveBeenCalledWith(shown, "error"),
     );
+  });
+
+  it("väntar medan sidan redigeras", () => {
+    renderFor(NONE, "prod", undefined, true);
+    expect(button()).toHaveProperty("disabled", true);
+    expect(
+      screen.getByText("Spara eller avbryt ändringen först."),
+    ).toBeDefined();
   });
 
   it.each([

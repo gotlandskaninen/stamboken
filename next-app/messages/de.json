@@ -384,6 +384,7 @@
       "verify": "Zertifikat prüfen",
       "issue": "Digitales Zertifikat ausstellen",
       "issuedNow": "Das Zertifikat wurde ausgestellt.",
+      "saveFirst": "Zuerst speichern oder abbrechen.",
       "onlyFor": "Nur der Besitzer des Kaninchens, der Züchter und der Genbankverantwortliche können das Zertifikat herunterladen.",
       "notInDemo": "In der Testumgebung wird das Zertifikat nicht angezeigt.",
       "issued": "Ausgestellt am {{date}}"

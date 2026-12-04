@@ -1777,6 +1777,21 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         self.assertEqual((response.status_code, stored.digital_certificate), (400, 100500))
         self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
 
+    def test_issue_refuses_another_rabbit_and_a_preliminary_count(self):
+        """#391: the page's id must be the rabbit the number names now, and a preliminary 6-week count is not
+        printed."""
+        self._start_mock_aws()
+        rabbit = self.individuals[3]
+        url = f"/api/v2/certificates/issue/{rabbit.number}"
+        swapped = self._request(self.owner, "post", url, {"id": self.individuals[0].id})
+        db.Breeding.update(litter_size6w=1, litter_size6w_preliminary=True).where(
+            db.Breeding.id == rabbit.breeding_id
+        ).execute()
+        preliminary = self._request(self.owner, "post", url, {"id": rabbit.id})
+        self.assertEqual((swapped.status_code, preliminary.status_code), (409, 400), preliminary.get_json())
+        self.assertIn("preliminärt", preliminary.get_json()["detail"])
+        self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
+
     def test_blank_paper_number_is_no_certificate(self):
         """Legacy create stores certificate="". The quota counts it as none,
         but the conversion route took it for a paper certificate and gave the breeder a first digital number

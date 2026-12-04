@@ -396,6 +396,7 @@
       "verify": "Kontrollera intyget",
       "issue": "Utfärda digitalt intyg",
       "issuedNow": "Intyget är utfärdat.",
+      "saveFirst": "Spara eller avbryt ändringen först.",
       "onlyFor": "Bara kaninens ägare, uppfödaren och genbanksansvarig kan hämta intyget.",
       "notInDemo": "Intyget visas inte i testmiljön.",
       "issued": "Utfärdat {{date}}"
