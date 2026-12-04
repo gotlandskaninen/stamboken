@@ -705,7 +705,7 @@ def ask_breeder(
     item, user, text, document_id=None, crop=None, rotation=None, straighten=None, *, to="innehavaren", herd=None
 ):
     """
-    "Fråga uppfödaren" (POST …/fraga), "Svara avsändaren" (POST …/svara) and "Fråga genbanksansvarig" (POST
+    "Fråga uppfödaren" (POST …/fraga-besattning), "Svara avsändaren" (POST …/svara) and "Fråga genbanksansvarig" (POST
     …/fraga-genbanksansvarig), by the item's handler: the question (and the frame of the photo it is about) is an
     event on the item, and inlasning.fraga goes to the holder of the `herd` the handler chose (the UI suggests the
     certificate's breeder, inbox.breeder_herd; the item's herd never stands in, as it is the sender's), to the

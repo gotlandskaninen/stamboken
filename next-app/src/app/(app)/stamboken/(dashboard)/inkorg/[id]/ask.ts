@@ -53,7 +53,10 @@ export async function askBreeder(
       problem: {
         status: 400,
         title: "Ogiltig begäran",
-        detail: "Skriv frågan.",
+        detail:
+          herd !== null && herd.length > 20
+            ? "Besättningen är för lång."
+            : "Skriv frågan.",
       },
     };
   const body = {
