@@ -61,7 +61,7 @@ describe("Mina inskick", () => {
     expect(screen.getByText("ärende 7")).toBeTruthy();
   });
 
-  it("shows our mails to the sender and the sender's answers, and asks for an answer only while one waits", async () => {
+  it("shows our mails to the sender and the sender's answers, and asks for an answer only while we wait", async () => {
     const item = {
       id: 9,
       herd: "G1",
@@ -79,6 +79,7 @@ describe("Mina inskick", () => {
       items: [
         {
           ...item,
+          waiting_for_you: true,
           exchange: [
             {
               kind: "fraga",
@@ -86,12 +87,12 @@ describe("Mina inskick", () => {
               text: "Vilket år?",
             },
             { kind: "svar", at: "2026-12-03T09:00:00+00:00", text: "2025." },
+            { kind: "svar", at: "2026-12-03T10:00:00+00:00", text: null }, // only a photo
             asked,
           ],
         },
         { ...item, id: 10, exchange: [] }, // nothing to the sender, and an older API has none either
-        { ...item, id: 11, status: "avslutat", exchange: [asked] }, // closed: an answer would not reach it
-        { ...item, id: 12, status: "under_arbete", exchange: [asked] },
+        { ...item, id: 11, waiting_for_you: false, exchange: [asked] }, // the last question went to the breeder
       ],
     });
     render(await MinaInskickPage());
@@ -99,9 +100,10 @@ describe("Mina inskick", () => {
     expect(thread.textContent).toContain("Vårt mejl");
     expect(thread.textContent).toContain("Vilket år?");
     expect(thread.textContent).toMatch(/Ditt svar · .*2025\./);
+    expect(thread.querySelectorAll("li")).toHaveLength(4);
     expect(
       screen.getAllByRole("list", { name: "Frågor och svar" }),
-    ).toHaveLength(3);
+    ).toHaveLength(2);
     expect(
       screen.getAllByText("Svara på vårt mejl, så kommer svaret till oss."),
     ).toHaveLength(1);

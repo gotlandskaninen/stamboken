@@ -113,17 +113,16 @@ export default async function MinaInskickPage() {
                           {m.kind === "fraga" ? "Vårt mejl" : "Ditt svar"} ·{" "}
                           {formatDate(m.at)}
                         </p>
-                        <p className={styles.message}>{m.text}</p>
+                        {m.text && <p className={styles.message}>{m.text}</p>}
                       </li>
                     ))}
                   </ol>
                 )}
-                {it.status === "fragat" &&
-                  it.exchange?.[it.exchange.length - 1]?.kind === "fraga" && (
-                    <p className={styles.reply}>
-                      Svara på vårt mejl, så kommer svaret till oss.
-                    </p>
-                  )}
+                {it.waiting_for_you && (
+                  <p className={styles.reply}>
+                    Svara på vårt mejl, så kommer svaret till oss.
+                  </p>
+                )}
               </div>
             </section>
           ))

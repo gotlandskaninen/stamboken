@@ -498,6 +498,13 @@ class TestSorting(GmailTest):
         (event,) = item.events.where(db.InboxEvent.kind == "svar")
         self.assertEqual((event.detail["sender_member"], event.detail.get("uploader")), (holder.id, True))
 
+        holder.user = self.manager.id  # the address is a member's with an account of their own: their answer
+        holder.save()
+        self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})", body="Uppfödarens svar."))
+        self.read()
+        later = item.events.where(db.InboxEvent.detail.contains({"text": "Uppfödarens svar."})).get()
+        self.assertEqual((later.detail["sender_member"], later.detail.get("uploader")), (holder.id, None))
+
     def test_anonymizing_the_replier_erases_only_their_reply_on_another_users_upload(self):
         holder = self.holder(self.herds[0])
         owner_address = "uppladdare@example.org"

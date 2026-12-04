@@ -682,6 +682,7 @@ class TestUploaderAndNotices(InboxTest):
                     "individuals": [],
                     "sex_change": None,
                     "exchange": [],
+                    "waiting_for_you": False,
                 }
             ],
         )
@@ -713,6 +714,7 @@ class TestUploaderAndNotices(InboxTest):
         event("svar", text="2025.", question=asked, sender_user=self.owner.id)
         event("svar", text="Från kontots medlem.", sender_member=linked)
         event("svar", text="Från min adress då.", sender_member=unlinked, uploader=True)
+        event("svar", text=None, documents=[], sender_user=self.owner.id)  # only a photo
         event("svar", text="Viltgrå.", question=to_breeder, sender_member=breeder)  # not theirs, though the address is
         event("svar", text="Också viltgrå.", question=to_breeder, sender_user=self.owner.id)  # to a question not shown
         event("svar", text="Ja.", sender_user=self.manager.id)
@@ -727,13 +729,36 @@ class TestUploaderAndNotices(InboxTest):
                 ("svar", "2025."),
                 ("svar", "Från kontots medlem."),
                 ("svar", "Från min adress då."),
+                ("svar", None),
             ],
         )
         self.assertTrue(all(set(row) == {"kind", "at", "text"} for row in shown["exchange"]))  # no name, no address
 
         inbox_purge._clear_text([mine.id])  # the purge takes the text and who answered: nothing is left to show
+        event("svar", text="Sent svar på frågan.", question=asked, sender_user=self.owner.id)  # it may quote it
         (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
         self.assertEqual(shown["exchange"], [])
+
+    def test_my_uploads_say_whether_we_wait_for_the_uploader(self):
+        def item(state, *asked):
+            it = self.item(0)
+            it.state = state
+            it.save()
+            for to in asked:
+                db.InboxEvent.create(item=it, user=self.helper.id, kind="fraga", detail={"text": "?", "to": to})
+            return it.id
+
+        waiting = {
+            item("vantar_uppfodare", "avsandaren"): True,
+            item("vantar_uppfodare", "avsandaren", "innehavaren"): False,  # the last question went to the breeder
+            item("vantar_uppfodare", "innehavaren", "avsandaren"): True,
+            item("vantar_uppfodare", "avsandaren", "genbanksansvarig"): False,
+            item("ofullstandig"): True,
+            item("tagen", "avsandaren"): False,  # answered
+        }
+        self.login("owner")
+        items = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+        self.assertEqual({row["id"]: row["waiting_for_you"] for row in items}, waiting)
 
     def test_my_uploads_leave_out_a_held_photo_of_every_purpose(self):
         sent = self.item(0)

@@ -18,13 +18,15 @@ export interface Inskick {
   sex_change?: SexChange | null;
   /** The questions to the sender and the sender's own answers, oldest first; never a name or an address. */
   exchange?: InskickMessage[];
+  /** We wait for the sender's answer: the item is incomplete, or the last question went to them. */
+  waiting_for_you?: boolean;
 }
 
-/** One mail of ours to the sender (`fraga`) or one of the sender's answers (`svar`); a purged one is left out. */
+/** One mail of ours to the sender (`fraga`) or one of the sender's answers (`svar`, null text: only photos). */
 export interface InskickMessage {
   kind: "fraga" | "svar";
   at: string;
-  text: string;
+  text: string | null;
 }
 
 /** A request to change the sex of a rabbit with a certificate (#368); `number` is the rabbit's. */

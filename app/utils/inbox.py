@@ -1486,6 +1486,7 @@ def my_uploads(user):
             rabbits.setdefault(item_id, []).append(number)
     asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
     exchange = _sender_exchange(items, user)
+    waiting = _waiting_for_sender(items)
     return [
         {
             "id": item.id,
@@ -1496,6 +1497,7 @@ def my_uploads(user):
             "individuals": [asked[item.id]["number"]] if item.id in asked else rabbits.get(item.id, []),
             "sex_change": asked.get(item.id),
             "exchange": exchange.get(item.id, []),
+            "waiting_for_you": item.id in waiting,
         }
         for item in items
     ]
@@ -1522,19 +1524,33 @@ def _sender_exchange(items, user):
         .where(InboxEvent.item.in_([item.id for item in items]) & (to_sender | ((InboxEvent.kind == "svar") & own)))
         .order_by(InboxEvent.at, InboxEvent.id)
     )
-    exchange, asked = {}, set()
+    exchange, shown = {}, set()
     for event in events:
         detail = event.detail or {}
         answer = event.kind == "svar"
+        key = "note" if event.kind == "lage" else "text"
+        if key not in detail:
+            continue  # purged
+        if answer and detail.get("question") is not None and detail["question"] not in shown:
+            continue  # an answer to a question to the breeder or the managers, or to one purged
         if not answer:
-            asked.add(event.id)
-        elif detail.get("question") is not None and detail["question"] not in asked:
-            continue  # their answer to a question that went to the breeder or the managers
-        text = detail.get("text" if event.kind != "lage" else "note")
-        if text:
-            row = {"kind": "svar" if answer else "fraga", "at": _iso(event.at), "text": text}
-            exchange.setdefault(event.item_id, []).append(row)
+            shown.add(event.id)
+        row = {"kind": "svar" if answer else "fraga", "at": _iso(event.at), "text": detail[key] or None}
+        exchange.setdefault(event.item_id, []).append(row)
     return exchange
+
+
+def _waiting_for_sender(items):
+    """The items that wait for their sender: marked incomplete, or the last question went to the sender."""
+    asking = [item.id for item in items if item.state == "vantar_uppfodare"]
+    last = (
+        InboxEvent.select(InboxEvent.item, InboxEvent.detail)
+        .where(InboxEvent.item.in_(asking) & (InboxEvent.kind == "fraga"))
+        .distinct(InboxEvent.item)
+        .order_by(InboxEvent.item, InboxEvent.at.desc(), InboxEvent.id.desc())
+    )
+    waiting = {event.item_id for event in last if (event.detail or {}).get("to") == "avsandaren"} if asking else set()
+    return waiting | {item.id for item in items if item.state == "ofullstandig"}
 
 
 SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module

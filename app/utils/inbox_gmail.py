@@ -550,13 +550,17 @@ def _reply_sender(msg, sender, item):
         related |= Member.id == item.member_id
     # Anonymization locks the person first. If it is underway, retry the mail after it commits.
     members = (
-        Member.select(Member.id, Member.email).where(related).order_by((Member.role == "huvudmedlem").desc(), Member.id)
+        Member.select(Member.id, Member.email, Member.user)
+        .where(related)
+        .order_by((Member.role == "huvudmedlem").desc(), Member.id)
     )
     # From the uploader's address as it is now: Mina inskick shows it as their answer, whatever the address is later.
     uploader = item.sender_user_id is not None and sender == _normalize(item.sender_user.email)
     for member in members.for_update("FOR SHARE NOWAIT"):
         if sender == _normalize(member.email):
-            return {"sender_member": member.id, **({"uploader": True} if uploader else {})}
+            # Not when the member has an account of their own: a shared address, and the answer is theirs.
+            theirs = uploader and member.user_id in (None, item.sender_user_id)
+            return {"sender_member": member.id, **({"uploader": True} if theirs else {})}
     if uploader:
         return {"sender_user": item.sender_user_id}
     users = User.select(User.id, User.email).where(User.id.in_(asked.where(MailMessage.recipient_kind == "user")))
