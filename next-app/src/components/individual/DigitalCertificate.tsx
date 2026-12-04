@@ -7,7 +7,11 @@ import { PictureAsPdfOutlined } from "@mui/icons-material";
 import type { Individual } from "@/redux/api/apiSlice";
 import { useMode } from "@/lib/mode-context";
 import { useSnackbar } from "@/components/SnackbarProvider";
-import { updateCertificate } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
+import { problemText } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
+import {
+  issueCertificate,
+  updateCertificate,
+} from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import styles from "./DigitalCertificate.module.css";
 
 /**
@@ -18,7 +22,8 @@ import styles from "./DigitalCertificate.module.css";
  * a v1 certificate has none, so for it the note stands alone. The test
  * environment opens no PDF for now. The breeder (`can_issue_certificate`)
  * can update it: a new certificate with today's data, a corrected sex or a
- * new name too (#368, Jonas 2026-12-04); a v1 one keeps its original.
+ * new name too (#368, Jonas 2026-12-04); a v1 one keeps its original. A rabbit
+ * with no certificate at all, dead or sold too, gets its first one here (#391).
  */
 export function DigitalCertificate({
   individual,
@@ -34,22 +39,45 @@ export function DigitalCertificate({
   const [isPending, startTransition] = useTransition();
   const current = individual.current_certificate;
   // A current PDF can outlive its number (ADR-0019, migrate_37_to_38): still show it.
-  if (!individual.number || (!individual.digital_certificate && !current))
-    return null;
+  const certified = !!(individual.digital_certificate || current);
+  // A blank paper number (legacy stores "") counts as none, as at the API.
+  const canIssueFirst =
+    !certified &&
+    !individual.certificate &&
+    individual.can_issue_certificate &&
+    !demo;
+  if (!individual.number || (!certified && !canIssueFirst)) return null;
 
-  const update = () =>
+  const run = (action: typeof updateCertificate, done: string) =>
     startTransition(async () => {
-      const result = await updateCertificate(individual.number!, mode);
+      const result = await action(individual.number!, mode);
       if (!result.success)
         return showSnackbar(
           result.error === "unexpected_error"
             ? t("individual.edit.unexpectedError")
-            : result.error,
+            : // Litter rules arrive as bare keys; the rest is already text.
+              problemText({ detail: result.error }),
           "error",
         );
       onUpdated?.();
-      showSnackbar(t("individual.edit.certificateUpdated"), "success");
+      showSnackbar(t(done), "success");
     });
+
+  if (canIssueFirst)
+    return (
+      <div className={styles.root}>
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          onClick={() =>
+            run(issueCertificate, "individual.certificate.issuedNow")
+          }
+          disabled={isPending}
+        >
+          {t("individual.certificate.issue")}
+        </button>
+      </div>
+    );
 
   const verify = current && (
     <NextLink
@@ -106,7 +134,9 @@ export function DigitalCertificate({
           <button
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={update}
+            onClick={() =>
+              run(updateCertificate, "individual.edit.certificateUpdated")
+            }
             disabled={isPending}
           >
             {t("individual.edit.updateCertificate")}

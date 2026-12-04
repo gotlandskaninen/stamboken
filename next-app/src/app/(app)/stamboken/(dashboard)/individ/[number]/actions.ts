@@ -230,6 +230,19 @@ export async function updateCertificate(
   });
 }
 
+/** The breeder issues the first digital certificate of a registered rabbit (#391). */
+export async function issueCertificate(
+  number: string,
+  expectedMode: Mode,
+): Promise<SexActionResult> {
+  const url = `/v2/certificates/issue/${encodeURIComponent(number)}`;
+  return sexAction(number, "", {}, "issueCertificate", {
+    url,
+    expectedMode,
+    timeout: 50000, // the PDF is rendered and signed, as in updateCertificate
+  });
+}
+
 /** The genebank manager approves or rejects a sex request; a rejection needs a reason. */
 export async function decideSexChange(
   number: string,

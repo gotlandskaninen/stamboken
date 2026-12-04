@@ -394,6 +394,8 @@
       "view": "View certificate",
       "newTab": "(opens in a new tab)",
       "verify": "Verify the certificate",
+      "issue": "Issue digital certificate",
+      "issuedNow": "The certificate has been issued.",
       "onlyFor": "Only the rabbit's owner, the breeder and the genebank manager can download the certificate.",
       "notInDemo": "The certificate is not shown in the test environment.",
       "issued": "Issued {{date}}"
