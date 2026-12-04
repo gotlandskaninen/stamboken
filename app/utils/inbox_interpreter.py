@@ -351,9 +351,11 @@ def interpret_next():
         if oldest is None:
             return None
         document = _locked(oldest.id, oldest.item_id)
+        if document is None:  # erased since _waiting was read
+            return None
         item = InboxItem.get_by_id(oldest.item_id)
         # _waiting was read before the lock: an item closed or a document finished since is not claimed
-        if document is None or document.interpretation_status != "vantar" or document.done_at or item.closed_at:
+        if document.interpretation_status != "vantar" or document.done_at or item.closed_at:
             return None
         if document.attempts >= MAX_ATTEMPTS:  # the runs that tried it died
             _finish(document, "misslyckad")

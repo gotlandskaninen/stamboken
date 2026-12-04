@@ -150,6 +150,17 @@ class TestJob(InterpretationTest):
                     self.assertEqual(interpreter.interpret_next(), document.id)
                 self.assertFalse(db.InboxDocument.select().where(db.InboxDocument.id == document.id).exists())
 
+    def test_an_item_erased_before_the_claim_ends_the_job_quietly(self):
+        item, _ = self.uploaded()
+        locked = interpreter._locked  # pylint: disable=protected-access
+
+        def erased_first(document_id, item_id):
+            db.InboxItem.delete().where(db.InboxItem.id == item.id).execute()
+            return locked(document_id, item_id)
+
+        with mock.patch.object(interpreter, "_locked", side_effect=erased_first):
+            self.assertIsNone(interpreter.interpret_next())
+
     def test_a_document_requeued_while_the_model_reads_keeps_waiting(self):
         _, (document,) = self.uploaded()
 
