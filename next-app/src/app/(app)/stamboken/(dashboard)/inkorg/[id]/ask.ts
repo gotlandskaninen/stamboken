@@ -10,18 +10,18 @@ const isId = (n: unknown): n is number =>
 
 /**
  * Who the question goes to: the item's sender (…/svara), the holder of the
- * herd the handler chose (…/fraga), or the genebank's other managers.
+ * herd the handler chose (…/fraga-besattning), or the genebank's other managers.
  */
 export type AskTo = "avsandaren" | "innehavaren" | "genbanksansvarig";
 
 const PATH: Record<AskTo, string> = {
   avsandaren: "svara",
-  innehavaren: "fraga",
+  innehavaren: "fraga-besattning",
   genbanksansvarig: "fraga-genbanksansvarig",
 };
 
 /**
- * "Svara avsändaren" (POST …/svara), "Fråga uppfödaren" (POST …/fraga) and
+ * "Svara avsändaren" (POST …/svara), "Fråga uppfödaren" (POST …/fraga-besattning) and
  * "Fråga genbanksansvarig" (POST …/fraga-genbanksansvarig, docs/inkorg.md):
  * the question to `to`, and the framed part of a document's photo when there
  * is one, with the rotation and straighten it was drawn in: the API refuses it
@@ -45,7 +45,7 @@ export async function askBreeder(
     !isId(id) ||
     typeof text !== "string" ||
     (part && !isId(part.document)) ||
-    !(to in PATH) ||
+    !Object.hasOwn(PATH, to) ||
     (herd !== null && (typeof herd !== "string" || herd.length > 20))
   )
     return {

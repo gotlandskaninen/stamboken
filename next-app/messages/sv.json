@@ -126,6 +126,7 @@
     "registration": "Visa registrering och historik",
     "mail": "Mejlet",
     "reply": "Svar · {{date}}",
+    "replyFrom": "Svar från {{name}} · {{date}}",
     "question": "Till {{to}} · {{date}}",
     "toSender": "avsändaren",
     "toHolder": "innehavaren",

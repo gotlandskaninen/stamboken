@@ -36,8 +36,9 @@ def _ask(item_id, to):
 
 
 # [Next.js] "Fråga uppfödaren": the handler mails a question to the holder of the herd they chose (body "herd");
-# the item waits for the answer.
-@inbox_gmail_bp.route("/inkorg/<int:item_id>/fraga", methods=["POST"])
+# the item waits for the answer. Not …/fraga, which mailed the item's herd: an older API refuses the route rather
+# than ignore the herd chosen.
+@inbox_gmail_bp.route("/inkorg/<int:item_id>/fraga-besattning", methods=["POST"])
 @json_login_required
 @_queue_worker
 def ask_breeder(item_id):

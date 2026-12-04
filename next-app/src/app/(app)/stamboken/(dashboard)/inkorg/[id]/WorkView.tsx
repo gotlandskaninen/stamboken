@@ -635,10 +635,12 @@ export function WorkView({
             item.state === "tagen" &&
             item.assigned_to?.id === user.id && (
               <AskBreeder
+                // Another document closes the form: its herd was the other document's breeder.
+                key={doc?.id ?? 0}
                 itemId={item.id}
                 replyTo={item.reply_to ?? null}
                 breederHerd={doc?.breeder_herd ?? null}
-                managers={item.genebank_id !== null}
+                managers={item.can_ask_managers === true}
                 // A part of the photo at an unsaved angle would be cut at the saved one.
                 documentId={doc && !masking && !unsavedAngle ? doc.id : null}
                 crop={

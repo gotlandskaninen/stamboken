@@ -38,9 +38,9 @@ describe("Svara avsändaren och Fråga uppfödaren", () => {
     expect(
       api.mock.calls.map((c) => [c[0], JSON.parse(c[1]!.body as string)]),
     ).toEqual([
-      ["/v2/inkorg/12/fraga", { text: "Vilken färg?", herd: "G2" }],
+      ["/v2/inkorg/12/fraga-besattning", { text: "Vilken färg?", herd: "G2" }],
       [
-        "/v2/inkorg/12/fraga",
+        "/v2/inkorg/12/fraga-besattning",
         {
           text: "Vilken färg?",
           document: 31,

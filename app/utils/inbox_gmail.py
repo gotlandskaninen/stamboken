@@ -735,16 +735,17 @@ def ask_breeder(
         if recipients[0] is None:
             raise inbox.InboxError(409, "Avsändaren kan inte få mejl: adressen saknas eller är inte bekräftad.")
     elif to == "genbanksansvarig":
-        managers = inbox.queue_workers(item.genebank_id, managers_only=True) if item.genebank_id else []
-        recipients = [("user", u.id) for u in managers if u.id != user.id and _normalize(u.email) is not None]
+        recipients = [("user", manager.id) for manager in inbox.other_managers(item, user)]
         if not recipients:
             raise inbox.InboxError(409, "Postens genbank har ingen annan genbanksansvarig med e-post att fråga.")
     else:
-        if not isinstance(herd, str) or not herd.strip():
+        if not isinstance(herd, str) or not herd.strip() or len(herd) > 20:
             raise inbox.InboxError(400, "Ange besättningen som ska få frågan.")
-        chosen = inbox.herd_named(item, herd)
+        chosen = inbox.herd_named(herd, inbox.genebank_letter(item.genebank_id))
         if chosen is None:
             raise inbox.InboxError(400, f"Besättningen {herd.strip()} finns inte i Stamboken.")
+        if not inbox.can_handle(user, chosen.genebank_id):  # ADR-0014: the herd asked is the resource
+            raise inbox.InboxError(403, f"Du arbetar inte i genbanken som besättningen {chosen.herd} hör till.")
         holder = inbox.herd_holder(chosen.id)
         if holder is None or _normalize(holder.email) is None:
             raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")

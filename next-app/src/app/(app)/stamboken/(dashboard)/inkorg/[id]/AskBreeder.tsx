@@ -66,7 +66,7 @@ export function AskBreeder({
     avsandaren: `Mejlet går till ${replyTo}. Svaret hamnar här.`,
     innehavaren: chosen
       ? `Frågan går per mejl till innehavaren av ${chosen}. Svaret hamnar här.`
-      : "Uppfödaren går inte att läsa ut av intyget. Skriv besättningen som ska få frågan.",
+      : "Skriv besättningen som ska få frågan.",
     genbanksansvarig:
       "Frågan går per mejl till genbankens andra genbanksansvariga. Svaret hamnar här.",
   };

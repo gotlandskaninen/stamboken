@@ -68,6 +68,16 @@ describe("MailThread: questions and answers", () => {
             status: "sent",
           },
         },
+        // The sender replies to the receipt, found by the case number alone:
+        // no answer to a question that went to the managers.
+        {
+          id: 7,
+          at,
+          kind: "svar",
+          user: null,
+          detail: { text: "Ja." },
+          from: "Test Avsändare",
+        },
       ],
     } as unknown as InboxDetail;
     render(<MailThread item={thread} />);
@@ -84,6 +94,10 @@ describe("MailThread: questions and answers", () => {
     expect(
       screen.getByText(/^Till genbanksansvarig, Ansvarig Ett, Ansvarig Två · /),
     ).toBeVisible();
+    expect(
+      screen.getByText("Handläggare · skickat · inget svar ännu"),
+    ).toBeVisible();
+    expect(screen.getByText(/^Svar från Test Avsändare · /)).toBeVisible();
   });
 });
 

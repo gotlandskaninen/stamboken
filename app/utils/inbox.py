@@ -1345,6 +1345,8 @@ def item_detail(item, user):
     documents = list(item.documents.order_by(InboxDocument.id))
     events = list(item.events.order_by(InboxEvent.at, InboxEvent.id))
     names = person_names([e.user_id for e in events])
+    answered_by = reply_names(events)
+    handles = can_handle(user, item.genebank_id)
     arrived = next((e.detail or {} for e in events if e.kind == "inkommen"), {})
     mail = (e.detail for e in events if e.detail and e.kind in ("inkommen", "svar"))
     sent = questions_sent(item)
@@ -1359,8 +1361,10 @@ def item_detail(item, user):
         "sender_address": item.sender_address,
         "reply_to": reply_to(item),
         "herd_choices": herd_choices(item),
+        "can_ask_managers": handles and bool(other_managers(item, user)),
         "documents": [
-            {**shown, "breeder_herd": getattr(breeder_herd(item, document), "herd", None)}
+            # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
+            {**shown, "breeder_herd": getattr(breeder_herd(item, document), "herd", None) if handles else None}
             for shown, document in zip(documents_json(documents, report_photo(item), user), documents, strict=True)
         ],
         "events": [
@@ -1371,11 +1375,24 @@ def item_detail(item, user):
                 "user": _person(e.user_id, names),
                 "detail": e.detail,
                 **({"mail": sent.get(e.id)} if e.kind == "fraga" else {}),
+                **({"from": answered_by.get(e.id)} if e.kind == "svar" else {}),
             }
             for e in events
         ],
         "registered": registered_rabbit(item),
         "sex_change": sex_change(item) if item.ref_type == SEX_CHANGE else None,
+    }
+
+
+def reply_names(events):
+    """{svar event id: who answered, as a name}, for the answers whose sender the reader matched to a person."""
+    answers = [(e.id, e.detail or {}) for e in events if e.kind == "svar"]
+    users = person_names([d.get("sender_user") for _, d in answers])
+    member_ids = [d.get("sender_member") for _, d in answers if d.get("sender_member")]
+    members = Member.select(Member.id, Member.first_name, Member.last_name).where(Member.id.in_(member_ids))
+    member_names = {m.id: f"{m.first_name} {m.last_name}".strip() for m in members} if member_ids else {}
+    return {
+        event_id: users.get(d.get("sender_user")) or member_names.get(d.get("sender_member")) for event_id, d in answers
     }
 
 
@@ -1615,12 +1632,24 @@ def require_saving(item, document, user):
         raise InboxError(409, "Dokumentet är redan klart.")
 
 
-def herd_named(item, text):
-    """The herd in Stamboken a herd number names (G1274, 1274 or G 1274, the letter the item's genebank's), or None."""
-    first = Herd.select(Herd.herd).where(Herd.genebank == item.genebank_id).order_by(Herd.herd).first()
-    letter = first.herd[:1] if first and item.genebank_id else ""  # for a number without its letter
-    number = _herd_read(text, letter) if isinstance(text, str) else None
+def genebank_letter(genebank_id):
+    """The letter the genebank's herd numbers start with, for a number written without it; "" without a genebank."""
+    first = (
+        Herd.select(Herd.herd).where(Herd.genebank == genebank_id).order_by(Herd.herd).first() if genebank_id else None
+    )
+    return first.herd[:1] if first else ""
+
+
+def herd_named(text, letter):
+    """The herd in Stamboken a herd number names (G1274, 1274 or G 1274, `letter` where it has none), or None."""
+    number = _herd_read(text, letter) if isinstance(text, str) and len(text) <= 20 else None
     return Herd.get_or_none(Herd.herd == number) if number else None
+
+
+def other_managers(item, user):
+    """ "Fråga genbanksansvarig": the managers of the item's genebank with an address, but `user`; none without one."""
+    managers = queue_workers(item.genebank_id, managers_only=True) if item.genebank_id else []
+    return [manager for manager in managers if manager.id != user.id and is_address(manager.email)]
 
 
 def breeder_herd(item, document):
@@ -1640,7 +1669,8 @@ def breeder_herd(item, document):
         sale = raw.get(SALE_READING) if isinstance(raw.get(SALE_READING), dict) else {}
         found_number = number.split("-")[0] if isinstance(number, str) else None
         read = (found_number, raw.get("genbanksnr"), sale.get("saljare_besattning"))
-        found = next(filter(None, (herd_named(item, text) for text in read)), None)
+        letter = genebank_letter(item.genebank_id)
+        found = next(filter(None, (herd_named(text, letter) for text in read)), None)
     return found if found is not None and found.id != item.herd_id else None
 
 

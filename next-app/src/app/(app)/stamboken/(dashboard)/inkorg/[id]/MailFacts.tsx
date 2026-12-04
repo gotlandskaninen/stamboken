@@ -71,22 +71,28 @@ export function MailThread({ item, paneT }: MailProps) {
       if (e.kind === "svar")
         return {
           id: e.id,
-          label: paneT?.("queueDetail.reply", { date }) ?? `Svar · ${date}`,
+          label: e.from
+            ? (paneT?.("queueDetail.replyFrom", { name: e.from, date }) ??
+              `Svar från ${e.from} · ${date}`)
+            : (paneT?.("queueDetail.reply", { date }) ?? `Svar · ${date}`),
           subject: e.detail?.subject,
           text: e.detail?.text,
           meta: null,
         };
-      // Answered: a reply to this question's mail, or a reply found by the
-      // case number alone (no `question` at all) before the next question.
+      // Answered: a reply to this question's mail, or, for a question to the
+      // sender, a reply found by the case number alone (no `question` at all)
+      // before the next question: the sender has the case number from the
+      // receipt, the breeder and the managers answer the question's mail.
       const next = exchange.slice(i + 1);
       const end = next.findIndex((n) => n.kind === "fraga");
       const answered =
         exchange.some(
           (n) => n.kind === "svar" && n.detail?.question === e.id,
         ) ||
-        (end < 0 ? next : next.slice(0, end)).some(
-          (n) => n.kind === "svar" && n.detail?.question === undefined,
-        );
+        (e.detail?.to === "avsandaren" &&
+          (end < 0 ? next : next.slice(0, end)).some(
+            (n) => n.kind === "svar" && n.detail?.question === undefined,
+          ));
       const { to, meta } = questionMeta(e, answered, paneT);
       return {
         id: e.id,
