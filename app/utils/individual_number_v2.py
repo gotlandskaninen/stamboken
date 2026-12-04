@@ -48,6 +48,10 @@ class IndividualNumberConflict(Exception):
         self.conflicts = conflicts
 
 
+class RenumberChanged(Exception):
+    """Raised inside the renumber lock when the change list is not the one the caller showed: nothing is written."""
+
+
 class RosterActionError(Exception):
     """Service-layer failure carrying an RFC 9457 status/title/detail.
 
@@ -599,6 +603,21 @@ def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False
     return {"consistent": len(conflicts) == 0, "conflicts": conflicts}
 
 
+def registration_blocked(herd_identifier: str, year: int, litter: Breeding) -> bool:
+    """
+    Whether registering a rabbit in `litter` waits for a renumber: the year's numbered litters out of order
+    (promotion's gate), or the litter without a number and born before a numbered one, an open mating counted from
+    its mating date + 30 days, so that it can take no number of its own (new_litter_number, #397).
+    """
+    if not check_litter_order(herd_identifier, year, allow_gaps=True)["consistent"]:
+        return True
+    return (
+        numbered_by_certificate(litter)
+        and litter.birth_date is not None
+        and new_litter_number(litter.breeding_herd_id, litter.birth_date, lock=False, exclude=litter.id) is None
+    )
+
+
 def _litter_change(
     herd_identifier: str, year_suffix: str, breeding: Breeding, new_number: int, to: tuple | None = None
 ) -> dict:
@@ -701,9 +720,11 @@ def renumber_litters(
     year: int,
     confirm: bool = False,
     allow_individual_changes: bool = True,
+    expected: list[tuple[int, int]] | None = None,
 ) -> dict:
     """Renumber all litters for a herd/year to match chronological birth_date order; a litter born without a
-    number and with no rabbit yet gets one too (_renumbered).
+    number and with no rabbit yet gets one too (_renumbered). `expected`: the (breeding id, new litter number) pairs
+    the caller showed; another list under the lock raises RenumberChanged with nothing written.
 
     Args:
         herd_identifier: Herd string
@@ -780,6 +801,10 @@ def renumber_litters(
         lock_herd_year(herd, year)
         changes = _compute_changes()
         affected_live = _affected_live(changes)
+        if expected is not None and sorted(expected) != sorted(
+            (c["breeding_id"], c["new_litter_number"]) for c in changes
+        ):
+            raise RenumberChanged()
 
         # Under the lock: abort (rollback) if a live individual would change and
         # the caller is not authorised — a promote could have landed a live

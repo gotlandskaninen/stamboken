@@ -97,6 +97,42 @@ class TestCheckLitterOrder(DatabaseTest):
         self.assertEqual(response.status_code, 400)
 
 
+class TestCheckBeforeRegistering(DatabaseTest):
+    """
+    check-order with breeding_id: the server decides whether registering in that litter waits for a renumber, and
+    then answers the renumber's own list (#397). An open mating counts from its mating date + 30 days, as there.
+    """
+
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+        self.client.post("/api/login", json={"username": "admin", "password": "pass"})
+        herd = self.herds[0]
+        self.unnumbered = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 3, 1), litter_size=3)
+        # a mating with a number, due 2030-04-14: after the unnumbered litter's birth
+        self.mating = db.Breeding.create(breeding_herd_id=herd, breed_date=date(2030, 3, 15), litter_number=1)
+
+    def _check(self, litter):
+        response = self.client.get(f"/api/v2/breeding/check-order?herd=G1&year=2030&breeding_id={litter.id}")
+        data = response.get_json()
+        pairs = [
+            (c["breeding_id"], c["current_litter_number"], c["suggested_litter_number"]) for c in data["conflicts"]
+        ]
+        return response.status_code, data["consistent"], pairs
+
+    def test_an_unnumbered_litter_born_before_a_numbered_mating_gets_the_renumber_list(self):
+        expected = [(self.unnumbered.id, None, 1), (self.mating.id, 1, 2)]
+        self.assertEqual(self._check(self.unnumbered), (200, False, expected))
+
+    def test_a_numbered_litter_in_order_is_not_blocked(self):
+        later = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2030, 6, 1), litter_number=2, litter_size=3
+        )
+        self.assertEqual(self._check(later), (200, True, []))
+
+
 class TestRenumberLitters(DatabaseTest):
     """Tests for POST /api/v2/breeding/renumber."""
 
@@ -277,6 +313,42 @@ class TestRenumberLitters(DatabaseTest):
             json={"herd_id": herd.herd, "year": 2030, "confirm": True},
         )
         self.assertEqual(response.status_code, 403)
+
+
+class TestRenumberExpectedList(DatabaseTest):
+    """The confirm carries the list the dialog showed; a different list under the lock renumbers nothing (#397)."""
+
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+        self.client.post("/api/login", json={"username": "admin", "password": "pass"})
+        herd = self.herds[0]
+        self.unnumbered = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 3, 1), litter_size=3)
+        self.numbered = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2030, 5, 1), litter_number=1, litter_size=3
+        )
+
+    def _confirm(self, expected):
+        body = {"herd_id": "G1", "year": 2030, "confirm": True, "expected": expected}
+        return self.client.post("/api/v2/breeding/renumber", json=body)
+
+    def _numbers(self):
+        return [db.Breeding.get_by_id(b.id).litter_number for b in (self.unnumbered, self.numbered)]
+
+    def test_a_list_without_a_litter_the_renumber_would_number_changes_nothing(self):
+        response = self._confirm([[self.numbered.id, 2]])
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "renumber_changed"))
+        self.assertEqual(self._numbers(), [None, 1])
+
+    def test_the_list_shown_is_renumbered(self):
+        response = self._confirm([[self.unnumbered.id, 1], [self.numbered.id, 2]])
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self._numbers(), [1, 2])
+
+    def test_a_malformed_list_is_refused(self):
+        self.assertEqual(self._confirm([[self.numbered.id]]).status_code, 400)
 
 
 class TestUpdateLitterNumber(DatabaseTest):

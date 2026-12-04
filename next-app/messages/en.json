@@ -591,6 +591,7 @@
       "affected": "{{count}} rabbits affected",
       "paperWarning": "{{count}} paper certificates affected — these must be replaced manually",
       "newLitterNumber": "Litter number (new)",
+      "renumberChanged": "The litters have changed since the list was shown. Check the new list and try again.",
       "renumberFailed": "Could not renumber the litters",
       "renumberManagerRequired": "Renumbering that affects registered rabbits requires a genebank manager"
     },

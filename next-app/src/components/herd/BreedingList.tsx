@@ -124,6 +124,8 @@ export function BreedingList({
       // null when the conflict was detected right after a birth registration —
       // there is no pending rabbit registration to resume after renumbering.
       pendingBreedingId: number | null;
+      // the year checked, renumbered on confirm (a mating's date in a conflict may be the year before)
+      year: number;
     }>
   >({ phase: "closed" });
   // Captured once at mount — stable age-gate reference (avoids hydration mismatch)
@@ -141,26 +143,17 @@ export function BreedingList({
 
   const handleRegisterClick = async (b: any) => {
     if (!herdId || !b.birth_date) return;
-    const year = new Date(b.birth_date).getFullYear();
-    // An unnumbered litter born before a numbered one of its year gets no number at registration: the renumber
-    // view numbers it (#397). shortcut: open matings with a number are not counted, as the server does; add them
-    // if one ever blocks a registration here.
-    const blocked =
-      b.litter_number == null &&
-      breedings.some(
-        (o: any) =>
-          o.litter_number != null &&
-          o.birth_date?.substring(0, 4) === b.birth_date.substring(0, 4) &&
-          (o.birth_date > b.birth_date ||
-            (o.birth_date === b.birth_date && o.id > b.id)),
-      );
-    const result = await checkLitterOrder(herdId, year, !blocked);
+    const year = Number(b.birth_date.substring(0, 4));
+    // The server decides whether registering here waits for a renumber, and then answers the renumber's own list:
+    // an unnumbered litter born before a numbered one, an open mating counted from its date + 30 days (#397).
+    const result = await checkLitterOrder(herdId, year, false, b.id);
     if (result.success && !result.data.consistent) {
       setRenumber({
         phase: "conflict",
         data: {
           conflicts: result.data.conflicts as any[],
           pendingBreedingId: b.id,
+          year,
         },
       });
     } else {
@@ -171,13 +164,15 @@ export function BreedingList({
   const handleRenumberConfirm = async () => {
     if (renumber.phase !== "conflict" || !herdId) return;
     const { data } = renumber;
-    const year = parseInt(
-      data.conflicts[0]?.birth_date?.substring(0, 4) || "0",
-    );
     setRenumber({ phase: "renumbering", data });
+    // The list shown: the server renumbers only that list, or refuses (renumber_changed).
+    const expected = data.conflicts.map((c: any): [number, number] => [
+      c.breeding_id,
+      c.suggested_litter_number,
+    ]);
     let result;
     try {
-      result = await renumberLitters(herdId, year, true, env);
+      result = await renumberLitters(herdId, data.year, true, env, expected);
     } catch {
       result = null; // dropped connection: back to the dialog with an error
     }
@@ -186,16 +181,28 @@ export function BreedingList({
         setRegisterBreedingId(data.pendingBreedingId);
       }
       setRenumber({ phase: "closed" });
-    } else {
-      setRenumber({
-        phase: "conflict",
-        data,
-        error:
-          result?.errorStatus === 403
-            ? t("addRabbit.conflict.renumberManagerRequired")
-            : t("addRabbit.conflict.renumberFailed"),
-      });
+      return;
     }
+    if (result?.errorTitle === "renumber_changed") {
+      // Changed since it was shown: show the new list, renumbered on the next confirm.
+      const fresh = await checkLitterOrder(herdId, data.year).catch(() => null);
+      if (fresh?.success) {
+        setRenumber({
+          phase: "conflict",
+          data: { ...data, conflicts: fresh.data.conflicts as any[] },
+          error: t("addRabbit.conflict.renumberChanged"),
+        });
+        return;
+      }
+    }
+    setRenumber({
+      phase: "conflict",
+      data,
+      error:
+        result?.errorStatus === 403
+          ? t("addRabbit.conflict.renumberManagerRequired")
+          : t("addRabbit.conflict.renumberFailed"),
+    });
   };
 
   const startEdit = (b: any) => {
@@ -273,13 +280,14 @@ export function BreedingList({
       // An out-of-order birth is appended at the end of the number series;
       // surface the renumber dialog right away instead of at register time.
       if (herdId) {
-        const check = await checkLitterOrder(herdId, yyyy, true);
+        const check = await checkLitterOrder(herdId, yyyy, false, breedingId);
         if (check.success && !check.data.consistent) {
           setRenumber({
             phase: "conflict",
             data: {
               conflicts: check.data.conflicts as any[],
               pendingBreedingId: null,
+              year: yyyy,
             },
           });
         }
