@@ -1537,8 +1537,9 @@ markerades ofullständig, och `svar` är uppladdarens svar.
 
 - Ett svar är uppladdarens när det kom från kontot, från en medlem som är kopplad till kontot, eller
   från kontots adress när svaret kom in. Mejlläsaren märker det sista med `uploader` på händelsen.
-  Är adressen också en medlems som är kopplad till ett annat konto märks svaret bara när det gäller
-  vårt mejl till uppladdaren (`…/svara`). Adressen jämförs aldrig när listan visas, eftersom en
+  Har en medlem som är kopplad till ett annat konto samma adress kan adressen inte avgöra vems svaret
+  är. Då sparas svaret som uppladdarens (`sender_user`) bara när det svarar på ett mejl som vi skickade
+  till uppladdaren, och annars visas det inte. Adressen jämförs aldrig när listan visas, eftersom en
   medlem kan ha fått adressen senare.
 - Ett svar med bara bilder har `text` `null`.
 - Frågor till uppfödaren eller genbanksansvarig visas inte, och inte heller svaren på dem eller

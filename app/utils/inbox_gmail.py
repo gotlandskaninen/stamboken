@@ -304,8 +304,8 @@ def read_message(gmail_id, raw, received_at=None):
                 }
             )
         with DB_PROXY.atomic():
-            replied, answers = _replied_item(msg)
-            reply_sender = _reply_sender(msg, sender, replied, answers)
+            replied, answers, mailed = _replied_item(msg)
+            reply_sender = _reply_sender(msg, sender, replied, mailed)
             if reply_sender is not None:
                 _attach_reply(replied, reply_sender, subject, text, stored, skipped, answers=answers)
                 _processed(gmail_id, "reply", replied)
@@ -509,10 +509,11 @@ def _replied_item(msg):
     """
     The item a reply is about, locked, and what it answers: by one of our mails about it in In-Reply-To (its
     Message-ID checked like a bounce's, host and HMAC), {"question": its `fraga` event, or None for a mail that
-    asked nothing}; failing that by "(ärende <id>)" at the end of the subject, {}, which says no more. This only
-    says which item; whether the sender may answer there is _reply_sender's.
+    asked nothing}; failing that by "(ärende <id>)" at the end of the subject, {}, which says no more. Last, who
+    that mail of ours went to, (recipient kind, id), or None. This only says which item; whether the sender may
+    answer there is _reply_sender's.
     """
-    item_id, answers = None, {}
+    item_id, answers, mailed = None, {}, None
     for match in _OUR_ID.finditer(str(msg.get("In-Reply-To", ""))):
         row_id = int(match.group(1))
         if hmac.compare_digest(mail.message_id(row_id), match.group(0)):
@@ -520,15 +521,16 @@ def _replied_item(msg):
             if row is not None and row.ref_type == "inbox_item":
                 item_id = row.ref_id
                 answers = {"question": row.params.get("event_id") if row.kind == "inlasning.fraga" else None}
+                mailed = (row.recipient_kind, row.recipient_id)
                 break
     if item_id is None:
         case = _CASE.search(" ".join(str(msg.get("Subject", "")).split()))
         item_id = int(case.group(1)) if case else None
     item = InboxItem.select().where(InboxItem.id == item_id).for_update().first() if item_id else None
-    return item, answers
+    return item, answers, mailed
 
 
-def _reply_sender(msg, sender, item, answers=None):
+def _reply_sender(msg, sender, item, mailed=None):
     """The sender to record for erasure, {} for an unmatched original sender, or None if the reply cannot attach."""
     if item is None or item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
         return None
@@ -556,12 +558,13 @@ def _reply_sender(msg, sender, item, answers=None):
     )
     # From the uploader's address as it is now: Mina inskick shows it as their answer, whatever the address is later.
     uploader = item.sender_user_id is not None and sender == _normalize(item.sender_user.email)
-    for member in members.for_update("FOR SHARE NOWAIT"):
-        if sender == _normalize(member.email):
-            # A shared address with a member who has an account of their own: theirs, unless it answers our mail to
-            # the uploader.
-            theirs = uploader and (member.user_id in (None, item.sender_user_id) or _answers_uploader(answers))
-            return {"sender_member": member.id, **({"uploader": True} if theirs else {})}
+    found = [member for member in members.for_update("FOR SHARE NOWAIT") if sender == _normalize(member.email)]
+    if found:
+        mine = all(member.user_id in (None, item.sender_user_id) for member in found)
+        if uploader and not mine and mailed == ("user", item.sender_user_id):
+            return {"sender_user": item.sender_user_id}  # our mail to the uploader, answered from their address
+        # A member with an account of their own has the address too: whose answer it is, the address cannot say.
+        return {"sender_member": found[0].id, **({"uploader": True} if uploader and mine else {})}
     if uploader:
         return {"sender_user": item.sender_user_id}
     users = User.select(User.id, User.email).where(User.id.in_(asked.where(MailMessage.recipient_kind == "user")))
@@ -571,13 +574,6 @@ def _reply_sender(msg, sender, item, answers=None):
     if original_sender:
         return {"sender_member": item.member_id} if item.member_id else {}
     return None
-
-
-def _answers_uploader(answers):
-    """Does the reply answer a question we mailed to the item's uploader (…/svara)?"""
-    question = (answers or {}).get("question")
-    to_uploader = (InboxEvent.id == question) & InboxEvent.detail.contains({"to": "avsandaren"})
-    return question is not None and InboxEvent.select().where(to_uploader).exists()
 
 
 def authenticated(msg, sender):
