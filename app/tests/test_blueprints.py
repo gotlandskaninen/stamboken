@@ -1241,7 +1241,7 @@ class TestAuditBlueprint(DatabaseTest):
         return next(entry for entry in entries if column in (entry.changed_fields or []))
 
     def test_undo_keeps_the_counts_at_or_above_the_kits_in_the_litter(self):
-        """An undo or a restore writes no count below the kits in the litter, the floors update_breeding keeps (#397)."""
+        """An undo or a restore writes no count below the kits in the litter, as update_breeding keeps them (#397)."""
         from utils.individual_commands import ALIVE_BELOW_KITS, BORN_BELOW_KITS
 
         litter = db.Breeding.create(
