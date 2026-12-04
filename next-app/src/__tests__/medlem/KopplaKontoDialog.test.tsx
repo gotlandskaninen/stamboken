@@ -17,6 +17,7 @@ const { linkPersonUserMock, showSnackbarMock, addNotificationMock } =
     addNotificationMock: vi.fn(),
   }));
 
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/medlem/matrikel/actions", () => ({
   linkPersonUser: linkPersonUserMock,
 }));
@@ -272,7 +273,13 @@ describe("KopplaKontoDialog", () => {
     });
     await clickKoppla();
 
-    expect(linkPersonUserMock).toHaveBeenCalledWith(1, 2, 42, undefined);
+    expect(linkPersonUserMock).toHaveBeenCalledWith(
+      1,
+      2,
+      42,
+      "prod",
+      undefined,
+    );
     expect(screen.getByRole("status")).toHaveTextContent(
       "Kontot får ägaråtkomst till G1274 — Solhaga. erik.lindqvist har i dag " +
         "ingen egen ägarbehörighet på besättningen. Kopplingen loggas i matrikelloggen.",
@@ -283,7 +290,7 @@ describe("KopplaKontoDialog", () => {
     linkPersonUserMock.mockResolvedValueOnce({ ok: true });
     await clickKoppla();
 
-    expect(linkPersonUserMock).toHaveBeenLastCalledWith(1, 2, 42, [3]);
+    expect(linkPersonUserMock).toHaveBeenLastCalledWith(1, 2, 42, "prod", [3]);
     expect(showSnackbarMock).toHaveBeenCalledWith("Konto kopplat", "success");
     expect(onClose).toHaveBeenCalled();
   });

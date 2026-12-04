@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import { Dialog } from "@mui/material";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
@@ -173,6 +174,7 @@ export function KopplaBesattningDialog({
   membershipId: number;
   onClose: () => void;
 }) {
+  const env = useMode();
   const [banks, setBanks] = useState<{ id: number; name: string }[] | null>(
     null,
   );
@@ -244,6 +246,7 @@ export function KopplaBesattningDialog({
         result = await linkMembershipHerd(
           membershipId,
           selected.id,
+          env,
           confirmation?.confirm_token,
         );
       } catch {

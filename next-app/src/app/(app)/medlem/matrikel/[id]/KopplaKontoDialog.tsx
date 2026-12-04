@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import { Dialog } from "@mui/material";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useSnackbar } from "@/components/SnackbarProvider";
@@ -35,6 +36,7 @@ export function KopplaKontoDialog({
   organizationName?: string | null;
   onClose: () => void;
 }) {
+  const env = useMode();
   const [q, setQ] = useState("");
   const debounced = useDebounce(q, 300);
   const [hits, setHits] = useState<UserHit[]>([]);
@@ -104,6 +106,7 @@ export function KopplaKontoDialog({
         membershipId,
         person.id,
         selected.id,
+        env,
         conveys ? conveys.map((h) => h.id) : undefined,
       );
       if (result.ok) {
