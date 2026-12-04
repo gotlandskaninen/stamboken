@@ -1430,11 +1430,8 @@ def questions_sent(item):
         mail["statuses"].append(r.status)
     return {
         event_id: {
-            # Those it went to: a copy stopped on its way (no longer a manager) names nobody, unless all were.
-            "name": ", ".join(
-                filter(None, [n for n, s in mail["names"] if s != "cancelled"] or [n for n, _ in mail["names"]])
-            )
-            or None,
+            # Those it went to: a copy stopped on its way (closed, no longer a manager or holder) names nobody.
+            "name": ", ".join(filter(None, [n for n, status in mail["names"] if status != "cancelled"])) or None,
             "herd": mail["herd"],
             "status": min(mail["statuses"], key=lambda s: _MAIL_CONCERN.index(s) if s in _MAIL_CONCERN else 0),
         }

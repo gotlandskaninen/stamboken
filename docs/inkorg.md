@@ -386,7 +386,7 @@ annars `null`.
 `events` är postens historik, äldst först. `user` är `null` för systemets händelser. En `fraga`
 har också `mail`: `{"name": "Test Innehavare", "herd": "G1", "status": "sent"}`, alltså mottagarens
 namn (`null` för en mejlad posts adress, som historiken aldrig visar; flera namn, med kommatecken
-emellan, för en fråga till genbanksansvarig, utan dem vars mejl stoppades på vägen), besättningen och mejlkönens
+emellan, för en fråga till genbanksansvarig; aldrig den vars mejl stoppades på vägen), besättningen och mejlkönens
 status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`, `blocked`), eller
 `null` när raden i mejlkön saknas. För flera mejl visas den status som mest behöver ses: studsat
 eller misslyckat före köat, och skickat före stoppat (frågan gick, fast ett mejl stoppades). Gränssnittet visar frågorna och svaren i ordning. Vid en fråga står

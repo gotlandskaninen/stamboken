@@ -1245,6 +1245,9 @@ class TestAskBreeder(GmailTest):
         mail.send_pending()
         self.assertEqual(relay.sent, [])
         self.assertEqual([q.status for q in self.questions()], ["cancelled"])
+        shown = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["events"]
+        (mail_shown,) = [e["mail"] for e in shown if e["kind"] == "fraga"]
+        self.assertEqual((mail_shown["name"], mail_shown["status"]), (None, "cancelled"))  # names nobody it missed
 
     def test_a_question_that_reached_one_manager_shows_as_sent(self):
         db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
