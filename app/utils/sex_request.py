@@ -1,21 +1,25 @@
 """
-A change of sex on a rabbit with a certificate (#368, step 2): the owner or caretaker asks, and the genebank's manager
-or an admin decides. The request is a `kontroll` item in the queue (ref_type KIND, ref_id the rabbit, ref_data the
-sex before and after), decided on the rabbit's page, as a sale proposal is decided in the report's status view. Locks:
-a request takes the rabbit; a decision takes the item, then the rabbit.
+A change of sex on a rabbit with a certificate that has left its origin herd (#368, Jonas 2026-12-04): the owner or
+caretaker asks, and the genebank's manager or an admin decides. The breeder changes it directly (ChangeSex). The
+request is a `kontroll` item in the queue (ref_type KIND, ref_id the rabbit, ref_data the sex before and after),
+decided on the rabbit's page, as a sale proposal is decided in the report's status view. Locks: a request takes the
+rabbit; a decision takes the item, then the rabbit.
 """
 
 import utils.inbox as inbox
 from utils.database import DB_PROXY, InboxEvent, InboxItem, Individual
 from utils.individual_commands import (
     PARENT_KEEPS_SEX,
-    EditDescription,
+    ChangeSex,
     Role,
     _herd_roles,
     execute,
     lock_individual_for_edit,
     parent_sex_conflict,
+    roles_for,
+    state_for,
 )
+from utils.individual_policy import allowed
 
 KIND = inbox.SEX_CHANGE  # the item's ref_type
 SEXES = ("female", "male")
@@ -23,7 +27,6 @@ REASON_MAX = 1000
 WAITING = "Ett ärende om kön väntar redan hos genbanksansvarig."
 UNCERTIFIED = "Kaninen har inget intyg. Ändra könet under Redigera."
 SAME = "Kaninen har redan det könet."
-BY_REQUEST = "Könet står på intyget. Skicka ändringen till genbanksansvarig under Redigera på kaninens sida."
 DECIDED = "Ärendet är redan avgjort."
 CHANGED = "Kaninen har bytt kön sedan ärendet skickades. Avslå ärendet."
 NO_REASON = "Skriv varför ändringen inte godkänns."
@@ -42,6 +45,11 @@ def certified(individual) -> bool:
 def decides(user, individual) -> bool:
     """The rabbit's current genebank's manager, or an admin: who changes the sex on a certificate."""
     return bool(user and _herd_roles(user, individual.current_herd) & {Role.MANAGER_CURRENT, Role.ADMIN})
+
+
+def changes_directly(user, individual) -> bool:
+    """The policy's ChangeSex row: the sex is changed under Redigera, no request."""
+    return bool(user) and allowed("ChangeSex", roles_for(user, individual), state_for(individual))
 
 
 def open_request(individual_id):
@@ -70,7 +78,7 @@ def request_sex(user, individual_id, sex) -> InboxItem:
             raise SexRequestError(404, "Kaninen finns inte.")
         if not (user.owns_herd_of(rabbit.current_herd) or decides(user, rabbit)):  # by id, never by herd code
             raise SexRequestError(403, "Du får inte ändra den här kaninen.")
-        if not certified(rabbit) or decides(user, rabbit):
+        if changes_directly(user, rabbit):
             raise SexRequestError(409, UNCERTIFIED if not certified(rabbit) else "Ändra könet under Redigera.")
         if rabbit.sex == sex:
             raise SexRequestError(409, SAME)
@@ -127,7 +135,7 @@ def decide(user, item_id, *, individual_id, approve: bool, reason=None) -> Inbox
                 raise SexRequestError(409, CHANGED)
             if parent_sex_conflict(rabbit.id, after):
                 raise SexRequestError(409, PARENT_KEEPS_SEX)
-            execute(user, rabbit.id, lambda ctx: [EditDescription({"sex": after})])
+            execute(user, rabbit.id, lambda ctx: [ChangeSex({"sex": after})])
         previous = item.state
         inbox._set_state(item, "klar")  # pylint: disable=protected-access
         item.save()

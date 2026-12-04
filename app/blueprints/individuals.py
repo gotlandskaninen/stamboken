@@ -176,8 +176,9 @@ def _with_viewer_rights(individual, user_uuid):
     (User.can_view_certificate, ADR-0016), the same check as GET /api/v2/certificates/<number>.
     `current_certificate`: the current v2 certificate's public verification link, for everyone who may see
     the rabbit; null for a v1 or paper certificate, which has no verification page.
-    `sex_editor`: changes the sex on a certificate directly and decides requests (#368). `sex_request`: the open
-    request to change the sex, for those who may edit the rabbit; its sender's name only for a `sex_editor`.
+    `sex_editor`: decides requests to change the sex (#368). `sex_by_request`: holds the rabbit but changes the sex
+    only by a request (a certificate, and the rabbit has left its origin herd). `sex_request`: the open request, for
+    those who may edit the rabbit; its sender's name only for a `sex_editor`.
     """
     user = da.fetch_user_info(user_uuid)
     model = Individual.get_by_id(individual["id"])
@@ -194,6 +195,9 @@ def _with_viewer_rights(individual, user_uuid):
         else None
     )
     individual["sex_editor"] = sex_request.decides(user, model)
+    individual["sex_by_request"] = bool(
+        user and user.owns_herd_of(model.current_herd) and not sex_request.changes_directly(user, model)
+    )
     sees = user and (individual["sex_editor"] or user.owns_herd_of(model.current_herd))  # as request_sex asks
     pending = sex_request.open_request(model.id) if sees else None
     individual["sex_request"] = (

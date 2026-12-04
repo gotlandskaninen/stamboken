@@ -266,6 +266,7 @@ def state_for(individual) -> State:
     return State(
         certified=bool(individual.certificate or individual.digital_certificate),
         outside_genebank=individual.current_herd.herd in OUTSIDE_GENEBANK_HERDS,
+        at_origin=individual.current_herd.id == individual.origin_herd_id,
     )
 
 
@@ -595,18 +596,24 @@ class _FormFields(PolicyCommand):
 class EditDescription(_FormFields):
     apply_rank = 10
 
-    def verify(self, ctx):
-        # #368: the sex on a certificate is changed by the genebank's manager or an admin (others send a request,
-        # utils/sex_request.py), and a parent keeps the sex its litters name it by: on every path, the old app's too.
-        def blank(value):  # only "" stands for a null, as the old app sends it; 0 or false is a change
-            return None if value == "" else value
 
-        sex = _column_value(ctx.individual, "sex")
-        if "sex" not in self.changes or blank(sex) == blank(_column_value(ctx.stored, "sex")):
-            return
-        if ctx.state.certified and not ctx.roles & {Role.MANAGER_CURRENT, Role.ADMIN}:
-            raise HerdTrackingConflict(SEX_ON_CERTIFICATE)
-        if parent_sex_conflict(ctx.individual.id, sex):
+class ChangeSex(_FormFields):
+    """
+    The sex (#368): the policy's ChangeSex rows say who, on every path, the old app's too (a buyer of a rabbit with
+    a certificate sends a request, utils/sex_request.py), and a parent keeps the sex its litters name it by.
+    """
+
+    apply_rank = 10
+
+    def denied(self):
+        return HerdTrackingConflict(SEX_ON_CERTIFICATE)
+
+    def authorize(self, ctx):
+        if self.changes["sex"] != ctx.stored.sex:  # an echo changes nothing, whoever sends it
+            super().authorize(ctx)
+
+    def verify(self, ctx):
+        if parent_sex_conflict(ctx.individual.id, _column_value(ctx.individual, "sex")):
             raise HerdTrackingConflict(PARENT_KEEPS_SEX)
 
 
@@ -1390,14 +1397,14 @@ def confirm_litter_size(user, breeding_id, litter_size6w, *, year=None, grant=No
 
 
 UNDO_WINDOW = timedelta(days=7)  # as undoing a sale or an attestation in herd-tracking
-UNDOABLE = frozenset({"EditDescription", "RecordDeath", "ClearFields", "RecordAttestation"})
+UNDOABLE = frozenset({"EditDescription", "ChangeSex", "RecordDeath", "ClearFields", "RecordAttestation"})
 REPORT_UNDO_REASON = "Årsrapporten ändrades eller drogs tillbaka"
 # The TextFields of FORM_WRITABLE_FIELDS; not name, the rabbit's name.
 FREE_TEXT_FIELDS = ("notes", "hair_notes", "color_note", "death_note", "eye_color", "claw_color", "belly_color")
 FREE_TEXT_RETENTION = timedelta(days=396)  # 13 months, rounded up
 
 
-SEX_ON_CERTIFICATE = "Kaninen har intyg. Könet står på intyget och ändras av genbanksansvarig."  # #368
+SEX_ON_CERTIFICATE = "Uppfödaren har intygat könet. Ändringen görs av genbanksansvarig."  # #368
 PARENT_KEEPS_SEX = "Kaninen är förälder i en kull och kan inte byta kön."
 
 
@@ -1468,7 +1475,9 @@ class Undo(Command):
         actor = actor_role(ctx.user, entry)
         report = Role.RAPPORT in ctx.granted and str(self.operation_id) in self.report_ops
         roles = ctx.roles if report else ctx.roles - {Role.RAPPORT}  # RAPPORT reaches only the report's own ops
-        if not (allowed("Undo", roles | actor, ctx.state) and allowed(entry.command, ctx.roles, ctx.state)):
+        # ChangeSex's row is asked with the sex below, refused as the edit is (#368).
+        command_ok = entry.command == "ChangeSex" or allowed(entry.command, ctx.roles, ctx.state)
+        if not (allowed("Undo", roles | actor, ctx.state) and command_ok):
             raise HerdTrackingForbidden(f"Bara den som gjorde ändringen kan ångra den. {CONTACT_MANAGER}")
         editor = ctx.roles & {Role.MANAGER_CURRENT, Role.ADMIN}
         # First: the report's backout often runs as the original actor within the window.
@@ -1500,10 +1509,10 @@ class Undo(Command):
         changed = sorted(key for key, value in entry.after.items() if _column_value(ctx.individual, key) != value)
         if changed:
             raise HerdTrackingConflict("Någon har ändrat samma uppgifter efteråt.", rows=changed)
-        # The rabbit page's rules for the sex (#368): an owner restores none the certificate now states, and a parent
-        # keeps the sex its litters name it by. The name is the owner's to change, certificate or not.
+        # The rabbit page's rules for the sex (#368), also for an EditDescription logged with it before ChangeSex: the
+        # ChangeSex row, and a parent keeps the sex its litters name it by.
         if "sex" in entry.before:
-            if ctx.state.certified and not editor:
+            if not allowed("ChangeSex", ctx.roles, ctx.state):
                 raise HerdTrackingConflict(SEX_ON_CERTIFICATE)
             if parent_sex_conflict(ctx.individual.id, entry.before["sex"]):
                 raise HerdTrackingConflict(PARENT_KEEPS_SEX)

@@ -1,4 +1,4 @@
-"""#368 step 2: the sex of a rabbit with a certificate changes through a request to the genebank's manager."""
+"""#368: the sex on a certificate is the breeder's to change; a buyer asks the genebank's manager."""
 
 import utils.data_access as da
 import utils.database as db
@@ -15,7 +15,10 @@ class TestSexRequest(FlaskTest):
     def setUp(self):
         super().setUp()
         self.rabbit = self.individuals[3]  # G1-2112 in the owner's herd, no litter of its own
-        db.Individual.update(certificate="T-368", sex="female").where(db.Individual.id == self.rabbit.id).execute()
+        # Bought from G2: its owner is not its breeder, so the sex on its certificate changes by a request.
+        db.Individual.update(certificate="T-368", sex="female", origin_herd=self.herds[1]).where(
+            db.Individual.id == self.rabbit.id
+        ).execute()
         self.url = f"/api/v2/individual/{self.rabbit.number}/kon"
 
     def login(self, user):
@@ -71,8 +74,8 @@ class TestSexRequest(FlaskTest):
         self.assertEqual(db.InboxItem.select().where(db.InboxItem.ref_type == "kon").count(), 1)
 
     def test_requests_refused_on_the_rabbit_itself(self):
-        mother = self.individuals[0]  # G1-2111: paper certificate, mother of a litter
-        db.Individual.update(sex="female").where(db.Individual.id == mother.id).execute()
+        mother = self.individuals[0]  # G1-2111: paper certificate, mother of a litter, here bought from G2
+        db.Individual.update(sex="female", origin_herd=self.herds[1]).where(db.Individual.id == mother.id).execute()
         self.login(self.owner)
         cases = [
             ("the same sex", self.app.post(self.url, json={"id": self.rabbit.id, "sex": "female"}), sex_request.SAME),
@@ -102,7 +105,7 @@ class TestSexRequest(FlaskTest):
             with self.subTest(user=user.email):
                 self.login(user)
                 shown = self.app.get(f"/api/v2/individual/{self.rabbit.number}").get_json()
-                self.assertEqual(shown["sex_editor"], editor)
+                self.assertEqual((shown["sex_editor"], shown["sex_by_request"]), (editor, not editor))
                 request = shown["sex_request"]
                 self.assertEqual((request["item_id"], request["before"], request["after"]), (item_id, "female", "male"))
                 self.assertEqual(request["sender"] is None, sender is None)
@@ -118,7 +121,7 @@ class TestSexRequest(FlaskTest):
         logged = db.IndividualCommand.select().where(db.IndividualCommand.individual == self.rabbit.id).get()
         self.assertEqual(
             (logged.command, logged.actor_id, logged.before, logged.after),
-            ("EditDescription", self.manager.id, {"sex": "female"}, {"sex": "male"}),
+            ("ChangeSex", self.manager.id, {"sex": "female"}, {"sex": "male"}),
         )
         told = db.Notice.select().where(db.Notice.item == item_id, db.Notice.kind == "klar").get()
         self.assertEqual(told.user_id, self.owner.id)
@@ -208,7 +211,7 @@ class TestSexRequest(FlaskTest):
         self.assertEqual((db.InboxItem.get_by_id(item_id).state, self.sex()), ("ny", "eunuch"))
 
     def test_the_old_app_follows_the_rule(self):
-        """EditDescription holds the rule (ADR-0015), so the old app's PATCH /api/individual cannot go round it."""
+        """ChangeSex's rows hold the rule (ADR-0015), so the old app's PATCH /api/individual cannot go round it."""
         body = {"id": self.rabbit.id, "number": self.rabbit.number, "herd": "G1", "sex": "male"}
         self.login(self.owner)
         response = self.app.patch("/api/individual", json=body)
@@ -230,6 +233,21 @@ class TestSexRequest(FlaskTest):
                 response = self.app.patch(url, json={"sex": sex})
                 self.assertEqual(response.status_code, 200, response.get_json())
                 self.assertEqual(self.sex(), sex)
+
+    def test_the_breeder_changes_it_directly(self):
+        """#368 (Jonas 2026-12-04): in its origin herd the sex is the breeder's to correct, certificate or not."""
+        db.Individual.update(origin_herd=self.herds[0]).where(db.Individual.id == self.rabbit.id).execute()
+        self.login(self.owner)
+        shown = self.app.get(f"/api/v2/individual/{self.rabbit.number}").get_json()
+        self.assertEqual((shown["sex_editor"], shown["sex_by_request"]), (False, False))
+        response = self.app.patch(f"/api/individual/{self.rabbit.number}", json={"sex": "male"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(self.sex(), "male")
+        body = {"id": self.rabbit.id, "number": self.rabbit.number, "herd": "G1", "sex": "female"}
+        self.assertEqual(self.app.patch("/api/individual", json=body).get_json().get("status"), "success")
+        self.assertEqual(self.sex(), "female")
+        response = self.ask()
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, "Ändra könet under Redigera."))
 
     def test_the_queue_neither_closes_nor_reopens_it(self):
         """Only the decision closes a request (Codex r1): the queue's …/lage would hide it or a second one."""
