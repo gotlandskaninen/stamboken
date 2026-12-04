@@ -305,7 +305,7 @@ def read_message(gmail_id, raw, received_at=None):
             )
         with DB_PROXY.atomic():
             replied, answers = _replied_item(msg)
-            reply_sender = _reply_sender(msg, sender, replied)
+            reply_sender = _reply_sender(msg, sender, replied, answers)
             if reply_sender is not None:
                 _attach_reply(replied, reply_sender, subject, text, stored, skipped, answers=answers)
                 _processed(gmail_id, "reply", replied)
@@ -528,7 +528,7 @@ def _replied_item(msg):
     return item, answers
 
 
-def _reply_sender(msg, sender, item):
+def _reply_sender(msg, sender, item, answers=None):
     """The sender to record for erasure, {} for an unmatched original sender, or None if the reply cannot attach."""
     if item is None or item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
         return None
@@ -558,8 +558,9 @@ def _reply_sender(msg, sender, item):
     uploader = item.sender_user_id is not None and sender == _normalize(item.sender_user.email)
     for member in members.for_update("FOR SHARE NOWAIT"):
         if sender == _normalize(member.email):
-            # Not when the member has an account of their own: a shared address, and the answer is theirs.
-            theirs = uploader and member.user_id in (None, item.sender_user_id)
+            # A shared address with a member who has an account of their own: theirs, unless it answers our mail to
+            # the uploader.
+            theirs = uploader and (member.user_id in (None, item.sender_user_id) or _answers_uploader(answers))
             return {"sender_member": member.id, **({"uploader": True} if theirs else {})}
     if uploader:
         return {"sender_user": item.sender_user_id}
@@ -570,6 +571,13 @@ def _reply_sender(msg, sender, item):
     if original_sender:
         return {"sender_member": item.member_id} if item.member_id else {}
     return None
+
+
+def _answers_uploader(answers):
+    """Does the reply answer a question we mailed to the item's uploader (…/svara)?"""
+    question = (answers or {}).get("question")
+    to_uploader = (InboxEvent.id == question) & InboxEvent.detail.contains({"to": "avsandaren"})
+    return question is not None and InboxEvent.select().where(to_uploader).exists()
 
 
 def authenticated(msg, sender):

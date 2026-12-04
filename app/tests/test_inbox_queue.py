@@ -715,7 +715,7 @@ class TestUploaderAndNotices(InboxTest):
         event("svar", text="Från kontots medlem.", sender_member=linked)
         event("svar", text="Från min adress då.", sender_member=unlinked, uploader=True)
         event("svar", text=None, documents=[], sender_user=self.owner.id)  # only a photo
-        event("svar", text="Viltgrå.", question=to_breeder, sender_member=breeder)  # not theirs, though the address is
+        event("svar", text="Viltgrå.", sender_member=breeder)  # not theirs, though the address is
         event("svar", text="Också viltgrå.", question=to_breeder, sender_user=self.owner.id)  # to a question not shown
         event("svar", text="Ja.", sender_user=self.manager.id)
         event("svar", text="Okänd.", sender_member=None)
