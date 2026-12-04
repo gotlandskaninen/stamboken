@@ -17,7 +17,8 @@ const { linkPersonUserMock, showSnackbarMock, addNotificationMock } =
     addNotificationMock: vi.fn(),
   }));
 
-vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+const mode = vi.hoisted(() => ({ value: "prod" }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => mode.value }));
 vi.mock("@/app/(app)/medlem/matrikel/actions", () => ({
   linkPersonUser: linkPersonUserMock,
 }));
@@ -68,6 +69,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  mode.value = "prod";
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -107,6 +110,15 @@ describe("KopplaKontoDialog", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("/api/v2/users/search?q=er");
     expect(screen.getByText("erik.lindqvist")).toBeInTheDocument();
     expect(screen.getByText("erik.lindqvist@example.com")).toBeInTheDocument();
+  });
+
+  it("searches in the tab's environment, where the account is linked", async () => {
+    mode.value = "demo";
+    vi.stubEnv("NEXT_PUBLIC_API_TEST_URL", "/api-test");
+    document.cookie = "sb_mode=prod"; // another tab has switched
+    await searchFor();
+    expect(fetchMock.mock.calls[0][0]).toBe("/api-test/v2/users/search?q=er");
+    document.cookie = "sb_mode=; max-age=0";
   });
 
   it("drops a search response that arrives after the query moved on", async () => {

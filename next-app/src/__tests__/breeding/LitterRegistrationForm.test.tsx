@@ -73,6 +73,27 @@ afterEach(() => {
 });
 
 describe("LitterRegistrationForm", () => {
+  it("does not restore a draft typed in the other environment", () => {
+    localStorage.setItem(
+      "herdbook-litter-form-demo-G1274",
+      JSON.stringify({ totalBorn: "7" }),
+    );
+    renderWithTheme(
+      <LitterRegistrationForm
+        herdId="G1274"
+        genebankId={1}
+        onSubmit={vi.fn().mockResolvedValue(true)}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(
+      (screen.getByLabelText(/Antal födda/i) as HTMLInputElement).value,
+    ).not.toBe("7");
+    expect(
+      localStorage.getItem("herdbook-litter-form-prod-G1274"),
+    ).not.toBeNull();
+  });
+
   it("renders all form fields", () => {
     renderWithTheme(
       <LitterRegistrationForm
