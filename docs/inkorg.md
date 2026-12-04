@@ -668,8 +668,7 @@ handläggaren väljer. Listan är tom, och `…/besattning` svarar 409, när avs
 matrikeln, när Gmail inte har godkänt avsändarens adress (vem som helst kan skriva någon annans
 adress som avsändare), när posten kom med en besättning, eller när något redan har sparats genom
 posten: en kanin, en försäljning eller kull från blanketten, en årsrapport eller en ändring i
-matrikeln. Ett val går alltså
-att göra om tills något sparas.
+matrikeln. Ett val går alltså att göra om tills något sparas.
 
 ```json
 {"herd": "M3"}
