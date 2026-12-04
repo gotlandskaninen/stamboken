@@ -6,6 +6,8 @@
  * No service worker — uses navigator.onLine + online event listener.
  */
 
+import type { Mode } from "@/lib/mode";
+
 const DB_NAME = "herdbook-uploads";
 const STORE_NAME = "pending-photos";
 const DB_VERSION = 1;
@@ -13,6 +15,7 @@ const DB_VERSION = 1;
 interface PendingUpload {
   number: string;
   blob: Blob;
+  env: Mode; // the environment the photo was taken in
   timestamp: number;
   attempts?: number;
 }
@@ -45,6 +48,7 @@ function openDB(): Promise<IDBDatabase> {
 export async function savePendingUpload(
   number: string,
   blob: Blob,
+  env: Mode,
 ): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -52,6 +56,7 @@ export async function savePendingUpload(
     tx.objectStore(STORE_NAME).put({
       number,
       blob,
+      env,
       timestamp: Date.now(),
     } satisfies PendingUpload);
     tx.oncomplete = () => resolve();
@@ -91,11 +96,12 @@ async function putPendingUpload(item: PendingUpload): Promise<void> {
 }
 
 /**
- * Retry all pending uploads. Called on app load and when connectivity is restored.
+ * Retry the pending uploads of one environment. Called on app load and when connectivity is restored.
  * Drops items that are expired (> MAX_AGE_MS old) or exhausted (>= MAX_ATTEMPTS).
  * Returns the number of successfully retried uploads.
  */
 export async function retryPendingUploads(
+  env: Mode,
   uploadFn: (number: string, blob: Blob) => Promise<void>,
 ): Promise<number> {
   const pending = await getPendingUploads();
@@ -108,6 +114,8 @@ export async function retryPendingUploads(
       await removePendingUpload(item.number);
       continue;
     }
+    // A photo taken in the other environment waits for a tab in its own.
+    if (item.env !== env) continue;
 
     try {
       await uploadFn(item.number, item.blob);

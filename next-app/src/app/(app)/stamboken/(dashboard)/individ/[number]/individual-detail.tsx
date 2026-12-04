@@ -32,6 +32,7 @@ import {
 } from "@mui/icons-material";
 import type { Individual, PedigreeNode } from "@/redux/api/apiSlice";
 import { useUser } from "@/lib/user-context";
+import { useMode } from "@/lib/mode-context";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { Masthead } from "@/components/shell/Masthead";
@@ -287,6 +288,7 @@ export function IndividualDetail({
 }: Props) {
   const searchParams = useSearchParams();
   const user = useUser();
+  const env = useMode();
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
   const { t } = useTranslation();
@@ -325,12 +327,14 @@ export function IndividualDetail({
               undoTargetOperationId(row),
               reason,
               operationId,
+              env,
             )
           : await voidHerdTracking(
               individual.number || "",
               row.id,
               reason,
               operationId,
+              env,
             );
       if (result.success) {
         setVoidTarget(null);
@@ -366,6 +370,7 @@ export function IndividualDetail({
       const result = await correctHerdTracking(
         individual.number || "",
         payload,
+        env,
       );
       if (result.success) {
         setCorrectionOpen(false);
@@ -463,7 +468,11 @@ export function IndividualDetail({
 
   // Every write names the rabbit by id too: the server refuses if its number has passed to another rabbit.
   const save = (data: Record<string, unknown>) =>
-    updateIndividual(individual.number || "", { ...data, id: individual.id });
+    updateIndividual(
+      individual.number || "",
+      { ...data, id: individual.id },
+      env,
+    );
 
   const handleFieldChange = (field: string, value: string | boolean | null) => {
     setFormData((prev) => ({ ...prev, [field]: value }));

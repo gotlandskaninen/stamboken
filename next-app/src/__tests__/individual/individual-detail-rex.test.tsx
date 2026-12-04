@@ -52,6 +52,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/user-context", () => ({
   useUser: () => user.value,
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "demo" }));
 vi.mock("@/components/SnackbarProvider", () => ({
   useSnackbar: () => ({ showSnackbar: vi.fn() }),
 }));
@@ -98,6 +99,7 @@ describe("individual-detail päls", () => {
       expect(updateIndividual).toHaveBeenCalledWith(
         "G1-2401",
         expect.objectContaining({ rex: true }),
+        "demo",
       ),
     );
     // Omläsning: servern ger tillbaka individen med rex true
@@ -159,6 +161,7 @@ describe("individual-detail namn och kön (#368)", () => {
           sex: "male",
           id: 1,
         }),
+        "demo",
       ),
     );
   });

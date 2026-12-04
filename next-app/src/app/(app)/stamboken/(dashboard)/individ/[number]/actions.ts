@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
+import type { Mode } from "@/lib/mode";
 import type { GenebankHerd } from "@/utils/saleRules";
 
 interface Individual {
@@ -14,6 +15,7 @@ interface Individual {
 export async function updateIndividual(
   number: string,
   data: Record<string, unknown>,
+  env: Mode,
 ) {
   try {
     const updated = await fetchApi<Individual>(
@@ -21,6 +23,7 @@ export async function updateIndividual(
       {
         method: "PATCH",
         body: JSON.stringify(data),
+        expectedMode: env,
       },
     );
     revalidatePath(`/stamboken/individ/${number}`);
@@ -86,10 +89,12 @@ export async function voidHerdTracking(
   htId: number,
   reason: string,
   operationId: string,
+  env: Mode,
 ): Promise<HtActionResult> {
   try {
     await fetchApi(`/v2/herd-tracking/${htId}/void`, {
       method: "POST",
+      expectedMode: env,
       body: JSON.stringify({ reason, operation_id: operationId }),
     });
     revalidatePath(`/stamboken/individ/${number}`);
@@ -108,6 +113,7 @@ export async function correctHerdTracking(
     events: unknown[];
     reason: string;
   },
+  env: Mode,
 ): Promise<HtActionResult> {
   try {
     await fetchApi(
@@ -115,6 +121,7 @@ export async function correctHerdTracking(
       {
         method: "POST",
         body: JSON.stringify(payload),
+        expectedMode: env,
       },
     );
     revalidatePath(`/stamboken/individ/${number}`);
@@ -130,6 +137,7 @@ export async function undoHerdTrackingOperation(
   operationId: string,
   reason: string,
   undoOperationId: string,
+  env: Mode,
 ): Promise<HtActionResult> {
   try {
     const data = await fetchApi<{ individuals?: { number: string }[] }>(
@@ -137,6 +145,7 @@ export async function undoHerdTrackingOperation(
       {
         method: "POST",
         body: JSON.stringify({ reason, operation_id: undoOperationId }),
+        expectedMode: env,
       },
     );
     // An operation can span several rabbits (bulk attestations).

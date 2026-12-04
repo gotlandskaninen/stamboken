@@ -11,6 +11,7 @@ import {
 import { CameraAlt as CameraIcon } from "@mui/icons-material";
 import { useTranslation } from "react-i18next";
 import { useSnackbar } from "@/components/SnackbarProvider";
+import { useMode } from "@/lib/mode-context";
 import { uploadPhoto } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/photo-upload-action";
 import { CropDialog } from "./CropDialog";
 import {
@@ -64,14 +65,15 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
   const [cropImageUrl, setCropImageUrl] = useState<string | null>(null);
   const { showSnackbar } = useSnackbar();
   const { t } = useTranslation();
+  const env = useMode();
 
   // Retry pending uploads on mount and when connectivity restores
   useEffect(() => {
     const drainQueue = () => {
-      retryPendingUploads(async (number, blob) => {
+      retryPendingUploads(env, async (number, blob) => {
         const formData = new FormData();
         formData.append("file", blob, `${number}.jpg`);
-        const result = await uploadPhoto(number, formData);
+        const result = await uploadPhoto(number, formData, env);
         if (!result.success) {
           throw new Error(result.error);
         }
@@ -85,7 +87,7 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
 
     window.addEventListener("online", drainQueue);
     return () => window.removeEventListener("online", drainQueue);
-  }, []);
+  }, [env]);
 
   // Revoke object URL on unmount to prevent memory leaks
   useEffect(() => {
@@ -132,7 +134,7 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
         const compressed = await compressImage(croppedBlob);
         const formData = new FormData();
         formData.append("file", compressed, `${individualNumber}.jpg`);
-        const result = await uploadPhoto(individualNumber, formData);
+        const result = await uploadPhoto(individualNumber, formData, env);
 
         if (result.success) {
           showSnackbar(t("upload.success"), "success");
@@ -141,7 +143,7 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
           await removePendingUpload(individualNumber);
         } else if (result.error === "network_error") {
           try {
-            await savePendingUpload(individualNumber, compressed);
+            await savePendingUpload(individualNumber, compressed, env);
             setError(
               "Nätverksfel — fotot sparas och laddas upp automatiskt senare",
             );

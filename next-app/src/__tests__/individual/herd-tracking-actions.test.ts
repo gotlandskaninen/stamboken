@@ -26,11 +26,13 @@ describe("voidHerdTracking", () => {
       42,
       "Fel köpare",
       "op-1",
+      "demo",
     );
     expect(result).toEqual({ success: true });
     expect(mockedFetch).toHaveBeenCalledWith("/v2/herd-tracking/42/void", {
       method: "POST",
       body: JSON.stringify({ reason: "Fel köpare", operation_id: "op-1" }),
+      expectedMode: "demo",
     });
     expect(revalidatePath).toHaveBeenCalledWith(
       "/stamboken/individ/G1274-2501",
@@ -45,10 +47,12 @@ describe("voidHerdTracking", () => {
         detail: "Bara säljaren kan ångra försäljningen.",
       }),
     );
-    expect(await voidHerdTracking("G1274-2501", 42, "x", "op")).toEqual({
-      success: false,
-      error: "Bara säljaren kan ångra försäljningen.",
-    });
+    expect(await voidHerdTracking("G1274-2501", 42, "x", "op", "prod")).toEqual(
+      {
+        success: false,
+        error: "Bara säljaren kan ångra försäljningen.",
+      },
+    );
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
@@ -62,7 +66,7 @@ describe("correction and undo actions", () => {
       events: [],
       reason: "r",
     };
-    expect(await correctHerdTracking("G1-2511", payload)).toEqual({
+    expect(await correctHerdTracking("G1-2511", payload, "prod")).toEqual({
       success: true,
     });
     expect(mockedFetch).toHaveBeenCalledWith(
@@ -70,6 +74,7 @@ describe("correction and undo actions", () => {
       {
         method: "POST",
         body: JSON.stringify(payload),
+        expectedMode: "prod",
       },
     );
   });
@@ -95,7 +100,7 @@ describe("correction and undo actions", () => {
       events: [],
       reason: "",
     };
-    expect(await correctHerdTracking("G1-2511", payload)).toEqual({
+    expect(await correctHerdTracking("G1-2511", payload, "prod")).toEqual({
       success: false,
       error: "Det finns redan händelser samma dag.",
       rows: [21, 22],
@@ -105,13 +110,20 @@ describe("correction and undo actions", () => {
   test("undoHerdTrackingOperation posts the reason and its own operation id", async () => {
     mockedFetch.mockResolvedValue({});
     expect(
-      await undoHerdTrackingOperation("G1-2511", "op-a", "Fel", "op-undo"),
+      await undoHerdTrackingOperation(
+        "G1-2511",
+        "op-a",
+        "Fel",
+        "op-undo",
+        "prod",
+      ),
     ).toEqual({ success: true });
     expect(mockedFetch).toHaveBeenCalledWith(
       "/v2/herd-tracking/operations/op-a/undo",
       {
         method: "POST",
         body: JSON.stringify({ reason: "Fel", operation_id: "op-undo" }),
+        expectedMode: "prod",
       },
     );
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2511");
@@ -125,7 +137,13 @@ describe("correction and undo actions", () => {
         { number: "G1-2512", history: {} },
       ],
     });
-    await undoHerdTrackingOperation("G1-2511", "op-a", "Fel", "op-undo");
+    await undoHerdTrackingOperation(
+      "G1-2511",
+      "op-a",
+      "Fel",
+      "op-undo",
+      "prod",
+    );
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2511");
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2512");
   });
@@ -140,10 +158,12 @@ describe("updateIndividual", () => {
         detail: "Kaninen har intyg.",
       }),
     );
-    expect(await updateIndividual("G1-2401", { name: "Nytt" })).toEqual({
-      success: false,
-      error: "Kaninen har intyg.",
-    });
+    expect(await updateIndividual("G1-2401", { name: "Nytt" }, "prod")).toEqual(
+      {
+        success: false,
+        error: "Kaninen har intyg.",
+      },
+    );
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2401");
   });
 
@@ -151,7 +171,7 @@ describe("updateIndividual", () => {
     mockedFetch.mockRejectedValue(
       new ApiError({ status: 400, title: "Bad Request", detail: "Fel." }),
     );
-    await updateIndividual("G1-2401", { name: "Nytt" });
+    await updateIndividual("G1-2401", { name: "Nytt" }, "prod");
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
