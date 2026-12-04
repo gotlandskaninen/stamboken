@@ -437,7 +437,7 @@ class TestSorting(GmailTest):
         self.assertNotIn(mac, str(list(taken.events.dicts())))
         asked = self.item(0)
         inbox.take(asked, self.helper, over=False)
-        inbox_gmail.ask_breeder(asked, self.helper, f"Är det din länk? {link}")
+        inbox_gmail.ask_breeder(asked, self.helper, f"Är det din länk? {link}", herd="G1")
         self.assertNotIn(mac, str(list(asked.events.dicts())))
 
     def test_a_delivery_report_quoting_the_link_stores_no_token(self):  # FA3
@@ -988,8 +988,14 @@ class TestAskBreeder(GmailTest):
         inbox.take(db.InboxItem.get_by_id(self.item_id), self.helper, over=False)
         self.login("hjalp")
 
+    def read_as(self, document, reading):
+        db.InboxDocument.update(interpretation_status="klar", interpretation=reading).where(
+            db.InboxDocument.id == document.id
+        ).execute()
+
     def ask(self, **body):
-        return self.client.post(f"/api/v2/inkorg/{self.item_id}/fraga", json=body)
+        body = {"herd": "G1", **body}  # the herd the handler chose, as the UI sends it
+        return self.client.post(f"/api/v2/inkorg/{self.item_id}/fraga-besattning", json=body)
 
     def questions(self):
         return list(db.MailMessage.select().where(db.MailMessage.kind == "inlasning.fraga"))
@@ -1013,11 +1019,13 @@ class TestAskBreeder(GmailTest):
                 "straighten": 0,
                 "crop": crop,
                 "to": "innehavaren",
+                "herd": "G1",
             },
         )
         (row,) = self.questions()
         self.assertEqual((row.recipient_kind, row.recipient_id), ("member", self.asked.id))
-        self.assertEqual(row.params, {"item_id": self.item_id, "event_id": event.id})
+        expected = {"item_id": self.item_id, "event_id": event.id, "holder": self.asked.id, "herd": self.herds[0].id}
+        self.assertEqual(row.params, expected)  # whom it is for, checked again when it goes
         relay = self.relay()
         mail.send_pending()
         ((msg, _, to),) = relay.sent
@@ -1083,7 +1091,9 @@ class TestAskBreeder(GmailTest):
             {},
             {"text": "   "},
             {"text": "x" * 2001},
-            {"text": "Fråga", "crop": {"x": 0, "y": 0, "w": 1, "h": 1}},
+            {"text": "Fråga", "document": None, "crop": {"x": 0, "y": 0, "w": 1, "h": 1}},
+            {"text": "Fråga", "herd": None},  # never the item's herd by default
+            {"text": "Fråga", "herd": "G99"},  # no such herd
             {"text": "Fråga", "document": self.document.id, "crop": {"x": 0.5, "y": 0, "w": 0.6, "h": 1}},
         ):
             with self.subTest(body=body):
@@ -1102,6 +1112,170 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(self.ask(text="Fråga igen").status_code, 409)  # it already waits
         self.assertEqual(len(self.questions()), 1)
         self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "vantar_uppfodare")
+
+    def test_the_breeder_on_the_certificate_is_suggested_and_asked_never_the_holder_of_the_items_herd(self):
+        # A buyer (the item's herd, G1) sends in the paper they got with a rabbit bred in G2.
+        breeder = self.holder(self.herds[1], address="uppfodare@example.org", first_name="Uppfödare")
+        for reading in ({"genbanksnr": "G2"}, {"genbanksnr": "2"}, {"forsaljning": {"saljare_besattning": "G2"}}):
+            with self.subTest(reading=reading):
+                self.read_as(self.document, reading)
+                self.assertEqual(self.suggested(), "G2")
+        resp = self.ask(text="Vilken färg har kaninen?", herd=self.suggested())  # the UI sends the suggestion
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        (row,) = self.questions()
+        self.assertEqual((row.recipient_kind, row.recipient_id, row.herd_id), ("member", breeder.id, self.herds[1].id))
+        self.assertEqual(db.InboxEvent.get(db.InboxEvent.kind == "fraga").detail["herd"], "G2")  # kept past the row
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual([to for _, _, to in relay.sent], [["uppfodare@example.org"]])
+
+    def suggested(self):
+        return self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["documents"][0]["breeder_herd"]
+
+    def test_the_breeder_and_the_managers_are_offered_only_to_those_who_work_the_genebank(self):
+        self.read_as(self.document, {"genbanksnr": "G2"})
+        db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
+        detail = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()
+        self.assertEqual((detail["documents"][0]["breeder_herd"], detail["can_ask_managers"]), ("G2", True))
+        mellerud_rabbit = db.Individual.select().where(db.Individual.origin_herd == self.herds[2].id).first()
+        db.InboxDocument.update(individual=mellerud_rabbit).where(db.InboxDocument.id == self.document.id).execute()
+        self.assertIsNone(self.suggested())  # M3: the helper works Gotland only, and could not ask it
+        db.InboxDocument.update(individual=None).where(db.InboxDocument.id == self.document.id).execute()
+        self.login("mhjalp")  # works the queue, in Mellerud only: the suggestion may come from the register
+        detail = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()
+        self.assertEqual((detail["documents"][0]["breeder_herd"], detail["can_ask_managers"]), (None, False))
+
+    def test_a_herd_code_in_two_genebanks_asks_nobody_and_a_reading_of_another_type_suggests_nothing(self):
+        # A herd code is unique only within its genebank: M3 is Mellerud's, and here also a Gotland herd's.
+        gotland, mellerud = self.herds[0].genebank_id, self.herds[2].genebank_id
+        twin = db.Herd.create(genebank=gotland, herd=self.herds[2].herd)
+        self.holder(twin, address="uppfodare@example.org")
+        for genebank in (gotland, mellerud):
+            self.assertIsNone(inbox.herd_named(twin.herd, genebank))  # "innehavaren av M3" would not say which
+        self.assertEqual(self.ask(text="Fråga", herd=twin.herd).status_code, 400)
+        self.assertEqual(self.questions(), [])
+        # Without its letter, a number read is looked for among the item's genebank's herds: one, or none.
+        number = twin.herd[1:]
+        self.assertEqual(inbox.herd_named(number, mellerud), self.herds[2])
+        self.assertEqual(inbox.herd_named(number, gotland), twin)
+        db.Herd.create(genebank=gotland, herd=f"G{number}")
+        self.assertIsNone(inbox.herd_named(number, gotland))  # G3 and M3 both: no guess
+        mellerud_rabbit = db.Individual.select().where(db.Individual.origin_herd == self.herds[2].id).first()
+        db.InboxDocument.update(individual=mellerud_rabbit).where(db.InboxDocument.id == self.document.id).execute()
+        self.assertIsNone(self.suggested())  # its M3: the code sent back would not find it alone
+        db.InboxDocument.update(individual=None).where(db.InboxDocument.id == self.document.id).execute()
+        self.read_as(self.document, {"genbanksnr": "G2"})
+        self.assertEqual(self.suggested(), "G2")
+        db.InboxDocument.update(doc_type="arsblankett", interpretation_status="av").where(
+            db.InboxDocument.id == self.document.id
+        ).execute()  # the type changed: the certificate's reading stays, but is no longer the paper's
+        self.assertIsNone(self.suggested())
+
+    def test_the_old_route_that_mailed_the_items_herd_is_gone(self):
+        # A client of an older version would send the herd chosen to …/fraga, whose API mailed the item's herd.
+        resp = self.post(f"/{self.item_id}/fraga", text="Fråga", herd="G1")
+        self.assertEqual(resp.status_code, 405)  # only the legacy app's GET catch-all has the path now
+        self.assertEqual(self.questions(), [])
+
+    def test_the_bound_rabbits_herd_comes_first_and_the_handler_chooses_when_there_is_no_other_breeder(self):
+        rabbit = db.Individual.select().where(db.Individual.origin_herd == self.herds[1].id).first()
+        db.InboxDocument.update(individual=rabbit).where(db.InboxDocument.id == self.document.id).execute()
+        self.read_as(self.document, {"genbanksnr": "G1"})
+        self.assertEqual(self.suggested(), "G2")  # the rabbit's herd of origin, not the G1 read on the paper
+        db.InboxDocument.update(individual=None).where(db.InboxDocument.id == self.document.id).execute()
+        for reading in ({"genbanksnr": "G99"}, {"genbanksnr": "G1"}):  # no such herd; the sender's own
+            with self.subTest(reading=reading):
+                self.read_as(self.document, reading)
+                self.assertIsNone(self.suggested())
+        # 1: no letter, so the form would not show the herd asked; M3: Mellerud, not the helper's.
+        for herd, status in ((None, 400), (" " * 21 + "G1", 400), ("1", 400), ("M3", 403)):
+            with self.subTest(herd=herd):
+                self.assertEqual(self.ask(text="Fråga", herd=herd).status_code, status)
+        self.assertEqual((self.questions(), db.InboxItem.get_by_id(self.item_id).state), ([], "tagen"))
+        self.assertEqual(self.ask(text="Fråga", herd=" g1 ").status_code, 200)  # the handler's own choice
+        (row,) = self.questions()
+        self.assertEqual((row.recipient_id, row.herd_id), (self.asked.id, self.herds[0].id))
+
+    def test_the_genebanks_other_managers_are_asked_and_their_answer_comes_back(self):
+        db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
+        ask = f"/api/v2/inkorg/{self.item_id}/fraga-genbanksansvarig"
+        resp = self.client.post(ask, json={"text": "Godkänns färgen?"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        (row,) = self.questions()
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("user", self.manager.id))
+        (event,) = db.InboxEvent.select().where(db.InboxEvent.kind == "fraga")
+        self.assertEqual(event.detail["to"], "genbanksansvarig")
+        shown = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["events"]
+        (mail_shown,) = [e["mail"] for e in shown if e["kind"] == "fraga"]
+        name = inbox.person_names([self.manager.id])[self.manager.id]
+        self.assertEqual((mail_shown["name"], mail_shown["herd"], mail_shown["status"]), (name, "G1", "queued"))
+        relay = self.relay()
+        mail.send_pending()
+        ((msg, _, to),) = relay.sent
+        self.assertEqual(to, ["ansvarig@example.org"])
+        self.assertTrue(msg["Subject"].startswith("Fråga från inkorgen i Stamboken"))
+        dkim = "dkim=pass header.i=@example.org header.s=s1 header.b=AbC1"
+        self.fake.deliver(
+            message(sender="ansvarig@example.org", auth=dkim, body="Ja.", In_Reply_To=mail.message_id(row.id))
+        )
+        self.read()
+        item = db.InboxItem.get_by_id(self.item_id)
+        self.assertEqual(item.state, "tagen")
+        answer = item.events.where(db.InboxEvent.kind == "svar").get().detail
+        self.assertEqual((answer["text"], answer["sender_user"]), ("Ja.", self.manager.id))
+        shown = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["events"]
+        self.assertEqual([e["from"] for e in shown if e["kind"] == "svar"], [name])  # who answered, by name
+
+    def test_a_question_to_one_who_is_no_longer_a_manager_never_goes(self):
+        db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
+        resp = self.client.post(f"/api/v2/inkorg/{self.item_id}/fraga-genbanksansvarig", json={"text": "Fråga"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        db.User.update(_privileges="[]").where(db.User.id == self.manager.id).execute()  # left the role meanwhile
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual(relay.sent, [])
+        self.assertEqual([q.status for q in self.questions()], ["cancelled"])
+
+    def test_a_question_to_a_herd_whose_holder_changed_before_it_went_never_goes(self):
+        self.assertEqual(self.ask(text="Fråga", herd="G1").status_code, 200)
+        membership = db.Membership.create(member_number=950)  # the herd changed hands meanwhile
+        db.Member.create(first_name="Ny", last_name="Innehavare", email="ny@example.org", membership=membership)
+        db.Herd.update(membership=membership).where(db.Herd.id == self.herds[0].id).execute()
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual(relay.sent, [])
+        self.assertEqual([q.status for q in self.questions()], ["cancelled"])
+        shown = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["events"]
+        (mail_shown,) = [e["mail"] for e in shown if e["kind"] == "fraga"]
+        self.assertEqual((mail_shown["name"], mail_shown["status"]), (None, "cancelled"))  # names nobody it missed
+
+    def test_a_question_that_reached_one_manager_shows_as_sent(self):
+        db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
+        self.user("ansvarig2@example.org", ("manager", self.herds[0].genebank_id))
+        resp = self.client.post(f"/api/v2/inkorg/{self.item_id}/fraga-genbanksansvarig", json={"text": "Fråga"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        db.User.update(_privileges="[]").where(db.User.id == self.manager.id).execute()  # one left the role
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual([to for _, _, to in relay.sent], [["ansvarig2@example.org"]])
+        shown = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["events"]
+        (mail_shown,) = [e["mail"] for e in shown if e["kind"] == "fraga"]
+        self.assertEqual(mail_shown["status"], "sent")  # the question went; one copy was stopped
+        second = db.User.get(db.User.email == "ansvarig2@example.org")
+        self.assertEqual(mail_shown["name"], inbox.person_names([second.id])[second.id])  # not the one stopped
+
+    def test_a_manager_never_asks_only_themselves_and_an_item_without_a_genebank_asks_nobody(self):
+        db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
+        item = db.InboxItem.get_by_id(self.item_id)
+        inbox.assign(item, self.manager, self.manager)
+        self.login("ansvarig@example.org")  # the address is the account's login
+        ask = f"/api/v2/inkorg/{self.item_id}/fraga-genbanksansvarig"
+        self.assertEqual(self.client.post(ask, json={"text": "Fråga"}).status_code, 409)
+        inbox.assign(db.InboxItem.get_by_id(self.item_id), self.manager, self.helper)
+        db.InboxItem.update(genebank=None, herd=None).where(db.InboxItem.id == self.item_id).execute()
+        self.login("hjalp")
+        self.assertEqual(self.client.post(ask, json={"text": "Fråga"}).status_code, 409)
+        self.assertEqual(self.questions(), [])
 
     def test_the_answer_of_the_one_asked_comes_back_to_the_handler(self):
         self.assertEqual(self.ask(text="Vilken färg har kaninen?").status_code, 200)
@@ -1140,7 +1314,7 @@ class TestAskBreeder(GmailTest):
         self.read()
         by_mail = self.taken(self.items()[-1])
         self.assertIsNone(by_mail.herd_id)  # an unknown sender: no herd, so no holder to ask
-        self.assertEqual(self.post(f"/{by_mail.id}/fraga", text="Fråga").status_code, 409)
+        self.assertEqual(self.post(f"/{by_mail.id}/fraga-besattning", text="Fråga").status_code, 400)  # whose?
         relay = self.relay()
         mail.send_pending()  # the mail's receipt
         for item, recipient, address, shown in (
@@ -1236,19 +1410,21 @@ class TestAskBreeder(GmailTest):
         self.assertFalse(item.events.where(db.InboxEvent.kind == "fraga").exists())
         self.assertEqual(self.reload(item).state, "tagen")
 
-    def test_closing_the_item_stops_a_question_to_the_holder_but_not_an_answer_to_the_sender(self):
+    def test_closing_the_item_stops_a_question_to_the_holder_or_the_managers_but_not_an_answer_to_the_sender(self):
         to_holder = db.InboxItem.get_by_id(self.item_id)
-        to_sender = self.taken(self.item(0))
+        to_sender, to_managers = self.taken(self.item(0)), self.taken(self.item(1))
         db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
-        self.assertEqual(self.post(f"/{to_holder.id}/fraga", text="Fråga").status_code, 200)
+        db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
+        self.assertEqual(self.post(f"/{to_holder.id}/fraga-besattning", text="Fråga", herd="G1").status_code, 200)
         self.assertEqual(self.post(f"/{to_sender.id}/svara", text="Svar").status_code, 200)
-        for item in (to_holder, to_sender):
+        self.assertEqual(self.post(f"/{to_managers.id}/fraga-genbanksansvarig", text="Fråga").status_code, 200)
+        for item in (to_holder, to_sender, to_managers):
             inbox.change_state(self.reload(item), self.helper, "skrap")
         relay = self.relay()
         mail.send_pending()
         self.assertEqual([to for _, _, to in relay.sent], [["agare@example.org"]])
         statuses = {q.ref_id: q.status for q in self.questions()}
-        self.assertEqual(statuses, {to_holder.id: "cancelled", to_sender.id: "sent"})
+        self.assertEqual(statuses, {to_holder.id: "cancelled", to_sender.id: "sent", to_managers.id: "cancelled"})
 
 
 class TestChooseHerd(GmailTest):

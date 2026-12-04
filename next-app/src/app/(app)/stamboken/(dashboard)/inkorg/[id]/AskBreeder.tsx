@@ -6,16 +6,14 @@ import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
 import styles from "../inkorg.module.css";
 
-const LABEL: Record<AskTo, string> = {
-  avsandaren: "Svara avsändaren",
-  innehavaren: "Fråga uppfödaren",
-};
-
 /**
- * "Svara avsändaren" and "Fråga uppfödaren": a question by mail to the item's
- * sender (`replyTo`, who the API says gets it, null when nobody can) or to the
- * holder of `herd`, who answers by replying. The form says who gets the mail
- * before it goes. With "Bifoga utsnitt" a frame lies on the photo (the caller
+ * "Svara avsändaren", "Fråga uppfödaren" and "Fråga genbanksansvarig": a
+ * question by mail to the item's sender (`replyTo`, who the API says gets it,
+ * null when nobody can), to the holder of a herd the handler chooses (filled
+ * in with `breederHerd`, the shown document's breeder_herd, when it can be
+ * told), or to the genebank's other managers (`managers`, when the item has a
+ * genebank). They answer by replying. The form says who gets the mail before
+ * it goes, never an address. With "Bifoga utsnitt" a frame lies on the photo (the caller
  * draws it with the photo's rectangle editor) and its part of the photo goes
  * along. `crop` is the frame in the document's saved rotation, as the API
  * takes it, and `turn` that rotation and the straighten it was drawn in.
@@ -23,7 +21,8 @@ const LABEL: Record<AskTo, string> = {
 export function AskBreeder({
   itemId,
   replyTo,
-  herd,
+  breederHerd,
+  managers,
   documentId,
   crop,
   turn,
@@ -31,7 +30,8 @@ export function AskBreeder({
 }: {
   itemId: number;
   replyTo: string | null;
-  herd: string | null;
+  breederHerd: string | null;
+  managers: boolean;
   documentId: number | null;
   crop: Rect | null;
   turn: { rotation: number; straighten: number } | null;
@@ -40,6 +40,8 @@ export function AskBreeder({
   const env = useMode();
   const [to, setTo] = useState<AskTo | null>(null);
   const [text, setText] = useState("");
+  // null: the field shows the suggestion, and follows it while the handler has not typed.
+  const [herd, setHerd] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -50,11 +52,28 @@ export function AskBreeder({
     onFrame(false);
   };
 
-  const choices = [
+  const label: Record<AskTo, string> = {
+    avsandaren: "Svara avsändaren",
+    innehavaren: breederHerd
+      ? `Fråga uppfödaren (${breederHerd})`
+      : "Fråga uppfödaren",
+    genbanksansvarig: "Fråga genbanksansvarig",
+  };
+  const choices: AskTo[] = [
     ...(replyTo ? (["avsandaren"] as const) : []),
-    ...(herd ? (["innehavaren"] as const) : []),
+    "innehavaren",
+    ...(managers ? (["genbanksansvarig"] as const) : []),
   ];
-  if (!choices.length) return null;
+  const shown = herd ?? breederHerd ?? "";
+  const chosen = shown.trim().toUpperCase();
+  const goesTo: Record<AskTo, string> = {
+    avsandaren: `Mejlet går till ${replyTo}. Svaret hamnar här.`,
+    innehavaren: chosen
+      ? `Frågan går per mejl till innehavaren av ${chosen}. Svaret hamnar här.`
+      : "Skriv besättningen som ska få frågan.",
+    genbanksansvarig:
+      "Frågan går per mejl till genbankens andra genbanksansvariga. Svaret hamnar här.",
+  };
 
   if (!to)
     return (
@@ -65,9 +84,12 @@ export function AskBreeder({
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
             aria-expanded={false}
-            onClick={() => setTo(choice)}
+            onClick={() => {
+              setHerd(null);
+              setTo(choice);
+            }}
           >
-            {LABEL[choice]}
+            {label[choice]}
           </button>
         ))}
       </div>
@@ -76,7 +98,7 @@ export function AskBreeder({
   return (
     <form
       className={styles.ask}
-      aria-label={LABEL[to]}
+      aria-label={to === "innehavaren" ? "Fråga uppfödaren" : label[to]}
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
@@ -84,16 +106,33 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
-          const res = await askBreeder(itemId, text, env, part, to);
+          const res = await askBreeder(
+            itemId,
+            text,
+            env,
+            part,
+            to,
+            to === "innehavaren" ? chosen : null,
+          );
           if (res.ok) close();
           else setError(res.problem.detail);
         });
       }}
     >
+      {to === "innehavaren" && (
+        <label className="sb-label">
+          Besättning
+          <input
+            className="sb-input"
+            value={shown}
+            onChange={(e) => setHerd(e.target.value)}
+            maxLength={20}
+            required
+          />
+        </label>
+      )}
       <label className="sb-label">
-        {to === "avsandaren"
-          ? `Mejlet går till ${replyTo}. Svaret hamnar här.`
-          : `Frågan går per mejl till innehavaren av ${herd}. Svaret hamnar här.`}
+        {goesTo[to]}
         <textarea
           className="sb-input"
           value={text}

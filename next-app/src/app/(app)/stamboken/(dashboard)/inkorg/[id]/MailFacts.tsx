@@ -24,12 +24,16 @@ function questionMeta(
   paneT?: TFunction,
 ): { to: string; meta: string } {
   const sent = e.mail;
-  const toSender = e.detail?.to === "avsandaren";
   const name = sent?.name ?? null;
-  const to = toSender
-    ? [paneT?.("queueDetail.toSender") ?? "avsändaren", name]
-        .filter(Boolean)
-        .join(", ")
+  // The sender and the managers are named by their role; the holder by the herd asked.
+  const role =
+    e.detail?.to === "avsandaren"
+      ? (paneT?.("queueDetail.toSender") ?? "avsändaren")
+      : e.detail?.to === "genbanksansvarig"
+        ? (paneT?.("queueDetail.toManagers") ?? "genbanksansvarig")
+        : null;
+  const to = role
+    ? [role, name].filter(Boolean).join(", ")
     : `${name ?? paneT?.("queueDetail.toHolder") ?? "innehavaren"}${sent?.herd ? ` (${sent.herd})` : ""}`;
   const status = sent
     ? (paneT?.(`queueDetail.mailStatus.${sent.status}`) ??
@@ -67,22 +71,31 @@ export function MailThread({ item, paneT }: MailProps) {
       if (e.kind === "svar")
         return {
           id: e.id,
-          label: paneT?.("queueDetail.reply", { date }) ?? `Svar · ${date}`,
+          label: e.from
+            ? (paneT?.("queueDetail.replyFrom", { name: e.from, date }) ??
+              `Svar från ${e.from} · ${date}`)
+            : (paneT?.("queueDetail.reply", { date }) ?? `Svar · ${date}`),
           subject: e.detail?.subject,
           text: e.detail?.text,
           meta: null,
         };
-      // Answered: a reply to this question's mail, or a reply found by the
-      // case number alone (no `question` at all) before the next question.
+      // Answered: a reply to this question's mail, or, for a question to the
+      // sender (or one from before #377, without `to`), a reply found by the
+      // case number alone (no `question` at all) before the next question: the
+      // sender has the case number from the receipt, the breeder and the
+      // managers answer the question's mail.
       const next = exchange.slice(i + 1);
       const end = next.findIndex((n) => n.kind === "fraga");
       const answered =
         exchange.some(
           (n) => n.kind === "svar" && n.detail?.question === e.id,
         ) ||
-        (end < 0 ? next : next.slice(0, end)).some(
-          (n) => n.kind === "svar" && n.detail?.question === undefined,
-        );
+        (!["innehavaren", "genbanksansvarig"].includes(
+          e.detail?.to as string,
+        ) &&
+          (end < 0 ? next : next.slice(0, end)).some(
+            (n) => n.kind === "svar" && n.detail?.question === undefined,
+          ));
       const { to, meta } = questionMeta(e, answered, paneT);
       return {
         id: e.id,

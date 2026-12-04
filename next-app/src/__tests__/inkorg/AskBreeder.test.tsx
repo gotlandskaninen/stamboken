@@ -26,32 +26,44 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const ask = (replyTo: string | null, herd: string | null) =>
-  render(
-    <AskBreeder
-      itemId={12}
-      replyTo={replyTo}
-      herd={herd}
-      documentId={null}
-      crop={null}
-      turn={null}
-      onFrame={() => {}}
-    />,
-  );
+const props = (
+  replyTo: string | null,
+  breederHerd: string | null,
+  managers = false,
+) => ({
+  itemId: 12,
+  replyTo,
+  breederHerd,
+  managers,
+  documentId: null,
+  crop: null,
+  turn: null,
+  onFrame: () => {},
+});
 
-describe("Svara avsändaren och Fråga uppfödaren", () => {
-  it("offers only whom a mail can reach, and says who gets it before it goes", async () => {
+const ask = (
+  replyTo: string | null,
+  breederHerd: string | null,
+  managers = false,
+) => render(<AskBreeder {...props(replyTo, breederHerd, managers)} />);
+
+const send = (text: string) => {
+  askBreeder.mockResolvedValue({ ok: true, data: {} });
+  fireEvent.change(screen.getByRole("textbox", { name: /Svaret hamnar här/ }), {
+    target: { value: text },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+};
+
+describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", () => {
+  it("replies to the sender and says who gets it before it goes", async () => {
     ask("Test Avsändare", null);
     expect(
-      screen.queryByRole("button", { name: "Fråga uppfödaren" }),
+      screen.queryByRole("button", { name: "Fråga genbanksansvarig" }),
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Svara avsändaren" }));
     expect(screen.getByText(/Mejlet går till Test Avsändare\./)).toBeVisible();
-    askBreeder.mockResolvedValue({ ok: true, data: {} });
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "Vilket år?" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    send("Vilket år?");
     await waitFor(() =>
       expect(askBreeder).toHaveBeenCalledWith(
         12,
@@ -59,19 +71,79 @@ describe("Svara avsändaren och Fråga uppfödaren", () => {
         "prod",
         null,
         "avsandaren",
+        null,
       ),
     );
   });
 
-  it("asks the holder of the item's herd, and shows nothing when nobody can be mailed", () => {
-    ask(null, "G1");
-    fireEvent.click(screen.getByRole("button", { name: "Fråga uppfödaren" }));
+  it("asks the holder of the breeder's herd, which the handler may change", async () => {
+    ask(null, "G2");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fråga uppfödaren (G2)" }),
+    );
+    const herd = screen.getByRole("textbox", { name: "Besättning" });
+    expect(herd).toHaveValue("G2");
     expect(
-      screen.getByText(/Frågan går per mejl till innehavaren av G1\./),
+      screen.getByText(/Frågan går per mejl till innehavaren av G2\./),
     ).toBeVisible();
-    cleanup();
-    const { container } = ask(null, null);
-    expect(container).toBeEmptyDOMElement();
+    fireEvent.change(herd, { target: { value: " m3 " } });
+    expect(
+      screen.getByText(/Frågan går per mejl till innehavaren av M3\./),
+    ).toBeVisible();
+    // A screen reader's name for the form never repeats the code it no longer asks.
+    expect(
+      screen.getByRole("form", { name: "Fråga uppfödaren" }),
+    ).toBeInTheDocument();
+    send("Vilken färg?");
+    await waitFor(() =>
+      expect(askBreeder).toHaveBeenCalledWith(
+        12,
+        "Vilken färg?",
+        "prod",
+        null,
+        "innehavaren",
+        "M3",
+      ),
+    );
+  });
+
+  it("follows the suggestion until the handler types, so a withdrawn one never goes", () => {
+    const { rerender } = ask(null, "G2");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fråga uppfödaren (G2)" }),
+    );
+    // The document became a yearly form: the API no longer suggests G2.
+    rerender(<AskBreeder {...props(null, null)} />);
+    const herd = screen.getByRole("textbox", { name: "Besättning" });
+    expect(herd).toHaveValue("");
+    fireEvent.change(herd, { target: { value: "G7" } });
+    rerender(<AskBreeder {...props(null, "G2")} />);
+    expect(herd).toHaveValue("G7"); // the handler's own choice stays
+  });
+
+  it("lets the handler choose the herd when the breeder cannot be told, and asks the genebank's managers", async () => {
+    ask(null, null, true);
+    fireEvent.click(screen.getByRole("button", { name: "Fråga uppfödaren" }));
+    expect(screen.getByRole("textbox", { name: "Besättning" })).toHaveValue("");
+    expect(
+      screen.getByText(/Skriv besättningen som ska få frågan\./),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fråga genbanksansvarig" }),
+    );
+    expect(screen.queryByRole("textbox", { name: "Besättning" })).toBeNull();
+    send("Godkänns färgen?");
+    await waitFor(() =>
+      expect(askBreeder).toHaveBeenCalledWith(
+        12,
+        "Godkänns färgen?",
+        "prod",
+        null,
+        "genbanksansvarig",
+        null,
+      ),
+    );
   });
 });
 

@@ -126,9 +126,11 @@
     "registration": "Visa registrering och historik",
     "mail": "Mejlet",
     "reply": "Svar · {{date}}",
+    "replyFrom": "Svar från {{name}} · {{date}}",
     "question": "Till {{to}} · {{date}}",
     "toSender": "avsändaren",
     "toHolder": "innehavaren",
+    "toManagers": "genbanksansvarig",
     "noAnswer": "inget svar ännu",
     "mailStatus": {
       "queued": "väntar i mejlkön",

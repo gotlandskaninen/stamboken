@@ -21,25 +21,30 @@ describe("Svara avsändaren och Fråga uppfödaren", () => {
     expect((await askBreeder(1.5, "Fråga", "prod")).ok).toBe(false);
     const part = { document: -1, crop, rotation: 0, straighten: 0 };
     expect((await askBreeder(12, "Fråga", "prod", part)).ok).toBe(false);
+    const bad = "x".repeat(21);
+    expect(
+      (await askBreeder(12, "Fråga", "prod", null, "innehavaren", bad)).ok,
+    ).toBe(false);
     expect(api).not.toHaveBeenCalled();
   });
 
   it("sends the question to whom it is for, and the frame only with its document and the turn it was drawn in", async () => {
     const crop = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 };
     const turn = { rotation: 90, straighten: 2.5 };
-    await askBreeder(12, "Vilken färg?", "demo");
+    await askBreeder(12, "Vilken färg?", "demo", null, "innehavaren", "G2");
     await askBreeder(12, "Vilken färg?", "prod", {
       document: 31,
       crop,
       ...turn,
     });
     await askBreeder(12, "Vilket år?", "prod", null, "avsandaren");
+    await askBreeder(12, "Godkänns färgen?", "prod", null, "genbanksansvarig");
     expect(
       api.mock.calls.map((c) => [c[0], JSON.parse(c[1]!.body as string)]),
     ).toEqual([
-      ["/v2/inkorg/12/fraga", { text: "Vilken färg?" }],
+      ["/v2/inkorg/12/fraga-besattning", { text: "Vilken färg?", herd: "G2" }],
       [
-        "/v2/inkorg/12/fraga",
+        "/v2/inkorg/12/fraga-besattning",
         {
           text: "Vilken färg?",
           document: 31,
@@ -48,9 +53,11 @@ describe("Svara avsändaren och Fråga uppfödaren", () => {
         },
       ],
       ["/v2/inkorg/12/svara", { text: "Vilket år?" }],
+      ["/v2/inkorg/12/fraga-genbanksansvarig", { text: "Godkänns färgen?" }],
     ]);
     expect(api.mock.calls.map((c) => c[1]?.expectedMode)).toEqual([
       "demo",
+      "prod",
       "prod",
       "prod",
     ]);
