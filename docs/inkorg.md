@@ -1326,8 +1326,9 @@ Könet står på intyget, och uppfödaren har intygat det (#368). Så länge kan
 föddes ändrar ägaren och skötaren könet direkt under Redigera (`PATCH /api/individual/{nummer}`), och
 genbanksansvarig för kaninens genbank och admin gör det alltid. Regeln är kommandot `ChangeSex` i
 behörighetstabellen (`individual_policy.py`), så den gäller varje skrivväg, också gamla appens
-`PATCH /api/individual`. Med ett pappersintyg säger sidan efteråt att pappret ska rättas. Med ett digitalt intyg
-erbjuder den uppfödaren **Uppdatera intyget**, som anropar `PATCH /api/v2/certificates/update/{nummer}`. Har
+`PATCH /api/individual`. Med ett pappersintyg säger sidan efteråt att pappret ska rättas. Ett digitalt intyg
+uppdaterar uppfödaren med **Uppdatera intyget** under intyget på kaninens sida, som alltid finns där för
+uppfödaren och anropar `PATCH /api/v2/certificates/update/{nummer}`. Har
 kaninen bytt besättning skickar ägaren och skötaren i stället ett ärende,
 som blir en post i inkorgen: `kind` `kontroll`, `ref_type` `kon`, `ref_id` kaninens id och `ref_data`
 `{"before": "female", "after": "male"}`, med avsändaren som `sender`. Posten har inga dokument och avgörs på

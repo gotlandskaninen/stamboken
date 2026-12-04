@@ -78,7 +78,6 @@ import {
   correctHerdTracking,
   undoHerdTrackingOperation,
   requestSexChange,
-  updateCertificate,
 } from "./actions";
 import { useTranslation } from "react-i18next";
 
@@ -566,21 +565,6 @@ export function IndividualDetail({
     });
   };
 
-  const handleUpdateCertificate = () => {
-    startTransition(async () => {
-      const result = await updateCertificate(individual.number || "", mode);
-      if (!result.success)
-        return showSnackbar(
-          result.error === "unexpected_error"
-            ? t("individual.edit.unexpectedError")
-            : result.error,
-          "error",
-        );
-      setResexed(null);
-      showSnackbar(t("individual.edit.certificateUpdated"), "success");
-    });
-  };
-
   const handleCancel = () => {
     clearFormData(individual.number || "");
     setFormData({});
@@ -788,19 +772,6 @@ export function IndividualDetail({
               : individual.can_issue_certificate
                 ? t("individual.edit.certificateOldSex")
                 : t("individual.edit.certificateKeepsSex")}
-            {resexed === "digital" && individual.can_issue_certificate && (
-              <>
-                {" "}
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={handleUpdateCertificate}
-                  disabled={isPending}
-                >
-                  {t("individual.edit.updateCertificate")}
-                </Button>
-              </>
-            )}
           </p>
         )}
 
@@ -810,7 +781,12 @@ export function IndividualDetail({
             <IndividualCard
               individual={individual}
               geneticsSlot={geneticsSlot}
-              certificateSlot={<DigitalCertificate individual={individual} />}
+              certificateSlot={
+                <DigitalCertificate
+                  individual={individual}
+                  onUpdated={() => setResexed(null)}
+                />
+              }
               actions={
                 canEdit || testMateHref || undoableSale ? (
                   <CardActions

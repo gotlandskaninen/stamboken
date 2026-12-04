@@ -440,25 +440,11 @@ describe("raden om intyget efter ett nytt kön (#368)", () => {
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
   }
 
-  it("uppfödaren uppdaterar ett digitalt intyg med knappen", async () => {
-    updateCertificate.mockResolvedValue({ success: true });
+  it("uppfödaren får veta att ett digitalt intyg visar det gamla könet", async () => {
     await saveSex(breeder);
     expect(
-      await screen.findByText(/Intyget visar det gamla könet/),
+      await screen.findByText("Intyget visar det gamla könet."),
     ).toBeDefined();
-    const button = screen.getByRole("button", { name: "Uppdatera intyget" });
-    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false)); // the save's transition has ended
-    fireEvent.click(button);
-    await waitFor(() =>
-      expect(updateCertificate).toHaveBeenCalledWith("G1-2401", "prod"),
-    );
-    await waitFor(() =>
-      expect(showSnackbar).toHaveBeenCalledWith(
-        "Intyget är uppdaterat.",
-        "success",
-      ),
-    );
-    expect(screen.queryByText(/Intyget visar det gamla könet/)).toBeNull();
   });
 
   it("ett pappersintyg rättas för hand", async () => {
@@ -470,19 +456,13 @@ describe("raden om intyget efter ett nytt kön (#368)", () => {
     expect(
       await screen.findByText("Rätta könet på pappersintyget också."),
     ).toBeDefined();
-    expect(
-      screen.queryByRole("button", { name: "Uppdatera intyget" }),
-    ).toBeNull();
   });
 
-  it("den som inte får utfärda intyg får ingen knapp", async () => {
+  it("den som inte får utfärda intyg får veta att intyget behåller könet", async () => {
     await saveSex({ ...breeder, can_issue_certificate: false });
     expect(
       await screen.findByText("Intyget visar könet från när det utfärdades."),
     ).toBeDefined();
-    expect(
-      screen.queryByRole("button", { name: "Uppdatera intyget" }),
-    ).toBeNull();
   });
 
   it("en kanin utan intyg får ingen rad", async () => {
