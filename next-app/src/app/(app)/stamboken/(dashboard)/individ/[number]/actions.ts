@@ -183,10 +183,8 @@ async function sexAction(
     return { success: true };
   } catch (e) {
     if (e instanceof ApiError) {
-      // 409: the rabbit or the case changed meanwhile; 408: the API may have finished after all.
-      // Either way, show the page as it is now.
-      if (e.status === 409 || e.status === 408)
-        revalidatePath(`/stamboken/individ/${number}`);
+      // 409: the rabbit or the case changed meanwhile, so show the page as it is now.
+      if (e.status === 409) revalidatePath(`/stamboken/individ/${number}`);
       return { success: false, error: e.detail };
     }
     // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
