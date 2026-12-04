@@ -874,8 +874,9 @@ const RULE_TEXT: Record<string, string> = {
 };
 
 /** The problem's detail for the user: rule keys in words, everything else as the API wrote it. */
-export const problemText = (problem: Problem) =>
-  RULE_TEXT[problem.detail] ?? problem.detail;
+export const problemText = (
+  problem: Pick<Problem, "detail"> & Partial<Problem>,
+) => RULE_TEXT[problem.detail] ?? problem.detail;
 
 /** The number check in a 409 number_conflict, for NumberConflictDialog. */
 export function numberCheckOf(problem: Problem): NumberCheck | null {
