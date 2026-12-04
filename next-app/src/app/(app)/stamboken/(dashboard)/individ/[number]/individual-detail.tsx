@@ -461,9 +461,11 @@ export function IndividualDetail({
     [individual.genebank_id],
   );
 
-  // Restore form state from localStorage on mount
+  // Restore form state from localStorage on mount, also when ?edit=true opened the form
+  const draftRestored = React.useRef(false);
   useEffect(() => {
-    if (isEditing) return;
+    if (isEditing && draftRestored.current) return;
+    draftRestored.current = true;
     const { id: draftId, ...saved } =
       loadFormData(env, individual.number || "") ?? {};
     // A draft from a rabbit that had this number before a renumber is not this rabbit's; one without an id

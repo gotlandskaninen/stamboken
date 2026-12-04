@@ -164,9 +164,12 @@ describe("individual-detail namn och kön (#368)", () => {
     replace.mockRestore();
   });
 
-  it("sidan öppnad med ?edit=true raderar inte utkastet", () => {
+  it("sidan öppnad med ?edit=true tar fram utkastet", () => {
     saveFormData("demo", "G1-2401", { name: "Nytt", id: 1 }); // search is edit=true
     render(ui({ ...individual, is_registered: false }));
+    expect(
+      (screen.getByRole("textbox", { name: "Namn" }) as HTMLInputElement).value,
+    ).toBe("Nytt");
     expect(localStorage.getItem("herdbook-edit-demo-G1-2401")).not.toBeNull();
   });
 
