@@ -158,12 +158,11 @@ async function sexAction(
   path: string,
   body: unknown,
   label: string,
+  url = `/v2/individual/${encodeURIComponent(number)}/kon${path}`,
+  method = "POST",
 ): Promise<SexActionResult> {
   try {
-    await fetchApi(`/v2/individual/${encodeURIComponent(number)}/kon${path}`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
+    await fetchApi(url, { method, body: JSON.stringify(body) });
     revalidatePath(`/stamboken/individ/${number}`);
     return { success: true };
   } catch (e) {
@@ -185,6 +184,14 @@ export async function requestSexChange(
   sex: "female" | "male",
 ): Promise<SexActionResult> {
   return sexAction(number, "", { id, sex }, "requestSexChange");
+}
+
+/** The breeder updates the digital certificate after correcting the sex (#368); a v1 one keeps its original. */
+export async function updateCertificate(
+  number: string,
+): Promise<SexActionResult> {
+  const url = `/v2/certificates/update/${encodeURIComponent(number)}`;
+  return sexAction(number, "", {}, "updateCertificate", url, "PATCH");
 }
 
 /** The genebank manager approves or rejects a sex request; a rejection needs a reason. */

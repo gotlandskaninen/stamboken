@@ -187,8 +187,8 @@ describe("IdentitySection kön på intyg (#368)", () => {
       />,
     );
 
-  it("visar könsväljaren med en ärendetext när kaninen har intyg", () => {
-    edit({});
+  it("visar könsväljaren med en ärendetext för köparen av en kanin med intyg", () => {
+    edit({ sex_by_request: true });
     const select = screen.getByRole("combobox", { name: "Kön" });
     expect(select.getAttribute("aria-disabled")).not.toBe("true");
     expect(
@@ -200,6 +200,7 @@ describe("IdentitySection kön på intyg (#368)", () => {
 
   it("ett öppet ärende stänger väljaren och säger att det väntar", () => {
     edit({
+      sex_by_request: true,
       sex_request: {
         item_id: 1,
         before: "female",
@@ -235,6 +236,13 @@ describe("IdentitySection kön på intyg (#368)", () => {
         .getAttribute("aria-disabled"),
     ).not.toBe("true");
     expect(screen.queryByText(/väntar hos genbanksansvarig/)).toBeNull();
+  });
+
+  it("uppfödaren ändrar kön på intyget utan ärendetext", () => {
+    edit({});
+    const select = screen.getByRole("combobox", { name: "Kön" });
+    expect(select.getAttribute("aria-disabled")).not.toBe("true");
+    expect(screen.queryByText(/står på intyget/)).toBeNull();
   });
 
   it("genbanksansvarig får ingen text", () => {

@@ -106,6 +106,7 @@ class TestSexRequest(FlaskTest):
                 self.login(user)
                 shown = self.app.get(f"/api/v2/individual/{self.rabbit.number}").get_json()
                 self.assertEqual((shown["sex_editor"], shown["sex_by_request"]), (editor, not editor))
+                self.assertFalse(shown["can_issue_certificate"])  # the breeder in G2 updates the certificate (#141)
                 request = shown["sex_request"]
                 self.assertEqual((request["item_id"], request["before"], request["after"]), (item_id, "female", "male"))
                 self.assertEqual(request["sender"] is None, sender is None)
@@ -239,7 +240,9 @@ class TestSexRequest(FlaskTest):
         db.Individual.update(origin_herd=self.herds[0]).where(db.Individual.id == self.rabbit.id).execute()
         self.login(self.owner)
         shown = self.app.get(f"/api/v2/individual/{self.rabbit.number}").get_json()
-        self.assertEqual((shown["sex_editor"], shown["sex_by_request"]), (False, False))
+        self.assertEqual(
+            (shown["sex_editor"], shown["sex_by_request"], shown["can_issue_certificate"]), (False, False, True)
+        )
         response = self.app.patch(f"/api/individual/{self.rabbit.number}", json={"sex": "male"})
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(self.sex(), "male")

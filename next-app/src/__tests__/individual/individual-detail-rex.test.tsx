@@ -14,6 +14,7 @@ const {
   updateIndividual,
   requestSexChange,
   decideSexChange,
+  updateCertificate,
   showSnackbar,
   search,
   user,
@@ -22,6 +23,7 @@ const {
   showSnackbar: vi.fn(),
   requestSexChange: vi.fn(),
   decideSexChange: vi.fn(),
+  updateCertificate: vi.fn(),
   search: { value: "edit=true" },
   user: { value: { is_admin: true } as Record<string, unknown> },
 }));
@@ -33,6 +35,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   undoHerdTrackingOperation: vi.fn(),
   requestSexChange,
   decideSexChange,
+  updateCertificate,
 }));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types",
@@ -125,7 +128,14 @@ describe("individual-detail namn och kön (#368)", () => {
     requestSexChange.mockResolvedValue({ success: true });
     search.value = ""; // the draft is restored when the page opens outside edit mode
     saveFormData("G1-2401", { name: "Nytt", sex: "male", notes: "ny", id: 1 });
-    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    render(
+      ui({
+        ...individual,
+        is_registered: true,
+        sex: "female",
+        sex_by_request: true,
+      }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() => expect(requestSexChange).toHaveBeenCalled());
     const payload = updateIndividual.mock.calls[0][1];
@@ -141,7 +151,14 @@ describe("individual-detail namn och kön (#368)", () => {
     requestSexChange.mockResolvedValue({ success: true });
     search.value = "";
     saveFormData("G1-2401", { sex: "male", id: 1 });
-    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    render(
+      ui({
+        ...individual,
+        is_registered: true,
+        sex: "female",
+        sex_by_request: true,
+      }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() =>
       expect(requestSexChange).toHaveBeenCalledWith("G1-2401", 1, "male"),
@@ -152,7 +169,14 @@ describe("individual-detail namn och kön (#368)", () => {
   it("ett utkast med samma kön som kaninen har är ingen ändring", () => {
     search.value = "";
     saveFormData("G1-2401", { sex: "female", id: 1 });
-    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    render(
+      ui({
+        ...individual,
+        is_registered: true,
+        sex: "female",
+        sex_by_request: true,
+      }),
+    );
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
   });
 
@@ -161,7 +185,14 @@ describe("individual-detail namn och kön (#368)", () => {
     requestSexChange.mockResolvedValue({ success: false, error: "Nej" });
     search.value = "";
     saveFormData("G1-2401", { name: "Nytt", sex: "male", id: 1 });
-    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    render(
+      ui({
+        ...individual,
+        is_registered: true,
+        sex: "female",
+        sex_by_request: true,
+      }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() => expect(requestSexChange).toHaveBeenCalled());
     expect(screen.queryByText(/har skickats/)).toBeNull();
@@ -376,5 +407,78 @@ describe("raden om intyget efter ett nytt namn (#368)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
     expect(screen.queryByText(line)).toBeNull();
+  });
+});
+
+describe("raden om intyget efter ett nytt kön (#368)", () => {
+  const breeder = {
+    ...individual,
+    is_registered: true,
+    sex: "female",
+    digital_certificate: "100001",
+    can_issue_certificate: true,
+  } as Individual;
+
+  // The draft has the new sex; the server answers with the rabbit as saved.
+  async function saveSex(page: Individual) {
+    updateIndividual.mockResolvedValue({
+      success: true,
+      individual: { ...page, sex: "male" },
+    });
+    search.value = "";
+    saveFormData("G1-2401", { sex: "male", id: 1 });
+    render(ui(page));
+    fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
+  }
+
+  it("uppfödaren uppdaterar ett digitalt intyg med knappen", async () => {
+    updateCertificate.mockResolvedValue({ success: true });
+    await saveSex(breeder);
+    expect(
+      await screen.findByText(/Intyget visar det gamla könet/),
+    ).toBeDefined();
+    const button = screen.getByRole("button", { name: "Uppdatera intyget" });
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false)); // the save's transition has ended
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(updateCertificate).toHaveBeenCalledWith("G1-2401"),
+    );
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(
+        "Intyget är uppdaterat.",
+        "success",
+      ),
+    );
+    expect(screen.queryByText(/Intyget visar det gamla könet/)).toBeNull();
+  });
+
+  it("ett pappersintyg rättas för hand", async () => {
+    await saveSex({
+      ...breeder,
+      certificate: "12345",
+      digital_certificate: null,
+    } as Individual);
+    expect(
+      await screen.findByText("Rätta könet på pappersintyget också."),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: "Uppdatera intyget" }),
+    ).toBeNull();
+  });
+
+  it("den som inte får utfärda intyg får ingen knapp", async () => {
+    await saveSex({ ...breeder, can_issue_certificate: false });
+    expect(
+      await screen.findByText("Intyget visar könet från när det utfärdades."),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: "Uppdatera intyget" }),
+    ).toBeNull();
+  });
+
+  it("en kanin utan intyg får ingen rad", async () => {
+    await saveSex({ ...breeder, digital_certificate: null } as Individual);
+    expect(screen.queryByText(/Intyget visar|pappersintyget/)).toBeNull();
   });
 });

@@ -112,8 +112,8 @@ export function IdentitySection({
   const rex = "rex" in formData ? !!formData.rex : !!individual.rex;
   // Only Hona and Hane: the save ignores a null, and the legacy values (eunuch, unknown) are not offered.
   const sex = "sex" in formData ? formData.sex : individual.sex;
-  // The genebank manager changes it directly, and decides the request below the form.
-  const sexWaits = !!individual.sex_request && !individual.sex_editor;
+  // A buyer's request waits; the breeder and the genebank manager change it directly (#368).
+  const sexWaits = !!individual.sex_request && !!individual.sex_by_request;
   const sexHint = sexWaits
     ? t("individual.edit.sexRequestWaiting", {
         sex: t(
@@ -122,7 +122,7 @@ export function IdentitySection({
             : "individual.sexRequest.female",
         ),
       })
-    : individual.is_registered && !individual.sex_editor
+    : individual.sex_by_request
       ? t("individual.edit.sexByRequest")
       : undefined;
   const colorName = "color" in formData ? formData.color : individual.color;

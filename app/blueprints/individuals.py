@@ -176,6 +176,7 @@ def _with_viewer_rights(individual, user_uuid):
     (User.can_view_certificate, ADR-0016), the same check as GET /api/v2/certificates/<number>.
     `current_certificate`: the current v2 certificate's public verification link, for everyone who may see
     the rabbit; null for a v1 or paper certificate, which has no verification page.
+    `can_issue_certificate`: may issue or update the certificate (the breeder, User.can_issue_certificate, #141).
     `sex_editor`: decides requests to change the sex (#368). `sex_by_request`: holds the rabbit but changes the sex
     only by a request (a certificate, and the rabbit has left its origin herd). `sex_request`: the open request, for
     those who may edit the rabbit; its sender's name only for a `sex_editor`.
@@ -184,6 +185,7 @@ def _with_viewer_rights(individual, user_uuid):
     model = Individual.get_by_id(individual["id"])
     individual["can_transfer"] = bool(user and user.can_transfer(individual["id"]))
     individual["can_view_certificate"] = bool(user and user.can_view_certificate(model))
+    individual["can_issue_certificate"] = bool(user and user.can_issue_certificate(model))
     current = (
         DigitalCertificateV2.select(DigitalCertificateV2.verification_token, DigitalCertificateV2.issued_at)
         .where((DigitalCertificateV2.individual == model) & (DigitalCertificateV2.is_current == True))  # noqa: E712

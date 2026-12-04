@@ -364,7 +364,12 @@
       "sexByRequest": "Könet står på intyget. Ändringen skickas till genbanksansvarig.",
       "sexRequestWaiting": "Ändringen till {{sex}} väntar hos genbanksansvarig.",
       "sexRequestSent": "Ändringen av kön har skickats till genbanksansvarig.",
-      "sexNotSent": "De andra ändringarna är sparade, men könet skickades inte: {{error}}"
+      "sexNotSent": "De andra ändringarna är sparade, men könet skickades inte: {{error}}",
+      "correctPaperSex": "Rätta könet på pappersintyget också.",
+      "certificateOldSex": "Intyget visar det gamla könet.",
+      "certificateKeepsSex": "Intyget visar könet från när det utfärdades.",
+      "updateCertificate": "Uppdatera intyget",
+      "certificateUpdated": "Intyget är uppdaterat."
     },
     "breadcrumb": {
       "myHerd": "Min besättning",

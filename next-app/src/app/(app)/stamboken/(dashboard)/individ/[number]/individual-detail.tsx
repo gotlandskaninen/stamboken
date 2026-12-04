@@ -77,6 +77,7 @@ import {
   correctHerdTracking,
   undoHerdTrackingOperation,
   requestSexChange,
+  updateCertificate,
 } from "./actions";
 import { useTranslation } from "react-i18next";
 
@@ -299,6 +300,10 @@ export function IndividualDetail({
   const [renamed, setRenamed] = React.useState(false);
   // A request to change the sex of a rabbit with a certificate went to the genebank manager (#368).
   const [sexSent, setSexSent] = React.useState(false);
+  // A new sex saved on a rabbit with a certificate: the paper one is corrected by hand, a digital one updated (#368).
+  const [resexed, setResexed] = React.useState<"paper" | "digital" | null>(
+    null,
+  );
   const [voidTarget, setVoidTarget] = React.useState<{
     row: HerdTrackingRow;
     mode: VoidMode;
@@ -473,9 +478,9 @@ export function IndividualDetail({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Kön on a certificate (#368): the genebank manager and admin save it in the PATCH; everyone else
+  // Kön on a certificate (#368): the breeder, the genebank manager and admin save it in the PATCH; a buyer
   // sends it as a request to the manager, so it stays out of the PATCH.
-  const sexByRequest = !!individual.is_registered && !individual.sex_editor;
+  const sexByRequest = !!individual.sex_by_request;
   const { sex: formSex, ...described } = formData;
   const toSave = sexByRequest ? described : formData;
   const requestedSex =
@@ -523,6 +528,17 @@ export function IndividualDetail({
             (toSave.name ?? "") !== (individual.name ?? "") &&
             !!(saved?.digital_certificate || saved?.current_certificate),
         );
+        const sexChanged =
+          "sex" in toSave && (toSave.sex ?? "") !== (individual.sex ?? "");
+        setResexed(
+          !sexChanged
+            ? null
+            : saved?.digital_certificate
+              ? "digital"
+              : saved?.certificate
+                ? "paper"
+                : null,
+        );
       }
       if (requestedSex) {
         const sent = await requestSexChange(
@@ -544,6 +560,21 @@ export function IndividualDetail({
       clearFormData(individual.number || "");
       setFormData({});
       setIsEditing(false);
+    });
+  };
+
+  const handleUpdateCertificate = () => {
+    startTransition(async () => {
+      const result = await updateCertificate(individual.number || "");
+      if (!result.success)
+        return showSnackbar(
+          result.error === "unexpected_error"
+            ? t("individual.edit.unexpectedError")
+            : result.error,
+          "error",
+        );
+      setResexed(null);
+      showSnackbar(t("individual.edit.certificateUpdated"), "success");
     });
   };
 
@@ -744,6 +775,29 @@ export function IndividualDetail({
         {renamed && (
           <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
             {t("individual.edit.certificateKeepsName")}
+          </p>
+        )}
+
+        {resexed && (
+          <p role="status" style={{ margin: "0 0 var(--sb-s-4)" }}>
+            {resexed === "paper"
+              ? t("individual.edit.correctPaperSex")
+              : individual.can_issue_certificate
+                ? t("individual.edit.certificateOldSex")
+                : t("individual.edit.certificateKeepsSex")}
+            {resexed === "digital" && individual.can_issue_certificate && (
+              <>
+                {" "}
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={handleUpdateCertificate}
+                  disabled={isPending}
+                >
+                  {t("individual.edit.updateCertificate")}
+                </Button>
+              </>
+            )}
           </p>
         )}
 
