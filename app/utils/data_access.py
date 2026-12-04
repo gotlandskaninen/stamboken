@@ -3055,6 +3055,16 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
                     individuals_dict.append(ind)
                 b = breedings.as_dict()
                 b["individuals"] = individuals_dict
+                # Roster rows with a decided fate but no registered rabbit: kits the
+                # breeder has accounted for (registered ones are in "individuals").
+                b["bunnies_decided"] = (
+                    Bunny.select()
+                    .where(
+                        Bunny.breeding == breedings.id,
+                        Bunny.fate.in_(["kept_unregistered", "sold_unregistered", "culled", "died"]),
+                    )
+                    .count()
+                )
                 breedings_dict.append(b)
 
             return breedings_dict

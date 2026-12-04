@@ -81,6 +81,89 @@ describe("OversiktTab Att göra (#169)", () => {
   });
 });
 
+describe("OversiktTab Kullista (#396)", () => {
+  const litter = (over: Record<string, unknown>) => ({
+    id: 51,
+    mother: "G9001-2101",
+    mother_name: "Majros",
+    father: "G9002-2005",
+    birth_date: daysAgo(50),
+    breed_date: daysAgo(81),
+    litter_size: 6,
+    litter_size6w: 5,
+    individuals: [{ number: "G9001-2501" }, { number: "G9001-2502" }],
+    bunnies_decided: 3,
+    ...over,
+  });
+  const renderWith = (b: unknown[]) => {
+    render(
+      <OversiktTab
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={b as any}
+        herdNumber="G9001"
+        genebankId={1}
+        onGoTab={vi.fn()}
+        onNewLitter={vi.fn()}
+        onNewMating={vi.fn()}
+      />,
+    );
+  };
+
+  it("clears when registered kits plus decided roster rows reach the count", () => {
+    renderWith([litter({})]);
+    expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
+  });
+
+  it("stays while a kit is unaccounted for", () => {
+    renderWith([litter({ bunnies_decided: 2 })]);
+    expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+  });
+
+  it("is not shown for a litter born over a year ago", () => {
+    renderWith([litter({ birth_date: daysAgo(400), bunnies_decided: 0 })]);
+    expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
+  });
+
+  it("is not shown before six weeks", () => {
+    renderWith([litter({ birth_date: daysAgo(30), bunnies_decided: 0 })]);
+    expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
+  });
+});
+
+describe("OversiktTab Senaste kaninerna (#396)", () => {
+  it("lists the newest rabbits by birth date, not by number", () => {
+    const mk = (number: string, id: number, birth_date: string) => ({
+      number,
+      id,
+      birth_date,
+      is_active: true,
+      name: `Kanin${number}`,
+    });
+    // sorted by number as the API returns them; the newest is G9001-2001
+    const individuals = [
+      mk("G9001-2001", 6, "2026-09-01"),
+      mk("G9001-2101", 1, "2021-01-01"),
+      mk("G9001-2102", 2, "2021-02-01"),
+      mk("G9001-2103", 3, "2021-03-01"),
+      mk("G9001-2104", 4, "2021-04-01"),
+      mk("G9001-2105", 5, "2021-05-01"),
+    ];
+    render(
+      <OversiktTab
+        herd={{ herd: "G9001", individuals }}
+        breedings={[]}
+        herdNumber="G9001"
+        genebankId={1}
+        onGoTab={vi.fn()}
+        onNewLitter={vi.fn()}
+        onNewMating={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText(/G9001-2001/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/G9001-2101/)).not.toBeInTheDocument();
+  });
+});
+
 describe("OversiktTab Snabbåtgärder", () => {
   it("adds a rabbit with the same form as the Kaniner tab", () => {
     renderTab();

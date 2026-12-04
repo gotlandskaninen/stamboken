@@ -79,9 +79,14 @@ export default function OversiktTab({
     .filter((b) => !b.birth_date && b.breed_date)
     .sort((a, b) => (a.breed_date || "").localeCompare(b.breed_date || ""));
 
-  // Same "last five active" selection as the old recentRabbits,
-  // newest first for display
-  const recent = active.slice(-5).reverse();
+  // The API lists rabbits by number; the newest five are by birth date, then id
+  const recent = [...active]
+    .sort(
+      (a, b) =>
+        (b.birth_date || "").localeCompare(a.birth_date || "") ||
+        (b.id ?? 0) - (a.id ?? 0),
+    )
+    .slice(0, 5);
 
   // Single clock read for the derived "days since" values below. The tab only
   // renders behind the isHydrated gate in min-besattning-content.tsx, so a
@@ -112,8 +117,10 @@ export default function OversiktTab({
       (now - new Date(b.birth_date).getTime()) / 86400000,
     );
     const expected = b.litter_size6w ?? b.litter_size ?? 0;
-    const registered = b.individuals?.length ?? 0;
-    if (ageDays >= 42 && registered < expected) {
+    // Registered kits are in individuals; roster rows with a decided fate
+    // (never the registered ones) are the other accounted-for kits
+    const accounted = (b.individuals?.length ?? 0) + (b.bunnies_decided ?? 0);
+    if (ageDays >= 42 && ageDays < 365 && accounted < expected) {
       todos.push({
         badge: "Kullista",
         badgeCls: "sb-badge-lera",
