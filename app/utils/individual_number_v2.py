@@ -129,8 +129,9 @@ def suggest_litter_number(herd_identifier: str, birth_date: date, exclude_breedi
         }
     )
 
-    # Sort by date
-    all_entries.sort(key=lambda e: e["birth_date"])
+    # Born the same day: ordered by row id, as check_litter_order; a new row comes after every one
+    own = exclude_breeding_id if exclude_breeding_id is not None else float("inf")
+    all_entries.sort(key=lambda e: (e["birth_date"], own if e["is_candidate"] else e["breeding_id"]))
 
     # Assign correct numbers
     suggested = None

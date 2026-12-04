@@ -76,6 +76,17 @@ class TestSuggestLitterNumber(DatabaseTest):
         result = suggest_litter_number(herd.herd, date(2030, 1, 15))
         self.assertEqual(result["suggested"], 1)
 
+    def test_same_day_litters_ordered_by_id_as_check_litter_order(self):
+        """Born the same day, the litter with the lower id comes first, as check_litter_order counts (#397)."""
+        herd = self.herds[0]
+        lower = db.Breeding.create(breeding_herd_id=herd)  # a mating without dates, its birth registered now
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 3, 3), litter_number=1, litter_size=3)
+        result = suggest_litter_number(herd.herd, date(2030, 3, 3), exclude_breeding_id=lower.id)
+        self.assertEqual(result["suggested"], 1)
+        self.assertEqual([c["suggested_litter_number"] for c in result["conflicts"]], [2])
+        # A litter not created yet comes after every one born that day.
+        self.assertEqual(suggest_litter_number(herd.herd, date(2030, 3, 3)), {"suggested": 2, "conflicts": []})
+
 
 class TestGenerateIndividualNumber(DatabaseTest):
     """Tests for generate_individual_number()."""
@@ -893,6 +904,16 @@ class TestRegisterBirthAssignsLitterNumber(DatabaseTest):
         # All three distinct, all persisted.
         numbers = {db.Breeding.get_by_id(b.id).litter_number for b in (b_feb, b_may, b_mar)}
         self.assertEqual(numbers, {1, 2, 3})
+
+    def test_same_day_birth_of_a_lower_id_surfaces_the_conflict(self):
+        """The order check counts a lower id first on the same day: the birth says so, so the UI offers a renumber."""
+        herd = self.herds[0]
+        first, second = db.Breeding.create(breeding_herd_id=herd), db.Breeding.create(breeding_herd_id=herd)
+        da.register_birth({"id": second.id, "date": "2024-03-03", "litter_size": 4}, self.admin.uuid)  # -> 1
+        result = da.register_birth({"id": first.id, "date": "2024-03-03", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+        self.assertFalse(check_litter_order(herd.herd, 2024)["consistent"])
+        self.assertIn("litter_number_conflicts", result)
 
 
 class TestCreateIndividualRecord(DatabaseTest):
