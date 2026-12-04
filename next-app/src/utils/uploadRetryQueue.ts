@@ -10,7 +10,7 @@ import type { Mode } from "@/lib/mode";
 
 const DB_NAME = "herdbook-uploads";
 const STORE_NAME = "pending-photos";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 interface PendingUpload {
   number: string;
@@ -36,9 +36,11 @@ function openDB(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "number" });
-      }
+      // Version 1 keyed a photo by number alone, the same in both environments; its photos
+      // cannot tell which environment they belong to, so they go.
+      if (db.objectStoreNames.contains(STORE_NAME))
+        db.deleteObjectStore(STORE_NAME);
+      db.createObjectStore(STORE_NAME, { keyPath: ["env", "number"] });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -74,11 +76,14 @@ export async function getPendingUploads(): Promise<PendingUpload[]> {
   });
 }
 
-export async function removePendingUpload(number: string): Promise<void> {
+export async function removePendingUpload(
+  env: Mode,
+  number: string,
+): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).delete(number);
+    tx.objectStore(STORE_NAME).delete([env, number]);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -111,7 +116,7 @@ export async function retryPendingUploads(
   for (const item of pending) {
     // Drop expired or exhausted items without attempting upload.
     if (isExpired(item, now) || !shouldRetry(item)) {
-      await removePendingUpload(item.number);
+      await removePendingUpload(item.env, item.number);
       continue;
     }
     // A photo taken in the other environment waits for a tab in its own.
@@ -119,12 +124,12 @@ export async function retryPendingUploads(
 
     try {
       await uploadFn(item.number, item.blob);
-      await removePendingUpload(item.number);
+      await removePendingUpload(item.env, item.number);
       retried++;
     } catch {
       const nextAttempts = (item.attempts ?? 0) + 1;
       if (nextAttempts >= MAX_ATTEMPTS) {
-        await removePendingUpload(item.number);
+        await removePendingUpload(item.env, item.number);
       } else {
         await putPendingUpload({ ...item, attempts: nextAttempts });
       }
