@@ -38,6 +38,7 @@ function parse(text: string): Block {
     // ${name} is a variable inside an argument, not a block.
     if (ch === "$" && text[i + 1] === "{") {
       const end = text.indexOf("}", i);
+      if (end === -1) throw new Error("unclosed ${ in an nginx config");
       buf += text.slice(i, end + 1);
       i = end;
       continue;
@@ -73,7 +74,12 @@ function parse(text: string): Block {
   return root;
 }
 
-const headerName = (stmt: string) => stmt.split(" ")[1].toLowerCase();
+// nginx reads "Name" and Name as the same header.
+const headerName = (stmt: string) =>
+  stmt
+    .split(" ")[1]
+    .replace(/^(["'])(.*)\1$/, "$2")
+    .toLowerCase();
 
 type Case = {
   file: string;
@@ -143,6 +149,10 @@ describe("nginx security headers in location blocks", () => {
       'add_header Cache-Control "x; y" always',
       "add_header X-Request-ID ${request_id}",
     ]);
+    expect(headerName('add_header "Strict-Transport-Security" x')).toBe(
+      "strict-transport-security",
+    );
+    expect(() => parse("add_header X ${a")).toThrow();
   });
 
   it("finds the production vhosts", () => {
