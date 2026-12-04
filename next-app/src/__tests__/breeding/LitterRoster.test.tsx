@@ -11,16 +11,17 @@ import "@/i18n";
 import { LitterRoster } from "@/components/herd/LitterRoster";
 import type { RosterBunny } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
-const { getLitterRoster, patchBunny } = vi.hoisted(() => ({
+const { getLitterRoster, patchBunny, addBunnies } = vi.hoisted(() => ({
   getLitterRoster: vi.fn(),
   patchBunny: vi.fn(),
+  addBunnies: vi.fn(),
 }));
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   getLitterRoster,
   patchBunny,
-  addBunnies: vi.fn(),
+  addBunnies,
   reorderRoster: vi.fn(),
 }));
 
@@ -76,7 +77,7 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
     );
 
     await screen.findByText(
-      "Kullen har 5 levande i rostern men 3 levande vid 6 veckor. Markera 2 kaniner som döda innan intyg kan utfärdas.",
+      "Kullen har 5 levande i kullistan men 3 levande vid 6 veckor. Markera 2 kaniner som döda innan intyg kan utfärdas.",
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Välj kaniner att markera som döda" }),
@@ -323,5 +324,102 @@ describe("LitterRoster Registrera on a kit that is not Obestämd", () => {
     );
     const button = await screen.findByRole("button", { name: "Registrera" });
     expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("LitterRoster registration order", () => {
+  it("offers Registrera only on the first kit still to be decided", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1, "culled"), kit(2), kit(3)],
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 9 }}
+        herdId="G1"
+      />,
+    );
+    const buttons = await screen.findAllByRole("button", {
+      name: "Registrera",
+    });
+    expect(buttons.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    fireEvent.mouseOver(buttons[2].parentElement!);
+    await screen.findByText(
+      "Ungarna registreras uppifrån i kullistan. Dra ungen uppåt om den ska registreras före de andra.",
+    );
+  });
+});
+
+describe("LitterRoster after changes outside the roster", () => {
+  it("reads the roster again when the litter changes", async () => {
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
+    const litter = { id: 1, birth_date: "2025-01-10", litter_size: 3 };
+    const { rerender } = render(
+      <LitterRoster breeding={{ ...litter, individuals: [] }} herdId="G1" />,
+    );
+    await screen.findAllByTestId("kit-row");
+    expect(getLitterRoster).toHaveBeenCalledTimes(1);
+
+    // "Lägg till kanin" registered a rabbit in the litter
+    rerender(
+      <LitterRoster
+        breeding={{ ...litter, individuals: [{ number: "G1-2512" }] }}
+        herdId="G1"
+      />,
+    );
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+
+    // "Ändra kull" changed the litter size
+    rerender(
+      <LitterRoster
+        breeding={{
+          ...litter,
+          litter_size: 4,
+          individuals: [{ number: "G1-2512" }],
+        }}
+        herdId="G1"
+      />,
+    );
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
+  });
+
+  it("reads the roster again when adding kits is refused as full", async () => {
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
+    addBunnies.mockResolvedValue({
+      success: false,
+      error: "Kullen har redan 2 av 2 ungar",
+      errorTitle: "litter_full",
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 2 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Lägg till/ }));
+    await screen.findByText(
+      "Kullen är full — det går inte att lägga till fler ungar än antalet födda.",
+    );
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+  });
+
+  it("reads the roster again when a fate is refused", async () => {
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
+    patchBunny.mockResolvedValue({ success: false, error: "conflict" });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 2 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.change(await screen.findByLabelText("Öde"), {
+      target: { value: "culled" },
+    });
+    await screen.findByText("Kunde inte spara öde");
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
   });
 });

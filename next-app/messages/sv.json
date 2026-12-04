@@ -525,12 +525,17 @@
     "registerDisabledFate": "Bara en unge som är Obestämd kan registreras",
     "fateLabel": "Öde",
     "dragTooltip": "Dra för att ändra ordning",
-    "syncWarning": "Kullen har {{alive}} levande i rostern men {{alive6w}} levande vid 6 veckor. Markera {{count}} kaniner som döda innan intyg kan utfärdas.",
+    "syncWarning": "Kullen har {{alive}} levande i kullistan men {{alive6w}} levande vid 6 veckor. Markera {{count}} kaniner som döda innan intyg kan utfärdas.",
     "markDeadChoose": "Välj kaniner att markera som döda",
     "markDeadHint": "De nedersta obestämda ungarna är förvalda. Ändra valet om det var andra som dog.",
     "markDeadConfirm": "Markera {{count}} som döda",
     "markDeadCancel": "Avbryt",
-    "markDeadCheckbox": "Markera unge {{position}} som död"
+    "markDeadCheckbox": "Markera unge {{position}} som död",
+    "errorLitterSizeRequired": "Fyll i antal födda i kullen innan en unge kan registreras.",
+    "errorFullBorn": "Kullen är full: alla {{born}} födda ungar har redan individnummer.",
+    "errorCertificateQuota": "Kullen har inga fler intyg kvar: {{max}} intyg, lika många som var levande vid 6 veckor, är redan utfärdade.",
+    "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Skapa intyget från kaninens sida.",
+    "registerDisabledOrder": "Ungarna registreras uppifrån i kullistan. Dra ungen uppåt om den ska registreras före de andra."
   },
   "bunny": {
     "fate": {
