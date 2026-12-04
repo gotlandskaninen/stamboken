@@ -277,10 +277,13 @@ export function RegisterRabbitDialog({
     if (!open || !paper || !paperNumberReady || litter === null) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const result = await checkIndividualNumber({
-        ...litter,
-        paper_number: paperNumber.trim(),
-      });
+      const result = await checkIndividualNumber(
+        {
+          ...litter,
+          paper_number: paperNumber.trim(),
+        },
+        mode,
+      );
       if (!cancelled) setNumberCheck(result.success ? result.data : null);
     }, 400);
     return () => {
@@ -296,6 +299,7 @@ export function RegisterRabbitDialog({
     motherNumber,
     fatherNumber,
     birthDateIso,
+    mode,
   ]);
 
   // A litter's count alive at 6 weeks is asked for when missing or only preliminary: the certificate's replaces it
@@ -371,26 +375,29 @@ export function RegisterRabbitDialog({
             // the mating the dialog named, or none: another one at the API is a 409 (#352)
             open_mating_id: openMating?.id ?? null,
           };
-      const result = await registerIndividual({
-        ...litter,
-        sex: sex === "unknown" ? null : sex,
-        color,
-        name: name || undefined,
-        color_note: colorNote || undefined,
-        eye_color: eyeColor || undefined,
-        claw_color: clawColor || undefined,
-        belly_color: bellyColor || undefined,
-        hair_notes: hairNotes || undefined,
-        rex,
-        certificate_type: certificateType,
-        paper_certificate: paper ? paperCertificate : undefined,
-        paper_number: paper ? paperNumber.trim() : undefined,
-        resolution,
-        litter_size6w: litterSize6w ? parseInt(litterSize6w) : undefined,
-        // A paper certificate takes the paper's position (the API decides)
-        position: unlocked && !paper ? selectedPosition : undefined,
-        without_photo_reason: withoutPhotoReason,
-      });
+      const result = await registerIndividual(
+        {
+          ...litter,
+          sex: sex === "unknown" ? null : sex,
+          color,
+          name: name || undefined,
+          color_note: colorNote || undefined,
+          eye_color: eyeColor || undefined,
+          claw_color: clawColor || undefined,
+          belly_color: bellyColor || undefined,
+          hair_notes: hairNotes || undefined,
+          rex,
+          certificate_type: certificateType,
+          paper_certificate: paper ? paperCertificate : undefined,
+          paper_number: paper ? paperNumber.trim() : undefined,
+          resolution,
+          litter_size6w: litterSize6w ? parseInt(litterSize6w) : undefined,
+          // A paper certificate takes the paper's position (the API decides)
+          position: unlocked && !paper ? selectedPosition : undefined,
+          without_photo_reason: withoutPhotoReason,
+        },
+        mode,
+      );
       if (result.success) {
         setConflict(null);
         const ind = result.data.individual;

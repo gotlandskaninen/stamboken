@@ -4,6 +4,7 @@ import React, { useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { updateHerd } from "./actions";
+import { useMode } from "@/lib/mode-context";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import PrivacyChips from "@/components/herd-contact/PrivacyChips";
@@ -51,6 +52,7 @@ export default function BesattningCard({
   herdNumber: string;
 }) {
   const router = useRouter();
+  const env = useMode();
   const { addNotification } = useNotifications();
   const { showSnackbar } = useSnackbar();
   const [editing, setEditing] = React.useState(false);
@@ -84,7 +86,7 @@ export default function BesattningCard({
           ]),
         );
       const result = changed.length
-        ? await updateHerd(herdNumber, body)
+        ? await updateHerd(herdNumber, body, env)
         : { success: true as const };
       if (result.success) {
         setEditing(false);
