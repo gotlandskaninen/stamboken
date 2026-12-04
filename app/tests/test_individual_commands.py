@@ -998,6 +998,13 @@ class TestMoveToLitter(IndividualTest):
         self.assertEqual((row.breeding_id, row.slot_order), (litter.id, 2))
         self.assertFalse(db.Bunny.select().where(db.Bunny.breeding == old).exists())
 
+    def test_move_to_the_same_litter_keeps_the_roster_order(self):
+        ind = self.individuals[0]
+        row = db.Bunny.create(breeding=ind.breeding_id, slot_order=1, individual=ind, fate="registered")
+        db.Bunny.create(breeding=ind.breeding_id, slot_order=2)
+        self._move(self.admin, db.Breeding.get_by_id(ind.breeding_id), ind=ind)
+        self.assertEqual(db.Bunny.get_by_id(row.id).slot_order, 1)
+
     def test_roster_row_left_in_a_third_litter_stays(self):
         """A row left behind by an earlier move is in a litter this move never locks: it is not touched."""
         ind = self.individuals[0]
