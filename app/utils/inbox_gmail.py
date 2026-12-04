@@ -755,13 +755,16 @@ def ask_breeder(
         if holder is None or _normalize(holder.email) is None:
             raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")
         recipients, herd_id = [("member", holder.id)], chosen.id
+        detail["herd"] = chosen.herd  # the history keeps whose holder was asked when the mail row is gone
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     for recipient in recipients:
-        manager = {"manager": recipient[1]} if to == "genbanksansvarig" else {}  # checked again when it goes
+        # Who it was for, checked again when it goes: still a manager of the item's genebank, still the herd's holder.
+        manager = {"manager": recipient[1]} if to == "genbanksansvarig" else {}
+        holder = {"holder": recipient[1], "herd": herd_id} if to == "innehavaren" else {}
         enqueue_mail(
             "inlasning.fraga",
             *recipient,
-            {"item_id": item.id, "event_id": event.id, **manager},
+            {"item_id": item.id, "event_id": event.id, **manager, **holder},
             ref=("inbox_item", item.id),
             herd=herd_id,
             genebank=item.genebank_id,
@@ -790,8 +793,8 @@ def _cropped(document, rect, rotation, straighten):
 def _question_mail(params):
     """The question as it stands when the mail goes, with its frame cut from the original; none once its text is
     purged, nor, for a question to the holder, once the item is closed (a reply to the sender may be what closes it,
-    "Besvarat"), nor to one who is no longer a manager of the item's genebank. The frame is left out when the original
-    is gone."""
+    "Besvarat"), nor to one who is no longer a manager of the item's genebank or the holder of the herd asked. The frame
+    is left out when the original is gone."""
     event = InboxEvent.get_or_none((InboxEvent.id == params["event_id"]) & (InboxEvent.item == params["item_id"]))
     if event is None or "text" not in (event.detail or {}):
         return None
@@ -804,6 +807,8 @@ def _question_mail(params):
         managers = inbox.queue_workers(genebank, managers_only=True) if genebank else []
         if params.get("manager") not in {manager.id for manager in managers}:
             return None
+    if "holder" in params and getattr(inbox.herd_holder(params["herd"]), "id", None) != params["holder"]:
+        return None
     detail, attachments = event.detail, []
     document = InboxDocument.get_or_none(InboxDocument.id == detail["document"]) if "crop" in detail else None
     if document is not None and document.original_path is not None:

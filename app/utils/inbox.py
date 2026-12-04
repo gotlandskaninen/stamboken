@@ -1364,7 +1364,7 @@ def item_detail(item, user):
         "can_ask_managers": handles and bool(other_managers(item, user)),
         "documents": [
             # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
-            {**shown, "breeder_herd": getattr(breeder_herd(item, document), "herd", None) if handles else None}
+            {**shown, "breeder_herd": _suggested(item, document, user) if handles else None}
             for shown, document in zip(documents_json(documents, report_photo(item), user), documents, strict=True)
         ],
         "events": [
@@ -1382,6 +1382,12 @@ def item_detail(item, user):
         "registered": registered_rabbit(item),
         "sex_change": sex_change(item) if item.ref_type == SEX_CHANGE else None,
     }
+
+
+def _suggested(item, document, user):
+    """The breeder's herd code for the form, only when `user` may ask it (…/fraga-besattning refuses another)."""
+    herd = breeder_herd(item, document)
+    return herd.herd if herd is not None and can_handle(user, herd.genebank_id) else None
 
 
 def reply_names(events):
@@ -1420,11 +1426,15 @@ def questions_sent(item):
     sent = {}
     for r in rows:
         mail = sent.setdefault(r.params.get("event_id"), {"names": [], "herd": numbers.get(r.herd_id), "statuses": []})
-        mail["names"].append(names.get(r.recipient_kind, {}).get(r.recipient_id))
+        mail["names"].append((names.get(r.recipient_kind, {}).get(r.recipient_id), r.status))
         mail["statuses"].append(r.status)
     return {
         event_id: {
-            "name": ", ".join(filter(None, mail["names"])) or None,
+            # Those it went to: a copy stopped on its way (no longer a manager) names nobody, unless all were.
+            "name": ", ".join(
+                filter(None, [n for n, s in mail["names"] if s != "cancelled"] or [n for n, _ in mail["names"]])
+            )
+            or None,
             "herd": mail["herd"],
             "status": min(mail["statuses"], key=lambda s: _MAIL_CONCERN.index(s) if s in _MAIL_CONCERN else 0),
         }

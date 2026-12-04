@@ -1019,11 +1019,13 @@ class TestAskBreeder(GmailTest):
                 "straighten": 0,
                 "crop": crop,
                 "to": "innehavaren",
+                "herd": "G1",
             },
         )
         (row,) = self.questions()
         self.assertEqual((row.recipient_kind, row.recipient_id), ("member", self.asked.id))
-        self.assertEqual(row.params, {"item_id": self.item_id, "event_id": event.id})
+        expected = {"item_id": self.item_id, "event_id": event.id, "holder": self.asked.id, "herd": self.herds[0].id}
+        self.assertEqual(row.params, expected)  # whom it is for, checked again when it goes
         relay = self.relay()
         mail.send_pending()
         ((msg, _, to),) = relay.sent
@@ -1122,6 +1124,7 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         (row,) = self.questions()
         self.assertEqual((row.recipient_kind, row.recipient_id, row.herd_id), ("member", breeder.id, self.herds[1].id))
+        self.assertEqual(db.InboxEvent.get(db.InboxEvent.kind == "fraga").detail["herd"], "G2")  # kept past the row
         relay = self.relay()
         mail.send_pending()
         self.assertEqual([to for _, _, to in relay.sent], [["uppfodare@example.org"]])
@@ -1134,6 +1137,10 @@ class TestAskBreeder(GmailTest):
         db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
         detail = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()
         self.assertEqual((detail["documents"][0]["breeder_herd"], detail["can_ask_managers"]), ("G2", True))
+        mellerud_rabbit = db.Individual.select().where(db.Individual.origin_herd == self.herds[2].id).first()
+        db.InboxDocument.update(individual=mellerud_rabbit).where(db.InboxDocument.id == self.document.id).execute()
+        self.assertIsNone(self.suggested())  # M3: the helper works Gotland only, and could not ask it
+        db.InboxDocument.update(individual=None).where(db.InboxDocument.id == self.document.id).execute()
         self.login("mhjalp")  # works the queue, in Mellerud only: the suggestion may come from the register
         detail = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()
         self.assertEqual((detail["documents"][0]["breeder_herd"], detail["can_ask_managers"]), (None, False))
@@ -1229,6 +1236,16 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(relay.sent, [])
         self.assertEqual([q.status for q in self.questions()], ["cancelled"])
 
+    def test_a_question_to_a_herd_whose_holder_changed_before_it_went_never_goes(self):
+        self.assertEqual(self.ask(text="Fråga", herd="G1").status_code, 200)
+        membership = db.Membership.create(member_number=950)  # the herd changed hands meanwhile
+        db.Member.create(first_name="Ny", last_name="Innehavare", email="ny@example.org", membership=membership)
+        db.Herd.update(membership=membership).where(db.Herd.id == self.herds[0].id).execute()
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual(relay.sent, [])
+        self.assertEqual([q.status for q in self.questions()], ["cancelled"])
+
     def test_a_question_that_reached_one_manager_shows_as_sent(self):
         db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()
         self.user("ansvarig2@example.org", ("manager", self.herds[0].genebank_id))
@@ -1241,7 +1258,8 @@ class TestAskBreeder(GmailTest):
         shown = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()["events"]
         (mail_shown,) = [e["mail"] for e in shown if e["kind"] == "fraga"]
         self.assertEqual(mail_shown["status"], "sent")  # the question went; one copy was stopped
-        self.assertEqual(len(mail_shown["name"].split(", ")), 2)
+        second = db.User.get(db.User.email == "ansvarig2@example.org")
+        self.assertEqual(mail_shown["name"], inbox.person_names([second.id])[second.id])  # not the one stopped
 
     def test_a_manager_never_asks_only_themselves_and_an_item_without_a_genebank_asks_nobody(self):
         db.User.update(email="ansvarig@example.org").where(db.User.id == self.manager.id).execute()

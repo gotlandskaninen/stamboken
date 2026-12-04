@@ -80,16 +80,19 @@ export function MailThread({ item, paneT }: MailProps) {
           meta: null,
         };
       // Answered: a reply to this question's mail, or, for a question to the
-      // sender, a reply found by the case number alone (no `question` at all)
-      // before the next question: the sender has the case number from the
-      // receipt, the breeder and the managers answer the question's mail.
+      // sender (or one from before #377, without `to`), a reply found by the
+      // case number alone (no `question` at all) before the next question: the
+      // sender has the case number from the receipt, the breeder and the
+      // managers answer the question's mail.
       const next = exchange.slice(i + 1);
       const end = next.findIndex((n) => n.kind === "fraga");
       const answered =
         exchange.some(
           (n) => n.kind === "svar" && n.detail?.question === e.id,
         ) ||
-        (e.detail?.to === "avsandaren" &&
+        (!["innehavaren", "genbanksansvarig"].includes(
+          e.detail?.to as string,
+        ) &&
           (end < 0 ? next : next.slice(0, end)).some(
             (n) => n.kind === "svar" && n.detail?.question === undefined,
           ));

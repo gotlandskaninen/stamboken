@@ -386,7 +386,7 @@ annars `null`.
 `events` är postens historik, äldst först. `user` är `null` för systemets händelser. En `fraga`
 har också `mail`: `{"name": "Test Innehavare", "herd": "G1", "status": "sent"}`, alltså mottagarens
 namn (`null` för en mejlad posts adress, som historiken aldrig visar; flera namn, med kommatecken
-emellan, för en fråga till genbanksansvarig), besättningen och mejlkönens
+emellan, för en fråga till genbanksansvarig, utan dem vars mejl stoppades på vägen), besättningen och mejlkönens
 status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`, `blocked`), eller
 `null` när raden i mejlkön saknas. För flera mejl visas den status som mest behöver ses: studsat
 eller misslyckat före köat, och skickat före stoppat (frågan gick, fast ett mejl stoppades). Gränssnittet visar frågorna och svaren i ordning. Vid en fråga står
@@ -409,7 +409,7 @@ avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret)
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
-| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
+| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
@@ -1385,7 +1385,8 @@ Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
 Med `crop` bifogas utsnittet som JPEG, skuret ur originalet när mejlet skickas, utom när originalet
 hunnit raderas. Är frågans text gallrad när mejlet ska gå stoppas det. En fråga till innehavaren
 eller till genbanksansvarig stoppas också när posten har stängts, och en fråga till genbanksansvarig när
-mottagaren inte längre är genbanksansvarig för postens genbank. Ett svar till avsändaren går ändå, eftersom det kan vara
+mottagaren inte längre är genbanksansvarig för postens genbank, och en fråga till innehavaren när
+besättningen har bytt innehavare sedan frågan ställdes. Ett svar till avsändaren går ändå, eftersom det kan vara
 svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 
 Svaret kommer till föreningens brevlåda. Det läggs på posten som händelsen `svar`, med svarets

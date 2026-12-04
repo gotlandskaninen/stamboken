@@ -88,6 +88,10 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
     expect(
       screen.getByText(/Frågan går per mejl till innehavaren av M3\./),
     ).toBeVisible();
+    // A screen reader's name for the form never repeats the code it no longer asks.
+    expect(
+      screen.getByRole("form", { name: "Fråga uppfödaren" }),
+    ).toBeInTheDocument();
     send("Vilken färg?");
     await waitFor(() =>
       expect(askBreeder).toHaveBeenCalledWith(

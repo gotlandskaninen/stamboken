@@ -96,7 +96,7 @@ export function AskBreeder({
   return (
     <form
       className={styles.ask}
-      aria-label={label[to]}
+      aria-label={to === "innehavaren" ? "Fråga uppfödaren" : label[to]}
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {

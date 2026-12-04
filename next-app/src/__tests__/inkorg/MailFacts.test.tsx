@@ -101,6 +101,32 @@ describe("MailThread: questions and answers", () => {
   });
 });
 
+describe("MailThread: a question from before #377", () => {
+  it("still counts a reply found by the case number alone as its answer", () => {
+    const at = "2026-11-20T09:00:00+00:00";
+    const handler = { id: 7, name: "Handläggare" };
+    const thread = {
+      kind: "mail",
+      message: "Ett intyg.",
+      events: [
+        {
+          id: 1,
+          at,
+          kind: "fraga",
+          user: handler,
+          detail: { text: "Vem är fadern?" }, // no `to`, and its answer no `question`
+          mail: { name: "Test Innehavare", herd: "G1", status: "sent" },
+        },
+        { id: 2, at, kind: "svar", user: null, detail: { text: "G1-2001." } },
+      ],
+    } as unknown as InboxDetail;
+    render(<MailThread item={thread} />);
+    expect(
+      screen.getByText("Handläggare · skickat", { exact: true }),
+    ).toBeVisible();
+  });
+});
+
 describe("MailFacts", () => {
   it("renders a response from an older API without the new mail fields", () => {
     const mail = item({ not_saved: ["bilaga.txt"] });
