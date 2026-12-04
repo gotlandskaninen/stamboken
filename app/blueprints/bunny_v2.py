@@ -229,7 +229,7 @@ def _certificate_error_detail(exc) -> dict:
     field; the Individual stays promoted and the breeder can retry.
     """
     status = getattr(exc, "code", None) or 503
-    detail = getattr(exc, "description", None) or str(exc) or "Certificate issuance failed"
+    detail = getattr(exc, "description", None) or str(exc) or "Intyget kunde inte skapas"
     return {
         "type": "about:blank",
         "title": "certificate_issuance_failed",

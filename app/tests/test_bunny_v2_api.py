@@ -784,7 +784,7 @@ class TestBunnyPromote(DatabaseTest):
                 )
                 self.assertEqual(
                     problem["detail"],
-                    "Kullen har 3 levande i rostern men 2 levande vid 6 veckor. "
+                    "Kullen har 3 levande i kullistan men 2 levande vid 6 veckor. "
                     "Markera 1 kaniner som döda innan intyg kan utfärdas.",
                 )
                 self.assertFalse(db.Individual.select().where(db.Individual.breeding == litter).exists())

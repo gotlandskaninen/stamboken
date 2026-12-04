@@ -140,7 +140,7 @@ def delete_breeding_v2(breeding_id):
     # The shared da.delete_breeding cascades the roster for the legacy route,
     # whose UI cannot see roster rows.
     if Bunny.select().where(Bunny.breeding == breeding_id).exists():
-        return problem(409, "has_bunnies", "Kullen har ungar i rostret — ta bort dem först.")
+        return problem(409, "has_bunnies", "Kullen har ungar i kullistan. Ta bort dem i kullistan först.")
 
     # Capture genebank IDs before deletion
     from utils.cache_invalidation import get_genebank_ids_for_breeding
