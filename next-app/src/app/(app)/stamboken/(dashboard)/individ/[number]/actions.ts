@@ -15,6 +15,7 @@ interface Individual {
 export async function updateIndividual(
   number: string,
   data: Record<string, unknown>,
+  expectedMode: Mode, // the page's environment: a form left open never saves in the other one
 ) {
   try {
     const updated = await fetchApi<Individual>(
@@ -22,6 +23,7 @@ export async function updateIndividual(
       {
         method: "PATCH",
         body: JSON.stringify(data),
+        expectedMode,
       },
     );
     revalidatePath(`/stamboken/individ/${number}`);

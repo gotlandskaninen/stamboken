@@ -475,7 +475,11 @@ export function IndividualDetail({
 
   // Every write names the rabbit by id too: the server refuses if its number has passed to another rabbit.
   const save = (data: Record<string, unknown>) =>
-    updateIndividual(individual.number || "", { ...data, id: individual.id });
+    updateIndividual(
+      individual.number || "",
+      { ...data, id: individual.id },
+      mode,
+    );
 
   const handleFieldChange = (field: string, value: string | boolean | null) => {
     setFormData((prev) => ({ ...prev, [field]: value }));

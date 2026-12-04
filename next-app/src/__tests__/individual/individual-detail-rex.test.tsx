@@ -117,6 +117,7 @@ describe("individual-detail päls", () => {
       expect(updateIndividual).toHaveBeenCalledWith(
         "G1-2401",
         expect.objectContaining({ rex: true }),
+        "prod",
       ),
     );
     // Omläsning: servern ger tillbaka individen med rex true
@@ -233,6 +234,7 @@ describe("individual-detail namn och kön (#368)", () => {
       expect(updateIndividual).toHaveBeenCalledWith(
         "G1-2401",
         expect.objectContaining({ sex: "male" }),
+        "prod",
       ),
     );
     expect(requestSexChange).not.toHaveBeenCalled();
@@ -357,6 +359,7 @@ describe("individual-detail namn och kön (#368)", () => {
           sex: "male",
           id: 1,
         }),
+        "prod",
       ),
     );
   });
