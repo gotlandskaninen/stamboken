@@ -536,10 +536,10 @@ def _reply_sender(msg, sender, item, mailed=None):
         return None
     if item.ref_type == inbox.SEX_CHANGE:  # decided on the rabbit's page, where an answer would go unseen (#368)
         return None
-    # From the uploader's address as it is now: Mina inskick shows it as their answer, whatever the address is later.
-    uploader = item.sender_user_id is not None and sender == _normalize(item.sender_user.email)
-    if uploader and mailed == ("user", item.sender_user_id):
-        return {"sender_user": item.sender_user_id}  # our mail to the uploader, answered from their address
+    # Our mail to the uploader, answered from their address: theirs, whoever else has the address, and the one answer
+    # Mina inskick shows them (`uploader`). An address alone can be shared, so nothing else is marked.
+    if mailed == ("user", item.sender_user_id) and sender == _normalize(item.sender_user.email):
+        return {"sender_user": item.sender_user_id, "uploader": True}
     asked = MailMessage.select(MailMessage.recipient_id).where(
         (MailMessage.kind == "inlasning.fraga")
         & (MailMessage.ref_type == "inbox_item")
@@ -556,21 +556,12 @@ def _reply_sender(msg, sender, item, mailed=None):
         related |= Member.id == item.member_id
     # Anonymization locks the person first. If it is underway, retry the mail after it commits.
     members = (
-        Member.select(Member.id, Member.email, Member.user)
-        .where(related)
-        .order_by((Member.role == "huvudmedlem").desc(), Member.id)
+        Member.select(Member.id, Member.email).where(related).order_by((Member.role == "huvudmedlem").desc(), Member.id)
     )
-    found = [member for member in members.for_update("FOR SHARE NOWAIT") if sender == _normalize(member.email)]
-    # The member our mail went to, if the address is theirs. Else, on an upload, a member with an account other than
-    # the uploader's may have written it: theirs, and never marked the uploader's.
-    named = [member for member in found if mailed == ("member", member.id)]
-    others = (
-        [member for member in found if member.user_id not in (None, item.sender_user_id)] if item.sender_user_id else []
-    )
-    if found:
-        chosen = (named or others or found)[0]
-        return {"sender_member": chosen.id, **({"uploader": True} if uploader and not others else {})}
-    if uploader:
+    for member in members.for_update("FOR SHARE NOWAIT"):
+        if sender == _normalize(member.email):
+            return {"sender_member": member.id}
+    if item.sender_user_id and sender == _normalize(item.sender_user.email):
         return {"sender_user": item.sender_user_id}
     users = User.select(User.id, User.email).where(User.id.in_(asked.where(MailMessage.recipient_kind == "user")))
     for asked_user in users.order_by(User.id):  # the genebank's managers asked (…/fraga-genbanksansvarig)

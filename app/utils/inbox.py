@@ -1485,7 +1485,7 @@ def my_uploads(user):
         for item_id, number in query.tuples():
             rabbits.setdefault(item_id, []).append(number)
     asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
-    exchange = _sender_exchange(items, user)
+    exchange = _sender_exchange(items)
     waiting = _waiting_for_sender(items)
     return [
         {
@@ -1503,19 +1503,17 @@ def my_uploads(user):
     ]
 
 
-def _sender_exchange(items, user):
+def _sender_exchange(items):
     """
     "Mina inskick": each item's mails to its sender (…/svara, and the note on an incomplete item) and the sender's own
     answers to them, oldest first, as {kind, at, text}. No name and no address. A question to the breeder or the
-    managers, an answer to one, and anyone else's answer are not the sender's to see. An answer is the sender's when
-    it came from the account, from a member linked to it, or from the account's address when it came in (`uploader`,
-    set by the Gmail reader): an address compared now could be someone else's since. A purged row is left out.
+    managers, an answer to one, and anyone else's answer are not the sender's to see. An answer is the sender's only
+    when the Gmail reader marked it so (`uploader`): an answer to our mail to them, from their address. An address
+    alone can be shared, or someone else's since. A purged row is left out.
     """
     if not items:
         return {}
-    own = InboxEvent.detail.contains({"sender_user": user.id}) | InboxEvent.detail.contains({"uploader": True})
-    for member in Member.select(Member.id).where(Member.user == user.id):
-        own |= InboxEvent.detail.contains({"sender_member": member.id})
+    own = InboxEvent.detail.contains({"uploader": True})
     to_sender = ((InboxEvent.kind == "fraga") & InboxEvent.detail.contains({"to": "avsandaren"})) | (
         (InboxEvent.kind == "lage") & InboxEvent.detail.contains({"to": "ofullstandig"})
     )

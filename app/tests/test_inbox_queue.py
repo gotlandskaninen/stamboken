@@ -691,17 +691,9 @@ class TestUploaderAndNotices(InboxTest):
 
     def test_my_uploads_show_the_questions_to_me_and_my_own_answers_and_nothing_else(self):
         mine = self.item(0)
-        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
-
-        def member(email, user=None):
-            membership = db.Membership.create(
-                member_number=990 + db.Membership.select().count()
-            )  # one main member each
-            person = dict(first_name="Test", last_name="Medlem", email=email, membership=membership, user=user)
-            return db.Member.create(**person).id
-
-        linked, unlinked = member(None, self.owner.id), member("ny@example.org")
-        breeder = member("agare@example.org", self.manager.id)  # the breeder, whose address is the uploader's since
+        membership = db.Membership.create(member_number=990)
+        person = dict(first_name="Test", last_name="Medlem", membership=membership, user=self.owner.id)
+        linked = db.Member.create(**person).id
 
         def event(kind, **detail):
             user = self.helper.id if kind != "svar" else None
@@ -711,15 +703,16 @@ class TestUploaderAndNotices(InboxTest):
         to_breeder = event("fraga", text="Vilken färg?", to="innehavaren", herd="G2")
         event("fraga", text="Godkänns färgen?", to="genbanksansvarig")
         event("lage", **{"from": "tagen", "to": "ofullstandig", "note": "Baksidan saknas."})
-        event("svar", text="2025.", question=asked, sender_user=self.owner.id)
-        event("svar", text="Från kontots medlem.", sender_member=linked)
-        event("svar", text="Från min adress då.", sender_member=unlinked, uploader=True)
-        event("svar", text=None, documents=[], sender_user=self.owner.id)  # only a photo
-        event("svar", text="Viltgrå.", sender_member=breeder)  # not theirs, though the address is
-        event("svar", text="Också viltgrå.", question=to_breeder, sender_user=self.owner.id)  # to a question not shown
+        event("svar", text="2025.", question=asked, sender_user=self.owner.id, uploader=True)
+        event("svar", text="Här är baksidan.", question=None, sender_user=self.owner.id, uploader=True)
+        event("svar", text=None, documents=[], question=None, sender_user=self.owner.id, uploader=True)  # a photo
+        # Not marked when it came in: matched by "(ärende N)" or by an address alone, which can be shared.
+        event("svar", text="Bara ärendenumret.", sender_user=self.owner.id)
+        event("svar", text="Från kontots medlems adress.", sender_member=linked)
+        event("svar", text="Också viltgrå.", question=to_breeder, sender_user=self.owner.id, uploader=True)  # not shown
         event("svar", text="Ja.", sender_user=self.manager.id)
         event("svar", text="Okänd.", sender_member=None)
-        self.login("agare@example.org")  # the address is the account's login
+        self.login("owner")
         (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
         self.assertEqual(
             [(row["kind"], row["text"]) for row in shown["exchange"]],
@@ -727,15 +720,14 @@ class TestUploaderAndNotices(InboxTest):
                 ("fraga", "Vilket år?"),
                 ("fraga", "Baksidan saknas."),
                 ("svar", "2025."),
-                ("svar", "Från kontots medlem."),
-                ("svar", "Från min adress då."),
+                ("svar", "Här är baksidan."),
                 ("svar", None),
             ],
         )
         self.assertTrue(all(set(row) == {"kind", "at", "text"} for row in shown["exchange"]))  # no name, no address
 
         inbox_purge._clear_text([mine.id])  # the purge takes the text and who answered: nothing is left to show
-        event("svar", text="Sent svar på frågan.", question=asked, sender_user=self.owner.id)  # it may quote it
+        event("svar", text="Sent svar.", question=asked, sender_user=self.owner.id, uploader=True)  # it may quote it
         (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
         self.assertEqual(shown["exchange"], [])
 

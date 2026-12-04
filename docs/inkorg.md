@@ -1536,18 +1536,13 @@ länka till kaninens sida. `sex_change` är ett byte av kön, se
 och `text`. `fraga` är ett mejl från "Svara avsändaren" (`…/svara`) eller anteckningen när posten
 markerades ofullständig, och `svar` är uppladdarens svar.
 
-- Ett svar är uppladdarens när det kom från kontot, från en medlem som är kopplad till kontot, eller
-  från kontots adress när svaret kom in. Mejlläsaren avgör det när svaret kommer in:
-  - Ett svar från kontots adress på ett mejl som vi skickade till uppladdaren sparas som
-    uppladdarens (`sender_user`), också när en medlem har samma adress.
-  - Annars jämförs adressen med medlemmarna som hör till posten: innehavaren, de tillfrågade och
-    länkens medlem. Ett svar på ett mejl till en av dem sparas under den medlemmen. Har en medlem med
-    ett annat konto adressen sparas svaret annars under den medlemmen, eftersom adressen inte kan
-    avgöra vems svaret är.
-  - Svaret märks med `uploader` när det kom från kontots adress och ingen av medlemmarna med adressen
-    har ett annat konto. Ett svar under en medlem med ett annat konto visas aldrig.
-
-  Adressen jämförs aldrig när listan visas, eftersom en medlem kan ha fått adressen senare.
+- Ett svar är uppladdarens bara när mejlläsaren märkte det med `uploader` när det kom in. Svaret
+  ska komma från kontots adress och svara på ett mejl som vi skickade till uppladdaren: "Svara
+  avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som uppladdarens
+  (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering inte tar det.
+- Andra svar visas inte. Det gäller svar som bara hittades på "(ärende N)", svar från en annan adress
+  och svar från tiden före märkningen. En adress kan vara delad, eller ha bytt ägare, så adressen
+  ensam avgör inte vems svaret är.
 - Ett svar utan text, till exempel med bara bilder, har `text` `null`.
 - Frågor till uppfödaren eller genbanksansvarig visas inte, och inte heller svaren på dem eller
   andras svar.
