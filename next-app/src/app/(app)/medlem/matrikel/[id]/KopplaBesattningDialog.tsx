@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import { Dialog } from "@mui/material";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { statusLabel } from "@/lib/membershipStatus";
-import { readModeCookieClient } from "@/lib/mode";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
 import { linkMembershipHerd } from "../actions";
@@ -173,6 +173,7 @@ export function KopplaBesattningDialog({
   membershipId: number;
   onClose: () => void;
 }) {
+  const env = useMode();
   const [banks, setBanks] = useState<{ id: number; name: string }[] | null>(
     null,
   );
@@ -196,7 +197,7 @@ export function KopplaBesattningDialog({
   useEffect(() => {
     const ctrl = new AbortController();
     const base =
-      (readModeCookieClient() === "demo" &&
+      (env === "demo" && // the tab's environment, where the herd is linked
         process.env.NEXT_PUBLIC_API_TEST_URL) ||
       "/api";
     const path = bank
@@ -225,7 +226,7 @@ export function KopplaBesattningDialog({
     }
     void load();
     return () => ctrl.abort();
-  }, [membershipId, bank]);
+  }, [membershipId, bank, env]);
 
   const chooseBank = (value: string) => {
     setBank(value);
@@ -244,6 +245,7 @@ export function KopplaBesattningDialog({
         result = await linkMembershipHerd(
           membershipId,
           selected.id,
+          env,
           confirmation?.confirm_token,
         );
       } catch {

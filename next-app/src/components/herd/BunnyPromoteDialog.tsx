@@ -191,17 +191,20 @@ export function BunnyPromoteDialog({
     if (!open || !paper || !paperNumberReady) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const result = await checkIndividualNumber({
-        breeding_id: breeding.id,
-        paper_number: paperNumber.trim(),
-      });
+      const result = await checkIndividualNumber(
+        {
+          breeding_id: breeding.id,
+          paper_number: paperNumber.trim(),
+        },
+        mode,
+      );
       if (!cancelled) setNumberCheck(result.success ? result.data : null);
     }, 400);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, paper, paperNumber, paperNumberReady, breeding.id]);
+  }, [open, paper, paperNumber, paperNumberReady, breeding.id, mode]);
 
   const translateError = (raw: string, title?: string): string => {
     const key = title || raw;
@@ -245,23 +248,29 @@ export function BunnyPromoteDialog({
 
   const doPromote = async (resolution?: NumberResolution): Promise<boolean> => {
     setError(null);
-    const result = await promoteBunny(bunny.id, {
-      certificate_type: certificateType,
-      paper_certificate: paper ? paperCertificate : undefined,
-      paper_number: paper ? paperNumber.trim() : undefined,
-      resolution,
-      // Saved on the litter by the registration itself: a refusal leaves it unset
-      litter_size6w: needsLitterSize6w ? parseInt(litterSize6w, 10) : undefined,
-      sex: sex || undefined,
-      name: name || undefined,
-      color: color || undefined,
-      color_note: colorNote || undefined,
-      eye_color: eyeColor || undefined,
-      claw_color: clawColor || undefined,
-      belly_color: bellyColor || undefined,
-      hair_notes: hairNotes || undefined,
-      rex,
-    });
+    const result = await promoteBunny(
+      bunny.id,
+      {
+        certificate_type: certificateType,
+        paper_certificate: paper ? paperCertificate : undefined,
+        paper_number: paper ? paperNumber.trim() : undefined,
+        resolution,
+        // Saved on the litter by the registration itself: a refusal leaves it unset
+        litter_size6w: needsLitterSize6w
+          ? parseInt(litterSize6w, 10)
+          : undefined,
+        sex: sex || undefined,
+        name: name || undefined,
+        color: color || undefined,
+        color_note: colorNote || undefined,
+        eye_color: eyeColor || undefined,
+        claw_color: clawColor || undefined,
+        belly_color: bellyColor || undefined,
+        hair_notes: hairNotes || undefined,
+        rex,
+      },
+      mode,
+    );
 
     setNumberConflict(result.success ? null : (result.numberCheck ?? null));
     if (!result.success && result.numberCheck) return false;
@@ -278,9 +287,11 @@ export function BunnyPromoteDialog({
     }
     if (result.errorTitle === "roster_alive_exceeds_6w" && needsLitterSize6w) {
       // Kept on the litter after all, so the roster offers the kits to mark dead
-      await updateBreeding(breeding.id, {
-        litter_size6w: parseInt(litterSize6w, 10),
-      });
+      await updateBreeding(
+        breeding.id,
+        { litter_size6w: parseInt(litterSize6w, 10) },
+        mode,
+      );
     }
 
     if (result.errorTitle === "litter_order_conflict" && breeding.birth_date) {
@@ -314,7 +325,7 @@ export function BunnyPromoteDialog({
     setRenumber({ phase: "renumbering", data });
     let result;
     try {
-      result = await renumberLitters(herdId, data.year, true);
+      result = await renumberLitters(herdId, data.year, true, mode);
     } catch {
       result = null; // dropped connection: back to the dialog with an error
     }

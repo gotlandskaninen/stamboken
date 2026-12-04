@@ -23,7 +23,12 @@ type FetchApiOptions = RequestInit & {
   byHost?: boolean;
   /** Keep submissions and their notices in the selected environment. */
   isolateDemo?: boolean;
-  expectedMode?: Mode; // a report opened before an environment switch
+  /**
+   * The environment the tab shows. Required for a write that follows sb_mode:
+   * every tab shares the cookie, so another tab may have switched it since
+   * this page rendered.
+   */
+  expectedMode?: Mode;
 };
 
 // WR-04 guard: warn once per server process when a demo-mode request must fall
@@ -51,6 +56,16 @@ export async function fetchApi<T>(
   // base dev (API_TEST_BASE unset) normally falls back to prod.
   const modeCookie = cookieStore?.get(MODE_COOKIE)?.value;
   const mode = parseMode(modeCookie);
+  const method = (fetchOptions.method ?? "GET").toUpperCase();
+  if (
+    method !== "GET" &&
+    method !== "HEAD" &&
+    expectedMode === undefined &&
+    cookieStore &&
+    !forceProd &&
+    !byHost
+  )
+    throw new Error(`fetchApi: ${method} ${path} needs expectedMode`);
   if (expectedMode !== undefined && expectedMode !== mode)
     throw new ApiError({
       status: 400,

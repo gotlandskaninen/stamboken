@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Switch } from "@mui/material";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { useMode } from "@/lib/mode-context";
 import type { UserContext } from "@/lib/user-context";
 import { updateProfilePicture, updateSettings } from "./actions";
 import styles from "./profil.module.css";
@@ -14,6 +15,7 @@ export function KontoCard({ user }: { user: UserContext }) {
   const { t } = useTranslation();
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
+  const env = useMode();
   const [isPending, startTransition] = useTransition();
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -58,13 +60,14 @@ export function KontoCard({ user }: { user: UserContext }) {
         if (selectedImage) {
           const formData = new FormData();
           formData.append("profile_picture", selectedImage);
-          const img = await updateProfilePicture(formData);
+          const img = await updateProfilePicture(formData, env);
           if (!img.success)
             throw new Error(img.error || "Kunde inte ladda upp profilbild");
         }
-        const settings = await updateSettings({
-          use_google_picture: useGooglePicture,
-        });
+        const settings = await updateSettings(
+          { use_google_picture: useGooglePicture },
+          env,
+        );
         if (!settings.success)
           throw new Error(settings.error || "Kunde inte uppdatera profilen");
         showSnackbar("Profil uppdaterad!", "success");

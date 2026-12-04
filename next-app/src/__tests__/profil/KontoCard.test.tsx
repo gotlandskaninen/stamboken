@@ -12,6 +12,7 @@ vi.mock("@/components/SnackbarProvider", () => ({
 vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification: vi.fn() }),
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 
 // Mock server actions
 vi.mock("@/app/(app)/stamboken/(dashboard)/profil/actions", () => ({

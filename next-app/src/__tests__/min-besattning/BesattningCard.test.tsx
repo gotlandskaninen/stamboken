@@ -17,6 +17,7 @@ const { updateHerd, refresh, showSnackbar, addNotification } = vi.hoisted(
     addNotification: vi.fn(),
   }),
 );
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   updateHerd,
@@ -74,6 +75,7 @@ describe("BesattningCard place fields", () => {
           wire_phone: { value: "0498-11 11 11", privacy: "private" },
         },
       },
+      "prod",
     ]);
   });
 

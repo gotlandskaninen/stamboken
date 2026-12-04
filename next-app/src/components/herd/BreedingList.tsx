@@ -19,6 +19,7 @@ import { sv as svLocale } from "date-fns/locale";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useTranslation } from "react-i18next";
+import { useMode } from "@/lib/mode-context";
 import {
   checkLitterOrder,
   renumberLitters,
@@ -85,6 +86,7 @@ export function BreedingList({
   openId,
 }: BreedingListProps) {
   const { t } = useTranslation();
+  const env = useMode();
   const [expandedId, setExpandedId] = useState<number | null>(openId ?? null);
   // A new openId (Back to another to-do's link) opens that card, also while the tab is shown
   const [openedFor, setOpenedFor] = useState(openId);
@@ -163,7 +165,7 @@ export function BreedingList({
     setRenumber({ phase: "renumbering", data });
     let result;
     try {
-      result = await renumberLitters(herdId, year, true);
+      result = await renumberLitters(herdId, year, true, env);
     } catch {
       result = null; // dropped connection: back to the dialog with an error
     }

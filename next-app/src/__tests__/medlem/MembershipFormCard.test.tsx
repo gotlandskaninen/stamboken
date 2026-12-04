@@ -22,6 +22,7 @@ const {
   addNotificationMock: vi.fn(),
 }));
 
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/medlem/matrikel/actions", () => ({
   updateMembership: updateMembershipMock,
   retireMembership: retireMembershipMock,
@@ -98,6 +99,7 @@ describe("MembershipFormCard — juridisk person", () => {
         expect.objectContaining({
           organization_name: "Exempelföreningen",
         }),
+        "prod",
       ),
     );
   });
@@ -168,6 +170,7 @@ describe("MembershipFormCard — juridisk person", () => {
           organization_name: null,
           organization_number: null,
         }),
+        "prod",
       ),
     );
   });
@@ -205,6 +208,7 @@ describe("MembershipFormCard — medlemsnummer validation", () => {
     expect(updateMembershipMock).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ member_number: 12 }),
+      "prod",
     );
   });
 });
@@ -215,7 +219,9 @@ describe("MembershipFormCard — retire re-bases the status select", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Avsluta medlemskap" }));
     fireEvent.click(screen.getByRole("button", { name: "Bekräfta" }));
-    await waitFor(() => expect(retireMembershipMock).toHaveBeenCalledWith(1));
+    await waitFor(() =>
+      expect(retireMembershipMock).toHaveBeenCalledWith(1, "prod"),
+    );
     await waitFor(() =>
       expect(showSnackbarMock).toHaveBeenCalledWith(
         "Medlemskapet avslutat",
@@ -240,6 +246,7 @@ describe("MembershipFormCard — retire re-bases the status select", () => {
     expect(updateMembershipMock).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ membership_status: "inactive" }),
+      "prod",
     );
   });
 });
@@ -307,6 +314,7 @@ describe("MembershipFormCard — annan fakturaadress", () => {
         billing_email: null,
         billing_reference: null,
       }),
+      "prod",
     );
   });
 
@@ -349,6 +357,7 @@ describe("MembershipFormCard — annan fakturaadress", () => {
         postal_code: "623 55",
         city: "Klintehamn",
       }),
+      "prod",
     );
   });
 
@@ -375,6 +384,7 @@ describe("MembershipFormCard — annan fakturaadress", () => {
     expect(updateMembershipMock).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ billing_name: null, billing_city: null }),
+      "prod",
     );
   });
 });

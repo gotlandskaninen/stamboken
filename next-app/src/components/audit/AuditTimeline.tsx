@@ -24,6 +24,7 @@ import {
   ExpandLess as CollapseIcon,
 } from "@mui/icons-material";
 import { useSnackbar } from "@/components/SnackbarProvider";
+import { useMode } from "@/lib/mode-context";
 import {
   revertAuditEntry,
   restoreRecord,
@@ -94,6 +95,7 @@ export default function AuditTimeline({
 }: AuditTimelineProps) {
   const [isPending, startTransition] = useTransition();
   const { showSnackbar } = useSnackbar();
+  const env = useMode();
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     type: "revert" | "restore";
@@ -118,8 +120,8 @@ export default function AuditTimeline({
     startTransition(async () => {
       const result =
         type === "revert"
-          ? await revertAuditEntry(entry.id, undefined, revalidate)
-          : await restoreRecord(tableName, recordId, entry.id, revalidate);
+          ? await revertAuditEntry(entry.id, env, undefined, revalidate)
+          : await restoreRecord(tableName, recordId, entry.id, env, revalidate);
       if (result.success) {
         showSnackbar(result.message, "success");
       } else {

@@ -4,16 +4,18 @@ import { useState, useTransition } from "react";
 import { FormControlLabel, Switch } from "@mui/material";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { setMailNotices } from "../notiser/actions";
+import { useMode } from "@/lib/mode-context";
 import styles from "./profil.module.css";
 
 export function NotisClient({ initial }: { initial: boolean }) {
+  const env = useMode();
   const [enabled, setEnabled] = useState(initial);
   const [pending, start] = useTransition();
   const { showSnackbar } = useSnackbar();
 
   const change = (next: boolean) =>
     start(async () => {
-      const res = await setMailNotices(next);
+      const res = await setMailNotices(next, env);
       if (res.ok) {
         setEnabled(res.mailEnabled);
         showSnackbar("Notisinställningen sparad", "success");

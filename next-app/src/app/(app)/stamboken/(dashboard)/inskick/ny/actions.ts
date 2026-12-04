@@ -33,6 +33,7 @@ export async function uploadIntyg(
       method: "POST",
       body: formData,
       timeout: 60000,
+      expectedMode: mode,
       isolateDemo: true,
     });
     revalidatePath("/stamboken", "layout");
@@ -55,11 +56,11 @@ export async function uploadIntyg(
 }
 
 // MarkSeen reads the sender's "klart" notices in the same environment as the list.
-export async function markUploadsSeen(): Promise<void> {
+export async function markUploadsSeen(env: Mode): Promise<void> {
   try {
     const { read } = await fetchApi<{ read: number }>(
       "/v2/inkorg/mina-inskick/sedda",
-      { method: "POST", isolateDemo: true },
+      { method: "POST", isolateDemo: true, expectedMode: env },
     );
     if (read > 0) revalidatePath("/stamboken", "layout");
   } catch {

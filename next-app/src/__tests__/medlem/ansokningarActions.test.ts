@@ -21,12 +21,13 @@ beforeEach(() => {
 describe("approveApplication", () => {
   it("POSTs without a body and returns duplicateContactEmail=false by default", async () => {
     fetchApiMock.mockResolvedValue({ id: 7, status: "approved" });
-    const result = await approveApplication(7);
+    const result = await approveApplication(7, "prod");
     expect(result).toEqual({ ok: true, duplicateContactEmail: false });
     expect(fetchApiMock).toHaveBeenCalledWith(
       "/v2/member-applications/7/approve",
       {
         method: "POST",
+        expectedMode: "prod",
       },
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/medlem/ansokningar");
@@ -38,7 +39,7 @@ describe("approveApplication", () => {
       status: "approved",
       duplicate_contact_email: true,
     });
-    const result = await approveApplication(7);
+    const result = await approveApplication(7, "prod");
     expect(result).toEqual({ ok: true, duplicateContactEmail: true });
   });
 
@@ -46,7 +47,7 @@ describe("approveApplication", () => {
     fetchApiMock.mockRejectedValue({
       detail: "Ansökan är redan behandlad (status: approved)",
     });
-    const result = await approveApplication(7);
+    const result = await approveApplication(7, "prod");
     expect(result).toEqual({
       ok: false,
       error: "Ansökan är redan behandlad (status: approved)",
@@ -57,12 +58,13 @@ describe("approveApplication", () => {
 describe("rejectApplication", () => {
   it("POSTs the rejection reason and revalidates the queue", async () => {
     fetchApiMock.mockResolvedValue({});
-    const result = await rejectApplication(7, "ofullständig");
+    const result = await rejectApplication(7, "ofullständig", "prod");
     expect(result).toEqual({ ok: true });
     expect(fetchApiMock).toHaveBeenCalledWith(
       "/v2/member-applications/7/reject",
       {
         method: "POST",
+        expectedMode: "prod",
         body: JSON.stringify({ rejection_reason: "ofullständig" }),
         headers: { "Content-Type": "application/json" },
       },

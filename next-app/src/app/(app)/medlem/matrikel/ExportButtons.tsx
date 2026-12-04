@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { readModeCookieClient } from "@/lib/mode";
+import { useMode } from "@/lib/mode-context";
 import {
   addressListUrl,
   koharenExportUrl,
@@ -15,7 +15,8 @@ import {
 // type="button" is load-bearing there and harmless in the
 // Masthead, which has no form.
 export function ExportButtons() {
-  // Same demo/prod routing rule as the RTK baseQuery — see exportUrl.ts.
+  // The tab's environment, the one the page shows; routing as in exportUrl.ts.
+  const env = useMode();
   const download = (url: string) => {
     window.location.href = url;
   };
@@ -27,12 +28,7 @@ export function ExportButtons() {
         type="button"
         className="sb-btn sb-btn-secondary sb-btn-sm"
         onClick={() =>
-          download(
-            memberExportUrl(
-              readModeCookieClient(),
-              process.env.NEXT_PUBLIC_API_TEST_URL,
-            ),
-          )
+          download(memberExportUrl(env, process.env.NEXT_PUBLIC_API_TEST_URL))
         }
       >
         Exportera MATR
@@ -41,12 +37,7 @@ export function ExportButtons() {
         type="button"
         className="sb-btn sb-btn-secondary sb-btn-sm"
         onClick={() =>
-          download(
-            koharenExportUrl(
-              readModeCookieClient(),
-              process.env.NEXT_PUBLIC_API_TEST_URL,
-            ),
-          )
+          download(koharenExportUrl(env, process.env.NEXT_PUBLIC_API_TEST_URL))
         }
       >
         Exportera Koharen
@@ -66,7 +57,7 @@ export function ExportButtons() {
         onClick={() =>
           download(
             addressListUrl(
-              readModeCookieClient(),
+              env,
               process.env.NEXT_PUBLIC_API_TEST_URL,
               feeReminder,
             ),

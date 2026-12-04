@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
 import {
   Checkbox,
@@ -81,6 +82,7 @@ export function NewMembershipDialog({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const env = useMode();
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
   const [form, setForm] = useState(EMPTY_CREATE_FORM);
@@ -92,18 +94,22 @@ export function NewMembershipDialog({
 
   const submit = () => {
     startTransition(async () => {
-      const result = await createMembership({
-        ...(form.organization.enabled && organizationValues(form.organization)),
-        first_name: form.first_name.trim(),
-        last_name: form.last_name.trim(),
-        email: form.email || null,
-        phone: form.phone || null,
-        address: form.address || null,
-        postal_code: form.postal_code || null,
-        city: form.city || null,
-        membership_status: form.membership_status,
-        allocate: form.allocate,
-      });
+      const result = await createMembership(
+        {
+          ...(form.organization.enabled &&
+            organizationValues(form.organization)),
+          first_name: form.first_name.trim(),
+          last_name: form.last_name.trim(),
+          email: form.email || null,
+          phone: form.phone || null,
+          address: form.address || null,
+          postal_code: form.postal_code || null,
+          city: form.city || null,
+          membership_status: form.membership_status,
+          allocate: form.allocate,
+        },
+        env,
+      );
       if (!result.ok) {
         showSnackbar(result.error, "error");
         addNotification({

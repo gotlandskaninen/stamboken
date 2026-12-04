@@ -619,10 +619,13 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
     });
     fireEvent.change(paperNumber, { target: { value: "G1-2512" } });
     await waitFor(() =>
-      expect(checkIndividualNumber).toHaveBeenCalledWith({
-        breeding_id: 4,
-        paper_number: "G1-2512",
-      }),
+      expect(checkIndividualNumber).toHaveBeenCalledWith(
+        {
+          breeding_id: 4,
+          paper_number: "G1-2512",
+        },
+        "prod",
+      ),
     );
     expect(
       await screen.findByRole("dialog", { name: "Registrera kanin — G1-2522" }),
@@ -773,6 +776,7 @@ describe("RegisterRabbitDialog on a litter with a preliminary count", () => {
     await waitFor(() =>
       expect(registerIndividual).toHaveBeenCalledWith(
         expect.objectContaining({ breeding_id: 4, litter_size6w: 3 }),
+        "prod",
       ),
     );
   }, 20000);

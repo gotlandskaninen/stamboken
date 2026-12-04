@@ -86,6 +86,25 @@ describe("fetchApi mode-aware base URL selection", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("refuses a write that does not name the tab's environment", async () => {
+    const { fetchApi } = await import("@/lib/api");
+    cookieGetMock.mockReturnValue({ value: "prod" });
+    await expect(
+      fetchApi("/individual/1", { method: "PATCH" }),
+    ).rejects.toThrow(/expectedMode/);
+    await expect(fetchApi("/v2/tyck-till", { method: "post" })).rejects.toThrow(
+      /expectedMode/,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    // Reads, the tab's own environment and calls pinned to one backend pass.
+    await fetchApi("/user");
+    await fetchApi("/user", { method: "HEAD" });
+    await fetchApi("/individual/1", { method: "PATCH", expectedMode: "prod" });
+    await fetchApi("/v2/admin/role", { method: "POST", forceProd: true });
+    await fetchApi("/v2/arsrapport/rapport", { method: "PUT", byHost: true });
+    expect(fetch).toHaveBeenCalledTimes(5);
+  });
+
   it("mode=demo + API_TEST_INTERNAL_URL set -> api-test host", async () => {
     process.env.API_TEST_INTERNAL_URL = TEST_HOST;
     const url = await fetchedUrlFor("demo");
@@ -139,6 +158,20 @@ describe("fetchApi mode-aware base URL selection", () => {
     it("stale sb_mode=demo but no session -> prod", async () => {
       const url = await fetchedUrlFor("demo", { session: false });
       expect(url).toBe(`${PROD_HOST}/api/user`);
+    });
+
+    it("an anonymous write from a page without an environment goes to prod", async () => {
+      // Tyck till on a public page: no session, no sb_mode, so the page reads demo.
+      cookieGetMock.mockReturnValue(undefined);
+      const { fetchApi } = await import("@/lib/api");
+      await fetchApi("/v2/tyck-till", {
+        method: "POST",
+        expectedMode: "demo",
+        isolateDemo: false,
+      });
+      expect(String(vi.mocked(fetch).mock.calls[0][0])).toBe(
+        `${PROD_HOST}/api/v2/tyck-till`,
+      );
     });
 
     it("empty session cookie value counts as anonymous -> prod", async () => {
