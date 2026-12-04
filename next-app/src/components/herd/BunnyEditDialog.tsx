@@ -20,6 +20,7 @@ import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import HistoryIcon from "@mui/icons-material/History";
 import { useTranslation } from "react-i18next";
+import { useMode } from "@/lib/mode-context";
 import AuditTimeline from "@/components/audit/AuditTimeline";
 import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 import {
@@ -55,6 +56,7 @@ export function BunnyEditDialog({
   onDeleted,
 }: BunnyEditDialogProps) {
   const { t } = useTranslation();
+  const env = useMode();
   const [isPending, startTransition] = useTransition();
 
   const [label, setLabel] = useState(bunny.label || "");
@@ -91,13 +93,17 @@ export function BunnyEditDialog({
   const handleSave = () => {
     setError(null);
     startTransition(async () => {
-      const result = await patchBunny(bunny.id, {
-        label: label || null,
-        observed_sex: observedSex || null,
-        observed_color: observedColor || null,
-        notes: notes || null,
-        fate: fate as RosterBunny["fate"],
-      });
+      const result = await patchBunny(
+        bunny.id,
+        {
+          label: label || null,
+          observed_sex: observedSex || null,
+          observed_color: observedColor || null,
+          notes: notes || null,
+          fate: fate as RosterBunny["fate"],
+        },
+        env,
+      );
       if (result.success) {
         onSaved();
       } else {
@@ -109,7 +115,7 @@ export function BunnyEditDialog({
   const handleDelete = () => {
     setError(null);
     startTransition(async () => {
-      const result = await deleteBunny(bunny.id);
+      const result = await deleteBunny(bunny.id, env);
       setConfirmOpen(false);
       if (result.success) {
         onDeleted(bunny);

@@ -22,6 +22,7 @@ const {
   addNotificationMock: vi.fn(),
 }));
 
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock }) }));
 vi.mock("@/app/(app)/medlem/matrikel/actions", () => ({
   createMembership: createMembershipMock,
@@ -93,6 +94,7 @@ describe("NewMembershipDialog", () => {
           first_name: "",
           last_name: "",
         }),
+        "prod",
       ),
     );
   });
@@ -121,6 +123,7 @@ describe("NewMembershipDialog", () => {
         postal_code: "623 55",
         city: "Visby",
       }),
+      "prod",
     );
     await waitFor(() =>
       expect(pushMock).toHaveBeenCalledWith("/medlem/matrikel/77"),

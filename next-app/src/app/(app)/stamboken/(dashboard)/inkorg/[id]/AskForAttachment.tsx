@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import { useTranslation } from "react-i18next";
 import { changeState } from "../actions";
 import styles from "../inkorg.module.css";
 
 export function AskForAttachment({ itemId }: { itemId: number }) {
   const { t } = useTranslation();
+  const env = useMode();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export function AskForAttachment({ itemId }: { itemId: number }) {
         event.preventDefault();
         setError(null);
         start(async () => {
-          const result = await changeState(itemId, "ofullstandig", {
+          const result = await changeState(itemId, "ofullstandig", env, {
             note: note.trim(),
           });
           if (result.ok) setOpen(false);

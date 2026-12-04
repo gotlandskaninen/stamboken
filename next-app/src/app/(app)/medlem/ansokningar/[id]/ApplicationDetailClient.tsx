@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
 import {
   Dialog,
@@ -24,6 +25,7 @@ export function ApplicationDetailClient({
   status: string;
 }) {
   const router = useRouter();
+  const env = useMode();
   const [pending, startTransition] = useTransition();
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
@@ -76,7 +78,7 @@ export function ApplicationDetailClient({
 
   const handleApprove = () => {
     startTransition(async () => {
-      const result = await approveApplication(applicationId);
+      const result = await approveApplication(applicationId, env);
       if (result.ok) {
         if (result.duplicateContactEmail) {
           setApproveOpen(false);
@@ -98,7 +100,7 @@ export function ApplicationDetailClient({
       return;
     }
     startTransition(async () => {
-      const result = await rejectApplication(applicationId, reason);
+      const result = await rejectApplication(applicationId, reason, env);
       if (result.ok) {
         showSnackbar("Ansökan avslagen", "success");
         router.push("/medlem/ansokningar");

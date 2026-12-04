@@ -22,9 +22,6 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, fetchApi: vi.fn() };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => ({ value: "prod" }) }),
-}));
 const revalidated = vi.mocked(revalidatePath);
 
 const api = vi.mocked(fetchApi);
@@ -42,7 +39,7 @@ describe("the queue's server actions", () => {
       assigned_to: 7,
       assigned_at: "2026-11-14T08:00:00.123456+00:00",
     };
-    await takeItem(12, expected);
+    await takeItem(12, "prod", expected);
     expect(api.mock.calls[0][0]).toBe("/v2/inkorg/12/ta-over");
     expect(api.mock.calls[0][1]?.method).toBe("PUT");
     expect(body(0)).toEqual(expected);
@@ -53,71 +50,92 @@ describe("the queue's server actions", () => {
     expect(api.mock.calls[0][0]).toBe("/v2/inkorg/tilldela?herd=G9001");
     expect(api.mock.calls[0][1]?.method).toBe("GET");
     expect(revalidated).not.toHaveBeenCalled();
-    await assignHerd(" g9001 ", 7, "reviewed");
+    await assignHerd(" g9001 ", 7, "reviewed", "prod");
     expect(body(1)).toEqual({
       herd: "G9001",
       user_id: 7,
       revision: "reviewed",
     });
-    expect((await assignHerd("G9001", 7, "")).ok).toBe(false);
+    expect((await assignHerd("G9001", 7, "", "prod")).ok).toBe(false);
   });
 
   it("releases the item and submits the server's undo receipt", async () => {
-    await releaseItem(12);
+    await releaseItem(12, "prod");
     expect(api.mock.calls[0][0]).toBe("/v2/inkorg/12/slapp");
-    await undoAssignment("receipt");
+    await undoAssignment("receipt", "prod");
     expect(api.mock.calls[1][0]).toBe("/v2/inkorg/angra");
     expect(body(1)).toEqual({ undo: "receipt" });
     expect(revalidated).toHaveBeenCalledWith("/stamboken/inkorg", "layout");
   });
   it("never put an id that is not a whole number into the URL", async () => {
     for (const bad of [0, -1, 1.5, NaN, "12/../x" as unknown as number]) {
-      expect((await takeItem(bad)).ok).toBe(false);
-      expect((await updateDocument(1, bad, { rotation: 90 })).ok).toBe(false);
+      expect((await takeItem(bad, "prod")).ok).toBe(false);
+      expect((await updateDocument(1, bad, { rotation: 90 }, "prod")).ok).toBe(
+        false,
+      );
     }
     expect(api).not.toHaveBeenCalled();
   });
 
   it("send user_id and duplicate_of as numbers", async () => {
-    await assignItem(12, 7);
+    await assignItem(12, 7, "prod");
     expect(body(0)).toEqual({ user_id: 7 });
-    await changeState(12, "dubblett", { duplicate_of: 9 });
+    await changeState(12, "dubblett", "prod", { duplicate_of: 9 });
     expect(body(1)).toEqual({ state: "dubblett", duplicate_of: 9 });
-    expect((await changeState(12, "dubblett", { duplicate_of: NaN })).ok).toBe(
-      false,
-    );
+    expect(
+      (
+        await changeState(12, "dubblett", "prod", {
+          duplicate_of: NaN,
+        })
+      ).ok,
+    ).toBe(false);
   });
 
   it("refuse a state …/lage cannot take", async () => {
-    expect((await changeState(12, "ny")).ok).toBe(false);
+    expect((await changeState(12, "ny", "prod")).ok).toBe(false);
     expect(api).not.toHaveBeenCalled();
   });
 
   it("let a message be closed as klar", async () => {
-    await changeState(12, "klar");
+    await changeState(12, "klar", "prod");
     expect(body(0)).toEqual({ state: "klar" });
   });
 
   it("pass only the document fields the UI changes", async () => {
-    await updateDocument(12, 31, {
-      rotation: 90,
-      straighten: 2.5,
-      waiting_for: ["X"],
-      foo: 1,
-    });
+    await updateDocument(
+      12,
+      31,
+      {
+        rotation: 90,
+        straighten: 2.5,
+        waiting_for: ["X"],
+        foo: 1,
+      },
+      "prod",
+    );
     expect(body(0)).toEqual({ rotation: 90, straighten: 2.5 });
   });
 
-  it("refuse a document change made for the other environment", async () => {
-    const res = await updateDocument(12, 31, { dismissed: true }, "demo");
-    expect(res.ok).toBe(false);
-    expect(api).not.toHaveBeenCalled();
-    await updateDocument(12, 31, { dismissed: true }, "prod");
-    expect(body(0)).toEqual({ dismissed: true });
+  it("pass the tab's environment to fetchApi, which refuses it when the cookie differs", async () => {
+    await updateDocument(12, 31, { dismissed: true }, "demo");
+    expect(api.mock.calls[0][1]?.expectedMode).toBe("demo");
+    api.mockRejectedValueOnce(
+      new ApiError({
+        status: 400,
+        title: "Miljön har bytts",
+        detail: "Miljön har bytts. Ladda om sidan.",
+      }),
+    );
+    const res = await updateDocument(12, 31, { dismissed: true }, "prod");
+    expect(res).toMatchObject({
+      ok: false,
+      problem: { detail: "Miljön har bytts. Ladda om sidan." },
+    });
+    expect(revalidated).toHaveBeenCalledTimes(2); // only the first, accepted write
   });
 
   it("väntar på förälder: the number on the document first, then the state", async () => {
-    await waitForParent(12, 31, [" g9001-2412", ""]);
+    await waitForParent(12, 31, [" g9001-2412", ""], "prod");
     expect(api.mock.calls.map((c) => [c[0], c[1]!.method])).toEqual([
       ["/v2/inkorg/12/dokument/31", "PATCH"],
       ["/v2/inkorg/12/lage", "POST"],
@@ -134,7 +152,7 @@ describe("the queue's server actions", () => {
         detail: "G9001-2412 finns redan i Stamboken.",
       }),
     );
-    const res = await waitForParent(12, 31, ["G9001-2412"]);
+    const res = await waitForParent(12, 31, ["G9001-2412"], "prod");
     expect(res).toMatchObject({
       ok: false,
       problem: { detail: "G9001-2412 finns redan i Stamboken." },
@@ -144,7 +162,7 @@ describe("the queue's server actions", () => {
 
   it("send the rotation together with the rectangles drawn in it", async () => {
     const rect = { x: 0, y: 0, w: 0.3, h: 1 };
-    await confirmMask(12, 31, 90, 0, [rect], null);
+    await confirmMask(12, 31, 90, 0, [rect], null, "prod");
     expect(body(0)).toEqual({
       rotation: 90,
       straighten: 0,
@@ -156,7 +174,7 @@ describe("the queue's server actions", () => {
 
   it("send the frame around the copy rounded inside the image, and no no_personal_data beside it", async () => {
     const frame = { x: 0.33333333, y: 0, w: 0.66669999, h: 1.00001 };
-    await confirmMask(12, 31, 90, 0, [], frame, true);
+    await confirmMask(12, 31, 90, 0, [], frame, "prod", true);
     expect(body(0)).toEqual({
       rotation: 90,
       straighten: 0,
@@ -168,17 +186,17 @@ describe("the queue's server actions", () => {
 
   it("send whether the handler found the certificate and the registry in agreement", async () => {
     const rect = { x: 0, y: 0, w: 0.3, h: 1 };
-    await confirmMask(12, 31, 0, 0, [rect], null, false, true);
+    await confirmMask(12, 31, 0, 0, [rect], null, "prod", false, true);
     expect(body(0)).toMatchObject({ matches_registry: true });
   });
 
   it("need the explicit no_personal_data for an empty list without a frame", async () => {
-    expect((await confirmMask(12, 31, 0, 0, [], null)).ok).toBe(false);
+    expect((await confirmMask(12, 31, 0, 0, [], null, "prod")).ok).toBe(false);
     // A frame over the whole photo leaves nothing out: no cover either.
     const whole = { x: 0, y: 0, w: 1, h: 1 };
-    expect((await confirmMask(12, 31, 0, 0, [], whole)).ok).toBe(false);
+    expect((await confirmMask(12, 31, 0, 0, [], whole, "prod")).ok).toBe(false);
     expect(api).not.toHaveBeenCalled();
-    await confirmMask(12, 31, 180, 0, [], null, true);
+    await confirmMask(12, 31, 180, 0, [], null, "prod", true);
     expect(body(0)).toEqual({
       rotation: 180,
       straighten: 0,
@@ -190,24 +208,24 @@ describe("the queue's server actions", () => {
   });
 
   it("send the view's turn to 'Hitta pappret', and the masking's fixed angle when there is one", async () => {
-    await findPaper(12, 31, 90);
+    await findPaper(12, 31, 90, "prod");
     expect(api.mock.calls[0][0]).toBe(
       "/v2/inkorg/12/dokument/31/hitta-pappret",
     );
     expect(body(0)).toEqual({ rotation: 90 });
-    await findPaper(12, 31, 0, 2.5);
+    await findPaper(12, 31, 0, "prod", 2.5);
     expect(body(1)).toEqual({ rotation: 0, straighten: 2.5 });
-    expect((await findPaper(12, 31, 0, NaN)).ok).toBe(false);
-    expect((await findPaper(12, 31, 45)).ok).toBe(false);
+    expect((await findPaper(12, 31, 0, "prod", NaN)).ok).toBe(false);
+    expect((await findPaper(12, 31, 45, "prod")).ok).toBe(false);
     expect(api).toHaveBeenCalledTimes(2);
   });
 
   it("refuse a rotation that is not a quarter turn", async () => {
-    expect((await confirmMask(12, 31, 45, 0, [], null)).ok).toBe(false);
+    expect((await confirmMask(12, 31, 45, 0, [], null, "prod")).ok).toBe(false);
     for (const angle of [15.5, NaN, "2" as unknown as number])
-      expect((await confirmMask(12, 31, 0, angle, [], null, true)).ok).toBe(
-        false,
-      );
+      expect(
+        (await confirmMask(12, 31, 0, angle, [], null, "prod", true)).ok,
+      ).toBe(false);
     expect(api).not.toHaveBeenCalled();
   });
 
@@ -220,7 +238,7 @@ describe("the queue's server actions", () => {
         extensions: { stamboken_number: "G9001-2513" },
       }),
     );
-    expect(await takeItem(12)).toEqual({
+    expect(await takeItem(12, "prod")).toEqual({
       ok: false,
       problem: {
         status: 409,
@@ -235,7 +253,7 @@ describe("the queue's server actions", () => {
     api.mockRejectedValueOnce(
       new ApiError({ status: 409, title: "Conflict", detail: "Taget." }),
     );
-    expect((await takeItem(12)).ok).toBe(false);
+    expect((await takeItem(12, "prod")).ok).toBe(false);
     expect(revalidated).toHaveBeenCalledWith("/stamboken/inkorg/12");
   });
 
@@ -243,7 +261,7 @@ describe("the queue's server actions", () => {
     api.mockRejectedValueOnce(
       new ApiError({ status: 400, title: "x", detail: "Nej." }),
     );
-    await takeItem(12);
+    await takeItem(12, "prod");
     expect(revalidated).not.toHaveBeenCalled();
   });
 
@@ -251,7 +269,7 @@ describe("the queue's server actions", () => {
     const answer = { rows: {}, checks: [] };
     api.mockResolvedValueOnce(answer);
     const typed = { mode: "ny_kanin", mother: "G9001-2211", n: 3 as never };
-    expect(await reconcileDocument(12, 31, typed)).toBe(answer);
+    expect(await reconcileDocument(12, 31, typed, "prod")).toBe(answer);
     expect(api.mock.calls[0][0]).toBe("/v2/inkorg/12/dokument/31/avstamning");
     expect(api.mock.calls[0][1]?.method).toBe("POST");
     expect(body(0)).toEqual({ mode: "ny_kanin", mother: "G9001-2211" });
@@ -259,16 +277,16 @@ describe("the queue's server actions", () => {
     api.mockRejectedValueOnce(
       new ApiError({ status: 429, title: "För många anrop", detail: "" }),
     );
-    expect(await reconcileDocument(12, 31, typed)).toBeNull();
+    expect(await reconcileDocument(12, 31, typed, "prod")).toBeNull();
     api.mockRejectedValueOnce(new TypeError("fetch failed"));
-    expect(await reconcileDocument(12, 31, typed)).toBeNull();
-    expect(await reconcileDocument(0, 31, typed)).toBeNull();
+    expect(await reconcileDocument(12, 31, typed, "prod")).toBeNull();
+    expect(await reconcileDocument(0, 31, typed, "prod")).toBeNull();
     expect(api).toHaveBeenCalledTimes(3);
   });
 
   it("answer a dropped connection to the API as a refusal instead of throwing", async () => {
     api.mockRejectedValueOnce(new TypeError("fetch failed"));
-    expect(await saveCertificate(12, 31, {})).toMatchObject({
+    expect(await saveCertificate(12, 31, {}, "prod")).toMatchObject({
       ok: false,
       problem: { detail: "Det gick inte att nå servern. Försök igen." },
     });

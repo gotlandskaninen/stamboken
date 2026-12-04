@@ -4,6 +4,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 
 import { updateHerd } from "./actions";
+import { useMode } from "@/lib/mode-context";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import ContactView from "@/components/herd-contact/ContactView";
@@ -19,13 +20,14 @@ export default function KontaktCard({
   herdNumber: string;
 }) {
   const router = useRouter();
+  const env = useMode();
   const { addNotification } = useNotifications();
   const { showSnackbar } = useSnackbar();
   const [editing, setEditing] = React.useState(false);
   const contact: Contact | undefined = herd?.contact;
   if (!contact) return null;
 
-  const onSave: OnSave = (patch) => updateHerd(herdNumber, patch);
+  const onSave: OnSave = (patch) => updateHerd(herdNumber, patch, env);
   const onReload = () => router.refresh();
   const onDone = () => {
     setEditing(false);

@@ -124,7 +124,7 @@ describe("markUploadsSeen", () => {
   ] as const)("marks notices in %s on %s", async (selected, host) => {
     mode = selected;
     send.mockResolvedValueOnce(Response.json({ read: 2 }));
-    await (await actions()).markUploadsSeen();
+    await (await actions()).markUploadsSeen(selected);
     expect(send).toHaveBeenCalledWith(
       `http://${host}:9090/api/v2/inkorg/mina-inskick/sedda`,
       expect.objectContaining({ method: "POST" }),
@@ -132,12 +132,18 @@ describe("markUploadsSeen", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken", "layout");
   });
 
+  it("writes nothing when the tab's environment is not the cookie's", async () => {
+    mode = "prod";
+    await (await actions()).markUploadsSeen("demo");
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("leaves the menu alone when nothing was unread, and swallows a failure", async () => {
     const { markUploadsSeen } = await actions();
     send.mockResolvedValueOnce(Response.json({ read: 0 }));
-    await markUploadsSeen();
+    await markUploadsSeen("demo");
     send.mockRejectedValueOnce(new Error("nere"));
-    await markUploadsSeen();
+    await markUploadsSeen("demo");
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

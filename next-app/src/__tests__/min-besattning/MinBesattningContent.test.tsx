@@ -10,6 +10,7 @@ const actions = vi.hoisted(() => ({
   confirmLitterCount: vi.fn(),
   deleteBreeding: vi.fn(),
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/min-besattning/actions",
   () => actions,
@@ -86,7 +87,7 @@ describe("+ Ny kull when the birth is refused (#352)", () => {
       await screen.findByRole("button", { name: "Spara kullen" }),
     );
     await vi.waitFor(() =>
-      expect(actions.deleteBreeding).toHaveBeenCalledWith(77, true),
+      expect(actions.deleteBreeding).toHaveBeenCalledWith(77, "prod", true),
     );
   });
 

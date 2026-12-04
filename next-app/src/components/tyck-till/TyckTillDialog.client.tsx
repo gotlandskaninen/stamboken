@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { useOptionalUser } from "@/lib/user-context";
+import { useOptionalMode } from "@/lib/mode-context";
+import { readModeCookieClient } from "@/lib/mode";
 import { sendTyckTill, type TyckTillResult } from "./actions";
 import { captureAround, describe, pickable, shrink } from "./pointing";
 import styles from "./tyck-till.module.css";
@@ -61,6 +63,7 @@ function Sheet({
   const uid = useId();
   const id = (name: string) => `${uid}${name}`;
   const user = useOptionalUser();
+  const tabMode = useOptionalMode();
   const loggedIn = user !== null;
   const dlgRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -322,14 +325,16 @@ function Sheet({
       (s, i) => s.blob && fd.append("bilder", s.blob, `bild-${i + 1}.jpg`),
     );
 
+    // A page without an environment of its own goes where the cookie points.
+    const env = tabMode ?? readModeCookieClient();
     setSending(true);
     let res: TyckTillResult;
     try {
-      res = await sendTyckTill(fd);
+      res = await sendTyckTill(fd, env, tabMode !== null);
       // 409: the first call is still working. Same inskick_id, so it cannot double.
       for (let n = 0; !res.ok && res.status === 409 && n < RETRIES; n++) {
         await wait(2000);
-        res = await sendTyckTill(fd);
+        res = await sendTyckTill(fd, env, tabMode !== null);
       }
     } catch {
       res = { ok: false, status: 0, error: "" };

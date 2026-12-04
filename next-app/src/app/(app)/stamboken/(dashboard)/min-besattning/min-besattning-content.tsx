@@ -4,6 +4,7 @@ import React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useUser } from "@/lib/user-context";
+import { useMode } from "@/lib/mode-context";
 import {
   registerBreeding as registerBreedingAction,
   registerBirth as registerBirthAction,
@@ -42,6 +43,7 @@ export default function MinBesattningContent({
   reportTodo,
 }: MinBesattningContentProps) {
   const router = useRouter();
+  const env = useMode();
   const user = useUser();
   const { t } = useTranslation();
 
@@ -178,13 +180,16 @@ export default function MinBesattningContent({
         breedingId = existingBreeding.id;
       } else {
         // Create new breeding event (date = estimated breeding date)
-        const breedingResult = await registerBreedingAction({
-          father: data.father,
-          mother: data.mother,
-          date: data.breedingDate,
-          notes: "",
-          breeding_herd: data.breedingHerd,
-        });
+        const breedingResult = await registerBreedingAction(
+          {
+            father: data.father,
+            mother: data.mother,
+            date: data.breedingDate,
+            notes: "",
+            breeding_herd: data.breedingHerd,
+          },
+          env,
+        );
 
         if (!breedingResult.success) {
           showBreedingError(
@@ -197,17 +202,22 @@ export default function MinBesattningContent({
       }
 
       // Register birth info on the breeding record
-      const birthResult = await registerBirthAction(breedingId, {
-        date: data.birthDate,
-        litter_size: data.totalBorn,
-        litter_size6w: data.aliveAt6w,
-        notes: data.birthNotes || undefined,
-      });
+      const birthResult = await registerBirthAction(
+        breedingId,
+        {
+          date: data.birthDate,
+          litter_size: data.totalBorn,
+          litter_size6w: data.aliveAt6w,
+          notes: data.birthNotes || undefined,
+        },
+        env,
+      );
 
       if (!birthResult.success) {
         // The mating created just now for this litter goes again: left behind, it would block the real one (#352).
         // Only while it has no birth: a lost answer may have saved the birth after all.
-        if (!existingBreeding) await deleteBreedingAction(breedingId, true);
+        if (!existingBreeding)
+          await deleteBreedingAction(breedingId, env, true);
         showBreedingError(
           birthResult.error || t("breeding.couldNotRegisterLitter"),
           t("breeding.couldNotRegisterLitter"),
@@ -239,13 +249,16 @@ export default function MinBesattningContent({
   }): Promise<boolean> => {
     setIsSubmittingMating(true);
     try {
-      const result = await registerBreedingAction({
-        father: data.father,
-        mother: data.mother,
-        date: data.matingDate,
-        notes: data.breedNotes || "",
-        breeding_herd: data.breedingHerd,
-      });
+      const result = await registerBreedingAction(
+        {
+          father: data.father,
+          mother: data.mother,
+          date: data.matingDate,
+          notes: data.breedNotes || "",
+          breeding_herd: data.breedingHerd,
+        },
+        env,
+      );
 
       if (!result.success) {
         showBreedingError(
@@ -273,7 +286,7 @@ export default function MinBesattningContent({
   const handleDeleteBreeding = async (breedingId: number) => {
     setDeletingBreedingId(breedingId);
     try {
-      const result = await deleteBreedingAction(breedingId);
+      const result = await deleteBreedingAction(breedingId, env);
       if (result.success) {
         showSnackbar(t("breeding.breedingDeleted"), "success");
       } else {
@@ -298,12 +311,16 @@ export default function MinBesattningContent({
     litter_size6w?: number | null;
     notes?: string;
   }): Promise<boolean> => {
-    const result = await registerBirthAction(data.breedingId, {
-      date: data.date,
-      litter_size: data.litter_size,
-      litter_size6w: data.litter_size6w,
-      notes: data.notes,
-    });
+    const result = await registerBirthAction(
+      data.breedingId,
+      {
+        date: data.date,
+        litter_size: data.litter_size,
+        litter_size6w: data.litter_size6w,
+        notes: data.notes,
+      },
+      env,
+    );
     if (result.success) {
       showSnackbar(t("breeding.litterRegistered"), "success");
       return true;
@@ -320,7 +337,7 @@ export default function MinBesattningContent({
     [key: string]: unknown;
   }): Promise<boolean> => {
     const { id, ...rest } = data;
-    const result = await updateBreedingAction(id, rest);
+    const result = await updateBreedingAction(id, rest, env);
     if (result.success) {
       showSnackbar(t("breeding.updated"), "success");
       return true;
@@ -336,7 +353,7 @@ export default function MinBesattningContent({
     id: number,
     count: number,
   ): Promise<boolean> => {
-    const result = await confirmLitterCount(id, count);
+    const result = await confirmLitterCount(id, count, env);
     if (result.success) {
       showSnackbar(t("breeding.updated"), "success");
       return true;

@@ -87,11 +87,16 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
         certificate_type: "digital",
         litter_size6w: 2,
       }),
+      "prod",
     );
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
     // Refused for the roster: kept on the litter so the roster offers the kits to mark dead
     await waitFor(() =>
-      expect(updateBreeding).toHaveBeenCalledWith(4, { litter_size6w: 2 }),
+      expect(updateBreeding).toHaveBeenCalledWith(
+        4,
+        { litter_size6w: 2 },
+        "prod",
+      ),
     );
   }, 20000); // the full MUI dialog renders slowly under the parallel suite
 
@@ -151,6 +156,7 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
     expect(promoteBunny).toHaveBeenCalledWith(
       9,
       expect.objectContaining({ paper_number: "G1-2512", litter_size6w: 2 }),
+      "prod",
     );
     expect(updateBreeding).not.toHaveBeenCalled();
   }, 20000); // the full MUI dialog renders slowly under the parallel suite
@@ -268,6 +274,7 @@ describe("BunnyPromoteDialog on a litter with a preliminary count", () => {
       expect(promoteBunny).toHaveBeenCalledWith(
         9,
         expect.objectContaining({ litter_size6w: 3 }),
+        "prod",
       ),
     );
   }, 20000);

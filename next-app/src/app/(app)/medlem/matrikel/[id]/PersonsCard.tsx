@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import {
   Dialog,
   DialogActions,
@@ -96,6 +97,7 @@ export function PersonsCard({
   membership: MembershipDetail;
   canEdit: boolean;
 }) {
+  const env = useMode();
   const [pending, startTransition] = useTransition();
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
@@ -203,7 +205,7 @@ export function PersonsCard({
     if (editPersonId === null) {
       run({
         run: () =>
-          addPerson(membership.id, { ...payload, role: personForm.role }),
+          addPerson(membership.id, { ...payload, role: personForm.role }, env),
         errorTitle: "Kunde inte lägga till personen",
         success: "Person tillagd",
       });
@@ -222,7 +224,7 @@ export function PersonsCard({
         Object.entries(now).filter(([key, value]) => value !== opened[key]),
       );
       run({
-        run: () => updatePerson(membership.id, editPersonId, changed),
+        run: () => updatePerson(membership.id, editPersonId, changed, env),
         errorTitle: "Kunde inte spara personen",
         success: "Person sparad",
       });
@@ -233,10 +235,15 @@ export function PersonsCard({
     if (!grantPerson || grantHerd === "") return;
     run({
       run: () =>
-        createGrant(membership.id, grantPerson.id, {
-          herd_id: grantHerd,
-          ...(grantValidUntil ? { valid_until: grantValidUntil } : {}),
-        }),
+        createGrant(
+          membership.id,
+          grantPerson.id,
+          {
+            herd_id: grantHerd,
+            ...(grantValidUntil ? { valid_until: grantValidUntil } : {}),
+          },
+          env,
+        ),
       errorTitle: "Kunde inte ge åtkomst",
       success: "Åtkomst beviljad",
     });
@@ -251,7 +258,7 @@ export function PersonsCard({
     setConfirm({
       title: "Byt huvudmedlem?",
       text: `${p.first_name} ${p.last_name} blir ny huvudmedlem; nuvarande huvudmedlem blir familjemedlem. Bytet sker atomiskt.`,
-      run: () => setMainMember(membership.id, p.id),
+      run: () => setMainMember(membership.id, p.id, env),
       errorTitle: "Kunde inte byta huvudmedlem",
       success: "Huvudmedlem bytt",
     });
@@ -259,7 +266,7 @@ export function PersonsCard({
     setConfirm({
       title: "Avsluta person?",
       text: "Personen avslutas i medlemskapet och alla besättningsåtkomster återkallas. Raden finns kvar i historiken och kan återaktiveras, men åtkomsterna kommer inte tillbaka. Ett kopplat konto måste kopplas bort innan personen kan återaktiveras.",
-      run: () => removePerson(membership.id, p.id),
+      run: () => removePerson(membership.id, p.id, env),
       errorTitle: "Kunde inte avsluta personen",
       success: "Person avslutad",
     });
@@ -267,7 +274,7 @@ export function PersonsCard({
     setConfirm({
       title: "Återaktivera person?",
       text: "Personen blir aktiv i medlemskapet igen med sin tidigare roll. Åtkomster kopplas inte tillbaka, och ett kopplat konto måste först kopplas bort.",
-      run: () => reactivatePerson(membership.id, p.id),
+      run: () => reactivatePerson(membership.id, p.id, env),
       errorTitle: "Kunde inte återaktivera personen",
       success: "Person återaktiverad",
     });
@@ -275,7 +282,7 @@ export function PersonsCard({
     setConfirm({
       title: "Anonymisera person?",
       text: "Personuppgifterna ersätts med platshållare, kontaktuppgifter tas bort, personuppgifter i auditloggen maskeras och alla åtkomster återkallas. Detta kan inte ångras.",
-      run: () => anonymizePerson(membership.id, p.id),
+      run: () => anonymizePerson(membership.id, p.id, env),
       errorTitle: "Kunde inte anonymisera personen",
       success: "Person anonymiserad",
     });
@@ -335,7 +342,8 @@ export function PersonsCard({
                             setConfirm({
                               title: "Koppla bort konto?",
                               text: "Kontot förlorar åtkomsten som medlemskapet ger. Fortsätt?",
-                              run: () => unlinkPersonUser(membership.id, p.id),
+                              run: () =>
+                                unlinkPersonUser(membership.id, p.id, env),
                               errorTitle: "Kunde inte koppla bort kontot",
                               success: "Konto bortkopplat",
                             })
@@ -378,7 +386,8 @@ export function PersonsCard({
                               setConfirm({
                                 title: "Återkalla åtkomst?",
                                 text: `Personens åtkomst till ${g.herd} återkallas direkt.`,
-                                run: () => revokeGrant(membership.id, g.id),
+                                run: () =>
+                                  revokeGrant(membership.id, g.id, env),
                                 errorTitle: "Kunde inte återkalla åtkomsten",
                                 success: "Åtkomst återkallad",
                               })
@@ -402,7 +411,8 @@ export function PersonsCard({
                               disabled={pending}
                               onClick={() =>
                                 run({
-                                  run: () => renewGrant(membership.id, g.id),
+                                  run: () =>
+                                    renewGrant(membership.id, g.id, env),
                                   errorTitle: "Kunde inte förnya åtkomsten",
                                   success: "Åtkomst förnyad",
                                 })

@@ -60,6 +60,7 @@ async function call<T>(
     const data = await fetchApi<T>(url, {
       method,
       body: JSON.stringify(body),
+      expectedMode: method === "GET" ? undefined : env, // reads keep their routing
       ...options,
     });
     return { ok: true, data };

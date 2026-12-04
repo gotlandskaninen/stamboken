@@ -12,6 +12,7 @@ const askBreeder = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/ask", () => ({
   askBreeder,
 }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 const chooseHerd = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   chooseHerd,
@@ -67,6 +68,7 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
       expect(askBreeder).toHaveBeenCalledWith(
         12,
         "Vilket år?",
+        "prod",
         null,
         "avsandaren",
         null,
@@ -97,6 +99,7 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
       expect(askBreeder).toHaveBeenCalledWith(
         12,
         "Vilken färg?",
+        "prod",
         null,
         "innehavaren",
         "M3",
@@ -135,6 +138,7 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
       expect(askBreeder).toHaveBeenCalledWith(
         12,
         "Godkänns färgen?",
+        "prod",
         null,
         "genbanksansvarig",
         null,
@@ -186,7 +190,9 @@ describe("Välj besättning", () => {
       screen.getByRole("option", { name: "M3 (enligt intygen)" }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Spara besättning" }));
-    await waitFor(() => expect(chooseHerd).toHaveBeenCalledWith(12, "M3"));
+    await waitFor(() =>
+      expect(chooseHerd).toHaveBeenCalledWith(12, "M3", "prod"),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Du arbetar inte i besättningens genbank.",
     );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
 import styles from "../inkorg.module.css";
@@ -36,6 +37,7 @@ export function AskBreeder({
   turn: { rotation: number; straighten: number } | null;
   onFrame: (on: boolean) => void;
 }) {
+  const env = useMode();
   const [to, setTo] = useState<AskTo | null>(null);
   const [text, setText] = useState("");
   // null: the field shows the suggestion, and follows it while the handler has not typed.
@@ -107,6 +109,7 @@ export function AskBreeder({
           const res = await askBreeder(
             itemId,
             text,
+            env,
             part,
             to,
             to === "innehavaren" ? chosen : null,

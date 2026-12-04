@@ -7,6 +7,7 @@ import {
 } from "@/components/member/PublicationFields";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { useMode } from "@/lib/mode-context";
 import { CONSENT_TEXT_VERSION, UTOM_ALL } from "../arsrapport/lib";
 import { updateConsent } from "./actions";
 import styles from "./profil.module.css";
@@ -56,6 +57,7 @@ export function PubliceringClient({
   const [pending, start] = useTransition();
   const { showSnackbar } = useSnackbar();
   const { addNotification } = useNotifications();
+  const env = useMode();
 
   const save = (chosen: Publication) =>
     start(async () => {
@@ -74,10 +76,10 @@ export function PubliceringClient({
         ? Object.fromEntries(changed.map((k) => [k, consent[k]]))
         : consent;
       // The version of the text this page shows: the server refuses another.
-      const result = await updateConsent({
-        ...patch,
-        text_version: CONSENT_TEXT_VERSION,
-      });
+      const result = await updateConsent(
+        { ...patch, text_version: CONSENT_TEXT_VERSION },
+        env,
+      );
       if (result.ok) {
         // The backend merged our keys onto the row it locked — its answer is
         // the truth for every key, including one another tab changed.

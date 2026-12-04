@@ -16,6 +16,7 @@ const { getLitterRoster, patchBunny } = vi.hoisted(() => ({
   patchBunny: vi.fn(),
 }));
 
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   getLitterRoster,
   patchBunny,
@@ -102,8 +103,8 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
     fireEvent.click(screen.getByRole("button", { name: "Markera 2 som döda" }));
 
     await waitFor(() => expect(patchBunny).toHaveBeenCalledTimes(2));
-    expect(patchBunny).toHaveBeenCalledWith(3, { fate: "died" });
-    expect(patchBunny).toHaveBeenCalledWith(2, { fate: "died" });
+    expect(patchBunny).toHaveBeenCalledWith(3, { fate: "died" }, "prod");
+    expect(patchBunny).toHaveBeenCalledWith(2, { fate: "died" }, "prod");
   });
 
   it("leaves out a kit whose fate changed while choosing", async () => {
@@ -132,8 +133,8 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
 
     await waitFor(() => expect(patchBunny).toHaveBeenCalledTimes(2));
     expect(patchBunny.mock.calls).toEqual([
-      [4, { fate: "culled" }],
-      [3, { fate: "died" }],
+      [4, { fate: "culled" }, "prod"],
+      [3, { fate: "died" }, "prod"],
     ]);
   });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import { chooseHerd } from "../actions";
 import type { HerdChoice } from "../lib";
 import styles from "../inkorg.module.css";
@@ -24,6 +25,7 @@ export function ChooseHerd({
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const env = useMode();
 
   return (
     <form
@@ -32,7 +34,7 @@ export function ChooseHerd({
         e.preventDefault();
         setError(null);
         start(async () => {
-          const res = await chooseHerd(itemId, herd);
+          const res = await chooseHerd(itemId, herd, env);
           if (!res.ok) setError(res.problem.detail);
         });
       }}
