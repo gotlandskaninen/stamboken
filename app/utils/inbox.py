@@ -1640,10 +1640,15 @@ def genebank_letter(genebank_id):
     return first.herd[:1] if first else ""
 
 
-def herd_named(text, letter):
-    """The herd in Stamboken a herd number names (G1274, 1274 or G 1274, `letter` where it has none), or None."""
+def herd_named(text, genebank_id, letter):
+    """
+    The herd in Stamboken a herd number names (G1274, 1274 or G 1274, `letter` where it has none), or None. A herd
+    code is unique only within its genebank: `genebank_id`'s herd first, else the only one, never a guess between two.
+    """
     number = _herd_read(text, letter) if isinstance(text, str) and len(text) <= 20 else None
-    return Herd.get_or_none(Herd.herd == number) if number else None
+    herds = list(Herd.select().where(Herd.herd == number).order_by(Herd.id)) if number else []
+    own = [herd for herd in herds if herd.genebank_id == genebank_id]
+    return own[0] if own else herds[0] if len(herds) == 1 else None
 
 
 def other_managers(item, user):
@@ -1662,6 +1667,8 @@ def breeder_herd(item, document):
     rabbit = bound_rabbit(document)
     if rabbit is not None:
         found = Individual.get_by_id(rabbit).origin_herd
+    elif document.doc_type != "intyg" or document.interpretation_status != "klar":
+        found = None  # a reading kept from before the type changed is no longer the paper's
     else:
         fields = (document.proposal or {}).get("fields") or {}
         number = (fields.get("individual") or fields.get("paper_number") or {}).get("value")
@@ -1670,7 +1677,7 @@ def breeder_herd(item, document):
         found_number = number.split("-")[0] if isinstance(number, str) else None
         read = (found_number, raw.get("genbanksnr"), sale.get("saljare_besattning"))
         letter = genebank_letter(item.genebank_id)
-        found = next(filter(None, (herd_named(text, letter) for text in read)), None)
+        found = next(filter(None, (herd_named(text, item.genebank_id, letter) for text in read)), None)
     return found if found is not None and found.id != item.herd_id else None
 
 

@@ -1138,6 +1138,22 @@ class TestAskBreeder(GmailTest):
         detail = self.client.get(f"/api/v2/inkorg/{self.item_id}").get_json()
         self.assertEqual((detail["documents"][0]["breeder_herd"], detail["can_ask_managers"]), (None, False))
 
+    def test_a_herd_code_in_two_genebanks_is_the_items_genebanks_and_a_reading_of_another_type_suggests_nothing(self):
+        # A herd code is unique only within its genebank: M3 is Mellerud's, and here also a Gotland herd's.
+        twin = db.Herd.create(genebank=self.herds[0].genebank_id, herd=self.herds[2].herd)
+        for genebank, herd in ((self.herds[0].genebank_id, twin), (self.herds[2].genebank_id, self.herds[2])):
+            self.assertEqual(inbox.herd_named(twin.herd, genebank, ""), herd)  # whichever row a lookup meets first
+        breeder = self.holder(twin, address="uppfodare@example.org")
+        self.assertEqual(self.ask(text="Fråga", herd=twin.herd).status_code, 200)  # the item's genebank's, Gotland
+        (row,) = self.questions()
+        self.assertEqual((row.recipient_id, row.herd_id), (breeder.id, twin.id))
+        self.read_as(self.document, {"genbanksnr": "G2"})
+        self.assertEqual(self.suggested(), "G2")
+        db.InboxDocument.update(doc_type="arsblankett", interpretation_status="av").where(
+            db.InboxDocument.id == self.document.id
+        ).execute()  # the type changed: the certificate's reading stays, but is no longer the paper's
+        self.assertIsNone(self.suggested())
+
     def test_the_old_route_that_mailed_the_items_herd_is_gone(self):
         # A client of an older version would send the herd chosen to …/fraga, whose API mailed the item's herd.
         resp = self.post(f"/{self.item_id}/fraga", text="Fråga", herd="G1")
