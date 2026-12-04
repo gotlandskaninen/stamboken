@@ -59,7 +59,9 @@ async function call<T>(
       env === undefined ? reportLinkPath(url) : url,
       {
         ...init,
-        ...(env === undefined ? { byHost: true } : { expectedMode: env }),
+        ...(env === undefined
+          ? { byHost: true }
+          : { expectedMode: init.method === "GET" ? undefined : env }),
       },
     );
     return { ok: true, data };
