@@ -6,7 +6,7 @@
 // herd page only DISPLAYS the owners.
 import { test, expect } from "@playwright/test";
 import { loginAs, ADMIN } from "./helpers/auth";
-import { SAVE_BUTTON } from "./helpers/copy";
+import { SAVE_BUTTON, SAVED_NOTICE } from "./helpers/copy";
 import { psql } from "./helpers/db";
 
 test.describe("herd list, edit, owner display", () => {
@@ -56,7 +56,7 @@ test.describe("herd list, edit, owner display", () => {
     ).toBeVisible();
   });
 
-  test("herd metadata edit saves and redirects to the list (§2.5)", async ({
+  test("herd metadata edit saves and stays on the herd page", async ({
     page,
   }) => {
     const original = psql(
@@ -67,13 +67,13 @@ test.describe("herd list, edit, owner display", () => {
       .getByRole("textbox", { name: "Hemsida" })
       .fill("e2e-redigerad.example.invalid");
     await page.getByRole("button", { name: SAVE_BUTTON }).click();
-    await page.waitForURL(/\/stamboken\/admin\/besattningar(\?.*)?$/);
+    await expect(page.getByText(SAVED_NOTICE)).toBeVisible();
+    expect(page.url()).toContain(`/stamboken/admin/besattningar/${herdId}`);
 
     // Restore.
-    await page.goto(`/stamboken/admin/besattningar/${herdId}`);
     await page.getByRole("textbox", { name: "Hemsida" }).fill(original);
     await page.getByRole("button", { name: SAVE_BUTTON }).click();
-    await page.waitForURL(/\/stamboken\/admin\/besattningar(\?.*)?$/);
+    await expect(page.getByText(SAVED_NOTICE)).toBeVisible();
   });
 
   test("herd detail lists every owner read-only with a link to the user page", async ({
@@ -86,14 +86,13 @@ test.describe("herd list, edit, owner display", () => {
     // form in the edit test above stays accepted for backward compat.
     await page.goto(`/stamboken/admin/besattningar/${herdCode}`);
 
-    // The owner renders as a LINK to the admin user page — ownership is
-    // edited there (RolePicker), never on the herd page.
-    const ownerLink = page.getByRole("link", { name: "test-empty" });
-    await expect(ownerLink).toBeVisible();
-    await expect(ownerLink).toHaveAttribute(
-      "href",
-      `/stamboken/admin/anvandare/${ownerUserId}`,
-    );
+    // The owner renders as a LINK to the admin user page (name first,
+    // username beside it) — ownership is edited there (RolePicker), never
+    // on the herd page.
+    await expect(
+      page.locator(`a[href="/stamboken/admin/anvandare/${ownerUserId}"]`),
+    ).toBeVisible();
+    await expect(page.getByText("test-empty").first()).toBeVisible();
 
     // No mutation control exists on the herd page.
     await expect(page.getByRole("button", { name: /Byt ägare/ })).toHaveCount(

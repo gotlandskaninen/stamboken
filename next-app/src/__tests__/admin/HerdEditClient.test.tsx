@@ -78,7 +78,7 @@ describe("HerdEditClient contact", () => {
   it("admin edit shows the two parts and sends contact patch", async () => {
     saveHerdContact.mockResolvedValue({ success: true });
     render(<HerdEditClient herd={herd()} />);
-    expect(screen.getByText("Från ditt medlemskap")).toBeInTheDocument();
+    expect(screen.getByText("Från medlemskapet")).toBeInTheDocument();
     expect(screen.getByText("Egna för besättningen")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Redigera kontakt" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Mobil" }), {
@@ -197,6 +197,9 @@ describe("HerdEditClient contact", () => {
   it("the page's Spara is disabled while the contact editor is open", () => {
     render(<HerdEditClient herd={herd()} />);
     const page = screen.getByRole("button", { name: "Spara" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Hemsida" }), {
+      target: { value: "https://example.invalid" },
+    });
     expect(page).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Redigera kontakt" }));
     const form = screen
@@ -206,6 +209,42 @@ describe("HerdEditClient contact", () => {
     const outside = all.filter((b) => !form.contains(b));
     expect(outside).toHaveLength(1);
     expect(outside[0]).toBeDisabled();
+  });
+
+  it("Spara is off until a field changes, and a save stays on the page", async () => {
+    updateHerd.mockResolvedValue(undefined);
+    render(<HerdEditClient herd={herd()} />);
+    const spara = screen.getByRole("button", { name: "Spara" });
+    expect(spara).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Hemsida" }), {
+      target: { value: "https://example.invalid" },
+    });
+    fireEvent.click(spara);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Ändringen är sparad.",
+    );
+    expect(spara).toBeDisabled();
+    // a new change clears the receipt
+    fireEvent.click(screen.getByLabelText("Besättningen är aktiv"));
+    expect(screen.queryByText("Ändringen är sparad.")).toBeNull();
+    expect(spara).toBeEnabled();
+  });
+
+  it("focus goes back to Redigera when the editor closes", () => {
+    render(<HerdEditClient herd={herd()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Redigera kontakt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(
+      screen.getByRole("button", { name: "Redigera kontakt" }),
+    ).toHaveFocus();
+  });
+
+  it("the admin page names Profil → Kontakt without linking to the admin's own profile", () => {
+    render(<HerdEditClient herd={herd()} />);
+    expect(
+      screen.getByText(/ändrar Anna själv under Profil → Kontakt/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Profil → Kontakt" })).toBeNull();
   });
 
   it("shows missing contact for a kept fritext name without persons", () => {
