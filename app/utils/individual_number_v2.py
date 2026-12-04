@@ -528,11 +528,22 @@ def provisional_number(breeding: Breeding, bunny: Bunny) -> str | None:
     return f"{state['prefix']}{available[ahead_count]}"
 
 
+def _renumbered():
+    """
+    The litters a renumber orders: those with a number, and one born without a number that has no rabbit yet
+    (numbered_by_certificate), which can take no number of its own when a numbered litter is born later (#397). An
+    unnumbered litter with rabbits is left out: its rabbits' numbers would not follow.
+    """
+    has_rabbits = Breeding.id.in_(Individual.select(Individual.breeding).where(Individual.breeding.is_null(False)))
+    return Breeding.litter_number.is_null(False) | (Breeding.birth_date.is_null(False) & ~has_rabbits)
+
+
 def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False) -> dict:
     """Check if litter numbers match chronological birth_date order.
 
     `allow_gaps`: only an order that is not rising is a conflict, since a paper certificate may give a litter a
-    number above the next free one (L4); the suggested number stays the consecutive one.
+    number above the next free one (L4); the suggested number stays the consecutive one. Without it (the renumber
+    view) a litter the renumber would number counts too, with current_litter_number None.
 
     Returns:
         {"consistent": bool, "conflicts": list[dict]}
@@ -555,7 +566,7 @@ def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False
             )
             == year
         )
-        .where(Breeding.litter_number.is_null(False))
+        .where(Breeding.litter_number.is_null(False) if allow_gaps else _renumbered())
         .order_by(
             fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30),
             Breeding.id,
@@ -681,7 +692,8 @@ def renumber_litters(
     confirm: bool = False,
     allow_individual_changes: bool = True,
 ) -> dict:
-    """Renumber all litters for a herd/year to match chronological birth_date order.
+    """Renumber all litters for a herd/year to match chronological birth_date order; a litter born without a
+    number and with no rabbit yet gets one too (_renumbered).
 
     Args:
         herd_identifier: Herd string
@@ -725,7 +737,7 @@ def renumber_litters(
                 )
                 == year
             )
-            .where(Breeding.litter_number.is_null(False))
+            .where(_renumbered())
         )
 
     def _compute_changes():

@@ -84,7 +84,7 @@ interface SuccessState {
 interface ConflictState {
   conflicts: Array<{
     breeding_id: number;
-    current_litter_number: number;
+    current_litter_number: number | null;
     suggested_litter_number: number;
     birth_date: string;
     mother?: string | null;

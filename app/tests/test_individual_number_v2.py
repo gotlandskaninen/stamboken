@@ -825,6 +825,47 @@ class TestNextIndividualNumberStored(DatabaseTest):
         self.assertEqual(result["number"], f"{herd.herd}-3012")
 
 
+class TestRenumberNumbersAnUnnumberedLitter(DatabaseTest):
+    """
+    A litter added without a number (the report), born before a numbered one, can take no number of its own; the
+    refusal says to renumber, so the renumber must number it and the order check must show it (#397).
+    """
+
+    def setUp(self):
+        super().setUp()
+        herd = self.herds[0]
+        self.unnumbered = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 3, 1), litter_size=3)
+        self.numbered = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2030, 5, 1), litter_number=1, litter_size=3
+        )
+        self.kit = db.Individual.create(number="G1-3011", origin_herd=herd, breeding=self.numbered)
+        # An older unnumbered litter whose rabbits carry numbers: a litter number would contradict them, left alone.
+        self.with_rabbits = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 2, 1), litter_size=3)
+        db.Individual.create(number="G1-3091", origin_herd=herd, breeding=self.with_rabbits)
+
+    def test_renumber_numbers_it_in_birth_order(self):
+        preview = renumber_litters("G1", 2030)["changes"]
+        self.assertEqual(
+            [(c["breeding_id"], c["old_litter_number"], c["new_litter_number"]) for c in preview],
+            [(self.unnumbered.id, None, 1), (self.numbered.id, 1, 2)],
+        )
+        renumber_litters("G1", 2030, confirm=True)
+        self.assertEqual(db.Breeding.get_by_id(self.unnumbered.id).litter_number, 1)
+        self.assertEqual(db.Breeding.get_by_id(self.numbered.id).litter_number, 2)
+        self.assertEqual(db.Individual.get_by_id(self.kit.id).number, "G1-3021")
+        self.assertIsNone(db.Breeding.get_by_id(self.with_rabbits.id).litter_number)
+        self.assertTrue(check_litter_order("G1", 2030)["consistent"])
+
+    def test_the_order_check_shows_it_but_the_registration_gate_does_not(self):
+        conflicts = check_litter_order("G1", 2030)["conflicts"]
+        self.assertEqual(
+            [(c["breeding_id"], c["current_litter_number"], c["suggested_litter_number"]) for c in conflicts],
+            [(self.unnumbered.id, None, 1), (self.numbered.id, 1, 2)],
+        )
+        # Promotion's gate (allow_gaps) blocks the herd's year only on numbered litters out of order, as before.
+        self.assertTrue(check_litter_order("G1", 2030, allow_gaps=True)["consistent"])
+
+
 class TestRenumberMovesVoided(DatabaseTest):
     """Renumber moves voided Individuals WITH their breeding; the slot stays retired.
 
