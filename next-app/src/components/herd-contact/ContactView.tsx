@@ -108,7 +108,7 @@ function AskBox({
     >
       {alternative ? (
         <p>
-          {Noun} skiljer sig från ditt medlemskap, där det står{" "}
+          {Noun} skiljer sig från medlemskapet, där det står{" "}
           <span className={styles.alt}>{alternative}</span>. Stämmer {noun} för
           besättningen?
         </p>
@@ -194,6 +194,7 @@ export default function ContactView({
   onSave,
   onReload,
   locked,
+  admin,
 }: {
   herd: HerdFields;
   contact: Contact;
@@ -201,6 +202,8 @@ export default function ContactView({
   onReload?: () => void;
   /** another save on the page is running: the answer buttons wait */
   locked?: boolean;
+  /** shown on the admin herd page: the Profil link would open the admin's own profile */
+  admin?: boolean;
 }) {
   const [ownBusy, setBusy] = React.useState(false);
   const busy = ownBusy || !!locked;
@@ -241,7 +244,7 @@ export default function ContactView({
         setMessage(
           a === "behall"
             ? "Sparat: uppgiften är egen för besättningen."
-            : "Sparat: uppgiften hämtas nu från ditt medlemskap. Synligheten är Endast genbanksansvarig.",
+            : "Sparat: uppgiften hämtas nu från medlemskapet. Synligheten är Endast genbanksansvarig.",
         );
       } else if (isConflict(res)) {
         setMessage(CONFLICT_TEXT);
@@ -304,7 +307,7 @@ export default function ContactView({
       {grouped && (
         <>
           <h3 className={styles.groupTitle}>
-            <span className={styles.src}>Från ditt medlemskap</span>
+            <span className={styles.src}>Från medlemskapet</span>
             <small>rättas en gång, gäller överallt</small>
           </h3>
           <Rows items={fromRegister} {...rowsProps} />
@@ -338,9 +341,13 @@ export default function ContactView({
           {main ? (
             <>
               E-post och mobil från medlemskapet ändrar {main} själv under{" "}
-              <Link className="sb-link" href="/stamboken/profil">
-                Profil → Kontakt
-              </Link>
+              {admin ? (
+                "Profil → Kontakt"
+              ) : (
+                <Link className="sb-link" href="/stamboken/profil">
+                  Profil → Kontakt
+                </Link>
+              )}
               .
             </>
           ) : (
