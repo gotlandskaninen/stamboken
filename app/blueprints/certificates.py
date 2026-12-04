@@ -42,6 +42,10 @@ from .common import json_login_required, problem
 logger = logging.getLogger("herdbook.cert_v2_api")
 
 certificates_bp = Blueprint("certificates_v2", __name__, url_prefix="/api")
+RABBIT_SWAPPED = "Kaninen med det här numret har bytts. Ladda om sidan och försök igen."
+LITTER_COUNT_PRELIMINARY = (
+    "Kullens antal levande vid 6 veckor är preliminärt. Bekräfta det under Min besättning, Kullar, och försök igen."
+)
 
 
 class _IndividualUpdateError(Exception):
@@ -122,6 +126,11 @@ def issue_certificate(i_number):
     except DoesNotExist:
         return problem(404, "Not Found", f"Individual {i_number} not found")
 
+    # The page names the rabbit it showed: a renumber since then may have given its number to another one (#391).
+    shown_id = (request.get_json(silent=True) or {}).get("id")
+    if shown_id is not None and shown_id != individual.id:
+        return problem(409, "Conflict", RABBIT_SWAPPED)
+
     if not user.can_issue_certificate(individual):
         return problem(403, "Forbidden", "Du har inte behörighet att utfärda intyg för denna kanin")
     if not attester_name(user):
@@ -162,6 +171,8 @@ def issue_certificate(i_number):
             else:
                 da.lock_individual_for_edit(individual.id)  # the litter lock the quota is decided under
             individual, ind_dict = _reread_under_lock(individual.id, user, form)
+            if shown_id is not None and individual.number != i_number:  # renumbered before the lock
+                raise _IndividualUpdateError({"message": RABBIT_SWAPPED, "problem_status": 409, "title": "Conflict"})
             if individual.digital_certificate is not None or individual.certificate:
                 raise _IndividualUpdateError({"message": "Intyg finns redan — använd update-endpointen"})
             if can_edit_individual:
@@ -178,6 +189,11 @@ def issue_certificate(i_number):
             else:
                 _check_certificate_quota(individual.id)
                 assign_certificate_number(individual)
+            # The certificate prints the count alive at 6 weeks: never the preliminary copy of the count born.
+            # After the writes above, which clear the mark for a changed count; a refusal rolls them back.
+            litter_id = db.Individual.get_by_id(individual.id).breeding_id
+            if litter_id and db.Breeding.get_by_id(litter_id).litter_size6w_preliminary:
+                raise _IndividualUpdateError({"message": LITTER_COUNT_PRELIMINARY})
             # update_individual mutates ind_dict in place (parents/color become
             # Peewee objects) — refetch the canonical dict before rendering, or
             # the PDF silently loses its pedigree. By id: the URL number may be stale.

@@ -56,6 +56,28 @@ describe("MailThread: questions and answers", () => {
           user: null,
           detail: { text: "Här är fotot.", question: null },
         },
+        {
+          id: 6,
+          at,
+          kind: "fraga",
+          user: handler,
+          detail: { text: "Godkänns färgen?", to: "genbanksansvarig" },
+          mail: {
+            name: "Ansvarig Ett, Ansvarig Två",
+            herd: "G1",
+            status: "sent",
+          },
+        },
+        // The sender replies to the receipt, found by the case number alone:
+        // no answer to a question that went to the managers.
+        {
+          id: 7,
+          at,
+          kind: "svar",
+          user: null,
+          detail: { text: "Ja." },
+          from: "Test Avsändare",
+        },
       ],
     } as unknown as InboxDetail;
     render(<MailThread item={thread} />);
@@ -67,6 +89,40 @@ describe("MailThread: questions and answers", () => {
     expect(screen.getByText(/^Till Test Innehavare \(G1\) · /)).toBeVisible();
     expect(
       screen.getByText("Handläggare · studsade · inget svar ännu"),
+    ).toBeVisible();
+    // The managers by their role and names, not by the item's herd.
+    expect(
+      screen.getByText(/^Till genbanksansvarig, Ansvarig Ett, Ansvarig Två · /),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Handläggare · skickat · inget svar ännu"),
+    ).toBeVisible();
+    expect(screen.getByText(/^Svar från Test Avsändare · /)).toBeVisible();
+  });
+});
+
+describe("MailThread: a question from before #377", () => {
+  it("still counts a reply found by the case number alone as its answer", () => {
+    const at = "2026-11-20T09:00:00+00:00";
+    const handler = { id: 7, name: "Handläggare" };
+    const thread = {
+      kind: "mail",
+      message: "Ett intyg.",
+      events: [
+        {
+          id: 1,
+          at,
+          kind: "fraga",
+          user: handler,
+          detail: { text: "Vem är fadern?" }, // no `to`, and its answer no `question`
+          mail: { name: "Test Innehavare", herd: "G1", status: "sent" },
+        },
+        { id: 2, at, kind: "svar", user: null, detail: { text: "G1-2001." } },
+      ],
+    } as unknown as InboxDetail;
+    render(<MailThread item={thread} />);
+    expect(
+      screen.getByText("Handläggare · skickat", { exact: true }),
     ).toBeVisible();
   });
 });

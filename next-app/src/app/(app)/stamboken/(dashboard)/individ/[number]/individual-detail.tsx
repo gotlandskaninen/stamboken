@@ -816,6 +816,7 @@ export function IndividualDetail({
               certificateSlot={
                 <DigitalCertificate
                   individual={individual}
+                  isEditing={isEditing}
                   onUpdated={() => {
                     setResexed(null);
                     setRenamed(false); // the new certificate has the new name too

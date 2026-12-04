@@ -126,9 +126,11 @@
     "registration": "Erfassung und Verlauf ansehen",
     "mail": "E-Mail",
     "reply": "Antwort · {{date}}",
+    "replyFrom": "Antwort von {{name}} · {{date}}",
     "question": "An {{to}} · {{date}}",
     "toSender": "den Absender",
     "toHolder": "den Halter",
+    "toManagers": "die Genbankverantwortlichen",
     "noAnswer": "noch keine Antwort",
     "mailStatus": {
       "queued": "wartet in der Mail-Warteschlange",
@@ -382,6 +384,9 @@
       "view": "Zertifikat anzeigen",
       "newTab": "(öffnet in einem neuen Tab)",
       "verify": "Zertifikat prüfen",
+      "issue": "Digitales Zertifikat ausstellen",
+      "issuedNow": "Das Zertifikat wurde ausgestellt.",
+      "saveFirst": "Zuerst speichern oder abbrechen.",
       "onlyFor": "Nur der Besitzer des Kaninchens, der Züchter und der Genbankverantwortliche können das Zertifikat herunterladen.",
       "notInDemo": "In der Testumgebung wird das Zertifikat nicht angezeigt.",
       "issued": "Ausgestellt am {{date}}"

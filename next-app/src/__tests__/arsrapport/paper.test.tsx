@@ -542,7 +542,7 @@ describe("ReportForm on paper", () => {
       fireEvent.click(sendButton());
 
       fireEvent.click(await screen.findByRole("link", { name: message }));
-      expect(document.activeElement).toBe(email);
+      await waitFor(() => expect(document.activeElement).toBe(email));
       expect(
         screen.getByRole("textbox", { name: "E-post", description: message }),
       ).toBe(email);

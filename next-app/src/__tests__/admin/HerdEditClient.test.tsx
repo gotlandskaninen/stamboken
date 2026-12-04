@@ -186,6 +186,9 @@ describe("HerdEditClient contact", () => {
     expect(phone()).toHaveValue("");
     updateHerd.mockResolvedValueOnce(undefined);
     fireEvent.change(phone(), { target: { value: "0498-99 99 99" } });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Spara" })).toBeEnabled(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateHerd).toHaveBeenCalledTimes(2));
     expect(updateHerd.mock.calls[1][1]).toStrictEqual({

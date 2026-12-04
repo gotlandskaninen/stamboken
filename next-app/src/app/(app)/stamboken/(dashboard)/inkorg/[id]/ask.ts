@@ -9,15 +9,26 @@ import type { InboxItem, Rect } from "../lib";
 const isId = (n: unknown): n is number =>
   Number.isSafeInteger(n) && (n as number) > 0;
 
-/** Who the question goes to: the item's sender (…/svara), or the herd's holder (…/fraga). */
-export type AskTo = "avsandaren" | "innehavaren";
+/**
+ * Who the question goes to: the item's sender (…/svara), the holder of the
+ * herd the handler chose (…/fraga-besattning), or the genebank's other managers.
+ */
+export type AskTo = "avsandaren" | "innehavaren" | "genbanksansvarig";
+
+const PATH: Record<AskTo, string> = {
+  avsandaren: "svara",
+  innehavaren: "fraga-besattning",
+  genbanksansvarig: "fraga-genbanksansvarig",
+};
 
 /**
- * "Svara avsändaren" (POST …/svara) and "Fråga uppfödaren" (POST …/fraga,
- * docs/inkorg.md): the question to `to`, and the framed part of a document's
- * photo when there is one, with the rotation and straighten it was drawn in:
- * the API refuses it when the photo has been turned since. Two routes, so an
- * older API refuses a reply to the sender rather than mail the holder.
+ * "Svara avsändaren" (POST …/svara), "Fråga uppfödaren" (POST …/fraga-besattning) and
+ * "Fråga genbanksansvarig" (POST …/fraga-genbanksansvarig, docs/inkorg.md):
+ * the question to `to`, and the framed part of a document's photo when there
+ * is one, with the rotation and straighten it was drawn in: the API refuses it
+ * when the photo has been turned since. "Fråga uppfödaren" names the `herd`
+ * whose holder is asked. A route each, so an older API refuses a question it
+ * does not know rather than mail someone else.
  */
 export async function askBreeder(
   id: number,
@@ -30,28 +41,38 @@ export async function askBreeder(
     straighten: number;
   } | null = null,
   to: AskTo = "innehavaren",
+  herd: string | null = null,
 ): Promise<ActionResult<InboxItem>> {
-  if (!isId(id) || typeof text !== "string" || (part && !isId(part.document)))
+  if (
+    !isId(id) ||
+    typeof text !== "string" ||
+    (part && !isId(part.document)) ||
+    !Object.hasOwn(PATH, to) ||
+    (herd !== null && (typeof herd !== "string" || herd.length > 20))
+  )
     return {
       ok: false,
       problem: {
         status: 400,
         title: "Ogiltig begäran",
-        detail: "Skriv frågan.",
+        detail:
+          herd !== null && herd.length > 20
+            ? "Besättningen är för lång."
+            : "Skriv frågan.",
       },
     };
-  const body = part
-    ? {
-        text,
-        document: part.document,
-        crop: part.crop,
-        rotation: part.rotation,
-        straighten: part.straighten,
-      }
-    : { text };
+  const body = {
+    text,
+    ...(part && {
+      document: part.document,
+      crop: part.crop,
+      rotation: part.rotation,
+      straighten: part.straighten,
+    }),
+    ...(herd !== null && { herd }),
+  };
   try {
-    const path = to === "avsandaren" ? "svara" : "fraga";
-    const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/${path}`, {
+    const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/${PATH[to]}`, {
       method: "POST",
       expectedMode: env,
       body: JSON.stringify(body),

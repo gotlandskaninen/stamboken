@@ -13,11 +13,15 @@ import type { Mode } from "@/lib/mode";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
 import type { Individual } from "@/redux/api/apiSlice";
 
-const { updateCertificate, showSnackbar } = vi.hoisted(() => ({
-  updateCertificate: vi.fn(),
-  showSnackbar: vi.fn(),
-}));
+const { issueCertificate, updateCertificate, showSnackbar } = vi.hoisted(
+  () => ({
+    issueCertificate: vi.fn(),
+    updateCertificate: vi.fn(),
+    showSnackbar: vi.fn(),
+  }),
+);
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
+  issueCertificate,
   updateCertificate,
 }));
 vi.mock("@/components/SnackbarProvider", () => ({
@@ -31,8 +35,10 @@ function renderFor(
   fields: Partial<Individual>,
   mode: Mode = "prod",
   onUpdated?: () => void,
+  isEditing?: boolean,
 ) {
   const individual = {
+    id: 7,
     number: "G1274-2301",
     digital_certificate: "4711",
     can_view_certificate: true,
@@ -41,7 +47,11 @@ function renderFor(
   } as Individual;
   return render(
     <ModeProvider mode={mode}>
-      <DigitalCertificate individual={individual} onUpdated={onUpdated} />
+      <DigitalCertificate
+        individual={individual}
+        onUpdated={onUpdated}
+        isEditing={isEditing}
+      />
     </ModeProvider>,
   );
 }
@@ -169,6 +179,64 @@ describe("Uppdatera intyget (#368)", () => {
     expect(button()).toBeNull();
     cleanup();
     renderFor({ can_issue_certificate: true }, "demo"); // the test environment writes no certificate files
+    expect(button()).toBeNull();
+  });
+});
+
+describe("Utfärda digitalt intyg (#391)", () => {
+  const NONE = {
+    digital_certificate: null,
+    current_certificate: null,
+    certificate: "", // legacy stores a blank paper number
+    can_issue_certificate: true,
+  };
+  const button = () =>
+    screen.queryByRole("button", { name: "Utfärda digitalt intyg" });
+
+  it("uppfödaren utfärdar det första intyget i sidans miljö", async () => {
+    issueCertificate.mockResolvedValue({ success: true });
+    renderFor(NONE);
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(
+        "Intyget är utfärdat.",
+        "success",
+      ),
+    );
+    expect(issueCertificate).toHaveBeenCalledWith("G1274-2301", 7, "prod");
+  });
+
+  it.each([
+    ["Ditt konto saknar namn.", "Ditt konto saknar namn."],
+    [
+      "certificate_quota_exceeded",
+      "Kullen har inga intyg kvar att ge (antal levande efter 6 veckor).",
+    ],
+  ])("visar endpointens fel: %s", async (error, shown) => {
+    issueCertificate.mockResolvedValue({ success: false, error });
+    renderFor(NONE);
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(shown, "error"),
+    );
+  });
+
+  it("väntar medan sidan redigeras", () => {
+    renderFor(NONE, "prod", undefined, true);
+    expect(button()).toHaveProperty("disabled", true);
+    expect(
+      screen.getByText("Spara eller avbryt ändringen först."),
+    ).toBeDefined();
+  });
+
+  it.each([
+    ["inte uppfödaren", { can_issue_certificate: false }, "prod"],
+    ["pappersintyg finns", { certificate: "123" }, "prod"],
+    ["digitalt nummer finns", { digital_certificate: "4711" }, "prod"],
+    ["aktuell PDF finns", { current_certificate: V2 }, "prod"],
+    ["testmiljön", {}, "demo"],
+  ] as const)("ingen knapp: %s", (_, fields, mode) => {
+    renderFor({ ...NONE, ...fields }, mode);
     expect(button()).toBeNull();
   });
 });

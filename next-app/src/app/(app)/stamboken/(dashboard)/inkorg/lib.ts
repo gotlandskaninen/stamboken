@@ -82,6 +82,8 @@ export interface InboxDocument {
   verified_at?: string | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */
   individual_genebank_id?: number | null;
+  /** "Fråga uppfödaren": the herd of the rabbit's breeder, as the item detail tells it (docs/inkorg.md). */
+  breeder_herd?: string | null;
 }
 
 // The image reading (docs/inkorg.md, "Tolkning"): its status on a document and
@@ -185,6 +187,8 @@ export interface InboxEvent {
   detail: Record<string, unknown> | null;
   /** A question's (`fraga`) mail: the recipient's name (never an address), the herd, the mail queue's status. */
   mail?: { name: string | null; herd: string | null; status: string } | null;
+  /** An answer's (`svar`) sender, by name, when it is a member or an account; null otherwise. */
+  from?: string | null;
 }
 
 export interface InboxDetail extends Omit<InboxItem, "documents"> {
@@ -195,6 +199,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   reply_to?: string | null;
   /** "Välj besättning": the sender's herds, while the item's herd may be chosen among them (docs/inkorg.md). */
   herd_choices?: HerdChoice[];
+  /** "Fråga genbanksansvarig": whether the item's genebank has another manager with an address to ask. */
+  can_ask_managers?: boolean;
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
   sender_authenticated: boolean | null;
   documents: InboxDocument[];
@@ -868,8 +874,9 @@ const RULE_TEXT: Record<string, string> = {
 };
 
 /** The problem's detail for the user: rule keys in words, everything else as the API wrote it. */
-export const problemText = (problem: Problem) =>
-  RULE_TEXT[problem.detail] ?? problem.detail;
+export const problemText = (
+  problem: Pick<Problem, "detail"> & Partial<Problem>,
+) => RULE_TEXT[problem.detail] ?? problem.detail;
 
 /** The number check in a 409 number_conflict, for NumberConflictDialog. */
 export function numberCheckOf(problem: Problem): NumberCheck | null {
