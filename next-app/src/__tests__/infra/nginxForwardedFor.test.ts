@@ -16,57 +16,90 @@ function confFiles(): string[] {
     .sort();
 }
 
+type Block = { header: string; own: string[]; blocks: Block[] };
+
+/** The config as a tree of blocks with their own directives, comments removed. */
+function parse(conf: string): Block {
+  const root: Block = { header: "", own: [], blocks: [] };
+  const stack = [root];
+  let words = "";
+  const tokens = conf
+    .replace(/(^|\s)#.*$/gm, "$1")
+    .match(/"[^"]*"|'[^']*'|[{};]|[^{};"']+/g);
+  for (const token of tokens ?? []) {
+    const block = stack[stack.length - 1];
+    if (token === "{") {
+      const child = { header: words.trim(), own: [], blocks: [] };
+      block.blocks.push(child);
+      stack.push(child);
+    } else if (token === "}") stack.pop();
+    else if (token === ";") block.own.push(words.trim());
+    else {
+      words += token;
+      continue;
+    }
+    words = "";
+  }
+  return root;
+}
+
+/** proxy_pass in the block or in its `if`/`limit_except`, not in a nested location. */
+function proxiesToNext(block: Block): boolean {
+  return (
+    block.own.some((d) =>
+      /^proxy_pass\s+http:\/\/(nextjs|next-app)\b/.test(d),
+    ) ||
+    block.blocks.some(
+      (b) => !b.header.startsWith("location") && proxiesToNext(b),
+    )
+  );
+}
+
 /**
- * Every `location … { … }` block that proxies to next-app, comments removed,
- * with the proxy_set_header lines in effect there. nginx inherits them from the
- * enclosing level only when a level has none of its own
- * (ngx_http_proxy_module, proxy_set_header).
+ * Every location that proxies to next-app, with the proxy_set_header lines in
+ * effect there. nginx inherits them from the enclosing level only when a level
+ * has none of its own (ngx_http_proxy_module, proxy_set_header). A level with
+ * an `include` may have some, so it inherits nothing here.
  */
 function nextAppLocations(conf: string) {
-  const lines = conf.split("\n").filter((l) => !l.trim().startsWith("#"));
   const found: { header: string; headers: string }[] = [];
-  // The proxy_set_header lines of each enclosing block, innermost last.
-  const levels: string[][] = [[]];
-  const inEffect = () => levels.findLast((l) => l.length > 0) ?? [];
-  const ownHeaders = (from: number) => {
-    const own: string[] = [];
-    let depth = 0;
-    for (let j = from; j < lines.length; j++) {
-      if (depth === 1 && /^\s*proxy_set_header\s/.test(lines[j]))
-        own.push(lines[j]);
-      depth += (lines[j].match(/\{/g) ?? []).length;
-      depth -= (lines[j].match(/\}/g) ?? []).length;
-      if (depth <= 0) break;
-    }
-    return own;
+  const walk = (block: Block, outer: string[]) => {
+    const own = block.own.filter((d) =>
+      /^(proxy_set_header|include)\s/.test(d),
+    );
+    const inEffect = own.length > 0 ? own : outer;
+    if (block.header.startsWith("location") && proxiesToNext(block))
+      found.push({
+        header: block.header,
+        headers: inEffect.map((d) => `${d};`).join("\n"),
+      });
+    block.blocks.forEach((b) => walk(b, inEffect));
   };
-  for (let i = 0; i < lines.length; i++) {
-    const opens = (lines[i].match(/\{/g) ?? []).length;
-    const closes = (lines[i].match(/\}/g) ?? []).length;
-    if (opens > closes) levels.push(ownHeaders(i));
-    if (closes > opens) levels.pop();
-    if (!/^\s*location\s.*\{\s*$/.test(lines[i])) continue;
-    let depth = 0;
-    let proxies = false;
-    for (let j = i; j < lines.length; j++) {
-      // Only the block's own proxy_pass: a nested location is listed by itself.
-      if (
-        depth === 1 &&
-        /proxy_pass\s+http:\/\/(nextjs|next-app)\b/.test(lines[j])
-      )
-        proxies = true;
-      depth += (lines[j].match(/\{/g) ?? []).length;
-      depth -= (lines[j].match(/\}/g) ?? []).length;
-      if (depth <= 0) break;
-    }
-    if (proxies)
-      found.push({ header: lines[i].trim(), headers: inEffect().join("\n") });
-  }
+  walk(parse(conf), []);
   return found;
 }
 
 describe("nginx forwarding headers for next-app", () => {
   const files = confFiles();
+
+  const parent = `location / {
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_pass http://nextjs;`;
+
+  it.each([
+    "location /a { client_max_body_size 1M; proxy_set_header Host $host; proxy_pass http://nextjs; }",
+    "location /a { include more.conf; proxy_pass http://nextjs; }",
+  ])("sees that a nested level stops the inheritance: %s", (nested) => {
+    const [, inner] = nextAppLocations(`${parent}\n${nested}\n}`);
+    expect(inner.headers).not.toContain("X-Forwarded-For");
+  });
+
+  it("sees a proxy_pass inside an if", () => {
+    expect(
+      nextAppLocations("location /a { if ($x) { proxy_pass http://nextjs; } }"),
+    ).toEqual([{ header: "location /a", headers: "" }]);
+  });
 
   it("finds the nginx configs", () => {
     expect(files).toContain("production/herdbook-production.conf");

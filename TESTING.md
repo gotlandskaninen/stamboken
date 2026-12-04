@@ -215,6 +215,7 @@ lokalt och behövs inte inför en PR. Använd det för att felsöka ett steg.
 |-------------|---------|----------|
 | `python_tests.yml` | push och PR mot `main` | skripttester (`scripts/tests/`) + pytest mot PostgreSQL-servicecontainer, i fyra delar; se nedan |
 | `playwright.yml` | PR mot `main`, push till `feature/**` | `Playwright — Next.js` (e2e mot dev-server) och `Playwright — Legacy (advisory)` (`continue-on-error`, blockerar inte) |
+| `next_tests.yml` | push och PR mot `main` | `Vitest, ESLint, tsc` i `next-app/` |
 | `lint.yml` | push, PR mot `main` | super-linter |
 | `security.yml` | push och PR mot `main` | Trivy och Semgrep |
 | `build-and-publish.yml` | se filen | image-byggen och release |

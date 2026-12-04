@@ -34,16 +34,17 @@ jobs:
           cache: pnpm
           cache-dependency-path: next-app/pnpm-lock.yaml
 
-      - run: pnpm install --frozen-lockfile
+      - id: install
+        run: pnpm install --frozen-lockfile
 
       # All three report, also when an earlier one fails
       - name: tsc
         run: pnpm exec tsc --noEmit
 
       - name: ESLint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm exec eslint .
 
       - name: Vitest
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test

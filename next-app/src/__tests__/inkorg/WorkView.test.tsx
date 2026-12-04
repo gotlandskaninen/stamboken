@@ -668,6 +668,9 @@ describe("WorkView: straightening the photo", () => {
       },
     });
     render(view(item({ documents: [doc()] })));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Ramen" }), {
+      key: "m",
+    });
     fireEvent.click(screen.getByRole("button", { name: "Hitta pappret" }));
     expect(
       await screen.findByText(/inte med den sparade vridningen/),
@@ -684,7 +687,7 @@ describe("WorkView: straightening the photo", () => {
       0,
       0,
       [],
-      UPPER_TWO_THIRDS,
+      MOVED,
       false,
       false,
     );
