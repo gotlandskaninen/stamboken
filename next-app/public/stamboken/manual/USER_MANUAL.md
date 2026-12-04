@@ -983,6 +983,16 @@ kortet för den färg som är vald. För gotlandskanin finns också **Hjälp mig
 väljer inte päls åt dig: svarar du **Ja** på frågan om pälsen påminner färgvalet dig om
 att välja **Rex** vid **Päls**.
 
+#### Blanketter
+
+<!-- route: /stamboken/blanketter -->
+
+Du hittar sidan under **Resurser** i menyn, om du har en besättning, eller är
+genbanksansvarig eller systemansvarig. Där laddar du ner **Datormallen för
+genbanksintyg** och **Tomt försäljningsbevis** som PDF. Varje nedladdning antecknas i
+Stambokens aktivitetslogg: vem, vilken blankett och när. I testmiljön på dess egen
+adress går blanketterna inte att hämta.
+
 #### Min profil
 
 <!-- route: /stamboken/profil -->

@@ -4889,20 +4889,35 @@ def purge_user_audit_pii(user_id: int, username: str, email: str) -> int:
         # A queued DROP RULE would hold up every audited write behind it, as in purge_audit_ip.
         DATABASE.execute_sql("SELECT set_config('lock_timeout', %s, true)", (AUDIT_IP_LOCK_TIMEOUT,))
         DATABASE.execute_sql("DROP RULE IF EXISTS audit_log_no_update ON audit_log")
+        # A form download carries the account's id (blueprints/blanketter.py), so it is theirs also under a
+        # name that another account shares.
+        download = "(record_id LIKE 'export-blankett-%%' AND new_data->>'actor_id' = %s)"
         cursor = DATABASE.execute_sql(
-            """
+            f"""
             UPDATE audit_log
             SET old_data   = CASE WHEN table_name = 'hbuser' AND record_id = %s
                                   THEN old_data - %s::text[] ELSE old_data END,
                 new_data   = CASE WHEN table_name = 'hbuser' AND record_id = %s
                                   THEN new_data - %s::text[] ELSE new_data END,
-                changed_by = CASE WHEN changed_by = ANY(%s::text[])
+                changed_by = CASE WHEN changed_by = ANY(%s::text[]) OR {download}
                                   THEN %s ELSE changed_by END,
                 ip_address = NULL
             WHERE (table_name = 'hbuser' AND record_id = %s)
                OR changed_by = ANY(%s::text[])
-            """,
-            (str(user_id), PII_KEYS, str(user_id), PII_KEYS, names, pseudonym, str(user_id), names),
+               OR {download}
+            """,  # nosec B608: {download} is the literal above, the values are parameters
+            (
+                str(user_id),
+                PII_KEYS,
+                str(user_id),
+                PII_KEYS,
+                names,
+                str(user_id),
+                pseudonym,
+                str(user_id),
+                names,
+                str(user_id),
+            ),
         )
         rows_redacted = cursor.rowcount or 0
         if rows_redacted == 0:

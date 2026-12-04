@@ -91,6 +91,13 @@ describe("TopbarNav", () => {
     expect(screen.getByRole("link", { name: "Alla kaniner" })).toBeVisible();
   });
 
+  it("leaves out Blanketter for a user without a herd or a role", () => {
+    render(<TopbarNav hasHerd={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Resurser" }));
+    expect(screen.queryByRole("link", { name: "Blanketter" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Färgatlas" })).toBeVisible();
+  });
+
   it("marks the current dashboard link as the active page", () => {
     pathname = "/stamboken/genetik";
 
@@ -130,6 +137,11 @@ describe("TopbarNav", () => {
     expect(screen.getByRole("link", { name: "Avelsråd" })).toHaveAttribute(
       "target",
       "_blank",
+    );
+
+    expect(screen.getByRole("link", { name: "Blanketter" })).toHaveAttribute(
+      "href",
+      "/stamboken/blanketter",
     );
 
     fireEvent.keyDown(document, { key: "Escape" });

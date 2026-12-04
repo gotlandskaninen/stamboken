@@ -61,7 +61,28 @@ export const RESURSER: (NavItem & { extern?: boolean })[] = [
     icon: "book",
     extern: true,
   },
+  {
+    key: "blanketter",
+    i18nKey: "sidebar.blanketter",
+    href: "/stamboken/blanketter",
+    icon: "book",
+  },
 ];
+
+// The same rule as the download in Flask: a herd, or a manager or admin.
+export function mayFetchForms(
+  user:
+    | { is_owner?: unknown[] | null; is_manager?: unknown; is_admin?: boolean }
+    | null
+    | undefined,
+): boolean {
+  return !!(user?.is_owner?.length || user?.is_manager || user?.is_admin);
+}
+
+// "Blanketter" only for those who may fetch them.
+export function resurserFor(forms: boolean) {
+  return RESURSER.filter((r) => forms || r.key !== "blanketter");
+}
 
 // "Min besättning" only for those who own a herd; "Inkorg" only for those who work
 // in the intake queue (works_in_queue from /v2/inkorg/notiser/antal).
