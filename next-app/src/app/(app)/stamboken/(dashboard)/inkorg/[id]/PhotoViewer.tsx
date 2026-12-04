@@ -231,8 +231,11 @@ export function PhotoViewer({
     const onTouchMove = (e: TouchEvent) => {
       const stage = stageRef.current;
       if (!pinch || e.touches.length !== 2 || !stage) return;
-      // The browser already scrolls with a finger that landed first: the gesture is its own.
-      if (!e.cancelable) return void (pinch = null);
+      // Not while a rectangle is dragged (a mouse, on a touch screen): its drag needs the photo's size still.
+      if (dragging.current) return void (pinch = null);
+      // The browser already scrolls with a finger that landed first: the move is its own. Not the whole pinch,
+      // as Chrome also sends uncancelable moves while the photo still glides after a flick.
+      if (!e.cancelable) return;
       e.preventDefault();
       const { spread, x, y } = fingers(e);
       const next = fitZoom((pinch.zoom * spread) / pinch.spread);
@@ -240,8 +243,9 @@ export function PhotoViewer({
       if (next !== shown.current) flushSync(() => setZoom(next));
       place(vp, stage, { cx: x, cy: y, fx: pinch.fx, fy: pinch.fy });
     };
-    const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length !== 2) pinch = null;
+    // Any finger lifting ends it: two left can include one that landed outside the photo.
+    const onTouchEnd = () => {
+      pinch = null;
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
     vp.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -302,12 +306,12 @@ export function PhotoViewer({
     e.preventDefault();
     e.stopPropagation();
     if (dragging.current) return; // a second finger, on this rectangle or another
-    dragging.current = true;
     mask.onSelect(i);
     const { width, height } = stage.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY, rect: mask.rects[i] };
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
+    dragging.current = true; // after the capture, which can throw before the release listeners are on
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
       const dx = (ev.clientX - start.x) / width;
