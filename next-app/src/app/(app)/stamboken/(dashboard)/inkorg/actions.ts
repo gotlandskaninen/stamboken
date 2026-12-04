@@ -180,6 +180,13 @@ export async function changeState(
   return call<InboxItem>(id, `/${id}/lage`, "POST", body);
 }
 
+/** "Välj besättning": one of the sender's herds for an item without one. */
+export async function chooseHerd(id: number, herd: string) {
+  if (!isId(id) || typeof herd !== "string" || !herd)
+    return refused("Välj besättning.");
+  return call<InboxItem>(id, `/${id}/besattning`, "POST", { herd });
+}
+
 export async function updateDocument(
   id: number,
   doc: number,

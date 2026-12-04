@@ -126,6 +126,20 @@
     "registration": "Erfassung und Verlauf ansehen",
     "mail": "E-Mail",
     "reply": "Antwort · {{date}}",
+    "question": "An {{to}} · {{date}}",
+    "toSender": "den Absender",
+    "toHolder": "den Halter",
+    "noAnswer": "noch keine Antwort",
+    "mailStatus": {
+      "queued": "wartet in der Mail-Warteschlange",
+      "sending": "wird gesendet",
+      "sent": "gesendet",
+      "bounced": "unzustellbar",
+      "failed": "konnte nicht gesendet werden",
+      "cancelled": "gestoppt",
+      "logged": "protokolliert, nicht gesendet",
+      "blocked": "gesperrt"
+    },
     "subject": "Betreff",
     "unverified": "Absender nicht bestätigt",
     "noEmail": "An diese Adresse wird keine E-Mail gesendet.",
@@ -168,6 +182,7 @@
     "fargatlas": "Farbatlas",
     "resurser": "Ressourcen",
     "avelsrad": "Zuchtberatung",
+    "blanketter": "Formulare",
     "profil": "Profil",
     "stamboken": "Stamboken",
     "allaKaniner": "Alle Kaninchen",
@@ -348,8 +363,16 @@
       "sex": "Geschlecht",
       "female": "Weiblich",
       "male": "Männlich",
-      "sexOnCertificate": "Das Geschlecht steht auf dem Zertifikat. Wenden Sie sich an die Genbankverantwortlichen, wenn es geändert werden muss.",
-      "certificateKeepsName": "Das Zertifikat zeigt den Namen zum Zeitpunkt der Ausstellung."
+      "certificateKeepsName": "Das Zertifikat zeigt den Namen zum Zeitpunkt der Ausstellung.",
+      "sexByRequest": "Das Geschlecht steht auf dem Zertifikat. Die Änderung wird an die Genbankverantwortlichen gesendet.",
+      "sexRequestWaiting": "Die Änderung auf {{sex}} wartet bei den Genbankverantwortlichen.",
+      "sexRequestSent": "Die Änderung des Geschlechts wurde an die Genbankverantwortlichen gesendet.",
+      "sexNotSent": "Die anderen Änderungen sind gespeichert, aber das Geschlecht wurde nicht gesendet: {{error}}",
+      "correctPaperSex": "Korrigieren Sie das Geschlecht auch auf dem Papierzertifikat.",
+      "certificateOldSex": "Das Zertifikat zeigt das alte Geschlecht.",
+      "certificateKeepsSex": "Das Zertifikat zeigt das Geschlecht zum Zeitpunkt der Ausstellung.",
+      "updateCertificate": "Zertifikat aktualisieren",
+      "certificateUpdated": "Das Zertifikat wurde aktualisiert."
     },
     "breadcrumb": {
       "myHerd": "Mein Bestand",
@@ -362,6 +385,17 @@
       "onlyFor": "Nur der Besitzer des Kaninchens, der Züchter und der Genbankverantwortliche können das Zertifikat herunterladen.",
       "notInDemo": "In der Testumgebung wird das Zertifikat nicht angezeigt.",
       "issued": "Ausgestellt am {{date}}"
+    },
+    "sexRequest": {
+      "asks": "{{sender}} bittet, das Geschlecht von {{before}} auf {{after}} zu ändern (Vorgang {{item}}, {{date}}).",
+      "asksOwner": "Der Besitzer bittet, das Geschlecht von {{before}} auf {{after}} zu ändern (Vorgang {{item}}, {{date}}).",
+      "approve": "Genehmigen",
+      "reject": "Ablehnen",
+      "reason": "Grund",
+      "sendReject": "Ablehnung senden",
+      "error": "Der Vorgang konnte nicht entschieden werden.",
+      "female": "Häsin",
+      "male": "Rammler"
     }
   },
   "pedigree": {

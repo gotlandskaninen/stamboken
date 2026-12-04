@@ -303,10 +303,10 @@ def read_message(gmail_id, raw, received_at=None):
                 }
             )
         with DB_PROXY.atomic():
-            replied = _replied_item(msg)
+            replied, answers = _replied_item(msg)
             reply_sender = _reply_sender(msg, sender, replied)
             if reply_sender is not None:
-                _attach_reply(replied, reply_sender, subject, text, stored, skipped)
+                _attach_reply(replied, reply_sender, subject, text, stored, skipped, answers=answers)
                 _processed(gmail_id, "reply", replied)
             else:
                 maybe = replied.id if replied is not None else None
@@ -506,27 +506,32 @@ def _auto_reply(msg):
 
 def _replied_item(msg):
     """
-    The item a reply is about, locked: by one of our mails about it in In-Reply-To (its Message-ID checked like
-    a bounce's, host and HMAC), failing that by "(ärende <id>)" at the end of the subject. This only says which
-    item; whether the sender may answer there is _reply_sender's.
+    The item a reply is about, locked, and what it answers: by one of our mails about it in In-Reply-To (its
+    Message-ID checked like a bounce's, host and HMAC), {"question": its `fraga` event, or None for a mail that
+    asked nothing}; failing that by "(ärende <id>)" at the end of the subject, {}, which says no more. This only
+    says which item; whether the sender may answer there is _reply_sender's.
     """
-    item_id = None
+    item_id, answers = None, {}
     for match in _OUR_ID.finditer(str(msg.get("In-Reply-To", ""))):
         row_id = int(match.group(1))
         if hmac.compare_digest(mail.message_id(row_id), match.group(0)):
             row = MailMessage.get_or_none(MailMessage.id == row_id)
             if row is not None and row.ref_type == "inbox_item":
                 item_id = row.ref_id
+                answers = {"question": row.params.get("event_id") if row.kind == "inlasning.fraga" else None}
                 break
     if item_id is None:
         case = _CASE.search(" ".join(str(msg.get("Subject", "")).split()))
         item_id = int(case.group(1)) if case else None
-    return InboxItem.select().where(InboxItem.id == item_id).for_update().first() if item_id else None
+    item = InboxItem.select().where(InboxItem.id == item_id).for_update().first() if item_id else None
+    return item, answers
 
 
 def _reply_sender(msg, sender, item):
     """The sender to record for erasure, {} for an unmatched original sender, or None if the reply cannot attach."""
     if item is None or item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
+        return None
+    if item.ref_type == inbox.SEX_CHANGE:  # decided on the rabbit's page, where an answer would go unseen (#368)
         return None
     asked = MailMessage.select(MailMessage.recipient_id).where(
         (MailMessage.kind == "inlasning.fraga")
@@ -541,6 +546,8 @@ def _reply_sender(msg, sender, item):
     original_sender = sender == _normalize(item.sender_address)
     if original_sender:
         related |= _active_sender(sender)
+    if item.member_id and inbox.sender_recipient(item) == ("member", item.member_id):  # a link's upload: its member
+        related |= Member.id == item.member_id
     # Anonymization locks the person first. If it is underway, retry the mail after it commits.
     members = (
         Member.select(Member.id, Member.email).where(related).order_by((Member.role == "huvudmedlem").desc(), Member.id)
@@ -589,13 +596,15 @@ def _mail_detail(subject, skipped):
     return detail
 
 
-def _attach_reply(item, reply_sender, subject, text, stored=(), skipped=()):
+def _attach_reply(item, reply_sender, subject, text, stored=(), skipped=(), *, answers=None):
     """
-    An answer on the item: an event with its text and new documents, a notice, and back to its handler if it
-    waited for the answer or was incomplete (the mail about it asked the sender to reply with what is missing).
+    An answer on the item: an event with its text and new documents (and `answers`, what _replied_item says it
+    answers), a notice, and back to its handler if it waited for the answer or was incomplete (the mail about it
+    asked the sender to reply with what is missing).
     """
     documents = _documents(item, stored)
     detail = {"text": text, "documents": [document.id for document in documents], **_mail_detail(subject, skipped)}
+    detail |= answers or {}
     InboxEvent.create(item=item, kind="svar", detail={**detail, **reply_sender})
     if item.state in ("vantar_uppfodare", "ofullstandig"):
         inbox._set_state(item, "tagen")  # pylint: disable=protected-access
@@ -688,19 +697,21 @@ def _receipt_mail(params):
     return {"item_id": params["item_id"], "images": params["images"]} if found else None
 
 
-def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, straighten=None):
+def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, straighten=None, *, to="innehavaren"):
     """
-    "Fråga uppfödaren" (POST …/fraga), by the item's handler: the question (and the frame of the photo it is
-    about) is an event on the item, inlasning.fraga goes to the herd's holder per the member register, and the
-    item waits for the answer. The answer comes back through read_message. The frame comes with the rotation and
-    straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
+    "Fråga uppfödaren" (POST …/fraga) and "Svara avsändaren" (POST …/svara), by the item's handler: the question (and
+    the frame of the photo it is about) is an event on the item, inlasning.fraga goes to the herd's holder per the
+    member register or, `to` "avsandaren", to the item's sender (inbox.reply_recipient), and the item waits for the
+    answer. The answer comes back through read_message. The frame comes with the rotation
+    and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     """
     inbox.require_handler(item, user)
+    inbox.not_a_sex_request(item)  # its answer would become a new item, leaving this one waiting
     if item.state != "tagen":
-        raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att fråga uppfödaren.")
+        raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att skicka en fråga.")
     if not isinstance(text, str) or not text.strip() or len(text) > inbox.MAX_NOTE:
         raise inbox.InboxError(400, f"Skriv frågan, högst {inbox.MAX_NOTE} tecken.")
-    detail = {"text": mask_tokens(text.strip())}
+    detail = {"text": mask_tokens(text.strip()), "to": to}
     if crop is not None:
         if isinstance(document_id, bool) or not isinstance(document_id, int):
             raise inbox.InboxError(400, "Ange dokumentet som utsnittet är ur.")
@@ -710,14 +721,19 @@ def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, st
         if drawn != (document.rotation, document.straighten):
             raise inbox.InboxError(409, "Fotot har vridits sedan utsnittet ritades. Rita utsnittet igen.")
         detail.update(document=document.id, rotation=document.rotation, straighten=document.straighten, crop=crop)
-    holder = inbox.herd_holder(item.herd_id)
-    if holder is None or _normalize(holder.email) is None:
-        raise inbox.InboxError(409, "Besättningen har ingen innehavare med e-post i matrikeln.")
+    if to == "avsandaren":
+        recipient = inbox.reply_recipient(item)
+        if recipient is None:
+            raise inbox.InboxError(409, "Avsändaren kan inte få mejl: adressen saknas eller är inte bekräftad.")
+    else:
+        holder = inbox.herd_holder(item.herd_id)
+        if holder is None or _normalize(holder.email) is None:
+            raise inbox.InboxError(409, "Besättningen har ingen innehavare med e-post i matrikeln.")
+        recipient = ("member", holder.id)
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     enqueue_mail(
         "inlasning.fraga",
-        "member",
-        holder.id,
+        *recipient,
         {"item_id": item.id, "event_id": event.id},
         ref=("inbox_item", item.id),
         herd=item.herd_id,
@@ -745,10 +761,14 @@ def _cropped(document, rect, rotation, straighten):
 
 @mail_kind("inlasning.fraga", priority=1, category="T")
 def _question_mail(params):
-    """The question as it stands when the mail goes, with its frame cut from the original; none once closed or once
-    its text is purged. The frame is left out when the original is gone."""
+    """The question as it stands when the mail goes, with its frame cut from the original; none once its text is
+    purged, nor, for a question to the holder, once the item is closed (a reply to the sender may be what closes it,
+    "Besvarat"). The frame is left out when the original is gone."""
     event = InboxEvent.get_or_none((InboxEvent.id == params["event_id"]) & (InboxEvent.item == params["item_id"]))
-    if event is None or "text" not in (event.detail or {}) or event.item.state in inbox.CLOSED_STATES:
+    if event is None or "text" not in (event.detail or {}):
+        return None
+    to_sender = event.detail.get("to") == "avsandaren"  # a question from before #377 has no "to": the holder's
+    if event.item.state in inbox.CLOSED_STATES and not to_sender:
         return None
     detail, attachments = event.detail, []
     document = InboxDocument.get_or_none(InboxDocument.id == detail["document"]) if "crop" in detail else None
@@ -756,4 +776,10 @@ def _question_mail(params):
         # A question asked before the photo could be straightened has no straighten: it was 0.
         cut = _cropped(document, detail["crop"], detail["rotation"], detail.get("straighten", 0))
         attachments.append(("utsnitt.jpg", "image/jpeg", cut))
-    return {"item_id": event.item_id, "text": detail["text"], "crop": bool(attachments), "attachments": attachments}
+    return {
+        "item_id": event.item_id,
+        "text": detail["text"],
+        "crop": bool(attachments),
+        "to_sender": to_sender,
+        "attachments": attachments,
+    }

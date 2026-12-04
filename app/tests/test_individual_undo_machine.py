@@ -1,7 +1,7 @@
 """
 State machine for the individual write commands and Undo (utils/individual_commands.py, ADR-0017).
 
-Random sequences of EditDescription, RecordDeath, ClearFields, RecordAttestation, a legacy PATCH with two
+Random sequences of EditDescription, ChangeSex, RecordDeath, ClearFields, RecordAttestation, a legacy PATCH with two
 commands and Undo, by five users, against a model. After every step the database equals the model, and
 the rows no command owns (the other individuals, litters, bunnies, weights, bodyfat) are unchanged. The
 rule do_then_undo checks the claim literally: right after an undo the state is the one before the
@@ -22,6 +22,7 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule, run_state_machine_as_test
 from utils import herd_tracking as ht
 from utils.individual_commands import (
+    ChangeSex,
     ClearFields,
     EditDescription,
     IndividualRefused,
@@ -171,12 +172,25 @@ def make_machine(case, stats):
 
         @staticmethod
         def _edit(data, names):
+            names = {"sex"} if "sex" in names else names  # ChangeSex writes the sex alone
             return {n: data.draw(EDITS[n]) for n in names}
+
+        @staticmethod
+        def _command(changes):
+            return ChangeSex(changes) if "sex" in changes else EditDescription(changes)
 
         @rule(kit=st.sampled_from(kits), actor=st.sampled_from(USERS), data=st.data())
         def edit(self, kit, actor, data):
             changes = self._edit(data, data.draw(st.sets(st.sampled_from(sorted(EDITS)), min_size=1, max_size=3)))
-            self._run(actor, kit, EditDescription(changes), changes)
+            sex = changes.get("sex", self.model[kit]["sex"])
+            if kit not in self.voided and sex != self.model[kit]["sex"] and self._sex_refused(kit, actor, sex):
+                before = snapshot()
+                with case.assertRaises(ht.HerdTrackingError) as caught:
+                    execute(users[actor], kit, lambda ctx: [self._command(changes)])
+                self.assertEqual((_status(caught.exception), snapshot()), (409, before))
+                stats["edit kön -> 409"] += 1
+                return
+            self._run(actor, kit, self._command(changes), changes)
 
         @rule(kit=st.sampled_from(kits), actor=st.sampled_from(USERS), day=DAYS, note=TEXT, b=st.booleans())
         def death(self, kit, actor, day, note, b):
@@ -222,12 +236,16 @@ def make_machine(case, stats):
             stats["execute RecordAttestation: skrivet"] += 1
 
         @staticmethod
-        def _sex_undo_refused(kit, actor, sex):
-            """#368: an owner restores no sex on a certified rabbit, and nobody one that its litters contradict."""
+        def _sex_refused(kit, actor, sex):
+            """
+            #368: on a certified rabbit that has left its origin herd only an editor writes the sex, by an edit or an
+            undo, and nobody writes one that its litters contradict.
+            """
             ind = db.Individual.get_by_id(kit)
-            certified = bool(ind.certificate or ind.digital_certificate)
-            contradicted_by = {"female": db.Breeding.father, "male": db.Breeding.mother}.get(sex)
-            parent = contradicted_by is not None and db.Breeding.select().where(contradicted_by == kit).exists()
+            certified = bool(ind.certificate or ind.digital_certificate) and ind.current_herd.id != ind.origin_herd_id
+            roles = ((db.Breeding.mother, "female"), (db.Breeding.father, "male"))
+            wrong = [column for column, fits in roles if sex != fits]
+            parent = any(db.Breeding.select().where(column == kit).exists() for column in wrong)
             return (certified and actor not in CORRECTORS) or parent
 
         def _expected(self, entry, actor, reason):
@@ -252,7 +270,7 @@ def make_machine(case, stats):
                 return 200
             if any(self.model[kit][f] != v for f, v in entry["after"].items()):
                 return 409
-            if "sex" in entry["before"] and self._sex_undo_refused(kit, actor, entry["before"]["sex"]):
+            if "sex" in entry["before"] and self._sex_refused(kit, actor, entry["before"]["sex"]):
                 return 409
             return 200
 
@@ -337,10 +355,15 @@ def make_machine(case, stats):
             kind = data.draw(st.sampled_from(["edit", "death", "clear", "attest"]))
             if kind == "edit":
                 edits = UNDOABLE_EDITS
-                if self._sex_undo_refused(kit, actor, self.model[kit]["sex"]):
+                if self._sex_refused(kit, actor, self.model[kit]["sex"]):
                     edits = [f for f in edits if f != "sex"]  # that undo is refused, which the undo rule checks
                 names = data.draw(st.sets(st.sampled_from(edits), min_size=1, max_size=3))
-                command = EditDescription(self._edit(data, names))
+                changes = self._edit(data, names)
+                if "sex" in changes and self._sex_refused(kit, actor, changes["sex"]):
+                    del changes["sex"]  # an edit the edit rule sees refused
+                if not changes:
+                    return
+                command = self._command(changes)
             elif kind == "death":
                 command = RecordDeath(
                     {
@@ -385,6 +408,8 @@ class TestUndoStateMachine(IndividualTest):
         self.owner2 = da.register_user("owner2", "pass")
         self.owner2.add_role("owner", self.herds[0].id)
         self.caretaker = self._caretaker()
+        # The first kit was bought from G2: the sex on its certificate is no longer its holders' to change (#368).
+        db.Individual.update(origin_herd=self.herds[1]).where(db.Individual.id == self.individuals[0].id).execute()
 
     def test_random_sequences(self):
         stats = Counter()

@@ -113,28 +113,14 @@ def remove_originals(paths, folder="inkorg/original"):
     return removed
 
 
-def _saved():
-    """
-    The items that put something on a rabbit: a copy, a registration, a sale, or any write traced to one of their
-    documents ("inlagd från foto av"). They are never deleted.
-    """
-    traced = InboxOperation.select(InboxOperation.document).where(InboxOperation.document.is_null(False))
-    return InboxDocument.select(InboxDocument.item).where(
-        InboxDocument.public_path.is_null(False)
-        | InboxDocument.individual.is_null(False)
-        | InboxDocument.herd_tracking_id.is_null(False)
-        | InboxDocument.id.in_(traced)
-    )
-
-
 def _delete_rows(where):
     """
     In the caller's transaction: deletes the items matching `where`, with their documents, events and notices, and
-    the mail queue forgets their sender. An item that put something on a rabbit (_saved) stays, and loses its
+    the mail queue forgets their sender. An item that put something on a rabbit (inbox.saved_items) stays, and loses its
     originals and its text instead. Returns the paths for remove_originals.
     """
     ids = _lock(InboxItem.select(InboxItem.id).where(where))
-    kept = [item_id for (item_id,) in _saved().where(InboxDocument.item.in_(ids)).distinct().tuples()]
+    kept = [item_id for (item_id,) in inbox.saved_items().where(InboxDocument.item.in_(ids)).distinct().tuples()]
     gone = [item_id for item_id in ids if item_id not in kept]
     documents = InboxDocument.select(InboxDocument.original_path).where(
         InboxDocument.item.in_(gone) & InboxDocument.original_path.is_null(False)
@@ -286,7 +272,7 @@ def purge_held(now):
         & InboxItem.ref_id.is_null(True)
         & InboxItem.ref_data.has_key(inbox.PURPOSE)
         & (InboxItem.received_at < now - HELD_AFTER)
-        & InboxItem.id.not_in(_saved())
+        & InboxItem.id.not_in(inbox.saved_items())
     )
     with DB_PROXY.atomic():
         _lock(InboxItem.select(InboxItem.id).where(held))
@@ -296,10 +282,11 @@ def purge_held(now):
 
 
 def purge_messages(now):
-    """A closed mail or message without documents 13 months after it closed."""
+    """A closed mail, message or sex request (#368) without documents 13 months after it closed."""
     no_documents = InboxItem.id.not_in(InboxDocument.select(InboxDocument.item))
     closed = InboxItem.state.in_(inbox.CLOSED_STATES) & (InboxItem.closed_at < now - inbox.months(MESSAGE_MONTHS))
-    return _delete_items(InboxItem.kind.in_(("meddelande", "mail")) & closed & no_documents)
+    kinds = InboxItem.kind.in_(("meddelande", "mail")) | (InboxItem.ref_type == inbox.SEX_CHANGE)
+    return _delete_items(kinds & closed & no_documents)
 
 
 def purge_opened(now):

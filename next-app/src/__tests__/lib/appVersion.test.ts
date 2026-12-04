@@ -9,7 +9,9 @@ describe("appVersion", () => {
     });
   });
   it("shows main and dev builds without a tag link", () => {
-    expect(appVersion("main").href).toBe("https://github.com/gotlandskaninen/stamboken");
+    expect(appVersion("main").href).toBe(
+      "https://github.com/gotlandskaninen/stamboken",
+    );
     expect(appVersion(undefined).label).toBe("dev");
     expect(appVersion("  ").label).toBe("dev");
   });

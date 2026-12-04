@@ -582,21 +582,36 @@ avbröts. Försök igen." och de valda bilderna ligger kvar. Efteråt hittar du 
 
 ### Redigera en kanin
 
-Du kan ändra namnet, färguppgifterna och anteckningarna på dina kaniner, också när
-kaninen har intyg. Kön ändrar du på en kanin utan intyg, men inte på en kanin som
-är förälder i en kull. Har kaninen ett intyg står könet på intyget, och då rättar
-genbanksansvarig det. Nummer, föräldrar och födelsedatum rättas av
-genbanksansvarig.
+Du kan ändra namnet, könet, färguppgifterna och anteckningarna på dina kaniner,
+också när kaninen har intyg. En kanin som är förälder i en kull byter inte kön.
+Nummer, föräldrar och födelsedatum rättas av genbanksansvarig.
 
 1. Öppna kaninens sida och klicka **Redigera**.
-2. Ändra i **Namn**, **Kön** (**Hona** eller **Hane**, när kaninen saknar intyg),
-   **Färg**, **Ögonfärg**, **Klofärg**, **Bukfärg**, **Päls** (**Normal** eller
+2. Ändra i **Namn**, **Kön** (**Hona** eller **Hane**), **Färg**, **Ögonfärg**, **Klofärg**, **Bukfärg**, **Päls** (**Normal** eller
    **Rex**), **Hårlag**, **Färganteckning** och **Anteckningar**.
 3. Klicka **Spara** i fältet "Osparade ändringar" längst ned. Bekräftelsen
    "G1274-2117 har uppdaterats." visas.
 
 Har kaninen ett digitalt intyg visar intyget namnet från när det utfärdades, och
 Stamboken visar det nya namnet. Sidan säger det när du har sparat ett nytt namn.
+Är du uppfödaren kan du klicka **Uppdatera intyget** under intyget på kaninens
+sida. Då får kaninen ett nytt intyg med uppgifterna som de är nu.
+
+Har kaninen ett intyg står könet på intyget. Finns kaninen kvar i besättningen där
+den föddes ändrar du könet direkt. Har den ett pappersintyg säger sidan sedan att
+du ska rätta könet på pappersintyget också. Har den ett digitalt intyg visar
+intyget det gamla könet tills uppfödaren klickar **Uppdatera intyget** under
+intyget.
+
+Har kaninen bytt besättning sparas inte det nya könet direkt, utan ändringen
+skickas som ett ärende till genbanksansvarig. Kaninens sida visar
+att ändringen väntar, och ärendet syns under **Mina inskick**. När
+genbanksansvarig har godkänt eller avslagit ändringen får du en notis och ett mejl, och under
+**Mina inskick** står beslutet, med skälet om ändringen avslogs.
+
+Är du genbanksansvarig ändrar du könet direkt. Ett ärende om kön visas på
+kaninens sida. Där klickar du **Godkänn**, eller **Avslå** och skriver varför.
+Ärendet finns också i inkorgen, med en länk till kaninen.
 
 Vill du ångra: klicka **Avsluta** och sedan **Kasta bort** i frågan "Kasta bort
 ändringar?". Utkast sparas i webbläsaren, så en påbörjad redigering öppnas igen
@@ -982,6 +997,16 @@ kortet för den färg som är vald. För gotlandskanin finns också **Hjälp mig
 **Välj** i slutet sätter färgen, och **Stäng** lämnar färgen som den var. Guiden
 väljer inte päls åt dig: svarar du **Ja** på frågan om pälsen påminner färgvalet dig om
 att välja **Rex** vid **Päls**.
+
+#### Blanketter
+
+<!-- route: /stamboken/blanketter -->
+
+Du hittar sidan under **Resurser** i menyn, om du har en besättning, eller är
+genbanksansvarig eller systemansvarig. Där laddar du ner **Datormallen för
+genbanksintyg** och **Tomt försäljningsbevis** som PDF. Varje nedladdning antecknas i
+Stambokens aktivitetslogg: vem, vilken blankett och när. I testmiljön på dess egen
+adress går blanketterna inte att hämta.
 
 #### Min profil
 
@@ -1530,14 +1555,20 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    in får besked. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
    handläggare med **Klar** (**Besvarat** för typen Meddelande) när det är besvarat.
 
-Behöver du fråga uppfödaren, till exempel om en siffra som är svår att läsa: klicka
-**Fråga uppfödaren**, skriv frågan och klicka **Skicka frågan**. Frågan går per mejl till
-besättningens innehavare enligt matrikeln. Med **Bifoga utsnitt** lägger sig en streckad
-ram på fotot; dra ramen runt det frågan gäller, så följer den delen av fotot med mejlet.
-Ärendet väntar på uppfödaren tills svaret kommer. Svaret syns i **Historik**, ärendet blir
-ditt och taget igen, och du får en notis. Ett svar från någon annan, eller från en
-avsändare som inte gick att bekräfta, blir ett eget ärende med raden **Gäller kanske**
+Behöver du fråga något, till exempel om en siffra som är svår att läsa, finns två knappar.
+**Svara avsändaren** mejlar den som skickade in ärendet, också när ärendet saknar besättning.
+**Fråga uppfödaren** mejlar besättningens innehavare enligt matrikeln. Formuläret visar vem
+mejlet går till innan du skickar. Skriv frågan och klicka **Skicka**. Med **Bifoga utsnitt**
+lägger sig en streckad ram på fotot; dra ramen runt det frågan gäller, så följer den delen av
+fotot med mejlet. Ärendet väntar på svar tills svaret kommer. Frågorna och svaren syns överst i
+ärendet, med vem frågan gick till, om mejlet har skickats och om svaret har kommit. När svaret
+kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från någon annan, eller
+från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden **Gäller kanske**
 och en länk till ditt ärende.
+
+Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
+**Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går
+att ändra tills något har sparats genom ärendet.
 
 Går ärendet inte att avsluta väljer du **Väntar på förälder** (ange förälderns
 individnummer; ärendet blir taget igen när föräldern läggs in), **Ofullständig** (skriv
@@ -1664,7 +1695,7 @@ avsändarens adress (med "Avsändaren är inte bekräftad" när den inte gick at
 mejl skickas då till adressen), **Gäller kanske** när det kan höra till ett annat ärende, och
 **Sparades inte** med namnen på bilagor som inte är foton eller PDF, är större än 25 MB
 eller kom efter de tio första bilderna. På ett klart intyg finns **Gör om maskningen** för dem som
-får. **Fråga uppfödaren** finns när ärendet är ditt
+får. **Svara avsändaren** och **Fråga uppfödaren** finns när ärendet är ditt
 och taget, se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 På ett dokument av typen Årsblankett finns **Mata in årsrapporten**, som öppnar blanketten

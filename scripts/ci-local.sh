@@ -28,7 +28,8 @@ Steg (workflow → steg):
   security.yml        trivy         Trivy 0.75.0 fs, CRITICAL,HIGH, os+library
                       semgrep       semgrep/semgrep, --config auto + CI:s exclude-rules
   python_tests.yml    pytest        isolerad pytest-stack, eget projektnamn per worktree
-  (next-app)          pnpm-install, tsc, eslint, vitest, next-build
+  next_tests.yml      tsc, eslint, vitest
+  (next-app)          pnpm-install, next-build
   build-and-publish   images        api, next-app, cms-migrate — bygg utan push
   playwright.yml      e2e-next      Next.js-e2e (kräver lediga :3000 :9090 :5433)
                       e2e-legacy    legacy-e2e (kräver :80 :443 :3000 :9090 :5432);

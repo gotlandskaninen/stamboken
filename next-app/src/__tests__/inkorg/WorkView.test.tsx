@@ -668,21 +668,26 @@ describe("WorkView: straightening the photo", () => {
       },
     });
     render(view(item({ documents: [doc()] })));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Ramen" }), {
+      key: "m",
+    });
     fireEvent.click(screen.getByRole("button", { name: "Hitta pappret" }));
     expect(
       await screen.findByText(/inte med den sparade vridningen/),
     ).toBeInTheDocument();
     expect(actions.findPaper).toHaveBeenCalledWith(12, 31, 0, 0);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Bekräfta maskningen och nästa" }),
-    );
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta maskningen och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled()); // the search is over
+    fireEvent.click(confirm);
     expect(actions.confirmMask).toHaveBeenCalledWith(
       12,
       31,
       0,
       0,
       [],
-      UPPER_TWO_THIRDS,
+      MOVED,
       false,
       false,
     );
@@ -1113,6 +1118,48 @@ describe("WorkView: a sale proposal", () => {
     render(view({ ...proposal, report_year: null }, boss, false, [2026]));
     expect(screen.getByText(/Avgörs i årsrapportens statusvy/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Öppna statusvyn" })).toBeNull();
+  });
+});
+
+describe("WorkView: a sex-change request (#368)", () => {
+  const request = (sex_change: InboxDetail["sex_change"]) =>
+    item({
+      kind: "kontroll",
+      state: "ny",
+      assigned_to: null,
+      ref_type: "kon",
+      documents: [],
+      sex_change,
+    });
+  const open = {
+    before: "female",
+    after: "male",
+    number: "G1-2401",
+    decision: null,
+    reason: null,
+  } as const;
+
+  it("says what changes and links to the rabbit's page", () => {
+    render(view(request(open), boss, false, []));
+    expect(
+      screen.getByText(/Ändring av kön på G1-2401: hona till hane/),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "kaninens sida" })).toHaveAttribute(
+      "href",
+      "/stamboken/individ/G1-2401",
+    );
+  });
+
+  it("shows a rejection with its reason", () => {
+    render(
+      view(
+        request({ ...open, decision: "avslagen", reason: "Fel kön" }),
+        boss,
+        false,
+        [],
+      ),
+    );
+    expect(screen.getByText(/Avslaget: Fel kön/)).toBeTruthy();
   });
 });
 

@@ -138,6 +138,9 @@ EXEMPT_ENDPOINTS = frozenset(
         # Tyck till: anyone may send feedback, logged in or not, and from the demo too.
         ("tyck_till.send", "POST"),
         ("health_check", "GET"),
+        # The association's forms, blank and without data: for every herd, also before the account is let into
+        # production (stamboken #339). The view itself requires a herd and logs the download.
+        ("blanketter.blankett_pdf", "GET"),
         # No data: the SPA shell, which also answers every unknown GET with 404.
         ("main", "GET"),
         ("static", "GET"),

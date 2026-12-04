@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import cli.certificates as reissue_cli
 import utils.cert_service_v2 as cert_service
+import utils.cert_v1 as cert_v1
 import utils.database as db
 import utils.s3 as s3
 from botocore.exceptions import EndpointConnectionError
@@ -73,7 +74,7 @@ class ReissueV1Test(CertV2Mixin, FlaskTest):
             self.addCleanup(stub.stop)
         self.archive = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.archive)
-        archive = patch.object(reissue_cli, "ARCHIVE", self.archive)
+        archive = patch.object(cert_v1, "ARCHIVE", self.archive)
         archive.start()
         self.addCleanup(archive.stop)
         self.keys = self.s3_keys()
@@ -252,7 +253,7 @@ class ReissueV1Test(CertV2Mixin, FlaskTest):
         self.assertEqual(self.archived(), original)
 
     def test_a_failed_archive_write_leaves_nothing_and_can_be_run_again(self):
-        with patch.object(reissue_cli.os, "fsync", side_effect=OSError("disk full")):
+        with patch.object(cert_v1.os, "fsync", side_effect=OSError("disk full")):
             result = self.invoke("--run")
         self.assertIn(f"{reissue_cli.FAILED}: OSError", result.output, result.output)
         self.assertEqual(os.listdir(self.archive), [])  # no half-written file under the final name
@@ -267,7 +268,7 @@ class ReissueV1Test(CertV2Mixin, FlaskTest):
 
     def test_an_unreachable_s3_stops_the_run(self):
         unreachable = EndpointConnectionError(endpoint_url="https://s3.example.invalid")
-        with patch.object(reissue_cli, "download_certificate_s3", side_effect=unreachable):
+        with patch.object(cert_v1, "download_certificate_s3", side_effect=unreachable):
             for args in ((), ("--run",)):
                 result = self.invoke(*args)
                 self.assertNotEqual(result.exit_code, 0, result.output)
@@ -283,10 +284,17 @@ class ReissueV1Test(CertV2Mixin, FlaskTest):
 
 @unittest.skipUnless(_USE_POSTGRES, "needs Postgres")
 class UpdateReplacesV1Test(CertV2Mixin, FlaskTest):
-    """PATCH /api/v2/certificates/update says it replaces a certificate only when that certificate was a v1."""
+    """
+    PATCH /api/v2/certificates/update says it replaces a certificate only when that certificate was a v1, and keeps
+    a v1 original as reissue-v1 does before replacing it (#368), or refuses.
+    """
+
+    v1_rabbit = ReissueV1Test.v1_rabbit
+    archived = ReissueV1Test.archived
 
     def setUp(self):
         super().setUp()
+        self._start_mock_aws()
         self.pedigree = MagicMock(return_value=V2)
         stubs = (
             patch.object(cert_service._generator, "generate_pedigree", self.pedigree),
@@ -296,22 +304,63 @@ class UpdateReplacesV1Test(CertV2Mixin, FlaskTest):
         for stub in stubs:
             stub.start()
             self.addCleanup(stub.stop)
+        self.archive = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.archive)
+        archive = patch.object(cert_v1, "ARCHIVE", self.archive)
+        archive.start()
+        self.addCleanup(archive.stop)
+        self.rabbit = self.v1_rabbit(self.individuals[3], 4711)
 
-    def update(self, rabbit):
+    def update(self, rabbit, status=200):
         response = self._request(self.owner, "patch", f"/api/v2/certificates/update/{rabbit.number}")
-        self.assertEqual(response.status_code, 200, response.get_json())
-        return self.pedigree.call_args.args[0]["replaces_v1"]
+        self.assertEqual(response.status_code, status, response.get_json())
+        return self.pedigree.call_args.args[0]["replaces_v1"] if status == 200 else response.get_json()["detail"]
 
     def test_a_v1_certificate(self):
-        rabbit = self.individuals[3]
-        db.Individual.update(digital_certificate=4711).where(db.Individual.id == rabbit.id).execute()
-        self.assertTrue(self.update(rabbit))
+        self.assertTrue(self.update(self.rabbit))
+        self.assertEqual(self.archived(), download_certificate_s3(self.rabbit.number))
 
     def test_a_v2_reissue(self):
-        rabbit = self.individuals[3]
-        db.Individual.update(digital_certificate=4711).where(db.Individual.id == rabbit.id).execute()
-        self.update(rabbit)
-        self.assertFalse(self.update(rabbit))
+        self.update(self.rabbit)
+        self.assertFalse(self.update(self.rabbit))
+
+    def test_a_v1_certificate_beside_an_old_paper_number(self):
+        """The old backend left rows with both numbers; their v1 original is kept all the same."""
+        db.Individual.update(certificate="PAP-1").where(db.Individual.id == self.rabbit.id).execute()
+        self.assertTrue(self.update(self.rabbit))
+        self.assertEqual(self.archived(), download_certificate_s3(self.rabbit.number))
 
     def test_paper_to_digital(self):
         self.assertFalse(self.update(self.individuals[0]))  # certificate="12", no digital number
+
+    def test_no_update_without_the_original(self):
+        rabbit = self.individuals[0]  # a digital number, and no file in S3
+        db.Individual.update(certificate=None, digital_certificate=4712).where(db.Individual.id == rabbit.id).execute()
+        with self.assertLogs("herdbook.cert_v2_api", "WARNING") as logged:
+            self.update(rabbit, status=409)
+        self.assertIn(cert_v1.NO_PDF, logged.output[0])
+        self.assertFalse(os.path.exists(os.path.join(self.archive, "4712.pdf")))
+        self.assertEqual(
+            db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == rabbit.id).count(), 0
+        )
+
+    def test_no_update_while_s3_is_unreachable(self):
+        unreachable = EndpointConnectionError(endpoint_url="https://s3.invalid")
+        with patch.object(cert_v1, "download_certificate_s3", side_effect=unreachable):
+            self.update(self.rabbit, status=503)
+        self.assertFalse(os.path.exists(os.path.join(self.archive, "4711.pdf")))
+
+    def test_no_update_when_the_archive_cannot_be_written(self):
+        with patch.object(cert_v1.os, "fsync", side_effect=OSError("disk full")):
+            self.update(self.rabbit, status=503)
+        self.assertFalse(os.path.exists(os.path.join(self.archive, "4711.pdf")))
+        self.assertFalse(db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == self.rabbit.id))
+
+    def test_no_update_from_another_certificates_original(self):
+        rabbit = self.v1_rabbit(self.individuals[0], 4712, Nummer="4713")
+        with self.assertLogs("herdbook.cert_v2_api", "WARNING") as logged:
+            self.update(rabbit, status=409)
+        self.assertIn(cert_v1.OTHER_CERTIFICATE, logged.output[0])
+        self.assertEqual(
+            db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == rabbit.id).count(), 0
+        )

@@ -6,9 +6,52 @@ import styles from "../inkorg.module.css";
 
 type MailProps = { item: InboxDetail; paneT?: TFunction };
 
+const MAIL_STATUS: Record<string, string> = {
+  queued: "väntar i mejlkön",
+  sending: "skickas",
+  sent: "skickat",
+  bounced: "studsade",
+  failed: "kunde inte skickas",
+  cancelled: "stoppades",
+  logged: "loggat, inte skickat",
+  blocked: "spärrat",
+};
+
+/** A question's line: who it went to, by whom, how far the mail got, and whether an answer came. */
+function questionMeta(
+  e: InboxEvent,
+  answered: boolean,
+  paneT?: TFunction,
+): { to: string; meta: string } {
+  const sent = e.mail;
+  const toSender = e.detail?.to === "avsandaren";
+  const name = sent?.name ?? null;
+  const to = toSender
+    ? [paneT?.("queueDetail.toSender") ?? "avsändaren", name]
+        .filter(Boolean)
+        .join(", ")
+    : `${name ?? paneT?.("queueDetail.toHolder") ?? "innehavaren"}${sent?.herd ? ` (${sent.herd})` : ""}`;
+  const status = sent
+    ? (paneT?.(`queueDetail.mailStatus.${sent.status}`) ??
+      MAIL_STATUS[sent.status] ??
+      sent.status)
+    : null;
+  const meta = [
+    e.user?.name,
+    status,
+    answered ? null : (paneT?.("queueDetail.noAnswer") ?? "inget svar ännu"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { to, meta };
+}
+
 export function MailThread({ item, paneT }: MailProps) {
   const arrived = item.events.find((e) => e.kind === "inkommen");
   const mail = item.kind === "mail" || item.kind === "meddelande";
+  const exchange = item.events.filter(
+    (e) => e.kind === "fraga" || e.kind === "svar",
+  );
   const messages = [
     {
       id: 0,
@@ -17,18 +60,42 @@ export function MailThread({ item, paneT }: MailProps) {
         : (paneT?.("queue.kinds.meddelande") ?? "Meddelande"),
       subject: paneT ? null : arrived?.detail?.subject,
       text: item.message,
+      meta: null as string | null,
     },
-    ...item.events
-      .filter((e) => e.kind === "svar")
-      .map((e) => ({
+    ...exchange.map((e, i) => {
+      const date = formatTime(e.at);
+      if (e.kind === "svar")
+        return {
+          id: e.id,
+          label: paneT?.("queueDetail.reply", { date }) ?? `Svar · ${date}`,
+          subject: e.detail?.subject,
+          text: e.detail?.text,
+          meta: null,
+        };
+      // Answered: a reply to this question's mail, or a reply found by the
+      // case number alone (no `question` at all) before the next question.
+      const next = exchange.slice(i + 1);
+      const end = next.findIndex((n) => n.kind === "fraga");
+      const answered =
+        exchange.some(
+          (n) => n.kind === "svar" && n.detail?.question === e.id,
+        ) ||
+        (end < 0 ? next : next.slice(0, end)).some(
+          (n) => n.kind === "svar" && n.detail?.question === undefined,
+        );
+      const { to, meta } = questionMeta(e, answered, paneT);
+      return {
         id: e.id,
         label:
-          paneT?.("queueDetail.reply", { date: formatTime(e.at) }) ??
-          `Svar · ${formatTime(e.at)}`,
-        subject: e.detail?.subject,
-        text: e.detail?.text,
-      })),
-  ].filter((m) => m.subject || m.text);
+          paneT?.("queueDetail.question", { to, date }) ??
+          `Till ${to} · ${date}`,
+        subject: undefined,
+        // A purged question keeps its line without the text.
+        text: e.detail?.text ?? "",
+        meta,
+      };
+    }),
+  ].filter((m) => m.subject || m.text || m.meta);
   if (!messages.length) return null;
   const Heading = paneT ? "h3" : "h2";
   return (
@@ -38,11 +105,12 @@ export function MailThread({ item, paneT }: MailProps) {
         paneT ? styles.caseMail : `sb-card ${styles.card} ${styles.mailThread}`
       }
     >
-      {messages.map(({ id, label, subject, text }) => (
+      {messages.map(({ id, label, subject, text, meta }) => (
         <article key={id}>
           <Heading className={paneT ? undefined : styles.cardTitle}>
             {label}
           </Heading>
+          {meta && <p className="sb-meta">{meta}</p>}
           {typeof subject === "string" && (
             <dl>
               <dt className="sb-meta">

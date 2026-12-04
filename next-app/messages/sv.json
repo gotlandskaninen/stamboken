@@ -126,6 +126,20 @@
     "registration": "Visa registrering och historik",
     "mail": "Mejlet",
     "reply": "Svar · {{date}}",
+    "question": "Till {{to}} · {{date}}",
+    "toSender": "avsändaren",
+    "toHolder": "innehavaren",
+    "noAnswer": "inget svar ännu",
+    "mailStatus": {
+      "queued": "väntar i mejlkön",
+      "sending": "skickas",
+      "sent": "skickat",
+      "bounced": "studsade",
+      "failed": "kunde inte skickas",
+      "cancelled": "stoppades",
+      "logged": "loggat, inte skickat",
+      "blocked": "spärrat"
+    },
     "subject": "Ämne",
     "unverified": "Avsändaren är inte bekräftad",
     "noEmail": "Inget mejl skickas till adressen.",
@@ -169,6 +183,7 @@
     "fargatlas": "Färgatlas",
     "resurser": "Resurser",
     "avelsrad": "Avelsråd",
+    "blanketter": "Blanketter",
     "profil": "Profil",
     "stamboken": "Stamboken",
     "allaKaniner": "Alla kaniner",
@@ -360,8 +375,16 @@
       "sex": "Kön",
       "female": "Hona",
       "male": "Hane",
-      "sexOnCertificate": "Könet står på intyget. Kontakta genbanksansvarig om det behöver ändras.",
-      "certificateKeepsName": "Intyget visar namnet från när det utfärdades."
+      "certificateKeepsName": "Intyget visar namnet från när det utfärdades.",
+      "sexByRequest": "Könet står på intyget. Ändringen skickas till genbanksansvarig.",
+      "sexRequestWaiting": "Ändringen till {{sex}} väntar hos genbanksansvarig.",
+      "sexRequestSent": "Ändringen av kön har skickats till genbanksansvarig.",
+      "sexNotSent": "De andra ändringarna är sparade, men könet skickades inte: {{error}}",
+      "correctPaperSex": "Rätta könet på pappersintyget också.",
+      "certificateOldSex": "Intyget visar det gamla könet.",
+      "certificateKeepsSex": "Intyget visar könet från när det utfärdades.",
+      "updateCertificate": "Uppdatera intyget",
+      "certificateUpdated": "Intyget är uppdaterat."
     },
     "breadcrumb": {
       "myHerd": "Min besättning",
@@ -374,6 +397,17 @@
       "onlyFor": "Bara kaninens ägare, uppfödaren och genbanksansvarig kan hämta intyget.",
       "notInDemo": "Intyget visas inte i testmiljön.",
       "issued": "Utfärdat {{date}}"
+    },
+    "sexRequest": {
+      "asks": "{{sender}} ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",
+      "asksOwner": "Ägaren ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",
+      "approve": "Godkänn",
+      "reject": "Avslå",
+      "reason": "Skäl",
+      "sendReject": "Skicka avslag",
+      "error": "Kunde inte avgöra ärendet.",
+      "female": "hona",
+      "male": "hane"
     }
   },
   "pedigree": {

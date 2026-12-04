@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { formatTime } from "@/lib/inkorg";
+import { formatTime, sexChangeText } from "@/lib/inkorg";
 import { useMode } from "@/lib/mode-context";
 import type { GenebankHerd } from "@/utils/saleRules";
 import {
@@ -60,6 +60,7 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import { AskBreeder } from "./AskBreeder";
+import { ChooseHerd } from "./ChooseHerd";
 import { CertificateForm } from "./CertificateForm";
 import { MailFacts, MailThread, SenderUnconfirmed } from "./MailFacts";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
@@ -85,6 +86,9 @@ const EVENT_LABEL: Record<string, string> = {
   svar: "Svar inkommet",
   tolka_igen: "Tolkas igen",
   kontrollerad: "Kontrollerat",
+  kon_godkand: "Kön godkänt",
+  kon_avslagen: "Kön inte godkänt",
+  besattning: "Besättning vald",
 };
 
 function eventText(e: InboxEvent): string {
@@ -95,7 +99,9 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "sparad")
     return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
-  if (e.kind === "fraga" && d.text) return `${label}: ${d.text}`;
+  if (e.kind === "besattning") return `${label}: ${d.herd}`;
+  if (e.kind === "fraga")
+    return `${d.to === "avsandaren" ? "Fråga till avsändaren" : label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
     return `${label}: ${d.outcome === "rattat" ? "Rättat" : "Stämmer"}`;
   // The personal link has no account: the history names it instead (a purchase notice).
@@ -225,6 +231,7 @@ export function WorkView({
   // A purchase notice's photo is looked at and dismissed only: never read, so no type, format or Tolka igen.
   const purchase = item.ref_type === "kopanmalan";
   const saleProposal = item.ref_type === "sale_proposal";
+  const sexChange = item.ref_type === "kon" ? item.sex_change : null;
   const purchaseUpload = item.kind === "upload" ? item.ref_data : null;
   // Also reset when the handler changes: a turn made before the item was taken
   // was never saved, and the masking must start from the stored rotation.
@@ -518,7 +525,21 @@ export function WorkView({
             </dd>
             <MailFacts item={item} />
             <dt>Besättning</dt>
-            <dd>{item.herd ?? "–"}</dd>
+            <dd>
+              {!noRole &&
+              item.state === "tagen" &&
+              item.assigned_to?.id === user.id &&
+              item.herd_choices?.length ? (
+                <ChooseHerd
+                  key={item.herd}
+                  itemId={item.id}
+                  current={item.herd}
+                  choices={item.herd_choices}
+                />
+              ) : (
+                (item.herd ?? "–")
+              )}
+            </dd>
             <dt>Inkommet</dt>
             <dd>
               {formatTime(item.received_at)} ({waited(item.received_at)})
@@ -605,10 +626,13 @@ export function WorkView({
           )}
 
           {!noRole &&
+            item.ref_type !== "kon" &&
             item.state === "tagen" &&
             item.assigned_to?.id === user.id && (
               <AskBreeder
                 itemId={item.id}
+                replyTo={item.reply_to ?? null}
+                herd={item.herd}
                 // A part of the photo at an unsaved angle would be cut at the saved one.
                 documentId={doc && !masking && !unsavedAngle ? doc.id : null}
                 crop={
@@ -864,7 +888,9 @@ export function WorkView({
         <section
           className={`sb-card ${styles.card} ${doc ? styles.registration : styles.hideEmpty}`}
           aria-label="Registrering"
-          hidden={purchase || !(doc || saleProposal || purchaseUpload)}
+          hidden={
+            purchase || !(doc || saleProposal || sexChange || purchaseUpload)
+          }
         >
           {saleProposal && (
             <p className={styles.note}>
@@ -877,6 +903,26 @@ export function WorkView({
                   >
                     Öppna statusvyn
                   </Link>
+                </>
+              )}
+            </p>
+          )}
+          {sexChange && (
+            <p className={styles.note}>
+              {sexChangeText(sexChange)}.{" "}
+              {sexChange.decision === "godkand" ? (
+                "Godkänt."
+              ) : sexChange.decision === "avslagen" ? (
+                `Avslaget: ${sexChange.reason ?? ""}`
+              ) : (
+                <>
+                  Avgörs på{" "}
+                  <Link
+                    href={`/stamboken/individ/${encodeURIComponent(sexChange.number)}`}
+                  >
+                    kaninens sida
+                  </Link>
+                  .
                 </>
               )}
             </p>

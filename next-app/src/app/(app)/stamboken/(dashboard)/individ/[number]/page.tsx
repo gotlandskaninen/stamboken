@@ -1,5 +1,8 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import { MODE_COOKIE, parseMode } from "@/lib/mode";
+import { RequireMode } from "@/lib/mode-context";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Individual, PedigreeNode } from "@/redux/api/apiSlice";
 import type { HerdTrackingHistory } from "@/lib/herdTracking";
@@ -57,23 +60,27 @@ export default async function IndividualPage({
     ),
   ]);
 
+  const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);
   return (
     <Suspense>
-      {/* Keyed by the rabbit: a number that passes to another rabbit leaves no form, draft or dialog of the old one. */}
-      <IndividualDetail
-        key={individual.id}
-        individual={individual}
-        pedigree={pedigreeData}
-        history={history}
-        auditEntries={auditData?.data ?? []}
-        withoutPhoto={auditData?.without_photo ?? null}
-        hasPaperCertificate={hasPaperCertificate}
-        geneticsSlot={
-          <Suspense fallback={<GeneticsSkeleton />}>
-            <IndividualGenetics number={number} />
-          </Suspense>
-        }
-      />
+      {/* Keyed by the rabbit: a number that passes to another rabbit leaves no form, draft or dialog of the old one.
+          And by the environment this rabbit was read from: the demo copy has the same rabbit (#373). */}
+      <RequireMode mode={mode}>
+        <IndividualDetail
+          key={`${mode}-${individual.id}`}
+          individual={individual}
+          pedigree={pedigreeData}
+          history={history}
+          auditEntries={auditData?.data ?? []}
+          withoutPhoto={auditData?.without_photo ?? null}
+          hasPaperCertificate={hasPaperCertificate}
+          geneticsSlot={
+            <Suspense fallback={<GeneticsSkeleton />}>
+              <IndividualGenetics number={number} />
+            </Suspense>
+          }
+        />
+      </RequireMode>
     </Suspense>
   );
 }

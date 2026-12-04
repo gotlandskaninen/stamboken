@@ -7,6 +7,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, fetchApi: vi.fn() };
 });
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => ({ value: "prod" }) }),
+}));
 
 const mockedFetch = vi.mocked(fetchApi);
 
@@ -32,10 +35,20 @@ describe("individual page data loading", () => {
     );
     releaseHistory(null);
     const element = (await page) as React.ReactElement<{
-      children: React.ReactElement<{ history: unknown; auditEntries: unknown }>;
+      children: React.ReactElement<{
+        mode: string;
+        children: React.ReactElement<{
+          history: unknown;
+          auditEntries: unknown;
+        }>;
+      }>;
     }>;
-    expect(element.props.children.props.history).toBeNull();
-    expect(element.props.children.props.auditEntries).toEqual([]);
+    const provider = element.props.children; // RequireMode: the environment the rabbit was read from (#373)
+    const detail = provider.props.children;
+    expect(detail.props.history).toBeNull();
+    expect(detail.props.auditEntries).toEqual([]);
+    // A new environment mounts a new form: the demo copy has the same rabbit id.
+    expect([provider.props.mode, detail.key]).toEqual(["prod", "prod-7"]);
   });
 
   test("renders the paper certificate only when the API has a copy", async () => {
@@ -56,9 +69,12 @@ describe("individual page data loading", () => {
       const element = (await IndividualPage({
         params: Promise.resolve({ number: "G1-2401" }),
       })) as React.ReactElement<{
-        children: React.ReactElement<{ hasPaperCertificate: boolean }>;
+        children: React.ReactElement<{
+          children: React.ReactElement<{ hasPaperCertificate: boolean }>;
+        }>;
       }>;
-      expect(element.props.children.props.hasPaperCertificate).toBe(has);
+      const detail = element.props.children.props.children; // inside RequireMode
+      expect(detail.props.hasPaperCertificate).toBe(has);
     }
   });
 });
