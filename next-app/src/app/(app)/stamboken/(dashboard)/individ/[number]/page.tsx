@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
-import { ModeProvider } from "@/lib/mode-context";
+import { RequireMode } from "@/lib/mode-context";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Individual, PedigreeNode } from "@/redux/api/apiSlice";
 import type { HerdTrackingHistory } from "@/lib/herdTracking";
@@ -64,9 +64,8 @@ export default async function IndividualPage({
   return (
     <Suspense>
       {/* Keyed by the rabbit: a number that passes to another rabbit leaves no form, draft or dialog of the old one.
-          And by the environment this rabbit was read from, which its drafts and writes use too: the demo copy has
-          the same rabbit, and a layout left from before a switch in another tab may still show the other (#373). */}
-      <ModeProvider mode={mode}>
+          And by the environment this rabbit was read from: the demo copy has the same rabbit (#373). */}
+      <RequireMode mode={mode}>
         <IndividualDetail
           key={`${mode}-${individual.id}`}
           individual={individual}
@@ -81,7 +80,7 @@ export default async function IndividualPage({
             </Suspense>
           }
         />
-      </ModeProvider>
+      </RequireMode>
     </Suspense>
   );
 }

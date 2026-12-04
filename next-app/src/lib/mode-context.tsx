@@ -1,5 +1,6 @@
 "use client";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import type { Mode } from "@/lib/mode";
 
 // Server-first (ADR-0008): the dashboard layout resolves the initial mode from
@@ -21,4 +22,24 @@ export function useMode() {
   const ctx = useContext(ModeCtx);
   if (!ctx) throw new Error("useMode must be used within ModeProvider");
   return ctx;
+}
+
+/**
+ * Renders `children`, read from `mode`, only while the layout shows that environment too. A switch in another tab
+ * leaves this tab's layout (banner, menu) on the old one when it navigates; a refresh brings it along, and until
+ * then nothing on the page can be written in an environment the banner does not show (#373).
+ */
+export function RequireMode({
+  mode,
+  children,
+}: {
+  mode: Mode;
+  children: React.ReactNode;
+}) {
+  const shown = useMode();
+  const router = useRouter();
+  useEffect(() => {
+    if (shown !== mode) router.refresh();
+  }, [shown, mode, router]);
+  return shown === mode ? children : null;
 }

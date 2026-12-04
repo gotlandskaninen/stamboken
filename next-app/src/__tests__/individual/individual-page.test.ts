@@ -43,7 +43,7 @@ describe("individual page data loading", () => {
         }>;
       }>;
     }>;
-    const provider = element.props.children; // the environment the rabbit was read from (#373)
+    const provider = element.props.children; // RequireMode: the environment the rabbit was read from (#373)
     const detail = provider.props.children;
     expect(detail.props.history).toBeNull();
     expect(detail.props.auditEntries).toEqual([]);
@@ -73,7 +73,7 @@ describe("individual page data loading", () => {
           children: React.ReactElement<{ hasPaperCertificate: boolean }>;
         }>;
       }>;
-      const detail = element.props.children.props.children; // inside the page's ModeProvider
+      const detail = element.props.children.props.children; // inside RequireMode
       expect(detail.props.hasPaperCertificate).toBe(has);
     }
   });
