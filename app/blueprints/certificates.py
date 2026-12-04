@@ -278,8 +278,8 @@ def update_certificate(i_number):
         return problem(
             409, "Conflict", f"Intyget uppdaterades inte: det gamla intyget kunde inte sparas. {CONTACT_MANAGER}"
         )
-    except (ClientError, BotoCoreError, OSError):  # S3, or the archive's disk
-        logger.exception("update of %s: the v1 original could not be read or kept", i_number)
+    except (ClientError, BotoCoreError, OSError):  # S3 (the v1 original), or the disk (its archive, the new PDF)
+        logger.exception("update of %s: S3 or the disk failed", i_number)
         return problem(503, "Service Unavailable", "Intyget uppdaterades inte. Försök igen senare.")
 
     invalidate_caches(individual)
