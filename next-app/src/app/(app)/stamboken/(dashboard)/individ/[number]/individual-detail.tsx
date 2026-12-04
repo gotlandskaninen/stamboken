@@ -426,17 +426,18 @@ export function IndividualDetail({
   const [formData, setFormData] = React.useState<Partial<Individual>>({});
   const [discardDialogOpen, setDiscardDialogOpen] = React.useState(false);
   const [deathDialogOpen, setDeathDialogOpen] = React.useState(false);
-  // ?salj=1&till=<herd>&datum=<date>: the queue's purchase notice opens the sale, filled in (Registrera försäljningen)
-  const [sellDialogOpen, setSellDialogOpen] = React.useState(
-    () => searchParams.get("salj") === "1",
-  );
+  // ?salj=1&till=<herd>&datum=<date>&miljo=<env>: the queue's purchase notice opens the sale, filled in
+  // (Registrera försäljningen), only in the environment the notice was shown in.
+  const saleLink =
+    searchParams.get("salj") === "1" && searchParams.get("miljo") === env;
+  const [sellDialogOpen, setSellDialogOpen] = React.useState(saleLink);
   const [sellError, setSellError] = React.useState<string | null>(null);
   // The notice's link opens the sale once: a remount after an environment switch must not open it again, filled in.
   const closeSale = () => {
     setSellDialogOpen(false);
     const params = new URLSearchParams(searchParams.toString());
     if (!params.has("salj")) return;
-    for (const key of ["salj", "till", "datum"]) params.delete(key);
+    for (const key of ["salj", "till", "datum", "miljo"]) params.delete(key);
     window.history.replaceState(
       null,
       "",
@@ -907,8 +908,8 @@ export function IndividualDetail({
       <SellRabbitDialog
         open={sellDialogOpen && canSell}
         initial={{
-          herd: searchParams.get("till"),
-          date: searchParams.get("datum"),
+          herd: saleLink ? searchParams.get("till") : null,
+          date: saleLink ? searchParams.get("datum") : null,
         }}
         onClose={closeSale}
         onConfirm={handleSell}

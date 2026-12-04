@@ -1192,7 +1192,7 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
       within(main).getByRole("link", { name: "Registrera försäljningen" }),
     ).toHaveAttribute(
       "href",
-      "/stamboken/individ/G9002-2501?salj=1&till=G9001&datum=2025-05-14",
+      "/stamboken/individ/G9002-2501?salj=1&till=G9001&datum=2025-05-14&miljo=prod",
     );
     expect(screen.queryByRole("link", { name: "Öppna statusvyn" })).toBeNull();
   });

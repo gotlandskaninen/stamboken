@@ -112,6 +112,7 @@ function PurchaseCard({ item }: { item: InboxDetail }) {
     salj: "1",
     till: item.herd ?? "",
     datum: data.date,
+    miljo: useMode(), // the rabbit page opens the sale only in the notice's environment
   });
   return (
     <div className={styles.purchase}>

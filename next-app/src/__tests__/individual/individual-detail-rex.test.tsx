@@ -152,7 +152,7 @@ describe("individual-detail namn och kön (#368)", () => {
   });
 
   it("köpanmälans länk öppnar försäljningen en gång", () => {
-    search.value = "salj=1&till=G2&datum=2026-01-01";
+    search.value = "salj=1&till=G2&datum=2026-01-01&miljo=demo";
     const replace = vi.spyOn(window.history, "replaceState");
     render(
       <LocalizationProvider dateAdapter={AdapterDateFns}>
@@ -162,6 +162,16 @@ describe("individual-detail namn och kön (#368)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     expect(replace).toHaveBeenCalledWith(null, "", "/");
     replace.mockRestore();
+  });
+
+  it("en köpanmälan från den andra miljön öppnar inte försäljningen", () => {
+    search.value = "salj=1&till=G2&datum=2026-01-01&miljo=prod";
+    render(
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        {ui({ ...individual, can_transfer: true })}
+      </LocalizationProvider>,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("sidan öppnad med ?edit=true tar fram utkastet", () => {
