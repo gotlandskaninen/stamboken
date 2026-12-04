@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Individual, PedigreeNode } from "@/redux/api/apiSlice";
 import type { HerdTrackingHistory } from "@/lib/herdTracking";
@@ -57,11 +59,13 @@ export default async function IndividualPage({
     ),
   ]);
 
+  const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);
   return (
     <Suspense>
-      {/* Keyed by the rabbit: a number that passes to another rabbit leaves no form, draft or dialog of the old one. */}
+      {/* Keyed by the rabbit: a number that passes to another rabbit leaves no form, draft or dialog of the old one.
+          And by the environment: the demo copy has the same rabbit, and its form never carries over (#373). */}
       <IndividualDetail
-        key={individual.id}
+        key={`${mode}-${individual.id}`}
         individual={individual}
         pedigree={pedigreeData}
         history={history}

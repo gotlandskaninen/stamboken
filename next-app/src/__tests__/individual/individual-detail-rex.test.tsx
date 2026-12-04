@@ -131,7 +131,12 @@ describe("individual-detail namn och kön (#368)", () => {
     updateIndividual.mockResolvedValue({ success: true });
     requestSexChange.mockResolvedValue({ success: true });
     search.value = ""; // the draft is restored when the page opens outside edit mode
-    saveFormData("G1-2401", { name: "Nytt", sex: "male", notes: "ny", id: 1 });
+    saveFormData("prod-G1-2401", {
+      name: "Nytt",
+      sex: "male",
+      notes: "ny",
+      id: 1,
+    });
     render(
       ui({
         ...individual,
@@ -154,7 +159,7 @@ describe("individual-detail namn och kön (#368)", () => {
   it("ett utkast med bara kön begär könet utan att spara något annat", async () => {
     requestSexChange.mockResolvedValue({ success: true });
     search.value = "";
-    saveFormData("G1-2401", { sex: "male", id: 1 });
+    saveFormData("prod-G1-2401", { sex: "male", id: 1 });
     render(
       ui({
         ...individual,
@@ -177,7 +182,7 @@ describe("individual-detail namn och kön (#368)", () => {
 
   it("ett utkast med samma kön som kaninen har är ingen ändring", () => {
     search.value = "";
-    saveFormData("G1-2401", { sex: "female", id: 1 });
+    saveFormData("prod-G1-2401", { sex: "female", id: 1 });
     render(
       ui({
         ...individual,
@@ -193,7 +198,7 @@ describe("individual-detail namn och kön (#368)", () => {
     updateIndividual.mockResolvedValue({ success: true });
     requestSexChange.mockResolvedValue({ success: false, error: "Nej" });
     search.value = "";
-    saveFormData("G1-2401", { name: "Nytt", sex: "male", id: 1 });
+    saveFormData("prod-G1-2401", { name: "Nytt", sex: "male", id: 1 });
     render(
       ui({
         ...individual,
@@ -214,7 +219,7 @@ describe("individual-detail namn och kön (#368)", () => {
   it("genbanksansvarig sparar könet i PATCH utan ärende", async () => {
     updateIndividual.mockResolvedValue({ success: true });
     search.value = "";
-    saveFormData("G1-2401", { sex: "male", id: 1 });
+    saveFormData("prod-G1-2401", { sex: "male", id: 1 });
     render(
       ui({
         ...individual,
@@ -326,7 +331,7 @@ describe("individual-detail namn och kön (#368)", () => {
     ["före utkasten bar kaninens id", {}],
   ])("ett utkast från %s kastas", (_, draft) => {
     search.value = "";
-    saveFormData("G1-2401", { name: "Den förra kaninens namn", ...draft });
+    saveFormData("prod-G1-2401", { name: "Den förra kaninens namn", ...draft });
     render(ui({ ...individual, is_registered: false }));
     expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
     expect(localStorage.getItem("herdbook-edit-G1-2401")).toBeNull();
@@ -413,7 +418,7 @@ describe("raden om intyget efter ett nytt namn (#368)", () => {
       individual: { ...certified, name: "Från andra fliken", notes: "ny" },
     });
     search.value = "";
-    saveFormData("G1-2401", { notes: "ny", id: 1 });
+    saveFormData("prod-G1-2401", { notes: "ny", id: 1 });
     render(ui(certified));
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
@@ -437,7 +442,7 @@ describe("raden om intyget efter ett nytt kön (#368)", () => {
       individual: { ...page, sex: "male" },
     });
     search.value = "";
-    saveFormData("G1-2401", { sex: "male", id: 1 });
+    saveFormData("prod-G1-2401", { sex: "male", id: 1 });
     render(ui(page));
     fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
     await waitFor(() => expect(updateIndividual).toHaveBeenCalled());
@@ -488,7 +493,7 @@ describe("raden om intyget efter ett nytt kön (#368)", () => {
 describe("utkastet stannar i sin miljö", () => {
   it("ett utkast från produktion öppnas inte i testmiljön, och tvärtom", async () => {
     search.value = "";
-    saveFormData("G1-2401", { sex: "male", id: 1 });
+    saveFormData("prod-G1-2401", { sex: "male", id: 1 });
     mode.value = "demo";
     render(ui({ ...individual, is_registered: true, sex: "female" }));
     expect(
@@ -499,5 +504,15 @@ describe("utkastet stannar i sin miljö", () => {
     mode.value = "prod";
     render(ui({ ...individual, is_registered: true, sex: "female" }));
     expect(await screen.findByRole("button", { name: "Spara" })).toBeDefined();
+  });
+
+  it("ett utkast från innan utkasten bar miljön öppnas inte", async () => {
+    search.value = "";
+    saveFormData("G1-2401", { sex: "male", id: 1 }); // either environment could have written it
+    render(ui({ ...individual, is_registered: true, sex: "female" }));
+    expect(
+      await screen.findByRole("button", { name: /Redigera/ }),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Spara" })).toBeNull();
   });
 });

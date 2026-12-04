@@ -296,7 +296,8 @@ export function IndividualDetail({
   const [isPending, startTransition] = useTransition();
   const mode = useMode();
   // Demo and production share the browser's storage, and the rabbit's number and id: a draft stays in its own.
-  const draftKey = `${mode === "demo" ? "demo-" : ""}${individual.number || ""}`;
+  // A draft from before drafts carried the environment is not restored in either.
+  const draftKey = `${mode}-${individual.number || ""}`;
   const undoableSale = latestUndoableSale(history);
   const [justSold, setJustSold] = React.useState(false);
   // A new name on a rabbit with a digital certificate, which keeps the name it was issued with (#368).
@@ -536,8 +537,8 @@ export function IndividualDetail({
           !sexChanged
             ? null
             : saved?.digital_certificate
-              ? individual.can_issue_certificate
-                ? "old" // the breeder updates it on the certificate card
+              ? individual.can_issue_certificate && mode !== "demo"
+                ? "old" // the breeder updates it on the certificate card, outside the test environment
                 : "kept"
               : saved?.current_certificate
                 ? "kept" // its number was lost: no update for it

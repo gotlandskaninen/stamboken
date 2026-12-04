@@ -7,6 +7,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, fetchApi: vi.fn() };
 });
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => ({ value: "prod" }) }),
+}));
 
 const mockedFetch = vi.mocked(fetchApi);
 
@@ -36,6 +39,8 @@ describe("individual page data loading", () => {
     }>;
     expect(element.props.children.props.history).toBeNull();
     expect(element.props.children.props.auditEntries).toEqual([]);
+    // A new environment mounts a new form: the demo copy has the same rabbit id (#373).
+    expect(element.props.children.key).toBe("prod-7");
   });
 
   test("renders the paper certificate only when the API has a copy", async () => {
