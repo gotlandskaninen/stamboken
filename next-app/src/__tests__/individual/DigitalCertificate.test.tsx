@@ -13,13 +13,20 @@ import type { Mode } from "@/lib/mode";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
 import type { Individual } from "@/redux/api/apiSlice";
 
-const { issueCertificate, updateCertificate, showSnackbar } = vi.hoisted(
-  () => ({
-    issueCertificate: vi.fn(),
-    updateCertificate: vi.fn(),
-    showSnackbar: vi.fn(),
-  }),
-);
+const {
+  confirmLitterCount,
+  issueCertificate,
+  updateCertificate,
+  showSnackbar,
+} = vi.hoisted(() => ({
+  confirmLitterCount: vi.fn(),
+  issueCertificate: vi.fn(),
+  updateCertificate: vi.fn(),
+  showSnackbar: vi.fn(),
+}));
+vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  confirmLitterCount,
+}));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   issueCertificate,
   updateCertificate,
@@ -39,6 +46,7 @@ function renderFor(
 ) {
   const individual = {
     id: 7,
+    breeding: 31,
     number: "G1274-2301",
     digital_certificate: "4711",
     can_view_certificate: true,
@@ -203,12 +211,7 @@ describe("Utfärda digitalt intyg (#391)", () => {
         "success",
       ),
     );
-    expect(issueCertificate).toHaveBeenCalledWith(
-      "G1274-2301",
-      7,
-      "prod",
-      undefined,
-    );
+    expect(issueCertificate).toHaveBeenCalledWith("G1274-2301", 7, "prod");
   });
 
   it.each([["Ditt konto saknar namn.", "Ditt konto saknar namn."]])(
@@ -228,6 +231,8 @@ describe("Utfärda digitalt intyg (#391)", () => {
     async (rule) => {
       issueCertificate
         .mockResolvedValueOnce({ success: false, error: rule })
+        .mockResolvedValueOnce({ success: true });
+      confirmLitterCount
         .mockResolvedValueOnce({ success: false, error: "För många." })
         .mockResolvedValueOnce({ success: true });
       renderFor(NONE);
@@ -239,15 +244,11 @@ describe("Utfärda digitalt intyg (#391)", () => {
       fireEvent.change(field, { target: { value: "5" } });
       await waitFor(() => expect(submit()).toHaveProperty("disabled", false));
       fireEvent.click(submit());
+      // A refused count is shown and nothing is issued.
       expect((await screen.findByRole("alert")).textContent).toContain(
         "För många.",
       );
-      expect(issueCertificate).toHaveBeenLastCalledWith(
-        "G1274-2301",
-        7,
-        "prod",
-        5,
-      );
+      expect(issueCertificate).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(submit()).toHaveProperty("disabled", false));
       fireEvent.click(submit());
       await waitFor(() =>
@@ -256,6 +257,8 @@ describe("Utfärda digitalt intyg (#391)", () => {
           "success",
         ),
       );
+      expect(confirmLitterCount).toHaveBeenLastCalledWith(31, 5, "prod");
+      expect(issueCertificate).toHaveBeenCalledTimes(2);
     },
   );
 
