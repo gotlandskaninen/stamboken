@@ -523,15 +523,19 @@ export function WorkView({
             <MailFacts item={item} />
             <dt>Besättning</dt>
             <dd>
-              {item.herd ??
-                (!noRole &&
-                item.state === "tagen" &&
-                item.assigned_to?.id === user.id &&
-                item.herd_choices?.length ? (
-                  <ChooseHerd itemId={item.id} choices={item.herd_choices} />
-                ) : (
-                  "–"
-                ))}
+              {!noRole &&
+              item.state === "tagen" &&
+              item.assigned_to?.id === user.id &&
+              item.herd_choices?.length ? (
+                <ChooseHerd
+                  key={item.herd}
+                  itemId={item.id}
+                  current={item.herd}
+                  choices={item.herd_choices}
+                />
+              ) : (
+                (item.herd ?? "–")
+              )}
             </dd>
             <dt>Inkommet</dt>
             <dd>

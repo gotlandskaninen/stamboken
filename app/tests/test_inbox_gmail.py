@@ -1279,6 +1279,8 @@ class TestChooseHerd(GmailTest):
 
     def test_the_handler_chooses_one_and_the_reading_is_checked_against_it(self):
         self.read_as("G1-2112")
+        document = self.mailed.documents.get()
+        db.InboxDocument.update(done_at=inbox.now()).where(db.InboxDocument.id == document.id).execute()  # dismissed
         self.assertEqual(self.choose("G2").status_code, 400)  # not the sender's
         self.assertEqual(self.choose(None).status_code, 400)
         self.assertEqual(self.choose("M3").status_code, 403)  # a Gotland helper does not work in Mellerud's queue
@@ -1288,9 +1290,36 @@ class TestChooseHerd(GmailTest):
         self.assertEqual((resp.get_json()["herd"], resp.get_json()["genebank_id"]), ("G1", self.genebanks[0].id))
         (event,) = self.mailed.events.where(db.InboxEvent.kind == "besattning")
         self.assertEqual((event.user_id, event.detail), (self.helper.id, {"herd": "G1"}))
+        self.assertIn("individual", self.reload_document(document).proposal["fields"])  # built again, dismissed too
+        # A wrong choice can be made again until something is saved through the item.
+        self.assertEqual([c["herd"] for c in self.choices()], ["G1", "M3"])
+        self.assertEqual(self.choose("G1").status_code, 200)
+        db.InboxDocument.update(individual=db.Individual.select().first()).where(
+            db.InboxDocument.id == document.id
+        ).execute()
         self.assertEqual(self.choices(), [])
-        self.assertIn("individual", self.mailed.documents.get().proposal["fields"])  # built again
-        self.assertEqual(self.choose("G1").status_code, 409)  # it has a herd now
+        self.assertEqual(self.choose("G1").status_code, 409)
+
+    def reload_document(self, document):
+        return db.InboxDocument.get_by_id(document.id)
+
+    def test_never_from_an_unconfirmed_address_nor_over_the_herd_the_item_came_with(self):
+        self.fake.deliver(message(files=[("b.jpg", JPEG, encoded(photo(seed=2)))], auth=None))
+        self.read()
+        unconfirmed = self.items()[-1]
+        self.assertEqual((unconfirmed.member_id, unconfirmed.sender_authenticated), (self.member.id, False))
+        inbox.take(unconfirmed, self.helper, over=False)
+        self.assertEqual(self.client.get(f"/api/v2/inkorg/{unconfirmed.id}").get_json()["herd_choices"], [])
+        self.assertEqual(self.post(f"/{unconfirmed.id}/besattning", herd="G1").status_code, 409)
+        self.assertIsNone(self.reload(unconfirmed).herd_id)
+        db.Herd.update(membership=None).where(db.Herd.id == self.herds[2].id).execute()  # one herd: _match sets it
+        self.fake.deliver(message(files=[("c.jpg", JPEG, encoded(photo(seed=3)))]))
+        self.read()
+        came_with = self.items()[-1]
+        self.assertEqual(came_with.herd_id, self.herds[0].id)
+        inbox.take(came_with, self.helper, over=False)
+        self.assertEqual(self.client.get(f"/api/v2/inkorg/{came_with.id}").get_json()["herd_choices"], [])
+        self.assertEqual(self.post(f"/{came_with.id}/besattning", herd="G1").status_code, 409)
 
     def test_only_the_handler_of_a_taken_item(self):
         self.login("man")

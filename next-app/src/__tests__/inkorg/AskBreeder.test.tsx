@@ -74,6 +74,25 @@ describe("Svara avsändaren och Fråga uppfödaren", () => {
 });
 
 describe("Välj besättning", () => {
+  it("shows the herd chosen and saves only another", () => {
+    render(
+      <ChooseHerd
+        itemId={12}
+        current="G1"
+        choices={[
+          { herd: "G1", genebank_id: 1, suggested: false },
+          { herd: "M3", genebank_id: 2, suggested: true },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Byt besättning" }),
+    ).toHaveValue("G1");
+    expect(
+      screen.getByRole("button", { name: "Spara besättning" }),
+    ).toBeDisabled();
+  });
+
   it("preselects the herd the certificates point to and saves the one chosen", async () => {
     chooseHerd.mockResolvedValue({
       ok: false,
@@ -85,6 +104,7 @@ describe("Välj besättning", () => {
     render(
       <ChooseHerd
         itemId={12}
+        current={null}
         choices={[
           { herd: "G1", genebank_id: 1, suggested: false },
           { herd: "M3", genebank_id: 2, suggested: true },
@@ -106,6 +126,7 @@ describe("Välj besättning", () => {
     render(
       <ChooseHerd
         itemId={12}
+        current={null}
         choices={[
           { herd: "G1", genebank_id: 1, suggested: false },
           { herd: "M3", genebank_id: 2, suggested: false },

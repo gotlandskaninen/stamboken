@@ -6,18 +6,21 @@ import type { HerdChoice } from "../lib";
 import styles from "../inkorg.module.css";
 
 /**
- * "Välj besättning": the handler gives an item without a herd one of its
- * sender's herds; the one the certificates' letter points to is preselected.
+ * "Välj besättning": the handler gives an item one of its sender's herds, or
+ * another until something is saved through it. The herd it has (`current`),
+ * else the one the certificates' letter points to, is preselected.
  */
 export function ChooseHerd({
   itemId,
+  current,
   choices,
 }: {
   itemId: number;
+  current: string | null;
   choices: HerdChoice[];
 }) {
   const [herd, setHerd] = useState(
-    choices.find((c) => c.suggested)?.herd ?? "",
+    current ?? choices.find((c) => c.suggested)?.herd ?? "",
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -35,7 +38,7 @@ export function ChooseHerd({
       }}
     >
       <label className="sb-label">
-        Välj besättning
+        {current ? "Byt besättning" : "Välj besättning"}
         <select
           className="sb-input"
           value={herd}
@@ -59,7 +62,7 @@ export function ChooseHerd({
         <button
           type="submit"
           className="sb-btn sb-btn-sm"
-          disabled={pending || !herd}
+          disabled={pending || !herd || herd === current}
         >
           Spara besättning
         </button>

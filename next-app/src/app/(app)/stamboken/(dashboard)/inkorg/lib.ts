@@ -192,7 +192,7 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   sender_address: string | null;
   /** Who "Svara avsändaren" mails (a name or the address); null when the sender cannot be mailed. */
   reply_to?: string | null;
-  /** "Välj besättning": the sender's herds, for an item without a herd whose sender has several. */
+  /** "Välj besättning": the sender's herds, while the item's herd may be chosen among them (docs/inkorg.md). */
   herd_choices?: HerdChoice[];
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
   sender_authenticated: boolean | null;

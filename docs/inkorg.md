@@ -663,22 +663,25 @@ genbank heller. Detaljsvaret listar då avsändarens besättningar i `herd_choic
 `suggested` är sant för den enda besättning vars bokstav stämmer med bokstaven före numren som
 lästs på postens intyg eller som står i mejlets text, till exempel M för ett M-nummer. Pekar
 numren på flera av besättningarna föreslås ingen. Förslaget sparas aldrig av sig självt:
-handläggaren väljer. Listan är tom när posten har en besättning eller avsändaren inte finns i
-matrikeln.
+handläggaren väljer. Listan är tom, och `…/besattning` svarar 409, när avsändaren inte finns i
+matrikeln, när Gmail inte har godkänt avsändarens adress (vem som helst kan skriva någon annans
+adress som avsändare), när posten kom med en besättning, eller när något redan har sparats genom
+posten. Ett val går alltså att göra om tills något sparas.
 
 ```json
 {"herd": "M3"}
 ```
 
 Posten får besättningen och dess genbank, och händelsen `besattning`. Genbanken avgör vem som får
-arbeta med posten, så handläggaren måste arbeta i den. Förslagen på postens öppna dokument byggs om
-mot genbanken och besättningen.
+arbeta med posten, så handläggaren måste arbeta i den. Förslagen på postens tolkade dokument byggs om
+mot genbanken och besättningen, också på ett avfärdat dokument, som kan tas tillbaka. En tolkning
+som pågår när besättningen väljs kontrolleras mot den nya besättningen.
 
 **Svar 200:** posten i listform.
 
 **Fel:** 400 när besättningen inte är en av avsändarens; 403 när anroparen inte arbetar i
-besättningens genbank; 409 när anroparen inte är handläggare, posten inte är `tagen` eller redan
-har en besättning.
+besättningens genbank; 409 när anroparen inte är handläggare, posten inte är `tagen`, eller
+besättningen inte får väljas (se ovan).
 
 ## Byta läge
 
