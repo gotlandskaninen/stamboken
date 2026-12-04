@@ -4566,7 +4566,7 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
         kits = Individual.select(Individual.id).where(Individual.breeding_id == stored.id)
         kit_ids = [kit.id for kit in kits]
         new_parents = [p for p in (father, mother) if p is not None and p not in (stored.father_id, stored.mother_id)]
-        lock_individuals(kit_ids + new_parents)
+        lock_individuals(kit_ids + [p for p in (father, mother) if p is not None])  # a sex change waits (#368)
         # An unpromoted (voided) rabbit cannot become a parent again; decided under its lock.
         if Individual.select().where(Individual.id.in_(new_parents) & Individual.voided).exists():
             return "Föräldern är makulerad och kan inte återställas"
