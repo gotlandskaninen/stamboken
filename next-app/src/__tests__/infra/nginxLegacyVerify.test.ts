@@ -12,15 +12,27 @@ const CONF = path.resolve(
 
 describe("v1 certificate QR on the public host", () => {
   const conf = fs.readFileSync(CONF, "utf8");
-  // nginx takes the first regex location that matches, in the order written.
-  const regexLocations = [
-    ...conf.matchAll(/^\s*location ~ (\S+) \{([^{}]*)\}/gm),
+  // nginx: an exact or `^~` prefix location wins over any regex; otherwise the
+  // first regex location that matches, in the order written.
+  const locations = [
+    ...conf.matchAll(/^\s*location (=|\^~|~\*?) (\S+) \{(.*(?:\n.*)?)/gm),
   ];
-  const redirected = (url: string) =>
-    regexLocations
-      .find(([, pattern]) => new RegExp(pattern).test(url))?.[2]
-      .trim() ===
-    "return 301 https://stamboken.gotlandskaninen.se$request_uri;";
+  const redirected = (url: string) => {
+    const winner =
+      locations.find(
+        ([, kind, path]) =>
+          (kind === "=" && url === path) ||
+          (kind === "^~" && url.startsWith(path)),
+      ) ??
+      locations.find(
+        ([, kind, pattern]) =>
+          kind.startsWith("~") &&
+          new RegExp(pattern, kind === "~*" ? "i" : "").test(url),
+      );
+    return /^\s*return 301 https:\/\/stamboken\.gotlandskaninen\.se\$request_uri;/.test(
+      winner?.[3] ?? "",
+    );
+  };
 
   it.each([
     ["/individual/G1234-2102/verify", true],

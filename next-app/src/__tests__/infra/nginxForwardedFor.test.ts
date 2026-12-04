@@ -23,10 +23,13 @@ function parse(conf: string): Block {
   const root: Block = { header: "", own: [], blocks: [] };
   const stack = [root];
   let words = "";
-  const tokens = conf
-    .replace(/(^|\s)#.*$/gm, "$1")
-    .match(/"[^"]*"|'[^']*'|[{};]|[^{};"']+/g);
+  // As nginx reads it: `#` starts a comment only where a word could start,
+  // and is plain text inside quotes or a word.
+  const tokens = conf.match(
+    /"[^"]*"|'[^']*'|#.*|[{};]|\s+|[^{};"'\s#][^{};"'\s]*/g,
+  );
   for (const token of tokens ?? []) {
+    if (token.startsWith("#")) continue;
     const block = stack[stack.length - 1];
     if (token === "{") {
       const child = { header: words.trim(), own: [], blocks: [] };
@@ -93,6 +96,15 @@ describe("nginx forwarding headers for next-app", () => {
   ])("sees that a nested level stops the inheritance: %s", (nested) => {
     const [, inner] = nextAppLocations(`${parent}\n${nested}\n}`);
     expect(inner.headers).not.toContain("X-Forwarded-For");
+  });
+
+  it.each([
+    "location /a { client_max_body_size 1M;# big\nproxy_set_header Host $host; proxy_pass http://nextjs; }",
+    'add_header X-Note "a #b";\nlocation /a { proxy_set_header Host $host; proxy_pass http://nextjs; }',
+  ])("reads # as nginx does: %s", (nested) => {
+    const found = nextAppLocations(`${parent}\n${nested}\n}`);
+    expect(found.map((l) => l.header)).toEqual(["location /", "location /a"]);
+    expect(found[1].headers).toBe("proxy_set_header Host $host;");
   });
 
   it("sees a proxy_pass inside an if", () => {
