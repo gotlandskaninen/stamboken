@@ -986,6 +986,18 @@ class TestMoveToLitter(IndividualTest):
                 self._move(user, litter, ind=ind)
                 self.assertEqual(self._breeding(ind), litter.id)
 
+    def test_roster_row_follows_the_rabbit(self):
+        """The rabbit's roster row moves with it, last in the new litter's roster; the old litter's place is free."""
+        ind = self.individuals[0]
+        old = ind.breeding_id
+        row = db.Bunny.create(breeding=old, slot_order=1, individual=ind, fate="registered")
+        litter = self._litter()
+        db.Bunny.create(breeding=litter, slot_order=1)
+        self._move(self.admin, litter, ind=ind)
+        row = db.Bunny.get_by_id(row.id)
+        self.assertEqual((row.breeding_id, row.slot_order), (litter.id, 2))
+        self.assertFalse(db.Bunny.select().where(db.Bunny.breeding == old).exists())
+
     def test_unknown_litter(self):
         refusal = self._refusal(self.owner, MoveToLitter(9999), target_breeding=9999)
         self.assertEqual(refusal.envelope, error("Unknown breeding event: '9999''"))

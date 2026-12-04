@@ -282,4 +282,31 @@ describe("LitterRoster Registrera on a kit that is not Obestämd", () => {
     fireEvent.mouseOver(button.parentElement!);
     await screen.findByText("Bara en unge som är Obestämd kan registreras");
   });
+
+  it("keeps Registrera off for a kit that is not Obestämd, even with a stale number", async () => {
+    // Before 6 weeks: the fate, not the age, is the reason
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1, "kept_unregistered"), kit(2, "died")],
+    });
+    const soon = new Date(Date.now() - 34 * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: soon, litter_size: 9 }}
+        herdId="G1"
+      />,
+    );
+    const buttons = await screen.findAllByRole("button", {
+      name: "Registrera",
+    });
+    expect(buttons.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
+      true,
+      true,
+    ]);
+    fireEvent.mouseOver(buttons[1].parentElement!);
+    await screen.findByText("Bara en unge som är Obestämd kan registreras");
+    expect(screen.queryByText(/Kan registreras om/)).toBeNull();
+  });
 });

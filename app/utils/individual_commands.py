@@ -969,6 +969,11 @@ class MoveToLitter(PolicyCommand):
         old, new = ctx.stored.breeding.birth_date, ctx.individual.breeding.birth_date
         if old != new:
             update_birth_date_herd_tracking(ctx.individual, ctx.user, new_date=new, old_date=old)
+        # The roster row follows the rabbit, last in the new litter: left behind it would hold a place there
+        last = Bunny.select(fn.MAX(Bunny.slot_order)).where(Bunny.breeding == self.breeding_id).scalar() or 0
+        Bunny.update(breeding=self.breeding_id, slot_order=last + 1).where(
+            (Bunny.individual == ctx.individual.id) & (Bunny.breeding != self.breeding_id)
+        ).execute()
 
 
 @dataclass(frozen=True)

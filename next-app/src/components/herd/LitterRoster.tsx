@@ -421,12 +421,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                   const isLinked = bunny.individual != null;
                   const atCap = bunny.provisional_number === null && !isLinked;
                   // Disabled until 6 weeks, without a reserved
-                  // number, or when the kit is marked Slaktad/Död.
+                  // number, or for any fate but Obestämd.
                   const registerDisabled =
-                    isTooYoung ||
-                    atCap ||
-                    bunny.fate === "culled" ||
-                    bunny.fate === "died";
+                    isTooYoung || atCap || bunny.fate !== "undecided";
 
                   return (
                     <Draggable
@@ -578,12 +575,12 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                             ) : (
                               <Tooltip
                                 title={
-                                  isTooYoung
-                                    ? t("litterRoster.registerDisabledAge", {
-                                        days: daysUntilRegister,
-                                      })
-                                    : bunny.fate !== "undecided"
-                                      ? t("litterRoster.registerDisabledFate")
+                                  bunny.fate !== "undecided"
+                                    ? t("litterRoster.registerDisabledFate")
+                                    : isTooYoung
+                                      ? t("litterRoster.registerDisabledAge", {
+                                          days: daysUntilRegister,
+                                        })
                                       : atCap
                                         ? t("litterRoster.registerDisabledCap")
                                         : t("litterRoster.registerTooltip")
