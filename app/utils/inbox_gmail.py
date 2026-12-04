@@ -57,6 +57,7 @@ CROP_SIDE = 2000  # pixels, the longest side of the photo's part a question carr
 MIN_SIDE = 200  # pixels: an image with a shorter side is a signature logo or a tracking pixel, not a document
 STALLED_AFTER = timedelta(minutes=20)  # four missed runs: the reader has stopped
 FAILED_AFTER = 3  # runs in a row a message's content may fail before it is set aside for a human
+ASK_TO = ("avsandaren", "innehavaren")  # who …/fraga mails: the item's sender, or the herd's holder
 RETRY = "retry"  # gmail_processed.kind of a message that failed fewer times: read again by every run
 # One of our Message-IDs (utils.mail.message_id), of any environment: <mail-<row>.<16 hex>@<its hostname>>.
 _OUR_ID = re.compile(r"<mail-(\d{1,18})\.[0-9a-f]{16}@([A-Za-z0-9.-]+)>")
@@ -688,19 +689,22 @@ def _receipt_mail(params):
     return {"item_id": params["item_id"], "images": params["images"]} if found else None
 
 
-def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, straighten=None):
+def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, straighten=None, to=None):
     """
-    "Fråga uppfödaren" (POST …/fraga), by the item's handler: the question (and the frame of the photo it is
-    about) is an event on the item, inlasning.fraga goes to the herd's holder per the member register, and the
-    item waits for the answer. The answer comes back through read_message. The frame comes with the rotation and
-    straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
+    "Svara avsändaren" and "Fråga uppfödaren" (POST …/fraga), by the item's handler: the question (and the frame of
+    the photo it is about) is an event on the item, inlasning.fraga goes to the item's sender (`to` "avsandaren", as
+    the item's other mails do: inbox.sender_recipient) or to the herd's holder per the member register (the default),
+    and the item waits for the answer. The answer comes back through read_message. The frame comes with the rotation
+    and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     """
     inbox.require_handler(item, user)
     if item.state != "tagen":
-        raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att fråga uppfödaren.")
+        raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att skicka en fråga.")
+    if to not in (None, *ASK_TO):
+        raise inbox.InboxError(400, f"to ska vara något av {', '.join(ASK_TO)}.")
     if not isinstance(text, str) or not text.strip() or len(text) > inbox.MAX_NOTE:
         raise inbox.InboxError(400, f"Skriv frågan, högst {inbox.MAX_NOTE} tecken.")
-    detail = {"text": mask_tokens(text.strip())}
+    detail = {"text": mask_tokens(text.strip()), "to": to or "innehavaren"}
     if crop is not None:
         if isinstance(document_id, bool) or not isinstance(document_id, int):
             raise inbox.InboxError(400, "Ange dokumentet som utsnittet är ur.")
@@ -710,14 +714,19 @@ def ask_breeder(item, user, text, document_id=None, crop=None, rotation=None, st
         if drawn != (document.rotation, document.straighten):
             raise inbox.InboxError(409, "Fotot har vridits sedan utsnittet ritades. Rita utsnittet igen.")
         detail.update(document=document.id, rotation=document.rotation, straighten=document.straighten, crop=crop)
-    holder = inbox.herd_holder(item.herd_id)
-    if holder is None or _normalize(holder.email) is None:
-        raise inbox.InboxError(409, "Besättningen har ingen innehavare med e-post i matrikeln.")
+    if detail["to"] == "avsandaren":
+        recipient = inbox.sender_recipient(item)
+        if recipient is None:
+            raise inbox.InboxError(409, "Avsändaren kan inte få mejl: adressen saknas eller är inte bekräftad.")
+    else:
+        holder = inbox.herd_holder(item.herd_id)
+        if holder is None or _normalize(holder.email) is None:
+            raise inbox.InboxError(409, "Besättningen har ingen innehavare med e-post i matrikeln.")
+        recipient = ("member", holder.id)
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     enqueue_mail(
         "inlasning.fraga",
-        "member",
-        holder.id,
+        *recipient,
         {"item_id": item.id, "event_id": event.id},
         ref=("inbox_item", item.id),
         herd=item.herd_id,
@@ -745,10 +754,14 @@ def _cropped(document, rect, rotation, straighten):
 
 @mail_kind("inlasning.fraga", priority=1, category="T")
 def _question_mail(params):
-    """The question as it stands when the mail goes, with its frame cut from the original; none once closed or once
-    its text is purged. The frame is left out when the original is gone."""
+    """The question as it stands when the mail goes, with its frame cut from the original; none once its text is
+    purged, nor, for a question to the holder, once the item is closed (a reply to the sender may be what closes it,
+    "Besvarat"). The frame is left out when the original is gone."""
     event = InboxEvent.get_or_none((InboxEvent.id == params["event_id"]) & (InboxEvent.item == params["item_id"]))
-    if event is None or "text" not in (event.detail or {}) or event.item.state in inbox.CLOSED_STATES:
+    if event is None or "text" not in (event.detail or {}):
+        return None
+    to_sender = event.detail.get("to") == "avsandaren"  # a question from before #377 has no "to": the holder's
+    if event.item.state in inbox.CLOSED_STATES and not to_sender:
         return None
     detail, attachments = event.detail, []
     document = InboxDocument.get_or_none(InboxDocument.id == detail["document"]) if "crop" in detail else None
@@ -756,4 +769,10 @@ def _question_mail(params):
         # A question asked before the photo could be straightened has no straighten: it was 0.
         cut = _cropped(document, detail["crop"], detail["rotation"], detail.get("straighten", 0))
         attachments.append(("utsnitt.jpg", "image/jpeg", cut))
-    return {"item_id": event.item_id, "text": detail["text"], "crop": bool(attachments), "attachments": attachments}
+    return {
+        "item_id": event.item_id,
+        "text": detail["text"],
+        "crop": bool(attachments),
+        "to_sender": to_sender,
+        "attachments": attachments,
+    }

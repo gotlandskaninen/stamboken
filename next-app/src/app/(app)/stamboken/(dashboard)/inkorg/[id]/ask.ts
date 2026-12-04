@@ -8,11 +8,14 @@ import type { InboxItem, Rect } from "../lib";
 const isId = (n: unknown): n is number =>
   Number.isSafeInteger(n) && (n as number) > 0;
 
+/** Who …/fraga mails: the item's sender, or the herd's holder. */
+export type AskTo = "avsandaren" | "innehavaren";
+
 /**
- * "Fråga uppfödaren" (POST …/fraga, docs/inkorg.md): the question to the
- * herd's holder, and the framed part of a document's photo when there is one,
- * with the rotation and straighten it was drawn in: the API refuses it when
- * the photo has been turned since.
+ * "Svara avsändaren" and "Fråga uppfödaren" (POST …/fraga, docs/inkorg.md):
+ * the question to `to`, and the framed part of a document's photo when there
+ * is one, with the rotation and straighten it was drawn in: the API refuses it
+ * when the photo has been turned since.
  */
 export async function askBreeder(
   id: number,
@@ -23,6 +26,7 @@ export async function askBreeder(
     rotation: number;
     straighten: number;
   } | null = null,
+  to: AskTo = "innehavaren",
 ): Promise<ActionResult<InboxItem>> {
   if (!isId(id) || typeof text !== "string" || (part && !isId(part.document)))
     return {
@@ -36,12 +40,13 @@ export async function askBreeder(
   const body = part
     ? {
         text,
+        to,
         document: part.document,
         crop: part.crop,
         rotation: part.rotation,
         straighten: part.straighten,
       }
-    : { text };
+    : { text, to };
   try {
     const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/fraga`, {
       method: "POST",

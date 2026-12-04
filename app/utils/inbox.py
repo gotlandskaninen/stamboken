@@ -86,7 +86,7 @@ NOTICE_TEXTS = {
     "lamnad": "En post har lämnats till genbanksansvarig",
     "foralder_inlagd": "Föräldern är inlagd, och posten väntar inte längre",
     "klar": "Ditt inskick är klart",
-    "svar": "Uppfödaren har svarat",
+    "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
 }
@@ -802,19 +802,40 @@ def retention_start(item):
     return max(when for when in (item.received_at, answered, marked) if when)
 
 
-def mail_sender(item, kind, params, **options):
+def sender_recipient(item):
     """
-    Queues `kind` to the item's uploader, or else to the address a mailed item came from, but only when Gmail
-    authenticated it: a forged From must never make us mail its victim. An upload with no account (a link's, S7) goes
-    to its `member`; a mail's `member` is matched from its From, so never that. None without any.
+    Who a mail to the item's sender goes to, (recipient kind, id): its uploader, or else the address a mailed item
+    came from, but only when Gmail authenticated it: a forged From must never make us mail its victim. An upload with
+    no account (a link's, S7) goes to its `member`; a mail's `member` is matched from its From, so never that. None
+    without any.
     """
     if item.sender_user_id is not None:
-        recipient = ("user", item.sender_user_id)
-    elif item.sender_address and item.sender_authenticated:
-        recipient = ("inbox_sender", item.id)
-    elif item.kind == "upload" and item.member_id is not None:
-        recipient = ("member", item.member_id)
-    else:
+        return ("user", item.sender_user_id)
+    if item.sender_address and item.sender_authenticated:
+        return ("inbox_sender", item.id)
+    if item.kind == "upload" and item.member_id is not None:
+        return ("member", item.member_id)
+    return None
+
+
+def reply_to(item):
+    """Who "Svara avsändaren" mails, as the handler sees it before sending: a name, or the address; None if nobody."""
+    recipient = sender_recipient(item)
+    if recipient is None:
+        return None
+    kind, ident = recipient
+    if kind == "user":
+        return person_names([ident])[ident]
+    if kind == "member":
+        member = Member.get_by_id(ident)
+        return f"{member.first_name} {member.last_name}".strip()
+    return item.sender_address
+
+
+def mail_sender(item, kind, params, **options):
+    """Queues `kind` to the item's sender (sender_recipient); None without one."""
+    recipient = sender_recipient(item)
+    if recipient is None:
         return None
     options.update(ref=("inbox_item", item.id), herd=item.herd_id, genebank=item.genebank_id)
     return enqueue_mail(kind, *recipient, params, **options)
@@ -1306,6 +1327,7 @@ def item_detail(item, user):
         "message": item.message,
         "mentioned_individuals": _rabbit_numbers(item, events, user),
         "sender_address": item.sender_address,
+        "reply_to": reply_to(item),
         "documents": documents_json(documents, report_photo(item), user),
         "events": [
             {"id": e.id, "at": _iso(e.at), "kind": e.kind, "user": _person(e.user_id, names), "detail": e.detail}

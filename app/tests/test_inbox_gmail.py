@@ -33,7 +33,7 @@ import utils.settings as settings
 from PIL import Image
 from utils.gmail import Gmail, HistoryTooOld
 
-from tests.inbox_fixtures import APP, InboxTest, encoded, photo
+from tests.inbox_fixtures import APP, QUALITY, InboxTest, encoded, photo
 from tests.test_mail_queue import HOST, MailTest
 
 # Token-shaped values are built from parts so that they are plainly synthetic.
@@ -999,6 +999,7 @@ class TestAskBreeder(GmailTest):
                 "rotation": 90,
                 "straighten": 0,
                 "crop": crop,
+                "to": "innehavaren",
             },
         )
         (row,) = self.questions()
@@ -1070,6 +1071,7 @@ class TestAskBreeder(GmailTest):
             {"text": "   "},
             {"text": "x" * 2001},
             {"text": "Fråga", "crop": {"x": 0, "y": 0, "w": 1, "h": 1}},
+            {"text": "Fråga", "to": "kopare"},
             {"text": "Fråga", "document": self.document.id, "crop": {"x": 0.5, "y": 0, "w": 0.6, "h": 1}},
         ):
             with self.subTest(body=body):
@@ -1103,6 +1105,84 @@ class TestAskBreeder(GmailTest):
         self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").get().detail["text"], "Viltgrå.")
         (notice,) = db.Notice.select().where(db.Notice.kind == "svar")
         self.assertEqual(notice.user_id, self.helper.id)
+
+    def answer(self, address, question, text="Ja."):
+        dkim = "dkim=pass header.i=@example.org header.s=s1 header.b=AbC1"
+        self.fake.deliver(message(sender=address, auth=dkim, body=text, In_Reply_To=mail.message_id(question.id)))
+        self.read()
+
+    def taken(self, item):
+        inbox.take(item, self.helper, over=False)
+        return self.reload(item)
+
+    def test_svara_avsandaren_mails_the_uploader_the_links_member_or_a_confirmed_mail_sender_and_takes_the_answer(self):
+        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
+        by_account = db.InboxItem.get_by_id(self.item_id)
+        membership = db.Membership.create(member_number=990)
+        link_member = db.Member.create(
+            first_name="Länk", last_name="Medlem", email="lank@example.org", membership=membership
+        )
+        stored = [("inkorg/original/l.jpg", "l".rjust(64, "0"), QUALITY)]
+        by_link = self.taken(inbox.create_upload(None, self.herds[0], None, stored, member=link_member)[0])
+        self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))]))
+        self.read()
+        by_mail = self.taken(self.items()[-1])
+        self.assertIsNone(by_mail.herd_id)  # an unknown sender: no herd, so no holder to ask
+        self.assertEqual(self.post(f"/{by_mail.id}/fraga", text="Fråga").status_code, 409)
+        relay = self.relay()
+        mail.send_pending()  # the mail's receipt
+        for item, recipient, address, shown in (
+            (by_account, ("user", self.owner.id), "agare@example.org", "Konto"),
+            (by_link, ("member", link_member.id), "lank@example.org", "Länk Medlem"),
+            (by_mail, ("inbox_sender", by_mail.id), SENDER, SENDER),
+        ):
+            with self.subTest(recipient[0]):
+                self.assertIn(shown, self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["reply_to"])
+                resp = self.post(f"/{item.id}/fraga", text="Vilket år föddes den?", to="avsandaren")
+                self.assertEqual(resp.status_code, 200, resp.get_json())
+                self.assertEqual(resp.get_json()["state"], "vantar_uppfodare")
+                (event,) = item.events.where(db.InboxEvent.kind == "fraga")
+                self.assertEqual(event.detail, {"text": "Vilket år föddes den?", "to": "avsandaren"})
+                (row,) = [q for q in self.questions() if q.ref_id == item.id]
+                self.assertEqual((row.recipient_kind, row.recipient_id), recipient)
+                relay.sent.clear()
+                mail.send_pending()
+                ((msg, _, to),) = relay.sent
+                self.assertEqual(to, [address])
+                self.assertEqual(msg["Subject"], f"Om ditt inskick till Stamboken (ärende {item.id})")
+                body = msg.get_body(("plain",)).get_content()
+                self.assertIn("Det här gäller det du skickade till Stamboken:", body)
+                self.assertIn("Vilket år föddes den?", body)
+                self.answer(address, row, text="2025.")
+                item = self.reload(item)
+                self.assertEqual(item.state, "tagen")
+                self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").get().detail["text"], "2025.")
+
+    def test_an_unconfirmed_mail_sender_is_never_mailed(self):
+        self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))], auth=None))
+        self.read()
+        item = self.taken(self.items()[-1])
+        self.assertIsNone(self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["reply_to"])
+        resp = self.post(f"/{item.id}/fraga", text="Fråga", to="avsandaren")
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("inte bekräftad", resp.get_json()["detail"])
+        self.assertEqual(self.questions(), [])
+        self.assertFalse(item.events.where(db.InboxEvent.kind == "fraga").exists())
+        self.assertEqual(self.reload(item).state, "tagen")
+
+    def test_closing_the_item_stops_a_question_to_the_holder_but_not_an_answer_to_the_sender(self):
+        to_holder = db.InboxItem.get_by_id(self.item_id)
+        to_sender = self.taken(self.item(0))
+        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
+        self.assertEqual(self.post(f"/{to_holder.id}/fraga", text="Fråga").status_code, 200)
+        self.assertEqual(self.post(f"/{to_sender.id}/fraga", text="Svar", to="avsandaren").status_code, 200)
+        for item in (to_holder, to_sender):
+            inbox.change_state(self.reload(item), self.helper, "skrap")
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual([to for _, _, to in relay.sent], [["agare@example.org"]])
+        statuses = {q.ref_id: q.status for q in self.questions()}
+        self.assertEqual(statuses, {to_holder.id: "cancelled", to_sender.id: "sent"})
 
 
 class TestStatus(GmailTest):

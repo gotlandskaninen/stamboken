@@ -95,7 +95,8 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "sparad")
     return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
-  if (e.kind === "fraga" && d.text) return `${label}: ${d.text}`;
+  if (e.kind === "fraga")
+    return `${d.to === "avsandaren" ? "Fråga till avsändaren" : label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
     return `${label}: ${d.outcome === "rattat" ? "Rättat" : "Stämmer"}`;
   // The personal link has no account: the history names it instead (a purchase notice).
@@ -609,6 +610,8 @@ export function WorkView({
             item.assigned_to?.id === user.id && (
               <AskBreeder
                 itemId={item.id}
+                replyTo={item.reply_to ?? null}
+                herd={item.herd}
                 // A part of the photo at an unsaved angle would be cut at the saved one.
                 documentId={doc && !masking && !unsavedAngle ? doc.id : null}
                 crop={

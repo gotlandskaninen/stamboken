@@ -1,6 +1,6 @@
 """
-The intake queue's mail round trip (docs/inkorg.md): "Fråga uppfödaren", and the Gmail reader's status for
-those working the queue. The rules live in utils/inbox_gmail.py (ADR-0007).
+The intake queue's mail round trip (docs/inkorg.md): "Svara avsändaren" and "Fråga uppfödaren", and the Gmail
+reader's status for those working the queue. The rules live in utils/inbox_gmail.py (ADR-0007).
 """
 
 import utils.inbox_gmail as inbox_gmail
@@ -13,7 +13,8 @@ from .inbox import _body, _locked, _queue_worker, _then_item
 inbox_gmail_bp = Blueprint("inbox_gmail", __name__, url_prefix="/api/v2")
 
 
-# [Next.js] "Fråga uppfödaren": the handler mails a question to the herd's holder; the item waits for the answer.
+# [Next.js] "Svara avsändaren" and "Fråga uppfödaren": the handler mails a question to the item's sender or to the
+# herd's holder; the item waits for the answer.
 @inbox_gmail_bp.route("/inkorg/<int:item_id>/fraga", methods=["POST"])
 @json_login_required
 @_queue_worker
@@ -29,6 +30,7 @@ def ask_breeder(item_id):
             body.get("crop"),
             body.get("rotation"),
             body.get("straighten"),
+            body.get("to"),
         )
 
     return _locked(item_id, _then_item(ask))
