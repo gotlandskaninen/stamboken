@@ -159,15 +159,26 @@ async function sexAction(
   path: string,
   body: unknown,
   label: string,
-  request: { url?: string; method?: string; expectedMode?: Mode } = {},
+  request: {
+    url?: string;
+    method?: string;
+    expectedMode?: Mode;
+    timeout?: number;
+  } = {},
 ): Promise<SexActionResult> {
   const {
     url = `/v2/individual/${encodeURIComponent(number)}/kon${path}`,
     method = "POST",
     expectedMode,
+    timeout,
   } = request;
   try {
-    await fetchApi(url, { method, body: JSON.stringify(body), expectedMode });
+    await fetchApi(url, {
+      method,
+      body: JSON.stringify(body),
+      expectedMode,
+      timeout,
+    });
     revalidatePath(`/stamboken/individ/${number}`);
     return { success: true };
   } catch (e) {
@@ -206,6 +217,7 @@ export async function updateCertificate(
     url,
     method: "PATCH",
     expectedMode,
+    timeout: 60000, // a v1 original is fetched and archived, and the PDF rendered and signed
   });
 }
 

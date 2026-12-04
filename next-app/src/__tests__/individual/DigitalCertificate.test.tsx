@@ -167,5 +167,8 @@ describe("Uppdatera intyget (#368)", () => {
     cleanup();
     renderFor({ can_issue_certificate: true, digital_certificate: null });
     expect(button()).toBeNull();
+    cleanup();
+    renderFor({ can_issue_certificate: true }, "demo"); // the test environment writes no certificate files
+    expect(button()).toBeNull();
   });
 });

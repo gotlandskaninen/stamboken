@@ -99,16 +99,19 @@ export function DigitalCertificate({
           {verify}
         </>
       )}
-      {individual.can_issue_certificate && individual.digital_certificate && (
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary sb-btn-sm"
-          onClick={update}
-          disabled={isPending}
-        >
-          {t("individual.edit.updateCertificate")}
-        </button>
-      )}
+      {/* The test environment writes no certificate files, as it opens none. */}
+      {individual.can_issue_certificate &&
+        individual.digital_certificate &&
+        !demo && (
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            onClick={update}
+            disabled={isPending}
+          >
+            {t("individual.edit.updateCertificate")}
+          </button>
+        )}
     </div>
   );
 }
