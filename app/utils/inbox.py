@@ -47,7 +47,7 @@ from utils.individual_commands import lock_individual_for_edit
 from utils.individual_number_v2 import NUMBER_PATTERN, parse_number
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
-from utils.mail import MAIL_NO_LONGER_RELEVANT, _normalize, enqueue_mail, forget_recipient, mail_kind
+from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, forget_recipient, is_address, mail_kind
 
 OPEN_STATES = ("ny", "tagen", "vantar_uppfodare", "vantar_foralder", "hos_genbanksansvarig", "ofullstandig")
 CLOSED_STATES = ("klar", "dubblett", "skrap")
@@ -823,7 +823,7 @@ def reply_recipient(item):
     recipient = sender_recipient(item)
     if recipient is not None and recipient[0] != "inbox_sender":
         model = User if recipient[0] == "user" else Member
-        if _normalize(model.select(model.email).where(model.id == recipient[1]).scalar()) is None:
+        if not is_address(model.select(model.email).where(model.id == recipient[1]).scalar()):
             return None
     return recipient
 
@@ -1590,6 +1590,20 @@ def _sender_herds(item):
     return list(Herd.select(Herd.id, Herd.herd, Herd.genebank).where(Herd.membership == membership).order_by(Herd.herd))
 
 
+def saved_items():
+    """
+    The items that put something on a rabbit: a copy, a registration, a sale, or any write traced to one of their
+    documents ("inlagd från foto av"). They are never deleted (inbox_purge), and their herd stays (_herd_refusal).
+    """
+    traced = InboxOperation.select(InboxOperation.document).where(InboxOperation.document.is_null(False))
+    return InboxDocument.select(InboxDocument.item).where(
+        InboxDocument.public_path.is_null(False)
+        | InboxDocument.individual.is_null(False)
+        | InboxDocument.herd_tracking_id.is_null(False)
+        | InboxDocument.id.in_(traced)
+    )
+
+
 def _herd_refusal(item):
     """
     Why the item's herd may not be chosen among its sender's (…/besattning), or None: never from an address Gmail
@@ -1600,9 +1614,8 @@ def _herd_refusal(item):
         return "Avsändaren är inte bekräftad, så besättningen kan inte väljas bland avsändarens."
     if item.herd_id is not None and not item.events.where(InboxEvent.kind == "besattning").exists():
         return "Posten har redan en besättning."
-    bound = InboxDocument.individual.is_null(False) | InboxDocument.herd_tracking_id.is_null(False)
     if (
-        item.documents.where(bound).exists()
+        saved_items().where(InboxDocument.item == item.id).exists()
         or item.events.where(InboxEvent.kind.in_(("sparad", "matrikel_andrad"))).exists()
         or YearlyHerdReport.select().where(YearlyHerdReport.inbox_item_id == item.id).exists()
     ):

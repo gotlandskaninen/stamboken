@@ -1537,13 +1537,13 @@ mejlet går till innan du skickar. Skriv frågan och klicka **Skicka**. Med **Bi
 lägger sig en streckad ram på fotot; dra ramen runt det frågan gäller, så följer den delen av
 fotot med mejlet. Ärendet väntar på svar tills svaret kommer. Frågorna och svaren syns överst i
 ärendet, med vem frågan gick till, om mejlet har skickats och om svaret har kommit. När svaret
-kommer blir ärendet ditt och taget igen, och du får en notis.
+kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från någon annan, eller
+från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden **Gäller kanske**
+och en länk till ditt ärende.
 
 Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går
-att ändra tills något har sparats genom ärendet. Ett svar från någon annan, eller från en
-avsändare som inte gick att bekräfta, blir ett eget ärende med raden **Gäller kanske**
-och en länk till ditt ärende.
+att ändra tills något har sparats genom ärendet.
 
 Går ärendet inte att avsluta väljer du **Väntar på förälder** (ange förälderns
 individnummer; ärendet blir taget igen när föräldern läggs in), **Ofullständig** (skriv

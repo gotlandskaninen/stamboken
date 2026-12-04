@@ -13,6 +13,7 @@ import io
 import math
 import os
 import time
+import uuid
 from contextlib import closing
 from datetime import date, timedelta
 from email.message import EmailMessage
@@ -1304,6 +1305,7 @@ class TestChooseHerd(GmailTest):
             "rabbit": db.InboxDocument.update(individual=db.Individual.select().first()).where(
                 db.InboxDocument.id == document.id
             ),
+            "sale or litter from the form": db.InboxOperation.insert(operation_id=uuid.uuid4(), document=document.id),
             "matrikel": db.InboxEvent.insert(item=self.mailed.id, kind="matrikel_andrad", detail={}),
             "year form": db.YearlyHerdReport.insert(
                 herd=self.herds[0].id, report_date=date.today(), data="{}", inbox_item_id=self.mailed.id
@@ -1317,6 +1319,7 @@ class TestChooseHerd(GmailTest):
                 db.InboxDocument.update(individual=None).where(db.InboxDocument.id == document.id).execute()
                 db.InboxEvent.delete().where(db.InboxEvent.kind == "matrikel_andrad").execute()
                 db.YearlyHerdReport.delete().where(db.YearlyHerdReport.inbox_item_id == self.mailed.id).execute()
+                db.InboxOperation.delete().where(db.InboxOperation.document == document.id).execute()
 
     def reload_document(self, document):
         return db.InboxDocument.get_by_id(document.id)
