@@ -13,6 +13,8 @@ const MAIL_STATUS: Record<string, string> = {
   bounced: "studsade",
   failed: "kunde inte skickas",
   cancelled: "stoppades",
+  logged: "loggat, inte skickat",
+  blocked: "spärrat",
 };
 
 /** A question's line: who it went to, by whom, how far the mail got, and whether an answer came. */
@@ -70,12 +72,17 @@ export function MailThread({ item, paneT }: MailProps) {
           text: e.detail?.text,
           meta: null,
         };
-      // Answered: a reply came before the next question.
+      // Answered: a reply to this question's mail, or a reply that names no
+      // question (by the case number alone) before the next question.
       const next = exchange.slice(i + 1);
       const end = next.findIndex((n) => n.kind === "fraga");
-      const answered = (end < 0 ? next : next.slice(0, end)).some(
-        (n) => n.kind === "svar",
-      );
+      const answered =
+        exchange.some(
+          (n) => n.kind === "svar" && n.detail?.question === e.id,
+        ) ||
+        (end < 0 ? next : next.slice(0, end)).some(
+          (n) => n.kind === "svar" && n.detail?.question == null,
+        );
       const { to, meta } = questionMeta(e, answered, paneT);
       return {
         id: e.id,

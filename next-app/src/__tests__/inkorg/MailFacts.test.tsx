@@ -32,14 +32,21 @@ describe("MailThread: questions and answers", () => {
           detail: { text: "Vilket år?", to: "avsandaren" },
           mail: { name: null, herd: null, status: "sent" },
         },
-        { id: 3, at, kind: "svar", user: null, detail: { text: "2025." } },
         {
-          id: 4,
+          id: 3,
           at,
           kind: "fraga",
           user: handler,
           detail: { text: "Vem är fadern?" }, // before #377: to the holder
           mail: { name: "Test Innehavare", herd: "G1", status: "bounced" },
+        },
+        // The sender answers question 2 late, after question 3 went.
+        {
+          id: 4,
+          at,
+          kind: "svar",
+          user: null,
+          detail: { text: "2025.", question: 2 },
         },
       ],
     } as unknown as InboxDetail;

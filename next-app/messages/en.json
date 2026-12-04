@@ -136,7 +136,9 @@
       "sent": "sent",
       "bounced": "bounced",
       "failed": "could not be sent",
-      "cancelled": "stopped"
+      "cancelled": "stopped",
+      "logged": "logged, not sent",
+      "blocked": "blocked"
     },
     "subject": "Subject",
     "unverified": "Unverified sender",

@@ -136,7 +136,9 @@
       "sent": "gesendet",
       "bounced": "unzustellbar",
       "failed": "konnte nicht gesendet werden",
-      "cancelled": "gestoppt"
+      "cancelled": "gestoppt",
+      "logged": "protokolliert, nicht gesendet",
+      "blocked": "gesperrt"
     },
     "subject": "Betreff",
     "unverified": "Absender nicht bestätigt",

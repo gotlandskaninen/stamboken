@@ -303,10 +303,10 @@ def read_message(gmail_id, raw, received_at=None):
                 }
             )
         with DB_PROXY.atomic():
-            replied = _replied_item(msg)
+            replied, question = _replied_item(msg)
             reply_sender = _reply_sender(msg, sender, replied)
             if reply_sender is not None:
-                _attach_reply(replied, reply_sender, subject, text, stored, skipped)
+                _attach_reply(replied, reply_sender, subject, text, stored, skipped, question=question)
                 _processed(gmail_id, "reply", replied)
             else:
                 maybe = replied.id if replied is not None else None
@@ -506,22 +506,25 @@ def _auto_reply(msg):
 
 def _replied_item(msg):
     """
-    The item a reply is about, locked: by one of our mails about it in In-Reply-To (its Message-ID checked like
-    a bounce's, host and HMAC), failing that by "(ärende <id>)" at the end of the subject. This only says which
-    item; whether the sender may answer there is _reply_sender's.
+    The item a reply is about, locked, and the question it answers (its `fraga` event, or None): by one of our
+    mails about it in In-Reply-To (its Message-ID checked like a bounce's, host and HMAC), failing that by
+    "(ärende <id>)" at the end of the subject, which names no question. This only says which item; whether the
+    sender may answer there is _reply_sender's.
     """
-    item_id = None
+    item_id = question = None
     for match in _OUR_ID.finditer(str(msg.get("In-Reply-To", ""))):
         row_id = int(match.group(1))
         if hmac.compare_digest(mail.message_id(row_id), match.group(0)):
             row = MailMessage.get_or_none(MailMessage.id == row_id)
             if row is not None and row.ref_type == "inbox_item":
                 item_id = row.ref_id
+                question = row.params.get("event_id") if row.kind == "inlasning.fraga" else None
                 break
     if item_id is None:
         case = _CASE.search(" ".join(str(msg.get("Subject", "")).split()))
         item_id = int(case.group(1)) if case else None
-    return InboxItem.select().where(InboxItem.id == item_id).for_update().first() if item_id else None
+    item = InboxItem.select().where(InboxItem.id == item_id).for_update().first() if item_id else None
+    return item, question
 
 
 def _reply_sender(msg, sender, item):
@@ -591,13 +594,16 @@ def _mail_detail(subject, skipped):
     return detail
 
 
-def _attach_reply(item, reply_sender, subject, text, stored=(), skipped=()):
+def _attach_reply(item, reply_sender, subject, text, stored=(), skipped=(), *, question=None):
     """
-    An answer on the item: an event with its text and new documents, a notice, and back to its handler if it
-    waited for the answer or was incomplete (the mail about it asked the sender to reply with what is missing).
+    An answer on the item: an event with its text and new documents (and the question it answers, when its
+    In-Reply-To says), a notice, and back to its handler if it waited for the answer or was incomplete (the mail
+    about it asked the sender to reply with what is missing).
     """
     documents = _documents(item, stored)
     detail = {"text": text, "documents": [document.id for document in documents], **_mail_detail(subject, skipped)}
+    if question is not None:
+        detail["question"] = question
     InboxEvent.create(item=item, kind="svar", detail={**detail, **reply_sender})
     if item.state in ("vantar_uppfodare", "ofullstandig"):
         inbox._set_state(item, "tagen")  # pylint: disable=protected-access

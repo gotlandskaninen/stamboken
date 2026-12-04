@@ -382,9 +382,10 @@ för en post med `ref_type` `sale_proposal`, vars statusvy avgör förslaget, oc
 `events` är postens historik, äldst först. `user` är `null` för systemets händelser. En `fraga`
 har också `mail`: `{"name": "Test Innehavare", "herd": "G1", "status": "sent"}`, alltså mottagarens
 namn (`null` för en mejlad posts adress, som historiken aldrig visar), besättningen och mejlkönens
-status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`), eller `null` när raden i
-mejlkön saknas. Gränssnittet visar frågorna och svaren i ordning, och "inget svar ännu" vid en fråga
-som inget svar har följt före nästa fråga.
+status (`queued`, `sending`, `sent`, `bounced`, `failed`, `cancelled`, `logged`, `blocked`), eller
+`null` när raden i mejlkön saknas. Gränssnittet visar frågorna och svaren i ordning. Vid en fråga står
+"inget svar ännu" tills ett svar med frågans `question` har kommit, eller ett svar utan `question`
+före nästa fråga.
 
 | `kind` | `detail` |
 |---|---|
@@ -402,7 +403,7 @@ som inget svar har följt före nästa fråga.
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
 | `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`) eller `innehavaren` (`…/fraga`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
-| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"]}`; `user` är `null`, `not_saved` bara när något inte sparades |
+| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` (händelsen `fraga` som svaret gäller) bara när svarets In-Reply-To pekar på frågans mejl |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |

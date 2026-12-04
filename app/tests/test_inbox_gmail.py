@@ -1155,7 +1155,8 @@ class TestAskBreeder(GmailTest):
                 self.answer(address, row, text="2025.")
                 item = self.reload(item)
                 self.assertEqual(item.state, "tagen")
-                self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").get().detail["text"], "2025.")
+                answer = item.events.where(db.InboxEvent.kind == "svar").get().detail
+                self.assertEqual((answer["text"], answer["question"]), ("2025.", event.id))  # by its In-Reply-To
 
     def test_the_history_shows_whom_each_question_went_to_and_how_far_its_mail_got_never_the_address(self):
         self.assertEqual(self.ask(text="Vilken färg?").status_code, 200)
@@ -1200,7 +1201,7 @@ class TestAskBreeder(GmailTest):
         self.fake.deliver(message(sender="lank@example.org", auth=dkim, subject=subject))
         self.read()
         self.assertEqual(self.reload(item).state, "tagen")
-        self.assertTrue(item.events.where(db.InboxEvent.kind == "svar").exists())
+        self.assertNotIn("question", item.events.where(db.InboxEvent.kind == "svar").get().detail)  # none named
 
     def test_an_older_api_never_mails_the_holder_for_a_reply_to_the_sender(self):
         # …/fraga takes no recipient: a reply to the sender is …/svara, which an older API answers 404.

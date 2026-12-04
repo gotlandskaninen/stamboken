@@ -136,7 +136,9 @@
       "sent": "skickat",
       "bounced": "studsade",
       "failed": "kunde inte skickas",
-      "cancelled": "stoppades"
+      "cancelled": "stoppades",
+      "logged": "loggat, inte skickat",
+      "blocked": "spärrat"
     },
     "subject": "Ämne",
     "unverified": "Avsändaren är inte bekräftad",
