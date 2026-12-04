@@ -1,5 +1,6 @@
 "use client";
 
+import { useMode } from "@/lib/mode-context";
 import { useEffect, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { assignHerd, assignItem, previewHerd } from "./actions";
@@ -38,6 +39,7 @@ function PersonSelect({
 
 export function AssignItem({ id, people }: { id: number; people: Person[] }) {
   const { t } = useTranslation();
+  const env = useMode();
   const { offerUndo } = useQueueUndo();
   const [pending, start] = useTransition();
   const [to, setTo] = useState("");
@@ -46,7 +48,7 @@ export function AssignItem({ id, people }: { id: number; people: Person[] }) {
   const assign = () => {
     if (!person) return;
     start(async () => {
-      const res = await assignItem(id, person.id);
+      const res = await assignItem(id, person.id, env);
       if (!res.ok) return setError(res.problem.detail);
       setError("");
       offerUndo(
@@ -84,6 +86,7 @@ type PreviewResult = Awaited<ReturnType<typeof previewHerd>>;
 
 export function AssignHerd({ people }: { people: Person[] }) {
   const { t, i18n } = useTranslation();
+  const env = useMode();
   const { offerUndo, revision } = useQueueUndo();
   const [pending, start] = useTransition();
   const [herd, setHerd] = useState("");
@@ -121,7 +124,7 @@ export function AssignHerd({ people }: { people: Person[] }) {
     if (!preview?.total || !person || pending) return;
     setError("");
     start(async () => {
-      const res = await assignHerd(code, person.id, preview.revision);
+      const res = await assignHerd(code, person.id, preview.revision, env);
       if (!res.ok) {
         setError(res.problem.detail);
         if (res.problem.status === 409) setRefresh((v) => v + 1);

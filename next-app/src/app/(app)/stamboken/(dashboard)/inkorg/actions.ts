@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
-import { MODE_COOKIE, parseMode, type Mode } from "@/lib/mode";
+import type { Mode } from "@/lib/mode";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { fetchApi, ApiError } from "@/lib/api";
 import { crops, toApiFrame } from "./image";
@@ -60,6 +59,7 @@ async function call<T>(
   itemId: number | null,
   path: string,
   method: string,
+  env: Mode | undefined,
   body?: unknown,
 ): Promise<ActionResult<T>> {
   const refresh = () => {
@@ -73,6 +73,7 @@ async function call<T>(
   try {
     const data = await fetchApi<T>(`/v2/inkorg${path}`, {
       method,
+      expectedMode: env,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     refresh();
@@ -106,22 +107,23 @@ async function call<T>(
 
 export async function takeItem(
   id: number,
+  env: Mode,
   expected?: ReturnType<typeof shownAssignment>,
 ) {
   if (!isId(id)) return refused("Ogiltigt ärende.");
   return expected
-    ? call<AssignmentResult>(id, `/${id}/ta-over`, "PUT", expected)
-    : call<AssignmentResult>(id, `/${id}/ta`, "POST");
+    ? call<AssignmentResult>(id, `/${id}/ta-over`, "PUT", env, expected)
+    : call<AssignmentResult>(id, `/${id}/ta`, "POST", env);
 }
 
-export async function releaseItem(id: number) {
+export async function releaseItem(id: number, env: Mode) {
   if (!isId(id)) return refused("Ogiltigt ärende.");
-  return call<AssignmentResult>(id, `/${id}/slapp`, "POST");
+  return call<AssignmentResult>(id, `/${id}/slapp`, "POST", env);
 }
 
-export async function assignItem(id: number, userId: number) {
+export async function assignItem(id: number, userId: number, env: Mode) {
   if (!isId(id) || !isId(userId)) return refused("Välj en person.");
-  return call<AssignmentResult>(id, `/${id}/tilldela`, "POST", {
+  return call<AssignmentResult>(id, `/${id}/tilldela`, "POST", env, {
     user_id: userId,
   });
 }
@@ -130,13 +132,14 @@ export async function previewHerd(herd: string) {
   if (typeof herd !== "string" || !herd.trim())
     return refused("Ange besättningsnummer.");
   const query = new URLSearchParams({ herd: herd.trim().toUpperCase() });
-  return call<HerdPreview>(null, `/tilldela?${query}`, "GET");
+  return call<HerdPreview>(null, `/tilldela?${query}`, "GET", undefined);
 }
 
 export async function assignHerd(
   herd: string,
   userId: number,
   revision: string,
+  env: Mode,
 ) {
   if (typeof herd !== "string" || !herd.trim() || !isId(userId))
     return refused("Ange besättningsnummer och välj en person.");
@@ -146,6 +149,7 @@ export async function assignHerd(
     null,
     "/tilldela",
     "POST",
+    env,
     {
       herd: herd.trim().toUpperCase(),
       user_id: userId,
@@ -154,12 +158,13 @@ export async function assignHerd(
   );
 }
 
-export async function undoAssignment(undo: string) {
+export async function undoAssignment(undo: string, env: Mode) {
   if (typeof undo !== "string" || !undo) return refused("Ogiltig ändring.");
   return call<{ restored: number[]; warning?: string }>(
     null,
     "/angra",
     "POST",
+    env,
     { undo },
   );
 }
@@ -167,6 +172,7 @@ export async function undoAssignment(undo: string) {
 export async function changeState(
   id: number,
   state: string,
+  env: Mode,
   extra: { note?: string; duplicate_of?: number } = {},
 ) {
   if (!isId(id) || !STATES.includes(state)) return refused("Okänt läge.");
@@ -177,24 +183,20 @@ export async function changeState(
       return refused("Ange numret på det andra ärendet.");
     body.duplicate_of = extra.duplicate_of;
   }
-  return call<InboxItem>(id, `/${id}/lage`, "POST", body);
+  return call<InboxItem>(id, `/${id}/lage`, "POST", env, body);
 }
 
 export async function updateDocument(
   id: number,
   doc: number,
   changes: Record<string, unknown>,
-  // A caller that lives on after an environment switch (paper entry) says which
-  // environment it expects; the cookie must agree.
-  env?: Mode,
+  env: Mode,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
-  if (env && parseMode((await cookies()).get(MODE_COOKIE)?.value) !== env)
-    return refused("Miljön har bytts. Ladda om sidan.");
   const body = Object.fromEntries(
     Object.entries(changes ?? {}).filter(([k]) => DOCUMENT_FIELDS.includes(k)),
   );
-  return call<DocResult>(id, `/${id}/dokument/${doc}`, "PATCH", body);
+  return call<DocResult>(id, `/${id}/dokument/${doc}`, "PATCH", env, body);
 }
 
 /** "Väntar på förälder": the parent's number on the document, then the state. */
@@ -202,15 +204,22 @@ export async function waitForParent(
   id: number,
   doc: number,
   numbers: string[],
+  env: Mode,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
   if (!Array.isArray(numbers) || numbers.some((n) => typeof n !== "string"))
     return refused("Ange förälderns nummer.");
-  const waiting = await call<DocResult>(id, `/${id}/dokument/${doc}`, "PATCH", {
-    waiting_for: numbers.map((n) => n.trim().toUpperCase()).filter(Boolean),
-  });
+  const waiting = await call<DocResult>(
+    id,
+    `/${id}/dokument/${doc}`,
+    "PATCH",
+    env,
+    {
+      waiting_for: numbers.map((n) => n.trim().toUpperCase()).filter(Boolean),
+    },
+  );
   if (!waiting.ok) return waiting;
-  return call<InboxItem>(id, `/${id}/lage`, "POST", {
+  return call<InboxItem>(id, `/${id}/lage`, "POST", env, {
     state: "vantar_foralder",
   });
 }
@@ -227,6 +236,7 @@ export async function findPaper(
   id: number,
   doc: number,
   rotation: number,
+  env: Mode,
   straighten?: number,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
@@ -245,23 +255,31 @@ export async function findPaper(
     id,
     `/${id}/dokument/${doc}/hitta-pappret`,
     "POST",
+    env,
     straighten === undefined ? { rotation } : { rotation, straighten },
   );
 }
 
 /** "Tolka igen": the certificate waits for the image reading again, after a turn. */
-export async function reinterpretDocument(id: number, doc: number) {
+export async function reinterpretDocument(id: number, doc: number, env: Mode) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
-  return call<DocResult>(id, `/${id}/dokument/${doc}/tolka-igen`, "POST");
+  return call<DocResult>(id, `/${id}/dokument/${doc}/tolka-igen`, "POST", env);
 }
 
 export async function saveCertificate(
   id: number,
   doc: number,
   payload: Record<string, unknown>,
+  env: Mode,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
-  return call<DocResult>(id, `/${id}/dokument/${doc}/spara`, "POST", payload);
+  return call<DocResult>(
+    id,
+    `/${id}/dokument/${doc}/spara`,
+    "POST",
+    env,
+    payload,
+  );
 }
 
 /**
@@ -272,13 +290,14 @@ export async function trySave(
   id: number,
   doc: number,
   payload: Record<string, unknown>,
+  env: Mode,
 ): Promise<TrialSave | null> {
   if (!isId(id) || !isId(doc) || typeof payload !== "object" || !payload)
     return null;
   try {
     return await fetchApi<TrialSave>(
       `/v2/inkorg/${id}/dokument/${doc}/provspara`,
-      { method: "POST", body: JSON.stringify(payload) },
+      { method: "POST", expectedMode: env, body: JSON.stringify(payload) },
     );
   } catch {
     return null;
@@ -294,6 +313,7 @@ export async function reconcileDocument(
   id: number,
   doc: number,
   typed: Record<string, string>,
+  env: Mode,
 ): Promise<Reconciliation | null> {
   if (!isId(id) || !isId(doc) || typeof typed !== "object" || !typed)
     return null;
@@ -303,7 +323,7 @@ export async function reconcileDocument(
   try {
     return await fetchApi<Reconciliation>(
       `/v2/inkorg/${id}/dokument/${doc}/avstamning`,
-      { method: "POST", body: JSON.stringify(body) },
+      { method: "POST", expectedMode: env, body: JSON.stringify(body) },
     );
   } catch {
     return null;
@@ -315,13 +335,20 @@ export async function checkReportPhoto(
   id: number,
   doc: number,
   outcome: "stammer" | "rattat",
+  env: Mode,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
   if (outcome !== "stammer" && outcome !== "rattat")
     return refused("Välj Stämmer eller Rättat.");
-  return call<DocResult>(id, `/${id}/dokument/${doc}/kontrollerad`, "POST", {
-    outcome,
-  });
+  return call<DocResult>(
+    id,
+    `/${id}/dokument/${doc}/kontrollerad`,
+    "POST",
+    env,
+    {
+      outcome,
+    },
+  );
 }
 
 export async function registerSale(
@@ -335,9 +362,16 @@ export async function registerSale(
     /** Filled from the photo's reading (rule 5 b): refused once the document no longer has it. */
     from_photo?: true;
   },
+  env: Mode,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
-  return call<DocResult>(id, `/${id}/dokument/${doc}/overlat`, "POST", payload);
+  return call<DocResult>(
+    id,
+    `/${id}/dokument/${doc}/overlat`,
+    "POST",
+    env,
+    payload,
+  );
 }
 
 /**
@@ -356,6 +390,7 @@ export async function confirmMask(
   straighten: number,
   rects: Rect[],
   frame: Rect | null,
+  env: Mode,
   noPersonalData = false,
   matchesRegistry = false,
 ) {
@@ -367,7 +402,7 @@ export async function confirmMask(
     return refused("Ogiltig vinkel.");
   if (rects.length === 0 && !crops(frame) && noPersonalData !== true)
     return refused("Bekräfta att fotot inte visar några uppgifter.");
-  return call<DocResult>(id, `/${id}/dokument/${doc}/maskning`, "POST", {
+  return call<DocResult>(id, `/${id}/dokument/${doc}/maskning`, "POST", env, {
     rotation,
     straighten,
     mask_rects: rects,
@@ -400,5 +435,6 @@ export async function rabbitSales(id: number, number: string) {
     null,
     `/${id}/kanin/${encodeURIComponent(number.trim().toUpperCase())}/forsaljningar`,
     "GET",
+    undefined,
   );
 }

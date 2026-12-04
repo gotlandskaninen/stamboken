@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { ApiError, fetchApi } from "@/lib/api";
+import type { Mode } from "@/lib/mode";
 import type { ActionResult } from "../actions";
 import type { InboxItem, Rect } from "../lib";
 
@@ -17,6 +18,7 @@ const isId = (n: unknown): n is number =>
 export async function askBreeder(
   id: number,
   text: string,
+  env: Mode,
   part: {
     document: number;
     crop: Rect;
@@ -45,6 +47,7 @@ export async function askBreeder(
   try {
     const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/fraga`, {
       method: "POST",
+      expectedMode: env,
       body: JSON.stringify(body),
     });
     revalidatePath("/stamboken/inkorg");

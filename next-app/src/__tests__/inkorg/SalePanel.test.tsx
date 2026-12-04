@@ -10,6 +10,7 @@ import {
 
 const registerSale = vi.fn();
 const rabbitSales = vi.fn();
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   registerSale: (...args: unknown[]) => registerSale(...args),
   rabbitSales: (...args: unknown[]) => rabbitSales(...args),
@@ -168,18 +169,23 @@ describe("SalePanel with a buyer outside the association", () => {
     await waitFor(() => expect(save().disabled).toBe(false)); // once the lookup says it is a new sale
     fireEvent.click(save());
     await waitFor(() => expect(registerSale).toHaveBeenCalledTimes(1));
-    expect(registerSale).toHaveBeenCalledWith(12, 31, {
-      individual: "G9001-2511",
-      herd: "GX1",
-      date: BEVIS_DATE,
-      buyer: {
-        name: "Anna Köpare",
-        town: "Visby",
-        contact_consent: false,
-        membership_optin: true,
-        phone: "0700000000",
+    expect(registerSale).toHaveBeenCalledWith(
+      12,
+      31,
+      {
+        individual: "G9001-2511",
+        herd: "GX1",
+        date: BEVIS_DATE,
+        buyer: {
+          name: "Anna Köpare",
+          town: "Visby",
+          contact_consent: false,
+          membership_optin: true,
+          phone: "0700000000",
+        },
       },
-    });
+      "prod",
+    );
   });
 
   it("sends the e-mail buyer as notice_only", async () => {

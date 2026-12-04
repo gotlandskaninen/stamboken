@@ -319,7 +319,7 @@ export function WorkView({
   const saveAngle = () => {
     if (!doc) return;
     run(
-      () => updateDocument(item.id, doc.id, { straighten }),
+      () => updateDocument(item.id, doc.id, { straighten }, mode),
       () =>
         setAngleNote(
           doc.doc_type === "intyg" &&
@@ -341,7 +341,7 @@ export function WorkView({
     // The paper is in the turn the view shows: the API refuses any other.
     if (maskStep)
       return run(
-        () => findPaper(item.id, doc.id, rotation, straighten),
+        () => findPaper(item.id, doc.id, rotation, mode, straighten),
         ({ paper, paper_tight }) => {
           if (stale()) return;
           if (paper && paper_tight)
@@ -354,7 +354,7 @@ export function WorkView({
         },
       );
     run(
-      () => findPaper(item.id, doc.id, rotation),
+      () => findPaper(item.id, doc.id, rotation, mode),
       ({ angle }) => {
         if (stale()) return;
         straightenView(angle);
@@ -376,9 +376,14 @@ export function WorkView({
     if (editable && !doc.has_copy)
       run(
         () =>
-          updateDocument(item.id, doc.id, {
-            rotation: turn(rotation, quarterTurns),
-          }),
+          updateDocument(
+            item.id,
+            doc.id,
+            {
+              rotation: turn(rotation, quarterTurns),
+            },
+            mode,
+          ),
         undefined,
         () => turnView(-quarterTurns),
       );
@@ -400,6 +405,7 @@ export function WorkView({
           () =>
             takeItem(
               id,
+              mode,
               action === "ta_over" ? shownAssignment(item) : undefined,
             ),
           ({ undo }) => {
@@ -416,18 +422,20 @@ export function WorkView({
           },
         );
       case "oppna":
-        return run(() => changeState(id, "tagen"));
+        return run(() => changeState(id, "tagen", mode));
       case "vantar_foralder":
         if (!doc) return setError("Välj dokumentet som väntar.");
-        return run(() => waitForParent(id, doc.id, answer.split(",")));
+        return run(() => waitForParent(id, doc.id, answer.split(","), mode));
       case "ofullstandig":
-        return run(() => changeState(id, "ofullstandig", { note: answer }));
+        return run(() =>
+          changeState(id, "ofullstandig", mode, { note: answer }),
+        );
       case "dubblett":
         return run(() =>
-          changeState(id, "dubblett", { duplicate_of: Number(answer) }),
+          changeState(id, "dubblett", mode, { duplicate_of: Number(answer) }),
         );
       default:
-        return run(() => changeState(id, action));
+        return run(() => changeState(id, action, mode));
     }
   };
 
@@ -762,9 +770,14 @@ export function WorkView({
                         disabled={pending || !fresh}
                         onChange={(e) =>
                           run(() =>
-                            updateDocument(item.id, doc.id, {
-                              doc_type: e.target.value,
-                            }),
+                            updateDocument(
+                              item.id,
+                              doc.id,
+                              {
+                                doc_type: e.target.value,
+                              },
+                              mode,
+                            ),
                           )
                         }
                       >
@@ -785,9 +798,14 @@ export function WorkView({
                         disabled={pending}
                         onChange={(e) =>
                           run(() =>
-                            updateDocument(item.id, doc.id, {
-                              cert_format: e.target.value || null,
-                            }),
+                            updateDocument(
+                              item.id,
+                              doc.id,
+                              {
+                                cert_format: e.target.value || null,
+                              },
+                              mode,
+                            ),
                           )
                         }
                       >
@@ -808,9 +826,14 @@ export function WorkView({
                       onClick={() =>
                         run(
                           () =>
-                            updateDocument(item.id, doc.id, {
-                              dismissed: true,
-                            }),
+                            updateDocument(
+                              item.id,
+                              doc.id,
+                              {
+                                dismissed: true,
+                              },
+                              mode,
+                            ),
                           (d) => advance(d.document, true),
                         )
                       }
@@ -832,7 +855,7 @@ export function WorkView({
                         }
                         onClick={() =>
                           run(
-                            () => reinterpretDocument(item.id, doc.id),
+                            () => reinterpretDocument(item.id, doc.id, mode),
                             () => setNotice("Fotot tolkas igen."),
                           )
                         }
@@ -847,7 +870,12 @@ export function WorkView({
                       disabled={pending}
                       onClick={() =>
                         run(() =>
-                          updateDocument(item.id, doc.id, { dismissed: false }),
+                          updateDocument(
+                            item.id,
+                            doc.id,
+                            { dismissed: false },
+                            mode,
+                          ),
                         )
                       }
                     >
@@ -933,13 +961,13 @@ export function WorkView({
               angleUnsaved={unsavedAngle}
               onCheck={(outcome) =>
                 run(
-                  () => checkReportPhoto(item.id, doc.id, outcome),
+                  () => checkReportPhoto(item.id, doc.id, outcome, mode),
                   () => setNotice("Ärendet är stängt."),
                 )
               }
               onReinterpret={() =>
                 run(
-                  () => reinterpretDocument(item.id, doc.id),
+                  () => reinterpretDocument(item.id, doc.id, mode),
                   () => setNotice("Fotot tolkas igen."),
                 )
               }
@@ -1094,6 +1122,7 @@ export function WorkView({
                                 straighten,
                                 toApiRects(rects),
                                 copyFrame,
+                                mode,
                                 noPersonalData,
                                 matches,
                               ),

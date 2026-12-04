@@ -230,11 +230,11 @@ describe("WorkView: mail", () => {
     ).toBeVisible();
     expect(heading).toHaveFocus();
     fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
-    expect(actions.takeItem).toHaveBeenCalledWith(12, {
+    expect(actions.takeItem).toHaveBeenCalledWith(12, "prod", {
       assigned_to: other.id,
       assigned_at,
     });
-    expect(actions.undoAssignment).toHaveBeenCalledWith("takeover");
+    expect(actions.undoAssignment).toHaveBeenCalledWith("takeover", "prod");
     await screen.findByText("Ändringen har ångrats.");
   });
   it.each([false, true])("shows the message with documents=%s", (hasDoc) => {
@@ -317,6 +317,7 @@ describe("WorkView: masking", () => {
       0,
       [{ x: 0.45, y: 0.35, w: 0.1, h: 0.3 }],
       { x: expect.closeTo(0.3333, 4), y: 0, w: 0.6667, h: 1 },
+      "prod",
       false,
       false,
     );
@@ -365,6 +366,7 @@ describe("WorkView: masking", () => {
       0,
       [],
       UPPER_TWO_THIRDS,
+      "prod",
       false,
       false,
     );
@@ -399,6 +401,7 @@ describe("WorkView: masking", () => {
       0,
       [],
       null,
+      "prod",
       true,
       false,
     );
@@ -430,6 +433,7 @@ describe("WorkView: masking", () => {
       0,
       [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
       { x: 0, y: 0, w: 1, h: 0.5 },
+      "prod",
       false,
       false,
     );
@@ -472,6 +476,7 @@ describe("WorkView: masking", () => {
       0,
       expect.any(Array),
       null,
+      "prod",
       false,
       true,
     );
@@ -578,9 +583,14 @@ describe("WorkView: straightening the photo", () => {
     expect(screen.getByText(/Vinkeln 4,0° är inte sparad/)).toBeInTheDocument();
     expect(actions.updateDocument).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Spara vinkeln" }));
-    expect(actions.updateDocument).toHaveBeenCalledWith(12, 31, {
-      straighten: 4,
-    });
+    expect(actions.updateDocument).toHaveBeenCalledWith(
+      12,
+      31,
+      {
+        straighten: 4,
+      },
+      "prod",
+    );
     expect(
       await screen.findByText(/Vinkeln är sparad\. Klicka Tolka igen/),
     ).toBeInTheDocument();
@@ -608,6 +618,7 @@ describe("WorkView: straightening the photo", () => {
       4,
       [{ x: 0.35, y: 0.45, w: 0.3, h: 0.1 }],
       UPPER_TWO_THIRDS,
+      "prod",
       false,
       false,
     );
@@ -634,7 +645,7 @@ describe("WorkView: straightening the photo", () => {
         "Ramen ligger runt pappret utom dess nedre tredjedel.",
       ),
     ).toBeInTheDocument();
-    expect(actions.findPaper).toHaveBeenCalledWith(12, 31, 90, 2.5);
+    expect(actions.findPaper).toHaveBeenCalledWith(12, 31, 90, "prod", 2.5);
     expect(screen.getByTestId("straighten")).toHaveTextContent("2.5");
     await waitFor(() => expect(confirm).toBeEnabled());
     fireEvent.click(confirm);
@@ -652,6 +663,7 @@ describe("WorkView: straightening the photo", () => {
         w: 0.8,
         h: expect.closeTo(0.065 + 0.87 * 0.6667 - 0.05, 6),
       },
+      "prod",
       false,
       false,
     );
@@ -672,19 +684,24 @@ describe("WorkView: straightening the photo", () => {
     expect(
       await screen.findByText(/inte med den sparade vridningen/),
     ).toBeInTheDocument();
-    expect(actions.findPaper).toHaveBeenCalledWith(12, 31, 0, 0);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Bekräfta maskningen och nästa" }),
-    );
-    expect(actions.confirmMask).toHaveBeenCalledWith(
-      12,
-      31,
-      0,
-      0,
-      [],
-      UPPER_TWO_THIRDS,
-      false,
-      false,
+    expect(actions.findPaper).toHaveBeenCalledWith(12, 31, 0, "prod", 0);
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta maskningen och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled()); // the refusal ends the transition
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(actions.confirmMask).toHaveBeenCalledWith(
+        12,
+        31,
+        0,
+        0,
+        [],
+        UPPER_TWO_THIRDS,
+        "prod",
+        false,
+        false,
+      ),
     );
   });
 
@@ -748,6 +765,7 @@ describe("WorkView: straightening the photo", () => {
         0,
         [],
         MOVED,
+        "prod",
         false,
         false,
       );
@@ -783,6 +801,7 @@ describe("WorkView: straightening the photo", () => {
         0,
         [],
         { x: expect.closeTo(0.3333, 4), y: 0, w: 0.6667, h: 1 },
+        "prod",
         false,
         false,
       );
@@ -805,7 +824,7 @@ describe("WorkView: straightening the photo", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByTestId("straighten")).toHaveTextContent("0");
-    expect(actions.findPaper).toHaveBeenCalledWith(12, 31, 0); // outside the masking the tilt is looked for
+    expect(actions.findPaper).toHaveBeenCalledWith(12, 31, 0, "prod"); // outside the masking the tilt is looked for
     unmount();
     render(view(item({ assigned_to: other, documents: [doc()] }), boss));
     expect(screen.queryByRole("button", { name: "Hitta pappret" })).toBeNull();
@@ -1041,15 +1060,15 @@ describe("ReportPhotoCheck's buttons", () => {
     };
     await press("Stämmer");
     await waitFor(() =>
-      expect(checkReportPhoto).toHaveBeenCalledWith(12, 31, "stammer"),
+      expect(checkReportPhoto).toHaveBeenCalledWith(12, 31, "stammer", "prod"),
     );
     await press("Rättat");
     await waitFor(() =>
-      expect(checkReportPhoto).toHaveBeenCalledWith(12, 31, "rattat"),
+      expect(checkReportPhoto).toHaveBeenCalledWith(12, 31, "rattat", "prod"),
     );
     await press("Tolka igen");
     await waitFor(() =>
-      expect(actions.reinterpretDocument).toHaveBeenCalledWith(12, 31),
+      expect(actions.reinterpretDocument).toHaveBeenCalledWith(12, 31, "prod"),
     );
   });
 

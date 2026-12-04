@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useMode } from "@/lib/mode-context";
 import {
   Autocomplete,
   Checkbox,
@@ -51,6 +52,7 @@ export function SalePanel({
   /** As the API: a new sale needs the buyer's postal address unless a manager or admin registers it (#111). */
   addressRequired?: boolean;
 }) {
+  const env = useMode();
   const [form, setForm] = useState<SaleForm>({
     individual: doc.individual ?? "",
     herd: "",
@@ -176,6 +178,7 @@ export function SalePanel({
         form.outside && !saleRegistered
           ? { ...payload, buyer: buyerPayload(buyer, year) }
           : payload,
+        env,
       );
       if (res.ok) {
         setSaved(true);
