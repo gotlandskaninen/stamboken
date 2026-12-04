@@ -55,7 +55,9 @@ class BlanketterTest(DatabaseTest):
             self.assertEqual((response.status_code, response.data), (200, PDF))
         self.assertIn("forsaljningsbevis.pdf", response.headers["Content-Disposition"])
         self.assertEqual(response.headers["Cache-Control"], "no-store, private")
-        self.assertEqual(self.logged(), [("owner", {"action": "blankett-forsaljningsbevis"})] * 2)
+        self.assertEqual(
+            self.logged(), [("owner", {"action": "blankett-forsaljningsbevis", "actor_id": self.owner.id})] * 2
+        )
 
     def test_head_is_not_logged(self):
         self.login("owner", "pass")
@@ -98,3 +100,9 @@ class BlanketterTest(DatabaseTest):
         for headers in ({"If-Modified-Since": later}, {"Range": "bytes=0-3"}):
             response = self.client.get(URL, headers=headers)
             self.assertEqual((response.status_code, response.data), (200, PDF))
+
+    def test_refused_on_the_test_host(self):
+        base = "http://sb.gotlandskaninen.se"
+        self.client.post("/api/login", json={"username": "owner", "password": "pass"}, base_url=base)
+        self.assertEqual(self.client.get(URL, base_url=base).status_code, 403)
+        self.assertEqual(self.logged(), [])
