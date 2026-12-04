@@ -456,12 +456,30 @@ describe("LitterRoster promote dialog", () => {
   const litter = { id: 1, birth_date: "2025-01-10", litter_size: 9 };
 
   it("reads the roster again when a refused registration is cancelled", async () => {
-    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
+    // Kit 1 was registered on another device: the API refused this one out of order
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2)],
+    });
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1, "registered", { number: "G1-2511" }), kit(2)],
+    });
     render(<LitterRoster breeding={litter} herdId="G1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Registrera" }));
+    const before = await screen.findAllByRole("button", { name: "Registrera" });
+    expect(before.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
+      false,
+      true,
+    ]);
+    fireEvent.click(before[0]);
     fireEvent.click(await screen.findByRole("button", { name: "Avbryt" }));
-    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("dialog")).toBeNull();
+    await screen.findByText("G1-2511");
+    // Now the second kit is the one to register
+    const after = screen.getAllByRole("button", { name: "Registrera" });
+    expect(after.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
+      false,
+    ]);
   });
 
   it("opens the next kit that can be registered", async () => {

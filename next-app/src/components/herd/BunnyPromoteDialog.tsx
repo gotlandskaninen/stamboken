@@ -232,8 +232,8 @@ export function BunnyPromoteDialog({
       case "out_of_order":
         return t("litterRoster.registerOutOfOrder");
       case "litter_full":
-        return raw === "litter_size" && breeding.litter_size != null
-          ? t("litterRoster.errorFullBorn", { born: breeding.litter_size })
+        return raw === "litter_size"
+          ? t("litterRoster.errorFullBorn")
           : t("addRabbit.errorMaxReached");
       case "sex_required":
         return t("addRabbit.errorSexRequired");

@@ -486,8 +486,8 @@
     "markDeadCancel": "Cancel",
     "markDeadCheckbox": "Mark kit {{position}} as dead",
     "errorLitterSizeRequired": "Enter the number born in the litter before a kit can be registered.",
-    "errorFullBorn": "The litter is full: there are no more individual numbers up to the number born ({{born}}).",
-    "errorCertificateQuota": "The litter has no certificates left: as many certificates as there were kits alive at 6 weeks have already been issued.",
+    "errorFullBorn": "The litter is full: there are no more individual numbers up to the number born.",
+    "errorCertificateQuota": "The litter has no certificates left: the number of certificates has reached the number of kits alive at 6 weeks.",
     "certificateErrorRetry": "The rabbit is registered, but the certificate could not be created. See or create the certificate on the rabbit's page.",
     "registerDisabledOrder": "Kits are registered from the top of the litter list. Drag the kit up if it should be registered before the others."
   },

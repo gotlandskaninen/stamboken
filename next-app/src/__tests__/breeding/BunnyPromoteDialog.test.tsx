@@ -416,12 +416,12 @@ describe("BunnyPromoteDialog refusals", () => {
     [
       "litter_full",
       "litter_size",
-      "Kullen är full: det finns inga fler individnummer upp till antal födda (4).",
+      "Kullen är full: det finns inga fler individnummer upp till antal födda.",
     ],
     [
       "certificate_quota_exceeded",
       "Kullen har inga fler intyg kvar",
-      "Kullen har inga fler intyg kvar: det har redan utfärdats lika många intyg som det fanns levande ungar vid 6 veckor.",
+      "Kullen har inga fler intyg kvar: antalet intyg har nått antalet levande ungar vid 6 veckor.",
     ],
   ])(
     "explains %s",
