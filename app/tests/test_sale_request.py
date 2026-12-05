@@ -1,6 +1,7 @@
 """#374: a buyer asks the herd holding a rabbit to sell it to the buyer's herd, and the seller answers."""
 
-from datetime import date
+import uuid
+from datetime import date, datetime, timezone
 
 import utils.database as db
 import utils.inbox as inbox
@@ -267,13 +268,13 @@ class TestSaleRequest(ArsrapportTest):
         self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")  # the list settles it as approved
 
     def test_the_next_holder_can_be_asked(self):
-        self.ask()  # left waiting at G2, which sells the rabbit on to G4
+        self.ask()  # left waiting at G2, which sells the rabbit on to G4 (another buyer's case: the notice test)
         next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
         ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
         self.main_member(next_holder, email="g4@example.invalid")
         response = self.ask(seller="G4", sale_date="2026-06-03")
         self.assertEqual(response.status_code, 201, response.get_json())
-        self.assertEqual(db.SaleRequest.select().where(db.SaleRequest.state == "vantar").count(), 2)
+        self.assertEqual(db.SaleRequest.select().where(db.SaleRequest.state == "vantar").count(), 1)
         again = self.ask(seller="G4", sale_date="2026-06-03")
         self.assertEqual(again.get_json()["detail"], sale_request.WAITING)  # one waiting per rabbit and seller
 
@@ -291,3 +292,63 @@ class TestSaleRequest(ArsrapportTest):
                 self.as_(user)
                 notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
                 self.assertEqual([(n["kind"], n["herd"]) for n in notices], [(kind, herd)])
+
+    def test_a_notice_never_shows_another_buyers_herd(self):
+        first = self.ask().get_json()["id"]  # G1 asks G2, which sells the rabbit on to G4
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        self.main_member(next_holder, email="g4@example.invalid")
+        other_buyer = db.Herd.create(genebank=self.gotland, herd="G5", herd_name="Fem")
+        other_user = self.user("kopare2", ("owner", other_buyer.id))
+        member = self.main_member(other_buyer, email="g5@example.invalid")
+        db.Member.update(user=other_user.id).where(db.Member.id == member.id).execute()
+        later = self.ask(user=other_user, herd="G5", seller="G4", sale_date="2026-06-03")
+        self.assertEqual(later.status_code, 201, later.get_json())
+        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.as_(self.owner)
+        notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
+        self.assertEqual([(n["kind"], n["herd"]) for n in notices], [("forsaljning_avvisad", "G1")])
+
+    def void(self, *where):
+        db.HerdTracking.update(
+            voided_at=datetime.now(timezone.utc),
+            voided_by_user=self.seller.id,
+            voided_operation_id=uuid.uuid4(),
+            voided_reason="Fel",
+        ).where(*where).execute()
+
+    def test_back_in_the_buyers_origin_herd(self):
+        self.void(db.HerdTracking.individual == self.rabbit.id)
+        db.Individual.update(origin_herd=self.buyer_herd.id).where(db.Individual.id == self.rabbit.id).execute()
+        moved = ht_row("TRANSFER", herd=self.seller_herd, individual=self.rabbit, herd_tracking_date=date(2025, 8, 1))
+        request_id = self.ask().get_json()["id"]
+        self.void(db.HerdTracking.id == moved.id)  # the move undone: back in G1
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 409)
+        [shown] = self.client.get(URL, query_string={"herd": "G1"}).get_json()["sent"]
+        self.assertEqual(shown["state"], "godkand")
+        self.assertIsNone(db.SaleRequest.get_by_id(request_id).herd_tracking_id)
+
+    def test_asking_the_next_holder_retracts_the_first_request(self):
+        first = self.ask().get_json()["id"]  # G1 asks G2, which sells the rabbit on to G4; G1 asks G4
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        self.main_member(next_holder, email="g4@example.invalid")
+        second = self.ask(seller="G4", sale_date="2026-06-03").get_json()["id"]
+        self.assertEqual(db.SaleRequest.get_by_id(first).state, "atertagen")
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 4))
+        self.as_(self.owner)
+        [shown] = self.client.get(URL, query_string={"herd": "G1"}).get_json()["sent"]
+        self.assertEqual((shown["id"], shown["herd"], shown["state"]), (second, "G4", "godkand"))  # never G2's
+
+    def test_a_family_member_who_asked_is_mailed_the_answer(self):
+        family = self.user("familj", ("owner", self.buyer_herd.id))
+        request_id = self.ask(user=family).get_json()["id"]
+        self.answer(request_id, "avvisa", reason="Inte såld.")
+        recipients = [(row.recipient_kind, row.recipient_id) for row, *_ in self.mails("forsaljning.svar")]
+        member = db.Member.get(db.Member.user == self.owner.id)
+        self.assertEqual(recipients, [("member", member.id), ("user", family.id)])
+
+    def test_the_seller_must_be_given(self):
+        response = self.ask(seller=None)
+        self.assertEqual((response.status_code, response.get_json()["field"]), (400, "seller"))

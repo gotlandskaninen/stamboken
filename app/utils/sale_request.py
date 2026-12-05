@@ -112,6 +112,8 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
     """
     herd, rabbit, _ = find(user, herd_code, number)
     sale_date = _date(sale_date)
+    if not isinstance(seller_code, str):
+        raise SaleRequestError(400, "Ange säljarens besättning.", field="seller")
     with DB_PROXY.atomic():
         lock_individual_for_edit(rabbit.id)
         rabbit = Individual.get_by_id(rabbit.id)
@@ -131,6 +133,13 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
             raise SaleRequestError(
                 409, "Säljaren har redan rapporterat försäljningen. Den väntar hos genbanksansvarig.", field="number"
             )
+        # the buyer's earlier request for the rabbit, to a herd that no longer holds it, gives way to this one
+        SaleRequest.update(state="atertagen", decided_by=user.id, decided_at=inbox.now()).where(
+            SaleRequest.individual == rabbit.id,
+            SaleRequest.to_herd == herd.id,
+            SaleRequest.from_herd != seller.id,
+            SaleRequest.state == "vantar",
+        ).execute()
         try:
             with DB_PROXY.atomic():
                 request = SaleRequest.create(
@@ -148,19 +157,21 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
     return request
 
 
-def _mail(kind, member, request, user):
-    if member is not None and member.email:
-        enqueue_mail(
-            kind,
-            "member",
-            member.id,
-            {"request_id": request.id},
-            ref=("sale_request", request.id),
-            herd=request.from_herd_id if kind == "forsaljning.begaran" else request.to_herd_id,
-            genebank=request.to_herd.genebank_id,  # the seller's too: rabbits never change genebank
-            dedupe_key=f"{kind}:{request.id}",
-            created_by=user.id,
-        )
+def _mail(kind, member, request, user, to="member"):
+    """The mail to `member`, or with `to="user"` to the account that sent the request."""
+    if to == "member" and (member is None or not member.email):
+        return
+    enqueue_mail(
+        kind,
+        to,
+        member.id if to == "member" else request.requested_by_id,
+        {"request_id": request.id},
+        ref=("sale_request", request.id),
+        herd=request.from_herd_id if kind == "forsaljning.begaran" else request.to_herd_id,
+        genebank=request.to_herd.genebank_id,  # the seller's too: rabbits never change genebank
+        dedupe_key=f"{kind}:{request.id}" if to == "member" else f"{kind}:{request.id}:user",
+        created_by=user.id,
+    )
 
 
 def _locked(request_id, user, side):
@@ -184,7 +195,10 @@ def _decided(request, user, state, **fields):
     SaleRequest.update(state=state, decided_by=user.id, decided_at=inbox.now(), **fields).where(
         SaleRequest.id == request.id
     ).execute()
-    _mail("forsaljning.svar", inbox.herd_holder(request.to_herd_id), request, user)
+    member = inbox.herd_holder(request.to_herd_id)
+    _mail("forsaljning.svar", member, request, user)
+    if request.requested_by_id is not None and (member is None or member.user_id != request.requested_by_id):
+        _mail("forsaljning.svar", None, request, user, to="user")  # a family member or keeper asked: tell them too
     if request.requested_by_id is not None:
         notice = "forsaljning_godkand" if state == "godkand" else "forsaljning_avvisad"
         inbox.notify(request.requested_by_id, notice, None, individual=request.individual_id, mailed=True)
@@ -197,22 +211,21 @@ def _settle_sold(requests, user=None):
     """
     settled = []
     for request in requests:
-        if holder := _sold_to_buyer(request):
+        if _sold_to_buyer(request):
+            holder = current_holder_row(request.individual_id)  # None: back in its origin herd, the buyer's
             SaleRequest.update(
                 state="godkand",
                 decided_by=user.id if user else None,
                 decided_at=inbox.now(),
-                herd_tracking_id=holder.id,
+                herd_tracking_id=holder.id if holder else None,
             ).where(SaleRequest.id == request.id, SaleRequest.state == "vantar").execute()
             settled.append(request.id)
     return settled
 
 
 def _sold_to_buyer(request):
-    """The rabbit's holder row when it stands in the buyer's herd. A rabbit without rows is in its origin herd, which
-    was the seller's when the request was made, so never the buyer's."""
-    holder = current_holder_row(request.individual_id)
-    return holder if holder is not None and holder.herd_id == request.to_herd_id else None
+    """The rabbit stands in the buyer's herd, by the rule approve's MOVED goes by (Individual.current_herd)."""
+    return Individual.get_by_id(request.individual_id).current_herd.id == request.to_herd_id
 
 
 def approve(user, request_id, sale_date=None) -> SaleRequest:

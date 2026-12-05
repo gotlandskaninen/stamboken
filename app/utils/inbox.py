@@ -1607,17 +1607,19 @@ def _notice_text(notice, number):
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 
-def _sale_request_herds(notices):
+def _sale_request_herds(user, notices):
     """
     #374: the herd a sale request's notice is about, for its link to Min besättning: the seller's for a new request,
-    the buyer's for an answer. The request is the rabbit's latest made before the notice.
+    the buyer's for an answer. The request is the rabbit's latest made before the notice with the user's herd on
+    that side, so another buyer's or seller's herd is never shown.
     """
     about = [n for n in notices if n.individual_id and n.kind in SALE_REQUEST_NOTICES]
     if not about:
         return {}
+    mine = user.effective_herd_ids()
     seller, buyer = Herd.alias(), Herd.alias()
     requests = list(
-        SaleRequest.select(SaleRequest.individual, SaleRequest.created_at, seller.herd, buyer.herd)
+        SaleRequest.select(SaleRequest.individual, SaleRequest.created_at, seller.id, seller.herd, buyer.id, buyer.herd)
         .join(seller, on=(SaleRequest.from_herd == seller.id))
         .switch(SaleRequest)
         .join(buyer, on=(SaleRequest.to_herd == buyer.id))
@@ -1627,9 +1629,10 @@ def _sale_request_herds(notices):
     )
     herds = {}
     for n in about:
-        made = [r for r in requests if r[0] == n.individual_id and r[1] <= n.created_at]
+        side = 2 if n.kind == "forsaljning_begard" else 4  # the seller's herd id, or the buyer's; its code follows
+        made = [r for r in requests if r[0] == n.individual_id and r[1] <= n.created_at and r[side] in mine]
         if made:
-            herds[n.id] = made[-1][2] if n.kind == "forsaljning_begard" else made[-1][3]
+            herds[n.id] = made[-1][side + 1]
     return herds
 
 
@@ -1639,7 +1642,7 @@ def notices_json(user, *, unread_only, limit, offset):
         query = query.where(Notice.read_at.is_null(True))
     rows = list(query.order_by(Notice.created_at.desc(), Notice.id.desc()).limit(limit).offset(offset))
     numbers = _notice_rabbit_numbers(user, rows)
-    herds = _sale_request_herds(rows)
+    herds = _sale_request_herds(user, rows)
     return [
         {
             "id": n.id,
