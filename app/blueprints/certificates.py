@@ -33,7 +33,7 @@ from utils.certificates_v2 import (
     compute_checksum,
     verify_pdf_signature,
 )
-from utils.herd_tracking import CONTACT_MANAGER, sale_months
+from utils.herd_tracking import CONTACT_MANAGER, SOLD_BEFORE_CERTIFICATE, sale_months, sold_before_certificate
 from utils.individual_commands import assign_certificate_number
 from utils.individual_number_v2 import RosterAliveExceeds6w
 
@@ -175,6 +175,10 @@ def issue_certificate(i_number):
                 raise _IndividualUpdateError({"message": RABBIT_SWAPPED, "problem_status": 409, "title": "Conflict"})
             if individual.digital_certificate is not None or individual.certificate:
                 raise _IndividualUpdateError({"message": "Intyg finns redan — använd update-endpointen"})
+            if sold_before_certificate(individual):
+                raise _IndividualUpdateError(
+                    {"message": SOLD_BEFORE_CERTIFICATE, "problem_status": 409, "title": "Conflict"}
+                )
             if can_edit_individual:
                 # Litter sizes first: update_individual checks the litter quota against the
                 # litter_size6w this request sets.

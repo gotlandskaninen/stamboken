@@ -335,6 +335,34 @@ def resolve_herd(herd):
     return found
 
 
+SOLD_BEFORE_CERTIFICATE = (
+    "Kaninen är redan såld. Ett digitalt intyg skapas före försäljningen. "
+    "Om försäljningen är fel, kontakta genbanksansvarig."
+)
+
+
+def sold_before_certificate(individual):
+    """
+    True when the rabbit has been sold: an active TRANSFER to a herd other than its origin herd, and not one
+    of the same membership as the origin herd (one member's herds). The first sale decides: a rabbit bought
+    back is still sold; a voided sale does not count.
+    """
+    origin = Herd.get_by_id(individual.origin_herd_id)
+    query = (
+        HerdTracking.select(HerdTracking.id)
+        .join(Herd, on=(HerdTracking.herd == Herd.id))
+        .where(
+            HerdTracking.individual == individual.id,
+            HerdTracking.kind == "TRANSFER",
+            ht_not_voided(),
+            HerdTracking.herd != origin.id,
+        )
+    )
+    if origin.membership_id is not None:
+        query = query.where(Herd.membership.is_null() | (Herd.membership != origin.membership_id))
+    return query.exists()
+
+
 def _active_rows(individual_id):
     """The individual's active rows in chronological order (re-read under the lock)."""
     rows = HerdTracking.select().where(HerdTracking.individual == individual_id, ht_not_voided())

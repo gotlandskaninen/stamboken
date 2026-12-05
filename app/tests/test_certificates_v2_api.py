@@ -23,6 +23,16 @@ from tests.ht_helpers import ht_row
 from tests.test_endpoints import FlaskTest
 
 
+def share_membership(*herds):
+    """The herds belong to one member: a move between them is no sale (a first digital certificate is still allowed)."""
+    import utils.database as db
+
+    membership = db.Membership.get_or_none(db.Membership.member_number == 398) or db.Membership.create(
+        member_number=398, membership_status="active"
+    )
+    db.Herd.update(membership=membership).where(db.Herd.id.in_([h.id for h in herds])).execute()
+
+
 class CertV2Mixin:
     """Mixin that patches S3 endpoint for moto compatibility and starts mock_aws.
 
@@ -435,6 +445,7 @@ class TestCertificateV2Issue(CertV2Mixin, FlaskTest):
         db.Bunny.create(breeding=litter, slot_order=2)
         db.Bunny.create(breeding=litter, slot_order=3)
         # The owner with edit rights (rabbit still in G1) first, then as the breeder after a sale (no edit rights).
+        share_membership(*self.herds[:2])
         responses = {}
         with self.app as context:
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
@@ -1302,6 +1313,7 @@ class TestCertificateV2Authorization(CertV2Mixin, FlaskTest):
         import utils.database as db
 
         individual = self.individuals[3]  # origin_herd=herds[0], owned by self.owner
+        share_membership(*self.herds[:2])
         ht_row(
             "TRANSFER",
             from_herd=self.herds[0],
@@ -1698,7 +1710,8 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         self._start_mock_aws()
 
     def _sold(self, individual):
-        """Sold to G2: the breeder (owner of G1) may still issue, but not edit (the scoped branch)."""
+        """Moved to G2 of the same member: the breeder (owner of G1) may issue, but not edit (the scoped branch)."""
+        share_membership(*self.herds[:2])
         ht_row(
             "TRANSFER",
             from_herd=self.herds[0],

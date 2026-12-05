@@ -1,0 +1,67 @@
+"""POST /v2/certificates/issue refuses a first digital certificate for a rabbit that has been sold (stamboken #398)."""
+
+from datetime import date
+
+import utils.database as db
+from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE, sold_before_certificate
+
+from tests.ht_helpers import _void, ht_row
+from tests.test_certificates_v2_api import CertV2Mixin
+from tests.test_endpoints import FlaskTest
+
+
+class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
+    """POST /v2/certificates/issue refuses a first digital certificate for a rabbit that has been sold (#398)."""
+
+    def setUp(self):
+        super().setUp()
+        self.kit = self.individuals[3]  # origin herd G1, no certificate
+        self._start_mock_aws()
+
+    def sell(self, to=None, kind="TRANSFER"):
+        return ht_row(kind, from_herd=self.herds[0], herd=to or self.herds[1], signature=self.manager,
+                      individual=self.kit, herd_tracking_date=date.today())  # fmt: skip
+
+    def issue(self, number=None):
+        with self.app as context:
+            context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
+            return context.post(f"/api/v2/certificates/issue/{number or self.kit.number}", json={})
+
+    def test_a_sold_rabbit_is_refused_with_409_and_the_text(self):
+        self.sell()
+        response = self.issue()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json()["detail"], SOLD_BEFORE_CERTIFICATE)
+        self.assertIsNone(db.Individual.get_by_id(self.kit.id).digital_certificate)
+
+    def test_a_voided_sale_does_not_count(self):
+        _void(self.sell(), self.manager)
+        self.assertEqual(self.issue().status_code, 201)
+
+    def test_sold_and_bought_back_is_still_sold(self):
+        self.sell()
+        ht_row("TRANSFER", from_herd=self.herds[1], herd=self.herds[0], signature=self.manager, individual=self.kit,
+               herd_tracking_date=date.today())  # fmt: skip
+        self.assertEqual(self.issue().status_code, 409)
+
+    def test_a_move_between_herds_of_one_membership_is_no_sale(self):
+        same = db.Membership.create(member_number=398, membership_status="active")
+        db.Herd.update(membership=same).where(db.Herd.id.in_([self.herds[0].id, self.herds[1].id])).execute()
+        self.sell()
+        self.assertEqual(self.issue().status_code, 201)
+
+    def test_herds_without_membership_compare_by_herd_only(self):
+        db.Herd.update(membership=None).where(db.Herd.id.in_([self.herds[0].id, self.herds[1].id])).execute()
+        self.sell()
+        self.assertEqual(self.issue().status_code, 409)
+
+    def test_an_existing_certificate_is_reissued_and_updated_after_a_sale(self):
+        paper = self.individuals[0]  # certificate "12"
+        ht_row("TRANSFER", from_herd=self.herds[0], herd=self.herds[1], signature=self.manager, individual=paper,
+               herd_tracking_date=date.today())  # fmt: skip
+        self.assertTrue(sold_before_certificate(db.Individual.get_by_id(paper.id)))
+        with self.app as context:
+            context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
+            converted = context.patch(f"/api/v2/certificates/update/{paper.number}", json={})
+            reissued = context.patch(f"/api/v2/certificates/update/{paper.number}", json={})
+        self.assertEqual((converted.status_code, reissued.status_code), (200, 200))
