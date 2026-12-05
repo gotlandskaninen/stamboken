@@ -12,35 +12,43 @@ let leaving = 0;
  * dialog: it takes the entry. A link that navigates leaves it.
  */
 export function useBackStep(onBack: () => boolean): () => void {
-  const pushed = useRef(false);
+  // "owed": opened while an earlier dialog's back() was on its way, pushed when it lands (a push before it
+  // would race the traversal)
+  const entry = useRef<"none" | "owed" | "pushed">("none");
   const onBackRef = useRef(onBack);
   useEffect(() => {
     onBackRef.current = onBack;
   });
   useEffect(() => {
-    // once: StrictMode mounts twice in development
-    if (!window.history.state?.backStep)
-      window.history.pushState({ backStep: true }, "");
-    pushed.current = true;
+    if (leaving > 0) entry.current = "owed";
+    else {
+      // once: StrictMode mounts twice in development
+      if (!window.history.state?.backStep)
+        window.history.pushState({ backStep: true }, "");
+      entry.current = "pushed";
+    }
     const onPop = () => {
       if (leaving > 0) {
-        // an earlier dialog's leave() landing after this one opened: this one keeps an entry
-        if (pushed.current) window.history.pushState({ backStep: true }, "");
+        if (entry.current === "owed") {
+          window.history.pushState({ backStep: true }, "");
+          entry.current = "pushed";
+        }
         return;
       }
-      if (!pushed.current) return;
-      pushed.current = false;
+      if (entry.current !== "pushed") return;
+      entry.current = "none";
       if (onBackRef.current()) {
         window.history.pushState({ backStep: true }, "");
-        pushed.current = true;
+        entry.current = "pushed";
       }
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   return () => {
-    if (pushed.current) {
-      pushed.current = false;
+    if (entry.current === "owed") entry.current = "none";
+    else if (entry.current === "pushed") {
+      entry.current = "none";
       leaving++;
       // counted down once every listener has seen this popstate
       window.addEventListener("popstate", () => setTimeout(() => leaving--), {
