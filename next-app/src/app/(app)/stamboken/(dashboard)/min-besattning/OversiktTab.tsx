@@ -126,10 +126,15 @@ export default function OversiktTab({
         ? (b.litter_size ?? 0)
         : (b.litter_size6w ?? b.litter_size ?? 0);
     const accounted = (b.individuals?.length ?? 0) + decided;
-    // Issue #396: no row for litters born more than a year ago (calendar year)
-    const yearAgo = new Date(now);
-    yearAgo.setFullYear(yearAgo.getFullYear() - 1);
-    const underOneYear = new Date(b.birth_date).getTime() > yearAgo.getTime();
+    // Issue #396: no row for litters born more than a year ago. Calendar
+    // dates as text, so neither a leap day nor the clock moves the limit.
+    const today = new Date(now);
+    const yearAgo = [
+      today.getFullYear() - 1,
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-");
+    const underOneYear = String(b.birth_date).slice(0, 10) > yearAgo;
     if (
       ageDays >= 42 &&
       underOneYear &&

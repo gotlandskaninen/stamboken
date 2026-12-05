@@ -167,6 +167,20 @@ describe("OversiktTab Kullista (#396)", () => {
     expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
   });
 
+  it("is shown until the day before the first birthday, also over a leap day", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2028, 1, 29, 12, 0)); // 29 Feb 2028, midday
+      renderWith([litter({ birth_date: "2027-03-01", bunnies_decided: 0 })]);
+      expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+      cleanup();
+      renderWith([litter({ birth_date: "2027-02-28", bunnies_decided: 0 })]);
+      expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("is not shown before six weeks", () => {
     renderWith([litter({ birth_date: daysAgo(30), bunnies_decided: 0 })]);
     expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
