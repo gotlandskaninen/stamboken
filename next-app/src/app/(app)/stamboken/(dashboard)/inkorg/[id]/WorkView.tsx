@@ -60,7 +60,7 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import { AskBreeder } from "./AskBreeder";
-import { SaleRequestFromItem } from "./SaleRequestFromItem";
+import { EscalatedSaleCard, SaleRequestFromItem } from "./SaleRequestFromItem";
 import { ChooseHerd } from "./ChooseHerd";
 import { CertificateForm } from "./CertificateForm";
 import { MailFacts, MailThread, SenderUnconfirmed } from "./MailFacts";
@@ -244,6 +244,8 @@ export function WorkView({
   const purchase = item.ref_type === "kopanmalan";
   const saleProposal = item.ref_type === "sale_proposal";
   const sexChange = item.ref_type === "kon" ? item.sex_change : null;
+  const escalatedSale =
+    item.ref_type === "forsaljningsbegaran" ? item.sale_request : null;
   const purchaseUpload = item.kind === "upload" ? item.ref_data : null;
   // Also reset when the handler changes: a turn made before the item was taken
   // was never saved, and the masking must start from the stored rotation.
@@ -947,7 +949,14 @@ export function WorkView({
           className={`sb-card ${styles.card} ${doc ? styles.registration : styles.hideEmpty}`}
           aria-label="Registrering"
           hidden={
-            purchase || !(doc || saleProposal || sexChange || purchaseUpload)
+            purchase ||
+            !(
+              doc ||
+              saleProposal ||
+              sexChange ||
+              purchaseUpload ||
+              escalatedSale
+            )
           }
         >
           {saleProposal && (
@@ -985,6 +994,7 @@ export function WorkView({
               )}
             </p>
           )}
+          {escalatedSale && <EscalatedSaleCard sale={escalatedSale} />}
           {purchaseUpload && (
             // a bought rabbit Stamboken lacks (S7): register it in its birth herd, then transfer it to the buyer
             <p className={styles.note}>

@@ -766,6 +766,8 @@ export interface SaleRequest {
   /** The buyer herd's main member, shown to the seller only */
   holder_name: string | null;
   created_at: string;
+  /** It waits for genbanksansvarig, who may answer in the seller's place (#374) */
+  escalated: boolean;
 }
 
 export interface SaleRequests {
@@ -819,7 +821,7 @@ export async function sendSaleRequest(
   saleDate: string,
   env: Mode,
 ) {
-  return saleRequestCall<{ id: number }>(
+  return saleRequestCall<{ id: number; escalated: boolean }>(
     "",
     { method: "POST", body: { herd, number, seller, sale_date: saleDate } },
     env,

@@ -267,6 +267,7 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
     herd: "G9001",
     holder_name: "Anna Andersson",
     created_at: "2026-06-02T10:00:00+00:00",
+    escalated: false,
   };
   const renderWith = (saleRequests: unknown) =>
     render(
@@ -400,6 +401,21 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText("G2-2502 från G2: avvisad. Skäl: Inte såld"),
+    ).toBeInTheDocument();
+    cleanup();
+    renderWith({
+      to_answer: [{ ...request, id: 10, escalated: true }],
+      sent: [{ ...request, herd: "G2", holder_name: null, escalated: true }],
+    });
+    expect(
+      screen.getByText(
+        "G2-2501 Kanel från G2: hos genbanksansvarig, som avgör försäljningen.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: /Frågan ligger nu hos genbanksansvarig, men du kan fortfarande svara\./,
+      }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Dra tillbaka" }));
     await waitFor(() =>

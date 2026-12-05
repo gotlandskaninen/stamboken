@@ -40,7 +40,7 @@ export function RequestRabbitDialog({
   const [found, setFound] = useState<SaleRabbit | null>(null);
   const [date, setDate] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<{ escalated: boolean } | null>(null);
 
   const find = () =>
     start(async () => {
@@ -61,7 +61,7 @@ export function RequestRabbitDialog({
         env,
       );
       if (!result.success) return setError(result.error);
-      setSent(true);
+      setSent(result.data);
       router.refresh();
     });
 
@@ -71,8 +71,10 @@ export function RequestRabbitDialog({
       <DialogContent>
         {sent && found ? (
           <p>
-            Begäran är skickad till {found.herd}. Du får en notis när säljaren
-            har svarat.
+            {sent.escalated
+              ? `${found.herd} kan inte få frågan i Stamboken. Begäran går till genbanksansvarig, som avgör försäljningen.`
+              : `Begäran är skickad till ${found.herd}.`}{" "}
+            Du får en notis när försäljningen är avgjord.
           </p>
         ) : (
           <>
@@ -146,9 +148,12 @@ export function RequestRabbitDialog({
 
 export function AnswerSaleDialog({
   request,
+  seller,
   onClose,
 }: {
   request: SaleRequest;
+  /** Genbanksansvarig answers in the place of `seller`, the herd holding the rabbit (#374). */
+  seller?: string;
   onClose: () => void;
 }) {
   const env = useMode();
@@ -175,11 +180,19 @@ export function AnswerSaleDialog({
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>Försäljning av {request.number}</DialogTitle>
       <DialogContent>
-        <p>
-          {buyer} har köpt {rabbitLabel(request)} och ber dig registrera
-          försäljningen. Godkänner du blir det en vanlig försäljning till{" "}
-          {request.herd}.
-        </p>
+        {seller ? (
+          <p>
+            {buyer} har köpt {rabbitLabel(request)} av {seller}. Du svarar i
+            säljarens ställe. Godkänner du blir det en vanlig försäljning från{" "}
+            {seller} till {request.herd}.
+          </p>
+        ) : (
+          <p>
+            {buyer} har köpt {rabbitLabel(request)} och ber dig registrera
+            försäljningen. Godkänner du blir det en vanlig försäljning till{" "}
+            {request.herd}.
+          </p>
+        )}
         {rejecting ? (
           <TextField
             label="Skäl (köparen får läsa det)"

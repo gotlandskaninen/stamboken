@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountOrLink,
   buildSalePayload,
   provenSale,
   buildSavePayload,
@@ -145,18 +146,21 @@ describe("itemActions, by docs/inkorg.md", () => {
     ]);
   });
 
-  it("offers nothing on a sex request, which is decided on the rabbit's page (#368)", () => {
-    const kon = (state: ItemState, assigned: typeof someone | null) => ({
-      ...item(state, assigned),
-      ref_type: "kon",
-      documents: 0,
-    });
-    expect(itemActions(kon("ny", null), boss1)).toEqual([]);
-    expect(
-      itemActions(kon("tagen", { id: boss1.id, name: "B" }), boss1),
-    ).toEqual([]);
-    expect(itemActions(kon("klar", null), boss1)).toEqual([]);
-  });
+  it.each(["kon", "forsaljningsbegaran"])(
+    "offers nothing on an item decided outside the queue (%s, #368 and #374)",
+    (ref_type) => {
+      const kon = (state: ItemState, assigned: typeof someone | null) => ({
+        ...item(state, assigned),
+        ref_type,
+        documents: 0,
+      });
+      expect(itemActions(kon("ny", null), boss1)).toEqual([]);
+      expect(
+        itemActions(kon("tagen", { id: boss1.id, name: "B" }), boss1),
+      ).toEqual([]);
+      expect(itemActions(kon("klar", null), boss1)).toEqual([]);
+    },
+  );
 
   // The "Byta läge" table: target state -> the states …/lage accepts it from.
   const LAGE_FROM: Partial<Record<ItemAction, ItemState[]>> = {
@@ -203,6 +207,21 @@ describe("klar for an item without documents", () => {
     expect(
       itemActions({ ...item("tagen", holder(helper)), documents: [] }, helper),
     ).toContain("klar");
+  });
+  it("is offered once every document is done or dismissed (#374)", () => {
+    const done = (statuses: InboxDocument["status"][]) => ({
+      ...item("tagen", holder(helper)),
+      documents: statuses.map((status) => ({ status })),
+    });
+    expect(itemActions(done(["klar", "avfardad"]), helper)).toContain("klar");
+    expect(itemActions(done(["klar", "sparad"]), helper)).not.toContain("klar");
+    const counted = { ...item("tagen", holder(helper)), documents: 2 };
+    expect(itemActions({ ...counted, documents_done: 2 }, helper)).toContain(
+      "klar",
+    );
+    expect(
+      itemActions({ ...counted, documents_done: 1 }, helper),
+    ).not.toContain("klar");
   });
   it("is not offered with documents, to others, or on a closed item", () => {
     const withDocs = { ...item("tagen", holder(helper)), documents: 2 };
@@ -714,5 +733,15 @@ describe("takeRead (Ta inläst)", () => {
     expect(takeRead("color", "lila", colors)).toBeNull();
     expect(takeRead("color", "lila", [])).toBe("lila");
     expect(takeRead("paper_certificate", " SYN 777 ", colors)).toBe("SYN 777");
+  });
+});
+
+describe("accountOrLink", () => {
+  it("names the buyer herd of a sale request at genbanksansvarig (#374), which has no sender", () => {
+    const facts = { kind: "kontroll", herd: "G9001", sender: null };
+    expect(accountOrLink({ ...facts, ref_type: "forsaljningsbegaran" })).toBe(
+      "Försäljningsbegäran från besättning G9001",
+    );
+    expect(accountOrLink(facts)).toBe("Länken för besättning G9001");
   });
 });

@@ -169,7 +169,7 @@ export default function OversiktTab({
     todos.push({
       badge: "Försäljning",
       badgeCls: "sb-badge-skog",
-      text: `${r.herd}${r.holder_name ? ` (${r.holder_name})` : ""} ber dig godkänna försäljningen av ${r.number}${r.name ? ` ${r.name}` : ""}.`,
+      text: `${r.herd}${r.holder_name ? ` (${r.holder_name})` : ""} ber dig godkänna försäljningen av ${r.number}${r.name ? ` ${r.name}` : ""}.${r.escalated ? " Frågan ligger nu hos genbanksansvarig, men du kan fortfarande svara." : ""}`,
       onClick: () => setAnswering(r),
     });
   }
@@ -345,7 +345,9 @@ export default function OversiktTab({
                   {r.number}
                   {r.name ? ` ${r.name}` : ""} från {r.herd}:{" "}
                   {r.state === "vantar"
-                    ? "väntar på svar från säljaren."
+                    ? r.escalated
+                      ? "hos genbanksansvarig, som avgör försäljningen."
+                      : "väntar på svar från säljaren."
                     : r.state === "godkand"
                       ? "godkänd, kaninen står i din besättning."
                       : `avvisad. Skäl: ${r.reason}`}

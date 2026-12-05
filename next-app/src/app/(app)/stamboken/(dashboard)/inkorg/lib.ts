@@ -3,7 +3,10 @@
 // what to offer.
 import type { SexChange } from "@/lib/inkorg";
 import type { TFunction } from "i18next";
-import type { NumberCheck } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import type {
+  NumberCheck,
+  SaleRequest,
+} from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import { OUTSIDE_GENEBANK_HERDS } from "@/utils/saleRules";
 
 export type ItemState =
@@ -88,13 +91,20 @@ export interface InboxDocument {
   held_elsewhere?: HeldElsewhere | null;
 }
 
+export interface EscalatedSale extends SaleRequest {
+  /** The herd holding the rabbit, which sells it to `herd`, the buyer. */
+  seller: string;
+  /** Why the request came to genbanksansvarig, in words. */
+  why: string | null;
+  /** The user answers it now, in the seller's place: a manager of the buyer's genebank, while it waits. */
+  decides: boolean;
+}
+
 export interface HeldElsewhere {
   number: string;
   name: string | null;
   /** The herd holding it now: the seller a request goes to. */
   herd: string;
-  /** Held outside the genebank (GX1/MX1): no request from here. */
-  outside: boolean;
   /** The request already waiting for it to the item's herd. */
   waiting: { id: number; herd: string } | null;
 }
@@ -224,6 +234,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   report_year?: number | null;
   /** A sex-change request (ref_type "kon", #368); null for other items. */
   sex_change?: SexChange | null;
+  /** A sale request at genbanksansvarig (ref_type "forsaljningsbegaran", #374), for those who work the item. */
+  sale_request?: EscalatedSale | null;
   /** A purchase notice's fields (ref_type "kopanmalan"), or a bought rabbit's sent photos (an upload, S7). */
   ref_data?: {
     number: string;
@@ -365,16 +377,20 @@ export function queueWait(from: string, now: number, t: TFunction) {
 }
 
 // Who sent an item with an account; the report's photo through a member's personal link has none, so the
-// link is named by the herd of its report code (old items too: no event is read).
+// link is named by the herd of its report code (old items too: no event is read). A sale request at
+// genbanksansvarig (#374) has no sender either: its herd is the buyer that asked.
 export const accountOrLink = (item: {
   kind: string;
   herd: string | null;
   sender: Person | null;
+  ref_type?: string | null;
 }): string | null =>
   item.sender?.name ??
-  (item.kind === "kontroll" && item.herd
-    ? `Länken för besättning ${item.herd}`
-    : null);
+  (item.ref_type === "forsaljningsbegaran"
+    ? `Försäljningsbegäran från besättning ${item.herd}`
+    : item.kind === "kontroll" && item.herd
+      ? `Länken för besättning ${item.herd}`
+      : null);
 
 // Who sent the item: its account, else the link or the account its arrival names (a purchase notice has no
 // sender_user: a link's history says `via`, an account's is the event's user), else the mail's address.
@@ -448,9 +464,15 @@ export const ACTION_LABEL: Record<ItemAction, string> = {
 
 type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
   /** The count (queue list) or the documents themselves (working view). */
-  documents?: number | unknown[];
+  documents?: number | Pick<InboxDocument, "status">[];
+  /** With the count: how many are done or dismissed. */
+  documents_done?: number;
   ref_type?: InboxItem["ref_type"];
 };
+
+// Decided outside the queue's actions, which all answer 409 (inbox.DECIDED_ELSEWHERE): a sex request (#368) on
+// the rabbit's page, a sale request at genbanksansvarig (#374) in its item.
+const DECIDED_ELSEWHERE = ["kon", "forsaljningsbegaran"];
 
 export const shownAssignment = (
   item: Pick<InboxItem, "assigned_to" | "assigned_at">,
@@ -472,8 +494,8 @@ export function itemActions(
   myGenebanks: number[] | null = null,
 ): ItemAction[] {
   const actions: ItemAction[] = [];
-  // A sex request (#368) is decided on the rabbit's page: the queue's actions all answer 409.
-  if (item.ref_type === "kon") return actions;
+  if (item.ref_type && DECIDED_ELSEWHERE.includes(item.ref_type))
+    return actions;
   // Seen by the whole queue, taken only by those with a role in its genebank.
   const mayTake = !lacksRole(user, item.genebank_id, myGenebanks);
   const mine = isMine(item, user);
@@ -490,11 +512,15 @@ export function itemActions(
     actions.push("hos_genbanksansvarig", "vantar_foralder", "ofullstandig");
   if (mine && HELD_STATES.includes(item.state))
     actions.push("dubblett", "skrap");
-  // Nothing to save: a message is closed once answered, whatever its kind.
-  const count = Array.isArray(item.documents)
-    ? item.documents.length
-    : item.documents;
-  if (mine && HELD_STATES.includes(item.state) && count === 0)
+  // Nothing left to save: a message is closed once answered, whatever its kind, and an item whose last document an
+  // answered sale request (#374) made done while it waited for something else.
+  const left = Array.isArray(item.documents)
+    ? item.documents.filter((d) => !["klar", "avfardad"].includes(d.status))
+        .length
+    : item.documents === undefined
+      ? undefined
+      : item.documents - (item.documents_done ?? 0);
+  if (mine && HELD_STATES.includes(item.state) && left === 0)
     actions.push("klar");
   if (CLOSED_STATES.includes(item.state) && boss) actions.push("oppna");
   return actions;
