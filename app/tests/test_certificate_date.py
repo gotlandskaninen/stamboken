@@ -90,14 +90,37 @@ class TestCertificateDate(CertV2Mixin, FlaskTest):
 
 @unittest.skipUnless(_USE_POSTGRES, "raw-SQL migration needs PostgreSQL")
 class TestMigration62(CertV2Mixin, FlaskTest):
-    def test_backfills_the_first_digital_certificate_date_only(self):
-        first, other = self.individuals[0], self.individuals[1]
-        for when in (datetime(2026, 3, 4, 23, 30), datetime(2026, 9, 1, 8, 0)):  # a reissue later
+    def date_of(self, individual):
+        return db.Individual.get_by_id(individual.id).certificate_date
+
+    def test_backfills_only_a_first_certificate_the_audit_log_shows(self):
+        first, reissued, converted = self.individuals[3], self.individuals[1], self.individuals[0]
+        db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")
+
+        def audit(individual, old, new, when):
+            db.AuditLog.create(
+                table_name="individual", record_id=str(individual.id), operation="UPDATE",
+                old_data=old, new_data=new, changed_at=when,
+            )  # fmt: skip
+
+        none = {"certificate": None, "digital_certificate": None}
+        audit(first, none, {"certificate": None, "digital_certificate": 100000}, datetime(2026, 3, 4, 23, 30))
+        audit(first, {"digital_certificate": 100000}, {"digital_certificate": 100000}, datetime(2026, 9, 1, 8, 0))
+        reissue = ({"certificate": None, "digital_certificate": 7}, {"digital_certificate": 8})
+        audit(reissued, *reissue, datetime(2026, 5, 1))
+        conversion = ({"certificate": "12", "digital_certificate": None}, {"digital_certificate": 9})
+        audit(converted, *conversion, datetime(2026, 6, 1))
+        for individual in (first, reissued, converted):  # v2 rows exist for all three, as MIN(issued_at) would see
             db.DigitalCertificateV2.create(
-                individual=first, issued_by=self.owner, file_path="x", checksum="0", issued_at=when, is_current=False
+                individual=individual, issued_by=self.owner, file_path="x", checksum="0", issued_at=datetime(2026, 3, 4)
             )
-        db.Individual.update(certificate_date=None).execute()
+        db.DATABASE.execute_sql("ALTER TABLE individual DROP COLUMN certificate_date")
         db.SchemaHistory.delete().where(db.SchemaHistory.version == 62).execute()
         db.migrate_61_to_62()
-        self.assertEqual(db.Individual.get_by_id(first.id).certificate_date, date(2026, 3, 4))
-        self.assertIsNone(db.Individual.get_by_id(other.id).certificate_date)  # paper/v1: no reliable date
+        self.assertEqual(self.date_of(first), date(2026, 3, 4))
+        self.assertIsNone(self.date_of(reissued))
+        self.assertIsNone(self.date_of(converted))
+        db.Individual.update(certificate_date=None).where(db.Individual.id == first.id).execute()
+        db.SchemaHistory.delete().where(db.SchemaHistory.version == 62).execute()
+        db.migrate_61_to_62()  # a replay does not backfill
+        self.assertIsNone(self.date_of(first))

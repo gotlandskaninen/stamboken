@@ -81,7 +81,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # the support account on the membership, with its type (58) + why a report link's change was revoked,
 # member_change_request.revoked_reason (59) + the frame a paper certificate's copy is cropped to,
 # inbox_document.copy_frame (60) + the degrees a paper certificate's photo is straightened by,
-# inbox_document.straighten (61).
+# inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62).
 CURRENT_SCHEMA_VERSION = 62
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
@@ -5320,15 +5320,23 @@ def migrate_60_to_61():
 
 
 def migrate_61_to_62():
-    """individual.certificate_date: the day of the first certificate; backfilled from the first digital one."""
+    """
+    individual.certificate_date: the day of the first certificate. Backfilled only where the audit log shows
+    the change from no certificate to one; a v1 reissue or a paper -> digital conversion is not a first
+    certificate, and a rabbit the log cannot show stays NULL. Only the run that creates the column backfills.
+    """
     with DATABASE.atomic():
+        created = "certificate_date" not in {c.name for c in DATABASE.get_columns("individual")}
         DATABASE.execute_sql("ALTER TABLE individual ADD COLUMN IF NOT EXISTS certificate_date DATE")
-        DATABASE.execute_sql(
-            "UPDATE individual SET certificate_date = c.first_issued FROM "
-            "(SELECT individual_id, MIN(issued_at)::date AS first_issued FROM digitalcertificatev2 "
-            "GROUP BY individual_id) c WHERE individual.individual_id = c.individual_id "
-            "AND individual.certificate_date IS NULL"
-        )
+        if created:
+            DATABASE.execute_sql(
+                "UPDATE individual SET certificate_date = a.first_change FROM "
+                "(SELECT record_id, MIN(changed_at)::date AS first_change FROM audit_log "
+                "WHERE table_name = 'individual' AND schema_name = 'public' AND operation = 'UPDATE' "
+                "AND COALESCE(old_data->>'certificate', '') = '' AND old_data->>'digital_certificate' IS NULL "
+                "AND (COALESCE(new_data->>'certificate', '') <> '' OR new_data->>'digital_certificate' IS NOT NULL) "
+                "GROUP BY record_id) a WHERE individual.individual_id::text = a.record_id"
+            )
         SchemaHistory.insert(  # pylint: disable=E1120
             version=62, comment="individual.certificate_date", applied=datetime.now()
         ).execute()
