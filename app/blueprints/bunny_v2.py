@@ -20,6 +20,7 @@ from utils.database import (
     Individual,
     User,
     lock_individuals,
+    not_voided,
 )
 from utils.herd_tracking import HerdTrackingError, lock_buyer_items, void_all_for_unpromote
 from utils.inbox_purge import remove_originals
@@ -103,7 +104,8 @@ def add_bunnies(breeding, count=1, **fields) -> list:
         # Cap the roster at the reported litter size ("born"); rosters created
         # before litter_size was set (or legacy data without it) stay uncapped.
         if locked.litter_size is not None:
-            current_count = Bunny.select().where(Bunny.breeding == breeding).count()
+            rows = Bunny.select().where(Bunny.breeding == breeding).count()
+            current_count = rows + unlisted_individuals(breeding).count()
             if current_count + count > locked.litter_size:
                 raise RosterActionError(
                     409,
@@ -118,6 +120,17 @@ def add_bunnies(breeding, count=1, **fields) -> list:
             bunny = Bunny.create(breeding=breeding, slot_order=current_max + 1 + i, **filtered)
             created.append(bunny)
         return created
+
+
+def unlisted_individuals(breeding):
+    """The litter's rabbits without a roster row: migrated from legacy, or added with "Lägg till kanin"."""
+    # This litter's rows only: a MoveToLitter before 2026-12 left the rabbit's row in the old litter
+    has_row = Bunny.select().where((Bunny.individual == Individual.id) & (Bunny.breeding == breeding))
+    return (
+        Individual.select()
+        .where((Individual.breeding == breeding) & not_voided() & ~fn.EXISTS(has_row))
+        .order_by(Individual.number)
+    )
 
 
 def get_litter_roster(breeding) -> list:
@@ -216,7 +229,7 @@ def _certificate_error_detail(exc) -> dict:
     field; the Individual stays promoted and the breeder can retry.
     """
     status = getattr(exc, "code", None) or 503
-    detail = getattr(exc, "description", None) or str(exc) or "Certificate issuance failed"
+    detail = getattr(exc, "description", None) or str(exc) or "Intyget kunde inte skapas"
     return {
         "type": "about:blank",
         "title": "certificate_issuance_failed",
@@ -680,7 +693,8 @@ def get_roster(bid):
         return problem(403, "Forbidden", "Åtkomst nekad")
 
     roster = get_litter_roster(breeding)
-    return jsonify({"roster": roster}), 200
+    unlisted = [{"id": i.id, "number": i.number, "name": i.name} for i in unlisted_individuals(breeding)]
+    return jsonify({"roster": roster, "unlisted": unlisted}), 200
 
 
 @bunny_v2_bp.route("/v2/breeding/<int:bid>/bunnies", methods=["POST"])

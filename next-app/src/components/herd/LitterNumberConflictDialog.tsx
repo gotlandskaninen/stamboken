@@ -23,7 +23,7 @@ import { useTranslation } from "react-i18next";
 
 interface Conflict {
   breeding_id: number;
-  current_litter_number: number;
+  current_litter_number: number | null; // null: a litter the renumber gives its first number
   suggested_litter_number: number;
   birth_date: string;
   mother?: string | null;
@@ -100,7 +100,7 @@ export function LitterNumberConflictDialog({
           <TableBody>
             {conflicts.map((c) => (
               <TableRow key={c.breeding_id}>
-                <TableCell>{c.current_litter_number}</TableCell>
+                <TableCell>{c.current_litter_number ?? "–"}</TableCell>
                 <TableCell>{c.mother || "?"}</TableCell>
                 <TableCell>{c.birth_date}</TableCell>
                 <TableCell align="center">

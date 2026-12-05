@@ -12,6 +12,7 @@ import errno
 import io
 import math
 import os
+import re
 import time
 import uuid
 from contextlib import closing
@@ -69,6 +70,7 @@ class FakeGmail:
         self.messages = {}  # id -> {"raw": bytes, "labelIds": [...], "internalDate": str}
         self.labels = {"INBOX": "INBOX", "TRASH": "TRASH", "SPAM": "SPAM"}  # name -> id
         self.history = []  # (history id, message id), messageAdded to INBOX
+        self.spam_history = []  # (history id, message id), messageAdded to SPAM
         self.label_history = []  # (history id, message id, label ids added), labelAdded
         self.history_id = 1000
         self.oldest_history = 0  # a startHistoryId below this is too old: 404
@@ -83,6 +85,8 @@ class FakeGmail:
         self.history_id += 1
         if "INBOX" in labels:
             self.history.append((self.history_id, message_id))
+        if "SPAM" in labels:
+            self.spam_history.append((self.history_id, message_id))
         return message_id
 
     def move_to_inbox(self, message_id):
@@ -108,24 +112,30 @@ class FakeGmail:
             start = int(params["startHistoryId"])
             if start < self.oldest_history:
                 return _Response(404, {"error": "too old"})
-            types = params["historyTypes"]
-            added = [{"messagesAdded": [{"message": {"id": m}}]} for h, m in self.history if h > start]
+            types, label = params["historyTypes"], params["labelId"]
+            delivered = self.spam_history if label == "SPAM" else self.history
+            added = [{"messagesAdded": [{"message": {"id": m}}]} for h, m in delivered if h > start]
             added = added if "messageAdded" in types else []
             if "labelAdded" in types:
                 added += [
                     {"labelsAdded": [{"message": {"id": m}, "labelIds": labels}]}
                     for h, m, labels in self.label_history
-                    if h > start
+                    if h > start and label in labels
                 ]
             return _Response(200, {"history": added, "historyId": str(self.history_id)})
         if path == "messages":
-            label, hidden = params["labelIds"], {"SPAM", "TRASH"}
+            label = params["labelIds"]
+            hidden = {"SPAM", "TRASH"} - {label}  # listed only when asked for by name, as Gmail does
             found = [
                 m
                 for m, f in self.messages.items()
                 if label in f.get("labelIds", []) and not hidden & {*f.get("labelIds", [])}
             ]
             return _Response(200, {"messages": [{"id": m} for m in reversed(found)]})  # newest first, as Gmail
+        if path.startswith("labels/"):
+            label = path.removeprefix("labels/")
+            unread = [m for m, f in self.messages.items() if {label, "UNREAD"} <= {*f.get("labelIds", [])}]
+            return _Response(200, {"id": label, "messagesUnread": len(unread)})
         if path == "labels" and method == "GET":
             return _Response(200, {"labels": [{"id": i, "name": n} for n, i in self.labels.items()]})
         if path == "labels":
@@ -138,6 +148,9 @@ class FakeGmail:
         if action == "modify":
             found["labelIds"] = [i for i in found["labelIds"] if i not in json["removeLabelIds"]]
             found["labelIds"] += [i for i in json["addLabelIds"] if i not in found["labelIds"]]
+            if moved := [i for i in json["addLabelIds"] if i in ("INBOX", "SPAM")]:  # Gmail records the move
+                self.history_id += 1
+                self.label_history.append((self.history_id, message_id, moved))
             return _Response(200, {"id": message_id})
         if action == "trash":
             found["labelIds"] = [i for i in found["labelIds"] if i != "INBOX"] + ["TRASH"]
@@ -485,8 +498,38 @@ class TestSorting(GmailTest):
         (event,) = item.events.where(db.InboxEvent.kind == "svar")
         self.assertEqual(event.detail["text"], "Det är G1-2112.")
         self.assertEqual(event.detail["subject"], "Re: Fråga")
+        self.assertNotIn("uploader", event.detail)  # not the uploader's address: not theirs on Mina inskick
         (notice,) = db.Notice.select().where(db.Notice.kind == "svar")
         self.assertEqual((notice.user_id, notice.item_id), (self.helper.id, item.id))
+
+    def test_only_an_answer_to_our_mail_to_the_uploader_from_their_address_is_marked_theirs(self):
+        holder = self.holder(self.herds[0])  # a member without an account, with the account's address
+        db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()
+        item = self.waiting()
+
+        def answer(body, **headers):
+            self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})", body=body, **headers))
+            self.read()
+            return item.events.where(db.InboxEvent.detail.contains({"text": body})).get().detail
+
+        to_uploader = self.our_mail(item, "inlasning.ofullstandig")
+        ours = answer("Här är baksidan.", In_Reply_To=to_uploader)
+        self.assertEqual(ours, {**ours, "sender_user": self.owner.id, "uploader": True})
+        self.assertNotIn("sender_member", ours)  # the holder's erasure leaves it
+        by_number = answer("Bara ärendenumret.")  # the address alone is the holder's too: as before, not marked
+        self.assertEqual((by_number["sender_member"], by_number.get("uploader")), (holder.id, None))
+        to_holder = mail.enqueue_mail(
+            "inlasning.fraga", "member", holder.id, {"item_id": item.id}, ref=("inbox_item", item.id)
+        )
+        to_them = answer("Till innehavaren.", In_Reply_To=mail.message_id(to_holder))
+        self.assertEqual((to_them["sender_member"], to_them.get("uploader")), (holder.id, None))
+
+        db.User.update(email="ny@example.org").where(db.User.id == self.owner.id).execute()
+        moved = answer("Från den gamla adressen.", In_Reply_To=to_uploader)  # the account's address is another now
+        self.assertEqual((moved["sender_member"], moved.get("uploader")), (holder.id, None))
+
+        matrikel.anonymize_person(holder, self.admin)  # the holder's erasure leaves the uploader's answer
+        self.assertEqual(item.events.where(db.InboxEvent.detail.contains({"uploader": True})).get().detail, ours)
 
     def test_anonymizing_the_replier_erases_only_their_reply_on_another_users_upload(self):
         holder = self.holder(self.herds[0])
@@ -1557,7 +1600,10 @@ class TestStatus(GmailTest):
     def test_the_alarm_when_the_reader_stopped_or_failed(self):
         self.login("hjalp")
         with mock.patch.object(settings.gmail, "mode", "off"):
-            self.assertEqual(self.status(), {"enabled": False, "last_run_at": None, "last_error": None, "alarm": False})
+            self.assertEqual(
+                self.status(),
+                {"enabled": False, "last_run_at": None, "last_error": None, "alarm": False, "spam_unread": None},
+            )
         with mock.patch.object(settings.gmail, "mode", "on"):
             self.assertTrue(self.status()["alarm"])  # never run
             self.read()
@@ -1567,6 +1613,14 @@ class TestStatus(GmailTest):
             self.assertTrue(self.status()["alarm"])
             db.GmailSync.update(last_run_at=inbox.now(), last_error="g0001: ValueError").execute()
             self.assertEqual((self.status()["alarm"], self.status()["last_error"]), (True, "g0001: ValueError"))
+
+    def test_unread_spam_is_counted_and_raises_no_alarm(self):
+        self.login("hjalp")
+        self.fake.deliver(message(subject="Billigt"), labels=("SPAM", "UNREAD"))
+        self.fake.deliver(message(subject="Läst"), labels=("SPAM",))
+        with mock.patch.object(settings.gmail, "mode", "on"):
+            self.read()
+            self.assertEqual((self.status()["spam_unread"], self.status()["alarm"]), (1, False))
 
     def test_only_for_those_working_the_queue(self):
         self.login("owner")
@@ -1645,6 +1699,93 @@ class TestSync(GmailTest):
         self.read()
         self.read()
         self.assertEqual(sorted(i.gmail_message_id for i in self.items()), [gmail_id, both])
+
+    def test_a_reply_in_spam_is_read_as_a_reply_and_other_spam_stays(self):
+        self.holder(self.herds[0])
+        item = self.waiting()
+        self.read()  # the history starts here
+        ours = self.our_mail(item)
+        spam = ("SPAM", "UNREAD")
+        reply = self.fake.deliver(message(In_Reply_To=ours), labels=spam)
+        stranger = "annan@example.net"
+        others = [
+            self.fake.deliver(message(subject="Billigt"), labels=spam),
+            self.fake.deliver(message(In_Reply_To=re.sub(r"\.[0-9a-f]{16}@", f".{'0' * 16}@", ours)), labels=spam),
+            self.fake.deliver(message(In_Reply_To=ours.replace(HOST, "demo.example.org")), labels=spam),
+            # our real Message-ID, which everyone we mailed has: from a stranger, or not authenticated
+            self.fake.deliver(
+                message(sender=stranger, auth=f"spf=pass smtp.mailfrom={stranger}", In_Reply_To=ours), labels=spam
+            ),
+            self.fake.deliver(message(auth="spf=fail smtp.mailfrom=" + SENDER, In_Reply_To=ours), labels=spam),
+        ]
+        self.read()
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").count(), 1)
+        self.assertTrue(self.done(reply))
+        self.assertEqual([self.fake.messages[m]["labelIds"] for m in others], [list(spam)] * 5)
+        self.assertEqual(self.sync().spam_unread, 5)
+        count = len(self.items())
+        self.read()  # the move shows in the inbox's history too: read once
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").count(), 1)
+        self.assertEqual(len(self.items()), count)
+
+    def test_a_reply_already_in_spam_is_found_on_the_first_run_after_the_upgrade_and_when_the_history_is_too_old(self):
+        self.holder(self.herds[0])
+        for case in ("first run", "history too old", "after the upgrade"):
+            with self.subTest(case):
+                item = self.waiting()
+                reply = self.fake.deliver(message(In_Reply_To=self.our_mail(item)), labels=("SPAM",))
+                if case == "history too old":
+                    self.fake.oldest_history = self.fake.history_id + 1
+                if case == "after the upgrade":  # the old reader's cursor is past it, and migration 63 left NULL
+                    db.GmailSync.update(history_id=str(self.fake.history_id), spam_unread=None).execute()
+                self.read()
+                self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").count(), 1)
+                self.assertTrue(self.done(reply))
+
+    def test_a_reply_a_human_reported_as_spam_stays_there(self):
+        self.holder(self.herds[0])
+        item = self.waiting()
+        self.read()
+        reply = self.fake.deliver(message(In_Reply_To=self.our_mail(item)))
+        self.gmail.modify(reply, add=["SPAM"], remove=["INBOX"])  # "Report spam" before the next run
+        self.read()
+        self.assertEqual(self.fake.messages[reply]["labelIds"], ["SPAM"])
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").count(), 0)
+
+    def test_a_database_error_in_the_spam_check_stops_the_run_and_the_reply_is_read_on_the_next(self):
+        self.holder(self.herds[0])
+        item = self.waiting()
+        self.read()
+        cursor = self.sync().history_id
+        self.fake.deliver(message(In_Reply_To=self.our_mail(item)), labels=("SPAM",))
+        with mock.patch.object(inbox_gmail, "_reply_sender", side_effect=peewee.ProgrammingError("kolumn saknas")):
+            with self.assertRaises(peewee.ProgrammingError):
+                self.read()
+        self.assertEqual(self.sync().history_id, cursor)
+        self.read()
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").count(), 1)
+
+    def test_spam_without_a_mail_of_ours_locks_no_item(self):
+        self.holder(self.herds[0])
+        item = self.waiting()
+        self.read()
+        self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})"), labels=("SPAM",))
+        with mock.patch.object(inbox_gmail, "_replied_item", wraps=inbox_gmail._replied_item) as replied:
+            self.read()
+        self.assertEqual(replied.call_count, 0)  # its subject alone would lock the item
+
+    def test_a_spam_mail_that_cannot_be_checked_stays_there_and_the_inbox_is_still_read(self):
+        self.read()
+        bad = {
+            "deep comments": b"In-Reply-To: " + b"(" * 5000 + b"\r\n",
+            "a digit not ASCII": f"In-Reply-To: <mail-\u0663.{'0' * 16}@{HOST}>\r\n".encode(),
+        }
+        spam = [self.fake.deliver(head + message().as_bytes(), labels=("SPAM",)) for head in bad.values()]
+        odd = self.fake.deliver(bad["a digit not ASCII"] + message(subject="Udda").as_bytes())
+        self.read()
+        self.assertEqual([self.fake.messages[m]["labelIds"] for m in spam], [["SPAM"]] * 2)
+        self.assertEqual([i.gmail_message_id for i in self.items()], [odd])  # no In-Reply-To of ours: an item
+        self.assertEqual((self.sync().history_id, self.sync().last_error), (str(self.fake.history_id), None))
 
     def test_the_same_message_read_twice_gives_one_item(self):
         gmail_id = self.fake.deliver(message())
@@ -1850,9 +1991,11 @@ class TestClient(InboxTest):
         first = self.fake.deliver(b"Subject: ett\r\n\r\nett\r\n")
         since = str(self.fake.history_id)
         second = self.fake.deliver(b"Subject: tva\r\n\r\ntva\r\n")
-        self.fake.deliver(b"Subject: skrap\r\n\r\nskrap\r\n", labels=("SPAM",))
+        spam = self.fake.deliver(b"Subject: skrap\r\n\r\nskrap\r\n", labels=("SPAM", "UNREAD"))
         self.assertEqual(self.gmail.added_since(since), ([second], str(self.fake.history_id)))
         self.assertEqual(self.gmail.labelled(), [first, second])
+        self.assertEqual(self.gmail.added_since(since, "SPAM")[0], [spam])
+        self.assertEqual((self.gmail.labelled("SPAM"), self.gmail.unread("SPAM")), ([spam], 1))
 
     def test_a_history_id_gmail_no_longer_has(self):
         self.fake.oldest_history = 5000

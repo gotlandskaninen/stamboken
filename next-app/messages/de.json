@@ -393,6 +393,12 @@
       "issue": "Digitales Zertifikat ausstellen",
       "issuedNow": "Das Zertifikat wurde ausgestellt.",
       "saveFirst": "Zuerst speichern oder abbrechen.",
+      "soldBefore": "Das Kaninchen ist bereits verkauft. Ein digitales Zertifikat wird vor dem Verkauf ausgestellt. Ist der Verkauf falsch, wenden Sie sich an den Genbankverantwortlichen.",
+      "countHelp": "Gilt für den ganzen Wurf. Die Anzahl wird beim Wurf gespeichert und auf das Zertifikat gedruckt.",
+      "saveAndIssue": "Speichern und Zertifikat ausstellen",
+      "issuing": "Wird ausgestellt…",
+      "cancel": "Abbrechen",
+      "toLitters": "Würfe unter Mein Bestand öffnen",
       "onlyFor": "Nur der Besitzer des Kaninchens, der Züchter und der Genbankverantwortliche können das Zertifikat herunterladen.",
       "notInDemo": "In der Testumgebung wird das Zertifikat nicht angezeigt.",
       "issued": "Ausgestellt am {{date}}"
@@ -502,6 +508,7 @@
     "certificateError": "Das Zertifikat konnte nicht erstellt werden: {{error}}",
     "registerAnother": "Ein weiteres Jungtier im Wurf registrieren",
     "allAdded": "Alle {{count}} Jungtiere wurden zur Wurfliste hinzugefügt.",
+    "overFull": "Die Wurfliste hat mehr Jungtiere als geboren wurden ({{added}} von {{born}}). Entferne die, die nicht zum Wurf gehören.",
     "remaining": "Noch {{count}} von {{born}} gemeldeten",
     "gateClosed": "Registrierung öffnet in {{days}} Tagen",
     "gateOpen": "6 Wochen vorbei — kann registriert werden",
@@ -515,7 +522,7 @@
     "undo": "Rückgängig",
     "errorUndo": "Das Jungtier konnte nicht wiederhergestellt werden",
     "errorFate": "Der Verbleib konnte nicht gespeichert werden",
-    "registerDisabledFate": "Jungtiere mit dem Verbleib Geschlachtet oder Gestorben werden nicht registriert",
+    "registerDisabledFate": "Nur ein Jungtier mit dem Verbleib Unbestimmt kann registriert werden",
     "fateLabel": "Verbleib",
     "dragTooltip": "Zum Umsortieren ziehen",
     "syncWarning": "Der Wurf hat {{alive}} lebende in der Liste, aber {{alive6w}} lebende nach 6 Wochen. Markieren Sie {{count}} Kaninchen als tot, bevor eine Urkunde ausgestellt werden kann.",
@@ -523,7 +530,12 @@
     "markDeadHint": "Die letzten unentschiedenen Jungtiere sind vorausgewählt. Ändern Sie die Auswahl, falls andere gestorben sind.",
     "markDeadConfirm": "{{count}} als tot markieren",
     "markDeadCancel": "Abbrechen",
-    "markDeadCheckbox": "Jungtier {{position}} als tot markieren"
+    "markDeadCheckbox": "Jungtier {{position}} als tot markieren",
+    "errorLitterSizeRequired": "Geben Sie die Anzahl der geborenen Jungtiere ein, bevor ein Jungtier registriert werden kann.",
+    "errorFullBorn": "Der Wurf ist voll: bis zur Anzahl der geborenen Jungtiere gibt es keine Individualnummern mehr.",
+    "errorCertificateQuota": "Für den Wurf sind keine Zertifikate mehr übrig: die Zahl der Zertifikate hat die Zahl der nach 6 Wochen lebenden Jungtiere erreicht.",
+    "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Sehen oder erstellen Sie das Zertifikat auf der Seite des Kaninchens.",
+    "registerDisabledOrder": "Die Jungtiere werden von oben in der Wurfliste registriert. Ziehen Sie das Jungtier nach oben, wenn es vor den anderen registriert werden soll."
   },
   "bunny": {
     "fate": {
@@ -578,7 +590,7 @@
     "unlockConfirm": "Ja, entsperren",
     "unlockCancel": "Nein, {{number}} behalten",
     "positionLabel": "Position wählen",
-    "errorMaxReached": "Der Wurf ist vollständig — maximal 9 Kaninchen pro Wurf.",
+    "errorMaxReached": "Der Wurf ist voll: höchstens 9 Kaninchen pro Wurf können eine Individualnummer bekommen.",
     "errorLitterSize": "Die Anzahl der registrierten Kaninchen entspricht bereits der Wurfgröße.",
     "errorLitterSize6w": "Sie können in diesem Wurf nicht mehr als {{count}} Kaninchen registrieren — nur {{count}} waren nach 6 Wochen am Leben.",
     "errorPositionTaken": "Position {{position}} ist bereits belegt.",
@@ -631,6 +643,7 @@
       "affected": "{{count}} Kaninchen sind betroffen",
       "paperWarning": "{{count}} Papierzertifikate sind betroffen — diese müssen manuell ausgetauscht werden",
       "newLitterNumber": "Wurfnummer (neu)",
+      "renumberChanged": "Die Würfe haben sich geändert, seit die Liste angezeigt wurde. Prüfen Sie die neue Liste und versuchen Sie es erneut.",
       "renumberFailed": "Die Würfe konnten nicht neu nummeriert werden",
       "renumberManagerRequired": "Eine Neunummerierung, die registrierte Kaninchen betrifft, darf nur von Genbankverantwortlichen durchgeführt werden"
     },

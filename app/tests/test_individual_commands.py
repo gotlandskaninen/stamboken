@@ -986,6 +986,33 @@ class TestMoveToLitter(IndividualTest):
                 self._move(user, litter, ind=ind)
                 self.assertEqual(self._breeding(ind), litter.id)
 
+    def test_roster_row_follows_the_rabbit(self):
+        """The rabbit's roster row moves with it, last in the new litter's roster; the old litter's place is free."""
+        ind = self.individuals[0]
+        old = ind.breeding_id
+        row = db.Bunny.create(breeding=old, slot_order=1, individual=ind, fate="registered")
+        litter = self._litter()
+        db.Bunny.create(breeding=litter, slot_order=1)
+        self._move(self.admin, litter, ind=ind)
+        row = db.Bunny.get_by_id(row.id)
+        self.assertEqual((row.breeding_id, row.slot_order), (litter.id, 2))
+        self.assertFalse(db.Bunny.select().where(db.Bunny.breeding == old).exists())
+
+    def test_move_to_the_same_litter_keeps_the_roster_order(self):
+        ind = self.individuals[0]
+        row = db.Bunny.create(breeding=ind.breeding_id, slot_order=1, individual=ind, fate="registered")
+        db.Bunny.create(breeding=ind.breeding_id, slot_order=2)
+        self._move(self.admin, db.Breeding.get_by_id(ind.breeding_id), ind=ind)
+        self.assertEqual(db.Bunny.get_by_id(row.id).slot_order, 1)
+
+    def test_roster_row_left_in_a_third_litter_stays(self):
+        """A row left behind by an earlier move is in a litter this move never locks: it is not touched."""
+        ind = self.individuals[0]
+        third = self._litter()
+        row = db.Bunny.create(breeding=third, slot_order=1, individual=ind, fate="registered")
+        self._move(self.admin, self._litter(), ind=ind)
+        self.assertEqual(db.Bunny.get_by_id(row.id).breeding_id, third.id)
+
     def test_unknown_litter(self):
         refusal = self._refusal(self.owner, MoveToLitter(9999), target_breeding=9999)
         self.assertEqual(refusal.envelope, error("Unknown breeding event: '9999''"))
@@ -1133,6 +1160,32 @@ class TestChangeOriginHerd(IndividualTest):
     def test_single_kit_litter_follows(self):
         self._change(self.manager, "G2")
         self.assertEqual(db.Breeding.get_by_id(self.single.id).breeding_herd_id.herd, "G2")
+
+    def test_a_numbered_single_kit_litter_takes_the_next_number_in_the_new_herd(self):
+        """It moves as a litter moved to another herd does: the next free number there, its rabbit's following."""
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == self.single.id).execute()  # G1-2113 is its 3
+        g2_litter = self._litter(datetime(2021, 5, 1), herd=self.herds[1])
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == g2_litter.id).execute()
+        form = {"id": self.kit.id, "number": "G1-2113", "herd": None, "origin_herd": {"herd": "G2"}}
+        form["breeding"] = self.single.id
+        result = da.update_individual(form, self.manager.uuid)
+        self.assertEqual(result["status"], "success", result)
+        litter = db.Breeding.get_by_id(self.single.id)
+        self.assertEqual((litter.breeding_herd_id.herd, litter.litter_number), ("G2", 2))
+        self.assertEqual((self._origin(), self._stored(self.kit).number), ("G2", "G2-2123"))
+
+    def test_a_single_kit_without_a_position_keeps_its_numbered_litter(self):
+        """Legacy allows G1-211A: its position cannot follow the litter, so nothing moves (was G2-211A, litter 1)."""
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == self.single.id).execute()
+        db.Individual.update(number="G1-211A").where(db.Individual.id == self.kit.id).execute()
+        form = {"id": self.kit.id, "number": "G1-211A", "herd": None, "origin_herd": {"herd": "G2"}}
+        form["breeding"] = self.single.id
+        result = da.update_individual(form, self.manager.uuid)
+        self.assertEqual(result["status"], "error", result)
+        self.assertIn("G1-211A", result["message"])
+        litter = db.Breeding.get_by_id(self.single.id)
+        self.assertEqual((litter.breeding_herd_id.herd, litter.litter_number), ("G1", 1))
+        self.assertEqual((self._origin(), self._stored(self.kit).number), ("G1", "G1-211A"))
 
     def test_litter_with_more_kits_refused(self):
         """IR-27: G1-2112's litter also has G1-2111."""

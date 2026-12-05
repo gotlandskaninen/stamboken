@@ -61,6 +61,60 @@ describe("Mina inskick", () => {
     expect(screen.getByText("ärende 7")).toBeTruthy();
   });
 
+  it("shows our mails to the sender and the sender's answers, and asks for an answer only while we wait", async () => {
+    const item = {
+      id: 9,
+      herd: "G1",
+      documents: 1,
+      status: "fragat",
+      received_at: "2026-12-01T09:00:00+00:00",
+      individuals: [],
+    };
+    const asked = {
+      kind: "fraga",
+      at: "2026-12-04T09:00:00+00:00",
+      text: "Och kullen?",
+    };
+    api.mockResolvedValueOnce({
+      items: [
+        {
+          ...item,
+          waiting_for_you: true,
+          exchange: [
+            {
+              kind: "fraga",
+              at: "2026-12-02T09:00:00+00:00",
+              text: "Vilket år?",
+            },
+            { kind: "svar", at: "2026-12-03T09:00:00+00:00", text: "2025." },
+            { kind: "svar", at: "2026-12-03T10:00:00+00:00", text: null }, // only a photo
+            asked,
+          ],
+        },
+        { ...item, id: 10, exchange: [] }, // nothing to the sender, and an older API has none either
+        { ...item, id: 11, waiting_for_you: false, exchange: [asked] }, // the last question went to the breeder
+      ],
+    });
+    render(await MinaInskickPage());
+    const [thread] = screen.getAllByRole("list", { name: "Frågor och svar" });
+    expect(thread.textContent).toContain("Vårt mejl");
+    expect(thread.textContent).toContain("Vilket år?");
+    expect(thread.textContent).toMatch(/Ditt svar · .*2025\./);
+    expect(thread.querySelectorAll("li")).toHaveLength(4);
+    expect(thread.querySelectorAll("li")[2].querySelectorAll("p")).toHaveLength(
+      1,
+    ); // the date, no empty text
+    expect(
+      screen.getAllByRole("list", { name: "Frågor och svar" }),
+    ).toHaveLength(2);
+    expect(
+      screen.getAllByText("Svara på vårt mejl, så kommer svaret till oss."),
+    ).toHaveLength(1);
+    expect(document.querySelector("#arende-9")!.textContent).toContain(
+      "Svara på vårt mejl",
+    );
+  });
+
   it("shows the notice and an empty list when the demo API is missing", async () => {
     mode = "demo";
     vi.stubEnv("API_TEST_INTERNAL_URL", undefined);

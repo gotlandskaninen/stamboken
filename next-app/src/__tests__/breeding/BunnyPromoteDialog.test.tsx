@@ -44,7 +44,7 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
     promoteBunny.mockResolvedValue({
       success: false,
       error:
-        "Kullen har 3 levande i rostern men 2 levande vid 6 veckor. Markera 1 kaniner som döda innan intyg kan utfärdas.",
+        "Kullen har 3 levande i kullistan men 2 levande vid 6 veckor. Markera 1 kaniner som döda innan intyg kan utfärdas.",
       errorTitle: "roster_alive_exceeds_6w",
     });
     render(
@@ -233,6 +233,121 @@ describe("BunnyPromoteDialog litter renumbering", () => {
   }, 20000);
 });
 
+describe("BunnyPromoteDialog renumber bound to the list shown (#397)", () => {
+  const conflict = {
+    breeding_id: 4,
+    current_litter_number: 3,
+    suggested_litter_number: 2,
+    birth_date: "2025-05-01",
+  };
+  const renderDialog = () =>
+    render(
+      <BunnyPromoteDialog
+        open
+        onClose={() => {}}
+        onPromoted={() => {}}
+        bunny={{
+          id: 9,
+          breeding_id: 4,
+          slot_order: 1,
+          observed_sex: "female",
+          observed_color: "Viltgrå",
+          label: null,
+          notes: null,
+          fate: "undecided",
+          provisional_number: "G1-2511",
+          individual: null,
+        }}
+        breeding={{
+          id: 4,
+          litter_size: 4,
+          litter_size6w: 2,
+          birth_date: "2025-05-01",
+        }}
+        herdId="G1"
+      />,
+    );
+  const confirm = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Numrera om kullar automatiskt",
+      }),
+    );
+  };
+
+  it("asks about this litter, confirms with the list's digest and the server's year", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "litter_order_conflict",
+    });
+    checkLitterOrder.mockResolvedValue({
+      success: true,
+      data: {
+        consistent: false,
+        conflicts: [conflict],
+        digest: "d1",
+        year: 2026,
+      },
+    });
+    renumberLitters.mockResolvedValue({ success: true, data: { changes: [] } });
+    renderDialog();
+    await confirm();
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(checkLitterOrder).toHaveBeenCalledWith("G1", 2025, false, 4);
+    expect(renumberLitters).toHaveBeenCalledWith(
+      "G1",
+      2026,
+      true,
+      "prod",
+      "d1",
+    );
+  }, 20000);
+
+  it("shows the new list when it changed, and registers when nothing blocks any more", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "litter_order_conflict",
+    });
+    checkLitterOrder
+      .mockResolvedValueOnce({
+        success: true,
+        data: { consistent: false, conflicts: [conflict], digest: "d1" },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { consistent: false, conflicts: [conflict], digest: "d2" },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { consistent: true, conflicts: [], digest: "d3" },
+      });
+    renumberLitters.mockResolvedValue({
+      success: false,
+      error: "changed",
+      errorStatus: 409,
+      errorTitle: "renumber_changed",
+    });
+    renderDialog();
+    await confirm();
+    await screen.findByText(/Kullarna har ändrats sedan listan visades/);
+    expect(promoteBunny).toHaveBeenCalledTimes(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Numrera om kullar automatiskt" }),
+    );
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(renumberLitters).toHaveBeenLastCalledWith(
+      "G1",
+      2025,
+      true,
+      "prod",
+      "d2",
+    );
+  }, 20000);
+});
+
 // Round 2 of the step-4b review: a preliminary count is asked for like a missing one and sent with the
 // certificate, whose count replaces it.
 describe("BunnyPromoteDialog on a litter with a preliminary count", () => {
@@ -278,4 +393,197 @@ describe("BunnyPromoteDialog on a litter with a preliminary count", () => {
       ),
     );
   }, 20000);
+});
+
+const undecidedKit = {
+  id: 9,
+  breeding_id: 4,
+  slot_order: 1,
+  observed_sex: "female",
+  observed_color: "Viltgrå",
+  label: null,
+  notes: null,
+  fate: "undecided" as const,
+  provisional_number: "G1-2511",
+  individual: null,
+};
+
+function promoted(certificate_error: string | null = null) {
+  return {
+    success: true,
+    data: {
+      individual: { number: "G1-2511", name: null },
+      certificate: null,
+      certificate_error,
+    },
+  };
+}
+
+describe("BunnyPromoteDialog after a registration", () => {
+  it("reads the roster again when the cross on a phone closes it", async () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      promoteBunny.mockResolvedValue(promoted());
+      const onPromoted = vi.fn();
+      const onClose = vi.fn();
+      render(
+        <BunnyPromoteDialog
+          open
+          onClose={onClose}
+          onPromoted={onPromoted}
+          bunny={undecidedKit}
+          breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+          herdId="G1"
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+      await screen.findByText("Kanin registrerad som G1-2511");
+      const cross = screen.getByRole("button", {
+        name: "Avbryt",
+      }) as HTMLButtonElement;
+      await waitFor(() => expect(cross.disabled).toBe(false)); // the transition
+      fireEvent.click(cross);
+      expect(onPromoted).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  }, 20000);
+
+  it("closes on Avbryt after an out-of-order refusal", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "Promote bunnies in slot order (lowest keeper first)",
+      errorTitle: "out_of_order",
+    });
+    const onPromoted = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <BunnyPromoteDialog
+        open
+        onClose={onClose}
+        onPromoted={onPromoted}
+        bunny={undecidedKit}
+        breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await screen.findByText("Måste registreras i ordning");
+    const cancel = screen.getAllByRole("button", {
+      name: "Avbryt",
+    })[0] as HTMLButtonElement;
+    await waitFor(() => expect(cancel.disabled).toBe(false)); // the transition
+    fireEvent.click(cancel);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onPromoted).not.toHaveBeenCalled();
+  }, 20000);
+
+  it("offers the next kit only when there is one", async () => {
+    promoteBunny.mockResolvedValue(promoted());
+    const onRegisterAnother = vi.fn();
+    const { rerender } = render(
+      <BunnyPromoteDialog
+        open
+        onClose={() => {}}
+        onPromoted={() => {}}
+        onRegisterAnother={onRegisterAnother}
+        bunny={undecidedKit}
+        breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Registrera en till i kullen",
+      }),
+    );
+    expect(onRegisterAnother).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <BunnyPromoteDialog
+        open
+        onClose={() => {}}
+        onPromoted={() => {}}
+        bunny={undecidedKit}
+        breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+        herdId="G1"
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Registrera en till i kullen" }),
+    ).toBeNull();
+  }, 20000);
+
+  it.each(["individual_lookup_failed", "roster_alive_exceeds_6w"])(
+    "says in Swedish that the certificate failed when the API gives %s",
+    async (key) => {
+      promoteBunny.mockResolvedValue(promoted(key));
+      render(
+        <BunnyPromoteDialog
+          open
+          onClose={() => {}}
+          onPromoted={() => {}}
+          bunny={undecidedKit}
+          breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+          herdId="G1"
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+      await screen.findByText(
+        "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
+      );
+      expect(screen.queryByText(key, { exact: false })).toBeNull();
+    },
+    20000,
+  );
+});
+
+describe("BunnyPromoteDialog refusals", () => {
+  it.each([
+    [
+      "litter_size_required",
+      "Litter size must be set before promotion",
+      "Fyll i antal födda i kullen innan en unge kan registreras.",
+    ],
+    [
+      "litter_full",
+      "litter_size",
+      "Kullen är full: det finns inga fler individnummer upp till antal födda.",
+    ],
+    [
+      "certificate_quota_exceeded",
+      "Kullen har inga fler intyg kvar",
+      "Kullen har inga fler intyg kvar: antalet intyg har nått antalet levande ungar vid 6 veckor.",
+    ],
+  ])(
+    "explains %s",
+    async (errorTitle, error, text) => {
+      promoteBunny.mockResolvedValue({ success: false, error, errorTitle });
+      render(
+        <BunnyPromoteDialog
+          open
+          onClose={() => {}}
+          onPromoted={() => {}}
+          bunny={undecidedKit}
+          breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+          herdId="G1"
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+      await screen.findByText(text);
+    },
+    20000,
+  );
 });

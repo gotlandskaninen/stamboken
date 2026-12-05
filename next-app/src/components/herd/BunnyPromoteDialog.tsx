@@ -58,6 +58,8 @@ interface BunnyPromoteDialogProps {
   open: boolean;
   onClose: () => void;
   onPromoted: () => void;
+  /** Opens the next kit to register; without it the dialog offers none */
+  onRegisterAnother?: () => void;
   bunny: RosterBunny;
   breeding: {
     id: number;
@@ -84,19 +86,23 @@ interface SuccessState {
 interface ConflictState {
   conflicts: Array<{
     breeding_id: number;
-    current_litter_number: number;
+    current_litter_number: number | null;
     suggested_litter_number: number;
     birth_date: string;
     mother?: string | null;
     affected_individuals?: string[];
   }>;
+  // the year the server checked the litter in, renumbered on confirm
   year: number;
+  // the list shown, as check-order's digest: the confirm renumbers only that list
+  digest: string;
 }
 
 export function BunnyPromoteDialog({
   open,
   onClose,
   onPromoted,
+  onRegisterAnother,
   bunny,
   breeding,
   herdId,
@@ -210,7 +216,9 @@ export function BunnyPromoteDialog({
     const key = title || raw;
     switch (key) {
       case "litter_size_required":
-        return t("addRabbit.errorLitterSize");
+        return t("litterRoster.errorLitterSizeRequired");
+      case "certificate_quota_exceeded":
+        return t("litterRoster.errorCertificateQuota");
       case "too_young": {
         const birthMs = breeding.birth_date
           ? new Date(breeding.birth_date).getTime()
@@ -227,7 +235,9 @@ export function BunnyPromoteDialog({
       case "out_of_order":
         return t("litterRoster.registerOutOfOrder");
       case "litter_full":
-        return t("addRabbit.errorMaxReached");
+        return raw === "litter_size"
+          ? t("litterRoster.errorFullBorn")
+          : t("addRabbit.errorMaxReached");
       case "sex_required":
         return t("addRabbit.errorSexRequired");
       case "color_required":
@@ -295,14 +305,21 @@ export function BunnyPromoteDialog({
     }
 
     if (result.errorTitle === "litter_order_conflict" && breeding.birth_date) {
-      const year = new Date(breeding.birth_date).getFullYear();
-      const orderResult = await checkLitterOrder(herdId, year);
+      const year = Number(String(breeding.birth_date).substring(0, 4));
+      // The server answers the renumber's own list for this litter, in the litter's own year (#397)
+      const orderResult = await checkLitterOrder(
+        herdId,
+        year,
+        false,
+        breeding.id,
+      );
       if (orderResult.success && !orderResult.data.consistent) {
         setRenumber({
           phase: "conflict",
           data: {
             conflicts: orderResult.data.conflicts as ConflictState["conflicts"],
-            year,
+            year: orderResult.data.year ?? year,
+            digest: orderResult.data.digest,
           },
         });
         return false;
@@ -325,14 +342,39 @@ export function BunnyPromoteDialog({
     setRenumber({ phase: "renumbering", data });
     let result;
     try {
-      result = await renumberLitters(herdId, data.year, true, mode);
+      // The list shown: the server renumbers only that list, or refuses (renumber_changed).
+      result = await renumberLitters(
+        herdId,
+        data.year,
+        true,
+        mode,
+        data.digest,
+      );
     } catch {
       result = null; // dropped connection: back to the dialog with an error
     }
-    if (result?.success) {
+    // Changed since it was shown: ask about the litter again.
+    const fresh =
+      result?.success === false && result.errorTitle === "renumber_changed"
+        ? await checkLitterOrder(herdId, data.year, false, breeding.id).catch(
+            () => null,
+          )
+        : null;
+    if (result?.success || (fresh?.success && fresh.data.consistent)) {
       setRenumber({ phase: "closed" });
       startTransition(async () => {
         await doPromote();
+      });
+    } else if (fresh?.success) {
+      // The new list, renumbered on the next confirm
+      setRenumber({
+        phase: "conflict",
+        data: {
+          conflicts: fresh.data.conflicts as ConflictState["conflicts"],
+          year: fresh.data.year ?? data.year,
+          digest: fresh.data.digest,
+        },
+        error: t("addRabbit.conflict.renumberChanged"),
       });
     } else {
       setRenumber({
@@ -371,13 +413,12 @@ export function BunnyPromoteDialog({
     setRenumber({ phase: "closed" });
   };
 
+  // After a registration the roster is read again, however the dialog closes
   const handleClose = () => {
+    const promoted = success != null;
     resetForm();
-    onClose();
-  };
-
-  const handleRegisterAnother = () => {
-    onPromoted();
+    if (promoted) onPromoted();
+    else onClose();
   };
 
   const motherDisplay =
@@ -462,9 +503,12 @@ export function BunnyPromoteDialog({
               </Alert>
               {success.certificate_error && (
                 <Alert severity="warning" sx={{ mb: 2 }}>
-                  {t("litterRoster.certificateError", {
-                    error: success.certificate_error,
-                  })}
+                  {/* An API key such as individual_lookup_failed is no reason to show */}
+                  {/^[a-z0-9_]+$/.test(success.certificate_error)
+                    ? t("litterRoster.certificateErrorRetry")
+                    : t("litterRoster.certificateError", {
+                        error: success.certificate_error,
+                      })}
                 </Alert>
               )}
               <Box
@@ -474,9 +518,11 @@ export function BunnyPromoteDialog({
                   gap: 1,
                 }}
               >
-                <Button variant="outlined" onClick={handleRegisterAnother}>
-                  {t("litterRoster.registerAnother")}
-                </Button>
+                {onRegisterAnother && (
+                  <Button variant="outlined" onClick={onRegisterAnother}>
+                    {t("litterRoster.registerAnother")}
+                  </Button>
+                )}
                 <Button
                   component={Link}
                   href={`/stamboken/individ/${encodeURIComponent(success.number)}`}
@@ -761,14 +807,7 @@ export function BunnyPromoteDialog({
         )}
         {success && (
           <DialogActions>
-            <Button
-              onClick={() => {
-                onPromoted();
-                handleClose();
-              }}
-            >
-              {t("common.close")}
-            </Button>
+            <Button onClick={handleClose}>{t("common.close")}</Button>
           </DialogActions>
         )}
       </Dialog>

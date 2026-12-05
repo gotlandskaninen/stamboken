@@ -1746,6 +1746,34 @@ class TestBreedingOffspringExcludesVoided(DatabaseTest):
         self.assertNotIn(voided_ind.number, ind_numbers, "Voided individual must NOT appear in breeding offspring")
 
 
+class TestBreedingEventsDecidedBunnies(DatabaseTest):
+    """The litter list carries how many roster rows have a decided fate (#396)."""
+
+    def test_counts_only_decided_unregistered_roster_rows(self):
+        herd = self.herds[0]
+        breeding = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=datetime(2030, 3, 1), litter_size=6, litter_number=1
+        )
+        for order, fate in enumerate(["culled", "died", "kept_unregistered", "sold_unregistered", "undecided"]):
+            db.Bunny.create(breeding=breeding, slot_order=order, fate=fate)
+        ind = db.Individual.create(number="G1-3021", origin_herd=herd, breeding=breeding, sex="female")
+        db.Bunny.create(breeding=breeding, slot_order=9, fate="registered", individual=ind)
+
+        events = da.get_breeding_events_with_ind(herd.herd, self.admin.uuid)
+        event = next(e for e in events if e["id"] == breeding.id)
+        self.assertEqual(event["bunnies_decided"], 4)
+        self.assertEqual(event["bunnies_undecided"], 1)
+
+    def test_litter_without_roster_counts_zero(self):
+        herd = self.herds[0]
+        breeding = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=datetime(2030, 3, 1), litter_size=6, litter_number=1
+        )
+        events = da.get_breeding_events_with_ind(herd.herd, self.admin.uuid)
+        event = next(e for e in events if e["id"] == breeding.id)
+        self.assertEqual((event["bunnies_decided"], event["bunnies_undecided"]), (0, 0))
+
+
 class TestCertificateRenameS3(DatabaseTest):
     """The PDF is staged at ~<new> inside the transaction; it moves into place after commit."""
 

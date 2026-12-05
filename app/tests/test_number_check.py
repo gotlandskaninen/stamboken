@@ -139,17 +139,19 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         litter = self._litter(date(2025, 4, 3), 1)
         self._login()
         data = self._check(breeding_id=litter.id, paper_number="G1-2511").get_json()
-        self.assertEqual((data["stamboken_number"], self._kinds(data)), ("G1-2511", ["number_taken"]))
-        self.assertEqual(data["choices"], ["paper_is_right"])  # Stamboken's number is the taken one
+        # A number held outside the litter is no free position (#397): Stamboken gives the next one.
+        self.assertEqual((data["stamboken_number"], self._kinds(data)), ("G1-2512", ["position", "number_taken"]))
+        self.assertEqual(data["choices"], ["use_stamboken_number", "paper_is_right"])
 
     def test_a_zero_padded_paper_number_finds_the_row_stored_as_typed(self):
         self._rabbit("G1-25012", self._litter(date(2024, 6, 1), 1))  # legacy, typed zero-padded
         litter = self._litter(date(2025, 4, 3), 1)
         self._login()
         data = self._check(breeding_id=litter.id, paper_number="g1-25012").get_json()
-        self.assertEqual((data["paper_number"], data["stamboken_number"]), ("G1-2512", "G1-2512"))
-        self.assertEqual(self._kinds(data), ["number_taken"])
-        self.assertEqual(data["conflicts"][0]["holder"]["number"], "G1-25012")
+        # The padded row holds position 2 in parse_number's form: Stamboken gives the next free one (#397).
+        self.assertEqual((data["paper_number"], data["stamboken_number"]), ("G1-2512", "G1-2511"))
+        self.assertEqual(self._kinds(data), ["position", "number_taken"])
+        self.assertEqual(data["conflicts"][1]["holder"]["number"], "G1-25012")
 
     def test_certificate_taken_and_duplicate_rabbit(self):
         litter = self._litter(date(2025, 4, 3), 1, **self._parents())
@@ -546,10 +548,10 @@ class TestImport(NumberCheckMixin, DatabaseTest):
         self._rabbit("G1-2531", other, voided=True)
         self._login("admin")
         before = self._written()
-        for number, kind in (("G1-2531", "number_taken"), ("G1-2432", "year")):
+        for number, kinds in (("G1-2531", ["position", "number_taken"]), ("G1-2432", ["year"])):
             with self.subTest(number=number):
                 response = self._import(number)
-                self.assertEqual((response.status_code, self._kinds(response.get_json())), (409, [kind]))
+                self.assertEqual((response.status_code, self._kinds(response.get_json())), (409, kinds))
         self.assertEqual(self._written(), before)
 
 

@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fetchApi } from "@/lib/api";
 import { requireHerdAdmin } from "../../_lib/requireAdmin";
 import ds from "@/styles/ds-admin.module.css";
 import { AdminBackLink } from "../../_components/AdminBackLink";
-import { LinkButton } from "../../_components/AdminLink";
+import { SbIcon } from "@/components/shell/SbIcon";
 import type { Contact } from "@/components/herd-contact/contactTypes";
 import { HerdEditClient } from "./HerdEditClient";
 
@@ -61,15 +62,26 @@ export default async function HerdDetailPage({
             {herd.herd}
             {herd.herd_name ? ` — ${herd.herd_name}` : ""}
           </h2>
-          <div className={ds["ad-page-sub"]}>{herd.genebank_name}</div>
+          <div className={ds["ad-page-sub"]}>
+            {herd.genebank_name} ·{" "}
+            {herd.is_active ? (
+              <span className="sb-badge sb-badge-mossa">Aktiv</span>
+            ) : (
+              <span className="sb-badge">Inaktiv</span>
+            )}
+          </div>
         </div>
-        {/* The herd's own page, where its rabbits are and "+ Lägg till kanin" registers (#334). */}
-        <LinkButton
+      </div>
+      {/* The page's main action, under the name: the herd's own page, where its rabbits are and "+ Lägg till kanin" registers (#334). */}
+      <div className={ds["ad-page-action"]}>
+        <Link
           href={`/stamboken/min-besattning?herd=${encodeURIComponent(herd.herd)}&tab=individuals`}
-          variant="outlined"
+          className="sb-btn"
         >
-          Kaniner och registrering
-        </LinkButton>
+          <SbIcon name="rabbit" size={18} />
+          Öppna besättningens sida
+          <SbIcon name="arrow" size={18} />
+        </Link>
       </div>
       <HerdEditClient herd={herd} />
     </>

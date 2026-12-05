@@ -28,7 +28,7 @@ const row = (list: ReturnType<typeof group>, label: string) =>
     .locator("div")
     .filter({ has: list.page().getByText(label, { exact: true }) });
 
-const FETCHED = /^Från ditt medlemskap/;
+const FETCHED = /^Från medlemskapet/;
 const OWN = /^Egna för besättningen/;
 
 // The steps use up the seed (the pending mobile), so a retry would start from a changed herd: no retries;
@@ -97,7 +97,7 @@ test.describe("Min besättning: kontakt från matrikeln", () => {
       .getByRole("button", { name: "Använd medlemskapets" })
       .click();
     await expect(
-      page.getByText("Sparat: uppgiften hämtas nu från ditt medlemskap."),
+      page.getByText("Sparat: uppgiften hämtas nu från medlemskapet."),
     ).toBeVisible();
 
     // what was stored, not what the button implies

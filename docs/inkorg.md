@@ -410,7 +410,7 @@ avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret)
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
 | `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
-| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga |
+| `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen (se [Mina inskick](#mina-inskick)) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
@@ -418,8 +418,8 @@ avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret)
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
 | `matrikel_andrad` | `{"falt": ["konto", "epost"], "hoppade": ["telefon"], "submission_id": 12}`; en årsblankett ändrade uppgifter i matrikeln (`falt`) eller hoppade över dem, eftersom matrikeln ändrats efter blankettens datum (`hoppade`). Bara fältnamnen, aldrig värdena |
 
-När postens text gallras försvinner `text`, `subject`, `note`, `not_saved` och `not_saved_reasons`
-ur `detail`. Händelsen står kvar.
+När postens text gallras försvinner `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`,
+`sender_member`, `sender_user` och `uploader` ur `detail`. Händelsen står kvar.
 
 ## Ladda upp
 
@@ -1490,14 +1490,17 @@ Gränssnittet visar "Gäller kanske ärende 12". Handläggaren avgör.
 **Vem:** de som arbetar i kön. För larmet överst i kön.
 
 ```json
-{"gmail": {"enabled": true, "last_run_at": "2026-11-14T08:05:00+00:00", "last_error": null, "alarm": false}}
+{"gmail": {"enabled": true, "last_run_at": "2026-11-14T08:05:00+00:00", "last_error": null, "alarm": false,
+           "spam_unread": 0}}
 ```
 
 `last_run_at` är den senaste körningen som gick igenom, och `last_error` felet från den senaste
 körningen: ett mejl som inte gick att läsa (efter tre körningar i rad får det etiketten "Fel vid
 inläsning" i brevlådan) eller en körning som avbröts. `alarm` är sant när `last_error` finns, eller när
 läsningen är på och inte har gått igenom de senaste 20 minuterna. Gränssnittet visar då en rad
-överst i kön.
+överst i kön. `spam_unread` är antalet olästa mejl i brevlådans skräppost vid senaste körningen
+(`null` innan den första); kön visar dem på en egen rad, utan larm. Svar på våra mejl tas ur
+skräpposten av jobbet ([inkorg-gmail.md](inkorg-gmail.md)).
 
 ## Mina inskick
 
@@ -1513,7 +1516,10 @@ ska kunna kvittera någons notiser.
 ```json
 {
   "items": [
-    {"id": 12, "status": "klart", "received_at": "2026-11-14T08:01:02+00:00", "herd": "G1", "documents": 2, "individuals": ["G1-2511"]}
+    {"id": 12, "status": "klart", "received_at": "2026-11-14T08:01:02+00:00", "herd": "G1", "documents": 2, "individuals": ["G1-2511"],
+     "sex_change": null, "exchange": [{"kind": "fraga", "at": "2026-11-15T09:00:00+00:00", "text": "Vilket år?"},
+                                      {"kind": "svar", "at": "2026-11-15T12:00:00+00:00", "text": "2025."}],
+     "waiting_for_you": false}
   ]
 }
 ```
@@ -1529,7 +1535,32 @@ ska kunna kvittera någons notiser.
 `individuals` är numren på kaninerna som sparats från inskicket, eller kaninen ett byte av kön gäller;
 länka till kaninens sida. `sex_change` är ett byte av kön, se
 [Byte av kön](#byte-av-kön-på-en-kanin-med-intyg), annars `null`.
-Handläggare och historik visas inte för uppladdaren.
+`exchange` är våra mejl till uppladdaren och uppladdarens egna svar, äldst först: `kind`, `at`
+och `text`. `fraga` är ett mejl från "Svara avsändaren" (`…/svara`) eller anteckningen när posten
+markerades ofullständig, och `svar` är uppladdarens svar.
+
+- Ett svar är uppladdarens bara när mejlläsaren märkte det med `uploader` när det kom in. Svaret
+  ska komma från kontots adress och svara på ett mejl som vi skickade till uppladdaren, till exempel
+  från "Svara avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som
+  uppladdarens (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering
+  inte tar det.
+- Andra svar visas inte. Det gäller svar som bara hittades på "(ärende N)", svar från en annan adress
+  och svar från tiden före märkningen. En adress kan vara delad, eller ha bytt ägare, så adressen
+  ensam avgör inte vems svaret är.
+- Ett svar utan text, till exempel med bara bilder, har `text` `null`.
+- Frågor till uppfödaren eller genbanksansvarig visas inte, och inte heller svaren på dem eller
+  andras svar.
+- En gallrad rad visas inte, och inte heller ett svar som kommer senare på en gallrad fråga från
+  "Svara avsändaren".
+  Gallringen tar texten och vem som svarade.
+- Svaret har inga fält för namn, handläggare eller adresser. Texten visas som den mejlades, så det
+  som handläggaren skrev i frågan syns för uppladdaren.
+- `waiting_for_you` är `true` när vi väntar på uppladdarens svar: posten är markerad ofullständig,
+  eller den senaste frågan gick till uppladdaren. Sidan ber om ett svar bara då. `fragat` räcker
+  inte, eftersom läget är detsamma när frågan gick till uppfödaren.
+
+Den som skickade in med mejl eller via årsrapportens länk har ingen sida Mina inskick och ser
+frågorna bara i sin mejl.
 
 ## Notiser
 
@@ -1788,7 +1819,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Originalet till ett intyg eller bevis (`doc_type` `intyg`, `bevis`) | `INLASNING_ORIGINAL_MANADER` månader (standard 12) efter postens gallringsstart (se nedan), i alla lägen |
 | Originalet till ett dokument med `purge_after` satt, av vilken typ som helst | när tidpunkten har passerat, också före månaderna. Årsrapporten sätter den på en årsblankett när blanketten matas in, eftersom fotot visar bankkonto och underskrift. Tolkningen och förslaget går med originalet |
 | Bevisets original | också när kaninen sålts vidare: en senare `TRANSFER` från köparens besättning som inte är makulerad. Försäljningens rad i besättningshistoriken står kvar |
-| Postens `message` samt `text`, `subject`, `note`, `not_saved` och `not_saved_reasons` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
+| Postens `message` samt `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`, `sender_member`, `sender_user` och `uploader` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, och ett avgjort byte av kön (med avslagets skäl) | 13 månader efter stängningen |
 | En post i läget `skrap` | 30 dagar efter stängningen |

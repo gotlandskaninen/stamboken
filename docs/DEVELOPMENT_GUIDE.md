@@ -133,8 +133,9 @@ En kanin är **aktiv** (`is_active`, beräknas på servern) när allt stämmer:
 - registrerad (har `certificate` eller `digital_certificate`)
 - ingen `death_date` eller `death_note`, inte kastrerad
 - besättningen är aktiv och inte GX1/MX1
-- senaste livstecknet (BIRTH, TRANSFER eller ATTESTATION i `herd_tracking`)
-  är högst 395 dagar gammalt
+- senaste livstecknet (BIRTH, TRANSFER eller ATTESTATION i `herd_tracking`,
+  eller `Individual.certificate_date`, dagen för det första intyget) är högst
+  395 dagar gammalt
 
 Aktiv betyder alltså mer än "årsrapporterad inom 13 månader"; inaktiv
 omfattar även döda, kastrerade och oregistrerade kaniner.

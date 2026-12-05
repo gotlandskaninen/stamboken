@@ -14,7 +14,10 @@ from utils.database import Breeding, Herd
 from utils.individual_number_v2 import (
     IndividualNumberConflict,
     IndividualRenumberNotAllowed,
+    RenumberChanged,
     check_litter_order,
+    litter_year,
+    registration_blocked,
     renumber_litters,
     set_litter_number,
     suggest_litter_number,
@@ -61,6 +64,17 @@ def check_order():
     if not _can_manage_herd(current_user, herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
 
+    # breeding_id, before a registration in that litter: blocked, the renumber's list, else nothing to show (#397)
+    if (breeding_id := request.args.get("breeding_id", type=int)) is not None:
+        litter = Breeding.get_or_none((Breeding.id == breeding_id) & (Breeding.breeding_herd_id == herd))
+        if litter is None:
+            return problem(404, "Not Found", f"Breeding {breeding_id} not found")
+        # The litter's own year, answered for the confirm: its birth date may have moved since the client read it.
+        year = litter_year(litter)
+        if year is None or not registration_blocked(herd_id, year, litter):
+            return jsonify({"consistent": True, "conflicts": [], "year": year}), 200
+        return jsonify({**check_litter_order(herd_id, year), "year": year}), 200
+
     # allow_gaps=1, before a registration: the rule promotion applies, where a paper certificate's number may skip
     result = check_litter_order(herd_id, year, allow_gaps=request.args.get("allow_gaps") == "1")
     return jsonify(result), 200
@@ -89,6 +103,11 @@ def renumber():
     except (TypeError, ValueError):
         return problem(400, "Bad Request", "year must be an integer")
 
+    # The digest of the list the dialog showed (check-order): the confirm renumbers only that list (#397).
+    expected = form.get("expected")
+    if expected is not None and not isinstance(expected, str):
+        return problem(400, "Bad Request", "expected must be the digest check-order returned")
+
     try:
         herd = Herd.get(Herd.herd == herd_id)
     except DoesNotExist:
@@ -113,9 +132,13 @@ def renumber():
     # apply, so the owner flag is passed into the locked confirm; renumber_litters
     # aborts (rolls back) and raises if a live Individual would actually change.
     try:
-        result = renumber_litters(herd_id, year, confirm=True, allow_individual_changes=not owner_only)
+        result = renumber_litters(
+            herd_id, year, confirm=True, allow_individual_changes=not owner_only, expected=expected
+        )
     except IndividualRenumberNotAllowed:
         return problem(403, "Forbidden", _RENUMBER_MANAGER_REQUIRED)
+    except RenumberChanged:
+        return problem(409, "renumber_changed", "Kullnumren har ändrats sedan listan visades. Se den nya listan.")
     except IndividualNumberConflict as exc:
         return problem(409, "Conflict", f"Individual number(s) already in use: {', '.join(exc.conflicts)}")
     except IntegrityError:
