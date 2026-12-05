@@ -452,6 +452,19 @@ class TestMovedLitterLockOrder(DatabaseTest):
         self.assertEqual(db.Breeding.get_by_id(litter.id).litter_number, 1)
 
 
+class TestMoveRefusedBeforeTheLock(DatabaseTest):
+    """A herd move the user may not make is refused before another herd's litters are locked (#397)."""
+
+    def test_an_owner_locks_no_herd_year_of_another_herd(self):
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2025, 3, 1), litter_number=1, litter_size=1
+        )
+        with capture_sql() as statements:
+            result = da.update_breeding({"id": litter.id, "breeding_herd": "G2"}, self.owner.uuid)
+        self.assertEqual(result, {"status": "error", "message": "Forbidden"})
+        self.assertEqual([sql for sql, _ in statements if _is_lock(sql)], [])
+
+
 @unittest.skipUnless(_USE_POSTGRES, "row locks need PostgreSQL")
 class TestOriginMoveLockOrder(DatabaseTest):
     """

@@ -3629,6 +3629,15 @@ def update_breeding(form, user_uuid):
         litter_year(Breeding(birth_date=born, breed_date=mated)),
     )
 
+    def may_move(new_herd, genebank):
+        """Into another herd: within the genebank admins and its managers, into another genebank an admin only."""
+        return user.is_admin or (new_herd.genebank_id == genebank and genebank in (user.is_manager or []))
+
+    # Before another herd's litters are locked; decided again on the locked row below.
+    seen_genebank = breeding.breeding_herd_id.genebank_id
+    if form_herd not in (None, breeding.breeding_herd_id) and not may_move(form_herd, seen_genebank):
+        return {"status": "error", "message": "Forbidden"}
+
     # Birth-row replacements, kit origin changes and the breeding save are ONE transaction: a
     # refused sibling (HerdTrackingError) must leave every kit and the breeding untouched.
     try:
@@ -3663,10 +3672,7 @@ def update_breeding(form, user_uuid):
             # genebank an admin correction only, decided here: a kit sold on keeps its holder, so the
             # herd-tracking checks downstream see no genebank change.
             stored_genebank = stored.breeding_herd_id.genebank_id
-            if herd_changed and not (
-                user.is_admin
-                or (new_herd.genebank_id == stored_genebank and stored_genebank in (user.is_manager or []))
-            ):
+            if herd_changed and not may_move(new_herd, stored_genebank):
                 return {"status": "error", "message": "Forbidden"}
             # Parents and birth date are part of a registered kit's identity: the same manager-only rule as
             # MoveToLitter (CERT_GUARDED) for a certified rabbit, so the litter is no way around it.
