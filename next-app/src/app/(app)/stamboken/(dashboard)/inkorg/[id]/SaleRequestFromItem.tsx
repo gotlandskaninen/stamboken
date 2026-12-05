@@ -132,11 +132,11 @@ export function SaleRequestFromItem({
     );
 
   return (
-    <div className={styles.ask} aria-label="Kaninen finns i Stamboken">
+    <section aria-label="Kaninen finns i Stamboken">
       <p>
         {rabbit} finns redan i Stamboken hos besättning {held.herd}.
       </p>
       {next}
-    </div>
+    </section>
   );
 }
