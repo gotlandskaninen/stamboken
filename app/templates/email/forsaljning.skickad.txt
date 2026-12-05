@@ -5,8 +5,8 @@ Hej!
 
 Tack för intyget du skickade in. {{ number }}{% if name %} {{ name }}{% endif %} står i Stamboken hos besättning {{ seller_herd }}. Vi har bett {{ seller_herd }} godkänna försäljningen till {{ herd }}.
 
-Du får ett mejl när säljaren har svarat. Begäran syns i Stamboken under Min besättning:
-{{ base_url }}/stamboken/min-besattning?herd={{ herd }}
+Du får ett mejl när säljaren har svarat.{% if account %} Begäran syns i Stamboken under Min besättning:
+{{ base_url }}/stamboken/min-besattning?herd={{ herd }}{% endif %}
 
 Har du frågor? Svara på det här mejlet.
 {% endblock %}

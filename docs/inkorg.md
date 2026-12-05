@@ -136,8 +136,8 @@ bort.
 | `tagen` | den sista föräldern posten väntar på sparas (var som helst i Stamboken) | `vantar_foralder` | systemet |
 | `tagen` | ett svar från avsändaren läses in (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)) | `vantar_uppfodare`, `ofullstandig` | systemet |
 | `vantar_uppfodare` | `…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`, `…/forsaljningsbegaran` | `tagen` | handläggaren |
-| `klar` | säljaren godkänner eller avvisar postens försäljningsbegäran, eller en vanlig försäljning till postens besättning stäms av när posten öppnas | `vantar_uppfodare` | systemet |
-| `tagen` | köparen drar tillbaka postens försäljningsbegäran | `vantar_uppfodare` | systemet |
+| `klar` | säljaren godkänner eller avvisar postens försäljningsbegäran och inget annat dokument återstår, eller en vanlig försäljning till postens besättning stäms av | `vantar_uppfodare` | systemet |
+| `tagen` | köparen drar tillbaka postens försäljningsbegäran, eller säljaren svarar och ett annat dokument återstår | `vantar_uppfodare` | systemet |
 | `vantar_foralder` | `…/lage`; något dokument måste ha `waiting_for` | `tagen` | handläggaren |
 | `hos_genbanksansvarig` | `…/lage`; handläggaren tas bort | `tagen` | handläggaren |
 | `ofullstandig` | `…/lage` med `note` (vad som saknas) | `tagen` | handläggaren |
@@ -1437,30 +1437,39 @@ Ett intyg på en kanin som redan står i Stamboken hos en annan besättning än 
 försäljning. `GET /api/v2/inkorg/{id}` ger då dokumentet `held_elsewhere`, bara för den som arbetar
 postens genbank:
 `{"number": "G2-2501", "name": "Kanel", "herd": "G2", "outside": false, "waiting": null}`.
-Kaninen är dokumentets egen, eller den tolkningen hittade i Stamboken. `outside` betyder att GX1 eller MX1 har den,
-och `waiting` är begäran som redan väntar till postens besättning (`{"id": 5, "herd": "G2"}`). En post för en
-annan funktion (`ref_type`: anmält köp, kön, årsrapportens foto) och en post med en årsblankett får inget
-`held_elsewhere`, eftersom årsrapporten läser deras väntan.
+Bara ett intyg som inte är avfärdat har det. Kaninen är dokumentets egen, eller den tolkningen hittade i
+Stamboken, och båda slås upp i postens genbank. `outside` betyder att GX1 eller MX1 har den, och `waiting` är
+begäran som redan väntar från den besättningen till postens (`{"id": 5, "herd": "G2"}`). En begäran till en
+tidigare innehavare räknas inte, eftersom en ny begäran ersätter den. En post för en annan funktion (`ref_type`:
+anmält köp, kön, årsrapportens foto) och en post med en årsblankett får inget `held_elsewhere`, eftersom
+årsrapporten läser deras väntan.
 
 ### `POST /api/v2/inkorg/{id}/forsaljningsbegaran`
 
 **Vem:** handläggaren, med posten i läget `tagen` och en besättning vald. Kroppen är
-`{"document": 31, "seller": "G2", "sale_date": "2026-06-01"}`. Kaninen är dokumentets `held_elsewhere`, och `seller`
-är besättningen som posten visade. Har kaninen bytt besättning sedan dess blir svaret 409.
+`{"document": 31, "seller": "G2", "buyer": "G1", "sale_date": "2026-06-01"}`. Kaninen är dokumentets
+`held_elsewhere`. `seller` och `buyer` är besättningarna som formuläret visade. Har kaninen eller posten bytt
+besättning sedan dess blir svaret 409.
 
 Begäran går från besättningen som har kaninen till postens besättning, med postens uppladdare som den
 som bad. Samma regler gäller som när köparen själv begär kaninen (`sale_request.py`). Säljaren
 får notisen `forsaljning_begard` och mejlet `forsaljning.begaran`, och avsändaren får
-`forsaljning.skickad` och, om hen har ett konto, notisen `forsaljning_skickad`. Posten går till
+`forsaljning.skickad` och, om hen har ett konto, notisen `forsaljning_skickad` (mejlet länkar till Min
+besättning bara då). Posten går till
 `vantar_uppfodare`, med händelsen `forsaljning` (`{"request": 5, "number": "G2-2501", "seller": "G2"}`).
 Svaret är 201 `{"id": 5}`.
 
-Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med `forsaljning.svar`, inte
-`inlasning.klar`. Har posten fler dokument som inte är klara, eller drar köparen tillbaka begäran, blir
-posten i stället `tagen` igen, och handläggaren får notisen `svar`. En vanlig försäljning till postens
-besättning stäms av när posten öppnas. Den stänger posten med `inlasning.klar`. En post som någon har
-tagit tillbaka under tiden lämnas som den är. Medan begäran väntar räknas posten inte som att den väntar
-på avsändaren, även om en tidigare fråga gick dit.
+När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
+också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
+dokumentet klart. Posten flyttas bara medan den väntar på just den begäran, alltså när ingen senare fråga
+eller begäran har skickats. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
+`forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
+har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
+köparen tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen `svar`, också när
+posten redan har lämnat väntan. En vanlig försäljning till postens besättning stäms av när posten öppnas
+eller Min besättning listar begäran, med samma lås som säljarens svar. Den stänger posten med
+`inlasning.klar`. Medan begäran väntar räknas posten inte som att den väntar på avsändaren, även om en
+tidigare fråga gick dit.
 
 Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som avgör ärenden),
 `sex_by_request` (`true` för den som har kaninen men bara får ändra könet genom ett ärende),

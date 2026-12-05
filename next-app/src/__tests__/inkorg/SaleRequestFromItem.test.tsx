@@ -72,6 +72,7 @@ describe("SaleRequestFromItem (#374)", () => {
         12,
         31,
         "G9002",
+        "G9001",
         "2026-06-01",
         "prod",
       ),

@@ -96,6 +96,7 @@ const EVENT_LABEL: Record<string, string> = {
   kon_avslagen: "Kön inte godkänt",
   besattning: "Besättning vald",
   forsaljning: "Försäljningsbegäran skickad",
+  forsaljning_slut: "Försäljningsbegäran avslutad",
 };
 
 function eventText(e: InboxEvent): string {
@@ -108,6 +109,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "forsaljning") return `${label} till ${d.seller}: ${d.number}`;
+  if (e.kind === "forsaljning_slut") return `${label}: ${d.note}`;
   if (e.kind === "fraga")
     return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")

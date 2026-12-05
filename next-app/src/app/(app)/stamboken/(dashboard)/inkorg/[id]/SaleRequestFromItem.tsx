@@ -78,6 +78,7 @@ export function SaleRequestFromItem({
               itemId,
               documentId,
               held.herd,
+              buyer,
               date,
               env,
             );

@@ -8,12 +8,14 @@ import type { ActionResult } from "../actions";
 /**
  * "Skapa försäljningsbegäran" (#374): the item's handler asks `seller`, the
  * herd the item showed holding the rabbit `document`'s certificate is of, to
- * sell it to the item's herd. The item then waits for the seller's answer.
+ * sell it to `buyer`, the item's herd as the form showed it. The item then
+ * waits for the seller's answer.
  */
 export async function createSaleRequest(
   id: number,
   document: number,
   seller: string,
+  buyer: string,
   saleDate: string,
   env: Mode,
 ): Promise<ActionResult<{ id: number }>> {
@@ -23,7 +25,12 @@ export async function createSaleRequest(
       {
         method: "POST",
         expectedMode: env,
-        body: JSON.stringify({ document, seller, sale_date: saleDate }),
+        body: JSON.stringify({
+          document,
+          seller,
+          buyer,
+          sale_date: saleDate,
+        }),
       },
     );
     revalidatePath("/stamboken/inkorg");
