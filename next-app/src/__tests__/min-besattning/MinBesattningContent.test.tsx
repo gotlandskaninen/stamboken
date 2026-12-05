@@ -182,3 +182,46 @@ describe("+ Ny kull when the birth is refused (#352)", () => {
     expect(actions.deleteBreeding).not.toHaveBeenCalled();
   });
 });
+
+describe("+ Ny kull less than 31 days after the doe's last litter", () => {
+  it("puts the mating on the day she kindled, not inside that gestation", async () => {
+    actions.registerBreeding.mockResolvedValue({
+      success: true,
+      data: { id: 78 },
+    });
+    actions.registerBirth.mockResolvedValue({ success: true, data: {} });
+    render(
+      <MinBesattningContent
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={[
+          {
+            id: 11,
+            mother: "G9001-2101",
+            father: "G9002-2005",
+            breed_date: "2025-04-13",
+            birth_date: "2025-05-14",
+          },
+          // another doe's litter does not move the mating
+          {
+            id: 13,
+            mother: "G9001-2102",
+            father: "G9002-2005",
+            breed_date: "2025-04-19",
+            birth_date: "2025-05-20",
+          },
+        ]}
+        herdNumber="G9001"
+        initialTab="breeding"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Spara kullen" }),
+    );
+    await vi.waitFor(() =>
+      expect(actions.registerBreeding).toHaveBeenCalledWith(
+        expect.objectContaining({ mother: "G9001-2101", date: "2025-05-14" }),
+        "prod",
+      ),
+    );
+  });
+});
