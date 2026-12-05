@@ -39,6 +39,15 @@ describe("Receipt's rabbit by rabbit list", () => {
     expect(screen.queryByRole("link", { name: /Död/ })).toBeNull();
   });
 
+  it("counts from the view once it is fetched again, not from a retry's receipt", () => {
+    // Opus on #435: a retried Skicka returns the first submission's receipt
+    show(
+      { ...receipt, summary: { kvar: 0, doda: 5, salda: 0, ej_angivna: 0 } },
+      true,
+    );
+    expect(screen.queryByText("5")).toBeNull();
+  });
+
   it("shows the list and links the numbers once the view is fetched again", () => {
     show(receipt, true);
     expect(screen.getByText("Det här rapporterades")).toBeTruthy();

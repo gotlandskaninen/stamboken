@@ -1,4 +1,5 @@
 import React from "react";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import {
   DISEASES,
   HULL_LABELS,
@@ -93,11 +94,11 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
       <td>{byId.get(id)?.name ?? ""}</td>
     </>
   );
-  const rows: Row[] = Object.entries(sub.rabbits ?? {}).map(([id, e]) => ({
-    id: Number(id),
-    r: byId.get(Number(id)),
-    e,
-  }));
+  const rows: Row[] = Object.entries(sub.rabbits ?? {})
+    .map(([id, e]) => ({ id: Number(id), r: byId.get(Number(id)), e }))
+    .sort((a, b) =>
+      numberOf(a.id).localeCompare(numberOf(b.id), "sv", { numeric: true }),
+    );
   const of = (val: BodyEntry["val"]) => rows.filter((x) => x.e.val === val);
   const defects = new Map(
     (sub.defects ?? []).map((d) => [d.individual_id, d.beskrivning]),
@@ -105,6 +106,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
   // A sale sent as a proposal (sald.forslag) has the proposal's state, the latest for the rabbit; the others were
   // written at Skicka. Blank when the register has no sale in the year, e.g. one in January.
   const saleState = (x: Row) => {
+    if ((x.e.sald?.ar ?? 0) > view.year) return "Efter 31 december";
     if (x.e.sald?.forslag != null) {
       const p = view.forslag.filter((f) => f.individual_id === x.id).at(-1);
       if (p?.state === "foreslagen") return "Väntar på genbanksansvarig";
@@ -222,7 +224,11 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
               {rabbitCells(s.individual_id)}
               <td>{when(s.ar, s.manad, s.dag)}</td>
               <td>{herdText(s.till)}</td>
-              <td>Registrerad under året</td>
+              <td>
+                {view.sales.some((x) => x.individual_id === s.individual_id)
+                  ? "Registrerad under året"
+                  : "Ångrad efter inskick"}
+              </td>
               <td />
             </tr>
           ))}
@@ -238,6 +244,56 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
             <tr key={x.id}>{rabbitCells(x.id)}</tr>
           ))}
         </Table>
+      )}
+      {(!!sub.health || !!sub.defects?.length) && (
+        <section className={styles.detailSection}>
+          <h3 className={styles.detailHead}>Hälsa</h3>
+          {sub.health === "inga" && <p>Inga sjukdomar i besättningen.</p>}
+          {sub.health === "ja" && (
+            <p>
+              {diseases.length || sub.defects?.length
+                ? "Sjukdomsfall eller defekter:"
+                : "Sjukdomsfall eller defekter, men inga är ifyllda."}
+            </p>
+          )}
+          {diseases.map(({ key, label }) => {
+            const d = sub.diseases![key]!;
+            return (
+              <p key={key}>
+                {label}
+                {d.namn ? ` (${d.namn})` : ""}: {d.antal}{" "}
+                {d.antal === 1 ? "kanin" : "kaniner"}
+                {d.alder ? `, ålder ${d.alder}` : ""}.
+              </p>
+            );
+          })}
+          {(sub.defects ?? []).map((d) => (
+            <p key={d.individual_id}>
+              Defekt, {numberOf(d.individual_id)}:{" "}
+              {d.beskrivning ?? "ingen beskrivning"}.
+            </p>
+          ))}
+        </section>
+      )}
+      {sub.ending_genbank && (
+        <section className={styles.detailSection}>
+          <h3 className={styles.detailHead}>Avslutar besättningen</h3>
+          {sub.membership_after_end && (
+            <p>
+              {sub.membership_after_end === "avsluta_medlemskap"
+                ? "Avslutar också medlemskapet."
+                : "Är kvar i föreningen som medlem utan besättning."}
+            </p>
+          )}
+        </section>
+      )}
+      {sub.message?.trim() && (
+        <section className={styles.detailSection}>
+          <h3 className={styles.detailHead}>
+            Meddelande till genbanksansvarig
+          </h3>
+          <p className={styles.detailMessage}>{sub.message}</p>
+        </section>
       )}
       {(view.litters.length > 0 || bought.length > 0) && (
         <>
@@ -287,60 +343,16 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
               <td className={styles.num}>{r.number}</td>
               <td>{r.name ?? ""}</td>
               <td>{fmtDate(r.kopt!.datum)}</td>
-              <td>{r.kopt!.fran ?? "–"}</td>
+              <td>
+                {r.kopt!.fran == null
+                  ? "–"
+                  : isOutsideGenebankHerd(r.kopt!.fran)
+                    ? "utanför genbanken"
+                    : r.kopt!.fran}
+              </td>
             </tr>
           ))}
         </Table>
-      )}
-      {(!!sub.health || !!sub.defects?.length) && (
-        <section className={styles.detailSection}>
-          <h3 className={styles.detailHead}>Hälsa</h3>
-          {sub.health === "inga" && <p>Inga sjukdomar i besättningen.</p>}
-          {sub.health === "ja" && (
-            <p>
-              {diseases.length || sub.defects?.length
-                ? "Sjukdomsfall eller defekter:"
-                : "Sjukdomsfall eller defekter, men inga är ifyllda."}
-            </p>
-          )}
-          {diseases.map(({ key, label }) => {
-            const d = sub.diseases![key]!;
-            return (
-              <p key={key}>
-                {label}
-                {d.namn ? ` (${d.namn})` : ""}: {d.antal}{" "}
-                {d.antal === 1 ? "kanin" : "kaniner"}
-                {d.alder ? `, ålder ${d.alder}` : ""}.
-              </p>
-            );
-          })}
-          {(sub.defects ?? []).map((d) => (
-            <p key={d.individual_id}>
-              Defekt, {numberOf(d.individual_id)}:{" "}
-              {d.beskrivning ?? "ingen beskrivning"}.
-            </p>
-          ))}
-        </section>
-      )}
-      {sub.ending_genbank && (
-        <section className={styles.detailSection}>
-          <h3 className={styles.detailHead}>Avslutar genbanken</h3>
-          {sub.membership_after_end && (
-            <p>
-              {sub.membership_after_end === "avsluta_medlemskap"
-                ? "Avslutar också medlemskapet."
-                : "Är kvar som medlem utan genbank."}
-            </p>
-          )}
-        </section>
-      )}
-      {sub.message?.trim() && (
-        <section className={styles.detailSection}>
-          <h3 className={styles.detailHead}>
-            Meddelande till genbanksansvarig
-          </h3>
-          <p className={styles.detailMessage}>{sub.message}</p>
-        </section>
       )}
     </div>
   );

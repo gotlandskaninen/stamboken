@@ -227,3 +227,57 @@ describe("SubmittedDetails, Codex on #435", () => {
     ).toBeTruthy();
   });
 });
+
+describe("SubmittedDetails, Opus on #435", () => {
+  const v = () =>
+    view({
+      rabbits: [
+        // id order is the opposite of number order
+        rabbit(1, { number: "G9001-10" }),
+        rabbit(2, { number: "G9001-9" }),
+        rabbit(3, { kopt: { datum: "2026-04-01", fran: "GX1" } }),
+      ],
+      report: report({
+        rabbits: {
+          "2": { val: "kvar", vikt: 3 },
+          "1": { val: "kvar", vikt: 3 },
+          "3": {
+            val: "sald",
+            sald: { till: "G5678", ar: 2027, manad: 1, dag: 8 },
+          },
+        },
+        // undone with Ångra after the report was sent: the register has no sale left
+        salda_direkt: [
+          { individual_id: 4, till: "G5678", ar: 2026, manad: 3, dag: 2 },
+        ],
+        message: "Hej",
+      }),
+    });
+
+  it("lists the rabbits by number, as the form and the extract do", () => {
+    render(<SubmittedDetails view={v()} />);
+    const rows = within(table(/Finns kvar/)).getAllByRole("row");
+    expect(rows[1].textContent).toContain("G9001-9");
+    expect(rows[2].textContent).toContain("G9001-10");
+  });
+
+  it("names a sale after 31 December, an undone direct sale and a purchase from outside", () => {
+    render(<SubmittedDetails view={v()} />);
+    const salda = within(table(/Sålda \(2\)/));
+    expect(salda.getByText("Efter 31 december")).toBeTruthy();
+    expect(salda.getByText("Ångrad efter inskick")).toBeTruthy();
+    expect(
+      within(table(/Köpta under 2026/)).getByText("utanför genbanken"),
+    ).toBeTruthy();
+  });
+
+  it("puts the member's message before what the register has now", () => {
+    render(<SubmittedDetails view={v()} />);
+    const message = screen.getByText("Hej");
+    const register = screen.getByText(/I Stamboken för 2026/);
+    expect(
+      message.compareDocumentPosition(register) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});

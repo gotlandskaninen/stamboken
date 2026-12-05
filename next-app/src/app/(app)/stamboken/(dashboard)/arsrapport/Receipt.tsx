@@ -79,7 +79,8 @@ export function Receipt({
     window.scrollTo({ top: 0 });
     headRef.current?.focus();
   }, [focusOnMount]);
-  const sum = receipt?.summary ?? summaryOf(view);
+  // the receipt's own numbers only until the view has this submission: a retry returns the first one's receipt
+  const sum = receipt && !refreshed ? receipt.summary : summaryOf(view);
   // Right after Skicka the view still has the submission before it (or none) until it is fetched again: no rabbit by
   // rabbit list until then, so the numbers and the lists are of the same submission.
   const showDetails = !!report?.submitted && (!receipt || refreshed);
