@@ -733,7 +733,8 @@ export function isDone(
   submitted?: BodyEntry["sald"] | null, // the rabbit's sale in report.submitted
   canSell = true,
 ): boolean {
-  if (ending) return true; // 5.7: an ending genebank needs neither choice nor weight
+  // 5.7: an ending genebank needs neither choice nor weight, but a Död it chose needs its year (Opus #167)
+  if (ending) return !e?.val || complete(e);
   if (!e || e.val === null) return r.state !== "att_valja";
   if (e.val === "ej_angiven") return true; // P44: kept from a paper submission
   if (!complete(e)) return false;
@@ -1227,6 +1228,9 @@ export function paperKey(
       return { ...state, field: "reason" };
     if (field === "other_reason") return { ...state, field: "reason_text" };
     if (field === "reason_text" && needsReason) return state;
+    // a death's year, then its month (Jonas 2026-12-05: the year is the member's choice, the month optional)
+    if (field === "year")
+      return needsReason ? state : { ...state, field: "month" };
     if (field !== "val") return { ...state, field: "number" };
   }
   return state;

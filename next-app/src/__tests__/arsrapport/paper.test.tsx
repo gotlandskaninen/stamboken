@@ -267,7 +267,7 @@ describe("ReportForm on paper", () => {
     expect(screen.getByRole("group", { name: /G9002-77/ })).toBeTruthy();
   });
 
-  it("returns to the number from År or Anteckning", () => {
+  it("goes År, Månad, number on Enter, and back from Anteckning", () => {
     renderPaper();
     typeNumber("2");
     fireEvent.keyDown(within(row(2)).getByLabelText("Finns kvar"), {
@@ -275,8 +275,13 @@ describe("ReportForm on paper", () => {
     });
     const year = within(row(2)).getByLabelText("År");
     expect(document.activeElement).toBe(year); // the year first (Jonas 2026-12-05)
+    fireEvent.keyDown(year, { key: "Enter" }); // no year yet: it stays
+    expect(document.activeElement).toBe(year);
     fireEvent.change(year, { target: { value: "2026" } });
     fireEvent.keyDown(year, { key: "Enter" });
+    const month = within(row(2)).getByLabelText("Månad (frivillig)");
+    expect(document.activeElement).toBe(month);
+    fireEvent.keyDown(month, { key: "Enter" });
     const number = screen.getByLabelText("Nummer efter G9001-");
     expect(document.activeElement).toBe(number);
     const note = within(row(2)).getByLabelText("Anteckning");

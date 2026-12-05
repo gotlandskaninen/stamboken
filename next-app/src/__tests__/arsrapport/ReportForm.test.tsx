@@ -2842,6 +2842,9 @@ describe("ReportForm", () => {
     );
     render(<ReportForm env="demo" view={view()} actions={a} />);
     choose(2, "Död");
+    fireEvent.change(within(row(2)).getByLabelText("År"), {
+      target: { value: "2026" },
+    });
     send();
     const box = (await screen.findByText("1 kanin är inte klar")).closest(
       "div",
