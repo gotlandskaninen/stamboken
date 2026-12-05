@@ -7,7 +7,7 @@ from utils.herd_tracking import HerdTrackingError
 from utils.individual_commands import IndividualRefused
 
 from .common import json_login_required, problem
-from .inbox import _command_problem
+from .inbox import _command_problem, _invalidate
 
 sale_request_bp = Blueprint("sale_request", __name__, url_prefix="/api/v2")
 
@@ -65,11 +65,12 @@ def create_request():
 @json_login_required
 def approve_request(request_id):
     try:
-        sale_request.approve(_user(), request_id, _body().get("sale_date"))
+        approved = sale_request.approve(_user(), request_id, _body().get("sale_date"))
     except sale_request.SaleRequestError as exc:
         return _refused(exc)
     except (IndividualRefused, HerdTrackingError) as exc:  # the register's no: the request keeps waiting
         return _command_problem(exc)
+    _invalidate(approved.individual)  # after the commit, as the inbox's sale
     return jsonify({"state": "godkand"}), 200
 
 

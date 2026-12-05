@@ -175,3 +175,57 @@ class TestSaleRequest(ArsrapportTest):
         self.assertEqual(self.answer(request_id, "godkann").status_code, 409)
         self.assertEqual(self.mails("forsaljning.begaran"), [])
         self.assertEqual(self.mails("forsaljning.svar"), [])
+
+    def test_the_notice_is_not_mailed_twice(self):
+        request_id = self.ask().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        unmailed = db.Notice.select().where(db.Notice.kind.startswith("forsaljning"), db.Notice.mailed_at.is_null())
+        self.assertEqual(list(unmailed), [])  # each party's own mail tells: the daily digest leaves them out
+
+    def test_only_the_parties_see_a_request(self):
+        request_id = self.ask().get_json()["id"]
+        for action in ("godkann", "avvisa", "dra-tillbaka"):
+            with self.subTest(action):
+                response = self.answer(request_id, action, user=self.viewer, reason="Nej.")
+                self.assertEqual(response.status_code, 404, response.get_json())
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")
+
+    def test_a_seller_nobody_can_mail_is_not_asked(self):
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+        response = self.ask()
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.UNREACHABLE))
+        self.assertFalse(db.SaleRequest.select().exists())
+
+    def test_a_reason_without_contact_details(self):
+        request_id = self.ask().get_json()["id"]
+        response = self.answer(request_id, "avvisa", reason="Ring mig på 070-123 45 67.")
+        self.assertEqual((response.status_code, response.get_json()["field"]), (400, "reason"))
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")
+
+    def test_sold_the_ordinary_way_meanwhile(self):
+        request_id = self.ask().get_json()["id"]
+        row = ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        reject = self.answer(request_id, "avvisa", reason="Redan såld.")
+        self.assertEqual(reject.status_code, 409, reject.get_json())
+        self.as_(self.owner)
+        [shown] = self.client.get(URL, query_string={"herd": "G1"}).get_json()["sent"]
+        self.assertEqual(shown["state"], "godkand")
+        request = db.SaleRequest.get_by_id(request_id)
+        self.assertEqual((request.herd_tracking_id, request.decided_by_id), (row.id, None))
+        transfers = db.HerdTracking.select().where(
+            db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.kind == "TRANSFER"
+        )
+        self.assertEqual(transfers.count(), 1)  # no second sale
+        self.assertEqual(self.mails("forsaljning.svar"), [])  # nobody is told
+
+    def test_approving_after_the_ordinary_sale_settles_it(self):
+        request_id = self.ask().get_json()["id"]
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        response = self.answer(request_id, "godkann")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        request = db.SaleRequest.get_by_id(request_id)
+        self.assertEqual((request.state, request.decided_by_id), ("godkand", self.seller.id))
+        transfers = db.HerdTracking.select().where(
+            db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.kind == "TRANSFER"
+        )
+        self.assertEqual(transfers.count(), 1)

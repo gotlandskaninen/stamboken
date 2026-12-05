@@ -21,6 +21,7 @@ from utils.database import (
     SaleRequest,
     current_holder_row,
 )
+from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
 from utils.individual_commands import lock_individual_for_edit, record_sale
 from utils.mail import enqueue_mail, mail_kind
 from utils.purchase_notice import _in_genebank
@@ -35,6 +36,9 @@ WAITING = "Kaninen har redan en begäran som väntar på svar."
 DECIDED = "Begäran är redan besvarad."
 MOVED = "Kaninen står inte längre i din besättning. Avvisa begäran."
 NO_REASON = "Skriv varför du avvisar begäran."
+# shortcut: until the request can go straight to genbanksansvarig (#374 step 3), a seller nobody can mail is refused
+UNREACHABLE = "Säljaren kan inte få frågan i Stamboken. Kontakta genbanksansvarig."
+ONLY = {"from_herd": "Bara säljarens besättning svarar på begäran.", "to_herd": "Bara köparen drar tillbaka begäran."}
 
 
 class SaleRequestError(Exception):
@@ -103,6 +107,9 @@ def create(user, herd_code, number, sale_date) -> SaleRequest:
         lock_individual_for_edit(rabbit.id)
         rabbit = Individual.get_by_id(rabbit.id)
         seller = _seller(rabbit, herd)  # again under the lock
+        member = inbox.herd_holder(seller.id)
+        if member is None or not member.email:
+            raise SaleRequestError(409, UNREACHABLE, field="number")
         if error := _sale_refused(rabbit, herd, sale_date, user):
             raise SaleRequestError(400, error, field="sale_date")
         if (
@@ -124,9 +131,8 @@ def create(user, herd_code, number, sale_date) -> SaleRequest:
                 )
         except IntegrityError:
             raise SaleRequestError(409, WAITING, field="number") from None
-        member = inbox.herd_holder(seller.id)
-        if member is not None and member.user_id is not None:
-            inbox.notify(member.user_id, "forsaljning_begard", None, individual=rabbit.id)
+        if member.user_id is not None:  # the mail tells too: the daily digest leaves the notice out
+            inbox.notify(member.user_id, "forsaljning_begard", None, individual=rabbit.id, mailed=True)
         _mail("forsaljning.begaran", member, request, user)
     return request
 
@@ -140,16 +146,22 @@ def _mail(kind, member, request, user):
             {"request_id": request.id},
             ref=("sale_request", request.id),
             herd=request.from_herd_id if kind == "forsaljning.begaran" else request.to_herd_id,
+            genebank=request.to_herd.genebank_id,  # the seller's too: rabbits never change genebank
             dedupe_key=f"{kind}:{request.id}",
             created_by=user.id,
         )
 
 
-def _locked(request_id):
-    """The waiting request under the rabbit's lock, then its own."""
+def _locked(request_id, user, side):
+    """
+    The waiting request for its party `side` ("from_herd", the seller, or "to_herd", the buyer), checked before any
+    lock: anyone else gets 404. Then the rabbit's lock and the request's own.
+    """
     request = SaleRequest.get_or_none(SaleRequest.id == request_id)
-    if request is None:
+    if request is None or not (user.owns_herd_of(request.from_herd) or user.owns_herd_of(request.to_herd)):
         raise SaleRequestError(404, "Begäran finns inte.")
+    if not user.owns_herd_of(getattr(request, side)):
+        raise SaleRequestError(403, ONLY[side])
     lock_individual_for_edit(request.individual_id)
     request = SaleRequest.select().where(SaleRequest.id == request_id).for_update().get()
     if request.state != "vantar":
@@ -161,10 +173,37 @@ def _decided(request, user, state, **fields):
     SaleRequest.update(state=state, decided_by=user.id, decided_at=inbox.now(), **fields).where(
         SaleRequest.id == request.id
     ).execute()
+    member = inbox.herd_holder(request.to_herd_id)
+    _mail("forsaljning.svar", member, request, user)
     if request.requested_by_id is not None:
         notice = "forsaljning_godkand" if state == "godkand" else "forsaljning_avvisad"
-        inbox.notify(request.requested_by_id, notice, None, individual=request.individual_id)
-    _mail("forsaljning.svar", inbox.herd_holder(request.to_herd_id), request, user)
+        mailed = member is not None and bool(member.email) and member.user_id == request.requested_by_id
+        inbox.notify(request.requested_by_id, notice, None, individual=request.individual_id, mailed=mailed)
+
+
+def _settle_sold(requests, user=None):
+    """
+    Waiting requests whose rabbit the seller sold to the buyer the ordinary way (Sälj individ): approved with that
+    sale, not a second one, and nobody is told. Returns the ids settled.
+    """
+    settled = []
+    for request in requests:
+        if holder := _sold_to_buyer(request):
+            SaleRequest.update(
+                state="godkand",
+                decided_by=user.id if user else None,
+                decided_at=inbox.now(),
+                herd_tracking_id=holder.id,
+            ).where(SaleRequest.id == request.id, SaleRequest.state == "vantar").execute()
+            settled.append(request.id)
+    return settled
+
+
+def _sold_to_buyer(request):
+    """The rabbit's holder row when it stands in the buyer's herd. A rabbit without rows is in its origin herd, which
+    was the seller's when the request was made, so never the buyer's."""
+    holder = current_holder_row(request.individual_id)
+    return holder if holder is not None and holder.herd_id == request.to_herd_id else None
 
 
 def approve(user, request_id, sale_date=None) -> SaleRequest:
@@ -174,10 +213,10 @@ def approve(user, request_id, sale_date=None) -> SaleRequest:
     """
     sale_date = _date(sale_date) if sale_date is not None else None
     with DB_PROXY.atomic():
-        request = _locked(request_id)
+        request = _locked(request_id, user, "from_herd")
         seller = request.from_herd
-        if not user.owns_herd_of(seller):
-            raise SaleRequestError(403, "Bara säljarens besättning svarar på begäran.")
+        if _settle_sold([request], user):
+            return SaleRequest.get_by_id(request.id)
         rabbit = Individual.get_by_id(request.individual_id)
         if rabbit.current_herd.id != seller.id:
             raise SaleRequestError(409, MOVED)
@@ -196,10 +235,14 @@ def reject(user, request_id, reason) -> SaleRequest:
         raise SaleRequestError(400, NO_REASON, field="reason")
     if len(reason) > REASON_MAX:
         raise SaleRequestError(400, f"Skälet får vara högst {REASON_MAX} tecken.", field="reason")
+    try:  # the buyer reads it, as a report's reasons are read (arsrapport._text)
+        reject_contact_details(reason)
+    except HerdTrackingInvalid:
+        raise SaleRequestError(400, "Skriv inga telefonnummer eller e-postadresser här.", field="reason") from None
     with DB_PROXY.atomic():
-        request = _locked(request_id)
-        if not user.owns_herd_of(request.from_herd):
-            raise SaleRequestError(403, "Bara säljarens besättning svarar på begäran.")
+        request = _locked(request_id, user, "from_herd")
+        if _sold_to_buyer(request):  # the list settles it as approved
+            raise SaleRequestError(409, "Kaninen står redan i köparens besättning. Ladda om sidan.")
         _decided(request, user, "avvisad", reason=reason)
     return SaleRequest.get_by_id(request.id)
 
@@ -207,9 +250,7 @@ def reject(user, request_id, reason) -> SaleRequest:
 def retract(user, request_id) -> None:
     """The buyer takes the request back while it waits; nobody is told."""
     with DB_PROXY.atomic():
-        request = _locked(request_id)
-        if not user.owns_herd_of(request.to_herd):
-            raise SaleRequestError(403, "Bara köparens besättning kan dra tillbaka begäran.")
+        request = _locked(request_id, user, "to_herd")
         SaleRequest.update(state="atertagen", decided_by=user.id, decided_at=inbox.now()).where(
             SaleRequest.id == request.id
         ).execute()
@@ -234,6 +275,8 @@ def _json(request, side):
 def listing(user, herd_code):
     """The herd's waiting requests as the seller (to answer), and as the buyer: waiting or decided lately."""
     herd = _herd(user, herd_code)
+    waiting = (SaleRequest.from_herd == herd.id) | (SaleRequest.to_herd == herd.id)
+    _settle_sold(SaleRequest.select().where(waiting, SaleRequest.state == "vantar"))
     since = inbox.now() - timedelta(days=SHOWN_DAYS)
     to_answer = SaleRequest.select().where(SaleRequest.from_herd == herd.id, SaleRequest.state == "vantar")
     sent = SaleRequest.select().where(

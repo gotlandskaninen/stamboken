@@ -695,7 +695,7 @@ säljarens skäl i rutan i 14 dagar; har du köpt kaninen och kommer inte övere
 säljaren, kontakta genbanksansvarig.
 
 **Du är säljaren.** Begäran visas under **Att göra** med märket **Försäljning**, till
-exempel "G1398 (Anna Andersson) ber dig godkänna försäljningen av G1274-2312 Kanel."
+exempel "G9001 (Anna Andersson) ber dig godkänna försäljningen av G9002-2512 Kanel."
 Klicka raden. Kontrollera **Säljdatum**, som köparen har fyllt i, och rätta det om det är
 fel. Klicka **Godkänn försäljningen**, så registreras en vanlig försäljning till köparens
 besättning med samma regler som under [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin).
