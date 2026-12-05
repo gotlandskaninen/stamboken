@@ -2394,7 +2394,14 @@ LEGACY_GENEBANK_CHANGE_NOTE = "Genbanksbyte av admin via legacy"
 
 @number_assets.finishing  # inside a caller's transaction, teardown_request finishes instead
 def update_individual(
-    form, user_uuid, issue_digital=False, genebank_change_reason=None, clear_nulls=False, buyer=None, legacy=False
+    form,
+    user_uuid,
+    issue_digital=False,
+    genebank_change_reason=None,
+    clear_nulls=False,
+    buyer=None,
+    legacy=False,
+    herd_years=None,
 ):
     """
     Updates the individual `form["id"]` by the values in `form`, if the user identified by `user_uuid`
@@ -2405,7 +2412,8 @@ def update_individual(
     LEGACY_GENEBANK_CHANGE_NOTE, the v2 certificate routes the body's reason; the legacy certificate
     routes pass none, and their form drops herd). `clear_nulls` (v2) clears the death and castration
     fields sent as null. `buyer` (v2) is the buyer outside the association on a sale to GX1/MX1, which every
-    caller requires except the legacy app's two routes (`legacy`), whose forms cannot send one.
+    caller requires except the legacy app's two routes (`legacy`), whose forms cannot send one. `herd_years`: the
+    origin_move_herd_years a caller holding the rabbit's lock already locked first (None: read here).
     """
     user = fetch_user_info(user_uuid)
     if user is None:
@@ -2424,9 +2432,9 @@ def update_individual(
             return {"status": "error", "message": f"{exception}"}
     if Individual.get(Individual.id == form["id"]).voided:
         return {"status": "error", "message": "Individual not found"}
-    origin = form.get("origin_herd")
     # A numbered litter that follows its single kit to another herd takes its next number there (#397).
-    herd_years = origin_move_herd_years(form.get("breeding"), origin.get("herd")) if isinstance(origin, dict) else ()
+    if herd_years is None:
+        herd_years = origin_move_herd_years(form["id"], form.get("breeding"), form.get("origin_herd"))
     try:
         individual = execute(
             user,

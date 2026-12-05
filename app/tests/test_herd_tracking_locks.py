@@ -452,6 +452,61 @@ class TestMovedLitterLockOrder(DatabaseTest):
         self.assertEqual(db.Breeding.get_by_id(litter.id).litter_number, 1)
 
 
+@unittest.skipUnless(_USE_POSTGRES, "row locks need PostgreSQL")
+class TestOriginMoveLockOrder(DatabaseTest):
+    """
+    A single kit's numbered litter that follows its origin herd change locks both herd/years before the litter and
+    the rabbit, as every other path does; a rabbit moved into another herd's litter keeps its origin and locks no
+    herd/year when its form echoes it, as the certificate routes' does (#397).
+    """
+
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+        self.g1, self.g2 = self.herds[0], self.herds[1]
+        self.litter = db.Breeding.create(
+            breeding_herd_id=self.g1, birth_date=date(2025, 3, 1), litter_number=1, litter_size=1
+        )
+        self.g2_litter = db.Breeding.create(
+            breeding_herd_id=self.g2, birth_date=date(2025, 4, 1), litter_number=1, litter_size=1
+        )
+        self.kit = make_individual(self.g1, "G1-2511", date(2025, 3, 1))
+        db.Individual.update(breeding=self.litter).where(db.Individual.id == self.kit.id).execute()
+        ht_row("BIRTH", individual=self.kit, herd=self.g1, herd_tracking_date=date(2025, 3, 1))
+
+    def _locks(self, statements):
+        return [(sql, params) for sql, params in statements if _is_lock(sql)]
+
+    def test_the_patch_locks_both_herd_years_before_the_litter_and_the_rabbit(self):
+        self.client.post("/api/login", json={"username": "admin", "password": "pass"})
+        with capture_sql() as statements:
+            body = {"origin_herd": {"herd": "G2"}, "breeding": self.litter.id}
+            response = self.client.patch(f"/api/individual/{self.kit.number}", json=body)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(db.Individual.get_by_id(self.kit.id).number, "G2-2521")
+        locks = self._locks(statements)
+        self.assertIn('FROM "breeding"', locks[0][0])
+        self.assertTrue({self.g1.id, self.g2.id, 2025} <= set(locks[0][1]), locks[0])
+        first_ind = next(i for i, (sql, _) in enumerate(locks) if 'FROM "individual"' in sql)
+        for lock in locks[first_ind:]:
+            if 'FROM "breeding"' in lock[0]:
+                self.assertIn(lock, locks[:first_ind], "no Breeding lock taken after the rabbit's")
+
+    def test_an_echoed_origin_in_another_herds_litter_locks_no_herd_year(self):
+        g2_litter = self.g2_litter
+        db.Individual.update(breeding=g2_litter).where(db.Individual.id == self.kit.id).execute()  # MoveToLitter
+        db.Breeding.update(litter_number=None).where(db.Breeding.id == self.litter.id).execute()
+        form = {"id": self.kit.id, "number": "G1-2511", "herd": "G1", "origin_herd": {"herd": "G1"}}
+        form.update(breeding=g2_litter.id, notes="intyg")
+        with capture_sql() as statements:
+            result = da.update_individual(form, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+        herd_year_locks = [params for sql, params in self._locks(statements) if 2025 in params]
+        self.assertEqual(herd_year_locks, [])
+
+
 @unittest.skipUnless(_USE_POSTGRES, "a second connection's uncommitted litter number needs PostgreSQL")
 class TestMovedIntoAnEmptyHerdYear(DatabaseTest):
     """

@@ -315,9 +315,7 @@ def execute(
     `herd_years`: origin_move_herd_years, the number spaces a litter that follows its kit moves between.
     """
     with DATABASE.atomic():
-        if herd_years:  # before any litter or rabbit, as update_breeding's move takes them (#397)
-            lock_herd_year(*herd_years[0], other=herd_years[1])
-        if not lock_individual_for_edit(individual_id, target_breeding, with_parents, lock_also):
+        if not lock_individual_for_edit(individual_id, target_breeding, with_parents, lock_also, herd_years):
             raise IndividualRefused("Individual not found")  # an unknown id: a 404 to the caller, not a 500
         individual = Individual.get_by_id(individual_id)
         target = canonical_breeding_id(target_breeding)
@@ -413,13 +411,15 @@ def canonical_breeding_id(value):
     raise ValueError(f"Unknown breeding event: '{value}''")
 
 
-def lock_individual_for_edit(individual_id, breeding_id=None, with_parents=False, also=()):
+def lock_individual_for_edit(individual_id, breeding_id=None, with_parents=False, also=(), herd_years=()):
     """
     Lock an individual edit in the global order: its Breeding
     row(s) first — the stored one plus `breeding_id` if the edit moves it — then the
     individual. update_breeding holds Breeding → kits, so individual-first could deadlock.
     `with_parents`: the edit also runs update_breeding (certificates), which locks the
     litter's parents — lock them with the individual in the same ascending call, and so for `also`.
+    `herd_years`: origin_move_herd_years, the number spaces locked before any litter, the stored one in the
+    same ascending call, as update_breeding's move takes them (#397).
     Returns the locked individual rows ([] if it does not exist).
 
     The stored breeding is read before any lock; if a concurrent edit moved the rabbit to
@@ -428,6 +428,8 @@ def lock_individual_for_edit(individual_id, breeding_id=None, with_parents=False
     """
     breeding_id = canonical_breeding_id(breeding_id)
     stored = Individual.select(Individual.breeding).where(Individual.id == individual_id).scalar()
+    if herd_years:
+        lock_herd_year(*herd_years[0], other=herd_years[1], also=stored)
     breeding_ids = {b for b in (stored, breeding_id) if b is not None}
     lock_breedings(breeding_ids)
     wanted = {individual_id, *also}
@@ -1069,15 +1071,22 @@ class ChangeOriginHerd(PolicyCommand):
         ctx.individual.number = Individual.get_by_id(ctx.individual.id).number  # moved: a later save keeps it
 
 
-def origin_move_herd_years(breeding_id, herd_code):
+def origin_move_herd_years(individual_id, breeding_id, origin):
     """
-    The (herd id, year) number spaces a numbered litter moves between when its single kit's origin herd becomes
-    `herd_code` (ChangeOriginHerd), for execute to lock before the rabbit; () when no numbered litter would move.
+    The (herd id, year) number spaces a numbered litter `breeding_id` moves between when its single kit's origin
+    herd becomes the form's `origin` (ChangeOriginHerd), for lock_individual_for_edit to lock before the litter and
+    the rabbit; () when no numbered litter would move: an origin echoed as stored (the certificate routes) moves none.
     """
+    herd_code = origin.get("herd") if isinstance(origin, dict) else None
+    try:
+        breeding_id = canonical_breeding_id(breeding_id)
+    except ValueError:  # refused by update_individual with its own message
+        return ()
     litter = Breeding.get_or_none(Breeding.id == breeding_id) if breeding_id is not None else None
     new = Herd.get_or_none(Herd.herd == herd_code) if isinstance(herd_code, str) else None
+    stored = Individual.select(Individual.origin_herd).where(Individual.id == individual_id).scalar()
     year = litter_year(litter) if litter is not None else None
-    if new is None or year is None or litter.litter_number is None or new.id == litter.breeding_herd_id_id:
+    if new is None or year is None or litter.litter_number is None or new.id in (stored, litter.breeding_herd_id_id):
         return ()
     return ((litter.breeding_herd_id_id, year), (new.id, year))
 
