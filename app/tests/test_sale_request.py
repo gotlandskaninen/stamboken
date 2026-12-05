@@ -793,18 +793,42 @@ class TestEscalation(SaleRequestCase):
                 verb = "godkänt" if state == "godkand" else "avvisat"
                 self.assertIn(f"Genbanksansvarig har {verb}", text)
                 self.assertNotIn("Kontakta genbanksansvarig", text)
-        self.assertEqual(self.mails("forsaljning.avgjord"), [])  # off until Jonas decides
+        self.assertEqual(self.mails("forsaljning.avgjord"), [])  # GX1 has no main member to tell
 
-    def test_the_seller_mail_is_ready_when_turned_on(self):
-        request_id = self.ask().get_json()["id"]
+    def test_the_seller_hears_that_genbanksansvarig_answered(self):
+        """Jonas 2026-12-05: the seller gets forsaljning.avgjord; nobody when the seller answers."""
+        self.answer(self.ask().get_json()["id"], "avvisa", reason="Inte såld.")
+        self.assertEqual(self.mails("forsaljning.avgjord"), [])
+        for action, body, subject, line in (
+            ("avvisa", {"reason": "Inte såld."}, "avvisat", "står kvar i G2"),
+            ("godkann", {}, "registrerat", "från G2 till G1"),
+        ):
+            with self.subTest(action):
+                request_id = self.ask().get_json()["id"]
+                sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+                self.assertEqual(self.answer(request_id, action, user=self.manager, **body).status_code, 200)
+                [(row, sent, text)] = [
+                    m for m in self.mails("forsaljning.avgjord") if m[0].params["request_id"] == request_id
+                ]
+                self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
+                self.assertEqual(sent, f"Genbanksansvarig har {subject} försäljningen av {self.rabbit.number}")
+                self.assertIn(line, text)
+                self.assertIn("Du svarade inte inom 14 dagar", text)
+
+    def test_genbanksansvarig_who_is_the_buyer_answers_and_is_named(self):
+        """Jonas 2026-12-05: a genbanksansvarig may answer their own herd's request ("de är allsmäktiga"), logged."""
+        self.manager.add_role("owner", self.buyer_herd.id)
+        request_id = self.ask(user=self.manager).get_json()["id"]
         sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
-        with mock.patch.object(sale_request, "TELL_SELLER_WHEN_MANAGER_DECIDES", True):
-            self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 200)
-        [(row, subject, text)] = self.mails("forsaljning.avgjord")
-        self.assertEqual(row.recipient_kind, "member")
-        self.assertEqual(subject, f"Genbanksansvarig har registrerat försäljningen av {self.rabbit.number}")
-        self.assertIn("från G2 till G1", text)
-        self.assertIn("Du svarade inte inom 14 dagar", text)
+        self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 200)
+        request = db.SaleRequest.get_by_id(request_id)
+        self.assertEqual((request.state, request.decided_by_id), ("godkand", self.manager.id))
+        sale = db.IndividualCommand.get(
+            db.IndividualCommand.individual == self.rabbit.id, db.IndividualCommand.command == "TransferIndividual"
+        )
+        self.assertEqual(sale.actor_id, self.manager.id)
+        ended = self.escalation().events.where(db.InboxEvent.kind == sale_request.ENDED_EVENT).get()
+        self.assertEqual(ended.user_id, self.manager.id)
 
     def test_only_the_buyers_genebank_managers_answer_and_only_escalated(self):
         request_id = self.ask().get_json()["id"]

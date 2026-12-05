@@ -1545,9 +1545,10 @@ svaret 409 ("Begäran har just gått till genbanksansvarig. Ladda om sidan och f
 efter kaninen. Ett godkännande registrerar försäljningen från säljarens besättning, också
 från GX1 eller MX1. Köparen får `forsaljning.svar`, som säger att genbanksansvarig har svarat, och händelsen
 `forsaljning_slut` får anteckningen "Genbanksansvarig har godkänt försäljningen." (eller avvisat). Varje slut
-stänger posten (`klar`) med `forsaljning_slut` och `lage`. Säljaren får inget mejl när genbanksansvarig har
-svarat: mejlet `forsaljning.avgjord` finns, men `TELL_SELLER_WHEN_MANAGER_DECIDES` är av tills det
-är bestämt. En stängd post gallras som ett meddelande, 13 månader efter stängningen.
+stänger posten (`klar`) med `forsaljning_slut` och `lage`. Säljarens huvudmedlem får mejlet `forsaljning.avgjord`
+när genbanksansvarig har svarat (inte för GX1/MX1, som saknar huvudmedlem). Också en genbanksansvarig som själv
+är köpare får svara (Jonas 2026-12-05). Den som svarade står som `decided_by` på begäran, som `actor` på
+försäljningens kommando (`TransferIndividual`) och på postens händelser. En stängd post gallras som ett meddelande, 13 månader efter stängningen.
 
 Min besättnings lista ger `escalated` på varje rad. Köparen ser "hos genbanksansvarig" och säljaren att
 frågan ligger där men att hen fortfarande kan svara.

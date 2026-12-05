@@ -72,9 +72,6 @@ WHY = {
     "saknar_epost": "Säljarens huvudmedlem saknar e-post eller ett aktivt medlemskap och kan inte få frågan.",
     "utanfor": "Kaninen står utanför genbanken.",
 }
-# shortcut: whether the seller hears that genbanksansvarig decided in their place waits for Jonas (#374); the mail
-# kind forsaljning.avgjord is ready, so turning this on is the whole change.
-TELL_SELLER_WHEN_MANAGER_DECIDES = False
 
 
 class SaleRequestError(Exception):
@@ -490,7 +487,9 @@ def _sender_address(item):
 def _decided(request, user, state, manager=False, **fields):
     """
     The answer, by the seller or `manager`: genbanksansvarig in the seller's place. The buyer's main member, the item's
-    sender or the account that asked hear it; the seller only once TELL_SELLER_WHEN_MANAGER_DECIDES is on.
+    sender or the account that asked hear it, and after genbanksansvarig the seller too (Jonas 2026-12-05). The one
+    who answered is the request's decided_by, the sale's actor and the user of the items' events: a genbanksansvarig
+    who is the buyer may answer too (Jonas 2026-12-05: "de är allsmäktiga").
     """
     member = inbox.herd_holder(request.to_herd_id)
     _mail("forsaljning.svar", member, request, user, manager=manager)
@@ -512,7 +511,7 @@ def _decided(request, user, state, manager=False, **fields):
             told = True
     elif request.requested_by_id is not None and (member is None or member.user_id != request.requested_by_id):
         _mail("forsaljning.svar", None, request, user, to="user", manager=manager)  # a family member or keeper asked
-    if manager and TELL_SELLER_WHEN_MANAGER_DECIDES:
+    if manager:  # GX1/MX1 have no main member: nobody to tell
         _mail("forsaljning.avgjord", inbox.herd_holder(request.from_herd_id), request, user)
     _end(request, state, user, told=told, manager=manager, **fields)
     if request.requested_by_id is not None:
@@ -814,7 +813,7 @@ def _reminder_mail(params):
 
 @mail_kind("forsaljning.avgjord", priority=1, category="T")
 def _decided_mail(params):
-    """To the seller herd's main member: genbanksansvarig answered in their place (TELL_SELLER_WHEN_MANAGER_DECIDES)."""
+    """To the seller herd's main member: genbanksansvarig answered in their place."""
     request = SaleRequest.get_or_none(SaleRequest.id == params["request_id"])
     if request is None or request.state not in ("godkand", "avvisad"):
         return None
