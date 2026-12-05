@@ -8,6 +8,7 @@ isort:skip_file
 """
 
 import os
+import threading
 import uuid
 from contextlib import contextmanager
 from datetime import date, timedelta
@@ -433,6 +434,177 @@ class TestRenumberLockOrder(DatabaseTest):
         self.assertEqual(params, sorted([low.id, high.id]), "one ascending call over every affected individual")
         self.assertLess(index, first_update)
         self.assertEqual(db.Individual.get_by_id(high.id).number, "G1-3011")
+
+
+class TestMovedLitterLockOrder(DatabaseTest):
+    """A litter moved to another year locks both years' litters in ONE ascending call before its own row (#397)."""
+
+    def test_both_herd_years_are_locked_first(self):
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2025, 12, 30), litter_number=4, litter_size=2
+        )
+        with capture_sql() as statements:
+            result = da.update_breeding({"id": litter.id, "birth_date": "2026-01-03"}, self.manager.uuid)
+        self.assertEqual(result["status"], "success", result)
+        locks = [params for sql, params in statements if _is_lock(sql) and 'FROM "breeding"' in sql]
+        self.assertTrue({2025, 2026} <= set(locks[0]), locks[0])
+        self.assertEqual(locks[1][0], litter.id, "then the litter's own row")
+        self.assertEqual(db.Breeding.get_by_id(litter.id).litter_number, 1)
+
+
+class TestMoveRefusedBeforeTheLock(DatabaseTest):
+    """A herd move the user may not make is refused before another herd's litters are locked (#397)."""
+
+    def test_an_owner_locks_no_herd_year_of_another_herd(self):
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2025, 3, 1), litter_number=1, litter_size=1
+        )
+        with capture_sql() as statements:
+            result = da.update_breeding({"id": litter.id, "breeding_herd": "G2"}, self.owner.uuid)
+        self.assertEqual(result, {"status": "error", "message": "Forbidden"})
+        self.assertEqual([sql for sql, _ in statements if _is_lock(sql)], [])
+
+
+@unittest.skipUnless(_USE_POSTGRES, "row locks need PostgreSQL")
+class TestOriginMoveLockOrder(DatabaseTest):
+    """
+    A single kit's numbered litter that follows its origin herd change locks both herd/years before the litter and
+    the rabbit, as every other path does; a rabbit moved into another herd's litter keeps its origin and locks no
+    herd/year when its form echoes it, as the certificate routes' does (#397).
+    """
+
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+        self.g1, self.g2 = self.herds[0], self.herds[1]
+        self.litter = db.Breeding.create(
+            breeding_herd_id=self.g1, birth_date=date(2025, 3, 1), litter_number=1, litter_size=1
+        )
+        self.g2_litter = db.Breeding.create(
+            breeding_herd_id=self.g2, birth_date=date(2025, 4, 1), litter_number=1, litter_size=1
+        )
+        self.kit = make_individual(self.g1, "G1-2511", date(2025, 3, 1))
+        db.Individual.update(breeding=self.litter).where(db.Individual.id == self.kit.id).execute()
+        ht_row("BIRTH", individual=self.kit, herd=self.g1, herd_tracking_date=date(2025, 3, 1))
+
+    def _locks(self, statements):
+        return [(sql, params) for sql, params in statements if _is_lock(sql)]
+
+    def test_the_patch_locks_both_herd_years_before_the_litter_and_the_rabbit(self):
+        self.client.post("/api/login", json={"username": "admin", "password": "pass"})
+        with capture_sql() as statements:
+            body = {"origin_herd": {"herd": "G2"}, "breeding": self.litter.id}
+            response = self.client.patch(f"/api/individual/{self.kit.number}", json=body)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(db.Individual.get_by_id(self.kit.id).number, "G2-2521")
+        locks = self._locks(statements)
+        self.assertIn('FROM "breeding"', locks[0][0])
+        self.assertTrue({self.g1.id, self.g2.id, 2025} <= set(locks[0][1]), locks[0])
+        first_ind = next(i for i, (sql, _) in enumerate(locks) if 'FROM "individual"' in sql)
+        for lock in locks[first_ind:]:
+            if 'FROM "breeding"' in lock[0]:
+                self.assertIn(lock, locks[:first_ind], "no Breeding lock taken after the rabbit's")
+
+    def test_a_viewer_locks_no_herd_year(self):
+        self.client.post("/api/login", json={"username": "spec", "password": "pass"})
+        with capture_sql() as statements:
+            body = {"origin_herd": {"herd": "G2"}, "breeding": self.litter.id}
+            response = self.client.patch(f"/api/individual/{self.kit.number}", json=body)
+        self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
+        self.assertEqual([params for sql, params in self._locks(statements) if 2025 in params], [])
+
+    def test_an_echoed_origin_in_another_herds_litter_locks_no_herd_year(self):
+        g2_litter = self.g2_litter
+        db.Individual.update(breeding=g2_litter).where(db.Individual.id == self.kit.id).execute()  # MoveToLitter
+        db.Breeding.update(litter_number=None).where(db.Breeding.id == self.litter.id).execute()
+        form = {"id": self.kit.id, "number": "G1-2511", "herd": "G1", "origin_herd": {"herd": "G1"}}
+        form.update(breeding=g2_litter.id, notes="intyg")
+        with capture_sql() as statements:
+            result = da.update_individual(form, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+        herd_year_locks = [params for sql, params in self._locks(statements) if 2025 in params]
+        self.assertEqual(herd_year_locks, [])
+
+
+@unittest.skipUnless(_USE_POSTGRES, "a second connection's uncommitted litter number needs PostgreSQL")
+class TestMovedIntoAnEmptyHerdYear(DatabaseTest):
+    """
+    A herd/year without a litter has no row to lock: a litter moved there while another transaction moves one in
+    takes the next number instead of answering 500 or 409, whether the other one's litter number or its rabbits'
+    numbers are what it finds taken (#397).
+    """
+
+    def setUp(self):
+        super().setUp()
+        g1 = self.herds[0]
+        self.first = db.Breeding.create(
+            breeding_herd_id=g1, birth_date=date(2025, 5, 1), litter_number=1, litter_size=2
+        )
+        self.second = db.Breeding.create(
+            breeding_herd_id=g1, birth_date=date(2024, 5, 1), litter_number=1, litter_size=2
+        )
+
+    def _move_second_while_first_commits(self, first_kit=None):
+        """
+        Move the first litter into G2 2026 on another connection, committed right after the second's move has read
+        the next number there; then move the second. Returns its result and how many numbers it tried.
+        """
+        from utils import individual_number_v2
+
+        moved, read, committed = threading.Event(), threading.Event(), threading.Event()
+
+        def move_first():
+            try:
+                with db.DATABASE.atomic():
+                    db.Breeding.update(breeding_herd_id=self.herds[1], birth_date=date(2026, 5, 1)).where(
+                        db.Breeding.id == self.first.id
+                    ).execute()
+                    if first_kit is not None:
+                        db.Individual.update(number="G2-2611").where(db.Individual.id == first_kit.id).execute()
+                    moved.set()
+                    read.wait(timeout=10)
+                committed.set()
+            finally:
+                db.DATABASE.close()
+
+        original = individual_number_v2._check_number_conflicts
+        tried = []
+
+        def check_after_the_commit(changes):
+            tried.append(changes[0]["new_litter_number"])
+            read.set()
+            if first_kit is not None:  # its rabbit's number must be visible to the check
+                committed.wait(timeout=10)
+            return original(changes)
+
+        thread = threading.Thread(target=move_first)
+        thread.start()
+        self.assertTrue(moved.wait(timeout=10))
+        with mock.patch.object(individual_number_v2, "_check_number_conflicts", side_effect=check_after_the_commit):
+            result = da.update_breeding(
+                {"id": self.second.id, "breeding_herd": "G2", "birth_date": "2026-06-01"}, self.admin.uuid
+            )
+        thread.join(timeout=10)
+        return result, tried
+
+    def test_the_second_move_takes_the_next_number(self):
+        result, tried = self._move_second_while_first_commits()
+        self.assertEqual(result["status"], "success", result)
+        self.assertEqual(tried, [1, 2], "the retry ran")
+        self.assertEqual(db.Breeding.get_by_id(self.second.id).litter_number, 2)
+
+    def test_the_first_ones_rabbit_at_the_same_position_is_no_conflict(self):
+        """Both litters have a rabbit at position 1: G2-2611, taken by the first, means litter 1 is, not a 409."""
+        first_kit = db.Individual.create(number="G1-2511", origin_herd=self.herds[0], breeding=self.first)
+        second_kit = db.Individual.create(number="G1-2411", origin_herd=self.herds[0], breeding=self.second)
+        ht_row("BIRTH", individual=second_kit, herd=self.herds[0], herd_tracking_date=date(2024, 5, 1))
+        result, tried = self._move_second_while_first_commits(first_kit)
+        self.assertEqual(result["status"], "success", result)
+        self.assertEqual(tried, [1, 2], "the retry ran")
+        self.assertEqual(db.Breeding.get_by_id(self.second.id).litter_number, 2)
+        self.assertEqual(db.Individual.get_by_id(second_kit.id).number, "G2-2621")
 
 
 class TestCanonicalBreedingId(DatabaseTest):

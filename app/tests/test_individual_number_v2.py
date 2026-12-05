@@ -76,6 +76,17 @@ class TestSuggestLitterNumber(DatabaseTest):
         result = suggest_litter_number(herd.herd, date(2030, 1, 15))
         self.assertEqual(result["suggested"], 1)
 
+    def test_same_day_litters_ordered_by_id_as_check_litter_order(self):
+        """Born the same day, the litter with the lower id comes first, as check_litter_order counts (#397)."""
+        herd = self.herds[0]
+        lower = db.Breeding.create(breeding_herd_id=herd)  # a mating without dates, its birth registered now
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 3, 3), litter_number=1, litter_size=3)
+        result = suggest_litter_number(herd.herd, date(2030, 3, 3), exclude_breeding_id=lower.id)
+        self.assertEqual(result["suggested"], 1)
+        self.assertEqual([c["suggested_litter_number"] for c in result["conflicts"]], [2])
+        # A litter not created yet comes after every one born that day.
+        self.assertEqual(suggest_litter_number(herd.herd, date(2030, 3, 3)), {"suggested": 2, "conflicts": []})
+
 
 class TestGenerateIndividualNumber(DatabaseTest):
     """Tests for generate_individual_number()."""
@@ -719,6 +730,85 @@ class TestProvisionalNumber(DatabaseTest):
         prov = provisional_number(b, bn2)
         self.assertEqual(prov, f"{herd.herd}-3011")
 
+    def test_provisional_none_when_the_retired_slot_fills_litter_size(self):
+        """Born 3: kit 1 unpromoted (slot 1 retired), two registered at 2 and 3. The third has no number (#397)."""
+        herd, b = self._litter(litter_size=3)
+        db.Individual.create(number="G1-3011", origin_herd=herd, breeding=b, voided=True, voided_at=datetime.now())
+        for slot, number in ((1, "G1-3012"), (2, "G1-3013")):
+            kit = db.Individual.create(number=number, origin_herd=herd, breeding=b)
+            db.Bunny.create(breeding=b, slot_order=slot, fate="registered", individual=kit)
+        third = db.Bunny.create(breeding=b, slot_order=3)
+        with self.assertRaises(ValueError) as ctx:
+            generate_individual_number(herd.herd, b)
+        self.assertEqual(str(ctx.exception), "litter_size")
+        self.assertIsNone(provisional_number(b, third))
+
+    def test_provisional_none_for_a_kit_past_litter_size(self):
+        """Born 2, nothing registered yet: the first two kits get a number, a third row none."""
+        herd, b = self._litter(litter_size=2)
+        kits = [db.Bunny.create(breeding=b, slot_order=slot) for slot in (1, 2, 3)]
+        self.assertEqual([provisional_number(b, kit) for kit in kits], ["G1-3011", "G1-3012", None])
+
+
+class TestNumberHeldElsewhere(DatabaseTest):
+    """A rabbit moved to another litter keeps its number: its old litter never mints that number again (#397)."""
+
+    def setUp(self):
+        super().setUp()
+        herd = self.herds[0]
+        self.old = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2030, 3, 1), litter_number=1, litter_size=4
+        )
+        moved_to = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 3, 2), litter_number=2)
+        db.Individual.create(number="G1-3011", origin_herd=herd, breeding=self.old)
+        db.Individual.create(number="G1-3012", origin_herd=herd, breeding=moved_to)  # moved out of the old litter
+        # Litter 10's first rabbit starts with litter 1's prefix but is no position of litter 1.
+        ten = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 12, 1), litter_number=10)
+        db.Individual.create(number="G1-30103", origin_herd=herd, breeding=ten)
+
+    def test_the_moved_rabbits_position_is_not_free(self):
+        state = _get_litter_state("G1", self.old)
+        self.assertEqual(state["available_positions"], [3, 4, 5, 6, 7, 8, 9])
+        # The rabbit is not the litter's any more: it counts neither as registered nor against litter_size.
+        self.assertEqual((state["current_count"], state["blocked_count"]), (1, 1))
+        self.assertEqual(generate_individual_number("G1", self.old), "G1-3013")
+        self.assertEqual(provisional_number(self.old, db.Bunny.create(breeding=self.old, slot_order=1)), "G1-3013")
+        with self.assertRaises(ValueError) as ctx:
+            generate_individual_number("G1", self.old, position=2)
+        self.assertEqual(str(ctx.exception), "position_taken")
+
+
+class TestPositionsInParsedForm(DatabaseTest):
+    """A litter's positions are read in parse_number's form, and every live rabbit in it counts against its size."""
+
+    def setUp(self):
+        super().setUp()
+        herd = self.herds[0]
+        self.first = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2030, 3, 1), litter_number=1, litter_size=4
+        )
+        self.second = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2030, 3, 2), litter_number=2, litter_size=1
+        )
+        db.Individual.create(number="G1-3011", origin_herd=herd, breeding=self.first)
+        db.Individual.create(number="G1-30013", origin_herd=herd, breeding=self.first)  # legacy, zero-padded: 3
+        db.Individual.create(number="G1-30012", origin_herd=herd, breeding=self.second)  # moved in, kept its number
+
+    def test_a_zero_padded_number_takes_its_position(self):
+        state = _get_litter_state("G1", self.first)
+        self.assertEqual((state["used_positions"], state["available_positions"][0]), ([1, 3], 4))
+        self.assertEqual(generate_individual_number("G1", self.first), "G1-3014")
+        with self.assertRaises(ValueError) as ctx:
+            generate_individual_number("G1", self.first, position=2)
+        self.assertEqual(str(ctx.exception), "position_taken")
+
+    def test_a_rabbit_moved_into_a_litter_counts_against_its_size(self):
+        state = _get_litter_state("G1", self.second)
+        self.assertEqual((state["current_count"], state["blocked_count"]), (1, 1))
+        with self.assertRaises(ValueError) as ctx:
+            generate_individual_number("G1", self.second)
+        self.assertEqual(str(ctx.exception), "litter_size")
+
 
 class TestNextIndividualNumberStored(DatabaseTest):
     """Legacy next_individual_number reads the stored Breeding.litter_number."""
@@ -765,6 +855,47 @@ class TestNextIndividualNumberStored(DatabaseTest):
         result = db.next_individual_number(herd.herd, "2030-03-25", b.id)
         self.assertEqual(result["status"], "success")
         self.assertEqual(result["number"], f"{herd.herd}-3012")
+
+
+class TestRenumberNumbersAnUnnumberedLitter(DatabaseTest):
+    """
+    A litter added without a number (the report), born before a numbered one, can take no number of its own; the
+    refusal says to renumber, so the renumber must number it and the order check must show it (#397).
+    """
+
+    def setUp(self):
+        super().setUp()
+        herd = self.herds[0]
+        self.unnumbered = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 3, 1), litter_size=3)
+        self.numbered = db.Breeding.create(
+            breeding_herd_id=herd, birth_date=date(2030, 5, 1), litter_number=1, litter_size=3
+        )
+        self.kit = db.Individual.create(number="G1-3011", origin_herd=herd, breeding=self.numbered)
+        # An older unnumbered litter whose rabbits carry numbers: a litter number would contradict them, left alone.
+        self.with_rabbits = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 2, 1), litter_size=3)
+        db.Individual.create(number="G1-3091", origin_herd=herd, breeding=self.with_rabbits)
+
+    def test_renumber_numbers_it_in_birth_order(self):
+        preview = renumber_litters("G1", 2030)["changes"]
+        self.assertEqual(
+            [(c["breeding_id"], c["old_litter_number"], c["new_litter_number"]) for c in preview],
+            [(self.unnumbered.id, None, 1), (self.numbered.id, 1, 2)],
+        )
+        renumber_litters("G1", 2030, confirm=True)
+        self.assertEqual(db.Breeding.get_by_id(self.unnumbered.id).litter_number, 1)
+        self.assertEqual(db.Breeding.get_by_id(self.numbered.id).litter_number, 2)
+        self.assertEqual(db.Individual.get_by_id(self.kit.id).number, "G1-3021")
+        self.assertIsNone(db.Breeding.get_by_id(self.with_rabbits.id).litter_number)
+        self.assertTrue(check_litter_order("G1", 2030)["consistent"])
+
+    def test_the_order_check_shows_it_but_the_registration_gate_does_not(self):
+        conflicts = check_litter_order("G1", 2030)["conflicts"]
+        self.assertEqual(
+            [(c["breeding_id"], c["current_litter_number"], c["suggested_litter_number"]) for c in conflicts],
+            [(self.unnumbered.id, None, 1), (self.numbered.id, 1, 2)],
+        )
+        # Promotion's gate (allow_gaps) blocks the herd's year only on numbered litters out of order, as before.
+        self.assertTrue(check_litter_order("G1", 2030, allow_gaps=True)["consistent"])
 
 
 class TestRenumberMovesVoided(DatabaseTest):
@@ -893,6 +1024,16 @@ class TestRegisterBirthAssignsLitterNumber(DatabaseTest):
         # All three distinct, all persisted.
         numbers = {db.Breeding.get_by_id(b.id).litter_number for b in (b_feb, b_may, b_mar)}
         self.assertEqual(numbers, {1, 2, 3})
+
+    def test_same_day_birth_of_a_lower_id_surfaces_the_conflict(self):
+        """The order check counts a lower id first on the same day: the birth says so, so the UI offers a renumber."""
+        herd = self.herds[0]
+        first, second = db.Breeding.create(breeding_herd_id=herd), db.Breeding.create(breeding_herd_id=herd)
+        da.register_birth({"id": second.id, "date": "2024-03-03", "litter_size": 4}, self.admin.uuid)  # -> 1
+        result = da.register_birth({"id": first.id, "date": "2024-03-03", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+        self.assertFalse(check_litter_order(herd.herd, 2024)["consistent"])
+        self.assertIn("litter_number_conflicts", result)
 
 
 class TestCreateIndividualRecord(DatabaseTest):

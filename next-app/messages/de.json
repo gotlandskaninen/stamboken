@@ -630,6 +630,7 @@
       "affected": "{{count}} Kaninchen sind betroffen",
       "paperWarning": "{{count}} Papierzertifikate sind betroffen — diese müssen manuell ausgetauscht werden",
       "newLitterNumber": "Wurfnummer (neu)",
+      "renumberChanged": "Die Würfe haben sich geändert, seit die Liste angezeigt wurde. Prüfen Sie die neue Liste und versuchen Sie es erneut.",
       "renumberFailed": "Die Würfe konnten nicht neu nummeriert werden",
       "renumberManagerRequired": "Eine Neunummerierung, die registrierte Kaninchen betrifft, darf nur von Genbankverantwortlichen durchgeführt werden"
     },

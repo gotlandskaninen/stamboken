@@ -642,6 +642,7 @@
       "affected": "{{count}} kaniner påverkas",
       "paperWarning": "{{count}} pappersintyg påverkas — dessa måste bytas ut manuellt",
       "newLitterNumber": "Kullnummer (ny)",
+      "renumberChanged": "Kullarna har ändrats sedan listan visades. Se den nya listan och försök igen.",
       "renumberFailed": "Kunde inte numrera om kullarna",
       "renumberManagerRequired": "Omnumrering som påverkar registrerade kaniner kräver genbanksansvarig"
     },

@@ -73,9 +73,11 @@ from utils.herd_tracking import BIRTH_HERD_CHANGED_REASON  # isort:skip
 from utils.herd_tracking import HerdTrackingError  # isort:skip
 from utils.herd_tracking import record_herd_tracking, replace_birth_row  # isort:skip
 from utils.herd_tracking import is_manager_of  # isort:skip
-from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, RosterAliveExceeds6w  # isort:skip
+from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, LITTER_SIZE6W_NEGATIVE, RosterAliveExceeds6w  # isort:skip
 from utils.individual_number_v2 import suggest_litter_number, validate_first_certificate  # isort:skip
 from utils.individual_number_v2 import litter_mismatch, parse_number  # isort:skip
+from utils.individual_number_v2 import IndividualNumberConflict, litter_year, lock_herd_year, save_moved_litter  # isort:skip
+from utils.individual_number_v2 import LitterMoveRefused  # isort:skip
 from utils.pedigree_guard import CYCLE_PROBLEM, pedigree_cycle_error  # isort:skip
 from utils import number_assets  # isort:skip
 from utils.individual_commands import canonical_breeding_id  # isort:skip
@@ -84,7 +86,8 @@ from utils.individual_commands import update_birth_date_herd_tracking  # isort:s
 from utils.individual_commands import update_bodyfat, update_weights  # isort:skip
 from utils.individual_commands import IndividualRefused, execute, purge_command_free_text  # isort:skip
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
-from utils.individual_commands import lock_mother_litters  # isort:skip
+from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
+from utils.individual_commands import count_floor_refusal  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
 from utils import settings  # isort:skip
 from extensions import session_redis  # isort:skip
@@ -2391,7 +2394,14 @@ LEGACY_GENEBANK_CHANGE_NOTE = "Genbanksbyte av admin via legacy"
 
 @number_assets.finishing  # inside a caller's transaction, teardown_request finishes instead
 def update_individual(
-    form, user_uuid, issue_digital=False, genebank_change_reason=None, clear_nulls=False, buyer=None, legacy=False
+    form,
+    user_uuid,
+    issue_digital=False,
+    genebank_change_reason=None,
+    clear_nulls=False,
+    buyer=None,
+    legacy=False,
+    herd_years=None,
 ):
     """
     Updates the individual `form["id"]` by the values in `form`, if the user identified by `user_uuid`
@@ -2402,7 +2412,8 @@ def update_individual(
     LEGACY_GENEBANK_CHANGE_NOTE, the v2 certificate routes the body's reason; the legacy certificate
     routes pass none, and their form drops herd). `clear_nulls` (v2) clears the death and castration
     fields sent as null. `buyer` (v2) is the buyer outside the association on a sale to GX1/MX1, which every
-    caller requires except the legacy app's two routes (`legacy`), whose forms cannot send one.
+    caller requires except the legacy app's two routes (`legacy`), whose forms cannot send one. `herd_years`: the
+    origin_move_herd_years a caller holding the rabbit's lock already locked first (None: read here).
     """
     user = fetch_user_info(user_uuid)
     if user is None:
@@ -2421,6 +2432,9 @@ def update_individual(
             return {"status": "error", "message": f"{exception}"}
     if Individual.get(Individual.id == form["id"]).voided:
         return {"status": "error", "message": "Individual not found"}
+    # A numbered litter that follows its single kit to another herd takes its next number there (#397).
+    if herd_years is None:
+        herd_years = origin_move_herd_years(form["id"], form.get("breeding"), form.get("origin_herd"))
     try:
         individual = execute(
             user,
@@ -2435,6 +2449,7 @@ def update_individual(
                 legacy=legacy,
             ),
             target_breeding=form.get("breeding"),
+            herd_years=herd_years,
         )
     except IndividualRefused as exc:
         return exc.envelope
@@ -3208,13 +3223,15 @@ def register_breeding(form, user_uuid):
 
 
 BIRTH_KEPT = "Kullen har en registrerad födsel och tas inte bort."
+HAS_ROSTER = "Kullen har ungar i rostret — ta bort dem först."
 
 
-def delete_breeding(id, user_uuid, only_open=False):
+def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
     """
     Delete an empty breeding with `id` (if the
     given `user` has sufficient permissions). `only_open`: only a mating without a birth, decided under the row lock
     (+ Ny kull's undo of the mating it created, whose birth a lost answer may have saved after all, #352).
+    `keep_roster` (v2): refuse a litter with roster rows (HAS_ROSTER), decided under the row lock; legacy cascades them.
 
     The response will be on the format:
     JSON:  {
@@ -3251,6 +3268,11 @@ def delete_breeding(id, user_uuid, only_open=False):
             # the individuals check, so the check reads state nobody can change
             # under us.
             breeding = Breeding.select().where(Breeding.id == id).for_update().get()
+            # Authorize again under the lock: the litter may have moved to another herd since the check above.
+            if not user.can_edit(breeding.breeding_herd_id.herd):
+                return {"status": "error", "message": "Du har inte rätt behörighet"}
+            if keep_roster and Bunny.select().where(Bunny.breeding == breeding).exists():
+                return {"status": "error", "message": HAS_ROSTER}
             if only_open and (breeding.birth_date or breeding.birth_notes):
                 return {"status": "error", "message": BIRTH_KEPT}
 
@@ -3345,6 +3367,8 @@ def register_birth(form, user_uuid):
         litter_size = int(form.get("litter_size", None))
         if litter_size <= 0:
             errors += ["Litter size must be larger than zero."]
+        elif form.get("litter_size6w") is not None and int(form["litter_size6w"]) < 0:
+            errors += [LITTER_SIZE6W_NEGATIVE]
         elif form.get("litter_size6w") is not None and int(form["litter_size6w"]) > litter_size:
             errors += [LITTER_SIZE6W_ABOVE_BORN]
     except ValueError:
@@ -3587,7 +3611,9 @@ def update_breeding(form, user_uuid):
             changes.get("litter_size", breeding.litter_size),
             None if new_litter_size6w is None else int(new_litter_size6w),
         )
-        if not errors and new_sizes != stored_sizes and None not in new_sizes and new_sizes[1] > new_sizes[0]:
+        if not errors and new_sizes != stored_sizes and (new_sizes[1] or 0) < 0:
+            errors += [LITTER_SIZE6W_NEGATIVE]
+        elif not errors and new_sizes != stored_sizes and None not in new_sizes and new_sizes[1] > new_sizes[0]:
             errors += [LITTER_SIZE6W_ABOVE_BORN]
         # Compared as an int: a string echo ("3") of the read value is no change and must not revert
         # a correction committed before the lock.
@@ -3609,6 +3635,25 @@ def update_breeding(form, user_uuid):
     validation_input_changed = bool(changes.keys() & {"mother", "father", "breed_date", "birth_date", "litter_size"})
     # The BIRTH rows move below, in the same transaction as the breeding save.
     new_birth_date = changes.get("birth_date")
+    # A litter moved to another year or herd takes its new number there (save_moved_litter): both herd/years' litters
+    # are locked in ONE ascending call before the litter's own row, as lock_litter orders them. Only for a move: a
+    # certificate calls this for a count, holding the litter's row already.
+    seen = (breeding.breeding_herd_id_id, litter_year(breeding))
+    form_herd = Herd.get_or_none(Herd.herd == form["breeding_herd"]) if "breeding_herd" in form else None
+    born, mated = changes.get("birth_date", breeding.birth_date), changes.get("breed_date", breeding.breed_date)
+    moved_to = (
+        form_herd.id if form_herd is not None else seen[0],
+        litter_year(Breeding(birth_date=born, breed_date=mated)),
+    )
+
+    def may_move(new_herd, genebank):
+        """Into another herd: within the genebank admins and its managers, into another genebank an admin only."""
+        return user.is_admin or (new_herd.genebank_id == genebank and genebank in (user.is_manager or []))
+
+    # Before another herd's litters are locked; decided again on the locked row below.
+    seen_genebank = breeding.breeding_herd_id.genebank_id
+    if form_herd not in (None, breeding.breeding_herd_id) and not may_move(form_herd, seen_genebank):
+        return {"status": "error", "message": "Forbidden"}
 
     # Birth-row replacements, kit origin changes and the breeding save are ONE transaction: a
     # refused sibling (HerdTrackingError) must leave every kit and the breeding untouched.
@@ -3624,9 +3669,12 @@ def update_breeding(form, user_uuid):
                 mothers = sorted({m for m in (now_mother, getattr(changes.get("mother"), "id", None)) if m})
             for mother_id in mothers:
                 lock_mother_litters(mother_id)
+            if moved_to != seen and None not in (seen[1], moved_to[1]):
+                lock_herd_year(*seen, other=moved_to)
             # LOCK ORDER: Breeding first, then individuals in ascending id in ONE call — the order
             # delete_breeding and set_litter_number/renumber_litters take.
             stored = Breeding.select().where(Breeding.id == breeding.id).for_update().get()
+            locked_herd, locked_year, locked_birth = stored.breeding_herd_id, litter_year(stored), stored.birth_date
             if litter_dates_changed and stored.mother_id is not None and stored.mother_id not in mothers:  # not ours
                 return {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."}
             # Authorize again under the lock: the pre-check above read an unlocked herd.
@@ -3641,19 +3689,14 @@ def update_breeding(form, user_uuid):
             # genebank an admin correction only, decided here: a kit sold on keeps its holder, so the
             # herd-tracking checks downstream see no genebank change.
             stored_genebank = stored.breeding_herd_id.genebank_id
-            if herd_changed and not (
-                user.is_admin
-                or (new_herd.genebank_id == stored_genebank and stored_genebank in (user.is_manager or []))
-            ):
+            if herd_changed and not may_move(new_herd, stored_genebank):
                 return {"status": "error", "message": "Forbidden"}
             # Parents and birth date are part of a registered kit's identity: the same manager-only rule as
             # MoveToLitter (CERT_GUARDED) for a certified rabbit, so the litter is no way around it.
             if (
                 changes.keys() & {"mother", "father", "birth_date"}
                 and not is_manager_of(user, stored_genebank)
-                and kits.clone()
-                .where(Individual.certificate.is_null(False) | Individual.digital_certificate.is_null(False))
-                .exists()
+                and kits.clone().where(certified()).exists()
             ):
                 return {
                     "status": "error",
@@ -3681,6 +3724,9 @@ def update_breeding(form, user_uuid):
             locked_sizes = (stored.litter_size, stored.litter_size6w)
             if new_sizes != stored_sizes and None not in locked_sizes and locked_sizes[1] > locked_sizes[0]:
                 return {"status": "error", "message": LITTER_SIZE6W_ABOVE_BORN}
+            # The kits already in the litter are the floor of a count this request writes, as in ConfirmLitterSize.
+            if refusal := count_floor_refusal(stored, changes.get("litter_size"), changes.get("litter_size6w")):
+                return {"status": "error", "message": refusal}
             if parents_changed:  # re-read under the lock
                 stored.mother = Individual.get_or_none(Individual.id == stored.mother_id)
                 stored.father = Individual.get_or_none(Individual.id == stored.father_id)
@@ -3721,23 +3767,24 @@ def update_breeding(form, user_uuid):
                 kit_ids = [kit.id for kit in kits.clone().select(Individual.id)]
                 if pedigree_cycle_error(kit_ids, stored.father_id, stored.mother_id):
                     return dict(CYCLE_PROBLEM)
-            if new_birth_date is not None:
-                for ind in kits.clone():  # read after the lock
-                    logger.info(f"Indi: {ind.number} birth: {ind.breeding.birth_date}")
-                    update_birth_date_herd_tracking(
-                        ind, user, new_date=new_birth_date, old_date=ind.breeding.birth_date
-                    )
-
-            # Check if breeding_herd has changed
-            # Update breeding_herd to new herd ID.
-            # Update all Indivuduals in breeding
             if herd_changed:
                 stored.breeding_herd_id = new_herd
-                # Breeding herd id changed
+            # Moved to another year or herd with its number: the next free number there, the kits' numbers following
+            # before their own writes below, which then keep them (#397).
+            now_at = (stored.breeding_herd_id_id, litter_year(stored))
+            if stored.litter_number is not None and now_at != (locked_herd.id, locked_year):
+                if ((locked_herd.id, locked_year), now_at) != (seen, moved_to):  # not what was locked
+                    return {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."}
+                save_moved_litter(stored, locked_herd, locked_year)
+            else:
+                stored.save()
+            if new_birth_date is not None:
+                for ind in kits.clone():  # read after the lock
+                    logger.info(f"Indi: {ind.number} birth: {locked_birth}")
+                    update_birth_date_herd_tracking(ind, user, new_date=new_birth_date, old_date=locked_birth)
+            if herd_changed:
                 for ind in kits.clone():
                     update_origin_herd_ind(ind, new_herd, user)
-
-            stored.save()
     except HerdTrackingError as exc:
         logger.warning(f"Rejected update of breeding {breeding.id}: {exc.detail}")
         return {
@@ -3750,6 +3797,16 @@ def update_breeding(form, user_uuid):
     except number_assets.AssetMoveError as exc:  # rolled back; legacy keeps its 200 error envelope
         logger.error(f"Breeding {breeding.id} not updated, a kit's certificate/photo could not follow: {exc}")
         return {"status": "error", "message": "Intyg eller foto kunde inte flyttas till det nya numret."}
+    except IndividualNumberConflict as exc:  # a moved litter's new number: rolled back
+        taken = ", ".join(exc.conflicts)
+        return {
+            "status": "error",
+            "message": f"Kullen kan inte flyttas: individnumret {taken} finns redan. Inget har ändrats.",
+            "problem_status": 409,
+            "title": "Conflict",
+        }
+    except LitterMoveRefused as exc:  # a rabbit's number that cannot follow the litter: rolled back
+        return {"status": "error", "message": str(exc), "problem_status": 409, "title": "Conflict"}
     result = {"status": "success"}
     if date_warnings:
         result["warnings"] = date_warnings
@@ -4561,9 +4618,9 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
     Why an audit revert/restore that writes `values` (column -> value) to `table_name`/`record_id`
     is refused (a pedigree cycle or a voided parent), or None. Takes the herd-tracking locks in the global
     order first, so a concurrent update_breeding/update_individual/unpromote on the same rows
-    serialises with the check. Also refuses litter sizes that would leave more alive at 6 weeks than born,
-    the rule update_breeding enforces, decided on the row locked here and, as there, only when a size
-    changes: a restore that writes back a historical row's unchanged sizes is not refused for them.
+    serialises with the check. Also refuses litter sizes that would leave more alive at 6 weeks than born, or a
+    size below the kits in the litter, the rules update_breeding enforces, decided on the row locked here and, as
+    there, only when a size changes: a restore that writes back a historical row's unchanged sizes is not refused.
     """
     if table_name == "breeding" and ("litter_size" in values or "litter_size6w" in values):
         stored = Breeding.select().where(Breeding.id == int(record_id)).for_update().get_or_none()
@@ -4572,6 +4629,9 @@ def _audit_pedigree_cycle_error(table_name, record_id, values):
             sizes = (values.get("litter_size", stored_sizes[0]), values.get("litter_size6w", stored_sizes[1]))
             if sizes != stored_sizes and None not in sizes and int(sizes[1]) > int(sizes[0]):
                 return LITTER_SIZE6W_ABOVE_BORN
+            written = [None if new in (None, old) else int(new) for new, old in zip(sizes, stored_sizes, strict=True)]
+            if refusal := count_floor_refusal(stored, *written):  # the kits in the litter, as update_breeding
+                return refusal
     if table_name == "breeding" and ("father_id" in values or "mother_id" in values):
         stored = Breeding.select().where(Breeding.id == int(record_id)).for_update().get_or_none()
         if stored is None:
