@@ -2092,9 +2092,9 @@ def _holder_on(individual_id, day, ops):
 
 
 def _registered_death(individual_id, ops):
-    """The register has a death date the report did not write: RecordDeath never overwrites it with a month."""
+    """The register's death date when the report did not write it, else None: RecordDeath never overwrites it."""
     died = Individual.select(Individual.death_date).where(Individual.id == individual_id).scalar()
-    return died is not None and str(latest_death_op(individual_id)) not in ops
+    return coerce_date(died) if died is not None and str(latest_death_op(individual_id)) not in ops else None
 
 
 def _sale_code(herd, till):
@@ -2318,29 +2318,40 @@ def _vikt_ovanlig(individual_id, vikt):
 
 
 def _last_sign(individual_id, ops):
-    """The rabbit's latest active life sign outside `ops` (D3b) as (kind, date), or None."""
-    rows = (
-        HerdTracking.select(HerdTracking.kind, HerdTracking.herd_tracking_date, HerdTracking.operation_id)
-        .where(HerdTracking.individual == individual_id, ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS))
-        .order_by(*ht_order_desc())
+    """
+    The latest day the rabbit is known alive as (day, strict), or None: its active life-sign rows outside `ops` (D3b)
+    and the births of its litters as the mother. Strict on a 31/12 attestation, a report's: the rabbit lived that day.
+    shortcut: a purchase counts from the first of its month, as a sale given without its day is stored on the month's
+    last (5.3); read the sale's submission if a death earlier in the purchase month must be refused.
+    """
+    rows = HerdTracking.select(HerdTracking.kind, HerdTracking.herd_tracking_date, HerdTracking.operation_id).where(
+        HerdTracking.individual == individual_id, ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS)
     )
-    row = next((row for row in rows if str(row.operation_id) not in ops), None)
-    return row and (row.kind, coerce_date(row.herd_tracking_date))
+    signs = []
+    for row in rows:
+        if str(row.operation_id) not in ops:
+            day = coerce_date(row.herd_tracking_date)
+            report = row.kind == "ATTESTATION" and (day.month, day.day) == (12, 31)  # legacy attested any day
+            signs.append((day.replace(day=1) if row.kind == "TRANSFER" else day, report))
+    litter = Breeding.select(fn.MAX(Breeding.birth_date)).where(Breeding.mother == individual_id).scalar()
+    if litter is not None:
+        signs.append((coerce_date(litter), False))
+    return max(signs, default=None)
 
 
 def _death_possible(dod, birth, on, sign=None):
     """
     Codex 3: the death's resolved date is on or after the birth (`birth`, report_list's ISO date) and not after `on`,
     today in Stockholm. A month after `on` is refused without its day too, though partial_date takes it back to `on`.
-    #167: nor before the rabbit's latest life sign (`sign`, _last_sign's), or on a 31/12 a report said it lived.
+    #167: nor before the day the rabbit is last known alive (`sign`, _last_sign's), nor on it when it is strict.
     """
     died = partial_date(dod["ar"], dod["manad"], dod["dag"], on)
-    kind, seen = sign or (None, None)
+    seen, strict = sign or (None, False)
     return (
         (dod["ar"], dod["manad"]) <= (on.year, on.month)
         and died <= on
         and not (birth and died < date.fromisoformat(birth))
-        and not (seen and (died <= seen if kind == "ATTESTATION" else died < seen))
+        and not (seen and (died <= seen if strict else died < seen))
     )
 
 
@@ -2618,6 +2629,15 @@ def check(
             continue
         if entry.dod and not _death_possible(entry.dod, row["birth_date"], on, _last_sign(rabbit, ops)):
             refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt"))
+            continue
+        # the register's own death stays (wanted), so the answer must agree with it, its month at least (Codex #167)
+        registered = entry.dod and _registered_death(rabbit, ops)
+        if registered and not (
+            (entry.dod["ar"], entry.dod["manad"]) == (registered.year, registered.month)
+            and entry.dod["dag"] in (None, registered.day)
+        ):
+            text = f"Stamboken har redan dödsdatumet {sv_date(registered)} för kaninen. Genbanksansvarig kan rätta det."
+            refusals.append(_refusal(rabbit, "dodsdatum_registrerat", text))
             continue
         if _lived(entry, last, on) and _holder_on(rabbit, last, ops) != herd.id:  # 5.4 point 1, before the attest
             refusals.append(_refusal(rabbit, "inte_innehavare"))

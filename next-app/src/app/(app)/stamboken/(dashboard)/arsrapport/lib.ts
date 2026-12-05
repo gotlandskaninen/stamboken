@@ -622,6 +622,8 @@ export function editClears(
       return (
         dateChanged && deathDateOk({ ...before, ...patch }.dod ?? null, birth)
       );
+    case "dodsdatum_registrerat": // the register's own death date, which only the server knows (#167)
+      return dateChanged || ("val" in patch && patch.val !== before.val);
     case "vikt_saknas":
     case "vikt_ogiltig":
       return (

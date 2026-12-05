@@ -417,25 +417,63 @@ class TorrkorningTest(ArsrapportTest):
         response = self.api("POST", "/besattning/G9001/2025/skicka", **self.body(self.dod(a, 2026, 2)))
         self.assertEqual((response.status_code, response.get_json()["refusals"]), (422, refused))
 
-    def test_death_on_a_reported_new_years_eve_or_before_a_purchase_is_refused(self):  # #167; today is 2026-01-15
-        attested, changed = self.rabbits(self.h, 2)
+    def test_death_before_the_rabbit_is_last_known_alive_is_refused(self):  # #167; today is 2026-01-15
+        attested, changed, doe, dead, legacy = self.rabbits(self.h, 5, sexes=("female",))
         (bought,) = self.rabbits(self.g9002, 1)
-        ht_row("ATTESTATION", herd=self.h, individual=attested, herd_tracking_date=date(2024, 12, 31))
+        new_years_eve = date(2024, 12, 31)
+        ht_row("ATTESTATION", herd=self.h, individual=attested, herd_tracking_date=new_years_eve)
+        # written after the attestation, the same day: the attestation still holds (Codex)
+        ht_row("TRANSFER", from_herd=self.g9002, herd=self.h, individual=attested, herd_tracking_date=new_years_eve)
+        # the old app attested a rabbit on any day: one that died that day may say so (Opus)
+        ht_row("ATTESTATION", herd=self.h, individual=legacy, herd_tracking_date=date(2025, 3, 10))
         ht_row("TRANSFER", from_herd=self.g9002, herd=self.h, individual=bought, herd_tracking_date=date(2025, 6, 10))
+        db.Breeding.create(breeding_herd_id=self.h, birth_date=date(2025, 5, 2), mother=doe, litter_size=1)
+        db.Individual.update(death_date=date(2026, 1, 5)).where(db.Individual.id == dead.id).execute()
         self.reported(self.h, self.kvar(changed, vikt=2.8))  # the report's own 31/12 is not in the way
 
         def refused(rabbit, *when):
             result = self.dry(self.body(self.dod(rabbit, *when)))
             return [r["code"] for r in result["refusals"] if r["individual_id"] == rabbit.id]
 
-        before = ((attested, (2024, 12)), (attested, (2024, 6, 1)), (bought, (2025, 6, 9)), (bought, (2025, 5)))
+        before = (
+            (attested, (2024, 12)),
+            (attested, (2024, 6, 1)),
+            (bought, (2025, 5, 31)),
+            (bought, (2025, 5)),
+            (doe, (2025, 5, 1)),
+            (doe, (2024, 10)),
+            (legacy, (2025, 3, 9)),
+        )
         for rabbit, when in before:
             with self.subTest(rabbit=rabbit.number, when=when):
                 self.assertEqual(refused(rabbit, *when), ["dodsdatum_ogiltigt"])
-        after = ((attested, (2025, 1)), (bought, (2025, 6, 10)), (bought, (2025, 6)), (changed, (2025, 6)))
+        # a purchase counts from its month: a sale given without its day is stored on the month's last
+        after = (
+            (attested, (2025, 1)),
+            (bought, (2025, 6, 9)),
+            (bought, (2025, 6)),
+            (doe, (2025, 5, 2)),
+            (legacy, (2025, 3, 10)),
+            (changed, (2025, 6)),
+            (dead, (2026, 1)),
+            (dead, (2026, 1, 5)),
+        )
         for rabbit, when in after:
             with self.subTest(rabbit=rabbit.number, when=when):
                 self.assertEqual(refused(rabbit, *when), [])
+        # the register's own death date stays, so an answer that contradicts it is refused with that date
+        for when in ((2025, 12), (2026, 1, 6)):
+            with self.subTest(rabbit=dead.number, when=when):
+                result = self.dry(self.body(self.dod(dead, *when)))
+                self.assertIn(
+                    {
+                        "individual_id": dead.id,
+                        "code": "dodsdatum_registrerat",
+                        "message": "Stamboken har redan dödsdatumet 5 januari 2026 för kaninen. "
+                        "Genbanksansvarig kan rätta det.",
+                    },
+                    result["refusals"],
+                )
 
     def test_unknown_rabbit_and_defect(self):
         (a,) = self.rabbits(self.h, 1)

@@ -176,6 +176,16 @@ describe("editClears", () => {
       true,
     );
   });
+  it("lets a new date or choice clear a refusal for the register's own death date", () => {
+    const code = "dodsdatum_registrerat";
+    expect(
+      editClears(code, before, { dod: { ...dod, slaktad: true } }, true),
+    ).toBe(false);
+    expect(editClears(code, before, { dod: { ...dod, manad: 1 } }, false)).toBe(
+      true,
+    );
+    expect(editClears(code, before, { val: "kvar" }, false)).toBe(true);
+  });
   it("judges a death date like the server", () => {
     const d = (ar: number, manad: number, dag: number | null) => ({
       ar,
