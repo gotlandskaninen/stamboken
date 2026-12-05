@@ -45,8 +45,19 @@ class TestTyckTillMail(MailTest):
         for n, data in enumerate(images):
             names.append(f"bild-{n}.jpg")
             (folder / names[-1]).write_bytes(data)
-        data = {"kind": "fel", "text": "Knappen syns inte", "path": "/stamboken/kaniner", "pekat": "", "version": "2.13.0",
-                "device": "mobil", "email": "", "user_id": None, "contact": False, **fields, "images": names}
+        data = {
+            "kind": "fel",
+            "text": "Knappen syns inte",
+            "path": "/stamboken/kaniner",
+            "pekat": "",
+            "version": "2.13.0",
+            "device": "mobil",
+            "email": "",
+            "user_id": None,
+            "contact": False,
+            **fields,
+            "images": names,
+        }
         (folder / "inskick.json").write_text(json.dumps(data))
         params = {"inskick": self.id.int, "issue": 45, "repo": repo, "tavla": tavla}
         return mail.enqueue_mail("tyck_till.inskick", "tyck_till", 0, params, dedupe_key=f"tyck-till:{self.id}")
@@ -60,6 +71,15 @@ class TestTyckTillMail(MailTest):
         self.submit()
         ((_, _, envelope_to),) = self.send()
         self.assertEqual(envelope_to, ["funktion@example.org"])
+
+    def test_allowlist_mode_still_sends_to_the_function_address(self):
+        self.submit()
+        other = self.queue("other@example.net")
+        relay = self.relay()
+        with mock.patch.multiple(settings.mail, mode="allowlist", allowlist=["named@example.net"]):
+            mail.send_pending(self.now)
+        self.assertEqual([envelope_to for _, _, envelope_to in relay.sent], [["funktion@example.org"]])
+        self.assertEqual(self.row(other).status, "blocked")
 
     def test_subject_has_repo_number_and_reference(self):
         self.submit()
