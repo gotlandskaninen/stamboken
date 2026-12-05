@@ -69,6 +69,13 @@ export function DigitalCertificate({
       showSnackbar(t(done), "success");
     });
 
+  if (canIssueFirst && individual.certificate_blocked === "sold")
+    return (
+      <div className={styles.root}>
+        <p className={styles.note}>{t("individual.certificate.soldBefore")}</p>
+      </div>
+    );
+
   if (canIssueFirst)
     return (
       <div className={styles.root}>

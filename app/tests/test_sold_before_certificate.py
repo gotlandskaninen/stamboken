@@ -96,3 +96,13 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
         self.sell(kind="CORRECTION")
         response = self.issue()
         self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
+
+    def test_the_rabbit_page_payload_names_the_block_before_the_click(self):
+        def blocked():
+            with self.app as context:
+                context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
+                return context.get(f"/api/v2/individual/{self.kit.number}").get_json().get("certificate_blocked")
+
+        self.assertIsNone(blocked())
+        self.sell()
+        self.assertEqual(blocked(), "sold")
