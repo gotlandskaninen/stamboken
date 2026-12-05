@@ -21,7 +21,7 @@ const { getLitterRoster, patchBunny, addBunnies, reorderRoster, dnd } =
     reorderRoster: vi.fn(),
     // The drop handler, so a test can drop without dragging in jsdom
     dnd: {
-      onDragStart: (() => {}) as (start: unknown) => void,
+      onBeforeDragStart: (() => {}) as (start: unknown) => void,
       onDragEnd: (() => {}) as (result: unknown) => void,
     },
   }));
@@ -74,7 +74,7 @@ vi.mock("@hello-pangea/dnd", async (importOriginal) => {
     DragDropContext: (
       props: React.ComponentProps<typeof m.DragDropContext>,
     ) => {
-      dnd.onDragStart = (props.onDragStart ?? (() => {})) as (
+      dnd.onBeforeDragStart = (props.onBeforeDragStart ?? (() => {})) as (
         start: unknown,
       ) => void;
       dnd.onDragEnd = props.onDragEnd as (result: unknown) => void;
@@ -553,6 +553,28 @@ describe("LitterRoster as a ledger", () => {
     expect(row.textContent).toBe("1G1-2511Första♀ HonaVit fläckRegistrerad");
   });
 
+  it("names a registered kit from the roster read over the page", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [
+        kit(1, "registered", { number: "G1-2511", name: "Ny", sex: "male" }),
+      ],
+    });
+    render(
+      <LitterRoster
+        breeding={{
+          id: 1,
+          birth_date: "2025-01-10",
+          litter_size: 1,
+          individuals: [{ number: "G1-2511", name: "Gammal", sex: "female" }],
+        }}
+        herdId="G1"
+      />,
+    );
+    const [row] = await screen.findAllByTestId("kit-row");
+    expect(row.textContent).toBe("1G1-2511Ny♂ HaneRegistrerad");
+  });
+
   it("shows the litter's rabbits and no empty lines when the roster cannot be read", async () => {
     getLitterRoster.mockResolvedValue({ success: false, error: "down" });
     render(
@@ -661,7 +683,7 @@ describe("LitterRoster after a failed read", () => {
     );
     await screen.findAllByTestId("kit-row");
     act(() => {
-      dnd.onDragStart({});
+      dnd.onBeforeDragStart({});
       dnd.onDragEnd({
         draggableId: "1",
         source: { index: 0, droppableId: "litter-roster-1" },
@@ -680,7 +702,7 @@ describe("LitterRoster after a failed read", () => {
     const { rerender } = render(<LitterRoster breeding={litter} herdId="G1" />);
     await screen.findAllByTestId("kit-row");
     // Kit 1 is dragged to after kit 2 ...
-    act(() => dnd.onDragStart({}));
+    act(() => dnd.onBeforeDragStart({}));
     // ... while a read shows kit 3 before kit 2: kit 1 keeps its index
     getLitterRoster.mockResolvedValue({
       success: true,
@@ -765,7 +787,7 @@ describe("LitterRoster after a failed read", () => {
     );
     await screen.findAllByTestId("kit-row");
     act(() => {
-      dnd.onDragStart({});
+      dnd.onBeforeDragStart({});
       dnd.onDragEnd({
         draggableId: "1",
         source: { index: 0, droppableId: "litter-roster-1" },
@@ -965,7 +987,7 @@ describe("LitterRoster promote dialog", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Nästa" }));
     // Kit 3 is dragged before kit 2 while the roster is read
     act(() => {
-      dnd.onDragStart({});
+      dnd.onBeforeDragStart({});
       dnd.onDragEnd({
         draggableId: "3",
         source: { index: 2, droppableId: "litter-roster-1" },
@@ -999,7 +1021,7 @@ describe("LitterRoster promote dialog", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Nästa" }));
     // A drag begins, and the read answers before the drop
-    act(() => dnd.onDragStart({}));
+    act(() => dnd.onBeforeDragStart({}));
     await act(async () => {
       read({
         success: true,
