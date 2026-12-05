@@ -495,6 +495,8 @@ class TorrkorningTest(ArsrapportTest):
         execute(admin, corrected.id, lambda ctx: [RecordDeath({"death_date": "2025-11-12"})])  # the editor's exact day
         # a correction to kvar would attest a rabbit the register has dead on 31/12
         self.assertEqual(self.registered_refusals(corrected, self.kvar(corrected, vikt=2.8)), ["12 november 2025"])
+        sold = self.sald(corrected, "G9002", 2026, 1, 10)  # a sale after 31/12 says it lived then too
+        self.assertEqual(self.registered_refusals(corrected, sold), ["12 november 2025"])
         self.assertEqual(self.registered_refusals(corrected, self.dod(corrected, 2025, 11, slaktad=True)), [])
         # the next year's report gave only the month: its day is made up, so any day in that month agrees
         self.round(2026)

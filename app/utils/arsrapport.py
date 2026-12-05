@@ -2653,10 +2653,11 @@ def check(
             refusals += _register_refusals(rabbit, remove, add, ops, access.role == "admin")
             continue
         # The register's own death stays (wanted), so the answer must agree with it (Codex #167): a death in its day,
-        # or its month when that is all it knows, and kvar only if it died after 31/12. A rabbit dead by then is on
-        # the list only through the report's last submission (_listed_5_2), so a first kvar costs no query. A death
-        # that agrees writes nothing, so the checks below do not apply to it (Opus #167).
-        registered = (entry.dod or (entry.val == "kvar" and before is not None)) and _registered_death(rabbit, ops)
+        # or its month when that is all it knows, and an answer that it lived on 31/12 (kvar, a sale after it) only if
+        # it died after. A rabbit dead by then is on the list only through the report's last submission (_listed_5_2),
+        # so a first such answer costs no query. A death that agrees writes nothing, so the checks below do not apply
+        # to it (Opus #167).
+        registered = (entry.dod or (_lived(entry, last, on) and before is not None)) and _registered_death(rabbit, ops)
         if registered:
             day, day_known = registered
             if entry.dod:
