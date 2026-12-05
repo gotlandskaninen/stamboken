@@ -176,15 +176,14 @@ describe("editClears", () => {
       true,
     );
   });
-  it("lets a new date or choice clear a refusal for the register's own death date", () => {
-    const code = "dodsdatum_registrerat";
-    expect(
-      editClears(code, before, { dod: { ...dod, slaktad: true } }, true),
-    ).toBe(false);
-    expect(editClears(code, before, { dod: { ...dod, manad: 1 } }, false)).toBe(
-      true,
-    );
-    expect(editClears(code, before, { val: "kvar" }, false)).toBe(true);
+  it("lets a new date or choice clear a death-date refusal only the server can judge", () => {
+    for (const code of ["dodsdatum_levde", "dodsdatum_registrerat"]) {
+      const slaktad = { dod: { ...dod, slaktad: true } };
+      expect(editClears(code, before, slaktad, true)).toBe(false);
+      const moved = { dod: { ...dod, manad: 1 } };
+      expect(editClears(code, before, moved, false)).toBe(true);
+      expect(editClears(code, before, { val: "kvar" }, false)).toBe(true);
+    }
   });
   it("judges a death date like the server", () => {
     const d = (ar: number, manad: number, dag: number | null) => ({

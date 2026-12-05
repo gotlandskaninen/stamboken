@@ -2286,9 +2286,7 @@ REFUSALS = {  # the copy the client shows (P44)
     "orsak_kopare": "Skriv inte köparens namn i orsaken.",
     "rundan_stangd": "Rundan är stängd.",
     "inte_innehavare": "Kaninen fanns inte i din besättning 31 december.",
-    "dodsdatum_ogiltigt": (
-        "Dödsdatumet kan inte vara före födelsen eller kaninens senaste händelse, eller senare än i dag."
-    ),
+    "dodsdatum_ogiltigt": "Dödsdatumet kan inte vara före födelsen eller senare än i dag.",
     "skrivning_nekad": "Stamboken tog inte emot ändringen för kaninen. Genbanksansvarig kan rätta.",  # _denied
     "ingen_huvudmedlem": "Besättningen saknar huvudmedlem i matrikeln, så ändringen kan inte sparas.",
     "adress_ogiltig": "Kontrollera adressen. Gatuadressen får vara högst 200 tecken och postnumret har fem siffror.",
@@ -2330,8 +2328,9 @@ def _vikt_ovanlig(individual_id, vikt):
 
 def _last_sign(individual_id, ops):
     """
-    The latest day the rabbit is known alive as (day, strict), or None: its active life-sign rows outside `ops` (D3b)
-    and the births of its litters as the mother. Strict on a 31/12 attestation, a report's: the rabbit lived that day.
+    The latest day the rabbit is known alive as (day, strict, month_only), or None: its active life-sign rows outside
+    `ops` (D3b) and the births of its litters as the mother. Strict on a 31/12 attestation, a report's: the rabbit
+    lived that day.
     shortcut: a purchase counts from the first of its month, as a sale given without its day is stored on the month's
     last (5.3); read the sale's submission if a death earlier in the purchase month must be refused.
     """
@@ -2343,26 +2342,41 @@ def _last_sign(individual_id, ops):
         if str(row.operation_id) not in ops:
             day = coerce_date(row.herd_tracking_date)
             report = row.kind == "ATTESTATION" and (day.month, day.day) == (12, 31)  # legacy attested any day
-            signs.append((day.replace(day=1) if row.kind == "TRANSFER" else day, report))
+            bought = row.kind == "TRANSFER"
+            signs.append((day.replace(day=1) if bought else day, report, bought))
     litter = Breeding.select(fn.MAX(Breeding.birth_date)).where(Breeding.mother == individual_id).scalar()
     if litter is not None:
-        signs.append((coerce_date(litter), False))
+        signs.append((coerce_date(litter), False, False))
     return max(signs, default=None)
 
 
-def _death_possible(dod, birth, on, sign=None):
+def _lived_after(individual_id, dod, ops, on):
+    """#167: the refusal of a death before the day the rabbit is last known alive (_last_sign), with that day."""
+    sign = _last_sign(individual_id, ops)
+    if sign is None:
+        return None
+    seen, strict, month_only = sign
+    died = partial_date(dod["ar"], dod["manad"], dod["dag"], on)
+    if died > seen or (died == seen and not strict):
+        return None
+    if strict:
+        text = f"Kaninen rapporterades levande {sv_date(seen)}. Dödsdatumet måste vara senare."
+    else:
+        when = f"i {sv_date(seen, month_only=True)}" if month_only else sv_date(seen)
+        text = f"Stamboken visar att kaninen levde {when}. Dödsdatumet kan inte vara tidigare."
+    return _refusal(individual_id, "dodsdatum_levde", text)
+
+
+def _death_possible(dod, birth, on):
     """
     Codex 3: the death's resolved date is on or after the birth (`birth`, report_list's ISO date) and not after `on`,
     today in Stockholm. A month after `on` is refused without its day too, though partial_date takes it back to `on`.
-    #167: nor before the day the rabbit is last known alive (`sign`, _last_sign's), nor on it when it is strict.
     """
     died = partial_date(dod["ar"], dod["manad"], dod["dag"], on)
-    seen, strict = sign or (None, False)
     return (
         (dod["ar"], dod["manad"]) <= (on.year, on.month)
         and died <= on
         and not (birth and died < date.fromisoformat(birth))
-        and not (seen and (died <= seen if strict else died < seen))
     )
 
 
@@ -2638,12 +2652,10 @@ def check(
             remove, add = diff(current(report, rabbit), [], last, before, entry)
             refusals += _register_refusals(rabbit, remove, add, ops, access.role == "admin")
             continue
-        if entry.dod and not _death_possible(entry.dod, row["birth_date"], on, _last_sign(rabbit, ops)):
-            refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt"))
-            continue
         # The register's own death stays (wanted), so the answer must agree with it (Codex #167): a death in its day,
         # or its month when that is all it knows, and kvar only if it died after 31/12. A rabbit dead by then is on
-        # the list only through the report's last submission (_listed_5_2), so a first kvar costs no query.
+        # the list only through the report's last submission (_listed_5_2), so a first kvar costs no query. A death
+        # that agrees writes nothing, so the checks below do not apply to it (Opus #167).
         registered = (entry.dod or (entry.val == "kvar" and before is not None)) and _registered_death(rabbit, ops)
         if registered:
             day, day_known = registered
@@ -2658,6 +2670,12 @@ def check(
                 text = f"Kaninen är redan registrerad som död {when}. Genbanksansvarig kan rätta det."
                 refusals.append(_refusal(rabbit, "dodsdatum_registrerat", text))
                 continue
+        elif entry.dod and not _death_possible(entry.dod, row["birth_date"], on):
+            refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt"))
+            continue
+        elif entry.dod and (refusal := _lived_after(rabbit, entry.dod, ops, on)):
+            refusals.append(refusal)
+            continue
         if _lived(entry, last, on) and _holder_on(rabbit, last, ops) != herd.id:  # 5.4 point 1, before the attest
             refusals.append(_refusal(rabbit, "inte_innehavare"))
             continue

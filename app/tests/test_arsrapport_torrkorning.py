@@ -429,6 +429,8 @@ class TorrkorningTest(ArsrapportTest):
         ht_row("TRANSFER", from_herd=self.g9002, herd=self.h, individual=bought, herd_tracking_date=date(2025, 6, 10))
         db.Breeding.create(breeding_herd_id=self.h, birth_date=date(2025, 5, 2), mother=doe, litter_size=1)
         db.Individual.update(death_date=date(2026, 1, 5)).where(db.Individual.id == dead.id).execute()
+        # a later litter is wrong data, but the register's death stands and the report writes none (Opus)
+        db.Breeding.create(breeding_herd_id=self.h, birth_date=date(2026, 1, 10), mother=dead, litter_size=1)
         self.reported(self.h, self.kvar(changed, vikt=2.8))  # the report's own 31/12 is not in the way
 
         def refused(rabbit, *when):
@@ -446,7 +448,21 @@ class TorrkorningTest(ArsrapportTest):
         )
         for rabbit, when in before:
             with self.subTest(rabbit=rabbit.number, when=when):
-                self.assertEqual(refused(rabbit, *when), ["dodsdatum_ogiltigt"])
+                self.assertEqual(refused(rabbit, *when), ["dodsdatum_levde"])
+        message = {
+            r["individual_id"]: r["message"]
+            for rabbit, when in ((attested, (2024, 12)), (bought, (2025, 5)), (doe, (2025, 5, 1)))
+            for r in self.dry(self.body(self.dod(rabbit, *when)))["refusals"]
+            if r["individual_id"] == rabbit.id
+        }
+        self.assertEqual(
+            message,
+            {
+                attested.id: "Kaninen rapporterades levande 31 december 2024. Dödsdatumet måste vara senare.",
+                bought.id: "Stamboken visar att kaninen levde i juni 2025. Dödsdatumet kan inte vara tidigare.",
+                doe.id: "Stamboken visar att kaninen levde 2 maj 2025. Dödsdatumet kan inte vara tidigare.",
+            },
+        )
         # a purchase counts from its month: a sale given without its day is stored on the month's last
         after = (
             (attested, (2025, 1)),
