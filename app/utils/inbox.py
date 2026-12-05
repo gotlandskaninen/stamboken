@@ -92,9 +92,9 @@ NOTICE_TEXTS = {
     "star_still": "En post har stått still i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
     "forsaljning_begard": "En köpare ber dig godkänna en försäljning",
-    "forsaljning_godkand": "Säljaren har godkänt försäljningen",
-    "forsaljning_avvisad": "Säljaren har avvisat försäljningen",
-    "forsaljning_skickad": "Säljaren har fått frågan om försäljningen",
+    "forsaljning_godkand": "Försäljningen är godkänd",  # by the seller, or genbanksansvarig in their place (#374)
+    "forsaljning_avvisad": "Försäljningen är inte godkänd",
+    "forsaljning_skickad": "Försäljningsbegäran är skickad",
 }
 SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)
 SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once it is done
@@ -602,7 +602,7 @@ def herd_items(herd, user):
             InboxItem.herd == herd,
             InboxItem.state.in_(OPEN_STATES),
             not_held(),
-            InboxItem.ref_type.is_null() | (InboxItem.ref_type != SEX_CHANGE),  # not_a_sex_request
+            InboxItem.ref_type.is_null() | InboxItem.ref_type.not_in(tuple(DECIDED_ELSEWHERE)),  # not_a_sex_request
         )
         .order_by(InboxItem.id)
     )
@@ -709,17 +709,21 @@ def undo_assignments(receipts, user):
 
 def not_a_sex_request(item):
     """
-    #368: a sex request is decided on the rabbit's page by its genebank's manager. The queue neither takes, gives,
-    asks about, closes nor reopens it: a reopened one would hide a second request, the others leave it waiting.
+    #368: a sex request is decided on the rabbit's page by its genebank's manager, and a sale request at
+    genbanksansvarig (#374) in its item. The queue neither takes, gives, asks about, closes nor reopens them: a
+    reopened one would hide a second request, the others leave it waiting.
     """
-    if item.ref_type == SEX_CHANGE:
-        raise InboxError(409, "Ärendet om kön avgörs på kaninens sida.")
+    if item.ref_type in DECIDED_ELSEWHERE:
+        raise InboxError(409, DECIDED_ELSEWHERE[item.ref_type])
 
 
 def change_state(item, user, state, *, note=None, duplicate_of=None):
-    """POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM)."""
+    """
+    POST …/lage, by TRANSITIONS, and "klar" for a message or an item with no document left (MESSAGE_DONE_FROM), as when
+    an answered sale request made the last one done while the item waited for something else (#374).
+    """
     not_a_sex_request(item)
-    answered = item.kind == "meddelande" or not item.documents.exists()
+    answered = item.kind == "meddelande" or not item.documents.where(InboxDocument.done_at.is_null(True)).exists()
     if not isinstance(state, str):
         raise InboxError(400, f"state är en av {', '.join(TRANSITIONS)}.")
     allowed = MESSAGE_DONE_FROM if state == "klar" and answered else TRANSITIONS.get(state)
@@ -771,6 +775,8 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
         for manager in queue_workers(item.genebank_id, managers_only=True):
             if manager.id != user.id:
                 notify(manager, "lamnad", item)
+    if state == "klar" and item.kind != "meddelande" and item.documents.exists():
+        tell_closed(item)  # as the last document done would have (close_if_done)
     release_sender(item)
 
 
@@ -1576,6 +1582,12 @@ def _waiting_for_sender(items):
 
 
 SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module
+SALE_REQUEST_ITEM = "forsaljningsbegaran"  # sale_request.KIND: a sale request at genbanksansvarig (#374 step 3)
+# Items decided outside the queue's actions (not_a_sex_request), and where.
+DECIDED_ELSEWHERE = {
+    SEX_CHANGE: "Ärendet om kön avgörs på kaninens sida.",
+    SALE_REQUEST_ITEM: "Försäljningsbegäran avgörs med Godkänn eller Avvisa i ärendet.",
+}
 
 
 def sex_change(item):

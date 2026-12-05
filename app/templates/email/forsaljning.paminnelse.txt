@@ -1,0 +1,14 @@
+{% block subject %}Påminnelse: godkänn försäljningen av {{ number }}{% endblock %}
+
+{% block body %}
+Hej!
+
+{{ buyer_herd }}{% if buyer_name %} ({{ buyer_name }}){% endif %} väntar fortfarande på svar om {{ number }}{% if name %} {{ name }}{% endif %}. Köparen har köpt kaninen och ber dig registrera försäljningen från {{ herd }} i Stamboken. Köparen anger att försäljningen gjordes {{ datum }}.
+
+Svarar du inte inom {{ days }} dagar går begäran till genbanksansvarig.
+
+Logga in och svara under Min besättning, Att göra. Där godkänner du försäljningen, rättar datumet eller avvisar begäran.
+{{ base_url }}/stamboken/min-besattning?herd={{ herd }}
+
+Har du frågor? Svara på det här mejlet.
+{% endblock %}

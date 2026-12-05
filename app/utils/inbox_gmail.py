@@ -587,7 +587,7 @@ def _reply_sender(msg, sender, item, mailed=None):
     """The sender to record for erasure, {} for an unmatched original sender, or None if the reply cannot attach."""
     if item is None or item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
         return None
-    if item.ref_type == inbox.SEX_CHANGE:  # decided on the rabbit's page, where an answer would go unseen (#368)
+    if item.ref_type in inbox.DECIDED_ELSEWHERE:  # decided outside the queue, where an answer would go unseen (#368)
         return None
     # Our mail to the uploader, answered from their address: theirs, whoever else has the address, and the one answer
     # Mina inskick shows them (`uploader`). An address alone can be shared, so nothing else is marked.

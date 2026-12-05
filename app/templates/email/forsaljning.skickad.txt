@@ -1,11 +1,11 @@
-{% block subject %}Vi har bett {{ seller_herd }} godkänna försäljningen av {{ number }}{% endblock %}
+{% block subject %}{% if why %}Genbanksansvarig tar hand om försäljningen av {{ number }}{% else %}Vi har bett {{ seller_herd }} godkänna försäljningen av {{ number }}{% endif %}{% endblock %}
 
 {% block body %}
 Hej!
 
-Tack för intyget du skickade in. {{ number }}{% if name %} {{ name }}{% endif %} står i Stamboken hos besättning {{ seller_herd }}. Vi har bett {{ seller_herd }} godkänna försäljningen till {{ herd }}.
+Tack för intyget du skickade in. {{ number }}{% if name %} {{ name }}{% endif %} står i Stamboken hos besättning {{ seller_herd }}. {% if why %}{{ why }} Därför avgör genbanksansvarig försäljningen till {{ herd }}.{% else %}Vi har bett {{ seller_herd }} godkänna försäljningen till {{ herd }}.{% endif %}
 
-Du får ett mejl när säljaren har svarat.{% if account %} Begäran syns i Stamboken under Min besättning:
+Du får ett mejl när försäljningen är avgjord.{% if account %} Begäran syns i Stamboken under Min besättning:
 {{ base_url }}/stamboken/min-besattning?herd={{ herd }}{% endif %}
 
 Har du frågor? Svara på det här mejlet.

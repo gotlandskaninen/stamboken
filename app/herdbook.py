@@ -84,6 +84,7 @@ from utils.arsrapport_remind import send_due_reminders, send_due_unanswered, sen
 from utils import inbox_gmail  # isort:skip
 from utils import inbox_purge  # isort:skip
 from utils import buyer_contact  # isort:skip
+from utils import sale_request  # isort:skip
 from utils import tyck_till  # isort:skip
 from utils.inbox_interpreter import interpret_next  # isort:skip
 from utils.members import try_auto_link_member  # isort:skip
@@ -317,6 +318,16 @@ def _purge_buyer_contacts():
         buyer_contact.run(datetime.datetime.now(datetime.timezone.utc))
     except Exception:  # pylint: disable=broad-except
         APP.logger.exception("The buyer purge failed")
+    finally:
+        genetics.ps._close_db_connection()  # pylint: disable=protected-access
+
+
+def _sale_request_deadlines():
+    """Daily leader job (#374): reminds a seller and escalates a sale request to genbanksansvarig; idempotent."""
+    try:
+        sale_request.run_deadlines(datetime.datetime.now(datetime.timezone.utc))
+    except Exception:  # pylint: disable=broad-except
+        APP.logger.exception("The sale request deadlines failed")
     finally:
         genetics.ps._close_db_connection()  # pylint: disable=protected-access
 
@@ -3183,6 +3194,17 @@ def initialize_app():
             hour=3,
             minute=50,
             id="buyer_contact_purge",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
+        )
+
+        # A sale request's reminder and escalation (#374); idempotent, so a late leader still runs the day's.
+        scheduler.add_job(
+            _sale_request_deadlines,
+            "cron",
+            hour=7,
+            id="sale_request_deadlines",
             max_instances=1,
             coalesce=True,
             misfire_grace_time=3600,
