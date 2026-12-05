@@ -10,7 +10,7 @@ decision-makers: Jonas
 
 Kaniner är Aktiva (`is_active`, från `Individual.active` i
 `app/utils/database.py`: registrerad, levande, inte kastrerad, en BIRTH-,
-TRANSFER- eller ATTESTATION-händelse inom 13 månader och i en aktiv
+TRANSFER- eller ATTESTATION-händelse, eller intygsdatumet `certificate_date`, inom 13 månader och i en aktiv
 besättning inom genbanken), Inaktiva (levande men inte aktiva), Döda (har
 dödsdatum) eller Döda (uppskattad)
 (har `death_note` men inget `death_date`). I befintlig data har många kaniner

@@ -201,6 +201,16 @@ describe("Utfärda digitalt intyg (#391)", () => {
   const button = () =>
     screen.queryByRole("button", { name: "Utfärda digitalt intyg" });
 
+  it("en såld kanin visar skälet i stället för knappen", () => {
+    renderFor({ ...NONE, certificate_blocked: "sold" });
+    expect(button()).toBeNull();
+    expect(
+      screen.getByText(
+        "Kaninen är redan såld. Ett digitalt intyg skapas före försäljningen. Om försäljningen är fel, kontakta genbanksansvarig.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("uppfödaren utfärdar det första intyget i sidans miljö", async () => {
     issueCertificate.mockResolvedValue({ success: true });
     renderFor(NONE);

@@ -48,6 +48,7 @@ from utils.database import next_individual_number  # isort: skip
 from utils.database import ACTIVE_WINDOW_DAYS  # isort: skip
 from utils.database import AUDIT_LOG_NO_UPDATE_RULE  # isort: skip
 from utils.database import OUTSIDE_GENEBANK_HERDS  # isort: skip
+from utils.database import latest_activity_date  # isort: skip
 from utils.database import ACCOUNT_MASK, BANK_PRIVACY_FIELDS, HERD_BANK_FIELDS, PRIVACY_LEVELS, account_end  # isort: skip
 from utils.database import SUPPORT_ACCOUNT_FIELDS, MatrikelAudit, same_destination  # isort: skip
 from utils.database import HERD_CONTACT_COLUMNS  # isort: skip
@@ -2326,6 +2327,8 @@ def add_individual(form, user_uuid):
         if "bodyfat" in form:
             update_bodyfat(individual, form["bodyfat"])
 
+        if individual.certificate:  # a paper certificate on a new rabbit is its first certificate
+            individual.certificate_date = datetime.now().date()
         individual.save()
 
         try:
@@ -2550,15 +2553,6 @@ def get_individuals(genebank_id, user_uuid=None):
         # 999.5) newer than the active window.
         max_report_time = (datetime.now() - timedelta(days=ACTIVE_WINDOW_DAYS)).date()
 
-        def as_date(value):
-            """
-            Function to coerce a value to datetime.date as sqlite returns
-            string and postgresql returns datetime.
-            """
-            if isinstance(value, date):
-                return value
-            return datetime.strptime(value, "%Y-%m-%d").date()
-
         with DATABASE.atomic():
             # return as a list of certain fields
             return [
@@ -2600,8 +2594,8 @@ def get_individuals(genebank_id, user_uuid=None):
                     and not i["death_date"]
                     and not i["death_note"]
                     and not i["castration_date"]
-                    and i["life_sign_date"] is not None
-                    and as_date(i["life_sign_date"]) > max_report_time,
+                    and latest_activity_date(i["life_sign_date"], i["certificate_date"]) is not None
+                    and latest_activity_date(i["life_sign_date"], i["certificate_date"]) > max_report_time,
                     "alive": i["death_date"] is None and not i["death_note"],
                     "children": i["children"],
                 }
@@ -2646,7 +2640,7 @@ def _derive_individual_status(ind, max_report_time):
             return None
         return datetime.strptime(str(value), "%Y-%m-%d").date()
 
-    life_sign = as_date_val(ind.get("life_sign_date"))
+    life_sign = latest_activity_date(as_date_val(ind.get("life_sign_date")), ind.get("certificate_date"))
     is_active = (
         ind.get("herd_active")
         and ind.get("herd") not in OUTSIDE_GENEBANK_HERDS
@@ -2715,6 +2709,7 @@ def get_paginated_individuals(
                 Individual.has_photo,
                 Individual.butchered,
                 Individual.castration_date,
+                Individual.certificate_date,
                 Breeding.birth_date,
                 current_herd.c.life_sign_date,
                 Herd.herd,
@@ -2793,7 +2788,10 @@ def get_paginated_individuals(
                     & has_certificate
                     & Individual.castration_date.is_null()
                     & Herd.herd.not_in(OUTSIDE_GENEBANK_HERDS)
-                    & (current_herd.c.life_sign_date > max_report_time)
+                    & (
+                        (current_herd.c.life_sign_date > max_report_time)
+                        | (Individual.certificate_date > max_report_time)
+                    )
                 )
             elif status == "inactive":
                 core_query = core_query.where(alive_cond)
@@ -2803,8 +2801,10 @@ def get_paginated_individuals(
                     | ~has_certificate
                     | Individual.castration_date.is_null(False)
                     | Herd.herd.in_(OUTSIDE_GENEBANK_HERDS)
-                    | (current_herd.c.life_sign_date <= max_report_time)
-                    | current_herd.c.life_sign_date.is_null()
+                    | (
+                        (current_herd.c.life_sign_date.is_null() | (current_herd.c.life_sign_date <= max_report_time))
+                        & (Individual.certificate_date.is_null() | (Individual.certificate_date <= max_report_time))
+                    )
                 )
             elif status == "slaktad":
                 core_query = core_query.where(
@@ -4543,6 +4543,7 @@ _AUDIT_UNDO_SKIP = {
         "number",
         "digital_certificate",
         "certificate",
+        "certificate_date",
         "voided",
         "voided_at",
         "is_active",

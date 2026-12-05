@@ -228,3 +228,39 @@ class TestReadersAgree(DatabaseTest):
         six = herd_queries(4, "28")  # 2 + 4 = 6 individuals now
         per_individual = (six - two) / 4
         self.assertLessEqual(per_individual, 17, f"get_herd: {two} → {six} queries")
+
+
+class TestCertificateDateIsALifeSign(DatabaseTest):
+    """A certificate date within the window keeps a rabbit Aktiv although its last life sign is old (stamboken #398)."""
+
+    def setUp(self):
+        super().setUp()
+        for herd in self.herds:
+            herd.is_active = True
+            herd.save()
+        self.g1 = self.herds[0]
+        self.gb = self.genebanks[0].id
+        self.old = date.today() - timedelta(days=db.ACTIVE_WINDOW_DAYS + 100)
+        self.fresh = date.today() - timedelta(days=20)
+
+    def _rabbit(self, number, certificate_date):
+        ind = make_individual(self.g1, number, self.old)
+        ht_row("BIRTH", individual=ind, herd=self.g1, herd_tracking_date=self.old)
+        ind.certificate_date = certificate_date
+        ind.save()
+        return ind
+
+    def test_active_property_in_list_and_explorer(self):
+        cases = {"G1-2601": (self.fresh, True), "G1-2602": (self.old, False), "G1-2603": (None, False)}
+        inds = {n: self._rabbit(n, cd) for n, (cd, _) in cases.items()}
+        listed = {i["number"]: i for i in da.get_individuals(self.gb, self.admin.uuid)}
+        for number, (_, expected) in cases.items():
+            self.assertEqual(bool(db.Individual.get_by_id(inds[number].id).active), expected, number)
+            self.assertEqual(bool(listed[number]["is_active"]), expected, number)
+            row = da.get_paginated_individuals(self.admin.uuid, per_page=200, genebank_id=self.gb, search=number)
+            self.assertEqual([i["status"] for i in row["items"]], ["active" if expected else "inactive"], number)
+            for status, in_status in (("active", expected), ("inactive", not expected)):
+                page = da.get_paginated_individuals(
+                    self.admin.uuid, per_page=200, genebank_id=self.gb, search=number, status=status
+                )
+                self.assertEqual(number in [i["number"] for i in page["items"]], in_status, (number, status))

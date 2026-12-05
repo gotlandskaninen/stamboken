@@ -131,6 +131,8 @@ export interface Individual extends LimitedIndividual {
   sex_by_request?: boolean;
   /** May issue or update the digital certificate (the breeder, #141). */
   can_issue_certificate?: boolean;
+  /** Why the breeder cannot issue the first certificate: "sold" (#398). */
+  certificate_blocked?: "sold" | null;
   /** The open request to change the sex; `sender` is given to a sex_editor only. */
   sex_request?: {
     item_id: number;

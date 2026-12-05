@@ -33,7 +33,7 @@ from utils.certificates_v2 import (
     compute_checksum,
     verify_pdf_signature,
 )
-from utils.herd_tracking import CONTACT_MANAGER, sale_months
+from utils.herd_tracking import CONTACT_MANAGER, SOLD_BEFORE_CERTIFICATE, sale_months, sold_before_certificate
 from utils.individual_commands import assign_certificate_number
 from utils.individual_number_v2 import RosterAliveExceeds6w
 
@@ -143,6 +143,9 @@ def issue_certificate(i_number):
 
     form = certificate_form(request.json, CERTIFICATE_V2_FIELDS)
 
+    if sold_before_certificate(individual):  # before the edit-rights refusal below: the sale is the reason
+        return problem(409, "Conflict", SOLD_BEFORE_CERTIFICATE, rows=[])  # as the locked refusal answers
+
     # The breeder keeps certificate authority after a transfer, but editing
     # individual data still requires edit rights on the current herd.
     can_edit_individual = user.can_edit(individual.id)
@@ -173,6 +176,10 @@ def issue_certificate(i_number):
                 raise _IndividualUpdateError({"message": RABBIT_SWAPPED, "problem_status": 409, "title": "Conflict"})
             if individual.digital_certificate is not None or individual.certificate:
                 raise _IndividualUpdateError({"message": "Intyg finns redan — använd update-endpointen"})
+            if sold_before_certificate(individual):
+                raise _IndividualUpdateError(
+                    {"message": SOLD_BEFORE_CERTIFICATE, "problem_status": 409, "title": "Conflict"}
+                )
             if can_edit_individual:
                 # Litter sizes first: update_individual checks the litter quota against the
                 # litter_size6w this request sets.
@@ -187,6 +194,11 @@ def issue_certificate(i_number):
             else:
                 _check_certificate_quota(individual.id)
                 assign_certificate_number(individual)
+            # The form may have registered a sale itself; the same refusal rolls it back.
+            if sold_before_certificate(db.Individual.get_by_id(individual.id)):
+                raise _IndividualUpdateError(
+                    {"message": SOLD_BEFORE_CERTIFICATE, "problem_status": 409, "title": "Conflict"}
+                )
             # The certificate prints the count alive at 6 weeks: never the preliminary copy of the count born.
             # After the writes above, which clear the mark for a changed count; a refusal rolls them back.
             litter_id = db.Individual.get_by_id(individual.id).breeding_id

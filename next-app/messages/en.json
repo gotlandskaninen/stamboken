@@ -399,6 +399,7 @@
       "issue": "Issue digital certificate",
       "issuedNow": "The certificate has been issued.",
       "saveFirst": "Save or cancel your changes first.",
+      "soldBefore": "The rabbit has already been sold. A digital certificate is issued before the sale. If the sale is wrong, contact the genebank manager.",
       "countHelp": "Applies to the whole litter. The count is saved on the litter and printed on the certificate.",
       "saveAndIssue": "Save and issue the certificate",
       "issuing": "Issuing…",

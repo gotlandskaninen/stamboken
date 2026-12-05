@@ -335,6 +335,30 @@ def resolve_herd(herd):
     return found
 
 
+SOLD_BEFORE_CERTIFICATE = (
+    "Kaninen är redan såld. Ett digitalt intyg skapas före försäljningen. "
+    "Om försäljningen är fel, kontakta genbanksansvarig."
+)
+
+
+def sold_before_certificate(individual):
+    """
+    True when the rabbit has been sold: an active TRANSFER or CORRECTION (MOVES) to a herd other than its origin
+    herd. A member has one herd per genebank and rabbits stay in their genebank, so any such move is a sale
+    (Jonas 2026-12-05). The first sale decides: a rabbit bought back is still sold; a voided sale does not count.
+    """
+    return (
+        HerdTracking.select(HerdTracking.id)
+        .where(
+            HerdTracking.individual == individual.id,
+            HerdTracking.kind.in_(MOVES),
+            ht_not_voided(),
+            HerdTracking.herd != individual.origin_herd_id,
+        )
+        .exists()
+    )
+
+
 def _active_rows(individual_id):
     """The individual's active rows in chronological order (re-read under the lock)."""
     rows = HerdTracking.select().where(HerdTracking.individual == individual_id, ht_not_voided())

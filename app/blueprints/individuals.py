@@ -21,7 +21,7 @@ from utils.database import (
     Individual,
     IndividualCommand,
 )
-from utils.herd_tracking import HerdTrackingError
+from utils.herd_tracking import HerdTrackingError, sold_before_certificate
 from utils.inbox import person_names
 from utils.individual_commands import (
     IndividualRefused,
@@ -177,6 +177,7 @@ def _with_viewer_rights(individual, user_uuid):
     `current_certificate`: the current v2 certificate's public verification link, for everyone who may see
     the rabbit; null for a v1 or paper certificate, which has no verification page.
     `can_issue_certificate`: may issue or update the certificate (the breeder, User.can_issue_certificate, #141).
+    `certificate_blocked`: "sold" when that breeder cannot issue the first certificate because the rabbit is sold.
     `sex_editor`: decides requests to change the sex (#368). `sex_by_request`: holds the rabbit but changes the sex
     only by a request (a certificate, and the rabbit has left its origin herd). `sex_request`: the open request, for
     those who may edit the rabbit; its sender's name only for a `sex_editor`.
@@ -186,6 +187,14 @@ def _with_viewer_rights(individual, user_uuid):
     individual["can_transfer"] = bool(user and user.can_transfer(individual["id"]))
     individual["can_view_certificate"] = bool(user and user.can_view_certificate(model))
     individual["can_issue_certificate"] = bool(user and user.can_issue_certificate(model))
+    # "sold": no first digital certificate is issued for a sold rabbit (#398); the page says so instead of offering it.
+    individual["certificate_blocked"] = (
+        "sold"
+        if individual["can_issue_certificate"]
+        and not (model.certificate or model.digital_certificate)
+        and sold_before_certificate(model)
+        else None
+    )
     current = (
         DigitalCertificateV2.select(DigitalCertificateV2.verification_token, DigitalCertificateV2.issued_at)
         .where((DigitalCertificateV2.individual == model) & (DigitalCertificateV2.is_current == True))  # noqa: E712

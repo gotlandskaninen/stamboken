@@ -387,6 +387,7 @@
       "issue": "Digitales Zertifikat ausstellen",
       "issuedNow": "Das Zertifikat wurde ausgestellt.",
       "saveFirst": "Zuerst speichern oder abbrechen.",
+      "soldBefore": "Das Kaninchen ist bereits verkauft. Ein digitales Zertifikat wird vor dem Verkauf ausgestellt. Ist der Verkauf falsch, wenden Sie sich an den Genbankverantwortlichen.",
       "countHelp": "Gilt für den ganzen Wurf. Die Anzahl wird beim Wurf gespeichert und auf das Zertifikat gedruckt.",
       "saveAndIssue": "Speichern und Zertifikat ausstellen",
       "issuing": "Wird ausgestellt…",

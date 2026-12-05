@@ -399,6 +399,7 @@
       "issue": "Utfärda digitalt intyg",
       "issuedNow": "Intyget är utfärdat.",
       "saveFirst": "Spara eller avbryt ändringen först.",
+      "soldBefore": "Kaninen är redan såld. Ett digitalt intyg skapas före försäljningen. Om försäljningen är fel, kontakta genbanksansvarig.",
       "countHelp": "Gäller hela kullen. Antalet sparas på kullen och trycks på intyget.",
       "saveAndIssue": "Spara och utfärda intyget",
       "issuing": "Utfärdar…",

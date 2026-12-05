@@ -483,6 +483,7 @@ def _create_individual_record(
 
     if paper_certificate:
         individual.certificate = paper_certificate
+        individual.certificate_date = datetime.now().date()
         individual.save()
         check(CertState.NONE, Event.REGISTER_WITH_PAPER, individual.cert_state())
 
