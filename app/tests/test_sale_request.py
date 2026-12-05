@@ -664,3 +664,20 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertNotIn(inbox.SALE_READING, document.interpretation)
         since = datetime.now(timezone.utc) - timedelta(minutes=1)
         self.assertTrue(inbox.sale_ended_since(self.queue_item.id, self.document_id, since))
+
+    def test_without_a_handler_the_managers_hear_the_answer(self):
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        db.InboxItem.update(state="hos_genbanksansvarig", assigned_to=None).where(
+            db.InboxItem.id == self.queue_item.id
+        ).execute()
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.state(), "hos_genbanksansvarig")
+        self.assertIn((self.manager.id, None), self.notices("svar"))
+
+    def test_a_form_without_the_buyer_is_refused(self):
+        self.take()
+        self.as_(self.helper)
+        body = {"document": self.document_id, "number": self.rabbit.number, "sale_date": "2026-06-01", "seller": "G2"}
+        response = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran", json=body)
+        self.assertEqual(response.status_code, 400, response.get_json())

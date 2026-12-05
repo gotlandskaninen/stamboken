@@ -103,8 +103,7 @@ export function SaleRequestFromItem({
         <p className={styles.muted}>
           {held.herd} får en notis och ett mejl och godkänner eller avvisar
           försäljningen till {buyer}. Avsändaren får veta att begäran är
-          skickad. Ärendet väntar på svaret och stängs när {held.herd} har
-          svarat.
+          skickad. Ärendet väntar på svaret från {held.herd}.
         </p>
         {error && (
           <p className="sb-meta" role="alert">

@@ -6,8 +6,8 @@ waits. One waiting request per rabbit and seller (idx_sale_request_waiting).
 
 The queue's handler makes the same request from an item whose certificate is of a rabbit held by another herd (step 2):
 the item's herd is the buyer, its sender the one who asked, and the item waits ("vantar_uppfodare") until the request
-ends. Every end goes through _ended, which closes the item when the seller answered and hands it back to its handler
-when the request was taken back. Locks, the queue's order: the item, then the rabbit (lock_individual_for_edit), then
+ends. Every end goes through _ended, which closes the item when the seller answered and no document is left, and hands
+it back to its handler otherwise. Locks, the queue's order: the item, then the rabbit (lock_individual_for_edit), then
 the request row.
 """
 
@@ -150,10 +150,10 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
         raise SaleRequestError(409, "Posten väntar. Arbeta vidare med den för att skicka en begäran.")
     if item.herd_id is None:
         raise SaleRequestError(400, "Välj postens besättning först: den är köparen.", field="herd")
+    if not isinstance(document_id, int) or not isinstance(buyer_code, str):
+        raise SaleRequestError(400, "Ange dokumentet och köparens besättning.", field="document")
     if buyer_code != item.herd.herd:
         raise SaleRequestError(409, OTHER_BUYER, field="herd")
-    if not isinstance(document_id, int):
-        raise SaleRequestError(400, "Ange dokumentet.", field="document")
     document = inbox.document_of(item, document_id)
     found = _held(item, document)
     if found is None or found[1].herd in OUTSIDE_GENEBANK_HERDS or found[0].number != number:
@@ -179,7 +179,7 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
     inbox.mail_sender(  # a sender without an account cannot open Min besättning
         item,
         "forsaljning.skickad",
-        {"request_id": request.id, "account": item.sender_user_id is not None},
+        {"request_id": request.id, "account": item.sender_user_id is not None or _member_account(item.member_id)},
         dedupe_key=f"forsaljning.skickad:{request.id}",
     )
     return request
@@ -329,8 +329,11 @@ def _ended(request, state, user, told):
         to = "tagen"
     else:
         to = None
-    if to != "tagen" and not waited and item.state in inbox.OPEN_STATES:
-        if item.assigned_to_id not in (None, user and user.id):  # it did not wait for this: tell its handler
+    if to != "tagen" and not waited and item.state in inbox.OPEN_STATES:  # it did not wait for this: tell its handler
+        if item.assigned_to_id is None:  # or, without one, the genebank's managers (as a reply does)
+            for manager in inbox.queue_workers(item.genebank_id, managers_only=True):
+                inbox.notify(manager.id, "svar", item)
+        elif item.assigned_to_id != (user and user.id):
             inbox.notify(item.assigned_to_id, "svar", item)
     if to is None:
         return
@@ -345,6 +348,10 @@ def _ended(request, state, user, told):
     if not told:
         inbox.tell_closed(item)
     inbox.release_sender(item)
+
+
+def _member_account(member_id):
+    return member_id is not None and Member.select().where(Member.id == member_id, Member.user.is_null(False)).exists()
 
 
 def _address(value):

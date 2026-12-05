@@ -1614,8 +1614,9 @@ i Stamboken hos besättning G9002." Då behöver avsändaren en försäljning. N
 taget klickar du **Skapa försäljningsbegäran**, fyller i **Säljdatum** och klickar **Skicka
 begäran**. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
 [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
-frågan är skickad. Ärendet väntar på svar och stängs när säljaren har godkänt eller avvisat.
-Säljarens svar går till avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
+frågan är skickad. Ärendet väntar på svar och stängs när säljaren har godkänt eller avvisat. Finns
+det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Säljarens svar går till
+avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
 igen. Står kaninen utanför genbanken (GX1/MX1) registrerar genbanksansvarig försäljningen själv.
 
 Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
