@@ -7,6 +7,7 @@ import {
   fireEvent,
   waitFor,
   within,
+  act,
 } from "@testing-library/react";
 import "@/i18n";
 import { LitterRoster } from "@/components/herd/LitterRoster";
@@ -247,10 +248,58 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
       within(screen.getByRole("dialog")).getByRole("button", { name: "Spara" }),
     );
     await screen.findByText("Kunde inte hämta unglistan");
-    const confirm = screen.getByRole("button", { name: "Markera 2 som döda" });
-    expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(confirm);
+    expect(screen.queryByRole("button", { name: /som döda$/ })).toBeNull();
+    expect(screen.queryAllByTestId("kit-row")).toHaveLength(0);
     expect(patchBunny).not.toHaveBeenCalled();
+  });
+
+  it("lets only the latest read unlock the confirm", async () => {
+    const reads: ((value: unknown) => void)[] = [];
+    getLitterRoster.mockResolvedValueOnce({ success: true, data: roster });
+    getLitterRoster.mockImplementation(
+      () => new Promise((resolve) => reads.push(resolve)),
+    );
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size6w: 3 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Välj kaniner att markera som döda",
+      }),
+    );
+    // Two saves in a row: two reads, the first answers first
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(
+        screen.getAllByRole("button", { name: /^Redigera unge \d+$/ })[2],
+      );
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Spara",
+        }),
+      );
+    }
+    await waitFor(() => expect(reads).toHaveLength(2));
+    await act(async () => {
+      reads[0]({
+        success: true,
+        data: roster.map((b) => (b.id === 4 ? { ...b, fate: "culled" } : b)),
+      });
+    });
+    const confirm = screen.getByRole("button", { name: /som döda$/ });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => {
+      reads[1]({
+        success: true,
+        data: roster.map((b) =>
+          b.id === 3 || b.id === 4 ? { ...b, fate: "culled" } : b,
+        ),
+      });
+    });
+    expect(screen.queryByRole("button", { name: /som döda$/ })).toBeNull();
   });
 
   it("shows no warning when the roster agrees", async () => {
@@ -548,6 +597,48 @@ describe("LitterRoster as a ledger", () => {
       screen.getByRole("button", { name: "+ Lägg till ungar" }),
     ).toBeTruthy();
     expect(screen.queryByText("Inte tillagd i kullistan")).toBeNull();
+  });
+});
+
+describe("LitterRoster after a failed read", () => {
+  it("offers no new kits when the roster cannot be read after adding", async () => {
+    getLitterRoster.mockResolvedValueOnce({ success: true, data: [kit(1)] });
+    getLitterRoster.mockResolvedValue({ success: false, error: "down" });
+    addBunnies.mockResolvedValue({ success: true, data: [] });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10" }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "+ Lägg till ungar" }),
+    );
+    await screen.findByText("Kunde inte hämta unglistan");
+    expect(addBunnies).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /Lägg till/ })).toBeNull();
+  });
+
+  it("counts a kit registered meanwhile once", async () => {
+    getLitterRoster.mockResolvedValueOnce({ success: true, data: [kit(1)] });
+    getLitterRoster.mockResolvedValue({ success: false, error: "down" });
+    const litter = { id: 1, birth_date: "2025-01-10", litter_size: 1 };
+    const { rerender } = render(
+      <LitterRoster breeding={{ ...litter, individuals: [] }} herdId="G1" />,
+    );
+    await screen.findAllByTestId("kit-row");
+
+    rerender(
+      <LitterRoster
+        breeding={{ ...litter, individuals: [{ number: "G1-2511" }] }}
+        herdId="G1"
+      />,
+    );
+    await screen.findByText("Kunde inte hämta unglistan");
+    expect(screen.queryAllByTestId("kit-row")).toHaveLength(0);
+    expect(screen.getAllByTestId("unlisted-row")).toHaveLength(1);
+    expect(screen.queryByText(/av 1/)).toBeNull();
+    expect(screen.queryByText(/fler ungar än antalet födda/)).toBeNull();
   });
 });
 

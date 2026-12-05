@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useTransition, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useTransition,
+  useCallback,
+  useRef,
+} from "react";
 import {
   Alert,
   Box,
@@ -85,11 +91,15 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // Captured once at mount — stable for age-gate checks (no re-render on clock tick needed)
   const [nowMs] = useState(Date.now);
 
+  // Only the latest read counts: an older answer must not unlock anything
+  const readSeq = useRef(0);
   const fetchRoster = useCallback(async () => {
+    const seq = ++readSeq.current;
     setIsLoading(true);
     setFetchError(null);
     try {
       const result = await getLitterRoster(breeding.id);
+      if (seq !== readSeq.current) return undefined;
       if (result.success) {
         setRoster(result.data);
         setUnlisted(result.unlisted ?? []);
@@ -98,9 +108,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       }
       setFetchError(result.error);
     } catch {
-      setFetchError(t("litterRoster.errorFetch"));
+      if (seq === readSeq.current) setFetchError(t("litterRoster.errorFetch"));
     } finally {
-      setIsLoading(false);
+      if (seq === readSeq.current) setIsLoading(false);
     }
   }, [breeding.id, t]);
 
@@ -132,20 +142,19 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // without a recorded size (legacy data) stay capped only by the per-request
   // limit of 20.
   const litterSize = breeding.litter_size ?? null;
-  // Until the roster is read, and after a failed read, the litter's rabbits on
-  // the page stand in for the rows the roster cannot give
-  const fresh = readOnce && !fetchError;
-  const inRoster = new Set(roster.map((b) => String(b.individual?.number)));
-  const unlistedRows = fresh
+  // Until the roster is read, and after a failed read, only the litter's
+  // registered rabbits on the page show: no kits, counts or actions on rows
+  // that may be stale
+  const upToDate = readOnce && !fetchError;
+  const rosterRows = upToDate ? roster : [];
+  const unlistedRows = upToDate
     ? unlisted
-    : ((breeding.individuals ?? []) as Record<string, unknown>[]).filter(
-        (i) => !inRoster.has(String(i.number)),
-      );
-  const kits = roster.length + unlistedRows.length;
+    : ((breeding.individuals ?? []) as Record<string, unknown>[]);
+  const kits = rosterRows.length + unlistedRows.length;
   const remaining = litterSize != null ? Math.max(0, litterSize - kits) : null;
   const maxAdd = remaining != null ? Math.min(20, Math.max(1, remaining)) : 20;
   // Only from a good read, or every born kit could show as not added
-  const notAdded = fresh ? (remaining ?? 0) : 0;
+  const notAdded = upToDate ? (remaining ?? 0) : 0;
   const addAll = Math.min(20, notAdded); // the API adds at most 20 at a time
 
   const handleAddBunnies = (
@@ -233,7 +242,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // A certificate needs the roster in sync with "alive at 6 weeks": the API
   // refuses while more kits are alive here, and never marks one dead itself.
   // Alive as the API counts it: not Död or Slaktad (registered kits count).
-  const alive = roster.filter((b) => b.fate !== "died" && b.fate !== "culled");
+  const alive = rosterRows.filter(
+    (b) => b.fate !== "died" && b.fate !== "culled",
+  );
   const alive6w = breeding.litter_size6w ?? null;
   const mustMarkDead = alive6w != null ? alive.length - alive6w : 0;
   const choosingDead = mustMarkDead > 0 && markDeadIds != null;
@@ -400,7 +411,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       <div className={styles["mb-roster-head"]}>
         <span className="sb-eyebrow" style={{ letterSpacing: "0.1em" }}>
           {t("litterRoster.title")}
-          {kits > 0 &&
+          {upToDate &&
+            kits > 0 &&
             ` (${
               litterSize != null
                 ? t("litterRoster.countOf", {
@@ -480,7 +492,10 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                   className="sb-btn sb-btn-sm"
                   // Not on a roster that is being read or could not be read
                   disabled={
-                    isPending || !fresh || isLoading || deadChoice.length === 0
+                    isPending ||
+                    !upToDate ||
+                    isLoading ||
+                    deadChoice.length === 0
                   }
                   onClick={handleMarkDead}
                 >
@@ -571,7 +586,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                   ref={droppableProvided.innerRef}
                   {...droppableProvided.droppableProps}
                 >
-                  {roster.map((bunny, index) => {
+                  {rosterRows.map((bunny, index) => {
                     const position = unlistedRows.length + index + 1;
                     const isLinked = bunny.individual != null;
                     return (
@@ -693,7 +708,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
 
       {/* Litters without a born count (old data) add kits by number; the
           others get a line per kit not added yet in the ledger above */}
-      {litterSize == null ? (
+      {!upToDate ? null : litterSize == null ? (
         <div className={styles["mb-roster-add"]}>
           <input
             className="sb-input"
