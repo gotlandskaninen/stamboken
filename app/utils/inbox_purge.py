@@ -36,7 +36,16 @@ logger = logging.getLogger("herdbook.inbox_purge")
 
 ORIGINAL_TYPES = ("intyg", "bevis")  # certificates and proofs; other photos are kept until decided
 # Reply sender IDs are only needed while there is text to erase.
-EVENT_TEXT_FIELDS = ["text", "subject", "note", "not_saved", "not_saved_reasons", "sender_member", "sender_user"]
+EVENT_TEXT_FIELDS = [
+    "text",
+    "subject",
+    "note",
+    "not_saved",
+    "not_saved_reasons",
+    "sender_member",
+    "sender_user",
+    "uploader",
+]
 OPENED_MONTHS = 13
 MESSAGE_MONTHS = 13
 JUNK_AFTER = timedelta(days=30)

@@ -7,6 +7,7 @@ from datetime import timedelta  # noqa: E402
 
 import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
+import utils.inbox_purge as inbox_purge  # noqa: E402
 import utils.mail as mail  # noqa: E402
 
 from tests.inbox_fixtures import InboxTest  # noqa: E402
@@ -680,11 +681,78 @@ class TestUploaderAndNotices(InboxTest):
                     "documents": 1,
                     "individuals": [],
                     "sex_change": None,
+                    "exchange": [],
+                    "waiting_for_you": False,
                 }
             ],
         )
         self.assertNotIn(other.id, [i["id"] for i in resp.get_json()["items"]])
         self.assertNotIn("assigned_to", resp.get_json()["items"][0])
+
+    def test_my_uploads_show_the_questions_to_me_and_my_own_answers_and_nothing_else(self):
+        mine = self.item(0)
+        membership = db.Membership.create(member_number=990)
+        person = dict(first_name="Test", last_name="Medlem", membership=membership, user=self.owner.id)
+        linked = db.Member.create(**person).id
+
+        def event(kind, **detail):
+            user = self.helper.id if kind != "svar" else None
+            return db.InboxEvent.create(item=mine, user=user, kind=kind, detail=detail).id
+
+        asked = event("fraga", text="Vilket år?", to="avsandaren")
+        to_breeder = event("fraga", text="Vilken färg?", to="innehavaren", herd="G2")
+        event("fraga", text="Godkänns färgen?", to="genbanksansvarig")
+        event("lage", **{"from": "tagen", "to": "ofullstandig", "note": "Baksidan saknas."})
+        event("svar", text="2025.", question=asked, sender_user=self.owner.id, uploader=True)
+        event("svar", text="Här är baksidan.", question=None, sender_user=self.owner.id, uploader=True)
+        event("svar", text=None, documents=[], question=None, sender_user=self.owner.id, uploader=True)  # a photo
+        # Not marked when it came in: matched by "(ärende N)" or by an address alone, which can be shared.
+        event("svar", text="Bara ärendenumret.", sender_user=self.owner.id)
+        event("svar", text="Från kontots medlems adress.", sender_member=linked)
+        event("svar", text="Också viltgrå.", question=to_breeder, sender_user=self.owner.id, uploader=True)  # not shown
+        event("svar", text="Ja.", sender_user=self.manager.id)
+        event("svar", text="Okänd.", sender_member=None)
+        self.login("owner")
+        (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+        self.assertEqual(
+            [(row["kind"], row["text"]) for row in shown["exchange"]],
+            [
+                ("fraga", "Vilket år?"),
+                ("fraga", "Baksidan saknas."),
+                ("svar", "2025."),
+                ("svar", "Här är baksidan."),
+                ("svar", None),
+            ],
+        )
+        self.assertTrue(all(set(row) == {"kind", "at", "text"} for row in shown["exchange"]))  # no name, no address
+
+        inbox_purge._clear_text([mine.id])  # the purge takes the text and who answered: nothing is left to show
+        marked = mine.events.where(db.InboxEvent.kind == "svar").order_by(db.InboxEvent.id).first()
+        self.assertEqual(set(marked.detail) & {"text", "sender_user", "uploader"}, set())
+        event("svar", text="Sent svar.", question=asked, sender_user=self.owner.id, uploader=True)  # it may quote it
+        (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+        self.assertEqual(shown["exchange"], [])
+
+    def test_my_uploads_say_whether_we_wait_for_the_uploader(self):
+        def item(state, *asked):
+            it = self.item(0)
+            it.state = state
+            it.save()
+            for to in asked:
+                db.InboxEvent.create(item=it, user=self.helper.id, kind="fraga", detail={"text": "?", "to": to})
+            return it.id
+
+        waiting = {
+            item("vantar_uppfodare", "avsandaren"): True,
+            item("vantar_uppfodare", "avsandaren", "innehavaren"): False,  # the last question went to the breeder
+            item("vantar_uppfodare", "innehavaren", "avsandaren"): True,
+            item("vantar_uppfodare", "avsandaren", "genbanksansvarig"): False,
+            item("ofullstandig"): True,
+            item("tagen", "avsandaren"): False,  # answered
+        }
+        self.login("owner")
+        items = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+        self.assertEqual({row["id"]: row["waiting_for_you"] for row in items}, waiting)
 
     def test_my_uploads_leave_out_a_held_photo_of_every_purpose(self):
         sent = self.item(0)

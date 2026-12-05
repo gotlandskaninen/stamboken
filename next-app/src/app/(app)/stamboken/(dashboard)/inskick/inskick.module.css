@@ -66,6 +66,29 @@
   margin: 8px 0 0;
   font-size: 14px;
 }
+.exchange {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.exchange li {
+  border-left: 2px solid var(--sb-line);
+  padding-left: 10px;
+}
+.exchange p {
+  margin: 0;
+}
+.reply {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+.message {
+  font-size: 14px;
+  white-space: pre-wrap;
+}
 .target:target {
   outline: 2px solid var(--sb-skog);
 }

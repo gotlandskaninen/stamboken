@@ -105,6 +105,24 @@ export default async function MinaInskickPage() {
                       ))}
                     </p>
                   )}
+                {!!it.exchange?.length && (
+                  <ol className={styles.exchange} aria-label="Frågor och svar">
+                    {it.exchange.map((m, i) => (
+                      <li key={i}>
+                        <p className="sb-meta">
+                          {m.kind === "fraga" ? "Vårt mejl" : "Ditt svar"} ·{" "}
+                          {formatDate(m.at)}
+                        </p>
+                        {m.text && <p className={styles.message}>{m.text}</p>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {it.waiting_for_you && (
+                  <p className={styles.reply}>
+                    Svara på vårt mejl, så kommer svaret till oss.
+                  </p>
+                )}
               </div>
             </section>
           ))

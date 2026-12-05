@@ -102,7 +102,7 @@ export async function updateHerd(
   }
   revalidatePath("/stamboken/admin/besattningar");
   revalidatePath(`/stamboken/admin/besattningar/${herdRef}`);
-  redirect("/stamboken/admin/besattningar");
+  // Stays on the herd page, which shows "Ändringen är sparad."
 }
 
 /** The contact object of a herd (Task 8's editor); no redirect, the page reloads itself. */
