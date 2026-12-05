@@ -750,6 +750,9 @@ class TestEscalation(SaleRequestCase):
             ("outside the genebank", self.outside, "GX1", "utanfor", []),
         ):
             with self.subTest(name):
+                db.Member.update(email="g2@example.invalid").where(
+                    db.Member.membership == self.seller_herd.membership_id
+                ).execute()  # each case alone
                 setup()
                 response = self.ask(seller=seller)
                 self.assertEqual(response.status_code, 201, response.get_json())
@@ -936,6 +939,19 @@ class TestEscalation(SaleRequestCase):
             response = self.ask(seller="G4", sale_date="2026-06-03")
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ESCALATED_MEANWHILE))
         self.assertEqual(db.SaleRequest.get_by_id(old).state, "vantar")
+
+    def test_the_list_leaves_a_request_escalated_meanwhile_to_the_next_listing(self):
+        request_id = self.ask().get_json()["id"]
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        lock = sale_request.lock_individual_for_edit
+
+        def escalated_meanwhile(individual_id):
+            sale_request._escalate(db.SaleRequest.get_by_id(request_id), "frist")  # pylint: disable=protected-access
+            return lock(individual_id)
+
+        with mock.patch.object(sale_request, "lock_individual_for_edit", side_effect=escalated_meanwhile):
+            settled = sale_request._settle_sold([db.SaleRequest.get_by_id(request_id)])  # pylint: disable=protected-access
+        self.assertEqual((settled, db.SaleRequest.get_by_id(request_id).state), ([], "vantar"))
 
     def test_the_job_settles_an_ordinary_sale(self):
         request_id = self.ask().get_json()["id"]
