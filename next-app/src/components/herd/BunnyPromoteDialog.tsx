@@ -58,6 +58,8 @@ interface BunnyPromoteDialogProps {
   open: boolean;
   onClose: () => void;
   onPromoted: () => void;
+  /** Opens the next kit to register; without it the dialog offers none */
+  onRegisterAnother?: () => void;
   bunny: RosterBunny;
   breeding: {
     id: number;
@@ -100,6 +102,7 @@ export function BunnyPromoteDialog({
   open,
   onClose,
   onPromoted,
+  onRegisterAnother,
   bunny,
   breeding,
   herdId,
@@ -213,7 +216,9 @@ export function BunnyPromoteDialog({
     const key = title || raw;
     switch (key) {
       case "litter_size_required":
-        return t("addRabbit.errorLitterSize");
+        return t("litterRoster.errorLitterSizeRequired");
+      case "certificate_quota_exceeded":
+        return t("litterRoster.errorCertificateQuota");
       case "too_young": {
         const birthMs = breeding.birth_date
           ? new Date(breeding.birth_date).getTime()
@@ -230,7 +235,9 @@ export function BunnyPromoteDialog({
       case "out_of_order":
         return t("litterRoster.registerOutOfOrder");
       case "litter_full":
-        return t("addRabbit.errorMaxReached");
+        return raw === "litter_size"
+          ? t("litterRoster.errorFullBorn")
+          : t("addRabbit.errorMaxReached");
       case "sex_required":
         return t("addRabbit.errorSexRequired");
       case "color_required":
@@ -406,13 +413,12 @@ export function BunnyPromoteDialog({
     setRenumber({ phase: "closed" });
   };
 
+  // After a registration the roster is read again, however the dialog closes
   const handleClose = () => {
+    const promoted = success != null;
     resetForm();
-    onClose();
-  };
-
-  const handleRegisterAnother = () => {
-    onPromoted();
+    if (promoted) onPromoted();
+    else onClose();
   };
 
   const motherDisplay =
@@ -497,9 +503,12 @@ export function BunnyPromoteDialog({
               </Alert>
               {success.certificate_error && (
                 <Alert severity="warning" sx={{ mb: 2 }}>
-                  {t("litterRoster.certificateError", {
-                    error: success.certificate_error,
-                  })}
+                  {/* An API key such as individual_lookup_failed is no reason to show */}
+                  {/^[a-z0-9_]+$/.test(success.certificate_error)
+                    ? t("litterRoster.certificateErrorRetry")
+                    : t("litterRoster.certificateError", {
+                        error: success.certificate_error,
+                      })}
                 </Alert>
               )}
               <Box
@@ -509,9 +518,11 @@ export function BunnyPromoteDialog({
                   gap: 1,
                 }}
               >
-                <Button variant="outlined" onClick={handleRegisterAnother}>
-                  {t("litterRoster.registerAnother")}
-                </Button>
+                {onRegisterAnother && (
+                  <Button variant="outlined" onClick={onRegisterAnother}>
+                    {t("litterRoster.registerAnother")}
+                  </Button>
+                )}
                 <Button
                   component={Link}
                   href={`/stamboken/individ/${encodeURIComponent(success.number)}`}
@@ -796,14 +807,7 @@ export function BunnyPromoteDialog({
         )}
         {success && (
           <DialogActions>
-            <Button
-              onClick={() => {
-                onPromoted();
-                handleClose();
-              }}
-            >
-              {t("common.close")}
-            </Button>
+            <Button onClick={handleClose}>{t("common.close")}</Button>
           </DialogActions>
         )}
       </Dialog>

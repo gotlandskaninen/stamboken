@@ -100,7 +100,7 @@ export default function KullarTab({
         style={{ justifyContent: "space-between" }}
       >
         <h2 className="sb-h5" style={{ margin: 0 }}>
-          Kullar &amp; parningar
+          Kullar och parningar
         </h2>
         {!showLitterForm && !showMatingForm && (
           <div style={{ display: "flex", gap: 8 }}>

@@ -342,7 +342,7 @@ class RosterAliveExceeds6w(ValueError):
         super().__init__("roster_alive_exceeds_6w")
         self.must_mark_dead = alive - litter_size6w
         self.detail = (
-            f"Kullen har {alive} levande i rostern men {litter_size6w} levande vid 6 veckor. "
+            f"Kullen har {alive} levande i kullistan men {litter_size6w} levande vid 6 veckor. "
             f"Markera {self.must_mark_dead} kaniner som döda innan intyg kan utfärdas."
         )
 

@@ -3223,7 +3223,7 @@ def register_breeding(form, user_uuid):
 
 
 BIRTH_KEPT = "Kullen har en registrerad födsel och tas inte bort."
-HAS_ROSTER = "Kullen har ungar i rostret — ta bort dem först."
+HAS_ROSTER = "Kullen har ungar i kullistan. Ta bort dem i kullistan först."
 
 
 def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):

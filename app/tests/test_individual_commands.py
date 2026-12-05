@@ -986,6 +986,33 @@ class TestMoveToLitter(IndividualTest):
                 self._move(user, litter, ind=ind)
                 self.assertEqual(self._breeding(ind), litter.id)
 
+    def test_roster_row_follows_the_rabbit(self):
+        """The rabbit's roster row moves with it, last in the new litter's roster; the old litter's place is free."""
+        ind = self.individuals[0]
+        old = ind.breeding_id
+        row = db.Bunny.create(breeding=old, slot_order=1, individual=ind, fate="registered")
+        litter = self._litter()
+        db.Bunny.create(breeding=litter, slot_order=1)
+        self._move(self.admin, litter, ind=ind)
+        row = db.Bunny.get_by_id(row.id)
+        self.assertEqual((row.breeding_id, row.slot_order), (litter.id, 2))
+        self.assertFalse(db.Bunny.select().where(db.Bunny.breeding == old).exists())
+
+    def test_move_to_the_same_litter_keeps_the_roster_order(self):
+        ind = self.individuals[0]
+        row = db.Bunny.create(breeding=ind.breeding_id, slot_order=1, individual=ind, fate="registered")
+        db.Bunny.create(breeding=ind.breeding_id, slot_order=2)
+        self._move(self.admin, db.Breeding.get_by_id(ind.breeding_id), ind=ind)
+        self.assertEqual(db.Bunny.get_by_id(row.id).slot_order, 1)
+
+    def test_roster_row_left_in_a_third_litter_stays(self):
+        """A row left behind by an earlier move is in a litter this move never locks: it is not touched."""
+        ind = self.individuals[0]
+        third = self._litter()
+        row = db.Bunny.create(breeding=third, slot_order=1, individual=ind, fate="registered")
+        self._move(self.admin, self._litter(), ind=ind)
+        self.assertEqual(db.Bunny.get_by_id(row.id).breeding_id, third.id)
+
     def test_unknown_litter(self):
         refusal = self._refusal(self.owner, MoveToLitter(9999), target_breeding=9999)
         self.assertEqual(refusal.envelope, error("Unknown breeding event: '9999''"))

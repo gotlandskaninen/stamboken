@@ -51,6 +51,7 @@ interface LitterRosterProps {
     litter_size?: number | null;
     litter_size6w?: number | null;
     breeding_herd?: string | null;
+    individuals?: unknown[] | null;
   };
   herdId: string;
 }
@@ -68,6 +69,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const { t } = useTranslation();
   const env = useMode();
   const [roster, setRoster] = useState<RosterBunny[]>([]);
+  // The litter's rabbits without a roster row: they take places in the litter too
+  const [unlisted, setUnlisted] = useState<Record<string, unknown>[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
@@ -95,9 +98,10 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       const result = await getLitterRoster(breeding.id);
       if (result.success) {
         setRoster(result.data);
-      } else {
-        setFetchError(result.error);
+        setUnlisted(result.unlisted ?? []);
+        return result.data;
       }
+      setFetchError(result.error);
     } catch {
       setFetchError(t("litterRoster.errorFetch"));
     } finally {
@@ -105,9 +109,19 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     }
   }, [breeding.id, t]);
 
+  // Read again when the litter changes outside the roster: "Lägg till kanin",
+  // "Ändra kull" and renumbering refresh the page's litter, not the roster
+  const registeredCount = breeding.individuals?.length ?? 0;
   useEffect(() => {
     fetchRoster();
-  }, [fetchRoster]);
+  }, [
+    fetchRoster,
+    registeredCount,
+    breeding.litter_number,
+    breeding.litter_size,
+    breeding.litter_size6w,
+    breeding.birth_date,
+  ]);
 
   // Age check: disable Registrera if < 42 days (6 weeks) from birth_date
   const birthDateMs = breeding.birth_date
@@ -123,8 +137,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // without a recorded size (legacy data) stay capped only by the per-request
   // limit of 20.
   const litterSize = breeding.litter_size ?? null;
-  const remaining =
-    litterSize != null ? Math.max(0, litterSize - roster.length) : null;
+  const kits = roster.length + unlisted.length;
+  const remaining = litterSize != null ? Math.max(0, litterSize - kits) : null;
   const maxAdd = remaining != null ? Math.min(20, Math.max(1, remaining)) : 20;
 
   const handleAddBunnies = () => {
@@ -135,15 +149,14 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         env,
         Math.min(Number(addCount) || 1, maxAdd),
       );
-      if (result.success) {
-        await fetchRoster();
-      } else {
+      if (!result.success) {
         setAddError(
           result.errorTitle === "litter_full"
             ? t("litterRoster.errorLitterFull")
             : t("litterRoster.errorAdd"),
         );
       }
+      await fetchRoster(); // a refusal may come from kits added elsewhere
     });
   };
 
@@ -193,6 +206,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       const created = res.success ? (res.data?.[0] ?? null) : null;
       if (!created) {
         setAddError(t("litterRoster.errorUndo"));
+        await fetchRoster(); // a refusal may come from kits added elsewhere
         return;
       }
       if (bunny.fate !== "undecided") {
@@ -222,6 +236,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         setRoster(prev);
         setAddError(t("litterRoster.errorFate"));
       }
+      // A fate moves the suggested numbers of the kits after it; a refusal may mean the kit changed
+      await fetchRoster();
     });
   };
 
@@ -254,21 +270,34 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   };
 
   const activeBunny = roster.find((b) => b.id === promoteBunnyId) ?? null;
+  const isUndecided = (b: RosterBunny) =>
+    !b.individual && b.fate === "undecided";
+  const firstUndecided = roster.find(isUndecided);
+  // The next kit after the one in the dialog, if the litter has a number for it
+  const hasNextKit = roster.some(
+    (b) =>
+      b.id !== promoteBunnyId && isUndecided(b) && b.provisional_number != null,
+  );
   const activeEditBunny = roster.find((b) => b.id === editBunnyId) ?? null;
+  // After a registration or a refusal (the roster may have changed elsewhere)
+  const closePromote = () => {
+    setPromoteBunnyId(null);
+    fetchRoster();
+  };
 
   return (
     <div className={styles["mb-roster"]} data-testid="litter-roster">
       <div className={styles["mb-roster-head"]}>
         <span className="sb-eyebrow" style={{ letterSpacing: "0.1em" }}>
           {t("litterRoster.title")}
-          {roster.length > 0 &&
+          {kits > 0 &&
             ` (${
               litterSize != null
                 ? t("litterRoster.countOf", {
-                    added: roster.length,
+                    added: kits,
                     born: litterSize,
                   })
-                : roster.length
+                : kits
             })`}
         </span>
         {/* 6-week registration gate */}
@@ -378,11 +407,30 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         </Alert>
       )}
 
-      {!isLoading && !fetchError && roster.length === 0 && (
+      {!isLoading && !fetchError && kits === 0 && (
         <p className="sb-meta" style={{ margin: "4px 0 10px" }}>
           {t("litterRoster.emptyState")}
         </p>
       )}
+
+      {unlisted.map((individual) => (
+        <div
+          key={individual.id as number}
+          className={styles["mb-kit-row"]}
+          data-testid="unlisted-row"
+        >
+          <span className={styles["mb-kit-drag"]} />
+          <span className={styles["mb-kit-pos"]} />
+          <div className={styles["mb-kit-id"]}>
+            <span className={`sb-meta ${styles["mb-kit-number"]}`}>
+              {individual.number as string}
+            </span>
+            {typeof individual.name === "string" && (
+              <span className={styles["mb-kit-label"]}>{individual.name}</span>
+            )}
+          </div>
+        </div>
+      ))}
 
       {roster.length > 0 && (
         <DragDropContext onDragEnd={handleDragEnd}>
@@ -396,13 +444,18 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                 {roster.map((bunny, index) => {
                   const isLinked = bunny.individual != null;
                   const atCap = bunny.provisional_number === null && !isLinked;
+                  // The API registers only the first Obestämd kit in roster order
+                  const outOfOrder =
+                    !isLinked &&
+                    bunny.fate === "undecided" &&
+                    bunny.id !== firstUndecided?.id;
                   // Disabled until 6 weeks, without a reserved
-                  // number, or when the kit is marked Slaktad/Död.
+                  // number, out of order, or for any fate but Obestämd.
                   const registerDisabled =
                     isTooYoung ||
                     atCap ||
-                    bunny.fate === "culled" ||
-                    bunny.fate === "died";
+                    outOfOrder ||
+                    bunny.fate !== "undecided";
 
                   return (
                     <Draggable
@@ -453,7 +506,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                                   <em>{t("litterRoster.suggestionSuffix")}</em>
                                 </span>
                               </Tooltip>
-                            ) : (
+                            ) : bunny.fate === "undecided" ? (
+                              // A kit with another fate gets no number by design: it is not "full"
                               <Tooltip
                                 title={t("litterRoster.atCapTooltip")}
                                 arrow
@@ -462,7 +516,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                                   {t("litterRoster.atCap")}
                                 </span>
                               </Tooltip>
-                            )}
+                            ) : null}
 
                             {/* Name/marking from the edit dialog */}
                             {bunny.label && (
@@ -553,16 +607,19 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                             ) : (
                               <Tooltip
                                 title={
-                                  isTooYoung
-                                    ? t("litterRoster.registerDisabledAge", {
-                                        days: daysUntilRegister,
-                                      })
-                                    : atCap
-                                      ? t("litterRoster.registerDisabledCap")
-                                      : bunny.fate === "culled" ||
-                                          bunny.fate === "died"
-                                        ? t("litterRoster.registerDisabledFate")
-                                        : t("litterRoster.registerTooltip")
+                                  bunny.fate !== "undecided"
+                                    ? t("litterRoster.registerDisabledFate")
+                                    : isTooYoung
+                                      ? t("litterRoster.registerDisabledAge", {
+                                          days: daysUntilRegister,
+                                        })
+                                      : atCap
+                                        ? t("litterRoster.registerDisabledCap")
+                                        : outOfOrder
+                                          ? t(
+                                              "litterRoster.registerDisabledOrder",
+                                            )
+                                          : t("litterRoster.registerTooltip")
                                 }
                                 arrow
                               >
@@ -594,7 +651,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       {/* Bulk-add control — hidden when the roster already matches "born" */}
       {remaining === 0 ? (
         <p className="sb-meta" style={{ marginTop: 8 }}>
-          {t("litterRoster.allAdded", { count: litterSize ?? 0 })}
+          {litterSize != null && kits > litterSize
+            ? t("litterRoster.overFull", { added: kits, born: litterSize })
+            : t("litterRoster.allAdded", { count: litterSize ?? 0 })}
         </p>
       ) : (
         <div
@@ -647,15 +706,24 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       {/* Promote dialog */}
       {activeBunny && (
         <BunnyPromoteDialog
+          key={activeBunny.id}
           open
           bunny={activeBunny}
           breeding={breeding}
           herdId={herdId}
-          onClose={() => setPromoteBunnyId(null)}
-          onPromoted={() => {
-            setPromoteBunnyId(null);
-            fetchRoster();
-          }}
+          onClose={closePromote}
+          onPromoted={closePromote}
+          onRegisterAnother={
+            hasNextKit
+              ? async () => {
+                  setPromoteBunnyId(null);
+                  const next = (await fetchRoster())?.find(isUndecided);
+                  if (next?.provisional_number != null) {
+                    setPromoteBunnyId(next.id);
+                  }
+                }
+              : undefined
+          }
         />
       )}
 

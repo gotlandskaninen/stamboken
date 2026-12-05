@@ -502,14 +502,18 @@ export interface RosterBunny {
   individual: Record<string, unknown> | null;
 }
 
+// unlisted: the litter's rabbits without a roster row (migrated, or added with "Lägg till kanin")
 export async function getLitterRoster(
   breedingId: number,
-): Promise<ActionResult<RosterBunny[]>> {
+): Promise<
+  ActionResult<RosterBunny[]> & { unlisted?: Record<string, unknown>[] }
+> {
   try {
-    const result = await fetchApi<{ roster: RosterBunny[] }>(
-      `/v2/breeding/${breedingId}/roster`,
-    );
-    return { success: true, data: result.roster };
+    const result = await fetchApi<{
+      roster: RosterBunny[];
+      unlisted: Record<string, unknown>[];
+    }>(`/v2/breeding/${breedingId}/roster`);
+    return { success: true, data: result.roster, unlisted: result.unlisted };
   } catch (e) {
     if (e instanceof ApiError) {
       return { success: false, error: e.detail };
