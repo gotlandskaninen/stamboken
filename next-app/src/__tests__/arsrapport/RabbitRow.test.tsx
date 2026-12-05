@@ -200,6 +200,21 @@ describe("RabbitRow", () => {
     expect(screen.queryByLabelText("Annat skäl")).toBeNull();
   });
 
+  it("keeps the Annat field while the text typed in it matches a preset", () => {
+    // Opus on #436: "Har ingen våg hemma" passes "Har ingen våg" on the way
+    const onChange = vi.fn();
+    const at = (ej_vagd: string | null) =>
+      props({ onChange, entry: { ...EMPTY_ENTRY, val: "kvar", ej_vagd } });
+    const { rerender } = render(<RabbitRow {...at("")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Annat …" }));
+    rerender(<RabbitRow {...at("")} />);
+    fireEvent.change(screen.getByLabelText("Annat skäl"), {
+      target: { value: "Har ingen våg" },
+    });
+    rerender(<RabbitRow {...at(onChange.mock.lastCall![1].ej_vagd)} />);
+    expect(screen.getByLabelText("Annat skäl")).toBeTruthy();
+  });
+
   it("sends Enter in the weight field on to the next one", () => {
     const onNextWeight = vi.fn();
     render(
