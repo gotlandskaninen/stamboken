@@ -2360,7 +2360,7 @@ def _lived_after(individual_id, dod, ops, on):
     if died > seen or (died == seen and not strict):
         return None
     if strict:
-        text = f"Kaninen rapporterades levande {sv_date(seen)}. Dödsdatumet måste vara senare."
+        text = f"Kaninen levde {sv_date(seen)} enligt en årsrapport. Välj ett senare datum."
     else:
         when = f"i {sv_date(seen, month_only=True)}" if month_only else sv_date(seen)
         text = f"Stamboken visar att kaninen levde {when}. Dödsdatumet kan inte vara tidigare."
