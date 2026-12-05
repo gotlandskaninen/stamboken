@@ -65,3 +65,20 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
             converted = context.patch(f"/api/v2/certificates/update/{paper.number}", json={})
             reissued = context.patch(f"/api/v2/certificates/update/{paper.number}", json={})
         self.assertEqual((converted.status_code, reissued.status_code), (200, 200))
+
+    def test_a_sale_in_the_issue_call_itself_is_refused_and_rolled_back(self):
+        a = db.Membership.create(member_number=3981, membership_status="active")
+        b = db.Membership.create(member_number=3982, membership_status="active")
+        db.Herd.update(membership=a).where(db.Herd.id == self.herds[0].id).execute()
+        db.Herd.update(membership=b).where(db.Herd.id == self.herds[1].id).execute()
+        transfers = db.HerdTracking.select().where(db.HerdTracking.kind == "TRANSFER").count()
+        with self.app as context:
+            context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
+            body = {"herd": self.herds[1].herd, "selling_date": date.today().isoformat(), "reason": "Fel"}
+            response = context.post(f"/api/v2/certificates/issue/{self.kit.number}", json=body)
+        self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["detail"], SOLD_BEFORE_CERTIFICATE)
+        stored = db.Individual.get_by_id(self.kit.id)
+        self.assertEqual((stored.digital_certificate, stored.certificate_date), (None, None))
+        self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
+        self.assertEqual(db.HerdTracking.select().where(db.HerdTracking.kind == "TRANSFER").count(), transfers)

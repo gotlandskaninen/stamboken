@@ -193,6 +193,11 @@ def issue_certificate(i_number):
             else:
                 _check_certificate_quota(individual.id)
                 assign_certificate_number(individual)
+            # The form may have registered a sale itself; the same refusal rolls it back.
+            if sold_before_certificate(db.Individual.get_by_id(individual.id)):
+                raise _IndividualUpdateError(
+                    {"message": SOLD_BEFORE_CERTIFICATE, "problem_status": 409, "title": "Conflict"}
+                )
             # The certificate prints the count alive at 6 weeks: never the preliminary copy of the count born.
             # After the writes above, which clear the mark for a changed count; a refusal rolls them back.
             litter_id = db.Individual.get_by_id(individual.id).breeding_id
