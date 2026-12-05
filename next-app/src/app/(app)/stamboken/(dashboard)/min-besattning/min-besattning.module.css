@@ -486,6 +486,15 @@
   color: var(--sb-ink-2);
   line-height: 1.5;
 }
+/* A to-do that opens a dialog (#374): a button that reads as the links beside it */
+.mb-todo-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .mb-actions {
   display: flex;
   flex-direction: column;

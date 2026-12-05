@@ -22,7 +22,7 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
     [kanin utan kull](#lägga-till-en-kanin-utan-registrerad-kull), [pappersintygets nummer](#när-pappret-och-stamboken-har-olika-individnummer),
     [kullnummer](#när-kullnumren-inte-stämmer), [foto](#ladda-upp-ett-foto), [ladda upp intyg](#ladda-upp-intyg),
     [redigera](#redigera-en-kanin), [död](#rapportera-en-kanin-som-död),
-    [sälja](#sälja-eller-flytta-en-kanin), [provpara](#provpara),
+    [sälja](#sälja-eller-flytta-en-kanin), [begära en köpt kanin](#begära-en-kanin-du-har-köpt), [provpara](#provpara),
     [besättningsuppgifter](#uppdatera-besättningsuppgifter), [profil](#uppdatera-din-profil),
     [familjemedlem eller skötare](#lägg-till-en-familjemedlem-eller-skötare)
   - Skärmarna: [Min besättning](#min-besättning), [Kaninens sida](#kaninens-sida),
@@ -676,6 +676,32 @@ eller skötare med åtkomst säljer på samma sätt som huvudmedlemmen.
 
 ![Sälj individ](salj-individ-mobil.png)
 
+### Begära en kanin du har köpt
+
+Har du köpt en kanin som säljaren inte har registrerat i Stamboken, kan du be säljaren
+göra det. Besättningen som har kaninen i dag får frågan och godkänner eller avvisar.
+
+1. Gå till **Min besättning**, fliken **Översikt**, och klicka **Begär en kanin du har köpt**
+   i rutan **Köpta kaniner**.
+2. Skriv kaninens **Individnummer** och klicka **Sök**. Dialogen visar kaninens namn och
+   besättningen den står i, så att du ser att det är rätt kanin. Finns kaninen inte i
+   Stamboken skickar du ett foto av intyget under **Mina inskick**.
+3. Fyll i **Säljdatum**, dagen du köpte kaninen, och klicka **Skicka begäran**.
+
+Säljaren får en notis och ett mejl. Under tiden står begäran i rutan **Köpta kaniner** med
+"väntar på svar från säljaren", och du kan klicka **Dra tillbaka**. När säljaren har svarat
+får du en notis och ett mejl. Godkänd står kaninen i din besättning. Avvisad visas
+säljarens skäl i rutan i 14 dagar; har du köpt kaninen och kommer inte överens med
+säljaren, kontakta genbanksansvarig.
+
+**Du är säljaren.** Begäran visas under **Att göra** med märket **Försäljning**, till
+exempel "G1398 (Anna Andersson) ber dig godkänna försäljningen av G1274-2312 Kanel."
+Klicka raden. Kontrollera **Säljdatum**, som köparen har fyllt i, och rätta det om det är
+fel. Klicka **Godkänn försäljningen**, så registreras en vanlig försäljning till köparens
+besättning med samma regler som under [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin).
+Stämmer det inte, klicka **Avvisa**, skriv ett **Skäl** (köparen får läsa det) och klicka
+**Avvisa begäran**. En familjemedlem eller skötare med åtkomst svarar på samma sätt.
+
 ### Provpara
 
 Innan du parar kan du se vilken inavelsgrad avkomman skulle få.
@@ -851,9 +877,13 @@ under rubriken. Sidan har fyra flikar.
   den (märke **Årsrapport**, med året och sista dagen; raden öppnar rapporten), kullar
   som passerat sex veckor (märke **Kullista**) och parningar som gått mer än 35 dagar utan
   födsel (märke **Parning**). Klicka raden, så öppnas kullens eller parningens kort
-  under **Kullar och parningar**.
+  under **Kullar och parningar**. En köpare som ber dig godkänna en försäljning har
+  märket **Försäljning**; raden öppnar svaret, se
+  [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).
 - **Snabbåtgärder** – **+ Registrera kull**, **Ny parning** och **+ Lägg till kanin**
   (samma formulär som på fliken Kaniner).
+- **Köpta kaniner** – **Begär en kanin du har köpt** och dina begäranden med svaren, se
+  [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).
 - **Din besättning** – namn, ort, hemsida och fast telefon. **Kontakt för besättningen**
   – kontaktperson, e-post, mobil och adress, hämtade från medlemskapet eller egna för
   besättningen. Båda har knappen **Redigera**, se

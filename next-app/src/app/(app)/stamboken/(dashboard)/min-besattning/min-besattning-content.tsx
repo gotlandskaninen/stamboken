@@ -21,6 +21,7 @@ import { HerdSwitcher } from "@/components/shell/HerdSwitcher";
 import { TabBar } from "@/components/shell/TabBar";
 import { MB_TABS, TabPanel, type TabValue } from "./min-besattning-ui";
 import type { MyReport } from "../arsrapport/lib";
+import type { SaleRequests } from "./actions";
 import OversiktTab from "./OversiktTab";
 import KaninerTab from "./KaninerTab";
 import KullarTab from "./KullarTab";
@@ -33,6 +34,7 @@ interface MinBesattningContentProps {
   herdNumber: string | null;
   initialTab: string | null;
   reportTodo?: MyReport | null;
+  saleRequests?: SaleRequests | null;
 }
 
 export default function MinBesattningContent({
@@ -41,6 +43,7 @@ export default function MinBesattningContent({
   herdNumber,
   initialTab,
   reportTodo,
+  saleRequests,
 }: MinBesattningContentProps) {
   const router = useRouter();
   const env = useMode();
@@ -472,6 +475,7 @@ export default function MinBesattningContent({
             herdNumber={userHerdId}
             genebankId={genebankId}
             reportTodo={reportTodo}
+            saleRequests={saleRequests}
             onGoTab={goTab}
             onNewLitter={() => {
               setShowLitterForm(true);

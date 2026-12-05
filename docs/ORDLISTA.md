@@ -239,7 +239,8 @@ Kod: `sex` (`female`, `male`) · Legacy-manual: "honan", "hane" · Legacy: "Kön
 Ursprungsbesättningen är besättningen där kaninen föddes, alltså där modern fanns vid födseln.
 Den står först i individnumret och ändras inte när kaninen säljs. En kanin som står i en annan
 besättning än sin ursprungsbesättning märks Köpt på kaninens kort. Köparen registrerar ingenting;
-det gör säljaren eller genbanksansvarig.\
+det gör säljaren eller genbanksansvarig. Har säljaren inte gjort det kan köparen under Min besättning
+begära kaninen, och säljaren godkänner eller avvisar.\
 Kod: `origin_herd` · Legacy-manual: "köpt" · Legacy: "Ursprungsbesättning" · Nytt UI: "Köpt", "Ursprungsbesättning" (ändringsloggen)
 
 **Läsrätt**\

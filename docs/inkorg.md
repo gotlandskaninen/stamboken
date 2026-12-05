@@ -1577,6 +1577,9 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `klar` | Ditt inskick är klart | uppladdaren; länka till Mina inskick, inte till kön |
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |
 | `kopare_borttagen` | En köpare har tagit bort sina uppgifter | genbanksansvariga i försäljningens genbank, med kaninens nummer i `individual_number` och utan `item_id`; se [Raderingslänken](mejl.md#raderingslänken) |
+| `forsaljning_begard` | En köpare ber dig godkänna en försäljning | kontot för huvudmedlemmen i besättningen som har kaninen (#374), med kaninens nummer och utan `item_id`; länkar till Min besättning |
+| `forsaljning_godkand` | Säljaren har godkänt försäljningen | köparen som skickade begäran, med kaninens nummer; länkar till kaninen |
+| `forsaljning_avvisad` | Säljaren har avvisat försäljningen | köparen som skickade begäran, med kaninens nummer; länkar till Min besättning, där skälet står |
 
 En notis blir läst när posten öppnas (`GET /api/v2/inkorg/{id}`), när Mina inskick öppnas
 (notiser av typen `klar`) eller genom `…/notiser/las`.

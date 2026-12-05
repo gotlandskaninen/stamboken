@@ -141,6 +141,9 @@ export function noticeHref(
 ): string {
   if (n.kind === "kopare_adresskontroll" && n.individual_number != null)
     return `/stamboken/notiser/koparadress/${encodeURIComponent(n.individual_number)}`;
+  // #374: the seller answers, and the buyer reads a rejection's reason, under Min besättning
+  if (n.kind === "forsaljning_begard" || n.kind === "forsaljning_avvisad")
+    return "/stamboken/min-besattning";
   if (n.individual_number != null)
     return `/stamboken/individ/${encodeURIComponent(n.individual_number)}`;
   if (n.item_id == null) return "/stamboken/inskick";
