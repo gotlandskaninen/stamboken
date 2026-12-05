@@ -88,7 +88,11 @@ describe("noticeHref", () => {
   });
 
   it("sends a sale request's notices to Min besättning or the rabbit (#374)", () => {
-    for (const kind of ["forsaljning_begard", "forsaljning_avvisad"])
+    for (const kind of [
+      "forsaljning_begard",
+      "forsaljning_avvisad",
+      "forsaljning_skickad",
+    ])
       expect(
         noticeHref({
           kind,
