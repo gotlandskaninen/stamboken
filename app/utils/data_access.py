@@ -345,9 +345,11 @@ def validate_breeding_dates(
                     f"till och med {gestation_end}. Registrera födseln på den parningen eller ta bort den först."
                 )
                 break
-            # A litter's own gestation holds no other mating of hers (#352). Only with the birth known: a mating
+            # A litter's own gestation holds no other open mating of hers (#352). Only with the birth known: a mating
             # alone (Ny parning, the first step of + Ny kull) may be followed by a litter born before the next one.
-            if birth_date_d and breed_date_d < existing_breed < birth_date_d:
+            # Another litter's mating is left out: the 26-day rule holds the births apart, and a later litter's mating
+            # may be the estimate put on it before this one was registered.
+            if birth_date_d and not b.birth_date and breed_date_d < existing_breed < birth_date_d:
                 errors.append(f"Honan har en parning {existing_breed:%Y-%m-%d} inom dräktighetstiden")
                 break
 

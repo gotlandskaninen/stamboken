@@ -105,6 +105,12 @@ class TestRegisterLitter(LitterTest):
         )
         self.assertEqual(self.add(born=BORN + timedelta(days=40)).breed_date, BORN + timedelta(days=9))
 
+    def test_the_earlier_of_two_litters_26_to_30_days_apart_registers_second(self):
+        """The later litter's mating, put 31 days before its birth, falls in the earlier one's gestation."""
+        later = self.add(born=BORN + timedelta(days=28))
+        self.assertEqual(self.add().birth_date, BORN)
+        self.assertEqual(db.Breeding.get_by_id(later.id).breed_date, BORN - timedelta(days=3))
+
     def test_a_litter_from_a_mating_the_day_she_kindled_registers(self):
         """Mated the day she kindled (Jonas 2026-12-05): the mating is put on that day, not inside her gestation."""
         self.add()
