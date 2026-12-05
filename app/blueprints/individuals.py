@@ -399,8 +399,11 @@ def update_individual_v2(number):
         # weight/bodyfat insert takes on Individual through its FK.
         with DB_PROXY.atomic():
             locked_id = individual["id"]
-            # A numbered litter following its single kit's origin change: its herd/years before the litter (#397).
-            herd_years = da.origin_move_herd_years(locked_id, form.get("breeding"), form.get("origin_herd"))
+            # A numbered litter following its single kit's origin change: its herd/years before the litter (#397),
+            # for an editor only (decided again under the lock).
+            editor, herd_years = da.fetch_user_info(user_uuid), ()
+            if editor is not None and editor.can_edit(locked_id):
+                herd_years = da.origin_move_herd_years(locked_id, form.get("breeding"), form.get("origin_herd"))
             if not da.lock_individual_for_edit(locked_id, form.get("breeding"), herd_years=herd_years):
                 return problem(404, "Individual not found", f"No accessible individual with number {number}")
             # Reload under the lock — the first read was an unlocked snapshot.

@@ -507,6 +507,14 @@ class TestOriginMoveLockOrder(DatabaseTest):
             if 'FROM "breeding"' in lock[0]:
                 self.assertIn(lock, locks[:first_ind], "no Breeding lock taken after the rabbit's")
 
+    def test_a_viewer_locks_no_herd_year(self):
+        self.client.post("/api/login", json={"username": "spec", "password": "pass"})
+        with capture_sql() as statements:
+            body = {"origin_herd": {"herd": "G2"}, "breeding": self.litter.id}
+            response = self.client.patch(f"/api/individual/{self.kit.number}", json=body)
+        self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
+        self.assertEqual([params for sql, params in self._locks(statements) if 2025 in params], [])
+
     def test_an_echoed_origin_in_another_herds_litter_locks_no_herd_year(self):
         g2_litter = self.g2_litter
         db.Individual.update(breeding=g2_litter).where(db.Individual.id == self.kit.id).execute()  # MoveToLitter
