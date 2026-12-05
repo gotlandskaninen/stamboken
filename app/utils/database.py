@@ -81,8 +81,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # the support account on the membership, with its type (58) + why a report link's change was revoked,
 # member_change_request.revoked_reason (59) + the frame a paper certificate's copy is cropped to,
 # inbox_document.copy_frame (60) + the degrees a paper certificate's photo is straightened by,
-# inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62).
-CURRENT_SCHEMA_VERSION = 62
+# inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
+# unread mail in the mailbox's spam, gmail_sync.spam_unread (63).
+CURRENT_SCHEMA_VERSION = 63
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2649,6 +2650,7 @@ class GmailSync(BaseModel):
     history_id = TextField(null=True)
     last_run_at = TimestampTZField(null=True)
     last_error = TextField(null=True)
+    spam_unread = IntegerField(null=True)  # unread mail in the mailbox's spam at the last run
 
     class Meta:
         table_name = "gmail_sync"
@@ -5347,6 +5349,15 @@ def migrate_61_to_62():
         ).execute()
 
 
+def migrate_62_to_63():
+    """gmail_sync.spam_unread: the unread mail in the mailbox's spam at the reader's last run."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql("ALTER TABLE gmail_sync ADD COLUMN IF NOT EXISTS spam_unread INTEGER")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=63, comment="gmail_sync.spam_unread", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -5880,6 +5891,7 @@ MIGRATIONS = {
     (59, 60): migrate_59_to_60,  # inbox_document.copy_frame
     (60, 61): migrate_60_to_61,  # inbox_document.straighten
     (61, 62): migrate_61_to_62,  # individual.certificate_date
+    (62, 63): migrate_62_to_63,  # gmail_sync.spam_unread
 }
 
 

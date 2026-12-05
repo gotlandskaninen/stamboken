@@ -18,13 +18,13 @@ import math
 import re
 from datetime import datetime, timedelta, timezone
 from email import policy
-from email.parser import HeaderParser
+from email.parser import BytesHeaderParser, HeaderParser
 from email.utils import parseaddr
 from html.parser import HTMLParser
 
 import requests
 from google.auth.exceptions import GoogleAuthError
-from peewee import InterfaceError, OperationalError, fn
+from peewee import DatabaseError, InterfaceError, OperationalError, fn
 from PIL import Image
 from psycopg2.errors import LockNotAvailable
 
@@ -60,7 +60,7 @@ STALLED_AFTER = timedelta(minutes=20)  # four missed runs: the reader has stoppe
 FAILED_AFTER = 3  # runs in a row a message's content may fail before it is set aside for a human
 RETRY = "retry"  # gmail_processed.kind of a message that failed fewer times: read again by every run
 # One of our Message-IDs (utils.mail.message_id), of any environment: <mail-<row>.<16 hex>@<its hostname>>.
-_OUR_ID = re.compile(r"<mail-(\d{1,18})\.[0-9a-f]{16}@([A-Za-z0-9.-]+)>")
+_OUR_ID = re.compile(r"<mail-([0-9]{1,18})\.[0-9a-f]{16}@([A-Za-z0-9.-]+)>")
 _CASE = re.compile(r"\(ärende (\d{1,9})\)$")
 # Authentication-Results (RFC 8601) as Gmail writes it: "spf=pass (comment) smtp.mailfrom=<envelope sender>",
 # "dkim=pass header.i=@<signing domain> header.s=… header.b=…".
@@ -120,10 +120,10 @@ class _HtmlText(HTMLParser):
 def run(gmail=None):
     """
     One run of the job: the messages added to INBOX since the stored historyId, or the whole inbox when Gmail
-    no longer has that history (or on the first run). The historyId moves on only when every message is
-    labelled, so a run that fails half way is read again; the messages whose content failed in an earlier run are
-    read again too. Closed items' sender addresses are swept first. last_error keeps the alarm on while any
-    message is labelled "Fel vid inläsning" (a human handles those).
+    no longer has that history (or on the first run), and the replies Gmail put in spam. The historyId moves on
+    only when every message is labelled, so a run that fails half way is read again; the messages whose content
+    failed in an earlier run are read again too. Closed items' sender addresses are swept first. last_error keeps
+    the alarm on while any message is labelled "Fel vid inläsning" (a human handles those).
     """
     GmailSync.insert(id=1).on_conflict_ignore().execute()
     sync = GmailSync.get_by_id(1)
@@ -131,21 +131,26 @@ def run(gmail=None):
         release_senders()
         gmail = gmail or Gmail.from_settings()
         ids, newest = _new_messages(gmail, sync.history_id)
+        ids += _replies_in_spam(gmail, sync.history_id, full=sync.history_id is None or sync.spam_unread is None)
         retries = GmailProcessed.select(GmailProcessed.gmail_message_id).where(GmailProcessed.kind == RETRY)
         ids = list(dict.fromkeys([message_id for (message_id,) in retries.tuples()] + ids))
         errors = [error for message_id in ids if (error := _handle(gmail, message_id))]
         if failed := len(gmail.labelled(gmail.label(FAILED))):
             errors.append(f"{failed} mejl har etiketten {FAILED} i brevlådan")
+        spam = gmail.unread("SPAM")
     except Exception as exc:
         GmailSync.update(last_error=_scrub(f"{type(exc).__name__}: {exc}")).where(GmailSync.id == 1).execute()
         raise
-    GmailSync.update(history_id=newest, last_run_at=inbox.now(), last_error="; ".join(errors) or None).where(
-        GmailSync.id == 1
-    ).execute()
+    GmailSync.update(
+        history_id=newest, last_run_at=inbox.now(), last_error="; ".join(errors) or None, spam_unread=spam
+    ).where(GmailSync.id == 1).execute()
 
 
 def status(at=None):
-    """GET …/status: the reader's last run and error, and the alarm (no run for 20 minutes while on, or an error)."""
+    """
+    GET …/status: the reader's last run and error, the alarm (no run for 20 minutes while on, or an error), and the
+    unread mail in spam at the last run, which a human looks through (spam is never read, but for replies to us).
+    """
     sync = GmailSync.get_or_none(GmailSync.id == 1)
     enabled = settings.gmail.mode == "on"
     last_run_at, last_error = (sync.last_run_at, sync.last_error) if sync else (None, None)
@@ -155,7 +160,57 @@ def status(at=None):
         "last_run_at": last_run_at.isoformat() if last_run_at else None,
         "last_error": last_error,
         "alarm": bool(stalled or last_error),
+        "spam_unread": sync.spam_unread if sync else None,
     }
+
+
+def _replies_in_spam(gmail, history_id, full):
+    """
+    The replies Gmail delivered to spam since the last run (Gmail has put a breeder's answer there), moved to the
+    inbox to be read with it: only a reply to our mail about an item from a sender who may answer there, by
+    read_message's checks. Our Message-ID alone is no pass, as everyone we mailed has one. Everything else stays in
+    spam for a human (status: spam_unread), and so does a mail a human reported as spam. `full`: all of spam, on the
+    first run and the first one after this came; that listing cannot tell a human's "Report spam" from Gmail's.
+    """
+    try:
+        ids = gmail.labelled("SPAM") if full else gmail.added_since(history_id, "SPAM")[0]
+    except HistoryTooOld:
+        ids = gmail.labelled("SPAM")
+    moved = []
+    for message_id in ids:
+        found = gmail.message(message_id)
+        if found is None or "SPAM" not in (found.get("labelIds") or []):  # gone, or moved out by a human already
+            continue
+        try:
+            if not _goes_on_its_item(found["raw"]):
+                continue
+        except Exception as exc:  # pylint: disable=broad-except  # spam is untrusted: a bad one stays there
+            if _infrastructure(exc) or isinstance(exc, DatabaseError):  # the run stops and checks it again
+                raise
+            logger.exception("Gmail spam message %s could not be checked", message_id)
+            continue
+        gmail.modify(message_id, add=["INBOX"], remove=["SPAM"])
+        moved.append(message_id)
+    return moved
+
+
+def _goes_on_its_item(raw):
+    """Would read_message put the mail on an item as a reply? Our mail in its In-Reply-To, by headers only."""
+    msg = BytesHeaderParser(policy=policy.default).parsebytes(raw)
+    if next(_our_mails(msg.get("In-Reply-To")), None) is None:  # nor a lock on the item a subject names
+        return False
+    sender = _normalize(_no_nul(parseaddr(str(msg.get("From", "")))[1]))
+    with DB_PROXY.atomic():
+        item, _, mailed = _replied_item(msg)
+        return mailed is not None and _reply_sender(msg, sender, item, mailed) is not None
+
+
+def _our_mails(header):
+    """The ids of our mail_message rows whose Message-ID is in the header, its host and HMAC checked."""
+    for match in _OUR_ID.finditer(str(header or "")):
+        row_id = int(match.group(1))
+        if hmac.compare_digest(mail.message_id(row_id), match.group(0)):
+            yield row_id
 
 
 def _new_messages(gmail, history_id):
@@ -514,15 +569,13 @@ def _replied_item(msg):
     answer there is _reply_sender's.
     """
     item_id, answers, mailed = None, {}, None
-    for match in _OUR_ID.finditer(str(msg.get("In-Reply-To", ""))):
-        row_id = int(match.group(1))
-        if hmac.compare_digest(mail.message_id(row_id), match.group(0)):
-            row = MailMessage.get_or_none(MailMessage.id == row_id)
-            if row is not None and row.ref_type == "inbox_item":
-                item_id = row.ref_id
-                answers = {"question": row.params.get("event_id") if row.kind == "inlasning.fraga" else None}
-                mailed = (row.recipient_kind, row.recipient_id)
-                break
+    for row_id in _our_mails(msg.get("In-Reply-To")):
+        row = MailMessage.get_or_none(MailMessage.id == row_id)
+        if row is not None and row.ref_type == "inbox_item":
+            item_id = row.ref_id
+            answers = {"question": row.params.get("event_id") if row.kind == "inlasning.fraga" else None}
+            mailed = (row.recipient_kind, row.recipient_id)
+            break
     if item_id is None:
         case = _CASE.search(" ".join(str(msg.get("Subject", "")).split()))
         item_id = int(case.group(1)) if case else None

@@ -65,9 +65,24 @@ kommer hit. Brevlådan ska därför vara samma adress som `MAIL_FROM`.
 
 - **Hämtningen.** Jobbet läser de meddelanden som har kommit till inkorgen sedan senaste
   `historyId` (`users.history.list`). Har Gmail inte kvar den historiken läses hela inkorgen,
-  utom det som redan har etiketten "Inläst". Bara INBOX läses, aldrig skräpposten. Ett mejl som flyttas
+  utom det som redan har etiketten "Inläst". Bara INBOX läses. Ett mejl som flyttas
   in i inkorgen efteråt, till exempel från skräpposten, läses också (historiken frågas efter
   `messageAdded` och `labelAdded` med INBOX); ett mejl som syns på båda sätten behandlas en gång.
+- **Svar i skräpposten.** Gmail kan lägga ett äkta svar i skräpposten. Jobbet går därför också igenom
+  det som Gmail har levererat till skräpposten sedan senaste `historyId`. Hela skräpposten gås igenom
+  vid första körningen, vid den första efter uppgraderingen (`spam_unread` är tomt) och när historiken
+  saknas. Ett mejl flyttas till inkorgen och läses i samma körning bara om det skulle fästas på sitt
+  ärende som svar:
+  - `In-Reply-To` har ett av våra `Message-ID` om ärendet, med rätt värd och HMAC;
+  - Gmail har godkänt avsändaren;
+  - avsändaren får svara där, efter samma kontroller som för ett svar i inkorgen.
+
+  Vårt `Message-ID` räcker alltså inte ensamt, eftersom alla vi har mejlat har ett. Ett svar som bara
+  har "(ärende N)" i ämnet räknas inte. Jobbet tolkar bara rubrikerna. Ett mejl som inte går att tolka
+  ligger kvar och stoppar inte körningen, men ett fel i databasen stoppar den, och mejlet prövas igen.
+  Ett mejl som en människa har markerat som skräppost ("Rapportera skräppost") ligger också kvar. Det
+  gäller inte vid en full genomgång: listan visar inte hur mejlet hamnade i skräpposten. Allt annat
+  ligger kvar i skräpposten.
 - **En gång per mejl.** Varje behandlat mejl får en rad i `gmail_processed` i samma
   transaktion som posten, svaret eller studsen och mejlen de köar. Efter commit får mejlet
   etiketten "Inläst" och läggs i papperskorgen, som Gmail tömmer efter 30 dagar. Dör jobbet
@@ -119,6 +134,9 @@ Jobbet skapar etiketterna första gången det behöver dem.
 visar en rad överst när läsningen är på men inte har gått igenom på 20 minuter, eller när
 senaste körningen hade ett fel.
 
+- **Olästa mejl i skräpposten** (`spam_unread`, räknat vid senaste körningen) visas, när läsningen är på, på en egen rad,
+  som en notis och inte som ett larm. Är ett inskick bland dem: markera det som "Inte skräppost" i
+  Gmail, så läses det in vid nästa körning.
 - **Läsningen står still:** schemaläggaren går inte, eller körningen avbryts varje gång (till
   exempel en återkallad token). Felet står i larmet och i API:ts logg.
 - **Fel vid inläsning:** ett mejl gick inte att läsa tre körningar i rad, och larmet ligger kvar
