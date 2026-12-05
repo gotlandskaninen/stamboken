@@ -417,6 +417,8 @@ export async function checkLitterOrder(
     consistent: boolean;
     conflicts: Record<string, unknown>[];
     digest: string;
+    // with breedingId: the litter's own year, which the confirm renumbers
+    year?: number;
   }>
 > {
   try {
@@ -424,6 +426,7 @@ export async function checkLitterOrder(
       consistent: boolean;
       conflicts: Record<string, unknown>[];
       digest: string;
+      year?: number;
     }>(
       `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}`,
     );

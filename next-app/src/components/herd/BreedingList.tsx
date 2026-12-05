@@ -155,7 +155,7 @@ export function BreedingList({
         data: {
           conflicts: result.data.conflicts as any[],
           pendingBreedingId: b.id,
-          year,
+          year: result.data.year ?? year,
           digest: result.data.digest,
         },
       });
@@ -290,7 +290,7 @@ export function BreedingList({
             data: {
               conflicts: check.data.conflicts as any[],
               pendingBreedingId: null,
-              year: yyyy,
+              year: check.data.year ?? yyyy,
               digest: check.data.digest,
             },
           });

@@ -16,6 +16,7 @@ from utils.individual_number_v2 import (
     IndividualRenumberNotAllowed,
     RenumberChanged,
     check_litter_order,
+    litter_year,
     registration_blocked,
     renumber_litters,
     set_litter_number,
@@ -68,9 +69,11 @@ def check_order():
         litter = Breeding.get_or_none((Breeding.id == breeding_id) & (Breeding.breeding_herd_id == herd))
         if litter is None:
             return problem(404, "Not Found", f"Breeding {breeding_id} not found")
-        if not registration_blocked(herd_id, year, litter):
-            return jsonify({"consistent": True, "conflicts": []}), 200
-        return jsonify(check_litter_order(herd_id, year)), 200
+        # The litter's own year, answered for the confirm: its birth date may have moved since the client read it.
+        year = litter_year(litter)
+        if year is None or not registration_blocked(herd_id, year, litter):
+            return jsonify({"consistent": True, "conflicts": [], "year": year}), 200
+        return jsonify({**check_litter_order(herd_id, year), "year": year}), 200
 
     # allow_gaps=1, before a registration: the rule promotion applies, where a paper certificate's number may skip
     result = check_litter_order(herd_id, year, allow_gaps=request.args.get("allow_gaps") == "1")

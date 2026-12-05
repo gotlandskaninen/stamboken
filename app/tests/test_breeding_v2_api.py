@@ -127,6 +127,14 @@ class TestCheckBeforeRegistering(DatabaseTest):
         expected = [(self.unnumbered.id, None, 1), (self.mating.id, 1, 2)]
         self.assertEqual(self._check(self.unnumbered), (200, False, expected))
 
+    def test_the_litters_own_year_is_checked(self):
+        """A birth date corrected to another year while the view was open: the litter's year, not the client's."""
+        response = self.client.get(f"/api/v2/breeding/check-order?herd=G1&year=2029&breeding_id={self.unnumbered.id}")
+        data = response.get_json()
+        pairs = [(c["breeding_id"], c["suggested_litter_number"]) for c in data["conflicts"]]
+        self.assertEqual((data["consistent"], data.get("year")), (False, 2030))
+        self.assertEqual(pairs, [(self.unnumbered.id, 1), (self.mating.id, 2)])
+
     def test_a_numbered_litter_in_order_is_not_blocked(self):
         later = db.Breeding.create(
             breeding_herd_id=self.herds[0], birth_date=date(2030, 6, 1), litter_number=2, litter_size=3

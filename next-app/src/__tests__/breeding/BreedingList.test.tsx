@@ -301,6 +301,50 @@ describe("BreedingList's register button", () => {
       ),
     );
   });
+  it("confirms with the year the server checked the litter in", async () => {
+    // the birth date was corrected to 2026 since the list was read
+    vi.mocked(checkLitterOrder).mockResolvedValueOnce({
+      success: true,
+      data: {
+        consistent: false,
+        conflicts: [
+          {
+            breeding_id: mockBreedings[1].id,
+            current_litter_number: null,
+            suggested_litter_number: 1,
+            birth_date: "2026-01-02",
+          },
+        ],
+        digest: "d2",
+        year: 2026,
+      },
+    });
+    renderWithTheme(
+      <BreedingList
+        breedings={[{ ...mockBreedings[1], birth_date: "2025-12-30" }]}
+        isLoading={false}
+        canEdit
+        herdId="G1274"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    fireEvent.click(screen.getByRole("button", { name: "addRabbit.title" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "addRabbit.conflict.renumber",
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(renumberLitters).toHaveBeenCalledWith(
+        "G1274",
+        2026,
+        true,
+        "prod",
+        "d2",
+      ),
+    );
+  });
+
   it("shows the new list when it changed before the confirm", async () => {
     const conflict = {
       breeding_id: mockBreedings[1].id,
