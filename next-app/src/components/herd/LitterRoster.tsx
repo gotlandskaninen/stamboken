@@ -132,15 +132,20 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // without a recorded size (legacy data) stay capped only by the per-request
   // limit of 20.
   const litterSize = breeding.litter_size ?? null;
-  // Until the roster is read, the litter's rabbits on the page stand in for it
-  const unlistedRows = readOnce
+  // Until the roster is read, and after a failed read, the litter's rabbits on
+  // the page stand in for the rows the roster cannot give
+  const fresh = readOnce && !fetchError;
+  const inRoster = new Set(roster.map((b) => String(b.individual?.number)));
+  const unlistedRows = fresh
     ? unlisted
-    : ((breeding.individuals ?? []) as Record<string, unknown>[]);
+    : ((breeding.individuals ?? []) as Record<string, unknown>[]).filter(
+        (i) => !inRoster.has(String(i.number)),
+      );
   const kits = roster.length + unlistedRows.length;
   const remaining = litterSize != null ? Math.max(0, litterSize - kits) : null;
   const maxAdd = remaining != null ? Math.min(20, Math.max(1, remaining)) : 20;
-  // Not before the first read, or every born kit would show as not added
-  const notAdded = readOnce ? (remaining ?? 0) : 0;
+  // Only from a good read, or every born kit could show as not added
+  const notAdded = fresh ? (remaining ?? 0) : 0;
   const addAll = Math.min(20, notAdded); // the API adds at most 20 at a time
 
   const handleAddBunnies = (
@@ -473,7 +478,10 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                 <button
                   type="button"
                   className="sb-btn sb-btn-sm"
-                  disabled={isPending || isLoading || deadChoice.length === 0}
+                  // Not on a roster that is being read or could not be read
+                  disabled={
+                    isPending || !fresh || isLoading || deadChoice.length === 0
+                  }
                   onClick={handleMarkDead}
                 >
                   {t("litterRoster.markDeadConfirm", {

@@ -226,6 +226,33 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
     );
   });
 
+  it("keeps the confirm off when the roster cannot be read again after a save", async () => {
+    getLitterRoster.mockResolvedValueOnce({ success: true, data: roster });
+    getLitterRoster.mockResolvedValue({ success: false, error: "down" });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size6w: 3 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Välj kaniner att markera som döda",
+      }),
+    );
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Redigera unge \d+$/ })[2],
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Spara" }),
+    );
+    await screen.findByText("Kunde inte hämta unglistan");
+    const confirm = screen.getByRole("button", { name: "Markera 2 som döda" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(confirm);
+    expect(patchBunny).not.toHaveBeenCalled();
+  });
+
   it("shows no warning when the roster agrees", async () => {
     getLitterRoster.mockResolvedValue({ success: true, data: roster });
     render(
@@ -471,6 +498,38 @@ describe("LitterRoster as a ledger", () => {
     );
     await screen.findByText("Kunde inte hämta unglistan");
     expect(screen.getByRole("link", { name: "G1-2511" })).toBeTruthy();
+    expect(screen.queryByText("Inte tillagd i kullistan")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Lägg till/ })).toBeNull();
+  });
+
+  it("shows a rabbit registered meanwhile when the roster cannot be read again", async () => {
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1, "registered", { number: "G1-2511" }), kit(2)],
+    });
+    getLitterRoster.mockResolvedValue({ success: false, error: "down" });
+    const litter = { id: 1, birth_date: "2025-01-10", litter_size: 3 };
+    const { rerender } = render(
+      <LitterRoster
+        breeding={{ ...litter, individuals: [{ number: "G1-2511" }] }}
+        herdId="G1"
+      />,
+    );
+    await screen.findByRole("button", { name: "+ Lägg till 1" });
+
+    // "Lägg till kanin" registered a third rabbit; reading the roster fails
+    rerender(
+      <LitterRoster
+        breeding={{
+          ...litter,
+          individuals: [{ number: "G1-2511" }, { number: "G1-2513" }],
+        }}
+        herdId="G1"
+      />,
+    );
+    await screen.findByText("Kunde inte hämta unglistan");
+    expect(screen.getByRole("link", { name: "G1-2513" })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "G1-2511" })).toHaveLength(1);
     expect(screen.queryByText("Inte tillagd i kullistan")).toBeNull();
     expect(screen.queryByRole("button", { name: /Lägg till/ })).toBeNull();
   });
