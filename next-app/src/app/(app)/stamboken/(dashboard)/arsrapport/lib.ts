@@ -271,6 +271,14 @@ export interface ReportView {
   other_active_herd: boolean;
   rabbits: RabbitView[];
   litters: Litter[];
+  // the year's purchases into the herd, also of rabbits sold on before 31 December
+  kopta: {
+    individual_id: number;
+    number: string;
+    name: string | null;
+    datum: string;
+    fran: string | null;
+  }[];
   sales: {
     individual_id: number;
     number: string;
@@ -295,6 +303,7 @@ export interface ReportView {
     status: string;
     source: string;
     revision: number;
+    submission_id: number | null; // the latest submission's, the one `submitted` is
     received_at: string;
     report_date: string;
     on_time: boolean;

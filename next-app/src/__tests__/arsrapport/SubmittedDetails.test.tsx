@@ -30,11 +30,17 @@ describe("SubmittedDetails", () => {
         rabbit(2, { name: "Bruno", sex: "male" }),
         rabbit(3, { name: "Cilla" }),
         rabbit(4, { name: "Doris" }),
-        rabbit(5, {
-          name: "Elof",
-          kopt: { datum: "2026-05-03", fran: "G4321" },
-        }),
+        rabbit(5, { name: "Elof" }),
         rabbit(6, { name: "Frida" }),
+      ],
+      kopta: [
+        {
+          individual_id: 5,
+          number: "G9001-5",
+          name: "Elof",
+          datum: "2026-05-03",
+          fran: "G4321",
+        },
       ],
       litters: [
         {
@@ -126,7 +132,7 @@ describe("SubmittedDetails", () => {
     expect(
       within(table(/Köpta under 2026 \(1\)/)).getByText("G4321"),
     ).toBeTruthy();
-    expect(screen.getByText("Inga sjukdomar i besättningen.")).toBeTruthy();
+    expect(screen.getByText("Inga sjukdomsfall eller defekter.")).toBeTruthy();
     expect(screen.getByText("Cilla var gammal.")).toBeTruthy();
   });
 
@@ -235,7 +241,17 @@ describe("SubmittedDetails, Opus on #435", () => {
         // id order is the opposite of number order
         rabbit(1, { number: "G9001-10" }),
         rabbit(2, { number: "G9001-9" }),
-        rabbit(3, { kopt: { datum: "2026-04-01", fran: "GX1" } }),
+        rabbit(3),
+      ],
+      // bought back from outside the genebank
+      kopta: [
+        {
+          individual_id: 3,
+          number: "G9001-3",
+          name: null,
+          datum: "2026-04-01",
+          fran: "GX1",
+        },
       ],
       report: report({
         rabbits: {
@@ -279,5 +295,63 @@ describe("SubmittedDetails, Opus on #435", () => {
       message.compareDocumentPosition(register) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+describe("SubmittedDetails, Codex round 2 on #435", () => {
+  const sale = (
+    individual_id: number,
+    number: string,
+    to_herd: string,
+    date: string,
+  ) => ({
+    individual_id,
+    number,
+    to_herd,
+    date,
+    day_known: true,
+  });
+
+  it("matches a direct sale by herd and month, and sorts it among the reported ones", () => {
+    render(
+      <SubmittedDetails
+        view={view({
+          rabbits: [rabbit(1, { number: "G9001-10" })],
+          sales: [
+            // undone after sending and sold again to another herd
+            sale(6, "G9001-6", "G7777", "2026-05-10"),
+            sale(7, "G9001-2", "GX1", "2026-03-02"),
+          ],
+          forslag: [
+            {
+              individual_id: 1,
+              to_herd: "G5678",
+              sale_date: "2027-01-08",
+              state: "foreslagen",
+            },
+          ],
+          report: report({
+            rabbits: {
+              "1": {
+                val: "sald",
+                sald: { till: "G5678", ar: 2027, manad: 1, dag: 8, forslag: 3 },
+              },
+            },
+            salda_direkt: [
+              { individual_id: 6, till: "G5678", ar: 2026, manad: 2, dag: 1 },
+              { individual_id: 7, till: "utanfor", ar: 2026, manad: 3, dag: 2 },
+            ],
+          }),
+        })}
+      />,
+    );
+    const rows = within(table(/Sålda \(3\)/)).getAllByRole("row");
+    expect(
+      rows.map((r) => (r as HTMLTableRowElement).cells[0].textContent),
+    ).toEqual(["Nummer", "G9001-2", "G9001-6", "G9001-10"]);
+    expect(rows[1].textContent).toContain("Registrerad under året");
+    expect(rows[2].textContent).toContain("Ångrad efter inskick");
+    // a sale in January through the link still says it waits
+    expect(rows[3].textContent).toContain("Väntar på genbanksansvarig");
   });
 });

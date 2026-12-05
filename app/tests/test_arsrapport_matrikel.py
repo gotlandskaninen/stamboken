@@ -422,6 +422,8 @@ class MatrikelTest(PaperTest):
         view = self.client.get(path)
         self.assertEqual(view.status_code, 200, view.get_data(as_text=True))
         self.assertNotIn("matrikel", view.json["report"]["submitted"])
+        # the receipt shows its own numbers until the view has this submission (#435)
+        self.assertEqual(view.json["report"]["submission_id"], receipt["submission_id"])
         self.assertEqual(db.YearlyReportDraft.select().count(), 0)
 
     def test_profile_records_consent_changes(self):  # D9; the profile asks the form's question (5.11)

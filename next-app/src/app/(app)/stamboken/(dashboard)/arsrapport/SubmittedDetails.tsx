@@ -94,19 +94,19 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
       <td>{byId.get(id)?.name ?? ""}</td>
     </>
   );
+  // by number, as the form, the extract and the paper form
+  const byNumber = (a: { id: number }, b: { id: number }) =>
+    numberOf(a.id).localeCompare(numberOf(b.id), "sv", { numeric: true });
   const rows: Row[] = Object.entries(sub.rabbits ?? {})
     .map(([id, e]) => ({ id: Number(id), r: byId.get(Number(id)), e }))
-    .sort((a, b) =>
-      numberOf(a.id).localeCompare(numberOf(b.id), "sv", { numeric: true }),
-    );
+    .sort(byNumber);
   const of = (val: BodyEntry["val"]) => rows.filter((x) => x.e.val === val);
   const defects = new Map(
     (sub.defects ?? []).map((d) => [d.individual_id, d.beskrivning]),
   );
   // A sale sent as a proposal (sald.forslag) has the proposal's state, the latest for the rabbit; the others were
-  // written at Skicka. Blank when the register has no sale in the year, e.g. one in January.
+  // written at Skicka. The year's sales end on 31 December, so a later one is named as such.
   const saleState = (x: Row) => {
-    if ((x.e.sald?.ar ?? 0) > view.year) return "Efter 31 december";
     if (x.e.sald?.forslag != null) {
       const p = view.forslag.filter((f) => f.individual_id === x.id).at(-1);
       if (p?.state === "foreslagen") return "Väntar på genbanksansvarig";
@@ -114,19 +114,43 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
       if (p?.state === "godkand") return "Registrerad";
       return "";
     }
-    return view.sales.some((s) => s.individual_id === x.id)
-      ? "Registrerad"
-      : "";
+    if (view.sales.some((s) => s.individual_id === x.id)) return "Registrerad";
+    return (x.e.sald?.ar ?? 0) > view.year ? "Efter 31 december" : "";
   };
-  // the year's sales the report did not write (the sale dialog's, or Sälj), as the receipt has them
+  // The year's sales the report did not write (the sale dialog's, or Sälj), as the receipt has them. Still in the
+  // register when a sale of the rabbit to the same herd in the same month is: one undone and made again elsewhere is not.
   const direct = sub.salda_direkt ?? [];
+  const stillSold = (d: (typeof direct)[number]) =>
+    view.sales.some(
+      (s) =>
+        s.individual_id === d.individual_id &&
+        (d.till === "utanfor"
+          ? isOutsideGenebankHerd(s.to_herd)
+          : s.to_herd === d.till) &&
+        s.date.startsWith(`${d.ar}-${String(d.manad).padStart(2, "0")}`),
+    );
   const kvar = of("kvar");
   const doda = of("dod");
-  const salda = of("sald");
+  const salda = [
+    ...of("sald").map((x) => ({
+      key: `r${x.id}`,
+      id: x.id,
+      date: x.e.sald ? when(x.e.sald.ar, x.e.sald.manad, x.e.sald.dag) : "–",
+      till: x.e.sald ? herdText(x.e.sald.till) : "–",
+      state: saleState(x),
+      note: measured(x.e).join(". "),
+    })),
+    ...direct.map((d, i) => ({
+      key: `d${i}`,
+      id: d.individual_id,
+      date: when(d.ar, d.manad, d.dag),
+      till: herdText(d.till),
+      state: stillSold(d) ? "Registrerad under året" : "Ångrad efter inskick",
+      note: "",
+    })),
+  ].sort(byNumber);
   const ejAngivna = of("ej_angiven");
-  const bought = view.rabbits.filter(
-    (r) => r.kopt && r.kopt.datum.startsWith(String(view.year)),
-  );
+  const bought = view.kopta ?? [];
   const diseases = DISEASES.filter(({ key }) => sub.diseases?.[key]);
 
   return (
@@ -200,36 +224,19 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           ))}
         </Table>
       )}
-      {salda.length + direct.length > 0 && (
+      {salda.length > 0 && (
         <Table
           id={DETAIL_ID.salda}
-          title={`Sålda (${salda.length + direct.length})`}
+          title={`Sålda (${salda.length})`}
           head={["Nummer", "Namn", "Datum", "Till", "Läge", "Anmärkning"]}
         >
           {salda.map((x) => (
-            <tr key={x.id}>
+            <tr key={x.key}>
               {rabbitCells(x.id)}
-              <td>
-                {x.e.sald
-                  ? when(x.e.sald.ar, x.e.sald.manad, x.e.sald.dag)
-                  : "–"}
-              </td>
-              <td>{x.e.sald ? herdText(x.e.sald.till) : "–"}</td>
-              <td>{saleState(x)}</td>
-              <td>{measured(x.e).join(". ")}</td>
-            </tr>
-          ))}
-          {direct.map((s, i) => (
-            <tr key={`d${i}`}>
-              {rabbitCells(s.individual_id)}
-              <td>{when(s.ar, s.manad, s.dag)}</td>
-              <td>{herdText(s.till)}</td>
-              <td>
-                {view.sales.some((x) => x.individual_id === s.individual_id)
-                  ? "Registrerad under året"
-                  : "Ångrad efter inskick"}
-              </td>
-              <td />
+              <td>{x.date}</td>
+              <td>{x.till}</td>
+              <td>{x.state}</td>
+              <td>{x.note}</td>
             </tr>
           ))}
         </Table>
@@ -248,7 +255,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
       {(!!sub.health || !!sub.defects?.length) && (
         <section className={styles.detailSection}>
           <h3 className={styles.detailHead}>Hälsa</h3>
-          {sub.health === "inga" && <p>Inga sjukdomar i besättningen.</p>}
+          {sub.health === "inga" && <p>Inga sjukdomsfall eller defekter.</p>}
           {sub.health === "ja" && (
             <p>
               {diseases.length || sub.defects?.length
@@ -338,17 +345,17 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           title={`Köpta under ${view.year} (${bought.length})`}
           head={["Nummer", "Namn", "Datum", "Från"]}
         >
-          {bought.map((r) => (
-            <tr key={r.id}>
-              <td className={styles.num}>{r.number}</td>
-              <td>{r.name ?? ""}</td>
-              <td>{fmtDate(r.kopt!.datum)}</td>
+          {bought.map((k, i) => (
+            <tr key={i}>
+              <td className={styles.num}>{k.number}</td>
+              <td>{k.name ?? ""}</td>
+              <td>{fmtDate(k.datum)}</td>
               <td>
-                {r.kopt!.fran == null
+                {k.fran == null
                   ? "–"
-                  : isOutsideGenebankHerd(r.kopt!.fran)
+                  : isOutsideGenebankHerd(k.fran)
                     ? "utanför genbanken"
-                    : r.kopt!.fran}
+                    : k.fran}
               </td>
             </tr>
           ))}

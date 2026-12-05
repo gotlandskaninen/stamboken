@@ -26,8 +26,15 @@ def text_of(pdf: bytes) -> str:
 
 
 def test_text_keeps_multiline_values_inside_their_fields():
-    extract = render_text({"mode": "utdrag", "rabbits": [{"number": "G1-1", "name": "Lilla\r\nMy"}]})
+    extract = render_text(
+        {
+            "mode": "utdrag",
+            "rabbits": [{"number": "G1-1", "name": "Lilla\r\nMy"}],
+            "litters": [{"date": "2025-05-02", "mother": "G1-1", "mother_name": "Lilla\r\nMy", "father_name": "Bruno"}],
+        }
+    )
     assert next(line for line in extract.splitlines() if "G1-1" in line).endswith("Lilla My")
+    assert " " * 22 + "Lilla My × Bruno" in extract.splitlines()
     receipt = render_text(
         {
             "mode": "kvittens",

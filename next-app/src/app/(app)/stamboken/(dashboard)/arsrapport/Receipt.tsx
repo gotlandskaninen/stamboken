@@ -79,11 +79,12 @@ export function Receipt({
     window.scrollTo({ top: 0 });
     headRef.current?.focus();
   }, [focusOnMount]);
-  // the receipt's own numbers only until the view has this submission: a retry returns the first one's receipt
-  const sum = receipt && !refreshed ? receipt.summary : summaryOf(view);
-  // Right after Skicka the view still has the submission before it (or none) until it is fetched again: no rabbit by
-  // rabbit list until then, so the numbers and the lists are of the same submission.
-  const showDetails = !!report?.submitted && (!receipt || refreshed);
+  // The view's numbers and lists once it has this submission or a later one (a manager's rejection writes one); the
+  // receipt's until then, also when a fetch that began before Skicka brings the one before it.
+  const fresh =
+    !receipt || (report?.submission_id ?? 0) >= receipt.submission_id;
+  const sum = fresh ? summaryOf(view) : receipt.summary;
+  const showDetails = fresh && !!report?.submitted;
   const unstatedLabel = wordForm(sum.ej_angivna, "Ej angiven", "Ej angivna");
   // The link's withdrawal leaves the owner's sales standing (FB5), so it is always offered.
   const canWithdraw = !!report?.can_withdraw;
