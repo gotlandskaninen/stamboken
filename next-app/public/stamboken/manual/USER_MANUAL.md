@@ -1921,10 +1921,20 @@ Det här händer:
   kontaktnamn, står kvar.
 
 Inget raderas när du bekräftar. Besättningen, kaninerna, personuppgifterna och kontona ligger
-kvar, och besättningen blir inte inaktiv av sig själv. Att radera personuppgifter är ett
-separat steg: **Anonymisera**, en person i taget. Stamboken anonymiserar också avslutade
-medlemskap av sig själv efter 12 månader, men hoppar bland annat över ett medlemskap med en
-aktiv besättning (se **Guide** i matrikeln).
+kvar, och besättningen blir inte inaktiv av sig själv. Vill du radera en persons uppgifter
+direkt använder du **Anonymisera**, en person i taget.
+
+**Efter 12 månader anonymiserar Stamboken medlemmen automatiskt.** Tiden räknas från den dag
+den sista personen avslutades. Då händer det här, och det går inte att ångra:
+
+- Alla personers namn ersätts med en platshållare och kontaktuppgifterna tas bort.
+- Personernas konton töms och kan inte längre logga in.
+- Medlemskapets adress, fakturaadress och anteckningar töms. Medlemsnumret står kvar.
+- Besättningens kontaktuppgifter tas bort. Besättningen och kaninerna står kvar.
+
+Det sker **inte** så länge någon av personerna har rollen administratör, matrikeladministratör
+eller genbanksansvarig eller äger en aktiv besättning, eller så länge en av medlemskapets
+besättningar är aktiv. Glöm därför inte att slå av **Besättningen är aktiv**.
 
 Det går inte att ångra: ett avslutat medlemskap öppnas inte igen. Kommer personen tillbaka
 lägger du in ett nytt medlemskap. Den gamla besättningen är fortfarande kopplad till det

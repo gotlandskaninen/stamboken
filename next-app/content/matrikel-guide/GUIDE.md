@@ -396,7 +396,8 @@ bara så länge kontot är kopplat till personen och har kvar rollen eller den
 aktiva besättningen. När undantaget upphör anonymiseras uppgifterna vid nästa
 nattliga körning. Systemansvarig kan bedöma fallen medan undantaget gäller.
 
-Besättningens egna kontaktuppgifter tas inte bort av den här regeln.
+När alla personer i medlemskapet har anonymiserats tas också besättningens
+kontaktuppgifter bort.
 
 ![Avsluta medlemskap?](avsluta-medlemskap.png)
 
