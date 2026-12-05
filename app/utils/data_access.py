@@ -345,8 +345,10 @@ def validate_breeding_dates(
                 continue
             existing_breed = _to_date(b.breed_date)
             gestation_end = existing_breed + timedelta(days=MAX_GESTATION_DAYS)
-            # A litter's pregnancy lasts until its birth, an open mating's at most MAX_GESTATION_DAYS
-            if existing_breed <= breed_date_d and (kindled is not None or breed_date_d <= gestation_end):
+            # A litter's pregnancy holds a mating alone (Ny parning) until its birth. Against a litter with its birth it
+            # lasts MAX_GESTATION_DAYS, as an open mating's: one mated earlier and born later has the wrong dates, and
+            # must not block edits and certificates of this one.
+            if existing_breed <= breed_date_d and (breed_date_d <= gestation_end or (kindled and not birth_date_d)):
                 errors.append(
                     f"Honan var dräktig från parningen {existing_breed} tills kullen föddes {kindled}. "
                     f"En ny parning kan tidigast vara {kindled}."

@@ -1153,6 +1153,34 @@ class TestDataAccess(DatabaseTest):
         )
         self.assertEqual(da.register_breeding({**form, "date": "2021-05-10"}, self.admin.uuid)["status"], "success")
 
+    def test_a_litter_with_wrong_dates_blocks_no_other_litter(self):
+        """Opus r3: a litter mated before and born after another holds it only to 38 days, as on main."""
+        db.Breeding.create(
+            breed_date=datetime(2021, 3, 1),
+            birth_date=datetime(2021, 8, 1),
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=2,
+            breeding_herd_id=self.herds[0],
+        )
+        errors, _ = da.validate_breeding_dates(
+            breed_date=datetime(2021, 5, 1),
+            birth_date=datetime(2021, 6, 1),
+            mother=self.parents[0],
+            father=self.parents[1],
+        )
+        self.assertEqual(errors, [])
+        mating, _ = da.validate_breeding_dates(
+            breed_date=datetime(2021, 5, 1), mother=self.parents[0], father=self.parents[1]
+        )
+        self.assertEqual(
+            mating,
+            [
+                "Honan var dräktig från parningen 2021-03-01 tills kullen föddes 2021-08-01. "
+                "En ny parning kan tidigast vara 2021-08-01."
+            ],
+        )
+
     def test_a_long_gestation_is_told_next_to_a_litter_too_close(self):
         """Opus r1: the 26-day rule hides no impossible gestation (a manager's edit gets both as warnings)."""
         errors, _ = da.validate_breeding_dates(
