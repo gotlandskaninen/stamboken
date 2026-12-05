@@ -100,15 +100,10 @@ def renumber():
     except (TypeError, ValueError):
         return problem(400, "Bad Request", "year must be an integer")
 
-    # The list the dialog showed, [breeding id, new litter number] pairs: the confirm renumbers only that list (#397).
+    # The digest of the list the dialog showed (check-order): the confirm renumbers only that list (#397).
     expected = form.get("expected")
-    if expected is not None:
-        pairs_ok = isinstance(expected, list) and all(
-            isinstance(pair, list) and len(pair) == 2 and all(type(v) is int for v in pair) for pair in expected
-        )
-        if not pairs_ok:
-            return problem(400, "Bad Request", "expected must be a list of [breeding_id, litter_number] pairs")
-        expected = [tuple(pair) for pair in expected]
+    if expected is not None and not isinstance(expected, str):
+        return problem(400, "Bad Request", "expected must be the digest check-order returned")
 
     try:
         herd = Herd.get(Herd.herd == herd_id)

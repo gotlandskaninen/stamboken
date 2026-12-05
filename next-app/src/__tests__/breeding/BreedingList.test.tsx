@@ -15,7 +15,7 @@ vi.mock(
     ...(await original<object>()),
     checkLitterOrder: vi.fn(async () => ({
       success: true,
-      data: { consistent: true, conflicts: [] },
+      data: { consistent: true, conflicts: [], digest: "d0" },
     })),
     renumberLitters: vi.fn(async () => ({
       success: true,
@@ -267,6 +267,7 @@ describe("BreedingList's register button", () => {
             birth_date: "2025-01-06",
           },
         ],
+        digest: "d1",
       },
     });
     renderWithTheme(
@@ -296,10 +297,7 @@ describe("BreedingList's register button", () => {
         2025,
         true,
         "prod",
-        [
-          [7, 2],
-          [mockBreedings[1].id, 1],
-        ],
+        "d1",
       ),
     );
   });
@@ -312,7 +310,7 @@ describe("BreedingList's register button", () => {
     };
     vi.mocked(checkLitterOrder).mockResolvedValueOnce({
       success: true,
-      data: { consistent: false, conflicts: [conflict] },
+      data: { consistent: false, conflicts: [conflict], digest: "d1" },
     });
     vi.mocked(renumberLitters).mockResolvedValueOnce({
       success: false,

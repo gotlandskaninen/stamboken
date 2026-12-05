@@ -5,6 +5,8 @@ Uses stored Breeding.litter_number instead of computed ROW_NUMBER ranking.
 Keeps the format: {herd}-{YY}{litter_number}{position}
 """
 
+import hashlib
+import json
 import re
 import uuid
 from datetime import date, datetime, timedelta
@@ -556,7 +558,8 @@ def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False
     view) a litter the renumber would number counts too, with current_litter_number None.
 
     Returns:
-        {"consistent": bool, "conflicts": list[dict]}
+        {"consistent": bool, "conflicts": list[dict], "digest": str}; the digest binds a renumber's confirm to this
+        list: every conflicting litter's id and old and new number, and the id and number of each rabbit in it.
     """
     herd = Herd.get(Herd.herd == herd_identifier)
 
@@ -583,7 +586,7 @@ def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False
         )
     )
 
-    conflicts = []
+    conflicts, bound = [], []
     for i, lit in enumerate(litters):
         correct_number = i + 1
         if allow_gaps:
@@ -592,7 +595,12 @@ def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False
             wrong = lit.litter_number != correct_number
         if wrong:
             # Count affected individuals
-            affected = list(Individual.select(Individual.number).where(Individual.breeding == lit.id))
+            affected = list(
+                Individual.select(Individual.id, Individual.number)
+                .where(Individual.breeding == lit.id)
+                .order_by(Individual.id)
+            )
+            bound.append([lit.id, lit.litter_number, correct_number, [[ind.id, ind.number] for ind in affected]])
             conflicts.append(
                 {
                     "breeding_id": lit.id,
@@ -604,7 +612,8 @@ def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False
                 }
             )
 
-    return {"consistent": len(conflicts) == 0, "conflicts": conflicts}
+    digest = hashlib.sha256(json.dumps(bound).encode()).hexdigest()
+    return {"consistent": len(conflicts) == 0, "conflicts": conflicts, "digest": digest}
 
 
 def registration_blocked(herd_identifier: str, year: int, litter: Breeding) -> bool:
@@ -743,10 +752,10 @@ def renumber_litters(
     year: int,
     confirm: bool = False,
     allow_individual_changes: bool = True,
-    expected: list[tuple[int, int]] | None = None,
+    expected: str | None = None,
 ) -> dict:
     """Renumber all litters for a herd/year to match chronological birth_date order; a litter born without a
-    number and with no rabbit yet gets one too (_renumbered). `expected`: the (breeding id, new litter number) pairs
+    number and with no rabbit yet gets one too (_renumbered). `expected`: the digest of the check_litter_order list
     the caller showed; another list under the lock raises RenumberChanged with nothing written.
 
     Args:
@@ -824,9 +833,7 @@ def renumber_litters(
         lock_herd_year(herd, year)
         changes = _compute_changes()
         affected_live = _affected_live(changes)
-        if expected is not None and sorted(expected) != sorted(
-            (c["breeding_id"], c["new_litter_number"]) for c in changes
-        ):
+        if expected is not None and expected != check_litter_order(herd_identifier, year)["digest"]:
             raise RenumberChanged()
 
         # Under the lock: abort (rollback) if a live individual would change and

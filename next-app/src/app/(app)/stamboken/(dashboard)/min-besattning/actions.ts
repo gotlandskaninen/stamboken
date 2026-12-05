@@ -413,12 +413,17 @@ export async function checkLitterOrder(
   allowGaps = false,
   breedingId?: number,
 ): Promise<
-  ActionResult<{ consistent: boolean; conflicts: Record<string, unknown>[] }>
+  ActionResult<{
+    consistent: boolean;
+    conflicts: Record<string, unknown>[];
+    digest: string;
+  }>
 > {
   try {
     const result = await fetchApi<{
       consistent: boolean;
       conflicts: Record<string, unknown>[];
+      digest: string;
     }>(
       `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}`,
     );
@@ -440,13 +445,13 @@ export type RenumberActionResult =
       errorTitle?: string;
     };
 
-/** `expected`: the [breeding id, new litter number] pairs the dialog showed; another list is a 409 renumber_changed. */
+/** `expected`: the digest of the check-order list the dialog showed; another list is a 409 renumber_changed. */
 export async function renumberLitters(
   herdId: string,
   year: number,
   confirm: boolean,
   env: Mode,
-  expected?: [number, number][],
+  expected?: string,
 ): Promise<RenumberActionResult> {
   try {
     const result = await fetchApi<{ changes: Record<string, unknown>[] }>(

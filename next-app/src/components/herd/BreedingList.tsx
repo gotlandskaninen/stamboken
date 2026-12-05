@@ -126,6 +126,8 @@ export function BreedingList({
       pendingBreedingId: number | null;
       // the year checked, renumbered on confirm (a mating's date in a conflict may be the year before)
       year: number;
+      // the list shown, as check-order's digest: the confirm renumbers only that list
+      digest: string;
     }>
   >({ phase: "closed" });
   // Captured once at mount — stable age-gate reference (avoids hydration mismatch)
@@ -154,6 +156,7 @@ export function BreedingList({
           conflicts: result.data.conflicts as any[],
           pendingBreedingId: b.id,
           year,
+          digest: result.data.digest,
         },
       });
     } else {
@@ -165,14 +168,10 @@ export function BreedingList({
     if (renumber.phase !== "conflict" || !herdId) return;
     const { data } = renumber;
     setRenumber({ phase: "renumbering", data });
-    // The list shown: the server renumbers only that list, or refuses (renumber_changed).
-    const expected = data.conflicts.map((c: any): [number, number] => [
-      c.breeding_id,
-      c.suggested_litter_number,
-    ]);
     let result;
     try {
-      result = await renumberLitters(herdId, data.year, true, env, expected);
+      // The list shown: the server renumbers only that list, or refuses (renumber_changed).
+      result = await renumberLitters(herdId, data.year, true, env, data.digest);
     } catch {
       result = null; // dropped connection: back to the dialog with an error
     }
@@ -189,7 +188,11 @@ export function BreedingList({
       if (fresh?.success) {
         setRenumber({
           phase: "conflict",
-          data: { ...data, conflicts: fresh.data.conflicts as any[] },
+          data: {
+            ...data,
+            conflicts: fresh.data.conflicts as any[],
+            digest: fresh.data.digest,
+          },
           error: t("addRabbit.conflict.renumberChanged"),
         });
         return;
@@ -288,6 +291,7 @@ export function BreedingList({
               conflicts: check.data.conflicts as any[],
               pendingBreedingId: null,
               year: yyyy,
+              digest: check.data.digest,
             },
           });
         }

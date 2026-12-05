@@ -338,18 +338,33 @@ class TestRenumberExpectedList(DatabaseTest):
     def _numbers(self):
         return [db.Breeding.get_by_id(b.id).litter_number for b in (self.unnumbered, self.numbered)]
 
+    def _shown(self):
+        view = self.client.get(f"/api/v2/breeding/check-order?herd=G1&year=2030&breeding_id={self.unnumbered.id}")
+        return view.get_json()["digest"]
+
     def test_a_list_without_a_litter_the_renumber_would_number_changes_nothing(self):
-        response = self._confirm([[self.numbered.id, 2]])
+        shown = self._shown()
+        db.Breeding.update(litter_number=2).where(db.Breeding.id == self.numbered.id).execute()  # renumbered meanwhile
+        response = self._confirm(shown)
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "renumber_changed"))
-        self.assertEqual(self._numbers(), [None, 1])
+        self.assertEqual(self._numbers(), [None, 2])
 
     def test_the_list_shown_is_renumbered(self):
-        response = self._confirm([[self.unnumbered.id, 1], [self.numbered.id, 2]])
+        response = self._confirm(self._shown())
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(self._numbers(), [1, 2])
 
     def test_a_malformed_list_is_refused(self):
         self.assertEqual(self._confirm([[self.numbered.id]]).status_code, 400)
+
+    def test_a_rabbit_added_since_the_view_is_renumber_changed(self):
+        """The same litters and numbers, but a rabbit whose number would change too: not the list shown."""
+        shown = self._shown()
+        kit = db.Individual.create(number="G1-3011", origin_herd=self.herds[0], breeding=self.numbered)
+        response = self._confirm(shown)
+        self.assertEqual((response.status_code, response.get_json().get("title")), (409, "renumber_changed"))
+        self.assertEqual(self._numbers(), [None, 1])
+        self.assertEqual(db.Individual.get_by_id(kit.id).number, "G1-3011")
 
 
 class TestUpdateLitterNumber(DatabaseTest):
