@@ -97,7 +97,13 @@ def _sold_and_dead(herd, round_):
 def _litters(herd, year):
     mother, father = Individual.alias(), Individual.alias()
     rows = (
-        Breeding.select(Breeding, mother.number.alias("mother_number"), father.number.alias("father_number"))
+        Breeding.select(
+            Breeding,
+            mother.number.alias("mother_number"),
+            mother.name.alias("mother_name"),
+            father.number.alias("father_number"),
+            father.name.alias("father_name"),
+        )
         .join(mother, on=(Breeding.mother == mother.id), join_type=JOIN.LEFT_OUTER)
         .join(father, on=(Breeding.father == father.id), join_type=JOIN.LEFT_OUTER)
         .where(Breeding.breeding_herd_id == herd.id, Breeding.birth_date.between(date(year, 1, 1), date(year, 12, 31)))
@@ -109,7 +115,9 @@ def _litters(herd, year):
             "date": row.birth_date.isoformat(),
             "number": row.litter_number,
             "mother": row.mother_number,
+            "mother_name": row.mother_name,
             "father": row.father_number,
+            "father_name": row.father_name,
             "born": row.litter_size,
             "alive": row.litter_size6w,
         }

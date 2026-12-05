@@ -102,6 +102,7 @@ class PdfTest(ArsrapportTest):
 
     def test_text_versions_carry_the_same_facts_as_the_pdfs(self):
         kept, sold = self.rabbits(self.h, 2)
+        db.Individual.update(name="Mormor Maja").where(db.Individual.id == kept.id).execute()
         db.Breeding.create(
             breeding_herd_id=self.h, mother=kept, father=sold, breed_date=date(2025, 4, 1),
             birth_date=date(2025, 5, 2), litter_size=5, litter_size6w=4,
@@ -121,6 +122,8 @@ class PdfTest(ArsrapportTest):
             self.assertNotIn(BUYER["name"], text)
         self.assertIn("Registerutdrag, bara för kontroll", extract)
         self.assertIn("2025-05-02", extract)
+        # the litter's parents by name too, as the paper form has them (Ida 2026-12-05)
+        self.assertIn("Mormor Maja × ", extract)
         self.assertIn("2025-10-03", extract)
         self.assertIn("utanför genbanken", receipt)
         self.assertIn("Inga sjukdomsfall eller defekter", receipt)

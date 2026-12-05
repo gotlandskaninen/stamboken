@@ -3043,6 +3043,7 @@ describe("ReportForm", () => {
       litter_number: n,
       birth_date: "2026-05-10",
       mother: "G9001-1",
+      mother_name: "Astrid",
       father: null,
       litter_size: size,
       litter_size6w: size - 1,
@@ -3072,6 +3073,8 @@ describe("ReportForm", () => {
     const rows = screen.getAllByRole("row");
     expect(rows).toHaveLength(3);
     expect(rows[1].textContent).toContain("12");
+    // the mother by name too, as the paper form has her (Ida 2026-12-05)
+    expect(rows[1].textContent).toContain("G9001-1Astrid");
     expect(rows[2].textContent).toContain("Får nummer när ett intyg skrivs");
     expect(rows[2].textContent).toContain("(preliminärt)");
     expect(rows[1].textContent).not.toContain("preliminärt");

@@ -2505,10 +2505,20 @@ export function ReportForm({
                           <td role="cell" data-label="Mor">
                             <span className={styles.srOnly}>Mor: </span>
                             {l.mother ?? "–"}
+                            {l.mother_name && (
+                              <span className={styles.parentName}>
+                                {l.mother_name}
+                              </span>
+                            )}
                           </td>
                           <td role="cell" data-label="Far">
                             <span className={styles.srOnly}>Far: </span>
                             {l.father ?? "–"}
+                            {l.father_name && (
+                              <span className={styles.parentName}>
+                                {l.father_name}
+                              </span>
+                            )}
                           </td>
                           <td role="cell" data-label="Födda">
                             <span className={styles.srOnly}>Födda: </span>

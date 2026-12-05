@@ -1,0 +1,150 @@
+import React from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+
+import { SubmittedDetails } from "@/app/(app)/stamboken/(dashboard)/arsrapport/SubmittedDetails";
+import { rabbit, submittedReport, view } from "./fixtures";
+
+afterEach(cleanup);
+
+const report = (
+  submitted: NonNullable<ReturnType<typeof submittedReport>["submitted"]>,
+) => ({
+  ...submittedReport(),
+  submitted,
+});
+
+const table = (name: RegExp) =>
+  screen.getByRole("region", { name }).querySelector("table")!;
+
+describe("SubmittedDetails", () => {
+  it("shows nothing before the view has the submitted report", () => {
+    const { container } = render(<SubmittedDetails view={view()} />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("lists what the report said, rabbit by rabbit", () => {
+    const v = view({
+      rabbits: [
+        rabbit(1, { name: "Astrid", castrated: false }),
+        rabbit(2, { name: "Bruno", sex: "male" }),
+        rabbit(3, { name: "Cilla" }),
+        rabbit(4, { name: "Doris" }),
+        rabbit(5, {
+          name: "Elof",
+          kopt: { datum: "2026-05-03", fran: "G4321" },
+        }),
+        rabbit(6, { name: "Frida" }),
+      ],
+      litters: [
+        {
+          id: 9,
+          litter_number: 1,
+          birth_date: "2026-04-12",
+          mother: "G9001-1",
+          mother_name: "Astrid",
+          father: "G9001-2",
+          father_name: "Bruno",
+          litter_size: 7,
+          litter_size6w: 6,
+          preliminary: false,
+        },
+      ],
+      sales: [
+        {
+          individual_id: 6,
+          number: "G9001-6",
+          to_herd: "G5678",
+          date: "2026-02-01",
+          day_known: false,
+        },
+      ],
+      forslag: [
+        {
+          individual_id: 4,
+          to_herd: "G5678",
+          sale_date: "2026-09-12",
+          state: "foreslagen",
+        },
+      ],
+      report: report({
+        rabbits: {
+          "1": { val: "kvar", vikt: 3.4, hull: "normal" },
+          "2": {
+            val: "kvar",
+            ej_vagd: "Dräktig eller digivande",
+            hull: "high",
+          },
+          "3": {
+            val: "dod",
+            dod: {
+              ar: 2026,
+              manad: 3,
+              dag: null,
+              slaktad: true,
+              anteckning: "",
+            },
+          },
+          "4": {
+            val: "sald",
+            sald: { till: "G5678", ar: 2026, manad: 9, dag: 12 },
+          },
+          "5": { val: "kvar", vikt: "3,6" },
+        },
+        salda_direkt: [{ individual_id: 6 }],
+        health: "inga",
+        defects: [{ individual_id: 1, beskrivning: "tandfel" }],
+        message: "Cilla var gammal.",
+      }),
+    });
+    render(<SubmittedDetails view={v} />);
+
+    const kvar = within(table(/Finns kvar 31 december \(3\)/));
+    expect(kvar.getByText("3,4 kg")).toBeTruthy();
+    expect(kvar.getByText("Ej vägd")).toBeTruthy();
+    expect(kvar.getByText("Dräktig eller digivande")).toBeTruthy();
+    expect(kvar.getByText("Fet")).toBeTruthy();
+    expect(kvar.getByText("Defekt: tandfel")).toBeTruthy();
+
+    const doda = within(table(/Döda \(1\)/));
+    expect(doda.getByText("mars 2026")).toBeTruthy();
+    expect(doda.getByText("Slaktad")).toBeTruthy();
+
+    const salda = within(table(/Sålda \(2\)/));
+    expect(salda.getByText("12 september 2026")).toBeTruthy();
+    expect(salda.getByText("Väntar på genbanksansvarig")).toBeTruthy();
+    expect(salda.getByText("februari 2026")).toBeTruthy();
+    expect(salda.getByText("Registrerad under året")).toBeTruthy();
+
+    const kullar = within(table(/Kullar under 2026 \(1\)/));
+    expect(kullar.getByText("12 april 2026")).toBeTruthy();
+    expect(kullar.getByText("Astrid")).toBeTruthy();
+    expect(kullar.getByText("Bruno")).toBeTruthy();
+    expect(
+      within(table(/Köpta under 2026 \(1\)/)).getByText("G4321"),
+    ).toBeTruthy();
+    expect(screen.getByText("Inga sjukdomar i besättningen.")).toBeTruthy();
+    expect(screen.getByText("Cilla var gammal.")).toBeTruthy();
+  });
+
+  it("names a sale outside the genebank without a buyer", () => {
+    render(
+      <SubmittedDetails
+        view={view({
+          report: report({
+            rabbits: {
+              "1": {
+                val: "sald",
+                sald: { till: "utanfor", ar: 2026, manad: 5, dag: 2 },
+              },
+            },
+          }),
+        })}
+      />,
+    );
+    expect(
+      within(table(/Sålda \(1\)/)).getByText("utanför genbanken"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Hälsa/)).toBeNull();
+  });
+});

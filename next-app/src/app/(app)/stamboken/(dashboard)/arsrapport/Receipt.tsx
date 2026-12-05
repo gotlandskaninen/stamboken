@@ -20,6 +20,7 @@ import {
   type Summary,
 } from "./lib";
 import { ReportStatus } from "./ReportStatus";
+import { DETAIL_ID, SubmittedDetails } from "./SubmittedDetails";
 import styles from "./arsrapport.module.css";
 
 const WITHDRAW_TEXT =
@@ -129,17 +130,31 @@ export function Receipt({
         Klart. Årsrapporten för {view.herd.herd} kom in {when}.
       </h2>
       <div className={styles.stats}>
-        {[
-          ["Finns kvar", sum.kvar],
-          [wordForm(sum.doda, "Död", "Döda"), sum.doda],
-          [wordForm(sum.salda, "Såld", "Sålda"), sum.salda],
-          ...(sum.ej_angivna ? [[unstatedLabel, sum.ej_angivna]] : []),
-        ].map(([label, n]) => (
-          <div key={label}>
-            <div className={styles.statNum}>{n}</div>
-            <div className={styles.statLabel}>{label}</div>
-          </div>
-        ))}
+        {(
+          [
+            ["Finns kvar", sum.kvar, DETAIL_ID.kvar],
+            [wordForm(sum.doda, "Död", "Döda"), sum.doda, DETAIL_ID.doda],
+            [wordForm(sum.salda, "Såld", "Sålda"), sum.salda, DETAIL_ID.salda],
+            ...(sum.ej_angivna
+              ? [[unstatedLabel, sum.ej_angivna, DETAIL_ID.ej_angivna]]
+              : []),
+          ] as [string, number, string][]
+        ).map(([label, n, id]) => {
+          const stat = (
+            <>
+              <div className={styles.statNum}>{n}</div>
+              <div className={styles.statLabel}>{label}</div>
+            </>
+          );
+          // a link to its list below, once the view has the submitted report
+          return n > 0 && report?.submitted ? (
+            <a key={label} href={`#${id}`} className={styles.statLink}>
+              {stat}
+            </a>
+          ) : (
+            <div key={label}>{stat}</div>
+          );
+        })}
       </div>
       {pendingSale && <p className={styles.meta}>{PENDING_SALE_TEXT}</p>}
       {receipt && receipt.source !== "paper" && receipt.matrikel.length > 0 && (
@@ -225,6 +240,7 @@ export function Receipt({
           </span>
         </div>
       )}
+      <SubmittedDetails view={view} />
       {accountOffer && (
         <div className={styles.detail}>
           <p style={{ margin: 0 }}>

@@ -1212,7 +1212,10 @@ def shown_account(number):
 
 
 def report_litters(herd, year):
-    """ReportView.litters: the herd's litters born in `year`; `preliminary` while the 6-week count is a guess."""
+    """
+    ReportView.litters: the herd's litters born in `year`, with the parents' names as the paper form has them;
+    `preliminary` while the 6-week count is a guess.
+    """
     Mother, Father = Individual.alias(), Individual.alias()
     litters = (
         Breeding.select(
@@ -1220,7 +1223,9 @@ def report_litters(herd, year):
             Breeding.litter_number,
             Breeding.birth_date,
             Mother.number.alias("mother"),
+            Mother.name.alias("mother_name"),
             Father.number.alias("father"),
+            Father.name.alias("father_name"),
             Breeding.litter_size,
             Breeding.litter_size6w,
             Breeding.litter_size6w_preliminary.alias("preliminary"),

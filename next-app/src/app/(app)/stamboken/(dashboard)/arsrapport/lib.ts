@@ -110,7 +110,9 @@ export interface Litter {
   litter_number: number | null;
   birth_date: string;
   mother: string | null;
+  mother_name?: string | null; // the parents' names, as the paper form has them
   father: string | null;
+  father_name?: string | null;
   litter_size: number | null;
   litter_size6w: number | null;
   preliminary: boolean;
