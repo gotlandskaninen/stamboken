@@ -354,11 +354,17 @@ function RabbitRowImpl({
                   set({ dod: { ...e.dod!, ar: Number(ev.target.value) } })
                 }
               >
-                {[year, year + 1].map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
+                {/* #167: the year before too, for a herd that did not report it; never before the birth */}
+                {[year - 1, year, year + 1]
+                  .filter(
+                    (y) =>
+                      !r.birth_date || y >= Number(r.birth_date.slice(0, 4)),
+                  )
+                  .map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
               </select>
             </label>
             <label className={styles.label}>

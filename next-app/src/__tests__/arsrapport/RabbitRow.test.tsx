@@ -67,6 +67,28 @@ describe("RabbitRow", () => {
     expect(screen.getByText("Slaktad")).toBeTruthy();
   });
 
+  it("offers the year before the report's for a death, never a year before the birth (#167)", () => {
+    const dod = {
+      ar: 2026,
+      manad: null,
+      dag: null,
+      slaktad: false,
+      anteckning: "",
+    };
+    const entry = { ...EMPTY_ENTRY, val: "dod" as const, dod };
+    const years = () =>
+      Array.from(
+        (screen.getByLabelText("År") as HTMLSelectElement).options,
+        (o) => o.value,
+      );
+    render(<RabbitRow {...props({ entry })} />);
+    expect(years()).toEqual(["2025", "2026", "2027"]);
+    cleanup();
+    const young = rabbit(1, { birth_date: "2026-04-01" });
+    render(<RabbitRow {...props({ entry, r: young })} />);
+    expect(years()).toEqual(["2026", "2027"]);
+  });
+
   it("offers the weight, Ej vägd with its reasons, and the gram and range hints", () => {
     const onChange = vi.fn();
     render(

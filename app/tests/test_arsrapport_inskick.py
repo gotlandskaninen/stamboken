@@ -183,6 +183,13 @@ class InskickTest(ArsrapportTest):
         )
         self.assertFalse(attested.exists())
 
+    def test_death_the_year_before_the_reports(self):  # #167: a herd that did not report that year
+        (a,) = self.rabbits(self.h, 1, born=date(2024, 5, 1))
+        self.ok(self.body(self.dod(a, 2024, 9, slaktad=True)))
+        stored = db.Individual.get_by_id(a.id)
+        self.assertEqual((stored.death_date, stored.butchered), (date(2024, 9, 30), True))
+        self.assertFalse(db.HerdTracking.filter(individual=a, kind="ATTESTATION").exists())
+
     def test_registered_death_is_not_overwritten(self):
         (a,) = self.rabbits(self.h, 1)
         db.Individual.update(death_date=date(2026, 1, 5)).where(db.Individual.id == a.id).execute()

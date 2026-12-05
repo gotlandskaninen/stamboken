@@ -2275,7 +2275,9 @@ REFUSALS = {  # the copy the client shows (P44)
     "orsak_kopare": "Skriv inte köparens namn i orsaken.",
     "rundan_stangd": "Rundan är stängd.",
     "inte_innehavare": "Kaninen fanns inte i din besättning 31 december.",
-    "dodsdatum_ogiltigt": "Dödsdatumet kan inte vara före födelsen eller senare än i dag.",
+    "dodsdatum_ogiltigt": (
+        "Dödsdatumet kan inte vara före födelsen eller kaninens senaste händelse, eller senare än i dag."
+    ),
     "skrivning_nekad": "Stamboken tog inte emot ändringen för kaninen. Genbanksansvarig kan rätta.",  # _denied
     "ingen_huvudmedlem": "Besättningen saknar huvudmedlem i matrikeln, så ändringen kan inte sparas.",
     "adress_ogiltig": "Kontrollera adressen. Gatuadressen får vara högst 200 tecken och postnumret har fem siffror.",
@@ -2315,16 +2317,30 @@ def _vikt_ovanlig(individual_id, vikt):
     return Refusal(individual_id, "vikt_ovanlig", f"Stämmer {format(vikt, 'g').replace('.', ',')} kg?")
 
 
-def _death_possible(dod, birth, on):
+def _last_sign(individual_id, ops):
+    """The rabbit's latest active life sign outside `ops` (D3b) as (kind, date), or None."""
+    rows = (
+        HerdTracking.select(HerdTracking.kind, HerdTracking.herd_tracking_date, HerdTracking.operation_id)
+        .where(HerdTracking.individual == individual_id, ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS))
+        .order_by(*ht_order_desc())
+    )
+    row = next((row for row in rows if str(row.operation_id) not in ops), None)
+    return row and (row.kind, coerce_date(row.herd_tracking_date))
+
+
+def _death_possible(dod, birth, on, sign=None):
     """
     Codex 3: the death's resolved date is on or after the birth (`birth`, report_list's ISO date) and not after `on`,
     today in Stockholm. A month after `on` is refused without its day too, though partial_date takes it back to `on`.
+    #167: nor before the rabbit's latest life sign (`sign`, _last_sign's), or on a 31/12 a report said it lived.
     """
     died = partial_date(dod["ar"], dod["manad"], dod["dag"], on)
+    kind, seen = sign or (None, None)
     return (
         (dod["ar"], dod["manad"]) <= (on.year, on.month)
         and died <= on
         and not (birth and died < date.fromisoformat(birth))
+        and not (seen and (died <= seen if kind == "ATTESTATION" else died < seen))
     )
 
 
@@ -2600,7 +2616,7 @@ def check(
             remove, add = diff(current(report, rabbit), [], last, before, entry)
             refusals += _register_refusals(rabbit, remove, add, ops, access.role == "admin")
             continue
-        if entry.dod and not _death_possible(entry.dod, row["birth_date"], on):
+        if entry.dod and not _death_possible(entry.dod, row["birth_date"], on, _last_sign(rabbit, ops)):
             refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt"))
             continue
         if _lived(entry, last, on) and _holder_on(rabbit, last, ops) != herd.id:  # 5.4 point 1, before the attest

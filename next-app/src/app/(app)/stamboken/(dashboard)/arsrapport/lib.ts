@@ -448,7 +448,7 @@ export const REFUSAL_TEXT: Record<string, string> = {
     "Rundan är stängd. Kontakta genbanksansvarig om något behöver ändras.",
   inte_innehavare: "Kaninen fanns inte i din besättning 31 december.",
   dodsdatum_ogiltigt:
-    "Dödsdatumet kan inte vara före födelsen eller senare än i dag.",
+    "Dödsdatumet kan inte vara före födelsen eller kaninens senaste händelse, eller senare än i dag.",
   skrivning_nekad:
     "Stamboken tog inte emot ändringen för kaninen. Genbanksansvarig kan rätta.",
   senare_handelse:
@@ -581,7 +581,7 @@ export function incompleteText(e: Entry | undefined): string | null {
 // touches the field the refusal is about, or the row became klar under a local
 // check that covers it. Server-only refusals stay until their field changes.
 // A death date the server would accept: not after today (Stockholm), not before the birth. Without a day the
-// server takes the month's last day, or today if earlier.
+// server takes the month's last day, or today if earlier. The rabbit's latest event the server checks alone (#167).
 export function deathDateOk(
   d: { ar: number; manad: number | null; dag: number | null } | null,
   birth: string | null | undefined,
