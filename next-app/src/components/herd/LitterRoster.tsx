@@ -132,13 +132,20 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   }, [breeding.id, t]);
 
   // Read again when the litter changes outside the roster: "Lägg till kanin",
-  // "Ändra kull" and renumbering refresh the page's litter, not the roster
-  const registeredCount = breeding.individuals?.length ?? 0;
+  // "Ändra kull", renumbering and a renamed rabbit refresh the page's litter,
+  // not the roster
+  const pageRabbits = JSON.stringify(
+    ((breeding.individuals ?? []) as Record<string, unknown>[]).map((i) => [
+      i.number,
+      i.name,
+      i.sex,
+    ]),
+  );
   useEffect(() => {
     fetchRoster();
   }, [
     fetchRoster,
-    registeredCount,
+    pageRabbits,
     breeding.litter_number,
     breeding.litter_size,
     breeding.litter_size6w,
@@ -204,6 +211,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
 
   const handleDragEnd = (result: DropResult) => {
     if (!result.destination || !upToDate) return;
+    if (result.destination.index === result.source.index) return;
     if (roster.map((b) => b.id).join() !== dragOrder.current) return;
     if (String(roster[result.source.index]?.id) !== result.draggableId) return;
     const newRoster = Array.from(roster);
@@ -220,6 +228,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           env,
         );
         if (!res.success) setReorderError(t("litterRoster.errorReorder"));
+      } catch {
+        setReorderError(t("litterRoster.errorReorder"));
       } finally {
         // Read again either way: the roster as the server has it
         await fetchRoster();
@@ -310,13 +320,15 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     fetchRoster();
   };
 
-  // A registered rabbit's number links to its page; name and sex come from the litter
-  const individualsByNumber = new Map(
+  // The read's rabbits outside the roster carry no sex: the page has it
+  const pageSex = new Map(
     ((breeding.individuals ?? []) as Record<string, unknown>[]).map((i) => [
       String(i.number),
-      i,
+      i.sex,
     ]),
   );
+  // A registered rabbit's number links to its page; name and sex come from the
+  // same read as the row
   const registeredCells = (
     number: string,
     name: unknown,
@@ -324,9 +336,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     notes?: string | null,
     label?: string | null,
   ) => {
-    // The read's own rabbit data first; the page's only fills in what it lacks
-    const individual = individualsByNumber.get(number);
-    const shownName = (name ?? individual?.name ?? label) as string | null;
+    const shownName = (name ?? label) as string | null;
     return (
       <>
         <span className={styles["mb-ledger-who"]}>
@@ -340,7 +350,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
             {shownName && (
               <span className={styles["mb-ledger-label"]}>{shownName}</span>
             )}
-            <MbSex sex={(sex ?? individual?.sex) as string | null} />
+            <MbSex sex={sex as string | null} />
             {notes && <span className="sb-meta">{notes}</span>}
           </span>
         </span>
@@ -606,7 +616,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
               {registeredCells(
                 String(individual.number),
                 individual.name,
-                individual.sex,
+                individual.sex ?? pageSex.get(String(individual.number)),
               )}
               <span className={styles["mb-ledger-act"]} />
             </div>

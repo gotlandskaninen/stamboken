@@ -361,13 +361,15 @@ describe("LitterRoster with rabbits that have no roster row", () => {
           birth_date: "2025-01-10",
           litter_size: 6,
           litter_size6w: 5,
+          // The read's unlisted rabbits carry no sex; the page has it
+          individuals: [{ number: "G1-2511", name: "Första", sex: "female" }],
         }}
         herdId="G1"
       />,
     );
     const rows = await screen.findAllByTestId("unlisted-row");
     expect(rows.map((r) => r.textContent)).toEqual([
-      "1G1-2511FörstaRegistrerad",
+      "1G1-2511Första♀ HonaRegistrerad",
       "2G1-2512Registrerad",
     ]);
     expect(screen.getByText("Kullista (6 av 6)")).toBeTruthy();
@@ -490,7 +492,15 @@ describe("LitterRoster as a ledger", () => {
   it("shows a registered kit as Registrerad with a link, not Obestämd", async () => {
     getLitterRoster.mockResolvedValue({
       success: true,
-      data: [kit(1, "registered", { number: "G1-2511" }), kit(2)],
+      // The API sends the rabbit's short_info: number, name and sex
+      data: [
+        kit(1, "registered", {
+          number: "G1-2511",
+          name: "Första",
+          sex: "female",
+        }),
+        kit(2),
+      ],
     });
     render(
       <LitterRoster
@@ -575,6 +585,38 @@ describe("LitterRoster as a ledger", () => {
     );
     const [row] = await screen.findAllByTestId("kit-row");
     expect(row.textContent).toBe("1G1-2511Ny♂ HaneRegistrerad");
+  });
+
+  it("reads again when a rabbit is renamed on the page", async () => {
+    const named = (name: string | null) => ({
+      success: true,
+      data: [kit(1, "registered", { number: "G1-2511", name })],
+    });
+    getLitterRoster.mockResolvedValueOnce(named("Gammal"));
+    getLitterRoster.mockResolvedValue(named(null));
+    const litter = { id: 1, birth_date: "2025-01-10", litter_size: 1 };
+    const { rerender } = render(
+      <LitterRoster
+        breeding={{
+          ...litter,
+          individuals: [{ number: "G1-2511", name: "Gammal" }],
+        }}
+        herdId="G1"
+      />,
+    );
+    await screen.findByText("Gammal");
+    // The name was removed elsewhere; the page catches up first
+    rerender(
+      <LitterRoster
+        breeding={{
+          ...litter,
+          individuals: [{ number: "G1-2511", name: null }],
+        }}
+        herdId="G1"
+      />,
+    );
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("Gammal")).toBeNull());
   });
 
   it("shows the litter's rabbits and no empty lines when the roster cannot be read", async () => {
@@ -807,6 +849,55 @@ describe("LitterRoster after a failed read", () => {
         draggableId: "1",
         source: { index: 0, droppableId: "litter-roster-1" },
         destination: { index: 1, droppableId: "litter-roster-1" },
+      });
+    });
+    expect(reorderRoster).not.toHaveBeenCalled();
+  });
+
+  it("says so and keeps the roster when a reorder throws", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    reorderRoster.mockRejectedValue(new Error("network"));
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    await screen.findAllByTestId("kit-row");
+    act(() => {
+      dnd.onBeforeDragStart({});
+      dnd.onDragEnd({
+        draggableId: "1",
+        source: { index: 0, droppableId: "litter-roster-1" },
+        destination: { index: 1, droppableId: "litter-roster-1" },
+      });
+    });
+    await screen.findByText("Kunde inte spara ny ordning");
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByTestId("kit-row")).toHaveLength(3);
+  });
+
+  it("writes nothing when a kit is dropped where it was", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    await screen.findAllByTestId("kit-row");
+    act(() => {
+      dnd.onBeforeDragStart({});
+      dnd.onDragEnd({
+        draggableId: "1",
+        source: { index: 0, droppableId: "litter-roster-1" },
+        destination: { index: 0, droppableId: "litter-roster-1" },
       });
     });
     expect(reorderRoster).not.toHaveBeenCalled();
