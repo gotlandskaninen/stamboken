@@ -512,7 +512,7 @@ describe("BunnyPromoteDialog after a registration", () => {
       }),
     );
     expect(onRegisterAnother).toHaveBeenCalledTimes(1);
-    // the dialog's history entry goes with it: the next kit's dialog takes its own (drift #165)
+    // the dialog's history entry goes with it (drift #165)
     expect(historyBack).toHaveBeenCalledTimes(1);
     historyBack.mockRestore();
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition } from "react";
+import React, { useState, useEffect, useRef, useTransition } from "react";
 import {
   Alert,
   Box,
@@ -421,11 +421,14 @@ export function BunnyPromoteDialog({
     if (promoted) onPromoted();
     else onClose();
   };
+  // The colour guide or card, while one is open over the form
+  const colorOpen = useRef<(() => void) | null>(null);
   // Back on a phone: from a question to the form, with what was typed; from the form out
   const leave = useBackStep(() => {
     if (isPending || renumber.phase === "renumbering") return true;
     if (numberConflict) setNumberConflict(null);
     else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
+    else if (colorOpen.current) colorOpen.current();
     else {
       close();
       return false;
@@ -550,7 +553,7 @@ export function BunnyPromoteDialog({
                   href={`/stamboken/individ/${encodeURIComponent(success.number)}`}
                   replace // the rabbit's page takes the dialog's history entry
                   variant="text"
-                  onClick={close}
+                  onNavigate={close} // not on a click that opens a new tab
                 >
                   {t("addRabbit.viewRabbit")}
                 </Button>
@@ -644,6 +647,9 @@ export function BunnyPromoteDialog({
                 }
                 label={t("addRabbit.color")}
                 required
+                onDialogOpen={(close) => {
+                  colorOpen.current = close;
+                }}
               />
 
               {/* Name */}

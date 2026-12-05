@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Autocomplete,
   Box,
@@ -27,6 +27,9 @@ interface ColorPickerProps {
   genebank: string;
   label?: string;
   required?: boolean;
+  /** Gets a function that closes the colour guide or card while one is open, null when none is: Back steps back
+   *  to the form (useBackStep). */
+  onDialogOpen?: (close: (() => void) | null) => void;
 }
 
 /** Pick the genebank's list out of the /colors record: by name, else by herd prefix. */
@@ -61,10 +64,21 @@ export function ColorPicker({
   genebank,
   label = "Färg",
   required,
+  onDialogOpen,
 }: ColorPickerProps) {
   const [showColor, setShowColor] = useState(false);
   const [guide, setGuide] = useState(false);
   const [saknas, setSaknas] = useState<number | null>(null);
+  const open = guide || showColor;
+  useEffect(() => {
+    if (!onDialogOpen || !open) return;
+    onDialogOpen(() => {
+      setShowColor(false);
+      setGuide(false); // as the guide's own onClose
+      setSaknas(null);
+    });
+    return () => onDialogOpen(null);
+  }, [open, onDialogOpen]);
   const [paminnelser, setPaminnelser] = useState<string[]>([]);
   // Välj's reminders wait for the dialog to close: while it is open the picker is hidden from screen readers, and
   // a status text set then would never be announced.

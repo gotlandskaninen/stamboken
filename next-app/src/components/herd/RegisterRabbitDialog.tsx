@@ -453,12 +453,15 @@ export function RegisterRabbitDialog({
     setLitterSize6w("");
     onClose();
   };
+  // The colour guide or card, while one is open over the form
+  const colorOpen = useRef<(() => void) | null>(null);
   // Back on a phone: from a question to the form, with what was typed; from the form out
   const leave = useBackStep(() => {
     if (isPending) return true;
     if (conflict) setConflict(null);
     else if (unlockDialogOpen) setUnlockDialogOpen(false);
     else if (infoAnchor) setInfoAnchor(null);
+    else if (colorOpen.current) colorOpen.current();
     else {
       close();
       return false;
@@ -870,6 +873,9 @@ export function RegisterRabbitDialog({
                 }
                 label={t("addRabbit.color")}
                 required
+                onDialogOpen={(close) => {
+                  colorOpen.current = close;
+                }}
               />
               <FieldInfo
                 tooltipKey="addRabbit.colorTooltip"

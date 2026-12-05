@@ -1,5 +1,8 @@
 import { useEffect, useRef } from "react";
 
+// leave()'s history.back() calls not landed yet: their popstate is no Back
+let leaving = 0;
+
 /**
  * The phone's Back steps back inside an open dialog instead of leaving the
  * page with what was typed (drift #165): one history entry while it is open,
@@ -15,12 +18,17 @@ export function useBackStep(onBack: () => boolean): () => void {
     onBackRef.current = onBack;
   });
   useEffect(() => {
-    // once: StrictMode mounts twice in development, and the next kit reuses the entry
+    // once: StrictMode mounts twice in development
     if (!window.history.state?.backStep)
       window.history.pushState({ backStep: true }, "");
     pushed.current = true;
     const onPop = () => {
-      if (!pushed.current) return; // leave's own back(), landing before the dialog is gone
+      if (leaving > 0) {
+        // an earlier dialog's leave() landing after this one opened: this one keeps an entry
+        if (pushed.current) window.history.pushState({ backStep: true }, "");
+        return;
+      }
+      if (!pushed.current) return;
       pushed.current = false;
       if (onBackRef.current()) {
         window.history.pushState({ backStep: true }, "");
@@ -33,6 +41,11 @@ export function useBackStep(onBack: () => boolean): () => void {
   return () => {
     if (pushed.current) {
       pushed.current = false;
+      leaving++;
+      // counted down once every listener has seen this popstate
+      window.addEventListener("popstate", () => setTimeout(() => leaving--), {
+        once: true,
+      });
       window.history.back();
     }
   };
