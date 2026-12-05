@@ -13,13 +13,20 @@ import type { Mode } from "@/lib/mode";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
 import type { Individual } from "@/redux/api/apiSlice";
 
-const { issueCertificate, updateCertificate, showSnackbar } = vi.hoisted(
-  () => ({
-    issueCertificate: vi.fn(),
-    updateCertificate: vi.fn(),
-    showSnackbar: vi.fn(),
-  }),
-);
+const {
+  confirmLitterCount,
+  issueCertificate,
+  updateCertificate,
+  showSnackbar,
+} = vi.hoisted(() => ({
+  confirmLitterCount: vi.fn(),
+  issueCertificate: vi.fn(),
+  updateCertificate: vi.fn(),
+  showSnackbar: vi.fn(),
+}));
+vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  confirmLitterCount,
+}));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
   issueCertificate,
   updateCertificate,
@@ -39,6 +46,7 @@ function renderFor(
 ) {
   const individual = {
     id: 7,
+    breeding: 31,
     number: "G1274-2301",
     digital_certificate: "4711",
     can_view_certificate: true,
@@ -206,19 +214,69 @@ describe("Utfärda digitalt intyg (#391)", () => {
     expect(issueCertificate).toHaveBeenCalledWith("G1274-2301", 7, "prod");
   });
 
-  it.each([
-    ["Ditt konto saknar namn.", "Ditt konto saknar namn."],
-    [
-      "certificate_quota_exceeded",
-      "Kullen har inga intyg kvar att ge (antal levande efter 6 veckor).",
-    ],
-  ])("visar endpointens fel: %s", async (error, shown) => {
-    issueCertificate.mockResolvedValue({ success: false, error });
-    renderFor(NONE);
+  it.each([["Ditt konto saknar namn.", "Ditt konto saknar namn."]])(
+    "visar endpointens fel: %s",
+    async (error, shown) => {
+      issueCertificate.mockResolvedValue({ success: false, error });
+      renderFor(NONE);
+      fireEvent.click(button()!);
+      await waitFor(() =>
+        expect(showSnackbar).toHaveBeenCalledWith(shown, "error"),
+      );
+    },
+  );
+
+  it.each(["litter_size6w_required", "litter_size6w_preliminary"])(
+    "frågar efter 6-veckorsantalet på kortet: %s",
+    async (rule) => {
+      issueCertificate
+        .mockResolvedValueOnce({ success: false, error: rule })
+        .mockResolvedValueOnce({ success: true });
+      confirmLitterCount
+        .mockResolvedValueOnce({ success: false, error: "För många." })
+        .mockResolvedValueOnce({ success: true });
+      renderFor(NONE);
+      fireEvent.click(button()!);
+      const field = await screen.findByRole("spinbutton");
+      expect(showSnackbar).not.toHaveBeenCalled();
+      const submit = () =>
+        screen.getByRole("button", { name: "Spara och utfärda intyget" });
+      fireEvent.change(field, { target: { value: "5" } });
+      await waitFor(() => expect(submit()).toHaveProperty("disabled", false));
+      fireEvent.click(submit());
+      // A refused count is shown and nothing is issued.
+      expect((await screen.findByRole("alert")).textContent).toContain(
+        "För många.",
+      );
+      expect(issueCertificate).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(submit()).toHaveProperty("disabled", false));
+      fireEvent.click(submit());
+      await waitFor(() =>
+        expect(showSnackbar).toHaveBeenCalledWith(
+          "Intyget är utfärdat.",
+          "success",
+        ),
+      );
+      expect(confirmLitterCount).toHaveBeenLastCalledWith(31, 5, "prod");
+      expect(issueCertificate).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("en kullregel som fältet inte löser står kvar med länk till kullarna", async () => {
+    issueCertificate.mockResolvedValue({
+      success: false,
+      error: "certificate_quota_exceeded",
+    });
+    renderFor({ ...NONE, origin_herd: { herd: "G1274" } as never });
     fireEvent.click(button()!);
-    await waitFor(() =>
-      expect(showSnackbar).toHaveBeenCalledWith(shown, "error"),
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Kullen har inga intyg kvar",
     );
+    expect(
+      screen
+        .getByRole("link", { name: "Öppna Kullar i Min besättning" })
+        .getAttribute("href"),
+    ).toBe("/stamboken/min-besattning?herd=G1274&tab=breeding&breeding=31");
   });
 
   it("väntar medan sidan redigeras", () => {

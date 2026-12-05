@@ -42,3 +42,46 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* The count and its help are one group, set apart from the attester and the buttons. */
+.field {
+  display: grid;
+  gap: var(--sb-s-1);
+  margin-bottom: var(--sb-s-2);
+}
+
+.field :global(.sb-label) {
+  margin: 0;
+}
+
+/* A count of kits: no wider than it needs. */
+.count {
+  width: 8ch;
+  min-width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+
+.help {
+  margin: 0;
+  max-width: 40ch;
+  font-size: var(--sb-fs-xs);
+  line-height: 1.45;
+  color: var(--sb-ink-3);
+}
+
+.problem {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  max-width: 40ch;
+  padding: 10px 12px;
+  background: var(--sb-lera-soft);
+  border-radius: var(--sb-r-2);
+  font-size: var(--sb-fs-sm);
+  line-height: 1.45;
+  color: var(--sb-ink);
+}
+
+.problem p {
+  margin: 0;
+}
