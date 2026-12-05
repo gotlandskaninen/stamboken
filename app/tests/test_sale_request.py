@@ -905,6 +905,38 @@ class TestEscalation(SaleRequestCase):
                 self.assertIsNone(detail["ref_data"])
                 self.assertEqual("sale_request" in detail, shown)
 
+    def test_the_job_settles_an_ordinary_sale_after_escalating(self):
+        self.unreachable()
+        request_id = self.ask().get_json()["id"]
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        sale_request.run_deadlines(datetime.now(timezone.utc))
+        self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.escalation().state), ("godkand", "klar"))
+
+    def test_the_days_are_swedish(self):
+        request_id = self.ask().get_json()["id"]
+        just_after_midnight = datetime(2026, 12, 1, 23, 30, tzinfo=timezone.utc)  # 2 December 00.30 in Sweden
+        db.SaleRequest.update(created_at=just_after_midnight).where(db.SaleRequest.id == request_id).execute()
+        sale_request.run_deadlines(datetime(2026, 12, 15, 6, 0, tzinfo=timezone.utc))  # 13 Swedish days, 14 in UTC
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())
+        [(_, _, text)] = self.mails("forsaljning.paminnelse")
+        self.assertIn("Svarar du inte före 16 december 2026", text)
+
+    def test_a_new_request_while_the_job_escalates_the_old_one_asks_for_a_retry(self):
+        old = self.ask().get_json()["id"]
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        self.main_member(next_holder, email="g4@example.invalid")
+        lock = sale_request.lock_individual_for_edit
+
+        def escalated_meanwhile(individual_id):
+            sale_request._escalate(db.SaleRequest.get_by_id(old), "frist")  # pylint: disable=protected-access
+            return lock(individual_id)
+
+        with mock.patch.object(sale_request, "lock_individual_for_edit", side_effect=escalated_meanwhile):
+            response = self.ask(seller="G4", sale_date="2026-06-03")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ESCALATED_MEANWHILE))
+        self.assertEqual(db.SaleRequest.get_by_id(old).state, "vantar")
+
     def test_the_job_settles_an_ordinary_sale(self):
         request_id = self.ask().get_json()["id"]
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))

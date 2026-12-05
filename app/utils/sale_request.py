@@ -41,6 +41,7 @@ from utils.database import (
 from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_contact_details
 from utils.individual_commands import lock_individual_for_edit, record_sale
 from utils.mail import enqueue_mail, is_address, mail_kind
+from utils.members import STOCKHOLM
 from utils.purchase_notice import _in_genebank
 
 logger = logging.getLogger("herdbook.sale_request")
@@ -213,7 +214,7 @@ def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id
                 SaleRequest.individual == rabbit.id, SaleRequest.to_herd == herd.id, SaleRequest.state == "vantar"
             )
         )
-        _lock_items(older)  # before the rabbit: the queue's order
+        locked = _lock_items(older)  # before the rabbit: the queue's order
         lock_individual_for_edit(rabbit.id)
         rabbit = Individual.get_by_id(rabbit.id)
         seller = _seller(rabbit, herd)  # again under the lock
@@ -229,9 +230,11 @@ def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id
             .exists()
         ):
             raise SaleRequestError(409, PROPOSED, field="number")
-        for request in older:
-            if request.from_herd_id != seller.id:
-                _end(request, "atertagen", user)
+        given_way = [request for request in older if request.from_herd_id != seller.id]
+        if given_way and _escalated_meanwhile(given_way, locked):
+            raise SaleRequestError(409, ESCALATED_MEANWHILE, field="number")  # its new item: never after the rabbit
+        for request in given_way:
+            _end(request, "atertagen", user)
         try:
             with DB_PROXY.atomic():
                 request = SaleRequest.create(
@@ -339,12 +342,12 @@ def _lock_items(requests):
     return set(ids)
 
 
-def _escalated_meanwhile(request, locked):
+def _escalated_meanwhile(requests, locked):
     """
-    The daily job escalated `request` after its items were locked (while this waited for the rabbit): the new item
-    is not locked, and locking it now would invert the queue's order.
+    The daily job escalated one of `requests` after their items were locked (while this waited for the rabbit): the
+    new item is not locked, and locking it now would invert the queue's order.
     """
-    return bool(_item_ids([request]) - locked)
+    return bool(_item_ids(requests) - locked)
 
 
 def _locked(request_id, user, side):
@@ -364,7 +367,7 @@ def _locked(request_id, user, side):
     request = SaleRequest.select().where(SaleRequest.id == request_id).for_update().get()
     if request.state != "vantar":
         raise SaleRequestError(409, DECIDED)
-    if _escalated_meanwhile(request, locked):
+    if _escalated_meanwhile([request], locked):
         raise SaleRequestError(409, ESCALATED_MEANWHILE)
     return request
 
@@ -531,7 +534,7 @@ def _settle_sold(requests, user=None):
                 locked = _lock_items([request])
                 lock_individual_for_edit(request.individual_id)
                 request = SaleRequest.select().where(SaleRequest.id == request.id).for_update().get()
-                if request.state != "vantar" or _escalated_meanwhile(request, locked):
+                if request.state != "vantar" or _escalated_meanwhile([request], locked):
                     continue  # escalated meanwhile: the next listing or opening settles it
                 if _settle_locked(request, user):
                     settled.append(request.id)
@@ -827,30 +830,34 @@ def _decided_mail(params):
     }
 
 
+def _day(moment):
+    """The Swedish calendar day of a timestamp: the deadlines count those."""
+    return moment.astimezone(STOCKHOLM).date()
+
+
 def _escalates_on(request):
     """The day the daily job takes a request its seller has not answered to genbanksansvarig."""
-    return request.created_at.date() + timedelta(days=ESCALATE_DAYS)
+    return _day(request.created_at) + timedelta(days=ESCALATE_DAYS)
 
 
 def run_deadlines(now):
     """
-    The daily job (herdbook.py, #374 step 3), by days from the request's day: a request waiting for its seller
+    The daily job (herdbook.py, #374 step 3), by Swedish days from the request's day: a request waiting for its seller
     REMIND_DAYS reminds them, once (the mail's dedupe key), and one waiting ESCALATE_DAYS goes to genbanksansvarig, as
     does at once one whose seller can no longer be asked. One the seller sold the ordinary way is settled instead.
     Each under the queue's locks, and looked at there; one that fails is logged and the others go on.
     """
-    escalated_ids = InboxItem.select(InboxItem.ref_id).where(InboxItem.ref_type == KIND)
-    waiting = SaleRequest.select().where(SaleRequest.state == "vantar", SaleRequest.id.not_in(escalated_ids))
+    waiting = SaleRequest.select().where(SaleRequest.state == "vantar")  # escalated ones too: an ordinary sale settles
     for request in list(waiting.order_by(SaleRequest.id)):
         try:
             with DB_PROXY.atomic():
                 _lock_items([request])
                 lock_individual_for_edit(request.individual_id)
                 request = SaleRequest.select().where(SaleRequest.id == request.id).for_update().get()
-                if request.state != "vantar" or _escalations(request).exists() or _settle_locked(request, None):
+                if request.state != "vantar" or _settle_locked(request, None) or _escalations(request).exists():
                     continue
                 member = inbox.herd_holder(request.from_herd_id)
-                days = (now.date() - request.created_at.date()).days
+                days = (_day(now) - _day(request.created_at)).days
                 if why := _unreachable(request.from_herd, member):
                     _escalate(request, why)
                 elif days >= ESCALATE_DAYS:

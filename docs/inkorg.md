@@ -1521,9 +1521,10 @@ besättning saknar e-post eller ett aktivt medlemskap (`saknar_epost`), och när
 e-post i matrikeln får kontot ändå notisen `forsaljning_begard`. En begäran som säljaren inte har svarat på
 får en påminnelse 7 dagar efter begärans dag (`forsaljning.paminnelse`, en gång, med dagen då den går vidare) och
 går till genbanksansvarig efter 14 dagar (`frist`). Det gör det dagliga jobbet `sale_request_deadlines`
-(klockan 07, `sale_request.run_deadlines`), som räknar hela dagar. Jobbet prövar också säljaren igen varje dag:
+(klockan 07, `sale_request.run_deadlines`), som räknar svenska kalenderdagar. Jobbet prövar också säljaren igen varje dag:
 har huvudmedlemmen tappat e-posten eller medlemskapet går begäran direkt dit (`saknar_epost`). Under låsen
-stämmer det av en vanlig försäljning till köparen, som listan gör. Går en begäran fel loggas den, och jobbet
+stämmer det av en vanlig försäljning till köparen, som listan gör, också för en begäran som redan är hos
+genbanksansvarig. Går en begäran fel loggas den, och jobbet
 fortsätter med nästa.
 
 Hos genbanksansvarig betyder en post i köpets genbank: `kind` `kontroll`, `ref_type` `forsaljningsbegaran`,
