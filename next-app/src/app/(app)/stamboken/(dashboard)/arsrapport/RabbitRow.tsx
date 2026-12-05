@@ -70,19 +70,19 @@ function BoughtBadge({ kopt }: { kopt: NonNullable<RabbitView["kopt"]> }) {
   );
 }
 
-// The death's years: from the birth to the year after the report's, and the entry's own. Without a birth date,
-// from the last report's year or the year before, whichever is earlier.
+// The death's years: from the birth to the year after the report's, and the entry's own first when it is not
+// among them (a draft's). Without a birth date, from the last report's year or the year before, the earlier.
 export function deathYears(
   r: RabbitView,
   year: number,
   chosen: number,
 ): number[] {
   const yearOf = (iso: string) => Number(iso.slice(0, 4));
-  const born = r.birth_date
+  const first = r.birth_date
     ? yearOf(r.birth_date)
     : Math.min(r.last_reported ? yearOf(r.last_reported) : year, year - 1);
-  const first = Math.min(born, chosen);
-  return Array.from({ length: year + 2 - first }, (_, i) => first + i);
+  const years = Array.from({ length: year + 2 - first }, (_, i) => first + i);
+  return years.includes(chosen) ? years : [chosen, ...years];
 }
 
 function RabbitRowImpl({
@@ -414,7 +414,6 @@ function RabbitRowImpl({
                 style={{ width: "100%", boxSizing: "border-box" }}
                 inputMode="numeric"
                 maxLength={2}
-                disabled={e.dod.manad === null}
                 value={e.dod.dag ?? ""}
                 onChange={(ev) => {
                   const d = ev.target.value.replace(/\D/g, "");

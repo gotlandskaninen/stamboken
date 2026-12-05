@@ -2250,9 +2250,14 @@ def current(report, individual_id) -> list[Effect]:
     return effects
 
 
+def same_date(a, b) -> bool:
+    """The same date as entered, including an omitted month or day."""
+    return all(a[key] == b[key] for key in ("ar", "manad", "dag"))
+
+
 def same_sale(a, b) -> bool:
     """The same buyer herd and date as entered, including an omitted day."""
-    return bool(a and b) and all(a[key] == b[key] for key in ("till", "ar", "manad", "dag"))
+    return bool(a and b) and a["till"] == b["till"] and same_date(a, b)
 
 
 def _proposals(report):
@@ -2284,8 +2289,10 @@ def diff(cur, want, last, prev_entry=None, entry=None) -> tuple[list[Effect], li
     latest submission as `prev_entry` (always with `entry`). Pure. Once a row goes, every later one comes off too,
     so that each void hits the latest row, and the wanted ones from there on are written again.
     """
-    if prev_entry and prev_entry.dod == entry.dod:  # same raw input: do not re-resolve the death date
-        want = [next((c for c in cur if c.kind == "death"), w) if w.kind == "death" else w for w in want]
+    # the same date as entered keeps the day it resolved to (5.3), while Slaktad or the note may change (Codex #167)
+    kept = next((c for c in cur if c.kind == "death"), None)
+    if kept and prev_entry and prev_entry.dod and entry.dod and same_date(prev_entry.dod, entry.dod):
+        want = [Effect("death", kept.date, (kept.date, *w.value[1:])) if w.kind == "death" else w for w in want]
     fixed = bool(entry and entry.sald and entry.sald.get("kopare") is not None)
     if prev_entry and same_sale(prev_entry.sald, entry.sald):  # a correction keeps the date
         want = [next((c for c in cur if c.kind == "transfer"), w) if w.kind == "transfer" else w for w in want]

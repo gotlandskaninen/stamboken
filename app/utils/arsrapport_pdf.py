@@ -220,6 +220,8 @@ def _disease(name, value):
 
 
 def _when(month):
-    return (
-        f"{month['ar']}-{month['manad']:02d}" + (f"-{month['dag']:02d}" if month.get("dag") else "") if month else None
-    )
+    """A death's or sale's date as given: "2025-05-12", "2025-05", or a death's year alone, "2025" (#167)."""
+    if not month:
+        return None
+    parts = [f"{month['ar']}"] + [f"{month[key]:02d}" for key in ("manad", "dag") if month.get(key)]
+    return "-".join(parts)

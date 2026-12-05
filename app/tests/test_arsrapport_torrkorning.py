@@ -16,7 +16,7 @@ from utils.arsrapport import ArsrapportError, Effect, order, partial_date
 from utils.herd_tracking import latest_death_op
 from utils.individual_commands import ClearFields, RecordDeath, Undo, execute
 
-from tests.arsrapport_fixtures import ArsrapportTest
+from tests.arsrapport_fixtures import ArsrapportTest, _entry
 from tests.ht_helpers import _void, ht_row
 
 LAST = date(2025, 12, 31)
@@ -196,6 +196,21 @@ class TorrkorningTest(ArsrapportTest):
         execute(db.User.get_by_id(self.admin.id), dead.id, lambda ctx: [Undo(death_op, reason="Fel kanin")])
         self.assertEqual(arsrapport.current(report, kept.id), [Effect("weight", LAST, (2.8,))])
         self.assertEqual(arsrapport.current(report, dead.id), [])
+
+    def test_a_changed_note_keeps_the_day_a_death_resolved_to(self):  # Codex #167
+        (a,) = self.rabbits(self.h, 1)
+        report = self.reported(self.h, self.dod(a, 2026, None))  # resolved to today, 2026-01-15
+        before = self.parse(self.dod(a, 2026, None)).rabbits[a.id]
+        sub = self.parse(
+            _entry(a, "dod", dod={"ar": 2026, "manad": None, "dag": None, "slaktad": True, "anteckning": "x"})
+        )
+        entry = sub.rabbits[a.id]
+        (row,) = [r for r in arsrapport.report_list(self.h, 2025, report) if r["id"] == a.id]
+        later = date(2026, 2, 20)
+        want = arsrapport.wanted(entry, row, report, self.h, 2025, later)
+        remove, add = arsrapport.diff(arsrapport.current(report, a.id), want, LAST, before, entry)
+        self.assertEqual([e.date for e in remove + add if e.kind == "death"], [date(2026, 1, 15)] * 2)
+        self.assertEqual(next(e for e in add if e.kind == "death").value[1:], (True, "x"))
 
     def test_death_an_editor_replaced_or_cleared_is_not_current(self):  # review Important 1
         replaced, cleared, other = self.rabbits(self.h, 3)

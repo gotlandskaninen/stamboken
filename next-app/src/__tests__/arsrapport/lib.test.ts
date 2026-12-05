@@ -101,6 +101,10 @@ describe("isDone", () => {
       anteckning: "",
     };
     expect(isDone(adult, e({ val: "dod", dod }), false)).toBe(true);
+    // a day without its month (an older draft's) waits for the month
+    const dayOnly = e({ val: "dod", dod: { ...dod, dag: 12 } });
+    expect(isDone(adult, dayOnly, false)).toBe(false);
+    expect(incompleteText(dayOnly)).toBe("Välj månad.");
     // a year after this one is in the future
     const later = { ...dod, ar: Number(todayStockholm().slice(0, 4)) + 1 };
     expect(isDone(adult, e({ val: "dod", dod: later }), false)).toBe(false);
@@ -346,17 +350,23 @@ describe("draft and body", () => {
       "kopare_id",
     );
   });
-  it("sends a death by its year alone, never a day without its month (#167)", () => {
+  it("sends a death by its year alone, and leaves out a day without its month (#167)", () => {
     const s = state();
-    s.rabbits[2] = e({
-      val: "dod",
-      dod: { ar: 2023, manad: null, dag: 5, slaktad: true, anteckning: "" },
-    });
+    const dod = {
+      ar: 2023,
+      manad: null,
+      dag: null,
+      slaktad: true,
+      anteckning: "",
+    };
+    s.rabbits[2] = e({ val: "dod", dod });
     expect(toBody(s, "k", null).rabbits["2"].dod).toMatchObject({
       ar: 2023,
       manad: null,
       dag: null,
     });
+    s.rabbits[2] = e({ val: "dod", dod: { ...dod, dag: 5 } });
+    expect(toBody(s, "k", null).rabbits).not.toHaveProperty("2");
   });
   it("sends only the rabbits on the current list", () => {
     // FB1: a rabbit whose sale was approved has left the list, but a local copy may still hold it

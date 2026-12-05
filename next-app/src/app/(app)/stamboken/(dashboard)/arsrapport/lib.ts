@@ -554,7 +554,7 @@ export const emptyState = (): FormState => ({
 // A choice that still lacks what the API needs counts as no choice.
 const complete = (e: Entry) =>
   e.val === "dod"
-    ? !!e.dod // its year is enough (#167, Jonas 2026-12-05)
+    ? !!e.dod && (e.dod.manad != null || e.dod.dag == null) // its year is enough, a day needs its month (#167)
     : e.val === "sald"
       ? !!e.sald?.till && e.sald.manad != null
       : e.val !== null;
@@ -574,7 +574,7 @@ export function withoutGoneBuyer(e: Entry): Entry {
 export function incompleteText(e: Entry | undefined): string | null {
   if (!e || complete(e)) return null;
   if (e.val === "sald" && !e.sald?.till) return "Ange köparen.";
-  if (e.val === "sald") return "Välj månad.";
+  if (e.val === "sald" || e.val === "dod") return "Välj månad.";
   return null;
 }
 

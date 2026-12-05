@@ -90,9 +90,6 @@ describe("RabbitRow", () => {
     expect(
       (screen.getByLabelText("Månad (frivillig)") as HTMLSelectElement).value,
     ).toBe("");
-    expect(
-      (screen.getByLabelText("Dag (frivillig)") as HTMLInputElement).disabled,
-    ).toBe(true); // a day goes with its month
     cleanup();
     const young = rabbit(1, { birth_date: "2026-04-01" });
     render(<RabbitRow {...props({ entry, r: young })} />);
@@ -104,6 +101,20 @@ describe("RabbitRow", () => {
     });
     render(<RabbitRow {...props({ entry, r: unknown })} />);
     expect(years()[0]).toBe("2021");
+    cleanup();
+    // a broken draft's year is shown first, not a list from it
+    render(
+      <RabbitRow {...props({ entry: { ...entry, dod: { ...dod, ar: 0 } } })} />,
+    );
+    expect(years()).toEqual([
+      "0",
+      "2022",
+      "2023",
+      "2024",
+      "2025",
+      "2026",
+      "2027",
+    ]);
   });
 
   it("clears the day with the month", () => {
