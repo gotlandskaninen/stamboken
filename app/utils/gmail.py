@@ -64,9 +64,11 @@ class Gmail:
     def added_since(self, history_id, label="INBOX"):
         """
         (ids of the messages added to `label` since `history_id`, oldest first; the newest historyId): delivered
-        there, or moved there by a label change (out of spam, say).
+        there, or for INBOX also moved there by a label change (out of spam, say). Another label counts only
+        what was delivered there: a move into spam is a human's "Report spam".
         """
-        params = {"startHistoryId": history_id, "historyTypes": ["messageAdded", "labelAdded"], "labelId": label}
+        types = ["messageAdded", "labelAdded"] if label == "INBOX" else ["messageAdded"]
+        params = {"startHistoryId": history_id, "historyTypes": types, "labelId": label}
         ids, newest = [], history_id
         try:
             for page in self._pages("history", params):
@@ -85,7 +87,7 @@ class Gmail:
         return list(dict.fromkeys(ids)), newest
 
     def labelled(self, label_id="INBOX"):
-        """The ids of every message with the label (never in SPAM or the trash), oldest first."""
+        """The ids of every message with the label, oldest first (those in SPAM or the trash only for that label)."""
         ids = []
         for page in self._pages("messages", {"labelIds": label_id, "maxResults": 500}):
             ids += [message["id"] for message in page.get("messages", [])]

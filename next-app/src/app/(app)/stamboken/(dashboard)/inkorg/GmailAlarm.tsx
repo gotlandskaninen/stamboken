@@ -12,14 +12,15 @@ type GmailStatus = {
 
 /**
  * At the top of the queue: one line when reading the mailbox has stopped or failed, and one when unread mail lies in
- * its spam, where an upload can end up unread (GET /v2/inkorg/status). Replies to our mail are fetched from spam.
+ * its spam while reading is on, where an upload can end up unread (GET /v2/inkorg/status). Replies to our mail are
+ * fetched from spam.
  */
 export async function GmailAlarm() {
   const gmail = await fetchApi<{ gmail: GmailStatus }>("/v2/inkorg/status")
     .then((r) => r.gmail)
     .catch(() => null);
   if (!gmail) return null;
-  const spam = gmail.spam_unread ?? 0;
+  const spam = gmail.enabled ? (gmail.spam_unread ?? 0) : 0; // off: moving a mail reads nothing in
   return (
     <>
       {gmail.alarm && (

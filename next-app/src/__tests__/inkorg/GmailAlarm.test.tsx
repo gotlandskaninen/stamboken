@@ -54,6 +54,12 @@ describe("GmailAlarm", () => {
     expect(screen.getByText(/^1 oläst mejl i skräpposten/)).toBeInTheDocument();
   });
 
+  it("leaves the spam out while reading is off", async () => {
+    expect((await show({ enabled: false, spam_unread: 4 })).textContent).toBe(
+      "",
+    );
+  });
+
   it("shows the alarm and the spam together", async () => {
     await show({
       alarm: true,

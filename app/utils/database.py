@@ -81,7 +81,8 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # the support account on the membership, with its type (58) + why a report link's change was revoked,
 # member_change_request.revoked_reason (59) + the frame a paper certificate's copy is cropped to,
 # inbox_document.copy_frame (60) + the degrees a paper certificate's photo is straightened by,
-# inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62).
+# inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
+# unread mail in the mailbox's spam, gmail_sync.spam_unread (63).
 CURRENT_SCHEMA_VERSION = 63
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls

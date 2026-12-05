@@ -18,7 +18,7 @@ import math
 import re
 from datetime import datetime, timedelta, timezone
 from email import policy
-from email.parser import HeaderParser
+from email.parser import BytesHeaderParser, HeaderParser
 from email.utils import parseaddr
 from html.parser import HTMLParser
 
@@ -60,7 +60,7 @@ STALLED_AFTER = timedelta(minutes=20)  # four missed runs: the reader has stoppe
 FAILED_AFTER = 3  # runs in a row a message's content may fail before it is set aside for a human
 RETRY = "retry"  # gmail_processed.kind of a message that failed fewer times: read again by every run
 # One of our Message-IDs (utils.mail.message_id), of any environment: <mail-<row>.<16 hex>@<its hostname>>.
-_OUR_ID = re.compile(r"<mail-(\d{1,18})\.[0-9a-f]{16}@([A-Za-z0-9.-]+)>")
+_OUR_ID = re.compile(r"<mail-([0-9]{1,18})\.[0-9a-f]{16}@([A-Za-z0-9.-]+)>")
 _CASE = re.compile(r"\(ärende (\d{1,9})\)$")
 # Authentication-Results (RFC 8601) as Gmail writes it: "spf=pass (comment) smtp.mailfrom=<envelope sender>",
 # "dkim=pass header.i=@<signing domain> header.s=… header.b=…".
@@ -120,10 +120,10 @@ class _HtmlText(HTMLParser):
 def run(gmail=None):
     """
     One run of the job: the messages added to INBOX since the stored historyId, or the whole inbox when Gmail
-    no longer has that history (or on the first run). The historyId moves on only when every message is
-    labelled, so a run that fails half way is read again; the messages whose content failed in an earlier run are
-    read again too. Closed items' sender addresses are swept first. last_error keeps the alarm on while any
-    message is labelled "Fel vid inläsning" (a human handles those).
+    no longer has that history (or on the first run), and the replies Gmail put in spam. The historyId moves on
+    only when every message is labelled, so a run that fails half way is read again; the messages whose content
+    failed in an earlier run are read again too. Closed items' sender addresses are swept first. last_error keeps
+    the alarm on while any message is labelled "Fel vid inläsning" (a human handles those).
     """
     GmailSync.insert(id=1).on_conflict_ignore().execute()
     sync = GmailSync.get_by_id(1)
@@ -131,7 +131,7 @@ def run(gmail=None):
         release_senders()
         gmail = gmail or Gmail.from_settings()
         ids, newest = _new_messages(gmail, sync.history_id)
-        ids += _replies_in_spam(gmail, sync.history_id)
+        ids += _replies_in_spam(gmail, sync.history_id, full=sync.history_id is None or sync.spam_unread is None)
         retries = GmailProcessed.select(GmailProcessed.gmail_message_id).where(GmailProcessed.kind == RETRY)
         ids = list(dict.fromkeys([message_id for (message_id,) in retries.tuples()] + ids))
         errors = [error for message_id in ids if (error := _handle(gmail, message_id))]
@@ -164,14 +164,16 @@ def status(at=None):
     }
 
 
-def _replies_in_spam(gmail, history_id):
+def _replies_in_spam(gmail, history_id, full):
     """
-    The replies to our mails that Gmail put in spam since the last run, moved to the inbox to be read with it: our
-    Message-ID in In-Reply-To, its host and HMAC checked, is no spammer's (Gmail has put a breeder's answer there).
-    Any other spam stays there for a human (status: spam_unread).
+    The replies Gmail delivered to spam since the last run (Gmail has put a breeder's answer there), moved to the
+    inbox to be read with it: only a reply that goes on its item, as read_message would put it there. Our
+    Message-ID alone is no pass, as everyone we mailed has one. Everything else stays in spam for a human
+    (status: spam_unread), and so does a mail a human reported as spam. `full`: all of spam, on the first run and
+    the first one after this came.
     """
     try:
-        ids = gmail.added_since(history_id, "SPAM")[0] if history_id else gmail.labelled("SPAM")
+        ids = gmail.labelled("SPAM") if full else gmail.added_since(history_id, "SPAM")[0]
     except HistoryTooOld:
         ids = gmail.labelled("SPAM")
     moved = []
@@ -179,11 +181,26 @@ def _replies_in_spam(gmail, history_id):
         found = gmail.message(message_id)
         if found is None or "SPAM" not in (found.get("labelIds") or []):  # gone, or moved out by a human already
             continue
-        msg = email.message_from_bytes(found["raw"], policy=policy.default)
-        if next(_our_mails(msg.get("In-Reply-To")), None) is not None:
-            gmail.modify(message_id, add=["INBOX"], remove=["SPAM"])
-            moved.append(message_id)
+        try:
+            if not _goes_on_its_item(found["raw"]):
+                continue
+        except Exception as exc:  # pylint: disable=broad-except  # spam is untrusted: a bad one stays there
+            if _infrastructure(exc):
+                raise
+            logger.warning("Gmail spam message %s could not be checked: %s", message_id, type(exc).__name__)
+            continue
+        gmail.modify(message_id, add=["INBOX"], remove=["SPAM"])
+        moved.append(message_id)
     return moved
+
+
+def _goes_on_its_item(raw):
+    """Would read_message put the mail on an item as a reply? Our mail in its In-Reply-To, by headers only."""
+    msg = BytesHeaderParser(policy=policy.default).parsebytes(raw)
+    sender = _normalize(_no_nul(parseaddr(str(msg.get("From", "")))[1]))
+    with DB_PROXY.atomic():
+        item, _, mailed = _replied_item(msg)
+        return mailed is not None and _reply_sender(msg, sender, item, mailed) is not None
 
 
 def _our_mails(header):
