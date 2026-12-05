@@ -52,6 +52,10 @@ class RenumberChanged(Exception):
     """Raised inside the renumber lock when the change list is not the one the caller showed: nothing is written."""
 
 
+class LitterMoveRefused(Exception):
+    """A moved litter whose rabbits' numbers cannot follow it, raised before any write; the text is the refusal."""
+
+
 class RosterActionError(Exception):
     """Service-layer failure carrying an RFC 9457 status/title/detail.
 
@@ -627,7 +631,8 @@ def _litter_change(
     number must track its breeding's litter digit; the ``voided`` flag is carried
     so the renumber gate counts only LIVE individuals. ``to``: the (herd identifier,
     year suffix) of a litter moved to another herd or year (save_moved_litter); then
-    every rabbit of the litter follows, one moved in with another litter's number too.
+    every rabbit of the litter follows, one moved in with another litter's number too, or
+    LitterMoveRefused when one has no position or two share one.
     Positions are read with parse_number: litter 1's prefix starts litter 10's numbers.
     """
     individuals = list(Individual.select().where(Individual.breeding == breeding.id).order_by(Individual.id))
@@ -638,7 +643,12 @@ def _litter_change(
 
     ind_changes = []
     for ind in individuals:
-        parsed = parse_number(ind.number)  # shortcut: a number of another form stays as it is, moved or not
+        parsed = parse_number(ind.number)  # a renumber in place leaves a number of another form as it is
+        if parsed is None and to is not None:
+            raise LitterMoveRefused(
+                f"Kullen kan inte flyttas: numret {ind.number} går inte att läsa som kull och plats. "
+                "Rätta numret först. Inget har ändrats."
+            )
         if parsed and (parsed[:3] == own or to is not None):
             ind_changes.append(
                 {
@@ -650,6 +660,14 @@ def _litter_change(
                     "has_paper_certificate": ind.certificate is not None,
                 }
             )
+    at = {}
+    for change in ind_changes if to is not None else ():
+        at.setdefault(change["new_number"], []).append(change["old_number"])
+    if same := next((sorted(olds) for olds in at.values() if len(olds) > 1), None):
+        raise LitterMoveRefused(
+            f"Kullen kan inte flyttas: två kaniner har samma plats i kullen: {' och '.join(same)}. "
+            "Rätta det ena numret först. Inget har ändrats."
+        )
 
     return {
         "breeding_id": breeding.id,

@@ -77,6 +77,7 @@ from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, LITTER_SIZE6W_N
 from utils.individual_number_v2 import suggest_litter_number, validate_first_certificate  # isort:skip
 from utils.individual_number_v2 import litter_mismatch, parse_number  # isort:skip
 from utils.individual_number_v2 import IndividualNumberConflict, litter_year, lock_herd_year, save_moved_litter  # isort:skip
+from utils.individual_number_v2 import LitterMoveRefused  # isort:skip
 from utils.pedigree_guard import CYCLE_PROBLEM, pedigree_cycle_error  # isort:skip
 from utils import number_assets  # isort:skip
 from utils.individual_commands import canonical_breeding_id  # isort:skip
@@ -3773,6 +3774,8 @@ def update_breeding(form, user_uuid):
             "problem_status": 409,
             "title": "Conflict",
         }
+    except LitterMoveRefused as exc:  # a rabbit's number that cannot follow the litter: rolled back
+        return {"status": "error", "message": str(exc), "problem_status": 409, "title": "Conflict"}
     result = {"status": "success"}
     if date_warnings:
         result["warnings"] = date_warnings

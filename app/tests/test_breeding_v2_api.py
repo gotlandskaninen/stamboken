@@ -914,7 +914,7 @@ class TestLitterMovedToAnotherYearOrHerd(DatabaseTest):
         moved_in = self._kit("G1-2541", self.litter)  # position 1, as the litter's own G1-2591
         response = self._patch("man", self.litter, {"birth_date": "2026-01-03"})
         self.assertEqual(response.status_code, 409, response.get_json())
-        self.assertIn("G1-2631", response.get_json()["detail"])
+        self.assertIn("samma plats i kullen: G1-2541 och G1-2591", response.get_json()["detail"])
         self.assertEqual(self._numbers([*self.kits, moved_in]), ["G1-2591", "G1-2592", "G1-2541"])
         self.assertEqual(db.Breeding.get_by_id(self.litter.id).litter_number, 9)
 
@@ -955,6 +955,19 @@ class TestLitterMovedToAnotherYearOrHerd(DatabaseTest):
         self.assertEqual((stored.birth_date, stored.litter_number), (date(2025, 12, 30), 9))
         self.assertEqual(self._numbers(self.kits), ["G1-2591", "G1-2592"])
         self.assertEqual(self._birth_row(self.kits[0]).herd_tracking_date, date(2025, 12, 30))
+
+    def test_a_number_without_a_position_changes_nothing(self):
+        """Legacy allows G1-259A: its position cannot follow the litter, so nothing moves (was G2-259A, litter 9)."""
+        odd = self._kit("G1-259A", self.litter)
+        with patch.object(number_assets, "record") as staged:
+            response = self._patch("man", self.litter, {"breeding_herd": "G2"})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertIn("G1-259A", response.get_json()["detail"])
+        stored = db.Breeding.get_by_id(self.litter.id)
+        self.assertEqual((stored.breeding_herd_id.herd, stored.litter_number), ("G1", 9))
+        self.assertEqual(self._numbers([*self.kits, odd]), ["G1-2591", "G1-2592", "G1-259A"])
+        self.assertEqual(self._birth_row(self.kits[0]).herd.herd, "G1")
+        self.assertFalse(staged.called, "no certificate or photo staged to move")
 
     def test_a_zero_padded_holder_of_a_new_position_changes_nothing(self):
         """G1-26032 is litter 3's position 2 in parse_number's form, as G1-2632 is: no two rabbits at one position."""

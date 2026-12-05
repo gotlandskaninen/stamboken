@@ -64,6 +64,7 @@ from utils.herd_tracking import (
 from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
     IndividualNumberConflict,
+    LitterMoveRefused,
     RosterAliveExceeds6w,
     conflict_extensions,
     kept_litter_number,
@@ -1063,6 +1064,8 @@ class ChangeOriginHerd(PolicyCommand):
             raise IndividualRefused(
                 f"Kullen kan inte flyttas: individnumret {taken} finns redan. Inget har ändrats."
             ) from exc
+        except LitterMoveRefused as exc:
+            raise IndividualRefused(str(exc)) from exc
         ctx.individual.number = Individual.get_by_id(ctx.individual.id).number  # moved: a later save keeps it
 
 
