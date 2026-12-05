@@ -91,3 +91,8 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
                 response = self.issue(body=body)
                 self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
                 self.assertEqual(response.get_json()["detail"], SOLD_BEFORE_CERTIFICATE)
+
+    def test_a_correction_to_another_membership_counts_as_a_sale(self):
+        self.sell(kind="CORRECTION")
+        response = self.issue()
+        self.assertEqual(response.status_code, 409, response.get_data(as_text=True))

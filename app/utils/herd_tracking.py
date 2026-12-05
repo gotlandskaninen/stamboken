@@ -343,9 +343,9 @@ SOLD_BEFORE_CERTIFICATE = (
 
 def sold_before_certificate(individual):
     """
-    True when the rabbit has been sold: an active TRANSFER to a herd other than its origin herd, and not one
-    of the same membership as the origin herd (one member's herds). The first sale decides: a rabbit bought
-    back is still sold; a voided sale does not count.
+    True when the rabbit has been sold: an active TRANSFER or CORRECTION (MOVES) to a herd other than its origin
+    herd, and not one of the same membership as the origin herd (one member's herds). The first sale decides:
+    a rabbit bought back is still sold; a voided sale does not count.
     """
     origin = Herd.get_by_id(individual.origin_herd_id)
     query = (
@@ -353,7 +353,7 @@ def sold_before_certificate(individual):
         .join(Herd, on=(HerdTracking.herd == Herd.id))
         .where(
             HerdTracking.individual == individual.id,
-            HerdTracking.kind == "TRANSFER",
+            HerdTracking.kind.in_(MOVES),
             ht_not_voided(),
             HerdTracking.herd != origin.id,
         )
