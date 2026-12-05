@@ -455,10 +455,10 @@ export function MembershipFormCard({
         body={
           "Medlemskapet blir inaktivt, alla personer avslutas och deras " +
           "åtkomster dras in. Inget raderas nu: besättningen, kaninerna och " +
-          "personuppgifterna ligger kvar. Det går inte att ångra. Har " +
-          "besättningen levande kaniner, vänta: efter detta når medlemmen " +
-          "inte besättningen och kan inte rapportera. Låt först medlemmen " +
-          "eller genbanksansvarig rapportera kaninerna."
+          "personuppgifterna ligger kvar. Det går inte att ångra. Är en " +
+          "besättning fortfarande aktiv, vänta: efter detta når medlemmen " +
+          "den inte genom medlemskapet. Låt först medlemmen eller " +
+          "genbanksansvarig rapportera kaninerna."
         }
         confirmLabel="Bekräfta"
         confirmColor="error"
