@@ -82,7 +82,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # member_change_request.revoked_reason (59) + the frame a paper certificate's copy is cropped to,
 # inbox_document.copy_frame (60) + the degrees a paper certificate's photo is straightened by,
 # inbox_document.straighten (61).
-CURRENT_SCHEMA_VERSION = 61
+CURRENT_SCHEMA_VERSION = 62
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -918,6 +918,8 @@ class Individual(BaseModel):
     name = CharField(50, null=True)
     certificate = CharField(20, unique=True, null=True)
     digital_certificate = IntegerField(unique=True, null=True)
+    # The day the rabbit first got a certificate in Stamboken; counts as a life sign for Aktiv. Never overwritten.
+    certificate_date = DateField(null=True)
     foot_ring = CharField(20, null=True)
     # ISO 11784: 15 digits, Swedish chips start with 752. Empty is NULL.
     microchip = CharField(15, null=True, constraints=[Check("microchip ~ '^[0-9]{15}$'")])
@@ -994,10 +996,10 @@ class Individual(BaseModel):
     def active(self):
         """
         Active = registered, alive, not castrated, a life sign (BIRTH/TRANSFER/
-        ATTESTATION) within ACTIVE_WINDOW_DAYS, and held by an active in-genebank herd.
+        ATTESTATION) or the certificate date within ACTIVE_WINDOW_DAYS, and held by an active in-genebank herd.
         """
         herd = self.current_herd
-        life_sign = latest_life_sign_date(self.id)
+        life_sign = latest_activity_date(latest_life_sign_date(self.id), self.certificate_date)
         cutoff = (datetime.now() - timedelta(days=ACTIVE_WINDOW_DAYS)).date()
         return bool(
             herd.is_active
@@ -1007,7 +1009,7 @@ class Individual(BaseModel):
             and not self.castration_date
             and (self.certificate or self.digital_certificate)
             and life_sign is not None
-            and coerce_date(life_sign) > cutoff
+            and life_sign > cutoff
         )
 
     @property
@@ -2042,6 +2044,12 @@ def current_holder_row(individual_id, as_of=None):
     if as_of is not None:
         query = query.where(HerdTracking.herd_tracking_date <= as_of)
     return query.order_by(*ht_order_desc()).first()
+
+
+def latest_activity_date(life_sign, certificate_date):
+    """The later of the latest life sign and the certificate date (either may be None), as a date, or None."""
+    dates = [coerce_date(d) for d in (life_sign, certificate_date) if d is not None]
+    return max(dates, default=None)
 
 
 def latest_life_sign_date(individual_id):
@@ -5311,6 +5319,21 @@ def migrate_60_to_61():
         ).execute()
 
 
+def migrate_61_to_62():
+    """individual.certificate_date: the day of the first certificate; backfilled from the first digital one."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql("ALTER TABLE individual ADD COLUMN IF NOT EXISTS certificate_date DATE")
+        DATABASE.execute_sql(
+            "UPDATE individual SET certificate_date = c.first_issued FROM "
+            "(SELECT individual_id, MIN(issued_at)::date AS first_issued FROM digitalcertificatev2 "
+            "GROUP BY individual_id) c WHERE individual.individual_id = c.individual_id "
+            "AND individual.certificate_date IS NULL"
+        )
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=62, comment="individual.certificate_date", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -5843,6 +5866,7 @@ MIGRATIONS = {
     (58, 59): migrate_58_to_59,  # member_change_request.revoked_reason
     (59, 60): migrate_59_to_60,  # inbox_document.copy_frame
     (60, 61): migrate_60_to_61,  # inbox_document.straighten
+    (61, 62): migrate_61_to_62,  # individual.certificate_date
 }
 
 
