@@ -339,12 +339,36 @@ den nya förhandsvisningen innan du kopplar." Läs igen och klicka **Koppla**.
 
 ### Avsluta ett medlemskap
 
+Avsluta medlemskapet bara när hela medlemskapet ska sluta. Slutar en person men
+andra är kvar väljer du **Avsluta** på personens rad, efter **Gör till
+huvudmedlem** för efterträdaren om det är huvudmedlemmen. Har medlemmen en aktiv
+besättning tas den om hand först, även om den saknar kaniner. Är en
+årsrapportsrunda öppen lämnar medlemmen årsrapporten med **Jag avslutar min
+besättning**. Annars registrerar medlemmen eller genbanksansvarig de dödsfall och
+försäljningar som faktiskt har skett. Vänta också om ett kontobyte för stödet
+väntar på bekräftelse. Rapporten avslutar inget av sig själv: genbanksansvarig gör
+besättningen inaktiv och meddelar dig. Kontrollera under **Besättningar** att
+ingen besättning är aktiv. När medlemskapet är avslutat når medlemmen inte
+längre besättningen genom medlemskapet. Hela ordningen står i
+[manualen](https://gotlandskaninen.se/stamboken-online/manual#avsluta-ett-medlemskap).
+
 Klicka **Avsluta medlemskap** under **Medlemskap** och sedan **Bekräfta**.
-Medlemskapet blir inaktivt, alla personer i det avslutas och deras åtkomster
-dras in. Ett avslutat medlemskap kan inte göras aktivt igen. Kommer medlemmen
-tillbaka lägger du in ett nytt medlemskap och låter Stamboken tilldela nästa
-nummer automatiskt. Ett medlemsnummer som har använts ska inte ges till någon
-annan.
+Medlemskapet blir inaktivt, alla aktiva personer i det avslutas med dagens datum
+och deras åtkomster dras in. Ett konto med den äldre rollen **Besättningsägare**
+har kvar den tills administratören tar bort den eller personen anonymiseras.
+Besättningen får ingen kontaktperson ur medlemskapet, och de kontaktuppgifter
+som hämtades därifrån visas inte längre. Uppgifter som besättningen har egna,
+också ett eget kontaktnamn, står kvar.
+
+Inget raderas när du bekräftar: besättningen, kaninerna, personuppgifterna och
+kontona ligger kvar, och besättningen blir inte inaktiv av sig själv. Vill du
+radera personuppgifter använder du **Anonymisera** på varje person.
+
+Ett avslutat medlemskap kan inte göras aktivt igen. Kommer medlemmen tillbaka
+lägger du in ett nytt medlemskap och låter Stamboken tilldela nästa nummer
+automatiskt. Ett medlemsnummer som har använts ska inte ges till någon annan.
+Den gamla besättningen är fortfarande kopplad till det avslutade medlemskapet och
+går ännu inte att flytta till det nya.
 
 ### Anonymisering efter 12 månader
 
@@ -372,7 +396,8 @@ bara så länge kontot är kopplat till personen och har kvar rollen eller den
 aktiva besättningen. När undantaget upphör anonymiseras uppgifterna vid nästa
 nattliga körning. Systemansvarig kan bedöma fallen medan undantaget gäller.
 
-Besättningens egna kontaktuppgifter tas inte bort av den här regeln.
+När alla personer i medlemskapet har anonymiserats tas också besättningens
+kontaktuppgifter bort.
 
 ![Avsluta medlemskap?](avsluta-medlemskap.png)
 

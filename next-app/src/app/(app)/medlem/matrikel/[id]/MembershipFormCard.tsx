@@ -453,8 +453,12 @@ export function MembershipFormCard({
         open={retireOpen}
         title="Avsluta medlemskap?"
         body={
-          "Medlemskapet sätts till inaktivt, alla personer avslutas och " +
-          "deras åtkomster återkallas. Detta går inte att ångra automatiskt."
+          "Medlemskapet blir inaktivt, alla personer avslutas och deras " +
+          "åtkomster dras in. Inget raderas nu: besättningen, kaninerna och " +
+          "personuppgifterna ligger kvar. Det går inte att ångra. Är en " +
+          "besättning fortfarande aktiv, vänta: efter detta når medlemmen " +
+          "den inte genom medlemskapet. Låt först medlemmen eller " +
+          "genbanksansvarig gå igenom besättningen."
         }
         confirmLabel="Bekräfta"
         confirmColor="error"
