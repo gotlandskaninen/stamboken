@@ -352,7 +352,8 @@ den gav. En hona kan paras samma dag som hon föder, så tidigast den dagen.
 
 Det finns två vägar. Har du registrerat parningen använder du **Registrera födsel**
 på parningens kort. Annars registrerar du kullen direkt med **+ Ny kull**; Stamboken
-skapar då parningen åt dig med parningsdatum 31 dagar före födseln.
+skapar då parningen åt dig med parningsdatum 31 dagar före födseln, eller samma dag
+som honans förra kull om den föddes närmare.
 
 **Från en registrerad parning**
 
@@ -493,7 +494,8 @@ utfärdas det direkt.
 7. Klicka **Visa intyg** för att öppna PDF:en, **Visa kanin** för kaninens sida eller
    **Lägg till en till i kullen** för ett syskon.
 
-En ny kull får parningsdatum 31 dagar före födseln och årets nästa kullnummer. Den syns
+En ny kull får parningsdatum 31 dagar före födseln, eller samma dag som honans förra
+kull om den föddes närmare, och årets nästa kullnummer. Den syns
 sedan under **Kullar och parningar** som andra kullar.
 
 Meddelanden som stoppar registreringen:
@@ -2199,7 +2201,8 @@ funktion (inloggning, lösenordsåterställning, redigera kanin med flera). Bara
 | Ditt konto finns inte i testmiljön ännu | Testmiljön | Kontot är nyare än nattens kopia. Vänta till i morgon eller byt till riktiga stamboken. |
 | Du har inte behörighet | Parning, kull | Du äger inte besättningen. Kontakta genbanksansvarig. |
 | Parningen är redan registrerad | Ny parning | Samma par och datum finns redan. |
-| Honan har en parning … utan registrerad födsel | Ny parning, ny kull | Registrera födsel på den tidigare parningen eller ta bort den. |
+| Honan har en parning … utan registrerad födsel | Ny parning, ny kull | Kontrollera datumen. Kom kullen från den parningen, registrera födseln på den. Blev parningen ingen kull, ta bort den. |
+| Honan har en kull som föddes …, efter parningen … | Registrera födsel | Honan födde en annan kull mellan parningen och den här födseln. Kontrollera datumen. |
 | Honan var dräktig från parningen … tills kullen föddes … | Ny parning | Parningen ligger inom en tidigare dräktighet. Tidigast samma dag som kullen föddes. |
 | Kullar av samma hona måste födas med minst 26 dagars mellanrum | Ny kull, Registrera födsel | Kontrollera födelsedatumet. Två kullar kan inte födas närmare än en dräktighet (26 dagar). |
 | Födseln är redan registrerad | Registrera födsel | Kullen finns redan på kortet. |

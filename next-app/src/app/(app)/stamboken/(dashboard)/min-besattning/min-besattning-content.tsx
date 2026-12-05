@@ -186,8 +186,9 @@ export default function MinBesattningContent({
         breedingId = existingBreeding.id;
       } else {
         // The estimated mating, never before her latest litter in between: a doe can be mated the day she kindles
-        // (the server's estimated_mating). shortcut: only this herd's litters; one born elsewhere gets the server's
-        // refusal with its date, upgrade if bought does that kindle again within 31 days turn up.
+        // (the server's estimated_mating). shortcut: sees only this herd's litters, so a doe that kindled in another
+        // herd less than 31 days before gets the server's refusal naming that litter; estimate on the server if it
+        // happens.
         const kindled = (breedingList || [])
           .filter((b: any) => b.mother === data.mother && b.birth_date)
           .map((b: any) => String(b.birth_date).slice(0, 10))

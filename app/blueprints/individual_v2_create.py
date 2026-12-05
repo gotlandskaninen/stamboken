@@ -774,7 +774,7 @@ def _shortcut_litter(form, may, genebank=None):
         "mother": mother,
         "father": father,
         "birth_date": birth_date,
-        "breed_date": breed_date,
+        "breed_date": None if mating is None and given is None else breed_date,  # None: estimated under the lock
         "litter_size": litter_size,
         "litter_size6w": litter_size6w,
         "mating": mating,
@@ -798,7 +798,9 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     mother_now, father_now = Individual.get_by_id(mother.id), Individual.get_by_id(father.id)
     if mother_now.voided or father_now.voided or mother_now.current_herd.id != herd.id:
         raise RosterActionError(409, "Conflict", "Mor eller far ändrades samtidigt. Försök igen.")
-    # _shortcut_litter looked before any lock: a litter of the mother's (26-day rule) or a parent may have changed
+    # _shortcut_litter looked before any lock: a litter of the mother's (26-day rule) or a parent may have changed,
+    # and a litter of hers registered meanwhile moves an estimated mating
+    breed_date = breed_date or estimated_mating(mother.id, birth_date)
     errors, _warnings = da.validate_breeding_dates(
         breed_date=breed_date,
         birth_date=birth_date,

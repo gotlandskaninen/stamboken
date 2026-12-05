@@ -206,7 +206,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             (
                 400,
                 "Honan har en parning 2025-04-05 utan registrerad födsel, som räknas som dräktighet till och med "
-                "2025-05-13. Registrera födseln på den parningen eller ta bort den först.",
+                "2025-05-13. Kontrollera datumen. Blev parningen ingen kull, ta bort den först.",
             ),
         )
         self.assertEqual(self._written(), before)
@@ -397,7 +397,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             (
                 400,
                 "Honan har en parning 2025-03-30 utan registrerad födsel, som räknas som dräktighet till och med "
-                "2025-05-07. Registrera födseln på den parningen eller ta bort den först.",
+                "2025-05-07. Kontrollera datumen. Blev parningen ingen kull, ta bort den först.",
             ),
         )
         self.assertEqual(self._written(), before)

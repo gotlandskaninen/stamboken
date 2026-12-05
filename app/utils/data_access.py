@@ -317,10 +317,11 @@ def validate_breeding_dates(
                 f"{MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum."
             )
 
-    # Gestation window. Not for a litter too close to another: that says why, and its mating date is often an estimate.
-    if breed_date_d and birth_date_d and not too_close:
+    # Gestation window. Too short next to a litter too close to another is left out: the litter says why, and the
+    # mating is often the estimate put on her last litter's birth day.
+    if breed_date_d and birth_date_d:
         gestation = (birth_date_d - breed_date_d).days
-        if gestation < MIN_GESTATION_DAYS or gestation > MAX_GESTATION_DAYS:
+        if (gestation < MIN_GESTATION_DAYS and not too_close) or gestation > MAX_GESTATION_DAYS:
             errors.append(
                 f"Dräktighetsperioden måste vara mellan {MIN_GESTATION_DAYS} och "
                 f"{MAX_GESTATION_DAYS} dagar (var {gestation} dagar)."
@@ -329,20 +330,28 @@ def validate_breeding_dates(
     # Mating during gestation check
     if breed_date_d and mother:
         for b in mother_breedings:
+            kindled = _to_date(b.birth_date) if b.birth_date else None
+            if kindled and kindled <= breed_date_d:  # mated on the day she kindled, or later
+                continue
+            # Another birth of hers inside this litter's gestation, whatever that litter's mating date (it may have
+            # none, or one more than 38 days before its birth); one too close is told by the 26-day rule above.
+            if kindled and birth_date_d and kindled < birth_date_d and not too_close:
+                errors.append(
+                    f"Honan har en kull som föddes {kindled}, efter parningen {breed_date_d}. "
+                    f"Parningsdatumet kan tidigast vara {kindled}."
+                )
+                break
             if not b.breed_date:
                 continue
             existing_breed = _to_date(b.breed_date)
             gestation_end = existing_breed + timedelta(days=MAX_GESTATION_DAYS)
-            if b.birth_date:
-                if _to_date(b.birth_date) <= breed_date_d:  # mated on the day she kindled, or later
-                    continue
             if existing_breed <= breed_date_d <= gestation_end:
                 errors.append(
-                    f"Honan var dräktig från parningen {existing_breed} tills kullen föddes {_to_date(b.birth_date)}. "
-                    f"En ny parning kan tidigast vara {_to_date(b.birth_date)}."
-                    if b.birth_date
+                    f"Honan var dräktig från parningen {existing_breed} tills kullen föddes {kindled}. "
+                    f"En ny parning kan tidigast vara {kindled}."
+                    if kindled
                     else f"Honan har en parning {existing_breed} utan registrerad födsel, som räknas som dräktighet "
-                    f"till och med {gestation_end}. Registrera födseln på den parningen eller ta bort den först."
+                    f"till och med {gestation_end}. Kontrollera datumen. Blev parningen ingen kull, ta bort den först."
                 )
                 break
             # A litter's own gestation holds no other open mating of hers (#352). Only with the birth known: a mating

@@ -105,6 +105,12 @@ class TestRegisterLitter(LitterTest):
         )
         self.assertEqual(self.add(born=BORN + timedelta(days=40)).breed_date, BORN + timedelta(days=9))
 
+    def test_the_26_day_rule_at_its_edge(self):
+        self.add()
+        with self.assertRaises(IndividualRefused):
+            self.add(born=BORN + timedelta(days=25))
+        self.assertEqual(self.add(born=BORN + timedelta(days=26)).breed_date, BORN)
+
     def test_the_earlier_of_two_litters_26_to_30_days_apart_registers_second(self):
         """The later litter's mating, put 31 days before its birth, falls in the earlier one's gestation."""
         later = self.add(born=BORN + timedelta(days=28))
@@ -422,6 +428,20 @@ class TestRegisterLitter(LitterTest):
             "paper_certificate": "SC-2",
             "paper_number": "G1-2511",
         }
+
+    def test_a_litter_registered_meanwhile_moves_the_shortcuts_estimated_mating(self):
+        """Codex r1: Lägg till kanin estimates the mating again under the lock, after A's litter 28 days before."""
+
+        def register():
+            client = APP.test_client(use_cookies=True)
+            client.post("/api/login", json={"username": "owner", "password": "pass"})
+            return client.post(URL, json=self.shortcut_body(BORN + timedelta(days=28)))
+
+        response, blocked, first = self.overlap(register)
+        self.assertTrue(blocked, "B was not waiting for the lock while A held it")
+        self.assertEqual(response.status_code, 201, response.get_json())
+        litter = db.Breeding.get_by_id(response.get_json()["breeding"]["id"])
+        self.assertEqual((litter.breed_date, litter.birth_date), (first.birth_date, BORN + timedelta(days=28)))
 
     def test_concurrent_certificate_registration_of_a_new_litter(self):
         """The certificate route creating a litter takes the same lock and decides again under it."""
