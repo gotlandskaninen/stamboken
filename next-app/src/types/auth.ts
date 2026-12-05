@@ -7,6 +7,7 @@ export interface User {
   is_admin: boolean;
   is_manager: number[] | null; // Array of Genebank IDs the user manages
   is_owner: string[] | null; // Array of Herd IDs the user owns
+  inactive_herds?: string[];
   // Profile pictures
   profile_picture?: string | null; // Custom uploaded picture path
   google_picture?: string | null; // Google profile picture URL

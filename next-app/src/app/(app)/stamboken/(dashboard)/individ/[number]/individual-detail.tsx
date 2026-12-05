@@ -414,6 +414,10 @@ export function IndividualDetail({
       ? individual.herd.herd
       : (individual.herd as string);
 
+  // The links go to the user's own herd: the rabbit's herd if the user owns
+  // it, else the one Min besättning opens by default.
+  const ownHerd = user.is_owner?.includes(herdId) ? herdId : user.is_owner?.[0];
+
   // "Provpara" prefills the test-mating page with this animal on its side.
   const testMateHref =
     individual.number &&
@@ -723,8 +727,8 @@ export function IndividualDetail({
             <NextLink
               className="sb-link sb-link-tap"
               href={
-                herdId
-                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(herdId)}`
+                ownHerd
+                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(ownHerd)}`
                   : "/stamboken/min-besattning"
               }
             >
@@ -734,8 +738,8 @@ export function IndividualDetail({
             <NextLink
               className="sb-link sb-link-tap"
               href={
-                herdId
-                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(herdId)}&tab=individuals`
+                ownHerd
+                  ? `/stamboken/min-besattning?herd=${encodeURIComponent(ownHerd)}&tab=individuals`
                   : "/stamboken/min-besattning?tab=individuals"
               }
             >

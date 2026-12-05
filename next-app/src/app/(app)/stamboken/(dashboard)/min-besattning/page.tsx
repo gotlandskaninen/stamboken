@@ -87,6 +87,7 @@ export default async function MinBesattningPage({
         initialTab={initialTab}
         reportTodo={reportTodo}
         saleRequests={saleRequests}
+        herdFetchFailed={herdResult.status === "rejected"}
       />
     </Suspense>
   );
