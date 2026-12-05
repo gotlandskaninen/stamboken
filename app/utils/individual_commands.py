@@ -63,12 +63,17 @@ from utils.herd_tracking import (
 )
 from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
+    IndividualNumberConflict,
+    LitterMoveRefused,
     RosterAliveExceeds6w,
     conflict_extensions,
     kept_litter_number,
     litter_mismatch,
+    litter_year,
+    lock_herd_year,
     number_check,
     parse_number,
+    save_moved_litter,
     validate_first_certificate,
 )
 from utils.individual_policy import COMMAND_FIELDS, Role, State, allowed
@@ -139,6 +144,7 @@ class WriteContext:
     number_verified: bool = False  # _verify_number runs once per request, whichever command asks
     granted: frozenset[Role] = frozenset()  # the roles a Grant added to `roles`
     grant: "Grant | None" = None
+    herd_years: tuple = ()  # the (herd id, year) pairs execute locked first (origin_move_herd_years)
 
     def record(self, command, before, after, *, undoes=None, reason=None) -> uuid.UUID:
         """A command log row (ADR-0017); its operation_id now, the row with the others at the end of execute."""
@@ -273,6 +279,13 @@ def state_for(individual) -> State:
     )
 
 
+def certified():
+    """The rabbits state_for counts as certified, as a query condition: a paper or digital number, or a current PDF."""
+    current = DigitalCertificateV2.select(DigitalCertificateV2.individual).where(DigitalCertificateV2.is_current)
+    paper = Individual.certificate.is_null(False) & (Individual.certificate != "")
+    return paper | Individual.digital_certificate.is_null(False) | Individual.id.in_(current)
+
+
 def _shared_guards(ctx, commands):
     """Every write, whatever its commands: permission, then voided, both under the lock (IR-03, IR-05)."""
     herd_scoped = bool(commands) and all(
@@ -294,13 +307,15 @@ def execute(
     with_parents: bool = False,
     grant: Grant | None = None,
     lock_also: tuple[int, ...] = (),
+    herd_years: tuple = (),
 ) -> Individual:
     """
     Run the commands `translate` builds from the locked row; raises their refusals unmapped. See Grant.
     `lock_also`: other individuals the commands read or write (RegisterLitter's father), locked with this one.
+    `herd_years`: origin_move_herd_years, the number spaces a litter that follows its kit moves between.
     """
     with DATABASE.atomic():
-        if not lock_individual_for_edit(individual_id, target_breeding, with_parents, lock_also):
+        if not lock_individual_for_edit(individual_id, target_breeding, with_parents, lock_also, herd_years):
             raise IndividualRefused("Individual not found")  # an unknown id: a 404 to the caller, not a 500
         individual = Individual.get_by_id(individual_id)
         target = canonical_breeding_id(target_breeding)
@@ -314,6 +329,7 @@ def execute(
             breeding_after=individual.breeding_id if target is None else target,
             granted=granted,
             grant=grant,
+            herd_years=herd_years,
         )
         commands = translate(ctx)
         if not any(isinstance(command, MoveToLitter) for command in commands):
@@ -395,13 +411,15 @@ def canonical_breeding_id(value):
     raise ValueError(f"Unknown breeding event: '{value}''")
 
 
-def lock_individual_for_edit(individual_id, breeding_id=None, with_parents=False, also=()):
+def lock_individual_for_edit(individual_id, breeding_id=None, with_parents=False, also=(), herd_years=()):
     """
     Lock an individual edit in the global order: its Breeding
     row(s) first — the stored one plus `breeding_id` if the edit moves it — then the
     individual. update_breeding holds Breeding → kits, so individual-first could deadlock.
     `with_parents`: the edit also runs update_breeding (certificates), which locks the
     litter's parents — lock them with the individual in the same ascending call, and so for `also`.
+    `herd_years`: origin_move_herd_years, the number spaces locked before any litter, the stored one in the
+    same ascending call, as update_breeding's move takes them (#397).
     Returns the locked individual rows ([] if it does not exist).
 
     The stored breeding is read before any lock; if a concurrent edit moved the rabbit to
@@ -410,6 +428,8 @@ def lock_individual_for_edit(individual_id, breeding_id=None, with_parents=False
     """
     breeding_id = canonical_breeding_id(breeding_id)
     stored = Individual.select(Individual.breeding).where(Individual.id == individual_id).scalar()
+    if herd_years:
+        lock_herd_year(*herd_years[0], other=herd_years[1], also=stored)
     breeding_ids = {b for b in (stored, breeding_id) if b is not None}
     lock_breedings(breeding_ids)
     wanted = {individual_id, *also}
@@ -1033,11 +1053,50 @@ class ChangeOriginHerd(PolicyCommand):
                     "byts till en annan genbank."
                 )
             reason = f"{BIRTH_HERD_CHANGED_REASON}: {require_reason(self.reason)}"
-        replace_birth_row(ind, ctx.user, herd=new, reason=reason)
         if Individual.select().where(Individual.breeding_id == ind.breeding_id).count() == 1:
-            litter = Breeding.get_by_id(ind.breeding_id)
-            litter.breeding_herd_id = new.id
+            self._move_litter(ctx, Breeding.get_by_id(ind.breeding_id), new)
+        replace_birth_row(ind, ctx.user, herd=new, reason=reason)
+
+    @staticmethod
+    def _move_litter(ctx, litter, new):
+        """The kit's litter follows it; a numbered one as update_breeding moves one, its next number there (#397)."""
+        old, year = litter.breeding_herd_id, litter_year(litter)
+        litter.breeding_herd_id = new.id
+        if litter.litter_number is None or old.id == new.id:
             litter.save()
+            return
+        if ctx.herd_years != ((old.id, year), (new.id, year)):  # not the number spaces execute locked
+            raise IndividualRefused(LITTER_CHANGED)
+        try:
+            save_moved_litter(litter, old, year)
+        except IndividualNumberConflict as exc:
+            taken = ", ".join(exc.conflicts)
+            raise IndividualRefused(
+                f"Kullen kan inte flyttas: individnumret {taken} finns redan. Inget har ändrats."
+            ) from exc
+        except LitterMoveRefused as exc:
+            raise IndividualRefused(str(exc)) from exc
+        ctx.individual.number = Individual.get_by_id(ctx.individual.id).number  # moved: a later save keeps it
+
+
+def origin_move_herd_years(individual_id, breeding_id, origin):
+    """
+    The (herd id, year) number spaces a numbered litter `breeding_id` moves between when its single kit's origin
+    herd becomes the form's `origin` (ChangeOriginHerd), for lock_individual_for_edit to lock before the litter and
+    the rabbit; () when no numbered litter would move: an origin echoed as stored (the certificate routes) moves none.
+    """
+    herd_code = origin.get("herd") if isinstance(origin, dict) else None
+    try:
+        breeding_id = canonical_breeding_id(breeding_id)
+    except ValueError:  # refused by update_individual with its own message
+        return ()
+    litter = Breeding.get_or_none(Breeding.id == breeding_id) if breeding_id is not None else None
+    new = Herd.get_or_none(Herd.herd == herd_code) if isinstance(herd_code, str) else None
+    stored = Individual.select(Individual.origin_herd).where(Individual.id == individual_id).scalar()
+    year = litter_year(litter) if litter is not None else None
+    if new is None or year is None or litter.litter_number is None or new.id in (stored, litter.breeding_herd_id_id):
+        return ()
+    return ((litter.breeding_herd_id_id, year), (new.id, year))
 
 
 @dataclass(frozen=True)
@@ -1291,6 +1350,31 @@ class RegisterLitter(PolicyCommand):
         ctx.record(type(self).__name__, None, {**after, "litter_size": self.litter_size, "preliminary": preliminary})
 
 
+def kits_in_litter(litter_id):
+    """The floor of a litter's count born: its registered rabbits and the roster's rows without one."""
+    registered = Individual.select().where((Individual.breeding == litter_id) & not_voided()).count()
+    return registered + Bunny.select().where((Bunny.breeding == litter_id) & Bunny.individual.is_null(True)).count()
+
+
+def kits_alive_at_6_weeks(litter):
+    """The floor of a litter's count alive at 6 weeks: its registered rabbits alive then (the roster: #79)."""
+    six_weeks = litter.birth_date + timedelta(weeks=6)
+    alive = Individual.death_date.is_null(True) | (Individual.death_date >= six_weeks)
+    return Individual.select().where((Individual.breeding == litter.id) & not_voided() & alive).count()
+
+
+def count_floor_refusal(litter, born=None, alive_6w=None):
+    """
+    Why writing the count born or alive at 6 weeks (None: not written) to the locked `litter` is refused, or None:
+    never below the kits already in the litter (ConfirmLitterSize's floors). update_breeding and the audit undo.
+    """
+    if born is not None and born < (kits := kits_in_litter(litter.id)):
+        return BORN_BELOW_KITS.format(kits=kits)
+    if alive_6w is not None and litter.birth_date and alive_6w < (kits := kits_alive_at_6_weeks(litter)):
+        return ALIVE_BELOW_KITS.format(kits=kits)
+    return None
+
+
 @dataclass(frozen=True)
 class ConfirmLitterSize(PolicyCommand):
     """
@@ -1328,24 +1412,16 @@ class ConfirmLitterSize(PolicyCommand):
 
     def check_dates(self, ctx):
         litter = self._litter(ctx)
-        if self.litter_size is not None:
-            registered = Individual.select().where((Individual.breeding == litter.id) & not_voided()).count()
-            unlinked = Bunny.select().where((Bunny.breeding == litter.id) & Bunny.individual.is_null(True)).count()
-            if self.litter_size < registered + unlinked:
-                raise IndividualRefused(BORN_BELOW_KITS.format(kits=registered + unlinked))
+        if self.litter_size is not None and self.litter_size < (kits := kits_in_litter(litter.id)):
+            raise IndividualRefused(BORN_BELOW_KITS.format(kits=kits))
         born = self.litter_size if self.litter_size is not None else litter.litter_size
         if born is None or born < 1 or (self.litter_size6w is not None and not 0 <= self.litter_size6w <= born):
             raise IndividualRefused(LITTER_SIZE6W_ABOVE_BORN)
-        if self.litter_size6w is not None:  # the registered kits alive at 6 weeks are the floor (the roster: #79)
-            six_weeks = litter.birth_date + timedelta(weeks=6)
-            alive = Individual.select().where(
-                (Individual.breeding == litter.id)
-                & not_voided()
-                & (Individual.death_date.is_null(True) | (Individual.death_date >= six_weeks))
-            )
-            if self.litter_size6w < (kits := alive.count()):
-                raise IndividualRefused(ALIVE_BELOW_KITS.format(kits=kits))
-        certified = Individual.certificate.is_null(False) | Individual.digital_certificate.is_null(False)
+        if self.litter_size6w is not None and self.litter_size6w < (kits := kits_alive_at_6_weeks(litter)):
+            raise IndividualRefused(ALIVE_BELOW_KITS.format(kits=kits))
+        # Legacy stores "" for no paper certificate (as in certified_count).
+        paper = Individual.certificate.is_null(False) & (Individual.certificate != "")
+        certified = paper | Individual.digital_certificate.is_null(False)
         # confirming a preliminary count is no correction (5.8): the born count stays and the 6-week count is given
         confirms = (
             litter.litter_size6w_preliminary

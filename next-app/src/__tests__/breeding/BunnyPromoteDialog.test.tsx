@@ -233,6 +233,121 @@ describe("BunnyPromoteDialog litter renumbering", () => {
   }, 20000);
 });
 
+describe("BunnyPromoteDialog renumber bound to the list shown (#397)", () => {
+  const conflict = {
+    breeding_id: 4,
+    current_litter_number: 3,
+    suggested_litter_number: 2,
+    birth_date: "2025-05-01",
+  };
+  const renderDialog = () =>
+    render(
+      <BunnyPromoteDialog
+        open
+        onClose={() => {}}
+        onPromoted={() => {}}
+        bunny={{
+          id: 9,
+          breeding_id: 4,
+          slot_order: 1,
+          observed_sex: "female",
+          observed_color: "Viltgrå",
+          label: null,
+          notes: null,
+          fate: "undecided",
+          provisional_number: "G1-2511",
+          individual: null,
+        }}
+        breeding={{
+          id: 4,
+          litter_size: 4,
+          litter_size6w: 2,
+          birth_date: "2025-05-01",
+        }}
+        herdId="G1"
+      />,
+    );
+  const confirm = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Numrera om kullar automatiskt",
+      }),
+    );
+  };
+
+  it("asks about this litter, confirms with the list's digest and the server's year", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "litter_order_conflict",
+    });
+    checkLitterOrder.mockResolvedValue({
+      success: true,
+      data: {
+        consistent: false,
+        conflicts: [conflict],
+        digest: "d1",
+        year: 2026,
+      },
+    });
+    renumberLitters.mockResolvedValue({ success: true, data: { changes: [] } });
+    renderDialog();
+    await confirm();
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(checkLitterOrder).toHaveBeenCalledWith("G1", 2025, false, 4);
+    expect(renumberLitters).toHaveBeenCalledWith(
+      "G1",
+      2026,
+      true,
+      "prod",
+      "d1",
+    );
+  }, 20000);
+
+  it("shows the new list when it changed, and registers when nothing blocks any more", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "litter_order_conflict",
+    });
+    checkLitterOrder
+      .mockResolvedValueOnce({
+        success: true,
+        data: { consistent: false, conflicts: [conflict], digest: "d1" },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { consistent: false, conflicts: [conflict], digest: "d2" },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { consistent: true, conflicts: [], digest: "d3" },
+      });
+    renumberLitters.mockResolvedValue({
+      success: false,
+      error: "changed",
+      errorStatus: 409,
+      errorTitle: "renumber_changed",
+    });
+    renderDialog();
+    await confirm();
+    await screen.findByText(/Kullarna har ändrats sedan listan visades/);
+    expect(promoteBunny).toHaveBeenCalledTimes(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Numrera om kullar automatiskt" }),
+    );
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(renumberLitters).toHaveBeenLastCalledWith(
+      "G1",
+      2025,
+      true,
+      "prod",
+      "d2",
+    );
+  }, 20000);
+});
+
 // Round 2 of the step-4b review: a preliminary count is asked for like a missing one and sent with the
 // certificate, whose count replaces it.
 describe("BunnyPromoteDialog on a litter with a preliminary count", () => {

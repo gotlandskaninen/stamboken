@@ -403,19 +403,32 @@ export async function suggestIndividualNumber(
 
 // `allowGaps`: before a registration, the rule promotion applies, where a paper certificate's litter number may skip
 // ahead (litter 6 after litter 1); without it, the renumber view's consecutive rule.
+/**
+ * The litter order of a herd's year. `breedingId`: the check before registering in that litter (#397): the server
+ * decides whether it waits for a renumber, and then answers the renumber's own list.
+ */
 export async function checkLitterOrder(
   herd: string,
   year: number,
   allowGaps = false,
+  breedingId?: number,
 ): Promise<
-  ActionResult<{ consistent: boolean; conflicts: Record<string, unknown>[] }>
+  ActionResult<{
+    consistent: boolean;
+    conflicts: Record<string, unknown>[];
+    digest: string;
+    // with breedingId: the litter's own year, which the confirm renumbers
+    year?: number;
+  }>
 > {
   try {
     const result = await fetchApi<{
       consistent: boolean;
       conflicts: Record<string, unknown>[];
+      digest: string;
+      year?: number;
     }>(
-      `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}`,
+      `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}`,
     );
     return { success: true, data: result };
   } catch (e) {
@@ -428,20 +441,27 @@ export async function checkLitterOrder(
 
 export type RenumberActionResult =
   | { success: true; data: { changes: Record<string, unknown>[] } }
-  | { success: false; error: string; errorStatus?: number };
+  | {
+      success: false;
+      error: string;
+      errorStatus?: number;
+      errorTitle?: string;
+    };
 
+/** `expected`: the digest of the check-order list the dialog showed; another list is a 409 renumber_changed. */
 export async function renumberLitters(
   herdId: string,
   year: number,
   confirm: boolean,
   env: Mode,
+  expected?: string,
 ): Promise<RenumberActionResult> {
   try {
     const result = await fetchApi<{ changes: Record<string, unknown>[] }>(
       "/v2/breeding/renumber",
       {
         method: "POST",
-        body: JSON.stringify({ herd_id: herdId, year, confirm }),
+        body: JSON.stringify({ herd_id: herdId, year, confirm, expected }),
         expectedMode: env,
       },
     );
@@ -451,7 +471,12 @@ export async function renumberLitters(
     return { success: true, data: result };
   } catch (e) {
     if (e instanceof ApiError) {
-      return { success: false, error: e.detail, errorStatus: e.status };
+      return {
+        success: false,
+        error: e.detail,
+        errorStatus: e.status,
+        errorTitle: e.title,
+      };
     }
     return { success: false, error: "unexpected_error" };
   }

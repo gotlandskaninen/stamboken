@@ -1485,6 +1485,8 @@ def my_uploads(user):
         for item_id, number in query.tuples():
             rabbits.setdefault(item_id, []).append(number)
     asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
+    exchange = _sender_exchange(items)
+    waiting = _waiting_for_sender(items)
     return [
         {
             "id": item.id,
@@ -1494,9 +1496,59 @@ def my_uploads(user):
             "documents": listed[item.id]["documents"],
             "individuals": [asked[item.id]["number"]] if item.id in asked else rabbits.get(item.id, []),
             "sex_change": asked.get(item.id),
+            "exchange": exchange.get(item.id, []),
+            "waiting_for_you": item.id in waiting,
         }
         for item in items
     ]
+
+
+def _sender_exchange(items):
+    """
+    "Mina inskick": each item's mails to its sender (…/svara, and the note on an incomplete item) and the sender's own
+    answers to them, oldest first, as {kind, at, text}. No name and no address. A question to the breeder or the
+    managers, an answer to one, and anyone else's answer are not the sender's to see. An answer is the sender's only
+    when the Gmail reader marked it so (`uploader`): an answer to our mail to them, from their address. An address
+    alone can be shared, or someone else's since. A purged row is left out.
+    """
+    if not items:
+        return {}
+    own = InboxEvent.detail.contains({"uploader": True})
+    to_sender = ((InboxEvent.kind == "fraga") & InboxEvent.detail.contains({"to": "avsandaren"})) | (
+        (InboxEvent.kind == "lage") & InboxEvent.detail.contains({"to": "ofullstandig"})
+    )
+    events = (
+        InboxEvent.select()
+        .where(InboxEvent.item.in_([item.id for item in items]) & (to_sender | ((InboxEvent.kind == "svar") & own)))
+        .order_by(InboxEvent.at, InboxEvent.id)
+    )
+    exchange, shown = {}, set()
+    for event in events:
+        detail = event.detail or {}
+        answer = event.kind == "svar"
+        key = "note" if event.kind == "lage" else "text"
+        if key not in detail:
+            continue  # purged
+        if answer and detail.get("question") is not None and detail["question"] not in shown:
+            continue  # an answer to a question to the breeder or the managers, or to one purged
+        if not answer:
+            shown.add(event.id)
+        row = {"kind": "svar" if answer else "fraga", "at": _iso(event.at), "text": detail[key] or None}
+        exchange.setdefault(event.item_id, []).append(row)
+    return exchange
+
+
+def _waiting_for_sender(items):
+    """The items that wait for their sender: marked incomplete, or the last question went to the sender."""
+    asking = [item.id for item in items if item.state == "vantar_uppfodare"]
+    last = (
+        InboxEvent.select(InboxEvent.item, InboxEvent.detail)
+        .where(InboxEvent.item.in_(asking) & (InboxEvent.kind == "fraga"))
+        .distinct(InboxEvent.item)
+        .order_by(InboxEvent.item, InboxEvent.at.desc(), InboxEvent.id.desc())
+    )
+    waiting = {event.item_id for event in last if (event.detail or {}).get("to") == "avsandaren"} if asking else set()
+    return waiting | {item.id for item in items if item.state == "ofullstandig"}
 
 
 SEX_CHANGE = "kon"  # sex_request.KIND, which imports this module

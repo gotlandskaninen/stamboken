@@ -9,7 +9,6 @@ import logging
 
 import utils.data_access as da
 from flask import Blueprint, jsonify, request, session
-from utils.database import Bunny
 from utils.herd_contact import ContactConflict, ContactForbidden
 from utils.individual_commands import LITTER_CHANGED, IndividualRefused, confirm_litter_size
 
@@ -135,13 +134,6 @@ def delete_breeding_v2(breeding_id):
     if not existing:
         return problem(404, "Not Found", f"Breeding {breeding_id} not found")
 
-    # v2 shows its delete button whenever the litter has no promoted individuals
-    # and never confirms, so an unpromoted roster must block the delete here.
-    # The shared da.delete_breeding cascades the roster for the legacy route,
-    # whose UI cannot see roster rows.
-    if Bunny.select().where(Bunny.breeding == breeding_id).exists():
-        return problem(409, "has_bunnies", "Kullen har ungar i kullistan. Ta bort dem i kullistan först.")
-
     # Capture genebank IDs before deletion
     from utils.cache_invalidation import get_genebank_ids_for_breeding
 
@@ -151,12 +143,19 @@ def delete_breeding_v2(breeding_id):
     except Exception:
         logging.warning("Could not resolve genebank for breeding %s", breeding_id)
 
-    result = da.delete_breeding(breeding_id, user_uuid, only_open=request.args.get("only_open") == "1")
+    # v2 shows its delete button whenever the litter has no promoted individuals and never confirms, so an
+    # unpromoted roster blocks the delete (keep_roster, under the litter's lock); legacy's UI cannot see roster rows,
+    # and its route cascades them.
+    result = da.delete_breeding(
+        breeding_id, user_uuid, only_open=request.args.get("only_open") == "1", keep_roster=True
+    )
 
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
         if msg == da.BIRTH_KEPT:
             return problem(409, "has_birth", msg)
+        if msg == da.HAS_ROSTER:
+            return problem(409, "has_bunnies", msg)
         if "behörighet" in msg.lower() or msg == "Forbidden":
             return problem(403, "Forbidden", msg)
         if "individer" in msg.lower():

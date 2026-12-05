@@ -867,6 +867,8 @@ const RULE_TEXT: Record<string, string> = {
   litter_size: "Antal registrerade kaniner matchar redan kullstorleken.",
   litter_size6w_required:
     "Fyll i hur många kaniner som var levande efter 6 veckor innan intyget kan sparas.",
+  litter_size6w_preliminary:
+    "Kullens antal levande vid 6 veckor är preliminärt. Bekräfta det innan intyget utfärdas.",
   certificate_quota_exceeded:
     "Kullen har inga intyg kvar att ge (antal levande efter 6 veckor).",
   roster_alive_exceeds_6w:
