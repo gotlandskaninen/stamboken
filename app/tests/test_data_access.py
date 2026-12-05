@@ -1106,7 +1106,7 @@ class TestDataAccess(DatabaseTest):
         """Codex r1: a litter of hers born between this mating and this birth, without a mating date or with one
         more than 38 days back; the two births are 26 days apart, so the 26-day rule does not see it."""
         for breed_date in (None, datetime(2021, 3, 29)):  # no mating date, then a 42-day gestation
-            with self.subTest(breed_date=breed_date), db.DATABASE.atomic() as tx:
+            with self.subTest(breed_date=str(breed_date)), db.DATABASE.atomic() as tx:
                 db.Breeding.create(
                     breed_date=breed_date,
                     birth_date=datetime(2021, 5, 10),
