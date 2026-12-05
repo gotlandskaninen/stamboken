@@ -339,11 +339,14 @@ den nya förhandsvisningen innan du kopplar." Läs igen och klicka **Koppla**.
 
 ### Avsluta ett medlemskap
 
-Avsluta ett medlemskap när medlemmen vill sluta. Har medlemmen en aktiv
+Avsluta medlemskapet bara när hela medlemskapet ska sluta. Slutar en person men
+andra är kvar väljer du **Avsluta** på personens rad, efter **Gör till
+huvudmedlem** för efterträdaren om det är huvudmedlemmen. Har medlemmen en aktiv
 besättning tas den om hand först, även om den saknar kaniner. Är en
 årsrapportsrunda öppen lämnar medlemmen årsrapporten med **Jag avslutar min
-besättning**. Annars rapporterar medlemmen eller genbanksansvarig kaninerna som
-döda eller sålda. Rapporten avslutar inget av sig själv: genbanksansvarig gör
+besättning**. Annars registrerar medlemmen eller genbanksansvarig de dödsfall och
+försäljningar som faktiskt har skett. Vänta också om ett kontobyte för stödet
+väntar på bekräftelse. Rapporten avslutar inget av sig själv: genbanksansvarig gör
 besättningen inaktiv och meddelar dig. Kontrollera under **Besättningar** att
 ingen besättning är aktiv. När medlemskapet är avslutat når medlemmen inte
 längre besättningen genom medlemskapet. Hela ordningen står i
@@ -353,8 +356,9 @@ Klicka **Avsluta medlemskap** under **Medlemskap** och sedan **Bekräfta**.
 Medlemskapet blir inaktivt, alla aktiva personer i det avslutas med dagens datum
 och deras åtkomster dras in. Ett konto med den äldre rollen **Besättningsägare**
 har kvar den tills administratören tar bort den eller personen anonymiseras.
-Besättningen får ingen kontaktperson, och de kontaktuppgifter som hämtades från
-medlemskapet visas inte längre. Uppgifter som besättningen har egna står kvar.
+Besättningen får ingen kontaktperson ur medlemskapet, och de kontaktuppgifter
+som hämtades därifrån visas inte längre. Uppgifter som besättningen har egna,
+också ett eget kontaktnamn, står kvar.
 
 Inget raderas när du bekräftar: besättningen, kaninerna, personuppgifterna och
 kontona ligger kvar, och besättningen blir inte inaktiv av sig själv. Vill du

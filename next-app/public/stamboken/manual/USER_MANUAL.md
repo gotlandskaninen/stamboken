@@ -1861,7 +1861,11 @@ ligger kvar.
 
 ### Avsluta ett medlemskap
 
-När en medlem vill sluta tas kaninerna om hand först. Medlemskapet avslutas sist.
+Avsluta medlemskapet bara när hela medlemskapet ska sluta. Slutar en person men andra är kvar
+väljer du **Avsluta** på personens rad i matrikeln; är det huvudmedlemmen, välj först **Gör
+till huvudmedlem** för efterträdaren.
+
+Kaninerna tas om hand först. Medlemskapet avslutas sist.
 
 > **Viktigt:** när medlemskapet är avslutat når medlemmen inte längre besättningen genom
 > medlemskapet och kan inte själv lämna någon årsrapport. Undantaget är ett konto med den
@@ -1881,15 +1885,18 @@ Gör så här för varje aktiv besättning som medlemskapet har, även en utan k
    [Status för årsrapporten](#status-för-årsrapporten).
 3. Genbanksansvarig går igenom besättningen: väntande försäljningar godkänns eller avvisas
    (får medlemmen välja igen ska det vara klart före nästa steg), och kaniner som är kvar får
-   rätt uppgift.
+   rätt uppgift. Står det **Kontobyte väntar på bekräftelse** ska huvudmedlemmen bekräfta eller
+   avböja bytet före steg 5; efter avslutet går det inte.
 4. Genbanksansvarig slår av **Besättningen är aktiv** (se
    [Besättning – redigera](#besättning--redigera)) och meddelar matrikeladministratören att
    medlemmen vill sluta. Matrikeladministratören ser inte statussidan.
 5. Matrikeladministratören avslutar medlemskapet, se nedan.
 
-**Ingen runda är öppen:** kaninerna rapporteras först som döda (se
-[Rapportera en kanin som död](#rapportera-en-kanin-som-död)) eller sålda, av medlemmen själv
-eller av genbanksansvarig. Genbanksansvarig slår sedan av **Besättningen är aktiv** och
+**Ingen runda är öppen:** de dödsfall (se
+[Rapportera en kanin som död](#rapportera-en-kanin-som-död)) och försäljningar som faktiskt
+har skett registreras först, av medlemmen själv eller av genbanksansvarig. Rapportera aldrig en
+levande kanin som död eller såld. Har medlemmen kvar levande kaniner kontrollerar
+genbanksansvarig deras uppgifter. Genbanksansvarig slår sedan av **Besättningen är aktiv** och
 meddelar matrikeladministratören, som avslutar medlemskapet.
 
 **Avsluta i matrikeln** görs av matrikeladministratören (eller administratören). Kontrollera
@@ -1909,8 +1916,9 @@ Det här händer:
   har fått. Ett konto med den äldre rollen **Besättningsägare** har kvar den tills
   administratören tar bort den (se
   [Byta ägare på en besättning](#byta-ägare-på-en-besättning)) eller personen anonymiseras.
-- Besättningen får ingen kontaktperson, och de kontaktuppgifter som hämtades från
-  medlemskapet visas inte längre. Uppgifter som besättningen har egna står kvar.
+- Besättningen får ingen kontaktperson ur medlemskapet, och de kontaktuppgifter som hämtades
+  därifrån visas inte längre. Uppgifter som besättningen har egna, också ett eget
+  kontaktnamn, står kvar.
 
 Inget raderas när du bekräftar. Besättningen, kaninerna, personuppgifterna och kontona ligger
 kvar, och besättningen blir inte inaktiv av sig själv. Att radera personuppgifter är ett

@@ -458,7 +458,7 @@ export function MembershipFormCard({
           "personuppgifterna ligger kvar. Det går inte att ångra. Är en " +
           "besättning fortfarande aktiv, vänta: efter detta når medlemmen " +
           "den inte genom medlemskapet. Låt först medlemmen eller " +
-          "genbanksansvarig rapportera kaninerna."
+          "genbanksansvarig gå igenom besättningen."
         }
         confirmLabel="Bekräfta"
         confirmColor="error"
