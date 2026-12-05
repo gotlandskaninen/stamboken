@@ -95,12 +95,21 @@ class TestRegisterLitter(LitterTest):
             )
         self.assertEqual(self.litters(), 1)
 
-    def test_a_litter_four_to_thirty_four_days_later_is_refused_by_the_35_day_rule(self):
+    def test_a_litter_four_to_twenty_five_days_later_is_refused_naming_the_first(self):
         self.add()
         with self.assertRaises(IndividualRefused) as raised:
-            self.add(born=BORN + timedelta(days=10))
-        self.assertIn("inom 35 dagar", raised.exception.envelope["message"])
-        self.assertNotEqual(self.add(born=BORN + timedelta(days=40)).birth_date, BORN)
+            self.add(born=BORN + timedelta(days=21))
+        self.assertEqual(
+            raised.exception.envelope["message"],
+            "Honan har en kull som föddes 2025-05-10. Kullar av samma hona måste födas med minst 26 dagars mellanrum.",
+        )
+        self.assertEqual(self.add(born=BORN + timedelta(days=40)).breed_date, BORN + timedelta(days=9))
+
+    def test_a_litter_from_a_mating_the_day_she_kindled_registers(self):
+        """Mated the day she kindled (Jonas 2026-12-05): the mating is put on that day, not inside her gestation."""
+        self.add()
+        litter = self.add(born=BORN + timedelta(days=28))
+        self.assertEqual((litter.breed_date, litter.birth_date), (BORN, BORN + timedelta(days=28)))
 
     def test_mother_outside_herd_refused(self):
         stranger = self.adult(self.g2, "G2-2413", "female")
@@ -316,16 +325,29 @@ class TestRegisterLitter(LitterTest):
 
     def test_legacy_birth_waits_for_the_mothers_litter_lock(self):
         """Opus L5: a birth on a pending mating takes the mother's lock first and decides its dates under it."""
-        # Mated more than a gestation after A's mating (a mating within it is refused, #352), born 34 days after A
-        mating = db.Breeding.create(
-            breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN + timedelta(days=8)
+
+        # A writes a litter without a mating date (as migrated litters are), born 7 days before B's: against litters
+        # with a mating, the 26-day rule already holds at the unlocked read, so only such a litter can come between
+        def litter_without_mating():
+            with db.DATABASE.atomic():
+                ic.lock_mother_litters(self.doe.id)
+                return db.Breeding.create(
+                    breeding_herd_id=self.g1,
+                    mother=self.doe,
+                    father=self.buck,
+                    birth_date=BORN + timedelta(days=24),
+                    litter_size=3,
+                )
+
+        mating = db.Breeding.create(breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN)
+        form = {"id": mating.id, "date": str(BORN + timedelta(days=31)), "litter_size": 4}
+        result, blocked, first = self.overlap(
+            lambda: da.register_birth(form, self.owner.uuid), first=litter_without_mating
         )
-        form = {"id": mating.id, "date": str(BORN + timedelta(days=34)), "litter_size": 4}
-        result, blocked, first = self.overlap(lambda: da.register_birth(form, self.owner.uuid))
         self.assertTrue(blocked, "B was not waiting for the lock while A held it")
         self.assertIsInstance(first, db.Breeding)
         self.assertEqual(result["status"], "error", result)
-        self.assertIn("inom 35 dagar", result["message"])
+        self.assertIn("Honan har en kull som föddes 2025-06-03.", result["message"])
         self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
 
     def test_legacy_litter_edit_waits_for_the_mothers_litter_lock(self):
@@ -343,7 +365,7 @@ class TestRegisterLitter(LitterTest):
         self.assertTrue(blocked, "B was not waiting for the lock while A held it")
         self.assertIsInstance(first, db.Breeding)
         self.assertEqual(result["status"], "error", result)
-        self.assertIn("inom 35 dagar", result["message"])
+        self.assertIn("Honan har en kull som föddes 2025-05-10.", result["message"])
         self.assertEqual(db.Breeding.get_by_id(old.id).birth_date, BORN - timedelta(days=100))
 
     def test_a_certificate_setting_the_count_does_not_wait_for_the_mothers_litter_lock(self):
@@ -464,7 +486,7 @@ class TestConfirmLitterSize(LitterTest):
         self.assertEqual((command.before["litter_size6w"], command.after["litter_size6w"]), (5, 3))
 
     def test_certified_litter_confirms_only_its_preliminary_count(self):
-        """FC4: a certified litter is the manager's, whoever asks; confirming a preliminary count is not a correction."""
+        """FC4: a certified litter is the manager's, whoever asks; confirming a preliminary count is no correction."""
         litter = self.add()
         db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2551", certificate="SC-1")
         refused = "Kontakta genbanksansvarig för att ändra en kull med intyg."

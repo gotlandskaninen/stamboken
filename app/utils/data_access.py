@@ -145,7 +145,8 @@ class ValidationError(HTTPException):
 MIN_PARENT_AGE_DAYS = int(os.getenv("MIN_PARENT_AGE_DAYS", 180))  # 6 months
 MIN_GESTATION_DAYS = int(os.getenv("MIN_GESTATION_DAYS", 26))
 MAX_GESTATION_DAYS = int(os.getenv("MAX_GESTATION_DAYS", 38))
-MIN_DAYS_BETWEEN_LITTERS = int(os.getenv("MIN_DAYS_BETWEEN_LITTERS", 35))
+# A doe mated the day she kindles litters one gestation later, as in the old app (Jonas 2026-12-05)
+MIN_DAYS_BETWEEN_LITTERS = MIN_GESTATION_DAYS
 MAX_PARENT_AGE_WARNING_DAYS = int(os.getenv("MAX_PARENT_AGE_WARNING_DAYS", 1825))  # 5 years
 
 # Helper functions
@@ -286,15 +287,6 @@ def validate_breeding_dates(
             if breed_date_d < father_birth:
                 errors.append("Parningsdatum kan inte vara före faderns födelsedatum.")
 
-    # Gestation window
-    if breed_date_d and birth_date_d:
-        gestation = (birth_date_d - breed_date_d).days
-        if gestation < MIN_GESTATION_DAYS or gestation > MAX_GESTATION_DAYS:
-            errors.append(
-                f"Dräktighetsperioden måste vara mellan {MIN_GESTATION_DAYS} och "
-                f"{MAX_GESTATION_DAYS} dagar (var {gestation} dagar)."
-            )
-
     # Identity and sex validation (same findings, extracted so update_breeding
     # can keep them blocking while downgrading the date findings).
     if include_parent_roles:
@@ -309,15 +301,30 @@ def validate_breeding_dates(
         mother_breedings = list(query)
 
     # Overlapping birth check
+    too_close = None
     if birth_date_d and mother:
-        for b in mother_breedings:
-            if not b.birth_date:
-                continue
-            existing_birth = _to_date(b.birth_date)
-            days_diff = abs((birth_date_d - existing_birth).days)
-            if days_diff < MIN_DAYS_BETWEEN_LITTERS:
-                errors.append("Honan har redan en kull registrerad inom 35 dagar")
-                break
+        too_close = next(
+            (
+                _to_date(b.birth_date)
+                for b in mother_breedings
+                if b.birth_date and abs((birth_date_d - _to_date(b.birth_date)).days) < MIN_DAYS_BETWEEN_LITTERS
+            ),
+            None,
+        )
+        if too_close:
+            errors.append(
+                f"Honan har en kull som föddes {too_close}. Kullar av samma hona måste födas med minst "
+                f"{MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum."
+            )
+
+    # Gestation window. Not for a litter too close to another: that says why, and its mating date is often an estimate.
+    if breed_date_d and birth_date_d and not too_close:
+        gestation = (birth_date_d - breed_date_d).days
+        if gestation < MIN_GESTATION_DAYS or gestation > MAX_GESTATION_DAYS:
+            errors.append(
+                f"Dräktighetsperioden måste vara mellan {MIN_GESTATION_DAYS} och "
+                f"{MAX_GESTATION_DAYS} dagar (var {gestation} dagar)."
+            )
 
     # Mating during gestation check
     if breed_date_d and mother:
@@ -327,10 +334,16 @@ def validate_breeding_dates(
             existing_breed = _to_date(b.breed_date)
             gestation_end = existing_breed + timedelta(days=MAX_GESTATION_DAYS)
             if b.birth_date:
-                if _to_date(b.birth_date) < breed_date_d:
+                if _to_date(b.birth_date) <= breed_date_d:  # mated on the day she kindled, or later
                     continue
             if existing_breed <= breed_date_d <= gestation_end:
-                errors.append("Honan är redan dräktig under detta datum")
+                errors.append(
+                    f"Honan var dräktig från parningen {existing_breed} tills kullen föddes {_to_date(b.birth_date)}. "
+                    f"En ny parning kan tidigast vara {_to_date(b.birth_date)}."
+                    if b.birth_date
+                    else f"Honan har en parning {existing_breed} utan registrerad födsel, som räknas som dräktighet "
+                    f"till och med {gestation_end}. Registrera födseln på den parningen eller ta bort den först."
+                )
                 break
             # A litter's own gestation holds no other mating of hers (#352). Only with the birth known: a mating
             # alone (Ny parning, the first step of + Ny kull) may be followed by a litter born before the next one.
@@ -3664,7 +3677,7 @@ def update_breeding(form, user_uuid):
     try:
         with DATABASE.atomic():
             # A parent or date change takes the litter's mothers first, as RegisterLitter takes its mother's (the 3- and
-            # 35-day rules): the one it has now (read afresh, since a correction may have come after this request's
+            # 26-day rules): the one it has now (read afresh, since a correction may have come after this request's
             # read) and any new one, in ascending order. A count alone takes none: a certificate calls this holding
             # the litter's row already, and that row lock serializes it with ConfirmLitterSize.
             mothers = []

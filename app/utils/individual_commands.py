@@ -1173,6 +1173,20 @@ LITTER_DUPLICATE_DAYS = 3  # a litter of the same mother this close may be the s
 _LITTER_LOCK = 0x48424C52  # "HBLR": classid of the advisory lock on the mother while a litter is added
 
 
+def estimated_mating(mother, birth_date):
+    """
+    The mating date of a litter registered without one: GESTATION_DAYS before the birth, but never before the
+    mother's latest litter born in between, since a doe can be mated the day she kindles.
+    """
+    estimate = birth_date - timedelta(days=GESTATION_DAYS)
+    kindled = (
+        Breeding.select(fn.MAX(Breeding.birth_date))
+        .where((Breeding.mother == mother) & Breeding.birth_date.between(estimate, birth_date - timedelta(days=1)))
+        .scalar()
+    )
+    return kindled or estimate
+
+
 def open_mating(herd, mother, father, birth_date, breed_date=None):
     """
     The parents' mating in `herd` without a birth, 26–38 days (a gestation) before `birth_date`, the one nearest
@@ -1328,7 +1342,7 @@ class RegisterLitter(PolicyCommand):
         ):
             raise IndividualRefused(LITTER_CHANGED)
         errors, _warnings = data_access.validate_breeding_dates(
-            breed_date=mating.breed_date if mating else self.birth_date - timedelta(days=GESTATION_DAYS),
+            breed_date=mating.breed_date if mating else estimated_mating(ctx.individual.id, self.birth_date),
             birth_date=self.birth_date,
             mother=ctx.individual,
             father=Individual.get_by_id(self.father_id),
@@ -1351,7 +1365,7 @@ class RegisterLitter(PolicyCommand):
                 breeding_herd_id=self._herd(),
                 mother=ctx.individual.id,
                 father=self.father_id,
-                breed_date=self.birth_date - timedelta(days=GESTATION_DAYS),
+                breed_date=estimated_mating(ctx.individual.id, self.birth_date),
                 **birth,
             )
         else:  # the open mating gets the birth; a number a renumber gave it stays only where it still fits

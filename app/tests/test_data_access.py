@@ -1086,10 +1086,24 @@ class TestDataAccess(DatabaseTest):
 
     # --- Story 2.6: Breeding validation hardening ---
 
+    def test_a_litter_from_a_mating_the_day_she_kindled_registers(self):
+        """A doe mated the day she kindles litters one gestation later, as in the old app (Jonas 2026-12-05)."""
+        # parents[0] kindled on 2021-02-01 (breeding[0]) and was mated again that day
+        form = {
+            "father": self.parents[1].number,
+            "mother": self.parents[0].number,
+            "breeding_herd": self.herds[0].herd,
+            "date": "2021-02-01",
+        }
+        result = da.register_breeding(form, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+        # Born 29 days after her litter
+        birth_form = {"id": result["breeding_id"], "date": "2021-03-02", "litter_size": 4}
+        result = da.register_birth(birth_form, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+
     def test_overlapping_birth_blocked(self):
-        """Birth within 35 days of existing birth for same mother should be rejected."""
-        # parents[0] has birth on 2021-02-01 (breeding[0])
-        # Register a new breeding, then try birth within 35 days
+        """A birth less than a gestation (26 days) after the mother's last one is refused, naming that litter."""
         form = {
             "father": self.parents[1].number,
             "mother": self.parents[0].number,
@@ -1098,17 +1112,17 @@ class TestDataAccess(DatabaseTest):
         }
         result = da.register_breeding(form, self.admin.uuid)
         self.assertEqual(result["status"], "success")
-        breeding_id = result["breeding_id"]
-
-        # Birth on 2021-03-02: 29 days after existing birth 2021-02-01 → blocked
-        birth_form = {
-            "id": breeding_id,
-            "date": "2021-03-02",
-            "litter_size": 4,
-        }
+        # Born 24 days after her litter of 2021-02-01: that says why, not the 23-day gestation
+        birth_form = {"id": result["breeding_id"], "date": "2021-02-25", "litter_size": 4}
         result = da.register_birth(birth_form, self.admin.uuid)
-        self.assertEqual(result["status"], "error")
-        self.assertIn("35 dagar", result["message"])
+        self.assertEqual(
+            result,
+            {
+                "status": "error",
+                "message": "Honan har en kull som föddes 2021-02-01. Kullar av samma hona måste födas med minst "
+                "26 dagars mellanrum.",
+            },
+        )
 
     def test_mating_during_gestation_blocked(self):
         """Mating during an existing gestation period should be rejected."""
@@ -1121,8 +1135,20 @@ class TestDataAccess(DatabaseTest):
             "date": "2022-01-20",
         }
         result = da.register_breeding(form, self.admin.uuid)
-        self.assertEqual(result["status"], "error")
-        self.assertIn("dräktig", result["message"])
+        self.assertEqual(
+            result["message"],
+            "Honan har en parning 2022-01-01 utan registrerad födsel, som räknas som dräktighet till och med "
+            "2022-02-08. Registrera födseln på den parningen eller ta bort den först.",
+        )
+        # parents[0] was pregnant from 2021-01-01 until she kindled on 2021-02-01 (breeding[0])
+        form = {**form, "father": self.parents[1].number, "mother": self.parents[0].number, "date": "2021-01-20"}
+        form["breeding_herd"] = self.herds[0].herd
+        result = da.register_breeding(form, self.admin.uuid)
+        self.assertEqual(
+            result["message"],
+            "Honan var dräktig från parningen 2021-01-01 tills kullen föddes 2021-02-01. "
+            "En ny parning kan tidigast vara 2021-02-01.",
+        )
 
     def test_same_individual_as_both_parents_blocked(self):
         """Same individual as both mother and father should be rejected."""
@@ -1337,7 +1363,7 @@ class TestDataAccess(DatabaseTest):
         }
         result = da.register_birth(birth_form, self.admin.uuid)
         self.assertEqual(result["status"], "error")
-        self.assertIn("35 dagar", result["message"])
+        self.assertIn("Honan har en kull som föddes 2021-02-01.", result["message"])
 
     def test_a_litter_born_before_a_later_open_mating_registers_in_two_steps(self):
         """+ Ny kull sends the mating, then the birth: an open mating after that birth stops neither (#352)."""

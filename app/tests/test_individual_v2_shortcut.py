@@ -202,7 +202,12 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         # A certificate's other mating date in the same gestation: a second mating, refused
         response = self.client.post(URL, json=self._body(breed_date="2025-04-12"))
         self.assertEqual(
-            (response.status_code, response.get_json()["detail"]), (400, "Honan är redan dräktig under detta datum")
+            (response.status_code, response.get_json()["detail"]),
+            (
+                400,
+                "Honan har en parning 2025-04-05 utan registrerad födsel, som räknas som dräktighet till och med "
+                "2025-05-13. Registrera födseln på den parningen eller ta bort den först.",
+            ),
         )
         self.assertEqual(self._written(), before)
         response = self.client.post(URL, json=self._body(breed_date="2025-04-05"))
@@ -388,7 +393,12 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self._login()
         response = self.client.post(URL, json=self._body())
         self.assertEqual(
-            (response.status_code, response.get_json()["detail"]), (400, "Honan är redan dräktig under detta datum")
+            (response.status_code, response.get_json()["detail"]),
+            (
+                400,
+                "Honan har en parning 2025-03-30 utan registrerad födsel, som räknas som dräktighet till och med "
+                "2025-05-07. Registrera födseln på den parningen eller ta bort den först.",
+            ),
         )
         self.assertEqual(self._written(), before)
 
@@ -490,16 +500,29 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self.assertEqual(self._written(), before)
 
     def test_a_doe_with_another_litter_that_day_is_refused(self):
-        # The same doe and day with another buck: two litters 0 days apart (the 35-day rule).
+        # The same doe and day with another buck: two litters 0 days apart (the 26-day rule).
         self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.individuals[1])
         before = self._written()
         self._login()
         response = self.client.post(URL, json=self._body())
         self.assertEqual(
             (response.status_code, response.get_json()["detail"]),
-            (400, "Honan har redan en kull registrerad inom 35 dagar"),
+            (
+                400,
+                "Honan har en kull som föddes 2025-05-10. Kullar av samma hona måste födas med minst "
+                "26 dagars mellanrum.",
+            ),
         )
         self.assertEqual(self._written(), before)
+
+    def test_a_litter_from_a_mating_the_day_she_kindled_is_registered(self):
+        # Her litter 28 days before: the mating is put on that day, not 31 days back inside its gestation
+        self._litter(date(2025, 4, 12), 1, mother=self.parents[0], father=self.individuals[1])
+        self._login()
+        response = self.client.post(URL, json=self._body(paper_number="G1-2521"))  # the year's second litter
+        self.assertEqual(response.status_code, 201, response.get_json())
+        litter = db.Breeding.get_by_id(response.get_json()["breeding"]["id"])
+        self.assertEqual((litter.breed_date, litter.birth_date), (date(2025, 4, 12), date(2025, 5, 10)))
 
     def test_a_litter_younger_than_six_weeks_is_refused(self):
         before = self._written()
