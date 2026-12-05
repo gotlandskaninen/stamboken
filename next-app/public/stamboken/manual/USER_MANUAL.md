@@ -45,7 +45,8 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
     [lösenord](#återställa-ett-lösenord), [åtkomst](#ge-tillgång-till-riktiga-stamboken),
     [inaktivera](#inaktivera-eller-aktivera-ett-konto), [radera](#radera-kontots-uppgifter),
     [ny besättning](#skapa-en-besättning),
-    [ägare](#byta-ägare-på-en-besättning), [genbanksansvarig](#utse-genbanksansvarig),
+    [ägare](#byta-ägare-på-en-besättning),
+    [avsluta medlemskap](#avsluta-ett-medlemskap), [genbanksansvarig](#utse-genbanksansvarig),
     [aktivitetslogg](#söka-i-aktivitetsloggen), [massutloggning](#logga-ut-alla-användare)
   - Skärmarna: [Adminpanel](#adminpanel), [Användare](#användare), [Användare – redigera](#användare--redigera),
     [Besättningar](#besättningar), [Besättning – redigera](#besättning--redigera), [Ny besättning](#ny-besättning),
@@ -1856,6 +1857,61 @@ står det "Besättningen är inte kopplad till något medlemskap. Koppla den i m
 innan du ger rollen besättningsägare." eller att kontot först ska kopplas till en
 person i medlemskapet. Båda kopplingarna görs i matrikeln. Roller som redan finns
 ligger kvar.
+
+### Avsluta ett medlemskap
+
+När en medlem vill sluta tas kaninerna om hand först. Medlemskapet avslutas sist.
+
+> **Viktigt:** när medlemskapet är avslutat når medlemmen inte längre besättningen genom
+> medlemskapet och kan inte lämna någon årsrapport.
+
+**Medlemmen har kaniner och en årsrapportsrunda är öppen:**
+
+1. Medlemmen lämnar [årsrapporten](#årsrapport-för-en-besättning). Hen kryssar **Jag avslutar
+   min besättning**, väljer **Jag vill även avsluta mitt medlemskap** och fyller i döda och
+   sålda kaniner. Bara huvudmedlemmen kan välja vad som händer med medlemskapet. Valet visas
+   inte om medlemskapet har en annan aktiv besättning.
+2. Rapporten stänger varken besättningen eller medlemskapet av sig själv, och inget behöver
+   godkännas för det. Genbanksansvarig ser **Avslutar** och medlemmens val i
+   [Status för årsrapporten](#status-för-årsrapporten) och meddelar
+   matrikeladministratören, som inte ser den sidan.
+3. Genbanksansvarig går igenom besättningen: väntande försäljningar godkänns eller avvisas,
+   och kaniner som är kvar får rätt uppgift.
+4. Genbanksansvarig slår av **Besättningen är aktiv** (se
+   [Besättning – redigera](#besättning--redigera)).
+5. Matrikeladministratören avslutar medlemskapet, se nedan.
+
+**Medlemmen har kaniner och ingen runda är öppen:** genbanksansvarig rapporterar först
+kaninerna som döda (se [Rapportera en kanin som död](#rapportera-en-kanin-som-död)) eller
+registrerar försäljningarna, och slår av **Besättningen är aktiv**. Därefter avslutar
+matrikeladministratören medlemskapet.
+
+**Avsluta i matrikeln** görs av matrikeladministratören (eller administratören), när
+besättningen inte har några levande kaniner eller medlemmen ingen besättning har:
+
+1. Öppna medlemskapet under **Administrera → Matrikel**.
+2. Klicka **Avsluta medlemskap** under **Medlemskap**.
+3. Läs rutan och klicka **Bekräfta**.
+
+Det här händer:
+
+- Medlemskapet blir inaktivt.
+- Alla personer i medlemskapet avslutas med dagens datum. De kan inte längre logga in med kod.
+- Åtkomsten till besättningen dras in. Det gäller åtkomsten genom medlemskapet och de
+  åtkomster som har getts till personer i det. Ett konto med den äldre rollen
+  **Besättningsägare** har kvar den tills administratören tar bort den (se
+  [Byta ägare på en besättning](#byta-ägare-på-en-besättning)).
+- Besättningen får ingen kontaktperson, och de kontaktuppgifter som hämtades från
+  medlemskapet visas inte längre. Uppgifter som besättningen har egna står kvar.
+
+Inget raderas när du bekräftar. Besättningen, kaninerna, personuppgifterna och kontona ligger
+kvar, och besättningen blir inte inaktiv av sig själv. Att radera personuppgifter är ett
+separat steg: **Anonymisera**, en person i taget. Stamboken anonymiserar också avslutade
+medlemskap av sig själv efter 12 månader, men hoppar bland annat över ett medlemskap med en
+aktiv besättning (se **Guide** i matrikeln).
+
+Det går inte att ångra: ett avslutat medlemskap öppnas inte igen. Kommer personen tillbaka
+lägger du in ett nytt medlemskap.
 
 ### Utse genbanksansvarig
 

@@ -339,9 +339,28 @@ den nya förhandsvisningen innan du kopplar." Läs igen och klicka **Koppla**.
 
 ### Avsluta ett medlemskap
 
+Avsluta ett medlemskap när medlemmen vill sluta. Har medlemmen en besättning
+tas kaninerna om hand först. Är en årsrapportsrunda öppen lämnar medlemmen
+årsrapporten med **Jag avslutar min besättning** och **Jag vill även avsluta mitt
+medlemskap**, och fyller i döda och sålda kaniner. Annars rapporterar
+genbanksansvarig kaninerna som döda eller sålda. Rapporten avslutar inget av sig
+själv: genbanksansvarig meddelar dig när besättningen är klar. När medlemskapet
+är avslutat når medlemmen inte längre besättningen genom medlemskapet och kan inte
+rapportera. Hela ordningen står i
+[manualen](https://gotlandskaninen.se/stamboken-online/manual#avsluta-ett-medlemskap).
+
 Klicka **Avsluta medlemskap** under **Medlemskap** och sedan **Bekräfta**.
-Medlemskapet blir inaktivt, alla personer i det avslutas och deras åtkomster
-dras in. Ett avslutat medlemskap kan inte göras aktivt igen. Kommer medlemmen
+Medlemskapet blir inaktivt, alla personer i det avslutas med dagens datum och
+deras åtkomster dras in. Ett konto med den äldre rollen **Besättningsägare** har
+kvar den tills administratören tar bort den. Besättningen får ingen
+kontaktperson, och de kontaktuppgifter som hämtades från medlemskapet visas inte
+längre. Uppgifter som besättningen har egna står kvar.
+
+Inget raderas när du bekräftar: besättningen, kaninerna, personuppgifterna och
+kontona ligger kvar, och besättningen blir inte inaktiv av sig själv. Vill du radera
+personuppgifter använder du **Anonymisera** på varje person.
+
+Ett avslutat medlemskap kan inte göras aktivt igen. Kommer medlemmen
 tillbaka lägger du in ett nytt medlemskap och låter Stamboken tilldela nästa
 nummer automatiskt. Ett medlemsnummer som har använts ska inte ges till någon
 annan.
