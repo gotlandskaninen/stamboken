@@ -2324,6 +2324,8 @@ def add_individual(form, user_uuid):
         if "bodyfat" in form:
             update_bodyfat(individual, form["bodyfat"])
 
+        if individual.certificate:  # a paper certificate on a new rabbit is its first certificate
+            individual.certificate_date = datetime.now().date()
         individual.save()
 
         try:

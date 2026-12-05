@@ -48,6 +48,17 @@ class TestCertificateDate(CertV2Mixin, FlaskTest):
         kit = _create_individual_record(self.herds[0], breeding, paper_certificate="PAP-398-3", signature=self.owner)
         self.assertEqual(self.date_of(kit), date.today())
 
+    def test_legacy_create_with_a_paper_number_sets_today_and_the_rabbit_is_active(self):
+        body = {"herd": "G1", "origin_herd": {"herd": "G1"}, "birth_date": "2020-03-25", "number": "G1-2098"}
+        db.Herd.update(is_active=True).where(db.Herd.id == self.herds[0].id).execute()
+        with self.app as context:
+            self.login(context, self.owner)
+            response = context.post("/api/individual", json={**body, "certificate": "PAP-398-5"})
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        created = db.Individual.get(db.Individual.number == "G1-2098")
+        self.assertEqual(created.certificate_date, date.today())
+        self.assertTrue(created.active)
+
     def test_first_digital_certificate_sets_today_and_reissue_and_conversion_keep_it(self):
         self._start_mock_aws()
         kit, paper = self.individuals[3], self.individuals[0]  # no certificate; paper "12"
