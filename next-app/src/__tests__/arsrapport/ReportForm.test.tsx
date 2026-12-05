@@ -1486,7 +1486,9 @@ describe("ReportForm", () => {
         ...submittedReport(),
         submitted: {
           rabbits: { "1": { val: "dod" }, "2": { val: "ej_angiven" } },
-          salda_direkt: [{ individual_id: 3 }],
+          salda_direkt: [
+            { individual_id: 3, till: "G9002", ar: 2026, manad: 5, dag: 2 },
+          ],
         },
       },
     });

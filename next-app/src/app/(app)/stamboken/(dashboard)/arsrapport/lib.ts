@@ -301,7 +301,14 @@ export interface ReportView {
     submitted:
       | (Partial<DraftData> & {
           received_on?: string;
-          salda_direkt?: { individual_id: number }[]; // the year's sales no report wrote
+          // the year's sales no report wrote, as the server gave them at Skicka (_sold_besides)
+          salda_direkt?: {
+            individual_id: number;
+            till: string;
+            ar: number;
+            manad: number;
+            dag: number | null;
+          }[];
         })
       | null;
     can_change: boolean;
@@ -394,6 +401,7 @@ export interface BodyEntry {
     dag: number | null;
     kopare?: Buyer;
     kopare_id?: number;
+    forslag?: number | null; // the server's: the proposal this sale went as (5.9)
   };
 }
 

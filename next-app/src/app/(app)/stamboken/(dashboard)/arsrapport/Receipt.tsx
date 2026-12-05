@@ -80,6 +80,9 @@ export function Receipt({
     headRef.current?.focus();
   }, [focusOnMount]);
   const sum = receipt?.summary ?? summaryOf(view);
+  // Right after Skicka the view still has the submission before it (or none) until it is fetched again: no rabbit by
+  // rabbit list until then, so the numbers and the lists are of the same submission.
+  const showDetails = !!report?.submitted && (!receipt || refreshed);
   const unstatedLabel = wordForm(sum.ej_angivna, "Ej angiven", "Ej angivna");
   // The link's withdrawal leaves the owner's sales standing (FB5), so it is always offered.
   const canWithdraw = !!report?.can_withdraw;
@@ -146,8 +149,8 @@ export function Receipt({
               <div className={styles.statLabel}>{label}</div>
             </>
           );
-          // a link to its list below, once the view has the submitted report
-          return n > 0 && report?.submitted ? (
+          // a link to its list below, once the view has this submission
+          return n > 0 && showDetails ? (
             <a key={label} href={`#${id}`} className={styles.statLink}>
               {stat}
             </a>
@@ -240,7 +243,7 @@ export function Receipt({
           </span>
         </div>
       )}
-      <SubmittedDetails view={view} />
+      {showDetails && <SubmittedDetails view={view} />}
       {accountOffer && (
         <div className={styles.detail}>
           <p style={{ margin: 0 }}>

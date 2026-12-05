@@ -87,11 +87,14 @@ describe("SubmittedDetails", () => {
           },
           "4": {
             val: "sald",
-            sald: { till: "G5678", ar: 2026, manad: 9, dag: 12 },
+            sald: { till: "G5678", ar: 2026, manad: 9, dag: 12, forslag: 7 },
           },
           "5": { val: "kvar", vikt: "3,6" },
         },
-        salda_direkt: [{ individual_id: 6 }],
+        // sold in February by the sale dialog; the register lists it under sales
+        salda_direkt: [
+          { individual_id: 6, till: "G5678", ar: 2026, manad: 2, dag: null },
+        ],
         health: "inga",
         defects: [{ individual_id: 1, beskrivning: "tandfel" }],
         message: "Cilla var gammal.",
@@ -146,5 +149,81 @@ describe("SubmittedDetails", () => {
       within(table(/Sålda \(1\)/)).getByText("utanför genbanken"),
     ).toBeTruthy();
     expect(screen.queryByText(/Hälsa/)).toBeNull();
+  });
+});
+
+describe("SubmittedDetails, Codex on #435", () => {
+  it("takes a sale's state from its latest proposal and a sold rabbit's number from the sales", () => {
+    render(
+      <SubmittedDetails
+        view={view({
+          rabbits: [rabbit(1)],
+          sales: [
+            {
+              individual_id: 8,
+              number: "G9001-8",
+              to_herd: "G5678",
+              date: "2026-03-01",
+              day_known: true,
+            },
+          ],
+          forslag: [
+            {
+              individual_id: 1,
+              to_herd: "G5678",
+              sale_date: "2026-05-01",
+              state: "avvisad",
+            },
+            {
+              individual_id: 1,
+              to_herd: "G5679",
+              sale_date: "2026-06-01",
+              state: "foreslagen",
+            },
+          ],
+          report: report({
+            rabbits: {
+              "1": {
+                val: "sald",
+                sald: { till: "G5679", ar: 2026, manad: 6, dag: 1, forslag: 2 },
+              },
+              "9": {
+                val: "dod",
+                dod: {
+                  ar: 2027,
+                  manad: 1,
+                  dag: 5,
+                  slaktad: false,
+                  anteckning: "",
+                },
+                vikt: 3.2,
+                hull: "normal",
+              },
+            },
+            health: "ja",
+            defects: [{ individual_id: 8, beskrivning: "tandfel" }],
+          }),
+        })}
+      />,
+    );
+    expect(
+      within(table(/Sålda \(1\)/)).getByText("Väntar på genbanksansvarig"),
+    ).toBeTruthy();
+    expect(screen.getByText(/Defekt, G9001-8/)).toBeTruthy();
+    // weight and hull of a rabbit that lived on 31 December and died after
+    expect(
+      within(table(/Döda \(1\)/)).getByText("3,2 kg. Hull normal"),
+    ).toBeTruthy();
+  });
+
+  it("says when a yes on health came without any disease or defect", () => {
+    render(
+      <SubmittedDetails
+        view={view({ report: report({ rabbits: {}, health: "ja" }) })}
+      />,
+    );
+    expect(
+      screen.getByText("Sjukdomsfall eller defekter, men inga är ifyllda."),
+    ).toBeTruthy();
   });
 });

@@ -4,7 +4,6 @@ import {
   HULL_LABELS,
   MONTHS,
   fmtDate,
-  fmtDayOrMonth,
   sexText,
   type BodyEntry,
   type RabbitView,
@@ -35,14 +34,13 @@ interface Row {
   e: BodyEntry;
 }
 
-function Rabbit({ row }: { row: Row }) {
-  return (
-    <>
-      <td className={styles.num}>{row.r?.number ?? "–"}</td>
-      <td>{row.r?.name ?? ""}</td>
-    </>
-  );
-}
+// what the report said of the weight and hull, also of a rabbit that died or was sold after 31 December
+const measured = (e: BodyEntry) =>
+  [
+    e.vikt != null && e.vikt !== "" ? kg(e.vikt) : null,
+    e.ej_vagd ? `Ej vägd: ${e.ej_vagd}` : null,
+    e.hull ? `Hull ${HULL_LABELS[e.hull].toLowerCase()}` : null,
+  ].filter(Boolean);
 
 function Table({
   id,
@@ -84,6 +82,17 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
   const sub = view.report?.submitted;
   if (!sub) return null;
   const byId = new Map(view.rabbits.map((r) => [r.id, r]));
+  // a rabbit sold in the year has left the list: its number is in the sales
+  const numberOf = (id: number) =>
+    byId.get(id)?.number ??
+    view.sales.find((s) => s.individual_id === id)?.number ??
+    "–";
+  const rabbitCells = (id: number) => (
+    <>
+      <td className={styles.num}>{numberOf(id)}</td>
+      <td>{byId.get(id)?.name ?? ""}</td>
+    </>
+  );
   const rows: Row[] = Object.entries(sub.rabbits ?? {}).map(([id, e]) => ({
     id: Number(id),
     r: byId.get(Number(id)),
@@ -93,19 +102,22 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
   const defects = new Map(
     (sub.defects ?? []).map((d) => [d.individual_id, d.beskrivning]),
   );
-  const sale = (id: number) => view.sales.find((s) => s.individual_id === id);
-  const saleState = (id: number) => {
-    if (sale(id)) return "Registrerad";
-    const p = view.forslag.find((f) => f.individual_id === id);
-    if (p?.state === "foreslagen") return "Väntar på genbanksansvarig";
-    if (p?.state === "avvisad") return "Avvisad";
-    return p ? "Registrerad" : "";
+  // A sale sent as a proposal (sald.forslag) has the proposal's state, the latest for the rabbit; the others were
+  // written at Skicka. Blank when the register has no sale in the year, e.g. one in January.
+  const saleState = (x: Row) => {
+    if (x.e.sald?.forslag != null) {
+      const p = view.forslag.filter((f) => f.individual_id === x.id).at(-1);
+      if (p?.state === "foreslagen") return "Väntar på genbanksansvarig";
+      if (p?.state === "avvisad") return "Avvisad";
+      if (p?.state === "godkand") return "Registrerad";
+      return "";
+    }
+    return view.sales.some((s) => s.individual_id === x.id)
+      ? "Registrerad"
+      : "";
   };
-  // the year's sales the report did not write (the sale dialog's, or Sälj), as the receipt counts them
-  const direct = (sub.salda_direkt ?? []).flatMap(({ individual_id }) => {
-    const s = sale(individual_id);
-    return s ? [{ id: individual_id, r: byId.get(individual_id), s }] : [];
-  });
+  // the year's sales the report did not write (the sale dialog's, or Sälj), as the receipt has them
+  const direct = sub.salda_direkt ?? [];
   const kvar = of("kvar");
   const doda = of("dod");
   const salda = of("sald");
@@ -133,7 +145,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
         >
           {kvar.map((x) => (
             <tr key={x.id}>
-              <Rabbit row={x} />
+              {rabbitCells(x.id)}
               <td>
                 {x.r ? sexText(x.r) : ""}
                 {x.r?.color ? ` · ${x.r.color}` : ""}
@@ -169,12 +181,16 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
         >
           {doda.map((x) => (
             <tr key={x.id}>
-              <Rabbit row={x} />
+              {rabbitCells(x.id)}
               <td>
                 {x.e.dod ? when(x.e.dod.ar, x.e.dod.manad, x.e.dod.dag) : "–"}
               </td>
               <td>
-                {[x.e.dod?.slaktad ? "Slaktad" : null, x.e.dod?.anteckning]
+                {[
+                  x.e.dod?.slaktad ? "Slaktad" : null,
+                  x.e.dod?.anteckning,
+                  ...measured(x.e),
+                ]
                   .filter(Boolean)
                   .join(". ")}
               </td>
@@ -186,27 +202,28 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
         <Table
           id={DETAIL_ID.salda}
           title={`Sålda (${salda.length + direct.length})`}
-          head={["Nummer", "Namn", "Datum", "Till", "Läge"]}
+          head={["Nummer", "Namn", "Datum", "Till", "Läge", "Anmärkning"]}
         >
           {salda.map((x) => (
             <tr key={x.id}>
-              <Rabbit row={x} />
+              {rabbitCells(x.id)}
               <td>
                 {x.e.sald
                   ? when(x.e.sald.ar, x.e.sald.manad, x.e.sald.dag)
                   : "–"}
               </td>
               <td>{x.e.sald ? herdText(x.e.sald.till) : "–"}</td>
-              <td>{saleState(x.id)}</td>
+              <td>{saleState(x)}</td>
+              <td>{measured(x.e).join(". ")}</td>
             </tr>
           ))}
-          {direct.map((x) => (
-            <tr key={`d${x.id}`}>
-              <td className={styles.num}>{x.r?.number ?? x.s.number}</td>
-              <td>{x.r?.name ?? ""}</td>
-              <td>{fmtDayOrMonth(x.s.date, x.s.day_known)}</td>
-              <td>{herdText(x.s.to_herd)}</td>
+          {direct.map((s, i) => (
+            <tr key={`d${i}`}>
+              {rabbitCells(s.individual_id)}
+              <td>{when(s.ar, s.manad, s.dag)}</td>
+              <td>{herdText(s.till)}</td>
               <td>Registrerad under året</td>
+              <td />
             </tr>
           ))}
         </Table>
@@ -218,11 +235,18 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           head={["Nummer", "Namn"]}
         >
           {ejAngivna.map((x) => (
-            <tr key={x.id}>
-              <Rabbit row={x} />
-            </tr>
+            <tr key={x.id}>{rabbitCells(x.id)}</tr>
           ))}
         </Table>
+      )}
+      {(view.litters.length > 0 || bought.length > 0) && (
+        <>
+          <h2 className={styles.detailTitle}>I Stamboken för {view.year}</h2>
+          <p className={styles.meta}>
+            Kullar och köp som de står i Stamboken nu. Ändras de efter att
+            rapporten skickades, syns ändringen här.
+          </p>
+        </>
       )}
       {view.litters.length > 0 && (
         <Table
@@ -272,6 +296,13 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
         <section className={styles.detailSection}>
           <h3 className={styles.detailHead}>Hälsa</h3>
           {sub.health === "inga" && <p>Inga sjukdomar i besättningen.</p>}
+          {sub.health === "ja" && (
+            <p>
+              {diseases.length || sub.defects?.length
+                ? "Sjukdomsfall eller defekter:"
+                : "Sjukdomsfall eller defekter, men inga är ifyllda."}
+            </p>
+          )}
           {diseases.map(({ key, label }) => {
             const d = sub.diseases![key]!;
             return (
@@ -285,7 +316,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           })}
           {(sub.defects ?? []).map((d) => (
             <p key={d.individual_id}>
-              Defekt, {byId.get(d.individual_id)?.number ?? "kanin"}:{" "}
+              Defekt, {numberOf(d.individual_id)}:{" "}
               {d.beskrivning ?? "ingen beskrivning"}.
             </p>
           ))}
