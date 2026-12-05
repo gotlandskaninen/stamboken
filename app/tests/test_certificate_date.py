@@ -1,0 +1,92 @@
+"""individual.certificate_date: the day a rabbit first got a certificate; set once, backfilled by migration 62."""
+
+import unittest
+from datetime import date, datetime, timedelta
+
+import utils.database as db
+from utils.individual_number_v2 import _create_individual_record
+
+from tests.database_test import _USE_POSTGRES
+from tests.ht_helpers import ht_row
+from tests.test_certificates_v2_api import CertV2Mixin
+from tests.test_endpoints import FlaskTest
+
+
+class TestCertificateDate(CertV2Mixin, FlaskTest):
+    def date_of(self, individual):
+        return db.Individual.get_by_id(individual.id).certificate_date
+
+    def login(self, context, user):
+        context.get("/api/logout")
+        self.assertEqual(context.post("/api/login", json={"username": user.email, "password": "pass"}).status_code, 200)
+
+    def assign_paper(self, kit, number):
+        with self.app as context:
+            self.login(context, self.manager)
+            body = {"id": kit.id, "number": kit.number, "herd": "G1", "certificate": number}
+            response = context.patch("/api/individual", json=body)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+
+    def test_first_paper_certificate_sets_today_and_a_correction_keeps_it(self):
+        kit = self.individuals[3]  # no certificate
+        self.assertIsNone(self.date_of(kit))
+        self.assign_paper(kit, "PAP-398-1")
+        self.assertEqual(self.date_of(kit), date.today())
+        db.Individual.update(certificate_date=date(2026, 1, 2)).where(db.Individual.id == kit.id).execute()
+        self.assign_paper(kit, "PAP-398-2")  # a corrected number
+        self.assertEqual(self.date_of(kit), date(2026, 1, 2))
+
+    def test_registering_with_a_paper_number_sets_today(self):
+        breeding = db.Breeding.create(
+            breed_date=date.today() - timedelta(days=60),
+            birth_date=date.today() - timedelta(days=29),
+            litter_size=1,
+            litter_size6w=1,
+            litter_number=1,
+            breeding_herd_id=self.herds[0],
+        )
+        kit = _create_individual_record(self.herds[0], breeding, paper_certificate="PAP-398-3", signature=self.owner)
+        self.assertEqual(self.date_of(kit), date.today())
+
+    def test_first_digital_certificate_sets_today_and_reissue_and_conversion_keep_it(self):
+        self._start_mock_aws()
+        kit, paper = self.individuals[3], self.individuals[0]  # no certificate; paper "12"
+        old = date(2026, 1, 2)
+        db.Individual.update(certificate_date=old).where(db.Individual.id == paper.id).execute()
+        with self.app as context:
+            self.login(context, self.owner)
+            self.assertEqual(context.post(f"/api/v2/certificates/issue/{kit.number}", json={}).status_code, 201)
+            self.assertEqual(self.date_of(kit), date.today())
+            db.Individual.update(certificate_date=old).where(db.Individual.id == kit.id).execute()
+            self.assertEqual(context.patch(f"/api/v2/certificates/update/{kit.number}", json={}).status_code, 200)
+            self.assertEqual(self.date_of(kit), old)  # reissue
+            self.assertEqual(context.patch(f"/api/v2/certificates/update/{paper.number}", json={}).status_code, 200)
+            self.assertEqual(self.date_of(paper), old)  # paper -> digital conversion
+
+    def test_first_digital_certificate_of_a_sold_rabbit_via_the_breeder_route_sets_today(self):
+        """Another herd holds it: the breeder issues through assign_certificate_number."""
+        self._start_mock_aws()
+        kit = self.individuals[3]
+        same = db.Membership.create(member_number=398, membership_status="active")
+        db.Herd.update(membership=same).where(db.Herd.id.in_([self.herds[0].id, self.herds[1].id])).execute()
+        ht_row("TRANSFER", from_herd=self.herds[0], herd=self.herds[1], signature=self.manager, individual=kit,
+               herd_tracking_date=datetime.now())  # fmt: skip
+        with self.app as context:
+            self.login(context, self.owner)
+            self.assertEqual(context.post(f"/api/v2/certificates/issue/{kit.number}", json={}).status_code, 201)
+        self.assertEqual(self.date_of(kit), date.today())
+
+
+@unittest.skipUnless(_USE_POSTGRES, "raw-SQL migration needs PostgreSQL")
+class TestMigration62(CertV2Mixin, FlaskTest):
+    def test_backfills_the_first_digital_certificate_date_only(self):
+        first, other = self.individuals[0], self.individuals[1]
+        for when in (datetime(2026, 3, 4, 23, 30), datetime(2026, 9, 1, 8, 0)):  # a reissue later
+            db.DigitalCertificateV2.create(
+                individual=first, issued_by=self.owner, file_path="x", checksum="0", issued_at=when, is_current=False
+            )
+        db.Individual.update(certificate_date=None).execute()
+        db.SchemaHistory.delete().where(db.SchemaHistory.version == 62).execute()
+        db.migrate_61_to_62()
+        self.assertEqual(db.Individual.get_by_id(first.id).certificate_date, date(2026, 3, 4))
+        self.assertIsNone(db.Individual.get_by_id(other.id).certificate_date)  # paper/v1: no reliable date

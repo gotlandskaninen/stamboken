@@ -20,7 +20,7 @@ from typing import ClassVar, Protocol
 from peewee import DateField, fn
 
 from utils import number_assets
-from utils.certificate_lifecycle import Event, check
+from utils.certificate_lifecycle import CertState, Event, check
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
     OUTSIDE_GENEBANK_HERDS,
@@ -890,6 +890,8 @@ class AssignPaperCertificate(PolicyCommand):
                 ind.digital_certificate = None
             if ind.digital_certificate is None:
                 DigitalCertificateV2.retire_current(ind)  # else verify and download keep answering for the PDF
+            if self.event is Event.ASSIGN_PAPER:
+                stamp_first_certificate(ind, before)
         ind.certificate = value
         if changed:
             check(before, self.event, ind.cert_state())
@@ -1032,6 +1034,12 @@ class ChangeOriginHerd(PolicyCommand):
             litter.save()
 
 
+def stamp_first_certificate(individual, before):
+    """The day a rabbit goes from no certificate to one (Aktiv counts it as a life sign). Never overwritten."""
+    if before is CertState.NONE and individual.certificate_date is None:
+        individual.certificate_date = date.today()
+
+
 @dataclass(frozen=True)
 class IssueDigitalCertificate(PolicyCommand):
     """The next digital number, under the lock (IR-21), replacing the paper one (IR-20). The certificate routes only."""
@@ -1051,6 +1059,7 @@ class IssueDigitalCertificate(PolicyCommand):
         number = 100000 if latest is None else latest + 1
         ind.certificate = None
         ind.digital_certificate = number
+        stamp_first_certificate(ind, before)
         check(before, Event.ISSUE_NUMBER, ind.cert_state())
 
 
@@ -1074,7 +1083,15 @@ def assign_certificate_number(individual):
         nextval = max_number + 1
     individual.digital_certificate = nextval
     individual.certificate = None
-    individual.save(only=[Individual.digital_certificate, Individual.certificate, Individual.updated_at])
+    stamp_first_certificate(individual, before)
+    individual.save(
+        only=[
+            Individual.digital_certificate,
+            Individual.certificate,
+            Individual.certificate_date,
+            Individual.updated_at,
+        ]
+    )
     check(before, Event.ISSUE_NUMBER, individual.cert_state())
 
 
