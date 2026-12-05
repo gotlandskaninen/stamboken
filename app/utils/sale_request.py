@@ -17,6 +17,7 @@ request keeps waiting, so the seller may still answer, and every end closes the 
 items, then the rabbit (lock_individual_for_edit), then the request row.
 """
 
+import logging
 from datetime import date, timedelta
 
 from peewee import IntegrityError
@@ -42,6 +43,8 @@ from utils.individual_commands import lock_individual_for_edit, record_sale
 from utils.mail import enqueue_mail, is_address, mail_kind
 from utils.purchase_notice import _in_genebank
 
+logger = logging.getLogger("herdbook.sale_request")
+
 REASON_MAX = 1000
 SHOWN_DAYS = 14  # a decided request stays in the buyer's list this long
 NOT_FOUND = (
@@ -58,6 +61,7 @@ NO_CERTIFICATE = (
     "Kaninen har inget intyg. Utan intyg kan den inte säljas till en besättning i genbanken. Kontakta genbanksansvarig."
 )
 OTHER_SELLER = "Kaninen har bytt besättning sedan du sökte. Sök igen."
+ESCALATED_MEANWHILE = "Begäran har just gått till genbanksansvarig. Ladda om sidan och försök igen."
 ONLY = {"from_herd": "Bara säljarens besättning svarar på begäran.", "to_herd": "Bara köparen drar tillbaka begäran."}
 KIND = inbox.SALE_REQUEST_ITEM  # the escalation item's ref_type
 REMIND_DAYS, ESCALATE_DAYS = 7, 14  # Jonas 2026-12-05
@@ -216,12 +220,7 @@ def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id
         if seller.herd != seller_code:
             raise SaleRequestError(409, OTHER_SELLER, field="number")
         member = inbox.herd_holder(seller.id)
-        if seller.herd in OUTSIDE_GENEBANK_HERDS:
-            why = "utanfor"
-        elif member is None or not member.email or seller.membership.membership_status != "active":
-            why = "saknar_epost"  # an inactive membership has no herd rights
-        else:
-            why = None
+        why = _unreachable(seller, member)
         if error := _sale_refused(rabbit, herd, sale_date, user):
             raise SaleRequestError(400, error, field="sale_date")
         if (
@@ -247,11 +246,27 @@ def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id
             raise SaleRequestError(409, WAITING, field="number") from None
         if why is not None:
             _escalate(request, why, user)
+            if why == "saknar_epost" and member is not None and member.user_id is not None and _active(seller):
+                # no address in the register, but an account: Min besättning shows the request, the notice says so
+                inbox.notify(member.user_id, "forsaljning_begard", None, individual=rabbit.id, mailed=True)
         else:
             if member.user_id is not None:  # the mail tells; the daily digest never lists a sale request's notices
                 inbox.notify(member.user_id, "forsaljning_begard", None, individual=rabbit.id, mailed=True)
             _mail("forsaljning.begaran", member, request, user)
     return request
+
+
+def _active(herd):
+    return herd.membership.membership_status == "active"
+
+
+def _unreachable(seller, member):
+    """Why the seller cannot be asked ("utanfor"; "saknar_epost", also an inactive membership: no herd rights)."""
+    if seller.herd in OUTSIDE_GENEBANK_HERDS:
+        return "utanfor"
+    if member is None or not member.email or not _active(seller):
+        return "saknar_epost"
+    return None
 
 
 def _escalations(request):
@@ -305,17 +320,31 @@ def _mail(kind, member, request, user, to="member", **params):
     )
 
 
-def _lock_items(requests):
-    """The queue items of `requests`, made from or escalating them, locked in id order; a purged one is skipped."""
+def _item_ids(requests):
+    """The ids of the queue items of `requests`: made from them or escalating them (a purged one is gone)."""
     ids = {r.inbox_item_id for r in requests if r.inbox_item_id is not None}
     if requests:
         escalations = InboxItem.select(InboxItem.id).where(
             InboxItem.ref_type == KIND, InboxItem.ref_id.in_([r.id for r in requests])
         )
         ids |= {item.id for item in escalations}
-    ids = sorted(ids)
+    return ids
+
+
+def _lock_items(requests):
+    """The queue items of `requests` locked in id order; the ids locked."""
+    ids = sorted(_item_ids(requests))
     if ids:
         list(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(ids)).order_by(InboxItem.id).for_update())
+    return set(ids)
+
+
+def _escalated_meanwhile(request, locked):
+    """
+    The daily job escalated `request` after its items were locked (while this waited for the rabbit): the new item
+    is not locked, and locking it now would invert the queue's order.
+    """
+    return bool(_item_ids([request]) - locked)
 
 
 def _locked(request_id, user, side):
@@ -330,11 +359,13 @@ def _locked(request_id, user, side):
         raise SaleRequestError(404, "Begäran finns inte.")
     if not (user.owns_herd_of(getattr(request, side)) or decides):
         raise SaleRequestError(403, ONLY[side])
-    _lock_items([request])
+    locked = _lock_items([request])
     lock_individual_for_edit(request.individual_id)
     request = SaleRequest.select().where(SaleRequest.id == request_id).for_update().get()
     if request.state != "vantar":
         raise SaleRequestError(409, DECIDED)
+    if _escalated_meanwhile(request, locked):
+        raise SaleRequestError(409, ESCALATED_MEANWHILE)
     return request
 
 
@@ -497,17 +528,24 @@ def _settle_sold(requests, user=None):
             continue
         try:
             with DB_PROXY.atomic():  # the queue's order: item, rabbit, request; then look again
-                _lock_items([request])
+                locked = _lock_items([request])
                 lock_individual_for_edit(request.individual_id)
                 request = SaleRequest.select().where(SaleRequest.id == request.id).for_update().get()
-                if request.state != "vantar" or not _sold_to_buyer(request):
-                    continue
-                holder = current_holder_row(request.individual_id)  # None: back in its origin herd, the buyer's
-                if _end(request, "godkand", user, herd_tracking_id=holder.id if holder else None):
+                if request.state != "vantar" or _escalated_meanwhile(request, locked):
+                    continue  # escalated meanwhile: the next listing or opening settles it
+                if _settle_locked(request, user):
                     settled.append(request.id)
         except HerdTrackingError:
             continue  # the rabbit changed meanwhile: the next listing or opening settles it
     return settled
+
+
+def _settle_locked(request, user):
+    """Under the queue's locks: a request whose rabbit stands with the buyer ends approved with that sale."""
+    if not _sold_to_buyer(request):
+        return False
+    holder = current_holder_row(request.individual_id)  # None: back in its origin herd, the buyer's
+    return _end(request, "godkand", user, herd_tracking_id=holder.id if holder else None)
 
 
 def _sold_to_buyer(request):
@@ -768,7 +806,7 @@ def _reminder_mail(params):
     request = SaleRequest.get_or_none(SaleRequest.id == params["request_id"])
     if request is None or request.state != "vantar" or escalated(request):
         return None
-    return {**_request_mail(params), "days": ESCALATE_DAYS - REMIND_DAYS}
+    return {**_request_mail(params), "deadline": sv_date(_escalates_on(request))}
 
 
 @mail_kind("forsaljning.avgjord", priority=1, category="T")
@@ -789,28 +827,37 @@ def _decided_mail(params):
     }
 
 
+def _escalates_on(request):
+    """The day the daily job takes a request its seller has not answered to genbanksansvarig."""
+    return request.created_at.date() + timedelta(days=ESCALATE_DAYS)
+
+
 def run_deadlines(now):
     """
-    The daily job (herdbook.py, #374 step 3): a request waiting for its seller REMIND_DAYS reminds them, once (the
-    mail's dedupe key), and one waiting ESCALATE_DAYS goes to genbanksansvarig. One the seller sold the ordinary way is
-    settled instead. Each under the queue's locks, and looked at again there.
+    The daily job (herdbook.py, #374 step 3), by days from the request's day: a request waiting for its seller
+    REMIND_DAYS reminds them, once (the mail's dedupe key), and one waiting ESCALATE_DAYS goes to genbanksansvarig, as
+    does at once one whose seller can no longer be asked. One the seller sold the ordinary way is settled instead.
+    Each under the queue's locks, and looked at there; one that fails is logged and the others go on.
     """
-    due = SaleRequest.select().where(
-        SaleRequest.state == "vantar", SaleRequest.created_at <= now - timedelta(days=REMIND_DAYS)
-    )
-    for request in list(due.order_by(SaleRequest.id)):
-        if _settle_sold([request]):
-            continue
+    escalated_ids = InboxItem.select(InboxItem.ref_id).where(InboxItem.ref_type == KIND)
+    waiting = SaleRequest.select().where(SaleRequest.state == "vantar", SaleRequest.id.not_in(escalated_ids))
+    for request in list(waiting.order_by(SaleRequest.id)):
         try:
             with DB_PROXY.atomic():
                 _lock_items([request])
                 lock_individual_for_edit(request.individual_id)
                 request = SaleRequest.select().where(SaleRequest.id == request.id).for_update().get()
-                if request.state != "vantar" or _escalations(request).exists():
+                if request.state != "vantar" or _escalations(request).exists() or _settle_locked(request, None):
                     continue
-                if request.created_at <= now - timedelta(days=ESCALATE_DAYS):
+                member = inbox.herd_holder(request.from_herd_id)
+                days = (now.date() - request.created_at.date()).days
+                if why := _unreachable(request.from_herd, member):
+                    _escalate(request, why)
+                elif days >= ESCALATE_DAYS:
                     _escalate(request, "frist")
-                else:
-                    _mail("forsaljning.paminnelse", inbox.herd_holder(request.from_herd_id), request, None)
+                elif days >= REMIND_DAYS:
+                    _mail("forsaljning.paminnelse", member, request, None)
         except HerdTrackingError:
             continue  # the rabbit changed meanwhile: tomorrow's run
+        except Exception:  # pylint: disable=broad-except  # one request's fault must not stop the others'
+            logger.exception("Sale request %s: the deadline job failed", request.id)

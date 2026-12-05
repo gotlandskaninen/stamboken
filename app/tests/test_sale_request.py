@@ -744,10 +744,10 @@ class TestEscalation(SaleRequestCase):
                 db.Membership.id == self.seller_herd.membership_id
             ).execute()
 
-        for name, setup, seller, why in (
-            ("no e-mail", self.unreachable, "G2", "saknar_epost"),
-            ("inactive", inactive, "G2", "saknar_epost"),
-            ("outside the genebank", self.outside, "GX1", "utanfor"),
+        for name, setup, seller, why, told in (
+            ("no e-mail", self.unreachable, "G2", "saknar_epost", [(self.seller.id, self.rabbit.id)]),  # an account
+            ("inactive", inactive, "G2", "saknar_epost", []),
+            ("outside the genebank", self.outside, "GX1", "utanfor", []),
         ):
             with self.subTest(name):
                 setup()
@@ -760,7 +760,7 @@ class TestEscalation(SaleRequestCase):
                     ("kontroll", "ny", self.gotland.id, self.buyer_herd.id, response.get_json()["id"], {"why": why}),
                 )
                 self.assertIn((self.manager.id, None), self.notices("ny_post"))
-                self.assertEqual((self.notices("forsaljning_begard"), self.mails("forsaljning.begaran")), ([], []))
+                self.assertEqual((self.notices("forsaljning_begard"), self.mails("forsaljning.begaran")), (told, []))
                 self.as_(self.owner)
                 [row] = self.client.get(URL, query_string={"herd": "G1"}).get_json()["sent"]
                 self.assertTrue(row["escalated"])
@@ -851,7 +851,8 @@ class TestEscalation(SaleRequestCase):
         [(row, subject, text)] = self.mails("forsaljning.paminnelse")
         self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
         self.assertEqual(subject, f"Påminnelse: godkänn försäljningen av {self.rabbit.number}")
-        self.assertIn("inom 7 dagar går begäran till genbanksansvarig", text)
+        day = sale_request.sv_date(created.date() + timedelta(days=sale_request.ESCALATE_DAYS))
+        self.assertIn(f"Svarar du inte före {day} går begäran till genbanksansvarig", text)
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())
         for _ in range(2):
             sale_request.run_deadlines(created + timedelta(days=sale_request.ESCALATE_DAYS))
@@ -861,6 +862,48 @@ class TestEscalation(SaleRequestCase):
         self.as_(self.seller)
         [row] = self.client.get(URL, query_string={"herd": "G2"}).get_json()["to_answer"]
         self.assertTrue(row["escalated"])
+
+    def test_a_seller_who_can_no_longer_be_asked(self):
+        request_id = self.ask().get_json()["id"]
+        self.unreachable()  # the address went after the request was sent
+        sale_request.run_deadlines(datetime.now(timezone.utc))
+        self.assertEqual((self.escalation().ref_id, self.escalation().ref_data), (request_id, {"why": "saknar_epost"}))
+        self.assertEqual(self.mails("forsaljning.paminnelse"), [])
+
+    def test_one_failing_request_does_not_stop_the_job(self):
+        (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 4, 1))
+        first = self.ask().get_json()["id"]
+        second = self.ask(number=other.number).get_json()["id"]
+        later = datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS)
+        with mock.patch.object(sale_request, "_unreachable", side_effect=[RuntimeError("fel"), None]):
+            sale_request.run_deadlines(later)
+        self.assertEqual(
+            [item.ref_id for item in db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND)], [second]
+        )
+        self.assertEqual(db.SaleRequest.get_by_id(first).state, "vantar")
+
+    def test_an_answer_while_the_job_escalates_asks_for_a_reload(self):
+        request_id = self.ask().get_json()["id"]
+        lock = sale_request.lock_individual_for_edit
+
+        def escalated_meanwhile(individual_id):  # the job committed while the answer waited for the rabbit
+            sale_request._escalate(db.SaleRequest.get_by_id(request_id), "frist")  # pylint: disable=protected-access
+            return lock(individual_id)
+
+        with mock.patch.object(sale_request, "lock_individual_for_edit", side_effect=escalated_meanwhile):
+            response = self.answer(request_id, "godkann")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ESCALATED_MEANWHILE))
+
+    def test_why_is_shown_to_the_genebanks_workers_only(self):
+        self.unreachable()
+        self.ask()
+        item = self.escalation()
+        for user, shown in ((self.manager, True), (self.mellerud_helper, False)):
+            with self.subTest(user.username):
+                self.as_(user)
+                detail = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
+                self.assertIsNone(detail["ref_data"])
+                self.assertEqual("sale_request" in detail, shown)
 
     def test_the_job_settles_an_ordinary_sale(self):
         request_id = self.ask().get_json()["id"]

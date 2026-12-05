@@ -482,6 +482,8 @@ def item_detail(item_id):
         return problem(exc.status, exc.title, exc.detail)
     item = InboxItem.get_by_id(item.id)
     detail = inbox.item_detail(item, current_user)
+    if item.ref_type == sale_request.KIND:  # why it came: in sale_request, for those who work its genebank only
+        detail["ref_data"] = None
     if inbox.can_handle(current_user, item.genebank_id):  # the register's holder, as _suggested shows the breeder
         held = sale_request.held_elsewhere(item, item.documents)
         for document in detail["documents"]:

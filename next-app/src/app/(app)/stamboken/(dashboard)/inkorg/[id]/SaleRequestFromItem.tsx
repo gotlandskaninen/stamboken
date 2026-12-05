@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useMode } from "@/lib/mode-context";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { fmtDate } from "../../arsrapport/lib";
 import { AnswerSaleDialog } from "../../min-besattning/SaleRequestDialogs";
 import type { EscalatedSale, HeldElsewhere } from "../lib";
@@ -96,10 +97,10 @@ export function SaleRequestFromItem({
           />
         </label>
         <p className={styles.muted}>
-          {held.herd} får en notis och ett mejl och godkänner eller avvisar
-          försäljningen till {buyer}. Kan {held.herd} inte få frågan går den
-          till genbanksansvarig. Avsändaren får veta att begäran är skickad.
-          Ärendet väntar på svaret.
+          {isOutsideGenebankHerd(held.herd)
+            ? `Kaninen är såld utanför genbanken, så begäran går till genbanksansvarig, som godkänner eller avvisar försäljningen till ${buyer}.`
+            : `${held.herd} får en notis och ett mejl och godkänner eller avvisar försäljningen till ${buyer}. Kan ${held.herd} inte få frågan går den till genbanksansvarig.`}{" "}
+          Avsändaren får veta att begäran är skickad. Ärendet väntar på svaret.
         </p>
         {error && (
           <p className="sb-meta" role="alert">

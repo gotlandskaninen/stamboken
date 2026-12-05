@@ -1517,24 +1517,31 @@ tidigare fråga gick dit.
 
 En begäran som säljaren inte kan få går direkt till genbanksansvarig: när huvudmedlemmen i säljarens
 besättning saknar e-post eller ett aktivt medlemskap (`saknar_epost`), och när kaninen står i GX1 eller MX1
-(`utanfor`). Det gäller både köparens egen begäran och handläggarens. En begäran som säljaren inte har svarat på
-får en påminnelse efter 7 dagar (`forsaljning.paminnelse`, en gång) och går till genbanksansvarig efter 14
-(`frist`). Det gör det dagliga jobbet `sale_request_deadlines` (klockan 07, `sale_request.run_deadlines`). Det
-stämmer också av en vanlig försäljning till köparen, som listan gör.
+(`utanfor`). Det gäller både köparens egen begäran och handläggarens. Har huvudmedlemmen ett konto men ingen
+e-post i matrikeln får kontot ändå notisen `forsaljning_begard`. En begäran som säljaren inte har svarat på
+får en påminnelse 7 dagar efter begärans dag (`forsaljning.paminnelse`, en gång, med dagen då den går vidare) och
+går till genbanksansvarig efter 14 dagar (`frist`). Det gör det dagliga jobbet `sale_request_deadlines`
+(klockan 07, `sale_request.run_deadlines`), som räknar hela dagar. Jobbet prövar också säljaren igen varje dag:
+har huvudmedlemmen tappat e-posten eller medlemskapet går begäran direkt dit (`saknar_epost`). Under låsen
+stämmer det av en vanlig försäljning till köparen, som listan gör. Går en begäran fel loggas den, och jobbet
+fortsätter med nästa.
 
 Hos genbanksansvarig betyder en post i köpets genbank: `kind` `kontroll`, `ref_type` `forsaljningsbegaran`,
 `ref_id` begärans id, köparens besättning som `herd` och `ref_data` `{"why": "frist"}`, utan avsändare och
 utan dokument. Det finns högst en sådan post per begäran. Genbanksansvariga i genbanken får notisen `ny_post`.
 Posten avgörs i sig själv, inte med köns knappar: `…/ta`, `…/ta-over`, `…/tilldela`, `…/lage`,
 `…/fraga-besattning` och `…/svara` ger 409, som för ett byte av kön, och "Tilldela besättning" tar inte med den.
-`GET /api/v2/inkorg/{id}` ger `sale_request`, med begärans fält som i Min besättnings lista
+`GET /api/v2/inkorg/{id}` ger `ref_data` `null` för posten, så att skälet bara syns för dem som arbetar
+genbanken, och för dem `sale_request`, med begärans fält som i Min besättnings lista
 (`id`, `number`, `name`, `sale_date`, `state`, `reason`, `herd` och `holder_name` för köparen, `escalated`),
 säljarens besättning i `seller`, skälet i ord i `why` och `decides`. `decides` är `true` för
 genbanksansvarig i köparens genbank och admin medan begäran väntar.
 
 Begäran väntar kvar medan posten är öppen. Säljaren kan fortfarande svara och köparen dra tillbaka den.
 Genbanksansvarig svarar i säljarens ställe med samma `…/godkann` och `…/avvisa` som säljaren, och får
-404 innan begäran har gått dit. Ett godkännande registrerar försäljningen från säljarens besättning, också
+404 innan begäran har gått dit. Gick begäran till genbanksansvarig medan ett svar väntade på kaninens lås blir
+svaret 409 ("Begäran har just gått till genbanksansvarig. Ladda om sidan och försök igen."): posten låses aldrig
+efter kaninen. Ett godkännande registrerar försäljningen från säljarens besättning, också
 från GX1 eller MX1. Köparen får `forsaljning.svar`, som säger att genbanksansvarig har svarat, och händelsen
 `forsaljning_slut` får anteckningen "Genbanksansvarig har godkänt försäljningen." (eller avvisat). Varje slut
 stänger posten (`klar`) med `forsaljning_slut` och `lage`. Säljaren får inget mejl när genbanksansvarig har

@@ -118,9 +118,13 @@ describe("SaleRequestFromItem (#374)", () => {
 
   it("asks for a rabbit sold outside the genebank too: genbanksansvarig answers (step 3)", () => {
     show(held({ herd: "GX1" }));
-    expect(
+    fireEvent.click(
       screen.getByRole("button", { name: "Skapa försäljningsbegäran" }),
+    );
+    expect(
+      screen.getByText(/begäran går till genbanksansvarig, som godkänner/),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/GX1 får en notis/)).not.toBeInTheDocument();
   });
 
   it("offers no request when one waits, without a herd or to others", () => {
