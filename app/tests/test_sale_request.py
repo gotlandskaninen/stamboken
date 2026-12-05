@@ -1,7 +1,7 @@
 """#374: a buyer asks the herd holding a rabbit to sell it to the buyer's herd, and the seller answers."""
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import utils.database as db
 import utils.inbox as inbox
@@ -372,9 +372,15 @@ class TestSaleRequestFromItem(SaleRequestCase):
     def take(self):
         inbox.take(self.reload(self.queue_item), self.helper, over=False)
 
-    def from_item(self, seller="G2", sale_date="2026-06-01", user=None, document=None, buyer="G1"):
+    def from_item(self, seller="G2", sale_date="2026-06-01", user=None, document=None, buyer="G1", number=None):
         self.as_(user or self.helper)
-        body = {"document": document or self.document_id, "sale_date": sale_date, "seller": seller, "buyer": buyer}
+        body = {
+            "document": document or self.document_id,
+            "number": number or self.rabbit.number,
+            "sale_date": sale_date,
+            "seller": seller,
+            "buyer": buyer,
+        }
         return self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran", json=body)
 
     def detail(self):
@@ -457,12 +463,13 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.detail()
         self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("godkand", "klar"))
 
-    def test_an_item_taken_back_meanwhile_is_left_alone(self):
+    def test_an_item_taken_back_meanwhile_hears_the_answer(self):
+        self.second_document()
         self.take()
         request_id = self.from_item().get_json()["id"]
         db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()
         self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
-        self.assertEqual(self.state(), "tagen")
+        self.assertEqual(self.state(), "tagen")  # the other document is left
         last = self.reload(self.queue_item).events.order_by(db.InboxEvent.id.desc()).get()
         self.assertEqual((last.kind, last.detail["state"]), (sale_request.ENDED_EVENT, "avvisad"))
         self.assertIn((self.helper.id, None), self.notices("svar"))  # the handler hears the answer
@@ -533,6 +540,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.take()
         request_id = self.from_item().get_json()["id"]
         self.as_(self.manager)
+        self.second_document()  # left: the answer does not close the item
         token = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/ta-over").get_json()["undo"]
         self.assertEqual(self.state(), "tagen")
         self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
@@ -554,7 +562,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         first = self.from_item().get_json()["id"]
         self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
         self.assertEqual(self.state(), "tagen")
-        response = self.from_item(document=second.id)
+        response = self.from_item(document=second.id, number=other.number)
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(self.answer(response.get_json()["id"], "avvisa", reason="Inte heller.").status_code, 200)
         self.assertEqual(self.state(), "klar")
@@ -603,3 +611,56 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.as_(self.owner)
         self.assertEqual(self.client.get(URL, query_string={"herd": "G1"}).status_code, 200)
         self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("godkand", "klar"))
+
+    def second_document(self):
+        (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 1))
+        reading = {"fields": {"individual": {"value": other.number, "source": "läst"}}, "checks": []}
+        second = db.InboxDocument.create(
+            item=self.queue_item.id,
+            original_path="inkorg/original/y.jpg",
+            sha256="2".rjust(64, "0"),
+            mime="image/jpeg",
+            proposal=reading,
+        )
+        return other, second
+
+    def test_answers_in_reverse_order_close_the_item(self):
+        other, second = self.second_document()
+        self.take()
+        first = self.from_item().get_json()["id"]
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
+        later = self.from_item(document=second.id, number=other.number).get_json()["id"]
+        self.assertEqual(self.answer(later, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.state(), "tagen")  # the first is left
+        self.assertEqual(self.answer(first, "avvisa", reason="Inte heller.").status_code, 200)
+        self.assertEqual(self.state(), "klar")
+
+    def test_a_saved_certificate_keeps_its_copy_to_make(self):
+        db.InboxDocument.update(individual=self.rabbit.id).where(db.InboxDocument.id == self.document_id).execute()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).done_at)
+        self.assertEqual(self.state(), "tagen")
+
+    def test_another_rabbit_than_the_form_showed_is_refused(self):
+        self.take()
+        response = self.from_item(number="G2-9999")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.NOT_HELD))
+
+    def test_the_answer_drops_the_sale_read_off_the_photo(self):
+        document = db.InboxDocument.get_by_id(self.document_id)
+        sale = {"buyer": {"name": "Köpare"}}
+        db.InboxDocument.update(
+            proposal={**document.proposal, "sale": sale}, interpretation={inbox.SALE_READING: sale}
+        ).where(db.InboxDocument.id == self.document_id).execute()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        inbox.log_event(self.reload(self.queue_item), self.helper, "fraga", to="avsandaren", text="Vilket datum?")
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.state(), "vantar_uppfodare")  # open: closing would drop it anyway
+        document = db.InboxDocument.get_by_id(self.document_id)
+        self.assertNotIn("sale", document.proposal)
+        self.assertNotIn(inbox.SALE_READING, document.interpretation)
+        since = datetime.now(timezone.utc) - timedelta(minutes=1)
+        self.assertTrue(inbox.sale_ended_since(self.queue_item.id, self.document_id, since))

@@ -77,6 +77,7 @@ export function SaleRequestFromItem({
             const res = await createSaleRequest(
               itemId,
               documentId,
+              held.number,
               held.herd,
               buyer,
               date,

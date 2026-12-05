@@ -7,13 +7,14 @@ import type { ActionResult } from "../actions";
 
 /**
  * "Skapa försäljningsbegäran" (#374): the item's handler asks `seller`, the
- * herd the item showed holding the rabbit `document`'s certificate is of, to
+ * herd the item showed holding `rabbit`, the one `document`'s certificate is of, to
  * sell it to `buyer`, the item's herd as the form showed it. The item then
  * waits for the seller's answer.
  */
 export async function createSaleRequest(
   id: number,
   document: number,
+  rabbit: string,
   seller: string,
   buyer: string,
   saleDate: string,
@@ -27,6 +28,7 @@ export async function createSaleRequest(
         expectedMode: env,
         body: JSON.stringify({
           document,
+          number: rabbit,
           seller,
           buyer,
           sale_date: saleDate,

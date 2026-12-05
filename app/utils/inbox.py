@@ -97,6 +97,7 @@ NOTICE_TEXTS = {
     "forsaljning_skickad": "Säljaren har fått frågan om försäljningen",
 }
 SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)
+SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once it is done
 SALE_REQUEST_NOTICES = (  # utils/sale_request.py
     "forsaljning_begard",
     "forsaljning_godkand",
@@ -489,6 +490,7 @@ def sale_ended_since(item_id, document_id, since):
             kind == "kopia"
             or (kind == "dokument" and {"dismissed", "doc_type"} & set(detail.get("fields", [])))
             or (kind == "sparad" and detail.get("action") in ("overlatelse", "bevis"))
+            or kind == SALE_REQUEST_ENDED
         ):
             return True
     return False

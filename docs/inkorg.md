@@ -1447,9 +1447,9 @@ anmält köp, kön, årsrapportens foto) och en post med en årsblankett får in
 ### `POST /api/v2/inkorg/{id}/forsaljningsbegaran`
 
 **Vem:** handläggaren, med posten i läget `tagen` och en besättning vald. Kroppen är
-`{"document": 31, "seller": "G2", "buyer": "G1", "sale_date": "2026-06-01"}`. Kaninen är dokumentets
-`held_elsewhere`. `seller` och `buyer` är besättningarna som formuläret visade. Har kaninen eller posten bytt
-besättning sedan dess blir svaret 409.
+`{"document": 31, "number": "G2-2501", "seller": "G2", "buyer": "G1", "sale_date": "2026-06-01"}`. Kaninen är
+dokumentets `held_elsewhere`. `number`, `seller` och `buyer` är kaninen och besättningarna som formuläret
+visade. Har något av dem ändrats sedan dess blir svaret 409.
 
 Begäran går från besättningen som har kaninen till postens besättning, med postens uppladdare som den
 som bad. Samma regler gäller som när köparen själv begär kaninen (`sale_request.py`). Säljaren
@@ -1461,8 +1461,10 @@ Svaret är 201 `{"id": 5}`.
 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
-dokumentet klart. Posten flyttas bara medan den väntar på just den begäran, alltså när ingen senare fråga
-eller begäran har skickats. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
+dokumentet klart och tar bort försäljningen som lästes av fotot (händelsen får då `document`). Ett sparat
+intyg vars kopia inte är gjord behåller sitt steg. Posten flyttas bara medan den väntar på just den begäran,
+alltså när ingen senare fråga eller begäran har skickats, eller när handläggaren har den (`tagen`) och inget
+dokument återstår. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
 `forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
 har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
 köparen tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen `svar`, också när

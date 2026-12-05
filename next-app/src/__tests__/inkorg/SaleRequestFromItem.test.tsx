@@ -71,6 +71,7 @@ describe("SaleRequestFromItem (#374)", () => {
       expect(createSaleRequest).toHaveBeenCalledWith(
         12,
         31,
+        "G2-2501",
         "G9002",
         "G9001",
         "2026-06-01",

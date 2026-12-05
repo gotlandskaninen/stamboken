@@ -133,15 +133,16 @@ HANDLER_TEXTS = {
     PROPOSED: "Säljaren har redan rapporterat försäljningen. Den väntar på godkännande i årsrapportens statusvy.",
 }
 SENT = inbox.SALE_REQUEST_EVENT
-ENDED_EVENT = "forsaljning_slut"  # the item's event when a request made from it ends, waiting or not
+ENDED_EVENT = inbox.SALE_REQUEST_ENDED
 NOT_HELD = "Dokumentets kanin står inte hos en annan besättning i genbanken. Ladda om posten."
 OTHER_BUYER = "Postens besättning har ändrats. Ladda om posten."
 
 
-def create_for_item(user, item, document_id, sale_date, seller_code, buyer_code) -> SaleRequest:
+def create_for_item(user, item, document_id, number, sale_date, seller_code, buyer_code) -> SaleRequest:
     """
     The handler's request from `item`, locked by the caller, for the rabbit `document_id`'s certificate is of: from
-    the herd holding it, `seller_code` as the item showed it, to the item's herd, `buyer_code` as the form showed it.
+    the herd holding it, `seller_code` as the item showed it, to the item's herd, `buyer_code` as the form showed it;
+    `number` is the rabbit the form showed.
     The item's sender is the one who asked, and hears that the request is sent; the item waits for the seller.
     """
     inbox.require_handler(item, user)
@@ -155,7 +156,7 @@ def create_for_item(user, item, document_id, sale_date, seller_code, buyer_code)
         raise SaleRequestError(400, "Ange dokumentet.", field="document")
     document = inbox.document_of(item, document_id)
     found = _held(item, document)
-    if found is None or found[1].herd in OUTSIDE_GENEBANK_HERDS:
+    if found is None or found[1].herd in OUTSIDE_GENEBANK_HERDS or found[0].number != number:
         raise SaleRequestError(409, NOT_HELD)
     rabbit, herd = found[0], item.herd
     try:
@@ -298,10 +299,12 @@ def _end(request, state, user, *, told=False, **fields) -> bool:
 def _ended(request, state, user, told):
     """
     Its queue item (unless purged) gets the end in its history, also when it no longer waits: Ångra then no longer
-    puts back a wait that is over. An answer makes the request's document done. The item moves only while it waits
-    for this request, with no later question or request: closed ("klar") when nothing else is left to work, else
-    back to its handler ("tagen"), as when the request was taken back. Otherwise its handler gets a notice. A sender
-    the answer's mail did not tell (an ordinary sale settled it, or the sender has no address) gets inlasning.klar.
+    puts back a wait that is over. An answer makes the request's document done, with the sale read off it gone,
+    unless it was saved and its copy is still to be made. The item closes ("klar") once no document is left, when it
+    waited for this request (no later question or request) or its handler has it ("tagen"); it goes back to its
+    handler ("tagen") when it waited for this request and the request was taken back or a document is left.
+    Otherwise its handler gets a notice. A sender the answer's mail did not tell (an ordinary sale settled it, or the
+    sender has no address) gets inlasning.klar.
     """
     if request.inbox_item_id is None:
         return
@@ -309,22 +312,32 @@ def _ended(request, state, user, told):
     if item is None:
         return
     sent = item.events.where(InboxEvent.kind == SENT, InboxEvent.detail.contains({"request": request.id})).first()
-    document_id = (sent.detail or {}).get("document") if sent else None
-    if state != "atertagen" and document_id is not None:
-        InboxDocument.update(done_at=inbox.now()).where(
-            InboxDocument.id == document_id, InboxDocument.done_at.is_null(True)
-        ).execute()
-    inbox.log_event(item, user, ENDED_EVENT, request=request.id, state=state, note=ENDED[state])
+    document = item.documents.where(InboxDocument.id == (sent.detail or {}).get("document")).first() if sent else None
+    done = {}
+    if state != "atertagen" and document and document.done_at is None and document.individual_id is None:
+        document.done_at = inbox.now()
+        inbox.drop_sale_reading(document)
+        document.save()
+        done = {"document": document.id}  # inbox.sale_ended_since: a reading made meanwhile is not stored
+    inbox.log_event(item, user, ENDED_EVENT, request=request.id, state=state, note=ENDED[state], **done)
     last = item.events.where(InboxEvent.kind.in_(("fraga", SENT))).order_by(InboxEvent.id.desc()).first()
-    if item.state != "vantar_uppfodare" or sent is None or last.id != sent.id:
-        if item.state in inbox.OPEN_STATES and item.assigned_to_id not in (None, user and user.id):
+    waited = item.state == "vantar_uppfodare" and sent is not None and last.id == sent.id
+    left = item.documents.where(InboxDocument.done_at.is_null(True)).exists()
+    if state != "atertagen" and not left and (waited or item.state == "tagen"):
+        to = "klar"
+    elif waited:
+        to = "tagen"
+    else:
+        to = None
+    if to != "tagen" and not waited and item.state in inbox.OPEN_STATES:
+        if item.assigned_to_id not in (None, user and user.id):  # it did not wait for this: tell its handler
             inbox.notify(item.assigned_to_id, "svar", item)
+    if to is None:
         return
-    others = item.documents.where(InboxDocument.done_at.is_null(True)).exists()
-    to = "tagen" if state == "atertagen" or others else "klar"
+    previous = item.state
     inbox._set_state(item, to)  # pylint: disable=protected-access
     item.save()
-    inbox.log_event(item, user, "lage", **{"from": "vantar_uppfodare", "to": to})
+    inbox.log_event(item, user, "lage", **{"from": previous, "to": to})
     if to == "tagen":
         if item.assigned_to_id is not None:
             inbox.notify(item.assigned_to_id, "svar", item)
