@@ -87,9 +87,11 @@ function RabbitRowImpl({
 }: RabbitRowProps) {
   const e = entry ?? EMPTY_ENTRY;
   const [viktOk, setViktOk] = React.useState<string | null>(null);
-  const [annat, setAnnat] = React.useState(
-    !!e.ej_vagd && !(EJ_VAGD_REASONS as readonly string[]).includes(e.ej_vagd),
-  );
+  const custom =
+    !!e.ej_vagd && !(EJ_VAGD_REASONS as readonly string[]).includes(e.ej_vagd);
+  const [annatChosen, setAnnat] = React.useState(custom);
+  // an entry that comes after the mount (a local copy, a 409's draft) shows its own text too
+  const annat = annatChosen || custom;
   const [prevVikt, setPrevVikt] = React.useState(""); // the weight Ej vägd cleared: back when it is turned off
   const errId = `err-${r.id}`;
   const set = (patch: Partial<Entry>) => onChange(r.id, patch);
@@ -312,7 +314,10 @@ function RabbitRowImpl({
                   aria-label="Annat skäl"
                   maxLength={200}
                   value={e.ej_vagd ?? ""}
-                  onChange={(ev) => set({ ej_vagd: ev.target.value })}
+                  onChange={(ev) => {
+                    setAnnat(true); // emptied, a restored text keeps its field
+                    set({ ej_vagd: ev.target.value });
+                  }}
                 />
               )}
             </div>
