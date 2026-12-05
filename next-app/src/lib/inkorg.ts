@@ -54,6 +54,7 @@ export interface Notice {
   text: string;
   item_id: number | null;
   individual_number: string | null;
+  herd?: string | null; // #374: the herd a sale request's notice is about
   created_at: string;
   read_at: string | null;
 }
@@ -137,10 +138,15 @@ export function planImage(
 
 /** Where a notice leads: a rabbit's page, `klar` to Mina inskick, the rest to the queue. */
 export function noticeHref(
-  n: Pick<Notice, "kind" | "item_id" | "individual_number">,
+  n: Pick<Notice, "kind" | "item_id" | "individual_number" | "herd">,
 ): string {
   if (n.kind === "kopare_adresskontroll" && n.individual_number != null)
     return `/stamboken/notiser/koparadress/${encodeURIComponent(n.individual_number)}`;
+  // #374: the seller answers, and the buyer reads a rejection's reason, under Min besättning
+  if (n.kind === "forsaljning_begard" || n.kind === "forsaljning_avvisad")
+    return n.herd
+      ? `/stamboken/min-besattning?herd=${encodeURIComponent(n.herd)}`
+      : "/stamboken/min-besattning";
   if (n.individual_number != null)
     return `/stamboken/individ/${encodeURIComponent(n.individual_number)}`;
   if (n.item_id == null) return "/stamboken/inskick";

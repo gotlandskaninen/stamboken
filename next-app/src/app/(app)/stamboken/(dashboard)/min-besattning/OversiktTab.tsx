@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,6 +19,13 @@ import BesattningCard from "./BesattningCard";
 import KontaktCard from "./KontaktCard";
 import { fmtDate, type MyReport } from "../arsrapport/lib";
 import OnboardingChecklist from "./OnboardingChecklist";
+import {
+  retractSaleRequest,
+  type SaleRequest,
+  type SaleRequests,
+} from "./actions";
+import { AnswerSaleDialog, RequestRabbitDialog } from "./SaleRequestDialogs";
+import { useMode } from "@/lib/mode-context";
 import styles from "./min-besattning.module.css";
 
 const RegisterRabbitDialog = dynamic(
@@ -35,6 +42,7 @@ interface OversiktTabProps {
   herdNumber: string;
   genebankId: number | null;
   reportTodo?: MyReport | null;
+  saleRequests?: SaleRequests | null;
   onGoTab: (tab: TabValue) => void;
   onNewLitter: () => void;
   onNewMating: () => void;
@@ -45,6 +53,7 @@ interface Todo {
   badgeCls: string;
   text: string;
   href?: string;
+  onClick?: () => void;
 }
 
 export default function OversiktTab({
@@ -53,6 +62,7 @@ export default function OversiktTab({
   herdNumber,
   genebankId,
   reportTodo,
+  saleRequests,
   onGoTab,
   onNewLitter,
   onNewMating,
@@ -60,6 +70,11 @@ export default function OversiktTab({
   const router = useRouter();
   const { t } = useTranslation();
   const [addOpen, setAddOpen] = useState(false);
+  const env = useMode();
+  const [asking, setAsking] = useState(false);
+  const [answering, setAnswering] = useState<SaleRequest | null>(null);
+  const [retractError, setRetractError] = useState<string | null>(null);
+  const [retracting, startRetract] = useTransition();
   const individuals: Individual[] = herd?.individuals || [];
 
   const active = individuals.filter((i) => rabbitStatus(i) === "Aktiv");
@@ -149,6 +164,14 @@ export default function OversiktTab({
         href: breedingHref(b.id),
       });
     }
+  }
+  for (const r of saleRequests?.to_answer ?? []) {
+    todos.push({
+      badge: "Försäljning",
+      badgeCls: "sb-badge-skog",
+      text: `${r.herd}${r.holder_name ? ` (${r.holder_name})` : ""} ber dig godkänna försäljningen av ${r.number}${r.name ? ` ${r.name}` : ""}.`,
+      onClick: () => setAnswering(r),
+    });
   }
   for (const b of matings) {
     const day = Math.floor(
@@ -260,6 +283,14 @@ export default function OversiktTab({
                     <p>
                       {todo.href ? (
                         <Link href={todo.href}>{todo.text}</Link>
+                      ) : todo.onClick ? (
+                        <button
+                          type="button"
+                          className={`sb-link ${styles["mb-todo-link"]}`}
+                          onClick={todo.onClick}
+                        >
+                          {todo.text}
+                        </button>
                       ) : (
                         todo.text
                       )}
@@ -299,11 +330,69 @@ export default function OversiktTab({
             </div>
           </MbCard>
 
+          <MbCard title="Köpta kaniner">
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              style={{ width: "100%" }}
+              onClick={() => setAsking(true)}
+            >
+              Begär en kanin du har köpt
+            </button>
+            {(saleRequests?.sent ?? []).map((r) => (
+              <div key={r.id} className={styles["mb-todo"]}>
+                <p>
+                  {r.number}
+                  {r.name ? ` ${r.name}` : ""} från {r.herd}:{" "}
+                  {r.state === "vantar"
+                    ? "väntar på svar från säljaren."
+                    : r.state === "godkand"
+                      ? "godkänd, kaninen står i din besättning."
+                      : `avvisad. Skäl: ${r.reason}`}
+                </p>
+                {r.state === "vantar" && (
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-ghost sb-btn-sm"
+                    disabled={retracting}
+                    onClick={() =>
+                      startRetract(async () => {
+                        setRetractError(null);
+                        const result = await retractSaleRequest(r.id, env);
+                        if (result.success) router.refresh();
+                        else setRetractError(result.error);
+                      })
+                    }
+                  >
+                    Dra tillbaka
+                  </button>
+                )}
+              </div>
+            ))}
+            {retractError && (
+              <p className="sb-meta" role="alert">
+                {retractError}
+              </p>
+            )}
+          </MbCard>
+
           <BesattningCard herd={herd} herdNumber={herdNumber} />
           <KontaktCard herd={herd} herdNumber={herdNumber} />
         </div>
       </div>
 
+      {asking && (
+        <RequestRabbitDialog
+          herd={herdNumber}
+          onClose={() => setAsking(false)}
+        />
+      )}
+      {answering && (
+        <AnswerSaleDialog
+          request={answering}
+          onClose={() => setAnswering(null)}
+        />
+      )}
       {addOpen && (
         <RegisterRabbitDialog
           open

@@ -35,6 +35,7 @@ from utils.database import (
     Notice,
     NoticeSetting,
     SaleProposal,
+    SaleRequest,
     User,
     YearlyHerdReport,
     YearlyReportRound,
@@ -90,7 +91,11 @@ NOTICE_TEXTS = {
     "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
+    "forsaljning_begard": "En köpare ber dig godkänna en försäljning",
+    "forsaljning_godkand": "Säljaren har godkänt försäljningen",
+    "forsaljning_avvisad": "Säljaren har avvisat försäljningen",
 }
+SALE_REQUEST_NOTICES = ("forsaljning_begard", "forsaljning_godkand", "forsaljning_avvisad")  # utils/sale_request.py
 DOC_TYPES = ("intyg", "bevis", "arsblankett", "annat")
 CERT_FORMATS = ("handskrivet", "datorskrivet", "v1_pdf", "intyg_b", "digitalt_v2")
 OPENED_EVERY = timedelta(hours=1)
@@ -1564,8 +1569,15 @@ def sex_change(item):
 
 
 def _notice_rabbit_numbers(user, notices):
-    """Only a current manager or admin sees the number. Address reviews belong to the sale's genebank."""
-    visible = {}
+    """
+    Only a current manager or admin sees the number. Address reviews belong to the sale's genebank. A sale request's
+    parties see it: the seller holds the rabbit and the buyer typed its number (#374).
+    """
+    parties = {n.id: n.individual_id for n in notices if n.individual_id and n.kind in SALE_REQUEST_NOTICES}
+    rabbits = Individual.select(Individual.id, Individual.number).where(Individual.id.in_(set(parties.values())))
+    numbers = dict(rabbits.tuples()) if parties else {}
+    visible = {notice: numbers[rabbit] for notice, rabbit in parties.items() if rabbit in numbers}
+    notices = [n for n in notices if n.id not in parties]
     for review in (False, True):
         about = {
             n.id: n.individual_id for n in notices if n.individual_id and (n.kind == "kopare_adresskontroll") == review
@@ -1595,12 +1607,42 @@ def _notice_text(notice, number):
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 
+def _sale_request_herds(user, notices):
+    """
+    #374: the herd a sale request's notice is about, for its link to Min besättning: the seller's for a new request,
+    the buyer's for an answer. The request is the rabbit's latest made before the notice with the user's herd on
+    that side, so another buyer's or seller's herd is never shown.
+    """
+    about = [n for n in notices if n.individual_id and n.kind in SALE_REQUEST_NOTICES]
+    if not about:
+        return {}
+    mine = user.effective_herd_ids()
+    seller, buyer = Herd.alias(), Herd.alias()
+    requests = list(
+        SaleRequest.select(SaleRequest.individual, SaleRequest.created_at, seller.id, seller.herd, buyer.id, buyer.herd)
+        .join(seller, on=(SaleRequest.from_herd == seller.id))
+        .switch(SaleRequest)
+        .join(buyer, on=(SaleRequest.to_herd == buyer.id))
+        .where(SaleRequest.individual.in_({n.individual_id for n in about}))
+        .order_by(SaleRequest.id)
+        .tuples()
+    )
+    herds = {}
+    for n in about:
+        side = 2 if n.kind == "forsaljning_begard" else 4  # the seller's herd id, or the buyer's; its code follows
+        made = [r for r in requests if r[0] == n.individual_id and r[1] <= n.created_at and r[side] in mine]
+        if made:
+            herds[n.id] = made[-1][side + 1]
+    return herds
+
+
 def notices_json(user, *, unread_only, limit, offset):
     query = Notice.select().where(Notice.user == user.id)
     if unread_only:
         query = query.where(Notice.read_at.is_null(True))
     rows = list(query.order_by(Notice.created_at.desc(), Notice.id.desc()).limit(limit).offset(offset))
     numbers = _notice_rabbit_numbers(user, rows)
+    herds = _sale_request_herds(user, rows)
     return [
         {
             "id": n.id,
@@ -1608,6 +1650,7 @@ def notices_json(user, *, unread_only, limit, offset):
             "text": _notice_text(n, numbers.get(n.id)),
             "item_id": n.item_id,
             "individual_number": numbers.get(n.id),
+            "herd": herds.get(n.id),
             "created_at": _iso(n.created_at),
             "read_at": _iso(n.read_at),
         }
@@ -2130,7 +2173,11 @@ def _digest_mail(params):
         return None
     notices = list(
         Notice.select()
-        .where((Notice.user == user.id) & Notice.read_at.is_null(True) & (Notice.kind != "klar"))
+        .where(
+            (Notice.user == user.id)
+            & Notice.read_at.is_null(True)
+            & Notice.kind.not_in(("klar", *SALE_REQUEST_NOTICES))
+        )  # each has its own mail
         .order_by(Notice.created_at, Notice.id)
     )
     numbers = _notice_rabbit_numbers(user, notices)

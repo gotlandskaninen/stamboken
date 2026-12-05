@@ -175,8 +175,9 @@ docker exec "$CONTAINER" psql -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 -c \
 # older schema) is fine; notice_setting, a user preference, is copied. Login
 # codes and previous addresses are excluded too: unconfirmed and abandoned addresses
 # have no place in the test environment.
-# The yearly report's drafts, change requests and sale proposals hold unsent text or buyer data.
-SKIP_QUEUE_DATA="--exclude-table-data='mail_*' --exclude-table-data='inbox_*' --exclude-table-data=notice --exclude-table-data='gmail_*' --exclude-table-data=login_code --exclude-table-data=member_previous_address --exclude-table-data=yearly_report_draft --exclude-table-data=member_change_request --exclude-table-data=sale_proposal"
+# The yearly report's drafts, change requests and sale proposals hold unsent text or buyer data; a buyer's
+# request (#374) holds a seller's free-text reason, and the demo must not act on production's open requests.
+SKIP_QUEUE_DATA="--exclude-table-data='mail_*' --exclude-table-data='inbox_*' --exclude-table-data=notice --exclude-table-data='gmail_*' --exclude-table-data=login_code --exclude-table-data=member_previous_address --exclude-table-data=yearly_report_draft --exclude-table-data=member_change_request --exclude-table-data=sale_proposal --exclude-table-data=sale_request"
 echo "Syncing $SOURCE_DB -> $STAGING_DB via pg_dump..."
 # ON_ERROR_STOP=1 aborts psql on the first SQL error; the
 # outer set -Eeo pipefail then fires the ERR trap so the failure telemetry row

@@ -1,9 +1,27 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import "@/i18n";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh }),
+}));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+const sale = {
+  findSaleRabbit: vi.fn(),
+  sendSaleRequest: vi.fn(),
+  approveSaleRequest: vi.fn(),
+  rejectSaleRequest: vi.fn(),
+  retractSaleRequest: vi.fn(),
+};
+vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => sale);
 // The add dialog is loaded with next/dynamic; a stub that shows its herd is enough.
 vi.mock("next/dynamic", () => ({
   default:
@@ -235,5 +253,157 @@ describe("OversiktTab Snabbåtgärder", () => {
     expect(
       screen.queryByRole("button", { name: /genbanksintyg/ }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("OversiktTab försäljning som köparen begär (#374)", () => {
+  const request = {
+    id: 7,
+    number: "G2-2501",
+    name: "Kanel",
+    sale_date: "2026-06-01",
+    state: "vantar" as const,
+    reason: null,
+    herd: "G9001",
+    holder_name: "Anna Andersson",
+    created_at: "2026-06-02T10:00:00+00:00",
+  };
+  const renderWith = (saleRequests: unknown) =>
+    render(
+      <OversiktTab
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={[]}
+        herdNumber="G9001"
+        genebankId={1}
+        saleRequests={saleRequests as any}
+        onGoTab={vi.fn()}
+        onNewLitter={vi.fn()}
+        onNewMating={vi.fn()}
+      />,
+    );
+
+  it("lets the seller correct the date and approve", async () => {
+    sale.approveSaleRequest.mockResolvedValue({
+      success: true,
+      data: { state: "godkand" },
+    });
+    renderWith({ to_answer: [request], sent: [] });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "G9001 (Anna Andersson) ber dig godkänna försäljningen av G2-2501 Kanel.",
+      }),
+    );
+    const date = screen.getByLabelText("Säljdatum");
+    expect(date).toHaveValue("2026-06-01");
+    fireEvent.change(date, { target: { value: "2026-05-20" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Godkänn försäljningen" }),
+    );
+    await waitFor(() =>
+      expect(sale.approveSaleRequest).toHaveBeenCalledWith(
+        7,
+        "2026-05-20",
+        "prod",
+      ),
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("asks the seller for a reason before rejecting", async () => {
+    sale.rejectSaleRequest.mockResolvedValue({
+      success: false,
+      error: "Begäran är redan besvarad.",
+    });
+    renderWith({ to_answer: [request], sent: [] });
+    fireEvent.click(screen.getByRole("button", { name: /ber dig godkänna/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Avvisa" }));
+    const reject = screen.getByRole("button", { name: "Avvisa begäran" });
+    expect(reject).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Skäl/), {
+      target: { value: "Inte såld" },
+    });
+    fireEvent.click(reject);
+    await waitFor(() =>
+      expect(sale.rejectSaleRequest).toHaveBeenCalledWith(
+        7,
+        "Inte såld",
+        "prod",
+      ),
+    );
+    expect(
+      await screen.findByText("Begäran är redan besvarad."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the buyer the rabbit and its herd before sending", async () => {
+    sale.findSaleRabbit.mockResolvedValue({
+      success: true,
+      data: { number: "G2-2501", name: "Kanel", herd: "G2" },
+    });
+    sale.sendSaleRequest.mockResolvedValue({ success: true, data: { id: 8 } });
+    renderWith({ to_answer: [], sent: [] });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Begär en kanin du har köpt" }),
+    );
+    fireEvent.change(screen.getByLabelText("Individnummer"), {
+      target: { value: "g2-2501" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+    expect(
+      await screen.findByText("G2-2501 Kanel står i besättning G2."),
+    ).toBeInTheDocument();
+    expect(sale.findSaleRabbit).toHaveBeenCalledWith(
+      "G9001",
+      "g2-2501",
+      "prod",
+    );
+    const send = screen.getByRole("button", { name: "Skicka begäran" });
+    expect(send).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Säljdatum"), {
+      target: { value: "2026-06-01" },
+    });
+    fireEvent.click(send);
+    expect(
+      await screen.findByText(/Begäran är skickad till G2/),
+    ).toBeInTheDocument();
+    expect(sale.sendSaleRequest).toHaveBeenCalledWith(
+      "G9001",
+      "G2-2501",
+      "G2",
+      "2026-06-01",
+      "prod",
+    );
+  });
+
+  it("lists the buyer's requests, with a rejection's reason", async () => {
+    sale.retractSaleRequest.mockResolvedValue({
+      success: true,
+      data: { state: "atertagen" },
+    });
+    renderWith({
+      to_answer: [],
+      sent: [
+        { ...request, herd: "G2", holder_name: null },
+        {
+          ...request,
+          id: 9,
+          number: "G2-2502",
+          name: null,
+          herd: "G2",
+          state: "avvisad",
+          reason: "Inte såld",
+        },
+      ],
+    });
+    expect(
+      screen.getByText("G2-2501 Kanel från G2: väntar på svar från säljaren."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("G2-2502 från G2: avvisad. Skäl: Inte såld"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dra tillbaka" }));
+    await waitFor(() =>
+      expect(sale.retractSaleRequest).toHaveBeenCalledWith(7, "prod"),
+    );
   });
 });

@@ -5,6 +5,7 @@ import { getUser } from "@/lib/auth";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { fetchApi } from "@/lib/api";
 import type { MyReport } from "../arsrapport/lib";
+import type { SaleRequests } from "./actions";
 import { startPage } from "../admin/_components/navConfig";
 import MinBesattningContent from "./min-besattning-content";
 
@@ -42,11 +43,15 @@ export default async function MinBesattningPage({
   }
 
   // Fetch herd + breeding data in parallel
-  const [herdResult, breedingResult, reportsResult] = await Promise.allSettled([
-    fetchApi(`/herd/${userHerdNumber}`),
-    fetchApi<{ breedings: any[] }>(`/breeding/${userHerdNumber}`),
-    fetchApi<{ reports: MyReport[] }>("/v2/arsrapport/mina"),
-  ]);
+  const [herdResult, breedingResult, reportsResult, salesResult] =
+    await Promise.allSettled([
+      fetchApi(`/herd/${userHerdNumber}`),
+      fetchApi<{ breedings: any[] }>(`/breeding/${userHerdNumber}`),
+      fetchApi<{ reports: MyReport[] }>("/v2/arsrapport/mina"),
+      fetchApi<SaleRequests>(
+        `/v2/forsaljningsbegaran?${new URLSearchParams({ herd: userHerdNumber })}`,
+      ),
+    ]);
   // An open round whose report is not submitted: a to-do on the overview.
   const reportTodo =
     (reportsResult.status === "fulfilled"
@@ -56,6 +61,9 @@ export default async function MinBesattningPage({
         )
       : null) ?? null;
 
+  // #374: the requests to answer as the seller and those sent as the buyer
+  const saleRequests =
+    salesResult.status === "fulfilled" ? salesResult.value : null;
   const herd = herdResult.status === "fulfilled" ? herdResult.value : null;
   const breedings =
     breedingResult.status === "fulfilled"
@@ -78,6 +86,7 @@ export default async function MinBesattningPage({
         herdNumber={userHerdNumber}
         initialTab={initialTab}
         reportTodo={reportTodo}
+        saleRequests={saleRequests}
         herdFetchFailed={herdResult.status === "rejected"}
       />
     </Suspense>

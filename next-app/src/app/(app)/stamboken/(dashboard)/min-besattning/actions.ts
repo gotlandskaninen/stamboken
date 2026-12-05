@@ -752,3 +752,104 @@ export async function unpromoteBunny(
     return { success: false, error: "unexpected_error" };
   }
 }
+
+// #374: a buyer asks the herd holding a rabbit to sell it to the buyer's herd; the seller answers.
+export interface SaleRequest {
+  id: number;
+  number: string;
+  name: string | null;
+  sale_date: string;
+  state: "vantar" | "godkand" | "avvisad";
+  reason: string | null;
+  /** The other party's herd: the buyer's for the seller, the seller's for the buyer */
+  herd: string;
+  /** The buyer herd's main member, shown to the seller only */
+  holder_name: string | null;
+  created_at: string;
+}
+
+export interface SaleRequests {
+  to_answer: SaleRequest[];
+  sent: SaleRequest[];
+}
+
+export interface SaleRabbit {
+  number: string;
+  name: string | null;
+  herd: string;
+}
+
+async function saleRequestCall<T>(
+  path: string,
+  init: { method?: string; body?: unknown },
+  env: Mode,
+): Promise<ActionResult<T> & { field?: string }> {
+  try {
+    const data = await fetchApi<T>(`/v2/forsaljningsbegaran${path}`, {
+      method: init.method,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      expectedMode: env,
+    });
+    if (init.method === "POST") revalidatePath("/stamboken/min-besattning");
+    return { success: true, data };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const field = e.extensions.field;
+      return {
+        success: false,
+        error: e.detail,
+        status: e.status,
+        ...(typeof field === "string" ? { field } : {}),
+      };
+    }
+    console.error("saleRequest failed:", path, e);
+    return { success: false, error: "Det gick inte just nu. Försök igen." };
+  }
+}
+
+export async function findSaleRabbit(herd: string, number: string, env: Mode) {
+  const query = new URLSearchParams({ herd, number });
+  return saleRequestCall<SaleRabbit>(`/kanin?${query}`, {}, env);
+}
+
+export async function sendSaleRequest(
+  herd: string,
+  number: string,
+  seller: string, // the herd the buyer was shown: a different holder by now is refused
+  saleDate: string,
+  env: Mode,
+) {
+  return saleRequestCall<{ id: number }>(
+    "",
+    { method: "POST", body: { herd, number, seller, sale_date: saleDate } },
+    env,
+  );
+}
+
+export async function approveSaleRequest(
+  id: number,
+  saleDate: string,
+  env: Mode,
+) {
+  return saleRequestCall<{ state: string }>(
+    `/${id}/godkann`,
+    { method: "POST", body: { sale_date: saleDate } },
+    env,
+  );
+}
+
+export async function rejectSaleRequest(id: number, reason: string, env: Mode) {
+  return saleRequestCall<{ state: string }>(
+    `/${id}/avvisa`,
+    { method: "POST", body: { reason } },
+    env,
+  );
+}
+
+export async function retractSaleRequest(id: number, env: Mode) {
+  return saleRequestCall<{ state: string }>(
+    `/${id}/dra-tillbaka`,
+    { method: "POST", body: {} },
+    env,
+  );
+}
