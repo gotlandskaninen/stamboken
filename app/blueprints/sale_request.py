@@ -53,7 +53,9 @@ def list_requests():
 def create_request():
     body = _body()
     try:
-        created = sale_request.create(_user(), body.get("herd"), body.get("number"), body.get("sale_date"))
+        created = sale_request.create(
+            _user(), body.get("herd"), body.get("number"), body.get("sale_date"), body.get("seller")
+        )
     except sale_request.SaleRequestError as exc:
         return _refused(exc)
     except HerdTrackingError as exc:  # the lock helper's 409: the rabbit's litter changed meanwhile

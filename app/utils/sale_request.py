@@ -38,6 +38,10 @@ MOVED = "Kaninen står inte längre i din besättning. Avvisa begäran."
 NO_REASON = "Skriv varför du avvisar begäran."
 # shortcut: until the request can go straight to genbanksansvarig (#374 step 3), a seller nobody can mail is refused
 UNREACHABLE = "Säljaren kan inte få frågan i Stamboken. Kontakta genbanksansvarig."
+NO_CERTIFICATE = (
+    "Kaninen har inget intyg. Utan intyg kan den inte säljas till en besättning i genbanken. Kontakta genbanksansvarig."
+)
+OTHER_SELLER = "Kaninen har bytt besättning sedan du sökte. Sök igen."
 ONLY = {"from_herd": "Bara säljarens besättning svarar på begäran.", "to_herd": "Bara köparen drar tillbaka begäran."}
 
 
@@ -96,20 +100,27 @@ def _seller(rabbit, herd):
         raise SaleRequestError(409, "Kaninen är såld utanför genbanken. Kontakta genbanksansvarig.", field="number")
     if not rabbit.alive:
         raise SaleRequestError(409, "Kaninen är registrerad som död.", field="number")
+    if not (rabbit.certificate or rabbit.digital_certificate):  # as_dict's is_registered, which _validate_sale reads
+        raise SaleRequestError(409, NO_CERTIFICATE, field="number")
     return seller
 
 
-def create(user, herd_code, number, sale_date) -> SaleRequest:
-    """The buyer's request; the seller's main member hears of it by notice and mail."""
+def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
+    """
+    The buyer's request to `seller_code`, the herd the buyer was shown; the seller's main member hears of it by notice
+    and mail.
+    """
     herd, rabbit, _ = find(user, herd_code, number)
     sale_date = _date(sale_date)
     with DB_PROXY.atomic():
         lock_individual_for_edit(rabbit.id)
         rabbit = Individual.get_by_id(rabbit.id)
         seller = _seller(rabbit, herd)  # again under the lock
+        if seller.herd != seller_code:
+            raise SaleRequestError(409, OTHER_SELLER, field="number")
         member = inbox.herd_holder(seller.id)
-        if member is None or not member.email:
-            raise SaleRequestError(409, UNREACHABLE, field="number")
+        if member is None or not member.email or seller.membership.membership_status != "active":
+            raise SaleRequestError(409, UNREACHABLE, field="number")  # an inactive membership has no herd rights
         if error := _sale_refused(rabbit, herd, sale_date, user):
             raise SaleRequestError(400, error, field="sale_date")
         if (
@@ -131,7 +142,7 @@ def create(user, herd_code, number, sale_date) -> SaleRequest:
                 )
         except IntegrityError:
             raise SaleRequestError(409, WAITING, field="number") from None
-        if member.user_id is not None:  # the mail tells too: the daily digest leaves the notice out
+        if member.user_id is not None:  # the mail tells; the daily digest never lists a sale request's notices
             inbox.notify(member.user_id, "forsaljning_begard", None, individual=rabbit.id, mailed=True)
         _mail("forsaljning.begaran", member, request, user)
     return request
@@ -173,12 +184,10 @@ def _decided(request, user, state, **fields):
     SaleRequest.update(state=state, decided_by=user.id, decided_at=inbox.now(), **fields).where(
         SaleRequest.id == request.id
     ).execute()
-    member = inbox.herd_holder(request.to_herd_id)
-    _mail("forsaljning.svar", member, request, user)
+    _mail("forsaljning.svar", inbox.herd_holder(request.to_herd_id), request, user)
     if request.requested_by_id is not None:
         notice = "forsaljning_godkand" if state == "godkand" else "forsaljning_avvisad"
-        mailed = member is not None and bool(member.email) and member.user_id == request.requested_by_id
-        inbox.notify(request.requested_by_id, notice, None, individual=request.individual_id, mailed=mailed)
+        inbox.notify(request.requested_by_id, notice, None, individual=request.individual_id, mailed=True)
 
 
 def _settle_sold(requests, user=None):
@@ -220,6 +229,8 @@ def approve(user, request_id, sale_date=None) -> SaleRequest:
         rabbit = Individual.get_by_id(request.individual_id)
         if rabbit.current_herd.id != seller.id:
             raise SaleRequestError(409, MOVED)
+        if not rabbit.alive:  # died since the request; record_sale would move it
+            raise SaleRequestError(409, "Kaninen är registrerad som död. Avvisa begäran.")
         when = sale_date or request.sale_date
         if error := _sale_refused(rabbit, request.to_herd, when, user):
             raise SaleRequestError(400, error, field="sale_date")
@@ -251,6 +262,8 @@ def retract(user, request_id) -> None:
     """The buyer takes the request back while it waits; nobody is told."""
     with DB_PROXY.atomic():
         request = _locked(request_id, user, "to_herd")
+        if _sold_to_buyer(request):  # the list settles it as approved
+            raise SaleRequestError(409, "Kaninen står redan i din besättning. Ladda om sidan.")
         SaleRequest.update(state="atertagen", decided_by=user.id, decided_at=inbox.now()).where(
             SaleRequest.id == request.id
         ).execute()

@@ -90,8 +90,13 @@ describe("noticeHref", () => {
   it("sends a sale request's notices to Min besättning or the rabbit (#374)", () => {
     for (const kind of ["forsaljning_begard", "forsaljning_avvisad"])
       expect(
-        noticeHref({ kind, item_id: null, individual_number: "G2-2501" }),
-      ).toBe("/stamboken/min-besattning");
+        noticeHref({
+          kind,
+          item_id: null,
+          individual_number: "G2-2501",
+          herd: "G9002",
+        }),
+      ).toBe("/stamboken/min-besattning?herd=G9002");
     expect(
       noticeHref({
         kind: "forsaljning_godkand",

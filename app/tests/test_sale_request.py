@@ -3,6 +3,7 @@
 from datetime import date
 
 import utils.database as db
+import utils.inbox as inbox
 import utils.mail as mail
 import utils.sale_request as sale_request
 
@@ -31,9 +32,9 @@ class TestSaleRequest(ArsrapportTest):
     def as_(self, user):
         self.login(user.email)
 
-    def ask(self, sale_date="2026-06-01", number=None, user=None):
+    def ask(self, sale_date="2026-06-01", number=None, user=None, seller="G2", herd="G1"):
         self.as_(user or self.owner)
-        body = {"herd": "G1", "number": number or self.rabbit.number, "sale_date": sale_date}
+        body = {"herd": herd, "number": number or self.rabbit.number, "sale_date": sale_date, "seller": seller}
         return self.client.post(URL, json=body)
 
     def answer(self, request_id, action, user=None, **body):
@@ -112,8 +113,7 @@ class TestSaleRequest(ArsrapportTest):
     def test_the_register_rules_apply_when_asking(self):
         db.Individual.update(certificate=None).where(db.Individual.id == self.rabbit.id).execute()
         response = self.ask()
-        self.assertEqual(response.status_code, 400, response.get_json())
-        self.assertIn("utan intyg", response.get_json()["detail"])
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.NO_CERTIFICATE))
         db.Individual.update(certificate="C-1").where(db.Individual.id == self.rabbit.id).execute()
         too_young = self.ask(sale_date="2025-05-20")  # under 43 days old
         self.assertEqual((too_young.status_code, too_young.get_json()["field"]), (400, "sale_date"))
@@ -229,3 +229,65 @@ class TestSaleRequest(ArsrapportTest):
             db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.kind == "TRANSFER"
         )
         self.assertEqual(transfers.count(), 1)
+
+    def test_the_seller_the_buyer_was_shown(self):
+        response = self.ask(seller="G4")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.OTHER_SELLER))
+        self.assertFalse(db.SaleRequest.select().exists())
+
+    def test_an_inactive_membership_is_not_asked(self):
+        db.Membership.update(membership_status="inactive").where(
+            db.Membership.id == self.seller_herd.membership_id
+        ).execute()
+        response = self.ask()
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.UNREACHABLE))
+        self.assertEqual(self.notices("forsaljning_begard"), [])
+
+    def test_a_rabbit_without_certificate(self):
+        db.Individual.update(certificate=None, digital_certificate=None).where(
+            db.Individual.id == self.rabbit.id
+        ).execute()
+        self.as_(self.owner)
+        found = self.client.get(f"{URL}/kanin", query_string={"herd": "G1", "number": self.rabbit.number})
+        self.assertEqual((found.status_code, found.get_json()["detail"]), (409, sale_request.NO_CERTIFICATE))
+
+    def test_a_rabbit_dead_since_the_request(self):
+        request_id = self.ask().get_json()["id"]
+        db.Individual.update(death_date=date(2026, 6, 5)).where(db.Individual.id == self.rabbit.id).execute()
+        response = self.answer(request_id, "godkann")
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual((self.holder(), db.SaleRequest.get_by_id(request_id).state), ("G2", "vantar"))
+
+    def test_retracting_after_the_ordinary_sale(self):
+        request_id = self.ask().get_json()["id"]
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        self.as_(self.owner)
+        response = self.client.post(f"{URL}/{request_id}/dra-tillbaka")
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")  # the list settles it as approved
+
+    def test_the_next_holder_can_be_asked(self):
+        self.ask()  # left waiting at G2, which sells the rabbit on to G4
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        self.main_member(next_holder, email="g4@example.invalid")
+        response = self.ask(seller="G4", sale_date="2026-06-03")
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(db.SaleRequest.select().where(db.SaleRequest.state == "vantar").count(), 2)
+        again = self.ask(seller="G4", sale_date="2026-06-03")
+        self.assertEqual(again.get_json()["detail"], sale_request.WAITING)  # one waiting per rabbit and seller
+
+    def test_the_digest_leaves_sale_notices_out(self):
+        self.ask()
+        inbox.notify(self.seller.id, "tilldelad", None)
+        built = inbox._digest_mail({"user_id": self.seller.id})  # pylint: disable=protected-access
+        self.assertEqual([n["text"] for n in built["notices"]], [inbox.NOTICE_TEXTS["tilldelad"]])
+
+    def test_a_notice_links_to_its_herd(self):
+        request_id = self.ask().get_json()["id"]
+        self.answer(request_id, "avvisa", reason="Inte såld.")
+        for user, kind, herd in ((self.seller, "forsaljning_begard", "G2"), (self.owner, "forsaljning_avvisad", "G1")):
+            with self.subTest(kind):
+                self.as_(user)
+                notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
+                self.assertEqual([(n["kind"], n["herd"]) for n in notices], [(kind, herd)])

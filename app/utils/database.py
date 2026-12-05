@@ -82,7 +82,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # member_change_request.revoked_reason (59) + the frame a paper certificate's copy is cropped to,
 # inbox_document.copy_frame (60) + the degrees a paper certificate's photo is straightened by,
 # inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
-# unread mail in the mailbox's spam, gmail_sync.spam_unread (63).
+# unread mail in the mailbox's spam, gmail_sync.spam_unread (63) + a buyer's request to the seller, sale_request (64).
 CURRENT_SCHEMA_VERSION = 64
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
@@ -5386,11 +5386,14 @@ def migrate_62_to_63():
 
 
 def _create_sale_request_index():
-    """One waiting request per rabbit (#374). Skipped on SQLite."""
+    """
+    One waiting request per rabbit and seller (#374): a request left waiting after the seller sold the rabbit on
+    must not stop its next holder being asked. Skipped on SQLite.
+    """
     if not isinstance(DATABASE, SqliteDatabase):
         DATABASE.execute_sql(
-            'CREATE UNIQUE INDEX IF NOT EXISTS "idx_sale_request_waiting" ON "sale_request" (individual_id) '
-            "WHERE state = 'vantar'"
+            'CREATE UNIQUE INDEX IF NOT EXISTS "idx_sale_request_waiting" '
+            "ON \"sale_request\" (individual_id, from_herd_id) WHERE state = 'vantar'"
         )
 
 

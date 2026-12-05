@@ -369,6 +369,7 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
     expect(sale.sendSaleRequest).toHaveBeenCalledWith(
       "G9001",
       "G2-2501",
+      "G2",
       "2026-06-01",
       "prod",
     );

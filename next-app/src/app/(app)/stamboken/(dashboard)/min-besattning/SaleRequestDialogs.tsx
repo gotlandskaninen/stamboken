@@ -53,7 +53,13 @@ export function RequestRabbitDialog({
     start(async () => {
       if (!found) return;
       setError(null);
-      const result = await sendSaleRequest(herd, found.number, date, env);
+      const result = await sendSaleRequest(
+        herd,
+        found.number,
+        found.herd,
+        date,
+        env,
+      );
       if (!result.success) return setError(result.error);
       setSent(true);
       router.refresh();

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -74,6 +74,7 @@ export default function OversiktTab({
   const [asking, setAsking] = useState(false);
   const [answering, setAnswering] = useState<SaleRequest | null>(null);
   const [retractError, setRetractError] = useState<string | null>(null);
+  const [retracting, startRetract] = useTransition();
   const individuals: Individual[] = herd?.individuals || [];
 
   const active = individuals.filter((i) => rabbitStatus(i) === "Aktiv");
@@ -353,11 +354,15 @@ export default function OversiktTab({
                   <button
                     type="button"
                     className="sb-btn sb-btn-ghost sb-btn-sm"
-                    onClick={async () => {
-                      const result = await retractSaleRequest(r.id, env);
-                      if (result.success) router.refresh();
-                      else setRetractError(result.error);
-                    }}
+                    disabled={retracting}
+                    onClick={() =>
+                      startRetract(async () => {
+                        setRetractError(null);
+                        const result = await retractSaleRequest(r.id, env);
+                        if (result.success) router.refresh();
+                        else setRetractError(result.error);
+                      })
+                    }
                   >
                     Dra tillbaka
                   </button>

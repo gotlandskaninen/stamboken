@@ -815,12 +815,13 @@ export async function findSaleRabbit(herd: string, number: string, env: Mode) {
 export async function sendSaleRequest(
   herd: string,
   number: string,
+  seller: string, // the herd the buyer was shown: a different holder by now is refused
   saleDate: string,
   env: Mode,
 ) {
   return saleRequestCall<{ id: number }>(
     "",
-    { method: "POST", body: { herd, number, sale_date: saleDate } },
+    { method: "POST", body: { herd, number, seller, sale_date: saleDate } },
     env,
   );
 }

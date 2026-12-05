@@ -35,6 +35,7 @@ from utils.database import (
     Notice,
     NoticeSetting,
     SaleProposal,
+    SaleRequest,
     User,
     YearlyHerdReport,
     YearlyReportRound,
@@ -1606,12 +1607,39 @@ def _notice_text(notice, number):
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 
+def _sale_request_herds(notices):
+    """
+    #374: the herd a sale request's notice is about, for its link to Min besättning: the seller's for a new request,
+    the buyer's for an answer. The request is the rabbit's latest made before the notice.
+    """
+    about = [n for n in notices if n.individual_id and n.kind in SALE_REQUEST_NOTICES]
+    if not about:
+        return {}
+    seller, buyer = Herd.alias(), Herd.alias()
+    requests = list(
+        SaleRequest.select(SaleRequest.individual, SaleRequest.created_at, seller.herd, buyer.herd)
+        .join(seller, on=(SaleRequest.from_herd == seller.id))
+        .switch(SaleRequest)
+        .join(buyer, on=(SaleRequest.to_herd == buyer.id))
+        .where(SaleRequest.individual.in_({n.individual_id for n in about}))
+        .order_by(SaleRequest.id)
+        .tuples()
+    )
+    herds = {}
+    for n in about:
+        made = [r for r in requests if r[0] == n.individual_id and r[1] <= n.created_at]
+        if made:
+            herds[n.id] = made[-1][2] if n.kind == "forsaljning_begard" else made[-1][3]
+    return herds
+
+
 def notices_json(user, *, unread_only, limit, offset):
     query = Notice.select().where(Notice.user == user.id)
     if unread_only:
         query = query.where(Notice.read_at.is_null(True))
     rows = list(query.order_by(Notice.created_at.desc(), Notice.id.desc()).limit(limit).offset(offset))
     numbers = _notice_rabbit_numbers(user, rows)
+    herds = _sale_request_herds(rows)
     return [
         {
             "id": n.id,
@@ -1619,6 +1647,7 @@ def notices_json(user, *, unread_only, limit, offset):
             "text": _notice_text(n, numbers.get(n.id)),
             "item_id": n.item_id,
             "individual_number": numbers.get(n.id),
+            "herd": herds.get(n.id),
             "created_at": _iso(n.created_at),
             "read_at": _iso(n.read_at),
         }
@@ -2141,7 +2170,11 @@ def _digest_mail(params):
         return None
     notices = list(
         Notice.select()
-        .where((Notice.user == user.id) & Notice.read_at.is_null(True) & (Notice.kind != "klar"))
+        .where(
+            (Notice.user == user.id)
+            & Notice.read_at.is_null(True)
+            & Notice.kind.not_in(("klar", *SALE_REQUEST_NOTICES))
+        )  # each has its own mail
         .order_by(Notice.created_at, Notice.id)
     )
     numbers = _notice_rabbit_numbers(user, notices)

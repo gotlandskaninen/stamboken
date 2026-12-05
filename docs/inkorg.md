@@ -1591,11 +1591,14 @@ Parametrar: `unread=1` bara olästa; `limit` (1–200, standard 50) och `offset`
 ```json
 {
   "notices": [
-    {"id": 40, "kind": "ny_post", "text": "Ny post i inläsningskön", "item_id": 12, "individual_number": null, "created_at": "2026-11-14T08:01:02+00:00", "read_at": null}
+    {"id": 40, "kind": "ny_post", "text": "Ny post i inläsningskön", "item_id": 12, "individual_number": null, "herd": null, "created_at": "2026-11-14T08:01:02+00:00", "read_at": null}
   ],
   "unread": 3
 }
 ```
+
+`herd` finns bara på notiserna om en försäljningsbegäran (#374): säljarens besättning för
+`forsaljning_begard`, annars köparens. Länken till Min besättning öppnar den besättningen.
 
 ### `GET /api/v2/inkorg/notiser/antal`
 
@@ -1642,8 +1645,8 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
   anteckning, om den finns kvar, och datum. Nattjobbet `inbox_purge` köar det.
 - **`notis.sammandrag`** kl. 07 varje dag till var och en som har olästa notiser som inget
   sammandrag tagit med och som inte stängt av mejlet. Det listar de olästa notiserna med
-  ärendenummer och länkar till `/stamboken/inkorg`. Notiser av typen `klar` tas aldrig med:
-  de har sitt eget mejl.
+  ärendenummer och länkar till `/stamboken/inkorg`. Notiser av typen `klar` och notiserna om en
+  försäljningsbegäran (`forsaljning_*`) tas aldrig med: de har sina egna mejl.
 
 Gränssnittet ska därför ha Mina inskick på `/stamboken/inskick` och kön på `/stamboken/inkorg`.
 
