@@ -124,6 +124,8 @@ export function BreedingList({
       // null when the conflict was detected right after a birth registration —
       // there is no pending rabbit registration to resume after renumbering.
       pendingBreedingId: number | null;
+      // the litter the server was asked about, asked again when the list changed before the confirm
+      breedingId: number;
       // the year checked, renumbered on confirm (a mating's date in a conflict may be the year before)
       year: number;
       // the list shown, as check-order's digest: the confirm renumbers only that list
@@ -155,6 +157,7 @@ export function BreedingList({
         data: {
           conflicts: result.data.conflicts as any[],
           pendingBreedingId: b.id,
+          breedingId: b.id,
           year: result.data.year ?? year,
           digest: result.data.digest,
         },
@@ -175,28 +178,37 @@ export function BreedingList({
     } catch {
       result = null; // dropped connection: back to the dialog with an error
     }
-    if (result?.success) {
+    // Changed since it was shown: ask about the litter again, as before the dialog.
+    const fresh =
+      result?.success === false && result.errorTitle === "renumber_changed"
+        ? await checkLitterOrder(
+            herdId,
+            data.year,
+            false,
+            data.breedingId,
+          ).catch(() => null)
+        : null;
+    // Renumbered, or no longer blocked: go on with the registration the dialog stood before.
+    if (result?.success || (fresh?.success && fresh.data.consistent)) {
       if (data.pendingBreedingId != null) {
         setRegisterBreedingId(data.pendingBreedingId);
       }
       setRenumber({ phase: "closed" });
       return;
     }
-    if (result?.errorTitle === "renumber_changed") {
-      // Changed since it was shown: show the new list, renumbered on the next confirm.
-      const fresh = await checkLitterOrder(herdId, data.year).catch(() => null);
-      if (fresh?.success) {
-        setRenumber({
-          phase: "conflict",
-          data: {
-            ...data,
-            conflicts: fresh.data.conflicts as any[],
-            digest: fresh.data.digest,
-          },
-          error: t("addRabbit.conflict.renumberChanged"),
-        });
-        return;
-      }
+    if (fresh?.success) {
+      // The new list, renumbered on the next confirm
+      setRenumber({
+        phase: "conflict",
+        data: {
+          ...data,
+          conflicts: fresh.data.conflicts as any[],
+          year: fresh.data.year ?? data.year,
+          digest: fresh.data.digest,
+        },
+        error: t("addRabbit.conflict.renumberChanged"),
+      });
+      return;
     }
     setRenumber({
       phase: "conflict",
@@ -290,6 +302,7 @@ export function BreedingList({
             data: {
               conflicts: check.data.conflicts as any[],
               pendingBreedingId: null,
+              breedingId,
               year: check.data.year ?? yyyy,
               digest: check.data.digest,
             },

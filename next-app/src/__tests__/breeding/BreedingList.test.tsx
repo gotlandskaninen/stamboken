@@ -9,6 +9,9 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+vi.mock("@/components/herd/RegisterRabbitDialog", () => ({
+  RegisterRabbitDialog: () => <div data-testid="register-rabbit-dialog" />,
+}));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/min-besattning/actions",
   async (original) => ({
@@ -352,10 +355,15 @@ describe("BreedingList's register button", () => {
       suggested_litter_number: 1,
       birth_date: "2025-05-06",
     };
-    vi.mocked(checkLitterOrder).mockResolvedValueOnce({
-      success: true,
-      data: { consistent: false, conflicts: [conflict], digest: "d1" },
-    });
+    vi.mocked(checkLitterOrder)
+      .mockResolvedValueOnce({
+        success: true,
+        data: { consistent: false, conflicts: [conflict], digest: "d1" },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { consistent: false, conflicts: [conflict], digest: "d2" },
+      });
     vi.mocked(renumberLitters).mockResolvedValueOnce({
       success: false,
       error: "changed",
@@ -380,7 +388,66 @@ describe("BreedingList's register button", () => {
     expect(
       await screen.findByText("addRabbit.conflict.renumberChanged"),
     ).toBeTruthy();
-    expect(checkLitterOrder).toHaveBeenLastCalledWith("G1274", 2025);
+    expect(checkLitterOrder).toHaveBeenLastCalledWith(
+      "G1274",
+      2025,
+      false,
+      mockBreedings[1].id,
+    );
+  });
+
+  it("goes on with the registration when the changed list no longer blocks it", async () => {
+    // litters 1 and 6 since the view: a gap, which registration allows, so nothing is left to renumber
+    vi.mocked(checkLitterOrder)
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          consistent: false,
+          conflicts: [
+            {
+              breeding_id: mockBreedings[1].id,
+              current_litter_number: 2,
+              suggested_litter_number: 1,
+              birth_date: "2025-05-06",
+            },
+          ],
+          digest: "d1",
+          year: 2025,
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { consistent: true, conflicts: [], digest: "d3", year: 2025 },
+      });
+    vi.mocked(renumberLitters).mockResolvedValueOnce({
+      success: false,
+      error: "changed",
+      errorStatus: 409,
+      errorTitle: "renumber_changed",
+    });
+    renderWithTheme(
+      <BreedingList
+        breedings={[{ ...mockBreedings[1], birth_date: "2025-05-06" }]}
+        isLoading={false}
+        canEdit
+        herdId="G1274"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    fireEvent.click(screen.getByRole("button", { name: "addRabbit.title" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "addRabbit.conflict.renumber",
+      }),
+    );
+    expect(await screen.findByTestId("register-rabbit-dialog")).toBeTruthy();
+    expect(checkLitterOrder).toHaveBeenLastCalledWith(
+      "G1274",
+      2025,
+      false,
+      mockBreedings[1].id,
+    );
+    expect(screen.queryByText("addRabbit.conflict.renumberChanged")).toBeNull();
   });
 });
 
