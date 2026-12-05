@@ -131,21 +131,26 @@ def run(gmail=None):
         release_senders()
         gmail = gmail or Gmail.from_settings()
         ids, newest = _new_messages(gmail, sync.history_id)
+        ids += _replies_in_spam(gmail, sync.history_id)
         retries = GmailProcessed.select(GmailProcessed.gmail_message_id).where(GmailProcessed.kind == RETRY)
         ids = list(dict.fromkeys([message_id for (message_id,) in retries.tuples()] + ids))
         errors = [error for message_id in ids if (error := _handle(gmail, message_id))]
         if failed := len(gmail.labelled(gmail.label(FAILED))):
             errors.append(f"{failed} mejl har etiketten {FAILED} i brevlådan")
+        spam = gmail.unread("SPAM")
     except Exception as exc:
         GmailSync.update(last_error=_scrub(f"{type(exc).__name__}: {exc}")).where(GmailSync.id == 1).execute()
         raise
-    GmailSync.update(history_id=newest, last_run_at=inbox.now(), last_error="; ".join(errors) or None).where(
-        GmailSync.id == 1
-    ).execute()
+    GmailSync.update(
+        history_id=newest, last_run_at=inbox.now(), last_error="; ".join(errors) or None, spam_unread=spam
+    ).where(GmailSync.id == 1).execute()
 
 
 def status(at=None):
-    """GET …/status: the reader's last run and error, and the alarm (no run for 20 minutes while on, or an error)."""
+    """
+    GET …/status: the reader's last run and error, the alarm (no run for 20 minutes while on, or an error), and the
+    unread mail in spam at the last run, which a human looks through (spam is never read, but for replies to us).
+    """
     sync = GmailSync.get_or_none(GmailSync.id == 1)
     enabled = settings.gmail.mode == "on"
     last_run_at, last_error = (sync.last_run_at, sync.last_error) if sync else (None, None)
@@ -155,7 +160,38 @@ def status(at=None):
         "last_run_at": last_run_at.isoformat() if last_run_at else None,
         "last_error": last_error,
         "alarm": bool(stalled or last_error),
+        "spam_unread": sync.spam_unread if sync else None,
     }
+
+
+def _replies_in_spam(gmail, history_id):
+    """
+    The replies to our mails that Gmail put in spam since the last run, moved to the inbox to be read with it: our
+    Message-ID in In-Reply-To, its host and HMAC checked, is no spammer's (Gmail has put a breeder's answer there).
+    Any other spam stays there for a human (status: spam_unread).
+    """
+    try:
+        ids = gmail.added_since(history_id, "SPAM")[0] if history_id else gmail.labelled("SPAM")
+    except HistoryTooOld:
+        ids = gmail.labelled("SPAM")
+    moved = []
+    for message_id in ids:
+        found = gmail.message(message_id)
+        if found is None or "SPAM" not in (found.get("labelIds") or []):  # gone, or moved out by a human already
+            continue
+        msg = email.message_from_bytes(found["raw"], policy=policy.default)
+        if next(_our_mails(msg.get("In-Reply-To")), None) is not None:
+            gmail.modify(message_id, add=["INBOX"], remove=["SPAM"])
+            moved.append(message_id)
+    return moved
+
+
+def _our_mails(header):
+    """The ids of our mail_message rows whose Message-ID is in the header, its host and HMAC checked."""
+    for match in _OUR_ID.finditer(str(header or "")):
+        row_id = int(match.group(1))
+        if hmac.compare_digest(mail.message_id(row_id), match.group(0)):
+            yield row_id
 
 
 def _new_messages(gmail, history_id):
@@ -514,15 +550,13 @@ def _replied_item(msg):
     answer there is _reply_sender's.
     """
     item_id, answers, mailed = None, {}, None
-    for match in _OUR_ID.finditer(str(msg.get("In-Reply-To", ""))):
-        row_id = int(match.group(1))
-        if hmac.compare_digest(mail.message_id(row_id), match.group(0)):
-            row = MailMessage.get_or_none(MailMessage.id == row_id)
-            if row is not None and row.ref_type == "inbox_item":
-                item_id = row.ref_id
-                answers = {"question": row.params.get("event_id") if row.kind == "inlasning.fraga" else None}
-                mailed = (row.recipient_kind, row.recipient_id)
-                break
+    for row_id in _our_mails(msg.get("In-Reply-To")):
+        row = MailMessage.get_or_none(MailMessage.id == row_id)
+        if row is not None and row.ref_type == "inbox_item":
+            item_id = row.ref_id
+            answers = {"question": row.params.get("event_id") if row.kind == "inlasning.fraga" else None}
+            mailed = (row.recipient_kind, row.recipient_id)
+            break
     if item_id is None:
         case = _CASE.search(" ".join(str(msg.get("Subject", "")).split()))
         item_id = int(case.group(1)) if case else None
