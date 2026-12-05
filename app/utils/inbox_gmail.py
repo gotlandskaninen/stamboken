@@ -24,7 +24,7 @@ from html.parser import HTMLParser
 
 import requests
 from google.auth.exceptions import GoogleAuthError
-from peewee import InterfaceError, OperationalError, fn
+from peewee import DatabaseError, InterfaceError, OperationalError, fn
 from PIL import Image
 from psycopg2.errors import LockNotAvailable
 
@@ -167,10 +167,10 @@ def status(at=None):
 def _replies_in_spam(gmail, history_id, full):
     """
     The replies Gmail delivered to spam since the last run (Gmail has put a breeder's answer there), moved to the
-    inbox to be read with it: only a reply that goes on its item, as read_message would put it there. Our
-    Message-ID alone is no pass, as everyone we mailed has one. Everything else stays in spam for a human
-    (status: spam_unread), and so does a mail a human reported as spam. `full`: all of spam, on the first run and
-    the first one after this came.
+    inbox to be read with it: only a reply to our mail about an item from a sender who may answer there, by
+    read_message's checks. Our Message-ID alone is no pass, as everyone we mailed has one. Everything else stays in
+    spam for a human (status: spam_unread), and so does a mail a human reported as spam. `full`: all of spam, on the
+    first run and the first one after this came; that listing cannot tell a human's "Report spam" from Gmail's.
     """
     try:
         ids = gmail.labelled("SPAM") if full else gmail.added_since(history_id, "SPAM")[0]
@@ -185,9 +185,9 @@ def _replies_in_spam(gmail, history_id, full):
             if not _goes_on_its_item(found["raw"]):
                 continue
         except Exception as exc:  # pylint: disable=broad-except  # spam is untrusted: a bad one stays there
-            if _infrastructure(exc):
+            if _infrastructure(exc) or isinstance(exc, DatabaseError):  # the run stops and checks it again
                 raise
-            logger.warning("Gmail spam message %s could not be checked: %s", message_id, type(exc).__name__)
+            logger.exception("Gmail spam message %s could not be checked", message_id)
             continue
         gmail.modify(message_id, add=["INBOX"], remove=["SPAM"])
         moved.append(message_id)
@@ -197,6 +197,8 @@ def _replies_in_spam(gmail, history_id, full):
 def _goes_on_its_item(raw):
     """Would read_message put the mail on an item as a reply? Our mail in its In-Reply-To, by headers only."""
     msg = BytesHeaderParser(policy=policy.default).parsebytes(raw)
+    if next(_our_mails(msg.get("In-Reply-To")), None) is None:  # nor a lock on the item a subject names
+        return False
     sender = _normalize(_no_nul(parseaddr(str(msg.get("From", "")))[1]))
     with DB_PROXY.atomic():
         item, _, mailed = _replied_item(msg)

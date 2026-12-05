@@ -1752,6 +1752,28 @@ class TestSync(GmailTest):
         self.assertEqual(self.fake.messages[reply]["labelIds"], ["SPAM"])
         self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").count(), 0)
 
+    def test_a_database_error_in_the_spam_check_stops_the_run_and_the_reply_is_read_on_the_next(self):
+        self.holder(self.herds[0])
+        item = self.waiting()
+        self.read()
+        cursor = self.sync().history_id
+        self.fake.deliver(message(In_Reply_To=self.our_mail(item)), labels=("SPAM",))
+        with mock.patch.object(inbox_gmail, "_reply_sender", side_effect=peewee.ProgrammingError("kolumn saknas")):
+            with self.assertRaises(peewee.ProgrammingError):
+                self.read()
+        self.assertEqual(self.sync().history_id, cursor)
+        self.read()
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "svar").count(), 1)
+
+    def test_spam_without_a_mail_of_ours_locks_no_item(self):
+        self.holder(self.herds[0])
+        item = self.waiting()
+        self.read()
+        self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})"), labels=("SPAM",))
+        with mock.patch.object(inbox_gmail, "_replied_item", wraps=inbox_gmail._replied_item) as replied:
+            self.read()
+        self.assertEqual(replied.call_count, 0)  # its subject alone would lock the item
+
     def test_a_spam_mail_that_cannot_be_checked_stays_there_and_the_inbox_is_still_read(self):
         self.read()
         bad = {

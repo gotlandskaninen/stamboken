@@ -79,8 +79,10 @@ kommer hit. Brevlådan ska därför vara samma adress som `MAIL_FROM`.
 
   Vårt `Message-ID` räcker alltså inte ensamt, eftersom alla vi har mejlat har ett. Ett svar som bara
   har "(ärende N)" i ämnet räknas inte. Jobbet tolkar bara rubrikerna. Ett mejl som inte går att tolka
-  ligger kvar och stoppar inte körningen. Ett mejl som en människa har markerat som skräppost
-  ("Rapportera skräppost") ligger också kvar. Allt annat ligger kvar i skräpposten.
+  ligger kvar och stoppar inte körningen, men ett fel i databasen stoppar den, och mejlet prövas igen.
+  Ett mejl som en människa har markerat som skräppost ("Rapportera skräppost") ligger också kvar. Det
+  gäller inte vid en full genomgång: listan visar inte hur mejlet hamnade i skräpposten. Allt annat
+  ligger kvar i skräpposten.
 - **En gång per mejl.** Varje behandlat mejl får en rad i `gmail_processed` i samma
   transaktion som posten, svaret eller studsen och mejlen de köar. Efter commit får mejlet
   etiketten "Inläst" och läggs i papperskorgen, som Gmail tömmer efter 30 dagar. Dör jobbet
