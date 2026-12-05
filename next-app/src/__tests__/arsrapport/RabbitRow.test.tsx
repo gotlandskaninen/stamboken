@@ -101,6 +101,16 @@ describe("RabbitRow", () => {
     });
     render(<RabbitRow {...props({ entry, r: unknown })} />);
     expect(years()[0]).toBe("2021");
+    const day = () =>
+      screen.getByLabelText("Dag (frivillig)") as HTMLInputElement;
+    expect(day().disabled).toBe(true); // a day goes with its month
+    cleanup();
+    render(
+      <RabbitRow
+        {...props({ entry: { ...entry, dod: { ...dod, dag: 12 } } })}
+      />,
+    );
+    expect(day().disabled).toBe(false); // an older draft's day can still be cleared
     cleanup();
     // a broken draft's year is shown first, not a list from it
     render(

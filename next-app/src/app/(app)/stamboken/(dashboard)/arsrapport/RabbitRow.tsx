@@ -414,6 +414,8 @@ function RabbitRowImpl({
                 style={{ width: "100%", boxSizing: "border-box" }}
                 inputMode="numeric"
                 maxLength={2}
+                // a day goes with its month; an older draft's day without one stays editable (Opus #167)
+                disabled={e.dod.manad === null && e.dod.dag === null}
                 value={e.dod.dag ?? ""}
                 onChange={(ev) => {
                   const d = ev.target.value.replace(/\D/g, "");

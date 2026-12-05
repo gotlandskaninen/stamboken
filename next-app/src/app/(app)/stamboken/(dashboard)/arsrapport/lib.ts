@@ -763,7 +763,7 @@ function bodyEntry(e: Entry): BodyEntry | null {
       dod: {
         ar: d.ar,
         manad: d.manad,
-        dag: d.manad == null ? null : d.dag, // a day goes with its month
+        dag: d.dag,
         slaktad: d.slaktad,
         anteckning: d.anteckning,
       },
