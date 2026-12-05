@@ -43,7 +43,7 @@ export default function KontaktCard({
   return (
     <MbCard
       title="Kontakt för besättningen"
-      sub="Hämtas från ditt medlemskap, så en rättelse där gäller överallt. En rad kan ha en egen uppgift för besättningen."
+      sub="Hämtas från medlemskapet, så en rättelse där gäller överallt. En rad kan ha en egen uppgift för besättningen."
       action={
         editing ? null : (
           <button

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import NextLink from "next/link";
 import { useTranslation } from "react-i18next";
 import { PictureAsPdfOutlined } from "@mui/icons-material";
@@ -12,7 +12,13 @@ import {
   issueCertificate,
   updateCertificate,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
+import { confirmLitterCount } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import styles from "./DigitalCertificate.module.css";
+
+/** Refusals the count field answers. */
+const COUNT_RULES = ["litter_size6w_required", "litter_size6w_preliminary"];
+/** Refusals only the litter's own page answers. */
+const LITTER_RULES = ["roster_alive_exceeds_6w", "certificate_quota_exceeded"];
 
 /**
  * The digital certificate on the rabbit's page. Whether the viewer may open
@@ -41,6 +47,11 @@ export function DigitalCertificate({
   const { showSnackbar } = useSnackbar();
   const [isPending, startTransition] = useTransition();
   const current = individual.current_certificate;
+  const fieldId = useId();
+  // A first certificate the litter's rules refused: stays on the card, unlike a snackbar.
+  const [problem, setProblem] = useState<string | null>(null);
+  const [askCount, setAskCount] = useState(false);
+  const [count, setCount] = useState("");
   // A current PDF can outlive its number (ADR-0019, migrate_37_to_38): still show it.
   const certified = !!(individual.digital_certificate || current);
   // A blank paper number (legacy stores "") counts as none, as at the API.
@@ -76,31 +87,144 @@ export function DigitalCertificate({
       </div>
     );
 
-  if (canIssueFirst)
+  if (canIssueFirst) {
+    const herd = individual.origin_herd?.herd;
+    const litters = (
+      <NextLink
+        className={`sb-link sb-link-tap ${styles.link}`}
+        href={`/stamboken/min-besattning?${herd ? `herd=${encodeURIComponent(herd)}&` : ""}tab=breeding${individual.breeding ? `&breeding=${individual.breeding}` : ""}`}
+      >
+        {t("individual.certificate.toLitters")}
+      </NextLink>
+    );
+    const words = (error: string) =>
+      error === "unexpected_error"
+        ? t("individual.edit.unexpectedError")
+        : problemText({ detail: error });
+    const issue = (litterSize6w?: number) =>
+      startTransition(async () => {
+        setProblem(null);
+        // The count first, as "Bekräfta antalet" in Min besättning: its own rights (the litter's herd,
+        // also after a sale) and rules. A refusal there issues nothing.
+        if (litterSize6w !== undefined) {
+          const saved = await confirmLitterCount(
+            individual.breeding!,
+            litterSize6w,
+            mode,
+          );
+          if (!saved.success) return setProblem(words(saved.error));
+          // Saved: a retry only issues.
+          setAskCount(false);
+        }
+        const result = await issueCertificate(
+          individual.number!,
+          individual.id!,
+          mode,
+        );
+        if (result.success) {
+          onUpdated?.();
+          return showSnackbar(t("individual.certificate.issuedNow"), "success");
+        }
+        const { error } = result;
+        if (COUNT_RULES.includes(error)) return setAskCount(true);
+        if (LITTER_RULES.includes(error)) setProblem(words(error));
+        else showSnackbar(words(error), "error");
+      });
+
+    const refusal = problem && (
+      <div className={styles.problem} role="alert">
+        <p>{problem}</p>
+        {litters}
+      </div>
+    );
+    const attester = (
+      <p className={styles.note}>
+        {t(
+          isEditing
+            ? "individual.certificate.saveFirst"
+            : "addRabbit.certificateAttester",
+        )}
+      </p>
+    );
+
+    if (askCount)
+      return (
+        <form
+          className={styles.root}
+          onSubmit={(event) => {
+            event.preventDefault();
+            issue(Number(count));
+          }}
+        >
+          <div className={styles.field}>
+            <label className="sb-label" htmlFor={fieldId}>
+              {t("addRabbit.litterSize6w")}
+            </label>
+            <input
+              id={fieldId}
+              className={`sb-input ${styles.count}`}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              required
+              autoFocus
+              value={count}
+              onChange={(event) => setCount(event.target.value)}
+              aria-describedby={`${fieldId}-help`}
+            />
+            <p id={`${fieldId}-help`} className={styles.help}>
+              {t("individual.certificate.countHelp")}
+            </p>
+          </div>
+          {refusal}
+          {attester}
+          <div className={styles.actions}>
+            <button
+              type="submit"
+              className="sb-btn sb-btn-sm"
+              disabled={isPending || isEditing}
+            >
+              {t(
+                isPending
+                  ? "individual.certificate.issuing"
+                  : "individual.certificate.saveAndIssue",
+              )}
+            </button>
+            <button
+              type="button"
+              className="sb-btn sb-btn-ghost sb-btn-sm"
+              onClick={() => {
+                setAskCount(false);
+                setProblem(null);
+              }}
+              disabled={isPending}
+            >
+              {t("individual.certificate.cancel")}
+            </button>
+          </div>
+        </form>
+      );
+
     return (
       <div className={styles.root}>
         <button
           type="button"
           className="sb-btn sb-btn-secondary sb-btn-sm"
-          onClick={() =>
-            run(
-              () => issueCertificate(individual.number!, individual.id!, mode),
-              "individual.certificate.issuedNow",
-            )
-          }
+          onClick={() => issue()}
           disabled={isPending || isEditing}
         >
-          {t("individual.certificate.issue")}
-        </button>
-        <p className={styles.note}>
           {t(
-            isEditing
-              ? "individual.certificate.saveFirst"
-              : "addRabbit.certificateAttester",
+            isPending
+              ? "individual.certificate.issuing"
+              : "individual.certificate.issue",
           )}
-        </p>
+        </button>
+        {refusal}
+        {attester}
       </div>
     );
+  }
 
   const verify = current && (
     <NextLink

@@ -32,6 +32,11 @@
   margin-top: 4px;
 }
 
+/* A detail page's main action, on its own row under the title. */
+.ad-page-action {
+  margin: 0 0 20px;
+}
+
 .ad-count {
   font-family: var(--sb-mono);
   font-size: 14px;

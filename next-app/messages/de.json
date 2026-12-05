@@ -388,6 +388,11 @@
       "issuedNow": "Das Zertifikat wurde ausgestellt.",
       "saveFirst": "Zuerst speichern oder abbrechen.",
       "soldBefore": "Das Kaninchen ist bereits verkauft. Ein digitales Zertifikat wird vor dem Verkauf ausgestellt. Ist der Verkauf falsch, wenden Sie sich an den Genbankverantwortlichen.",
+      "countHelp": "Gilt für den ganzen Wurf. Die Anzahl wird beim Wurf gespeichert und auf das Zertifikat gedruckt.",
+      "saveAndIssue": "Speichern und Zertifikat ausstellen",
+      "issuing": "Wird ausgestellt…",
+      "cancel": "Abbrechen",
+      "toLitters": "Würfe unter Mein Bestand öffnen",
       "onlyFor": "Nur der Besitzer des Kaninchens, der Züchter und der Genbankverantwortliche können das Zertifikat herunterladen.",
       "notInDemo": "In der Testumgebung wird das Zertifikat nicht angezeigt.",
       "issued": "Ausgestellt am {{date}}"
@@ -626,6 +631,7 @@
       "affected": "{{count}} Kaninchen sind betroffen",
       "paperWarning": "{{count}} Papierzertifikate sind betroffen — diese müssen manuell ausgetauscht werden",
       "newLitterNumber": "Wurfnummer (neu)",
+      "renumberChanged": "Die Würfe haben sich geändert, seit die Liste angezeigt wurde. Prüfen Sie die neue Liste und versuchen Sie es erneut.",
       "renumberFailed": "Die Würfe konnten nicht neu nummeriert werden",
       "renumberManagerRequired": "Eine Neunummerierung, die registrierte Kaninchen betrifft, darf nur von Genbankverantwortlichen durchgeführt werden"
     },

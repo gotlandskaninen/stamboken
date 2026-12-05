@@ -43,9 +43,7 @@ logger = logging.getLogger("herdbook.cert_v2_api")
 
 certificates_bp = Blueprint("certificates_v2", __name__, url_prefix="/api")
 RABBIT_SWAPPED = "Kaninen med det här numret har bytts. Ladda om sidan och försök igen."
-LITTER_COUNT_PRELIMINARY = (
-    "Kullens antal levande vid 6 veckor är preliminärt. Bekräfta det under Min besättning, Kullar, och försök igen."
-)
+LITTER_COUNT_PRELIMINARY = "litter_size6w_preliminary"  # a rule key; the page asks for the count
 
 
 class _IndividualUpdateError(Exception):

@@ -1030,7 +1030,9 @@ kopplad till ditt konto." Se [Uppdatera din profil](#uppdatera-din-profil).
 Dina inskick, nyast först. Varje inskick visar "ärende" och numret, datum,
 besättning, antal bilder och hur långt vi har kommit: **Mottaget**, **Under arbete**,
 **Vi har frågat dig något**, **Klart** eller **Avslutat**. När inskicket är klart
-länkas kaninerna som lagts in. Knappen **Ladda upp intyg** öppnar
+länkas kaninerna som lagts in. Har vi mejlat dig en fråga om inskicket, eller om något som
+saknas, står mejlet under inskicket som **Vårt mejl**, med datum, och ditt svar som **Ditt svar**. Väntar vi på ditt svar står
+det **Svara på vårt mejl, så kommer svaret till oss.** Knappen **Ladda upp intyg** öppnar
 [Ladda upp intyg](#ladda-upp-intyg). Har du inget inskick förklarar sidan vad den är
 till för. Se [Ladda upp intyg](#ladda-upp-intyg).
 
@@ -1303,7 +1305,7 @@ gamla papper utan adress.
    länkar i anledningen; de nekas. Genbankshjälparen har bara fotovägen.
 
 Besättningens sida med fliken **Kaniner** når du också från
-[Besättning – redigera](#besättning--redigera) med **Kaniner och registrering**.
+[Besättning – redigera](#besättning--redigera) med **Öppna besättningens sida**.
 
 ### Korrigera besättningshistorik
 
@@ -1966,13 +1968,16 @@ besättningsnumret för att redigera.
 
 <!-- route: /stamboken/admin/besattningar/[herdId] -->
 
-Knappen **Kaniner och registrering** överst öppnar besättningens sida med fliken
-**Kaniner**, där **+ Lägg till kanin** finns.
+Under namnet står om besättningen är **Aktiv** eller **Inaktiv**. Den gröna knappen
+**Öppna besättningens sida** öppnar besättningens sida med fliken **Kaniner**, där
+**+ Lägg till kanin** finns.
 Kortet **Kontakt för besättningen** med **Redigera**: samma kontaktuppgifter och samma
 redigering som på Min besättning, se
-[Uppdatera besättningsuppgifter](#uppdatera-besättningsuppgifter). Under det
-**Fast telefonnummer**, **Hemsida**, reglaget **Besättningen är aktiv** och **Spara**.
-Under **Ägare** länkar till ägarnas användarsidor, och texten "En besättning kan ha flera
+[Uppdatera besättningsuppgifter](#uppdatera-besättningsuppgifter). Kortet
+**Besättningen** har **Fast telefonnummer**, **Hemsida**, reglaget **Besättningen är aktiv**
+och **Spara**. **Spara** går att klicka först när något är ändrat, och sidan visar
+"Ändringen är sparad." när det är klart.
+Kortet **Ägare** har länkar till ägarnas användarsidor, och texten "En besättning kan ha flera
 ägare: huvudmedlemmen i medlemskapet som besättningen hör till, och konton med rollen
 Ägare för besättningen. Huvudmedlemmen ändras i matrikeln."
 Besättningsnummer och namn kan inte ändras; en inaktiverad besättning behåller sin

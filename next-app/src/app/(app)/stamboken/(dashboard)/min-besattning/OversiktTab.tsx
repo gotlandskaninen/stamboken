@@ -79,9 +79,14 @@ export default function OversiktTab({
     .filter((b) => !b.birth_date && b.breed_date)
     .sort((a, b) => (a.breed_date || "").localeCompare(b.breed_date || ""));
 
-  // Same "last five active" selection as the old recentRabbits,
-  // newest first for display
-  const recent = active.slice(-5).reverse();
+  // The API lists rabbits by number; the newest five are by birth date, then id
+  const recent = [...active]
+    .sort(
+      (a, b) =>
+        (b.birth_date || "").localeCompare(a.birth_date || "") ||
+        (b.id ?? 0) - (a.id ?? 0),
+    )
+    .slice(0, 5);
 
   // Single clock read for the derived "days since" values below. The tab only
   // renders behind the isHydrated gate in min-besattning-content.tsx, so a
@@ -111,9 +116,30 @@ export default function OversiktTab({
     const ageDays = Math.floor(
       (now - new Date(b.birth_date).getTime()) / 86400000,
     );
-    const expected = b.litter_size6w ?? b.litter_size ?? 0;
-    const registered = b.individuals?.length ?? 0;
-    if (ageDays >= 42 && registered < expected) {
+    const decided = b.bunnies_decided ?? 0;
+    const undecided = b.bunnies_undecided ?? 0;
+    // The roster has one row per born kit, so with rows the born total is the
+    // target; litter_size6w excludes kits that died and would miscount them.
+    // Old litters without a roster keep the 6-week count.
+    const expected =
+      decided + undecided > 0
+        ? (b.litter_size ?? 0)
+        : (b.litter_size6w ?? b.litter_size ?? 0);
+    const accounted = (b.individuals?.length ?? 0) + decided;
+    // Issue #396: no row for litters born more than a year ago. Calendar
+    // dates as text, so neither a leap day nor the clock moves the limit.
+    const today = new Date(now);
+    const yearAgo = [
+      today.getFullYear() - 1,
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-");
+    const underOneYear = String(b.birth_date).slice(0, 10) > yearAgo;
+    if (
+      ageDays >= 42 &&
+      underOneYear &&
+      (undecided > 0 || accounted < expected)
+    ) {
       todos.push({
         badge: "Kullista",
         badgeCls: "sb-badge-lera",
