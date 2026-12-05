@@ -7,7 +7,12 @@ import {
   FormControlLabel,
   TextField,
 } from "@mui/material";
-import type { GenebankHerd } from "@/utils/saleRules";
+import {
+  matingQuestion,
+  type GenebankHerd,
+  type MatingAnswer,
+} from "@/utils/saleRules";
+import { MatingQuestion } from "@/components/individual/MatingQuestion";
 import {
   BuyerFields,
   EMPTY_BUYER,
@@ -134,25 +139,40 @@ export function SalePanel({
   const proof = doc.doc_type === "bevis";
   // The rabbit's active sales, read through the item: a proof of a sale already registered asks for no buyer
   // unless that sale has none (provenSale). Kept with the number they belong to, so another number's rows never
-  // hide the buyer fields; `rows` null means the lookup failed, and the panel says so rather than guess.
+  // hide the buyer fields; `rows` null means the lookup failed, and the panel says so rather than guess. With them
+  // the doe's open matings, for any document: one 26–38 days before the sale is asked about (#355).
   const [sales, setSales] = useState<{
     number: string;
     rows: RegistrySale[] | null;
+    matings?: string[];
+    latest?: string | null;
   }>({ number: "", rows: [] });
   const number = buildSalePayload(form).individual;
+  const [attempt, setAttempt] = useState(0); // "Försök igen" after a failed lookup
   useEffect(() => {
-    if (!proof || !number) return;
+    if (!number) return;
     let current = true;
     const timer = setTimeout(() => {
-      rabbitSales(itemId, number).then((res) => {
-        if (current) setSales({ number, rows: res.ok ? res.data.sales : null });
-      });
+      rabbitSales(itemId, number)
+        .then((res) => {
+          if (current)
+            setSales({
+              number,
+              rows: res.ok ? res.data.sales : null,
+              matings: res.ok ? res.data.oppna_parningar : [],
+              latest: res.ok ? res.data.senaste_datum : null,
+            });
+        })
+        .catch(() => {
+          // a dropped connection fails the lookup as an error answer does, so "Försök igen" shows
+          if (current) setSales({ number, rows: null, matings: [] });
+        });
     }, LOOKUP_DELAY_MS);
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [proof, itemId, number]);
+  }, [itemId, number, attempt]);
   const lookedUp = proof && !!number && sales.number === number;
   const lookupFailed = lookedUp && sales.rows === null;
   const registered = lookedUp
@@ -160,6 +180,22 @@ export function SalePanel({
     : null;
   // The buyer is asked for unless the registered sale has one, or had one that was removed.
   const saleRegistered = !!registered && registered.buyer !== "none";
+  // A new sale in the genebank waits for the doe's matings (#355): a failed lookup is not "none"
+  const matingsRead = !!number && sales.number === number;
+  const matingsFailed = !form.outside && matingsRead && sales.rows === null;
+  // dated before the doe's latest row, …/overlat writes the sale as a correction, which moves no mating: no question
+  const backDated = !!sales.latest && !!form.date && form.date < sales.latest;
+  const mating =
+    !form.outside && form.herd.trim() && form.date && matingsRead && !backDated
+      ? matingQuestion(sales.matings, form.date, form.date)
+      : null;
+  // the answer belongs to the rabbit and the mating it was given for; unanswered, the mating stays with the seller
+  const [answered, setAnswered] = useState<{
+    key: string;
+    answer: MatingAnswer;
+  } | null>(null);
+  const answer =
+    mating && answered?.key === `${number}|${mating}` ? answered.answer : null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,6 +205,7 @@ export function SalePanel({
       const payload = {
         ...buildSalePayload(form),
         ...(filledFrom !== null ? { from_photo: true as const } : {}),
+        ...(answer ? { draktig: answer } : {}),
       };
       const res = await registerSale(
         itemId,
@@ -312,6 +349,29 @@ export function SalePanel({
           )}
         </div>
       </div>
+      {mating && (
+        <MatingQuestion
+          breedDate={mating}
+          saleDay={form.date}
+          value={answer}
+          onChange={(a) =>
+            setAnswered(a ? { key: `${number}|${mating}`, answer: a } : null)
+          }
+          optional
+        />
+      )}
+      {matingsFailed && (
+        <p role="alert" className={styles.error}>
+          Kunde inte läsa kaninens parningar. Kontrollera individnumret.{" "}
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            Försök igen
+          </button>
+        </p>
+      )}
       {form.outside && lookupFailed && (
         <p role="alert" className={styles.error}>
           Kunde inte läsa kaninens försäljningar, så det går inte att veta om
@@ -330,6 +390,8 @@ export function SalePanel({
           disabled={
             !canSave ||
             pending ||
+            answer === "har_fott" ||
+            (!form.outside && (!matingsRead || matingsFailed)) ||
             (!form.outside && !form.herd.trim()) ||
             (form.outside &&
               !saleRegistered &&

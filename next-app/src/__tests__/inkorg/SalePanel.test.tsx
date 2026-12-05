@@ -291,6 +291,7 @@ describe("SalePanel with a buyer outside the association", () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     panel();
     type(/Köparens besättning/, "G9002");
+    await waitFor(() => expect(save().disabled).toBe(false)); // the doe's matings are read first (#355)
     fireEvent.click(save());
     await waitFor(() => expect(registerSale).toHaveBeenCalledTimes(1));
     expect(registerSale.mock.calls[0][2]).not.toHaveProperty("buyer");
@@ -325,6 +326,7 @@ function readDoc(sale: object) {
   } as unknown as InboxDocument;
 }
 function readPanel(sale: object = {}, changes: object = {}) {
+  rabbitSales.mockResolvedValue(found()); // the lookup runs for every document (#355)
   render(
     <SalePanel
       itemId={12}
@@ -605,5 +607,140 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
       <SalePanel itemId={12} doc={doc} herds={[]} canSave onDone={vi.fn()} />,
     );
     expect(screen.queryByText("Fyll i från fotot")).toBeNull();
+  });
+});
+
+// #355: the doe's open mating 26–38 days before the sale is asked about; the paper may not say, so it may stay open.
+describe("SalePanel asks about the doe's mating", () => {
+  const matings = (...oppna_parningar: string[]) => ({
+    ok: true,
+    data: { sales: [], oppna_parningar },
+  });
+  async function asked() {
+    registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
+    panel(matings("2026-09-03")); // 30 days before 2026-10-03
+    type(/Köparens besättning/, "G9002");
+    await screen.findByText(
+      "Honan parades 2026-09-03. Är hon fortfarande dräktig?",
+    );
+  }
+
+  it("sends the paper's answer, and stops on a birth", async () => {
+    await asked();
+    fireEvent.click(screen.getByRole("radio", { name: /Nej, hon har fött/ }));
+    expect(save().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Ja, hon är dräktig/ }));
+    expect(save().disabled).toBe(false);
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(registerSale).toHaveBeenCalledWith(12, 31, {
+        individual: "G9001-2511",
+        herd: "G9002",
+        date: "2026-10-03",
+        draktig: "draktig",
+      }),
+    );
+  });
+
+  it("saves without an answer, and asks nothing about a sale outside", async () => {
+    await asked();
+    const none = screen.getByRole("radio", {
+      name: /Inget svar\. Parningen stannar hos säljaren/,
+    }) as HTMLInputElement;
+    expect(none.checked).toBe(true); // a paper may not say
+    const outside = screen.getByRole("checkbox", {
+      name: "Köparen är utanför föreningen",
+    });
+    fireEvent.click(outside);
+    expect(screen.queryByTestId("mating-question")).toBeNull();
+    fireEvent.click(outside);
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(registerSale).toHaveBeenCalledWith(12, 31, {
+        individual: "G9001-2511",
+        herd: "G9002",
+        date: "2026-10-03",
+      }),
+    );
+  });
+});
+
+// #355: the answer belongs to its rabbit and mating, Spara waits for the doe's matings, and "Inget svar" clears it.
+describe("SalePanel and the doe's matings", () => {
+  const matings = (...oppna_parningar: string[]) => ({
+    ok: true,
+    data: { sales: [], oppna_parningar },
+  });
+
+  it("drops the answer when the rabbit changes, and clears it with Inget svar", async () => {
+    registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
+    panel(matings("2026-09-03"));
+    type(/Köparens besättning/, "G9002");
+    await screen.findByText(/Honan parades 2026-09-03/);
+    fireEvent.click(screen.getByRole("radio", { name: /Ja, hon är dräktig/ }));
+    type(/Individnummer/, "G9001-2512");
+    await waitFor(() =>
+      expect(rabbitSales).toHaveBeenCalledWith(12, "G9001-2512"),
+    );
+    await screen.findByText(/Honan parades 2026-09-03/);
+    const yes = screen.getByRole("radio", {
+      name: /Ja, hon är dräktig/,
+    }) as HTMLInputElement;
+    expect(yes.checked).toBe(false);
+    fireEvent.click(yes);
+    fireEvent.click(screen.getByRole("radio", { name: /Inget svar/ }));
+    fireEvent.click(save());
+    await waitFor(() => expect(registerSale).toHaveBeenCalled());
+    expect(registerSale.mock.calls[0][2]).not.toHaveProperty("draktig");
+  });
+
+  it("waits for the lookup, and offers to try again when it fails", async () => {
+    panel({ ok: false, problem: { status: 500, detail: "fel" } });
+    type(/Köparens besättning/, "G9002");
+    expect(save().disabled).toBe(true); // the lookup has not answered yet
+    await screen.findByText(/Kunde inte läsa kaninens parningar/);
+    expect(save().disabled).toBe(true);
+    rabbitSales.mockResolvedValue(matings());
+    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+    await waitFor(() => expect(save().disabled).toBe(false));
+  });
+});
+
+// #355: a dropped connection fails the lookup like an error answer, and the form stays as typed
+describe("SalePanel when the lookup is dropped", () => {
+  it("offers Försök igen and keeps the form", async () => {
+    rabbitSales.mockRejectedValueOnce(new TypeError("fetch failed"));
+    panel({ ok: true, data: { sales: [], oppna_parningar: [] } });
+    type(/Köparens besättning/, "G9002");
+    await screen.findByText(/Kunde inte läsa kaninens parningar/);
+    expect(save().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(
+      (screen.getByLabelText(/Individnummer/) as HTMLInputElement).value,
+    ).toBe("G9001-2511");
+    expect(
+      (screen.getByLabelText(/Köparens besättning/) as HTMLInputElement).value,
+    ).toBe("G9002");
+    expect((screen.getByLabelText(/Säljdatum/) as HTMLInputElement).value).toBe(
+      "2026-10-03",
+    );
+  });
+});
+
+// #355: a sale dated before the doe's latest row goes in as a correction, which moves no mating: no question
+describe("SalePanel and a back-dated sale", () => {
+  it("asks nothing when the sale comes before the doe's latest row", async () => {
+    panel({
+      ok: true,
+      data: {
+        sales: [],
+        oppna_parningar: ["2026-09-03"],
+        senaste_datum: "2026-11-01",
+      },
+    });
+    type(/Köparens besättning/, "G9002");
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(screen.queryByTestId("mating-question")).toBeNull();
   });
 });

@@ -1,4 +1,11 @@
-import { addDays, format, isValid, parseISO, startOfDay } from "date-fns";
+import {
+  addDays,
+  differenceInCalendarDays,
+  format,
+  isValid,
+  parseISO,
+  startOfDay,
+} from "date-fns";
 
 /** Herd codes meaning "sold outside the genebank" (one per genebank). */
 export const OUTSIDE_GENEBANK_HERDS = ["GX1", "MX1"] as const;
@@ -70,3 +77,52 @@ export function validateSaleDate(
 }
 
 export const toIsoDate = (date: Date): string => format(date, "yyyy-MM-dd");
+
+/** The seller's answer on the doe's open mating, 26–38 days before the sale (#355). */
+export type MatingAnswer = "draktig" | "har_fott" | "ingen_kull";
+/** "Inget svar" sent as such: asked, the paper does not say, so the mating stays (an omitted answer keeps the earlier one). */
+export const NO_ANSWER = "ingen_uppgift";
+export type SaleAnswer = MatingAnswer | typeof NO_ANSWER;
+const MIN_GESTATION_DAYS = 26; // a rabbit's gestation, as the API's MIN_GESTATION_DAYS and MAX_GESTATION_DAYS
+const MAX_GESTATION_DAYS = 38;
+const GESTATION_DAYS = 31;
+
+/**
+ * The open mating (its breed date) the seller is asked about for a sale from `first` to `last` (one day, or the
+ * month when the day is unknown), as the API decides it (individual_commands.sale_mating): mated at most 38 days
+ * before a day of the sale, the one nearest 31 days before `last`; asked when it is 26 days or more before the
+ * sale, or always for a month. Null asks nothing: no such mating, or one that follows the doe by itself.
+ */
+export function matingQuestion(
+  matings: readonly string[] | null | undefined,
+  first: string,
+  last: string,
+): string | null {
+  if (!isValid(parseISO(first)) || !isValid(parseISO(last))) return null; // a day the month does not have
+  const days = (mated: string) =>
+    differenceInCalendarDays(parseISO(last), parseISO(mated));
+  const earliest = format(
+    addDays(parseISO(first), -MAX_GESTATION_DAYS),
+    "yyyy-MM-dd",
+  );
+  const candidates = (matings ?? []).filter(
+    (mated) => mated >= earliest && mated <= last,
+  );
+  const nearest = candidates.sort(
+    (a, b) =>
+      Math.abs(days(a) - GESTATION_DAYS) - Math.abs(days(b) - GESTATION_DAYS),
+  )[0];
+  if (!nearest) return null;
+  return first !== last || days(nearest) >= MIN_GESTATION_DAYS ? nearest : null;
+}
+
+/**
+ * The greatest age, in days, of kits born after a mating on `breedDate` by a sale on `saleDay`: a birth comes 26
+ * days after the mating at the earliest. Null under one day, as the API's mating_refusal says it.
+ */
+export function kitsAtMost(breedDate: string, saleDay: string): number | null {
+  const days =
+    differenceInCalendarDays(parseISO(saleDay), parseISO(breedDate)) -
+    MIN_GESTATION_DAYS;
+  return Number.isFinite(days) && days >= 1 ? days : null;
+}

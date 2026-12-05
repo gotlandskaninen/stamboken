@@ -2062,7 +2062,11 @@ def edit_individual():
         if request.method == "PATCH":
             form.pop("rex", None)  # the old app's stale full-object PATCH must never reset the coat
             retval = da.update_individual(  # the legacy form has no buyer fields (ADR-0016)
-                form, session.get("user_id", None), genebank_change_reason=da.LEGACY_GENEBANK_CHANGE_NOTE, legacy=True
+                form,
+                session.get("user_id", None),
+                genebank_change_reason=da.LEGACY_GENEBANK_CHANGE_NOTE,
+                legacy=True,
+                lock_matings=True,  # a sale moves a doe's mating under 26 days old (#355)
             )
         if request.method == "POST":
             retval = da.add_individual(form, session.get("user_id", None))

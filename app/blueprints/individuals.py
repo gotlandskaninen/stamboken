@@ -20,8 +20,17 @@ from utils.database import (
     Individual,
     IndividualCommand,
 )
-from utils.herd_tracking import HerdTrackingError
-from utils.individual_commands import IndividualRefused, Undo, execute, own_recent_commands
+from utils.herd_tracking import (
+    MATING_ANSWERS,
+    HerdTrackingError,
+)
+from utils.individual_commands import (
+    IndividualRefused,
+    Undo,
+    execute,
+    open_mating_dates,
+    own_recent_commands,
+)
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
 
 from .common import json_login_required, problem
@@ -169,10 +178,14 @@ def _with_viewer_rights(individual, user_uuid):
     (User.can_view_certificate, ADR-0016), the same check as GET /api/v2/certificates/<number>.
     `current_certificate`: the current v2 certificate's public verification link, for everyone who may see
     the rabbit; null for a v1 or paper certificate, which has no verification page.
+    `oppna_parningar`: for one who may sell her, the doe's open matings in her herd by date, which the sale dialog
+    asks about (#355).
     """
     user = da.fetch_user_info(user_uuid)
     model = Individual.get_by_id(individual["id"])
     individual["can_transfer"] = bool(user and user.can_transfer(individual["id"]))
+    dates = open_mating_dates([model.id], model.current_herd.id) if individual["can_transfer"] else {}
+    individual["oppna_parningar"] = dates.get(model.id, [])
     individual["can_view_certificate"] = bool(user and user.can_view_certificate(model))
     current = (
         DigitalCertificateV2.select(DigitalCertificateV2.verification_token, DigitalCertificateV2.issued_at)
@@ -349,6 +362,11 @@ def update_individual_v2(number):
     buyer = form.pop("buyer", None)
     if buyer is not None and not form.get("selling_date"):
         return problem(400, "Bad Request", "Köparens uppgifter registreras bara vid en försäljning.")
+    # The seller's answer on the doe's open mating, 26–38 days before the sale (#355); kept out of the legacy form.
+    mating = form.pop("draktig", None)
+    if mating is not None and (mating not in MATING_ANSWERS or not form.get("selling_date")):
+        detail = "Svaret om parningen är draktig, har_fott, ingen_kull eller ingen_uppgift, vid en försäljning."
+        return problem(400, "Bad Request", detail)
     # A first paper certificate comes with the individual number the paper says: the number
     # is pinned to the URL here, so it is the paper's claim that is checked against the litter.
     uncertified = not (individual.get("certificate") or individual.get("digital_certificate"))
@@ -362,7 +380,8 @@ def update_individual_v2(number):
         # self-conflicting, but it does not conflict with the FOR KEY SHARE lock that a concurrent
         # weight/bodyfat insert takes on Individual through its FK.
         with DB_PROXY.atomic():
-            if not da.lock_individual_for_edit(individual["id"], form.get("breeding")):
+            # The doe's open matings too: a sale may move one (#355).
+            if not da.lock_individual_for_edit(individual["id"], form.get("breeding"), matings=True):
                 return problem(404, "Individual not found", f"No accessible individual with number {number}")
             # Reload under the lock — the first read was an unlocked snapshot.
             individual = da.get_individual(number, user_uuid)
@@ -393,6 +412,8 @@ def update_individual_v2(number):
                 genebank_change_reason=form.pop("reason", None),
                 clear_nulls=True,
                 buyer=buyer,
+                mating=mating,
+                lock_matings=True,  # locked above
             )
             if result is None or result.get("status") == "error":
                 msg = (result or {}).get("message", "Unknown error")

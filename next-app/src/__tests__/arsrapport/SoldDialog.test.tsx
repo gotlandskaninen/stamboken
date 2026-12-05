@@ -372,3 +372,145 @@ describe("SoldDialog", () => {
     expectBuyerAsked();
   });
 });
+
+// #355: a sale in the genebank asks about the doe's open mating 26–38 days before it, or in a month without its day.
+describe("SoldDialog asks about the doe's mating", () => {
+  const sale: SaldState = {
+    till: "M9001",
+    ar: 2025,
+    manad: 10,
+    dag: 10,
+    kopare: null,
+  };
+
+  it("refuses Spara until answered, and saves the answer with the sale", () => {
+    const onSave = dialog(sale, vi.fn(), true, null, {
+      oppna_parningar: ["2025-09-10"], // 30 days
+    });
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("Svara om honan är dräktig.")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("radio", { name: /Nej, parningen blev ingen kull/ }),
+    );
+    save();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ till: "M9001", draktig: "ingen_kull" }),
+    );
+  });
+
+  it("asks for a month without its day, and never about a sale outside", () => {
+    const onSave = dialog({ ...sale, dag: null }, vi.fn(), true, null, {
+      oppna_parningar: ["2025-10-20"], // 11 days before the month's end, but the sale's day is unknown
+    });
+    expect(
+      screen.getByText("Honan parades 2025-10-20. Är hon fortfarande dräktig?"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Nej, hon har fött/ }));
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Utanför genbanken" }));
+    expect(screen.queryByTestId("mating-question")).toBeNull();
+  });
+});
+
+describe("SoldDialog keeps an answer only for its own question (#355)", () => {
+  const sale: SaldState = {
+    till: "M9001",
+    ar: 2025,
+    manad: 10,
+    dag: 10,
+    kopare: null,
+    draktig: "draktig",
+  };
+  const matings = { oppna_parningar: ["2025-09-10", "2025-09-20"] };
+  const checked = () =>
+    screen
+      .getAllByRole("radio")
+      .filter((r) => (r as HTMLInputElement).checked)
+      .map((r) => r.getAttribute("value"));
+
+  it("shows the earlier answer for the same mating, and drops it for another", () => {
+    const onSave = dialog(sale, vi.fn(), true, null, matings);
+    expect(screen.getByText(/Honan parades 2025-09-10/)).toBeTruthy();
+    expect(checked()).toContain("draktig");
+    fireEvent.change(screen.getByLabelText("Dag (frivillig)"), {
+      target: { value: "20" },
+    });
+    expect(screen.getByText(/Honan parades 2025-09-20/)).toBeTruthy();
+    expect(checked()).not.toContain("draktig");
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("Svara om honan är dräktig.")).toBeTruthy();
+  });
+
+  it("leaves the paper's question unanswered when the form does not say", () => {
+    const onSave = vi.fn();
+    render(
+      <SoldDialog
+        open
+        number="M9007-2412"
+        year={2025}
+        genebankId={2}
+        ownHerd="M9007"
+        loadHerds={() => new Promise(() => {})}
+        existing={{ ...sale, draktig: undefined }}
+        submitted={null}
+        rabbit={matings}
+        canSell
+        addressRequired
+        isPaper
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Honan parades 2025-09-10/)).toBeTruthy();
+    save();
+    // sent as such: an omitted answer would keep an earlier one
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ draktig: "ingen_uppgift" }),
+    );
+  });
+
+  it("says when the day is not in the month, rather than break", () => {
+    const onSave = dialog(
+      { ...sale, manad: 5, dag: 31 },
+      vi.fn(),
+      true,
+      null,
+      matings,
+    );
+    fireEvent.change(screen.getByLabelText("Månad"), {
+      target: { value: "4" },
+    });
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("Dagen finns inte i månaden.")).toBeTruthy();
+  });
+});
+
+describe("SoldDialog tells the kits' age only for a sale with its day (#355)", () => {
+  it("leaves the age out for a month, which could be any day", () => {
+    const sale: SaldState = {
+      till: "M9001",
+      ar: 2025,
+      manad: 10,
+      dag: 31,
+      kopare: null,
+    };
+    const rabbit = { oppna_parningar: ["2025-09-28"] }; // 33 days before the 31st
+    dialog(sale, vi.fn(), true, null, rabbit);
+    expect(
+      screen.getByRole("radio", {
+        name: "Nej, hon har fött. Ungarna är högst 7 dagar gamla och stannar hos säljaren.",
+      }),
+    ).toBeTruthy();
+    cleanup();
+    dialog({ ...sale, dag: null }, vi.fn(), true, null, rabbit);
+    expect(
+      screen.getByRole("radio", {
+        name: "Nej, hon har fött. Ungarna stannar hos säljaren.",
+      }),
+    ).toBeTruthy();
+  });
+});

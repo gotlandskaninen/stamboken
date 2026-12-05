@@ -5,6 +5,7 @@ import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { newOperationId } from "@/lib/herdTracking";
 import type { Mode } from "@/lib/mode";
 import type { InboxDetail } from "../inkorg/lib";
+import type { SaleAnswer } from "@/utils/saleRules";
 
 export const BEVIS_FROM_YEAR = 2027;
 
@@ -48,6 +49,8 @@ export interface RabbitView {
   kept_buyer_date?: string;
   // The latest transfer into the herd dated in the year: "Köpt 14 maj" (4a Task 5).
   kopt: { datum: string; fran: string | null } | null;
+  // The doe's open matings in the herd (breed dates): the sale dialog asks about one (#355).
+  oppna_parningar?: string[];
 }
 
 // A purchase notice the herd sent ("Anmäl köpet"): a queue item for the
@@ -353,6 +356,8 @@ export interface SaldState {
   kopare: Buyer | null;
   // A buyer kept across Dra tillbaka (K1): the server's id, carried untouched.
   kopare_id?: number;
+  // The seller's answer on the doe's open mating, 26–38 days before the sale (#355).
+  draktig?: SaleAnswer;
 }
 export interface Entry {
   val: Val | null;
@@ -392,6 +397,7 @@ export interface BodyEntry {
     dag: number | null;
     kopare?: Buyer;
     kopare_id?: number;
+    draktig?: SaleAnswer;
   };
 }
 
@@ -777,6 +783,7 @@ function bodyEntry(e: Entry): BodyEntry | null {
         ...(s.till === "utanfor" && s.kopare_id != null
           ? { kopare_id: s.kopare_id }
           : {}),
+        ...(s.till !== "utanfor" && s.draktig ? { draktig: s.draktig } : {}),
       },
     };
   }
@@ -845,6 +852,13 @@ const num = (v: unknown): number | null => {
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 };
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const MATING_ANSWERS: readonly SaleAnswer[] = [
+  "draktig",
+  "har_fott",
+  "ingen_kull",
+  "ingen_uppgift",
+];
+
 function pickEntry(raw: unknown): Entry {
   const e = (isObj(raw) ? raw : {}) as Partial<Entry>;
   const val = (["kvar", "dod", "sald", "ej_angiven"] as const).find(
@@ -876,6 +890,9 @@ function pickEntry(raw: unknown): Entry {
           kopare: null,
           ...(num(sald.kopare_id) !== null
             ? { kopare_id: num(sald.kopare_id)! }
+            : {}),
+          ...(MATING_ANSWERS.find((a) => a === sald.draktig)
+            ? { draktig: sald.draktig as SaleAnswer }
             : {}),
         }
       : null,

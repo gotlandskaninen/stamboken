@@ -330,7 +330,7 @@ class ProposalTest(ArsrapportTest):
         ht_row("ATTESTATION", individual=self.rabbit, herd=self.h, herd_tracking_date=LAST)
         with mock.patch.object(sp, "lock_individual_for_edit") as lock:
             sp.reject(proposal, self.manager, reason="Fel datum", then="kvar", now=NOW)
-        lock.assert_called_with(self.rabbit.id)
+        lock.assert_called_with(self.rabbit.id, matings=True)
 
     def test_decisions_work_when_the_item_is_gone(self):
         gone, other = self.propose(), self.propose(self.other)

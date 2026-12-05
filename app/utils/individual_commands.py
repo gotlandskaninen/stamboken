@@ -23,6 +23,7 @@ from utils import number_assets
 from utils.certificate_lifecycle import Event, check
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
+    GESTATION_DAYS,
     OUTSIDE_GENEBANK_HERDS,
     Bodyfat,
     Breeding,
@@ -39,13 +40,17 @@ from utils.database import (
     ht_not_voided,
     lock_breedings,
     lock_individuals,
+    lock_mother_litters,
     not_voided,
+    open_mating_ids,
     validate_date,
 )
 from utils.herd_tracking import (
     BIRTH_DATE_CHANGED_REASON,
     BIRTH_HERD_CHANGED_REASON,
+    CARRY_MATING,
     CONTACT_MANAGER,
+    MATINGS_CHANGED,
     REPORT_ROW,
     UNDO_REASON,
     HerdTrackingConflict,
@@ -53,6 +58,7 @@ from utils.herd_tracking import (
     HerdTrackingForbidden,
     HerdTrackingInvalid,
     HerdTrackingNotFound,
+    apply_sale_mating,
     latest_death_op,
     record_herd_tracking,
     replace_birth_row,
@@ -139,6 +145,7 @@ class WriteContext:
     number_verified: bool = False  # _verify_number runs once per request, whichever command asks
     granted: frozenset[Role] = frozenset()  # the roles a Grant added to `roles`
     grant: "Grant | None" = None
+    matings_locked: bool = False  # the doe's open matings are locked: a sale may move one (#355)
 
     def record(self, command, before, after, *, undoes=None, reason=None) -> uuid.UUID:
         """A command log row (ADR-0017); its operation_id now, the row with the others at the end of execute."""
@@ -290,13 +297,16 @@ def execute(
     with_parents: bool = False,
     grant: Grant | None = None,
     lock_also: tuple[int, ...] = (),
+    lock_matings: bool = False,
 ) -> Individual:
     """
     Run the commands `translate` builds from the locked row; raises their refusals unmapped. See Grant.
     `lock_also`: other individuals the commands read or write (RegisterLitter's father), locked with this one.
+    `lock_matings`: the doe's open matings too, so that a sale may move one (#355); a caller that locks the rabbit
+    before this locks them too (lock_individual_for_edit's `matings`).
     """
     with DATABASE.atomic():
-        if not lock_individual_for_edit(individual_id, target_breeding, with_parents, lock_also):
+        if not lock_individual_for_edit(individual_id, target_breeding, with_parents, lock_also, matings=lock_matings):
             raise IndividualRefused("Individual not found")  # an unknown id: a 404 to the caller, not a 500
         individual = Individual.get_by_id(individual_id)
         target = canonical_breeding_id(target_breeding)
@@ -310,6 +320,7 @@ def execute(
             breeding_after=individual.breeding_id if target is None else target,
             granted=granted,
             grant=grant,
+            matings_locked=lock_matings,
         )
         commands = translate(ctx)
         if not any(isinstance(command, MoveToLitter) for command in commands):
@@ -391,23 +402,28 @@ def canonical_breeding_id(value):
     raise ValueError(f"Unknown breeding event: '{value}''")
 
 
-def lock_individual_for_edit(individual_id, breeding_id=None, with_parents=False, also=()):
+def lock_individual_for_edit(individual_id, breeding_id=None, with_parents=False, also=(), matings=False):
     """
     Lock an individual edit in the global order: its Breeding
     row(s) first — the stored one plus `breeding_id` if the edit moves it — then the
     individual. update_breeding holds Breeding → kits, so individual-first could deadlock.
     `with_parents`: the edit also runs update_breeding (certificates), which locks the
     litter's parents — lock them with the individual in the same ascending call, and so for `also`.
+    `matings`: a sale, which may move the doe's open mating (#355): her litter lock (lock_mother_litters) first,
+    then her open matings with the other Breeding rows; never where update_breeding follows (`with_parents`).
     Returns the locked individual rows ([] if it does not exist).
 
     The stored breeding is read before any lock; if a concurrent edit moved the rabbit to
     another litter in between, abort with 409 instead of locking that Breeding while
-    holding the individual — the caller retries the whole request.
+    holding the individual — the caller retries the whole request. So for an open mating that came or went.
     """
     breeding_id = canonical_breeding_id(breeding_id)
+    if matings:
+        lock_mother_litters(individual_id)
+    open_ids = open_mating_ids([individual_id]) if matings else set()
     stored = Individual.select(Individual.breeding).where(Individual.id == individual_id).scalar()
     breeding_ids = {b for b in (stored, breeding_id) if b is not None}
-    lock_breedings(breeding_ids)
+    lock_breedings(breeding_ids | open_ids)
     wanted = {individual_id, *also}
     if with_parents and breeding_ids:  # read under the Breeding locks: parents cannot change now
         for parents in Breeding.select(Breeding.mother, Breeding.father).where(Breeding.id.in_(breeding_ids)):
@@ -416,6 +432,8 @@ def lock_individual_for_edit(individual_id, breeding_id=None, with_parents=False
     current = Individual.select(Individual.breeding).where(Individual.id == individual_id).scalar()
     if locked and current is not None and current not in breeding_ids:
         raise HerdTrackingConflict("Kaninen ändrades samtidigt. Försök igen.")
+    if matings and open_mating_ids([individual_id]) != open_ids:  # a new mating needs the doe's lock, held now
+        raise HerdTrackingConflict(MATINGS_CHANGED)
     return locked
 
 
@@ -722,6 +740,8 @@ class TransferIndividual(PolicyCommand):
     buyer_removed: bool = False
     corrects_sale: bool = False  # the report corrects its own registered sale the old way (#273)
     month_only: bool = False  # the report's sale dialog gave no day (5.3): the log says so, the date is made up
+    mating: str | None = None  # the seller's answer of MATING_ANSWERS on an open mating 26–38 days old (#355)
+    whole_month: bool = False  # the sale's day is unknown (`date` is made up): the mating is asked about (#355)
     apply_rank = 70
     policy_stage = None  # asked in apply, after the measurements are written (IR-52)
 
@@ -745,7 +765,7 @@ class TransferIndividual(PolicyCommand):
         if target.genebank_id != holder.genebank_id:
             note = _genebank_correction(ctx, holder, target, self.reason)
         op = ctx.record(type(self).__name__, None, {"month_only": True} if self.month_only else None)
-        record_herd_tracking(
+        sale = record_herd_tracking(
             ctx.individual,
             target,
             when,
@@ -759,11 +779,35 @@ class TransferIndividual(PolicyCommand):
             buyer_removed=self.buyer_removed,
             new_sale=not self.corrects_sale,
         )
+        if ctx.matings_locked:  # a sale within the genebank takes the doe's open mating along (#355)
+            apply_sale_mating(sale, self.mating, ctx.record, whole_month=self.whole_month)
 
 
-def record_sale(user, individual_id, herd, date, buyer=None, grant=None):
-    """A sale under the policy, with the buyer outside the association when given (ADR-0016): the queue's way in."""
-    return execute(user, individual_id, lambda ctx: [TransferIndividual(herd, date, buyer=buyer)], grant=grant)
+def open_mating_dates(mother_ids, herd_id):
+    """
+    {doe: her open matings in `herd_id` by breed date (ISO), oldest first}, for the does among `mother_ids` that have
+    one: the sale dialogs ask about one of them (#355).
+    """
+    matings = Breeding.select(Breeding.mother, Breeding.breed_date).where(
+        Breeding.mother.in_(sorted(set(mother_ids))),
+        Breeding.breeding_herd_id == herd_id,
+        Breeding.birth_date.is_null(),
+        Breeding.birth_notes.is_null() | (Breeding.birth_notes == ""),
+        Breeding.breed_date.is_null(False),
+    )
+    dates = {}
+    for mother, breed_date in matings.order_by(Breeding.breed_date).tuples():
+        dates.setdefault(mother, []).append(breed_date.isoformat())
+    return dates
+
+
+def record_sale(user, individual_id, herd, date, buyer=None, grant=None, mating=None, whole_month=False):
+    """
+    A sale under the policy, with the buyer outside the association when given (ADR-0016): the queue's way in. A caller
+    that locks the rabbit first locks her open matings too (lock_individual_for_edit's `matings`, #355).
+    """
+    transfer = TransferIndividual(herd, date, buyer=buyer, mating=mating, whole_month=whole_month)
+    return execute(user, individual_id, lambda ctx: [transfer], grant=grant, lock_matings=True)
 
 
 def _first_certificate(ctx, certificate):
@@ -1054,7 +1098,6 @@ def assign_certificate_number(individual):
     check(before, Event.ISSUE_NUMBER, individual.cert_state())
 
 
-GESTATION_DAYS = 31  # the middle of a rabbit's 26–38 days: the mating is put this long before a litter's birth
 BORN_BELOW_KITS = "Kullen har redan {kits} ungar i registret. Antal födda kan inte vara färre."
 ALIVE_BELOW_KITS = (
     "Kullen har {kits} registrerade ungar som levde vid 6 veckor. Antal levande vid 6 veckor kan inte vara färre."
@@ -1062,7 +1105,6 @@ ALIVE_BELOW_KITS = (
 CERTIFIED_LITTER = "Kontakta genbanksansvarig för att ändra en kull med intyg."
 LITTER_CHANGED = "Kullen ändrades samtidigt. Försök igen."  # a 409 to the callers
 LITTER_DUPLICATE_DAYS = 3  # a litter of the same mother this close may be the same one (spec 5.8, G2)
-_LITTER_LOCK = 0x48424C52  # "HBLR": classid of the advisory lock on the mother while a litter is added
 
 
 def open_mating(herd, mother, father, birth_date, breed_date=None):
@@ -1095,14 +1137,14 @@ def _open_matings(mother, father, birth_date):
 def mating_elsewhere(herd, mother, father, birth_date):
     """
     The refusal text when the litter's mating is open in another herd than `herd`, where the doe stood when she was
-    mated (sold pregnant): it does not follow her yet (#352), so a second litter would overlap it. None otherwise.
+    mated (sold pregnant) and it did not follow her (#352, #355), so a second litter would overlap it. None otherwise.
     """
     other = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id != herd).first()
     if other is None:
         return None
     return (
         f"Parningen {other.breed_date} är registrerad i besättning {other.breeding_herd_id.herd}, där honan stod "
-        "då, och följer inte med henne än. Kontakta genbanksansvarig."
+        "då, och följde inte med henne när hon såldes. Kontakta genbanksansvarig."
     )
 
 
@@ -1115,14 +1157,6 @@ def mating_unchanged(locked, seen):
         and not locked.birth_notes
         and all(getattr(locked, f) == getattr(seen, f) for f in decided_on)
     )
-
-
-def lock_mother_litters(mother_id):
-    """
-    Serializes the writers of a mother's litters until the transaction ends; taken before any row lock. Keyed on the
-    mother alone: a doe that changed herd around a birth date must give the writers one lock, not two.
-    """
-    DATABASE.execute_sql("SELECT pg_advisory_xact_lock(%s, %s)", (_LITTER_LOCK, mother_id))
 
 
 def _authorize_litter(command, ctx, herd, year):
@@ -1485,7 +1519,7 @@ def own_recent_commands(user, individual_id):
         .where(
             IndividualCommand.individual == individual_id,
             IndividualCommand.actor == user.id,
-            IndividualCommand.command != "Undo",
+            IndividualCommand.command.not_in(("Undo", CARRY_MATING)),  # a moved mating keeps the seller's notes
             IndividualCommand.created_at >= datetime.now(timezone.utc) - UNDO_WINDOW,
         )
         .order_by(IndividualCommand.created_at.desc(), IndividualCommand.id.desc())
@@ -1548,7 +1582,7 @@ def purge_command_free_text(now, *, actor_id=None) -> int:
     gone. Returns the number of rows changed.
     """
     which = ("actor_id = %s", actor_id) if actor_id is not None else ("created_at < %s", now - FREE_TEXT_RETENTION)
-    keys = list(FREE_TEXT_FIELDS)
+    keys = [*FREE_TEXT_FIELDS, "breed_notes"]  # CarryMating keeps the seller's mating notes (#355)
     # The UPDATE takes the row lock an Undo holds (FOR UPDATE), so it waits for that undo to commit.
     cursor = DATABASE.execute_sql(
         f"""

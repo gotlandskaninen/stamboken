@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import {
   isOutsideGenebankHerd,
+  kitsAtMost,
+  matingQuestion,
   minSaleDate,
   stockholmToday,
   toIsoDate,
@@ -84,5 +86,50 @@ describe("isOutsideGenebankHerd", () => {
     expect(isOutsideGenebankHerd("GX1")).toBe(true);
     expect(isOutsideGenebankHerd("MX1")).toBe(true);
     expect(isOutsideGenebankHerd("G1274")).toBe(false);
+  });
+});
+
+// #355, as the API's sale_mating: 26–38 days before the sale is asked, fewer moves by itself, more is none of it.
+describe("matingQuestion", () => {
+  const sale = "2026-10-31";
+  it("asks about a mating 26 to 38 days before the sale day", () => {
+    expect(matingQuestion(["2026-10-05"], sale, sale)).toBe("2026-10-05"); // 26 days
+    expect(matingQuestion(["2026-09-23"], sale, sale)).toBe("2026-09-23"); // 38 days
+  });
+
+  it("asks nothing about a younger, an older or a later mating", () => {
+    expect(matingQuestion(["2026-10-06"], sale, sale)).toBeNull(); // 25 days: it moves by itself
+    expect(matingQuestion(["2026-09-22"], sale, sale)).toBeNull(); // 39 days
+    expect(matingQuestion(["2026-11-01"], sale, sale)).toBeNull(); // after the sale
+    expect(matingQuestion(undefined, sale, sale)).toBeNull();
+  });
+
+  it("takes the mating nearest 31 days before the sale", () => {
+    expect(matingQuestion(["2026-09-25", "2026-09-30"], sale, sale)).toBe(
+      "2026-09-30",
+    );
+  });
+
+  it("asks about any mating within 38 days of a month without its day", () => {
+    expect(matingQuestion(["2026-10-25"], "2026-10-01", sale)).toBe(
+      "2026-10-25",
+    );
+    expect(matingQuestion(["2026-08-24"], "2026-10-01", sale)).toBe(
+      "2026-08-24",
+    );
+    expect(matingQuestion(["2026-08-23"], "2026-10-01", sale)).toBeNull();
+  });
+});
+
+describe("matingQuestion and kitsAtMost on odd dates (#355)", () => {
+  it("asks nothing about a day the month does not have, rather than throw", () => {
+    expect(
+      matingQuestion(["2025-03-25"], "2025-04-31", "2025-04-31"),
+    ).toBeNull();
+  });
+
+  it("gives the kits' greatest age from the earliest birth, 26 days after the mating", () => {
+    expect(kitsAtMost("2026-10-01", "2026-10-31")).toBe(4);
+    expect(kitsAtMost("2026-10-05", "2026-10-31")).toBeNull(); // 26 days: born today at the most
   });
 });

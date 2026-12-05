@@ -26,7 +26,13 @@ import {
   type BuyerDraft,
 } from "@/components/individual/BuyerFields";
 import type { getGenebankHerds } from "../individ/[number]/actions";
-import { isOutsideGenebankHerd, type GenebankHerd } from "@/utils/saleRules";
+import {
+  isOutsideGenebankHerd,
+  matingQuestion,
+  NO_ANSWER,
+  type GenebankHerd,
+} from "@/utils/saleRules";
+import { MatingQuestion } from "@/components/individual/MatingQuestion";
 import {
   buyerRemoved,
   eventDate,
@@ -55,6 +61,7 @@ interface Props {
     | "removed_buyer_dates"
     | "registered_buyer_date"
     | "kept_buyer_date"
+    | "oppna_parningar"
   >;
   addressRequired: boolean;
   isPaper?: boolean;
@@ -225,6 +232,30 @@ function Body({
   const keptId = existing?.kopare_id != null && !existing.kopare;
   const chosen = { till: "utanfor", ar, manad, dag: dag ? Number(dag) : null };
   const date = eventDate(chosen);
+  const badDay =
+    manad !== null &&
+    !!dag &&
+    (Number(dag) < 1 ||
+      Number(dag) > new Date(Date.UTC(ar, manad, 0)).getUTCDate());
+  // #355: a sale in the genebank asks about the doe's open mating 26–38 days before it, or in the month without a day
+  const askedFor = (s: Pick<SaldState, "till" | "ar" | "manad" | "dag">) => {
+    const last = s.till && s.till !== "utanfor" ? eventDate(s) : null;
+    const first = last && s.dag === null ? `${last.slice(0, 8)}01` : last;
+    return last && first
+      ? matingQuestion(rabbit?.oppna_parningar, first, last)
+      : null;
+  };
+  const mating = askedFor({ ...chosen, till: outside ? "utanfor" : code });
+  // the answer belongs to the rabbit and the mating it was given for (another date may ask about another one)
+  const [answered, setAnswered] = React.useState(() => {
+    const asked = existing?.draktig ? askedFor(existing) : null;
+    return asked && existing?.draktig
+      ? { key: `${number}|${asked}`, answer: existing.draktig }
+      : null;
+  });
+  const given =
+    mating && answered?.key === `${number}|${mating}` ? answered.answer : null;
+  const draktig = given === NO_ANSWER ? null : given; // "Inget svar" shows as no answer
   const kept = canSell && keptId && date === rabbit?.kept_buyer_date;
   const removed = outside && buyerRemoved(rabbit, chosen);
   // A sale the report holds, unchanged here: its buyer is stored. A sale only in
@@ -277,6 +308,15 @@ function Body({
         ? "Skriv köparens e-post."
         : null,
     month: manad === null ? "Välj månad." : null,
+    day: badDay ? "Dagen finns inte i månaden." : null,
+    // a paper may not say: unanswered, the mating stays with the seller
+    mating: !mating
+      ? null
+      : draktig === "har_fott"
+        ? "Försäljningen kan inte sparas förrän födseln är registrerad."
+        : !draktig && !isPaper
+          ? "Svara om honan är dräktig."
+          : null,
     acknowledge:
       onRegister && !acknowledged
         ? "Kryssa i rutan för att registrera försäljningen."
@@ -302,6 +342,10 @@ function Body({
     kopare:
       outside && !removed && complete ? buyerPayload(buyer, ar, true) : null,
     ...(outside && !removed && kept ? { kopare_id: existing.kopare_id } : {}),
+    // a paper's "Inget svar" goes as such: an omitted answer would keep the earlier one
+    ...(mating && (draktig || isPaper)
+      ? { draktig: draktig ?? NO_ANSWER }
+      : {}),
   });
   const save = async () => {
     setTried(true);
@@ -473,10 +517,29 @@ function Body({
               inputMode="numeric"
               maxLength={2}
               value={dag}
+              aria-invalid={!!errors.day}
+              aria-describedby={errors.day ? "sold-day-error" : undefined}
               onChange={(e) => setDag(e.target.value.replace(/\D/g, ""))}
             />
           </label>
+          {errors.day && (
+            <p id="sold-day-error" className={styles.errorText}>
+              {errors.day}
+            </p>
+          )}
         </div>
+        {mating && (
+          <MatingQuestion
+            breedDate={mating}
+            saleDay={chosen.dag ? date : null}
+            value={draktig}
+            onChange={(a) =>
+              setAnswered(a ? { key: `${number}|${mating}`, answer: a } : null)
+            }
+            error={shown(errors.mating)}
+            optional={isPaper}
+          />
+        )}
         {onRegister && (
           <>
             <FormControlLabel

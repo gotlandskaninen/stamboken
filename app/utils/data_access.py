@@ -34,6 +34,7 @@ from peewee import (
 from utils.database import DB_PROXY as DATABASE  # isort:skip
 from utils.database import Authenticators  # isort: skip
 from utils.database import Bodyfat  # isort: skip
+from utils.database import MAX_GESTATION_DAYS, MIN_GESTATION_DAYS  # isort: skip  # data_access.X for its callers
 from utils.database import Breeding  # isort: skip
 from utils.database import Bunny  # isort: skip
 from utils.database import Color  # isort: skip
@@ -139,8 +140,6 @@ class ValidationError(HTTPException):
 
 # Breeding validation constants (days)
 MIN_PARENT_AGE_DAYS = int(os.getenv("MIN_PARENT_AGE_DAYS", 180))  # 6 months
-MIN_GESTATION_DAYS = int(os.getenv("MIN_GESTATION_DAYS", 26))
-MAX_GESTATION_DAYS = int(os.getenv("MAX_GESTATION_DAYS", 38))
 MIN_DAYS_BETWEEN_LITTERS = int(os.getenv("MIN_DAYS_BETWEEN_LITTERS", 35))
 MAX_PARENT_AGE_WARNING_DAYS = int(os.getenv("MAX_PARENT_AGE_WARNING_DAYS", 1825))  # 5 years
 
@@ -318,7 +317,8 @@ def validate_breeding_dates(
     # Mating during gestation check
     if breed_date_d and mother:
         for b in mother_breedings:
-            if not b.breed_date:
+            # A mating closed without a birth ("Ingen kull", birth notes alone: #355) holds no gestation
+            if not b.breed_date or (not b.birth_date and b.birth_notes):
                 continue
             existing_breed = _to_date(b.breed_date)
             gestation_end = existing_breed + timedelta(days=MAX_GESTATION_DAYS)
@@ -2391,7 +2391,15 @@ LEGACY_GENEBANK_CHANGE_NOTE = "Genbanksbyte av admin via legacy"
 
 @number_assets.finishing  # inside a caller's transaction, teardown_request finishes instead
 def update_individual(
-    form, user_uuid, issue_digital=False, genebank_change_reason=None, clear_nulls=False, buyer=None, legacy=False
+    form,
+    user_uuid,
+    issue_digital=False,
+    genebank_change_reason=None,
+    clear_nulls=False,
+    buyer=None,
+    legacy=False,
+    mating=None,
+    lock_matings=False,
 ):
     """
     Updates the individual `form["id"]` by the values in `form`, if the user identified by `user_uuid`
@@ -2402,7 +2410,10 @@ def update_individual(
     LEGACY_GENEBANK_CHANGE_NOTE, the v2 certificate routes the body's reason; the legacy certificate
     routes pass none, and their form drops herd). `clear_nulls` (v2) clears the death and castration
     fields sent as null. `buyer` (v2) is the buyer outside the association on a sale to GX1/MX1, which every
-    caller requires except the legacy app's two routes (`legacy`), whose forms cannot send one.
+    caller requires except the legacy app's two routes (`legacy`), whose forms cannot send one. `mating` (v2) is the
+    seller's answer on the doe's open mating, which a sale within the genebank takes along (#355) when the doe's open
+    matings are locked (`lock_matings`, the two PATCH routes); never on the certificate routes, which lock the rabbit
+    before this.
     """
     user = fetch_user_info(user_uuid)
     if user is None:
@@ -2433,8 +2444,10 @@ def update_individual(
                 genebank_change_reason=genebank_change_reason,
                 buyer=buyer,
                 legacy=legacy,
+                mating=mating,
             ),
             target_breeding=form.get("breeding"),
+            lock_matings=lock_matings,
         )
     except IndividualRefused as exc:
         return exc.envelope
