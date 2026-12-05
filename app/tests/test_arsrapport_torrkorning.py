@@ -462,18 +462,29 @@ class TorrkorningTest(ArsrapportTest):
             with self.subTest(rabbit=rabbit.number, when=when):
                 self.assertEqual(refused(rabbit, *when), [])
         # the register's own death date stays, so an answer that contradicts it is refused with that date
-        for when in ((2025, 12), (2026, 1, 6)):
-            with self.subTest(rabbit=dead.number, when=when):
-                result = self.dry(self.body(self.dod(dead, *when)))
-                self.assertIn(
-                    {
-                        "individual_id": dead.id,
-                        "code": "dodsdatum_registrerat",
-                        "message": "Stamboken har redan dödsdatumet 5 januari 2026 för kaninen. "
-                        "Genbanksansvarig kan rätta det.",
-                    },
-                    result["refusals"],
-                )
+        self.assertEqual(self.registered_refusals(dead, self.dod(dead, 2025, 12)), ["5 januari 2026"])
+        self.assertEqual(self.registered_refusals(dead, self.dod(dead, 2026, 1, 6)), ["5 januari 2026"])
+
+    def registered_refusals(self, rabbit, entry):
+        """The dates dodsdatum_registrerat names for `rabbit` when `entry` is dry-run."""
+        prefix, suffix = "Kaninen är redan registrerad som död ", ". Genbanksansvarig kan rätta det."
+        refusals = self.dry(self.body(entry))["refusals"]
+        mine = [r for r in refusals if r["individual_id"] == rabbit.id and r["code"] == "dodsdatum_registrerat"]
+        return [r["message"].removeprefix(prefix).removesuffix(suffix) for r in mine]
+
+    def test_answer_against_a_death_the_register_keeps(self):  # #167, Codex round 2
+        corrected, monthly = self.rabbits(self.h, 2)
+        self.reported(self.h, self.dod(corrected, 2025, 11))
+        admin = db.User.get_by_id(self.admin.id)
+        execute(admin, corrected.id, lambda ctx: [RecordDeath({"death_date": "2025-11-12"})])  # the editor's exact day
+        # a correction to kvar would attest a rabbit the register has dead on 31/12
+        self.assertEqual(self.registered_refusals(corrected, self.kvar(corrected, vikt=2.8)), ["12 november 2025"])
+        self.assertEqual(self.registered_refusals(corrected, self.dod(corrected, 2025, 11, slaktad=True)), [])
+        # the next year's report gave only the month: its day is made up, so any day in that month agrees
+        self.round(2026)
+        self.reported(self.h, self.dod(monthly, 2026, 1), year=2026)
+        self.assertEqual(self.registered_refusals(monthly, self.dod(monthly, 2026, 1, 8)), [])
+        self.assertEqual(self.registered_refusals(monthly, self.dod(monthly, 2025, 12)), ["i januari 2026"])
 
     def test_unknown_rabbit_and_defect(self):
         (a,) = self.rabbits(self.h, 1)

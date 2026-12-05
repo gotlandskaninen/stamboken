@@ -2092,9 +2092,20 @@ def _holder_on(individual_id, day, ops):
 
 
 def _registered_death(individual_id, ops):
-    """The register's death date when the report did not write it, else None: RecordDeath never overwrites it."""
+    """
+    The register's death the report did not write, as (day, day_known), else None: RecordDeath never overwrites it.
+    Another report's death given without its day has a made-up day (5.3), so only its month is known.
+    """
     died = Individual.select(Individual.death_date).where(Individual.id == individual_id).scalar()
-    return coerce_date(died) if died is not None and str(latest_death_op(individual_id)) not in ops else None
+    op = died is not None and str(latest_death_op(individual_id))
+    if not op or op in ops:
+        return None
+    written = (
+        YearlyReportSubmission.select(YearlyReportSubmission.data)
+        .where(YearlyReportSubmission.operation_ids.contains_any(op))
+        .scalar()
+    )
+    return coerce_date(died), not dayless(written, individual_id, "dod")
 
 
 def _sale_code(herd, till):
@@ -2630,15 +2641,23 @@ def check(
         if entry.dod and not _death_possible(entry.dod, row["birth_date"], on, _last_sign(rabbit, ops)):
             refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt"))
             continue
-        # the register's own death stays (wanted), so the answer must agree with it, its month at least (Codex #167)
-        registered = entry.dod and _registered_death(rabbit, ops)
-        if registered and not (
-            (entry.dod["ar"], entry.dod["manad"]) == (registered.year, registered.month)
-            and entry.dod["dag"] in (None, registered.day)
-        ):
-            text = f"Stamboken har redan dödsdatumet {sv_date(registered)} för kaninen. Genbanksansvarig kan rätta det."
-            refusals.append(_refusal(rabbit, "dodsdatum_registrerat", text))
-            continue
+        # The register's own death stays (wanted), so the answer must agree with it (Codex #167): a death in its day,
+        # or its month when that is all it knows, and kvar only if it died after 31/12. A rabbit dead by then is on
+        # the list only through the report's last submission (_listed_5_2), so a first kvar costs no query.
+        registered = (entry.dod or (entry.val == "kvar" and before is not None)) and _registered_death(rabbit, ops)
+        if registered:
+            day, day_known = registered
+            if entry.dod:
+                agrees = (entry.dod["ar"], entry.dod["manad"]) == (day.year, day.month) and (
+                    not day_known or entry.dod["dag"] in (None, day.day)
+                )
+            else:
+                agrees = day > last
+            if not agrees:
+                when = sv_date(day) if day_known else f"i {sv_date(day, month_only=True)}"
+                text = f"Kaninen är redan registrerad som död {when}. Genbanksansvarig kan rätta det."
+                refusals.append(_refusal(rabbit, "dodsdatum_registrerat", text))
+                continue
         if _lived(entry, last, on) and _holder_on(rabbit, last, ops) != herd.id:  # 5.4 point 1, before the attest
             refusals.append(_refusal(rabbit, "inte_innehavare"))
             continue
