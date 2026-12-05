@@ -981,17 +981,17 @@ def save_moved_litter(litter, old_herd, old_year):
     for retry in (False, True):
         number = (others.select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1
         change = _litter_change(old_herd.herd, str(old_year)[2:4], litter, number, to=to)
-        _check_number_conflicts([change])
-        litter.litter_number = number
         try:
+            _check_number_conflicts([change])
+            litter.litter_number = number
             with DATABASE.atomic():  # savepoint: herd, date and number in one write
                 litter.save()
             break
-        except IntegrityError:
-            # A herd/year without a litter has no row to lock: a litter moved there meanwhile took the number, as
-            # register_birth's retry finds. Read the next one after it.
+        except (IntegrityError, IndividualNumberConflict):
+            # A herd/year without a litter has no row to lock: a litter moved there meanwhile took the number, and its
+            # rabbits that number's positions, as register_birth's retry finds. Read the next one after it.
             litter.litter_number = old_number
-            if retry:
+            if retry or not others.where(Breeding.litter_number == number).exists():
                 raise
     _apply_changes([change])  # the rabbits; its litter writes repeat the number on the row saved there
     return change
