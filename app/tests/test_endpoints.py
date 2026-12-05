@@ -208,6 +208,7 @@ class TestEndpoints(FlaskTest):
                     individuals_dict.append(ind)
                 b = breedings.as_dict()
                 b["individuals"] = individuals_dict
+                b["bunnies_decided"] = b["bunnies_undecided"] = 0  # the fixture has no roster rows
                 breedings_dict.append(b)
 
             expected = {"breedings": breedings_dict}
@@ -261,6 +262,7 @@ class TestEndpoints(FlaskTest):
                 individuals_dict.append(ind)
             b = breedings.as_dict()
             b["individuals"] = individuals_dict
+            b["bunnies_decided"] = b["bunnies_undecided"] = 0  # the fixture has no roster rows
             breedings_dict.append(b)
 
         expected_breedings = {"breedings": breedings_dict}
