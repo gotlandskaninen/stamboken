@@ -106,3 +106,17 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
         self.assertIsNone(blocked())
         self.sell()
         self.assertEqual(blocked(), "sold")
+
+    def test_a_sale_between_two_memberships_blocks(self):
+        for number, herd in ((3983, self.herds[0]), (3984, self.herds[1])):
+            member = db.Membership.create(member_number=number, membership_status="active")
+            db.Herd.update(membership=member).where(db.Herd.id == herd.id).execute()
+        self.sell()
+        self.assertEqual(self.issue().status_code, 409)
+
+    def test_a_sale_from_a_members_herd_to_a_herd_without_membership_blocks(self):
+        member = db.Membership.create(member_number=3985, membership_status="active")
+        db.Herd.update(membership=member).where(db.Herd.id == self.herds[0].id).execute()
+        outside = db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför genbanken")
+        self.sell(to=outside)
+        self.assertEqual(self.issue().status_code, 409)

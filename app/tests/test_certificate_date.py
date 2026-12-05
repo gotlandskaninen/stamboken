@@ -2,6 +2,7 @@
 
 import unittest
 from datetime import date, datetime, timedelta
+from unittest.mock import patch
 
 import utils.database as db
 from utils.individual_number_v2 import _create_individual_record
@@ -48,6 +49,17 @@ class TestCertificateDate(CertV2Mixin, FlaskTest):
         kit = _create_individual_record(self.herds[0], breeding, paper_certificate="PAP-398-3", signature=self.owner)
         self.assertEqual(self.date_of(kit), date.today())
 
+    def test_a_migrated_rabbit_without_a_date_gets_none_from_conversion_or_a_v1_reissue(self):
+        self._start_mock_aws()
+        paper, v1 = self.individuals[0], self.individuals[3]  # paper "12"; v1 has only a digital number
+        db.Individual.update(digital_certificate=4711).where(db.Individual.id == v1.id).execute()
+        with self.app as context, patch("blueprints.certificates.keep_original"):  # no v1 original in S3 here
+            self.login(context, self.owner)
+            self.assertEqual(context.patch(f"/api/v2/certificates/update/{paper.number}", json={}).status_code, 200)
+            reissue = context.patch(f"/api/v2/certificates/update/{v1.number}", json={})
+            self.assertEqual(reissue.status_code, 200, reissue.get_data(as_text=True))
+        self.assertEqual((self.date_of(paper), self.date_of(v1)), (None, None))
+
     def test_legacy_create_with_a_paper_number_sets_today_and_the_rabbit_is_active(self):
         body = {"herd": "G1", "origin_herd": {"herd": "G1"}, "birth_date": "2020-03-25", "number": "G1-2098"}
         db.Herd.update(is_active=True).where(db.Herd.id == self.herds[0].id).execute()
@@ -74,7 +86,7 @@ class TestCertificateDate(CertV2Mixin, FlaskTest):
             self.assertEqual(context.patch(f"/api/v2/certificates/update/{paper.number}", json={}).status_code, 200)
             self.assertEqual(self.date_of(paper), old)  # paper -> digital conversion
 
-    def test_first_digital_certificate_of_a_sold_rabbit_via_the_breeder_route_sets_today(self):
+    def test_first_digital_certificate_after_a_move_within_the_membership_via_the_breeder_route_sets_today(self):
         """Another herd holds it: the breeder issues through assign_certificate_number."""
         self._start_mock_aws()
         kit = self.individuals[3]

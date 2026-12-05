@@ -257,6 +257,8 @@ class TestCertificateDateIsALifeSign(DatabaseTest):
         for number, (_, expected) in cases.items():
             self.assertEqual(bool(db.Individual.get_by_id(inds[number].id).active), expected, number)
             self.assertEqual(bool(listed[number]["is_active"]), expected, number)
+            row = da.get_paginated_individuals(self.admin.uuid, per_page=200, genebank_id=self.gb, search=number)
+            self.assertEqual([i["status"] for i in row["items"]], ["active" if expected else "inactive"], number)
             for status, in_status in (("active", expected), ("inactive", not expected)):
                 page = da.get_paginated_individuals(
                     self.admin.uuid, per_page=200, genebank_id=self.gb, search=number, status=status
