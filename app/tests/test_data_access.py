@@ -182,7 +182,9 @@ class TestDataAccess(DatabaseTest):
                 if target["genebank"] not in user.accessible_genebanks:
                     target = None
                 else:
-                    target["individuals"] = [i.as_dict() for i in herd_members(herd)]
+                    target["individuals"] = [
+                        {**i.as_dict(), "updated_at": i.updated_at.isoformat()} for i in herd_members(herd)
+                    ]
                     if "bank_account_number" in target:  # the herd read carries the account's revision too
                         target["bank_account_revision"] = da.support_account_revision(herd.membership_id)
 

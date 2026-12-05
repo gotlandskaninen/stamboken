@@ -228,6 +228,12 @@
     "slaughtered": "Slaktad",
     "sold": "Såld"
   },
+  "herdPage": {
+    "inactive": "inaktiv",
+    "notFoundTitle": "Besättningen hittades inte",
+    "notFoundText": "Besättningen {{herd}} finns inte, eller så har du inte tillgång till den.",
+    "backToMyHerd": "Till Min besättning"
+  },
   "breeding": {
     "newLitter": "Ny kull",
     "mother": "Mor",
