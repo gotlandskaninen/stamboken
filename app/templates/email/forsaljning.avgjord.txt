@@ -5,7 +5,7 @@ Hej!
 
 {{ buyer_herd }} bad om att få {{ number }} registrerad i sin besättning. {% if late %}Du svarade inte inom {{ days }} dagar, så begäran gick till genbanksansvarig.{% else %}Du kunde inte få frågan i Stamboken, så begäran gick till genbanksansvarig.{% endif %}
 
-{% if approved %}Genbanksansvarig har registrerat försäljningen från {{ herd }} till {{ buyer_herd }} från {{ datum }}.{% else %}Genbanksansvarig har avvisat begäran. {{ number }} står kvar i {{ herd }}.{% endif %}
+{% if approved %}Genbanksansvarig har registrerat försäljningen från {{ herd }} till {{ buyer_herd }}. Försäljningsdatum: {{ datum }}.{% else %}Genbanksansvarig har avvisat begäran.{% endif %}
 
 Har du frågor? Svara på det här mejlet.
 {% endblock %}

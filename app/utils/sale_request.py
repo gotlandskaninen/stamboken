@@ -511,7 +511,7 @@ def _decided(request, user, state, manager=False, **fields):
             told = True
     elif request.requested_by_id is not None and (member is None or member.user_id != request.requested_by_id):
         _mail("forsaljning.svar", None, request, user, to="user", manager=manager)  # a family member or keeper asked
-    if manager:  # GX1/MX1 have no main member: nobody to tell
+    if manager and request.from_herd.herd not in OUTSIDE_GENEBANK_HERDS:  # sold outside: no seller to tell
         _mail("forsaljning.avgjord", inbox.herd_holder(request.from_herd_id), request, user)
     _end(request, state, user, told=told, manager=manager, **fields)
     if request.requested_by_id is not None:

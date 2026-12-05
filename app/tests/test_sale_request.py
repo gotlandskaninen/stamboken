@@ -800,7 +800,7 @@ class TestEscalation(SaleRequestCase):
         self.answer(self.ask().get_json()["id"], "avvisa", reason="Inte såld.")
         self.assertEqual(self.mails("forsaljning.avgjord"), [])
         for action, body, subject, line in (
-            ("avvisa", {"reason": "Inte såld."}, "avvisat", "står kvar i G2"),
+            ("avvisa", {"reason": "Inte såld."}, "avvisat", "Genbanksansvarig har avvisat begäran."),
             ("godkann", {}, "registrerat", "från G2 till G1"),
         ):
             with self.subTest(action):
@@ -814,6 +814,17 @@ class TestEscalation(SaleRequestCase):
                 self.assertEqual(sent, f"Genbanksansvarig har {subject} försäljningen av {self.rabbit.number}")
                 self.assertIn(line, text)
                 self.assertIn("Du svarade inte inom 14 dagar", text)
+                self.assertNotIn("står kvar", text)  # the rabbit may have moved on: the manager was told to reject
+
+    def test_an_inactive_seller_is_told_too(self):
+        """The seller herd's main member, whatever the membership's state: escalated at once, so never asked."""
+        db.Membership.update(membership_status="inactive").where(
+            db.Membership.id == self.seller_herd.membership_id
+        ).execute()
+        request_id = self.ask().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 200)
+        [(_, _, text)] = self.mails("forsaljning.avgjord")
+        self.assertIn("Du kunde inte få frågan i Stamboken", text)
 
     def test_genbanksansvarig_who_is_the_buyer_answers_and_is_named(self):
         """Jonas 2026-12-05: a genbanksansvarig may answer their own herd's request ("de är allsmäktiga"), logged."""
@@ -867,6 +878,7 @@ class TestEscalation(SaleRequestCase):
                 self.assertEqual(
                     ended.detail["note"], sale_request.ENDED["godkand" if name == "seller" else "atertagen"]
                 )
+                self.assertEqual(self.mails("forsaljning.avgjord"), [])  # only after genbanksansvarig
 
     def test_the_deadlines(self):
         request_id = self.ask().get_json()["id"]
