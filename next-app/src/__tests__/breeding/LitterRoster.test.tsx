@@ -6,6 +6,7 @@ import {
   cleanup,
   fireEvent,
   waitFor,
+  within,
 } from "@testing-library/react";
 import "@/i18n";
 import { LitterRoster } from "@/components/herd/LitterRoster";
@@ -155,21 +156,22 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
         name: "Välj kaniner att markera som döda",
       }),
     );
-    // Kit 4 (preselected) is marked Slaktad inline: 4 alive, 1 left to mark
-    fireEvent.change(screen.getAllByLabelText("Öde")[3], {
-      target: { value: "culled" },
-    });
+    // Kit 4 (preselected) is marked Slaktad in its edit dialog: 4 alive, 1 left to mark
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Redigera ungens uppgifter" })[2],
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Avbryt",
+      }),
+    );
     const confirm = (await screen.findByRole("button", {
       name: "Markera 1 som döda",
     })) as HTMLButtonElement;
-    await waitFor(() => expect(confirm.disabled).toBe(false)); // the fate save
     fireEvent.click(confirm);
 
-    await waitFor(() => expect(patchBunny).toHaveBeenCalledTimes(2));
-    expect(patchBunny.mock.calls).toEqual([
-      [4, { fate: "culled" }, "prod"],
-      [3, { fate: "died" }, "prod"],
-    ]);
+    await waitFor(() => expect(patchBunny).toHaveBeenCalledTimes(1));
+    expect(patchBunny).toHaveBeenCalledWith(3, { fate: "died" }, "prod");
   });
 
   it("shows no warning when the roster agrees", async () => {
@@ -214,16 +216,12 @@ describe("LitterRoster with rabbits that have no roster row", () => {
     );
     const rows = await screen.findAllByTestId("unlisted-row");
     expect(rows.map((r) => r.textContent)).toEqual([
-      "G1-2511Första",
-      "G1-2512",
+      "1G1-2511FörstaRegistrerad",
+      "2G1-2512Registrerad",
     ]);
     expect(screen.getByText("Kullista (6 av 6)")).toBeTruthy();
-    expect(
-      screen.getByText("Alla 6 ungar är tillagda i kullistan."),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: /Lägg till ungar/ }),
-    ).toBeNull();
+    expect(screen.queryByText("Inte tillagd i kullistan")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Lägg till/ })).toBeNull();
   });
 });
 
@@ -253,23 +251,23 @@ describe("LitterRoster kits without a suggested number", () => {
   });
 });
 
-describe("LitterRoster after a fate change", () => {
+describe("LitterRoster after the edit dialog", () => {
   it("reads the roster again for the new suggested numbers", async () => {
     getLitterRoster.mockResolvedValueOnce({
       success: true,
       data: [{ ...kit(1, "culled"), provisional_number: null }],
     });
     getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
-    patchBunny.mockResolvedValue({ success: true, data: {} });
     render(
       <LitterRoster
         breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 1 }}
         herdId="G1"
       />,
     );
-    fireEvent.change(await screen.findByLabelText("Öde"), {
-      target: { value: "undecided" },
-    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Redigera ungens uppgifter" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     await screen.findByText("G1-2511");
     expect(getLitterRoster).toHaveBeenCalledTimes(2);
   });
@@ -291,72 +289,35 @@ describe("LitterRoster with more kits than were born", () => {
     await screen.findByText(
       "Kullistan har fler ungar än antalet födda (3 av 2). Ta bort de som inte hör till kullen.",
     );
-    expect(screen.queryByText(/är tillagda i kullistan/)).toBeNull();
+    expect(screen.queryByText("Inte tillagd i kullistan")).toBeNull();
   });
 });
 
-describe("LitterRoster Registrera on a kit that is not Obestämd", () => {
-  it("names the fate as the reason, not a full litter", async () => {
+describe("LitterRoster Registrera", () => {
+  it("is on no kit that is not Obestämd, even with a stale number", async () => {
     getLitterRoster.mockResolvedValue({
       success: true,
-      data: [{ ...kit(1, "kept_unregistered"), provisional_number: null }],
+      data: [
+        kit(1, "kept_unregistered"),
+        { ...kit(2, "died"), provisional_number: null },
+      ],
     });
     render(
       <LitterRoster
-        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 9 }}
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 2 }}
         herdId="G1"
       />,
     );
-    const button = await screen.findByRole("button", { name: "Registrera" });
-    fireEvent.mouseOver(button.parentElement!);
-    await screen.findByText("Bara en unge som är Obestämd kan registreras");
-  });
-
-  it("keeps Registrera off for a kit that is not Obestämd, even with a stale number", async () => {
-    // Before 6 weeks: the fate, not the age, is the reason
-    getLitterRoster.mockResolvedValue({
-      success: true,
-      data: [kit(1, "kept_unregistered"), kit(2, "died")],
-    });
-    const soon = new Date(Date.now() - 34 * 86400000)
-      .toISOString()
-      .slice(0, 10);
-    render(
-      <LitterRoster
-        breeding={{ id: 1, birth_date: soon, litter_size: 9 }}
-        herdId="G1"
-      />,
-    );
-    const buttons = await screen.findAllByRole("button", {
-      name: "Registrera",
-    });
-    expect(buttons.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
+    const rows = await screen.findAllByTestId("kit-row");
+    expect(rows.map((r) => r.textContent?.includes("Behålls oreg."))).toEqual([
       true,
-      true,
+      false,
     ]);
-    fireEvent.mouseOver(buttons[1].parentElement!);
-    await screen.findByText("Bara en unge som är Obestämd kan registreras");
-    expect(screen.queryByText(/Kan registreras om/)).toBeNull();
+    expect(rows[1].textContent).toContain("Död");
+    expect(screen.queryByRole("button", { name: "Registrera" })).toBeNull();
   });
 
-  it("keeps Registrera off for a kept kit after 6 weeks, also with a number shown", async () => {
-    getLitterRoster.mockResolvedValue({
-      success: true,
-      data: [kit(1, "kept_unregistered")],
-    });
-    render(
-      <LitterRoster
-        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 9 }}
-        herdId="G1"
-      />,
-    );
-    const button = await screen.findByRole("button", { name: "Registrera" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-  });
-});
-
-describe("LitterRoster registration order", () => {
-  it("offers Registrera only on the first kit still to be decided", async () => {
+  it("is only on the first kit still to be decided", async () => {
     getLitterRoster.mockResolvedValue({
       success: true,
       data: [kit(1, "culled"), kit(2), kit(3)],
@@ -367,18 +328,71 @@ describe("LitterRoster registration order", () => {
         herdId="G1"
       />,
     );
-    const buttons = await screen.findAllByRole("button", {
-      name: "Registrera",
+    const rows = await screen.findAllByTestId("kit-row");
+    const button = screen.getByRole("button", { name: "Registrera" });
+    expect(rows[1].contains(button)).toBe(true);
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("LitterRoster as a ledger", () => {
+  it("shows a registered kit as Registrerad with a link, not Obestämd", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1, "registered", { number: "G1-2511" }), kit(2)],
     });
-    expect(buttons.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
-      true,
-      false,
-      true,
-    ]);
-    fireEvent.mouseOver(buttons[2].parentElement!);
-    await screen.findByText(
-      "Ungarna registreras uppifrån i kullistan. Dra ungen uppåt om den ska registreras före de andra.",
+    render(
+      <LitterRoster
+        breeding={{
+          id: 1,
+          birth_date: "2025-01-10",
+          litter_size: 2,
+          individuals: [{ number: "G1-2511", name: "Första", sex: "female" }],
+        }}
+        herdId="G1"
+      />,
     );
+    const [registered] = await screen.findAllByTestId("kit-row");
+    expect(registered.textContent).toBe("1G1-2511Första♀ HonaRegistrerad");
+    expect(
+      registered.querySelector('a[href="/stamboken/individ/G1-2511"]'),
+    ).not.toBeNull();
+    expect(
+      screen.getAllByRole("button", { name: "Redigera ungens uppgifter" }),
+    ).toHaveLength(1); // only the kit still to be decided
+  });
+
+  it("has a line for each kit not added and adds them in one go", async () => {
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
+    addBunnies.mockResolvedValue({ success: true, data: [] });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    expect(await screen.findAllByText("Inte tillagd i kullistan")).toHaveLength(
+      2,
+    );
+    expect(screen.queryByLabelText("Antal")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "+ Lägg till 2" }));
+    await waitFor(() => expect(addBunnies).toHaveBeenCalledWith(1, "prod", 2));
+  });
+
+  it("keeps the count field for a litter without a born count", async () => {
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10" }}
+        herdId="G1"
+      />,
+    );
+    await screen.findAllByTestId("kit-row");
+    expect(screen.getByLabelText("Antal")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "+ Lägg till ungar" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Inte tillagd i kullistan")).toBeNull();
   });
 });
 
@@ -434,22 +448,6 @@ describe("LitterRoster after changes outside the roster", () => {
     );
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
   });
-
-  it("reads the roster again when a fate is refused", async () => {
-    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
-    patchBunny.mockResolvedValue({ success: false, error: "conflict" });
-    render(
-      <LitterRoster
-        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 2 }}
-        herdId="G1"
-      />,
-    );
-    fireEvent.change(await screen.findByLabelText("Öde"), {
-      target: { value: "culled" },
-    });
-    await screen.findByText("Kunde inte spara öde");
-    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
-  });
 });
 
 describe("LitterRoster promote dialog", () => {
@@ -467,19 +465,16 @@ describe("LitterRoster promote dialog", () => {
     });
     render(<LitterRoster breeding={litter} herdId="G1" />);
     const before = await screen.findAllByRole("button", { name: "Registrera" });
-    expect(before.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
-      false,
-      true,
-    ]);
+    expect(before).toHaveLength(1); // on kit 1
     fireEvent.click(before[0]);
     fireEvent.click(await screen.findByRole("button", { name: "Avbryt" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     await screen.findByText("G1-2511");
     // Now the second kit is the one to register
-    const after = screen.getAllByRole("button", { name: "Registrera" });
-    expect(after.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
-      false,
-    ]);
+    const rows = screen.getAllByTestId("kit-row");
+    const after = screen.getByRole("button", { name: "Registrera" });
+    expect(rows[1].contains(after)).toBe(true);
+    expect((after as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("opens the next kit that can be registered", async () => {

@@ -11,6 +11,8 @@ import {
   Tooltip,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
+import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
+import Link from "next/link";
 import {
   DragDropContext,
   Droppable,
@@ -56,22 +58,13 @@ interface LitterRosterProps {
   herdId: string;
 }
 
-/* Fate options in the inline select — same order as the handoff prototype */
-const FATE_OPTIONS = [
-  "undecided",
-  "kept_unregistered",
-  "sold_unregistered",
-  "culled",
-  "died",
-] as const;
-
 export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const { t } = useTranslation();
   const env = useMode();
   const [roster, setRoster] = useState<RosterBunny[]>([]);
   // The litter's rabbits without a roster row: they take places in the litter too
   const [unlisted, setUnlisted] = useState<Record<string, unknown>[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true); // read at mount
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [reorderError, setReorderError] = useState<string | null>(null);
@@ -140,15 +133,16 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const kits = roster.length + unlisted.length;
   const remaining = litterSize != null ? Math.max(0, litterSize - kits) : null;
   const maxAdd = remaining != null ? Math.min(20, Math.max(1, remaining)) : 20;
+  // Not before the first read, or every born kit would show as not added
+  const notAdded = isLoading && kits === 0 ? 0 : (remaining ?? 0);
+  const addAll = Math.min(20, notAdded); // the API adds at most 20 at a time
 
-  const handleAddBunnies = () => {
+  const handleAddBunnies = (
+    count = Math.min(Number(addCount) || 1, maxAdd),
+  ) => {
     setAddError(null);
     startTransition(async () => {
-      const result = await addBunnies(
-        breeding.id,
-        env,
-        Math.min(Number(addCount) || 1, maxAdd),
-      );
+      const result = await addBunnies(breeding.id, env, count);
       if (!result.success) {
         setAddError(
           result.errorTitle === "litter_full"
@@ -225,22 +219,6 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     });
   };
 
-  // Inline fate change — optimistic, reuses the PATCH endpoint the edit
-  // dialog already calls.
-  const handleFateChange = (bunnyId: number, fate: RosterBunny["fate"]) => {
-    const prev = roster;
-    setRoster((r) => r.map((b) => (b.id === bunnyId ? { ...b, fate } : b)));
-    startTransition(async () => {
-      const res = await patchBunny(bunnyId, { fate }, env);
-      if (!res.success) {
-        setRoster(prev);
-        setAddError(t("litterRoster.errorFate"));
-      }
-      // A fate moves the suggested numbers of the kits after it; a refusal may mean the kit changed
-      await fetchRoster();
-    });
-  };
-
   // A certificate needs the roster in sync with "alive at 6 weeks": the API
   // refuses while more kits are alive here, and never marks one dead itself.
   // Alive as the API counts it: not Död or Slaktad (registered kits count).
@@ -283,6 +261,125 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const closePromote = () => {
     setPromoteBunnyId(null);
     fetchRoster();
+  };
+
+  // A registered rabbit's number links to its page; name and sex come from the litter
+  const individualsByNumber = new Map(
+    ((breeding.individuals ?? []) as Record<string, unknown>[]).map((i) => [
+      String(i.number),
+      i,
+    ]),
+  );
+  const registeredCells = (
+    number: string,
+    name: string | null,
+    sex?: string | null,
+  ) => {
+    const individual = individualsByNumber.get(number);
+    const shownName = (individual?.name as string | null) ?? name;
+    return (
+      <>
+        <span className={styles["mb-ledger-who"]}>
+          <Link
+            className={`sb-link ${styles["mb-ledger-num"]} ${styles["is-registered"]}`}
+            href={`/stamboken/individ/${encodeURIComponent(number)}`}
+          >
+            {number}
+          </Link>
+          <span className={styles["mb-ledger-name"]}>
+            {shownName && (
+              <span className={styles["mb-ledger-label"]}>{shownName}</span>
+            )}
+            <MbSex sex={(individual?.sex as string | null) ?? sex} />
+          </span>
+        </span>
+        <span
+          className={`${styles["mb-ledger-fate"]} ${styles["is-registered"]}`}
+        >
+          {t("bunny.fate.registered")}
+        </span>
+      </>
+    );
+  };
+
+  // The suggested number, "Kullen är full" for a kit still to be decided, or a dash
+  const kitNumber = (bunny: RosterBunny) =>
+    bunny.provisional_number ? (
+      <Tooltip title={t("litterRoster.provisionalTooltip")} arrow>
+        <span
+          className={`${styles["mb-ledger-num"]} ${styles["is-provisional"]}`}
+        >
+          {bunny.provisional_number}{" "}
+          <em>{t("litterRoster.suggestionSuffix")}</em>
+        </span>
+      </Tooltip>
+    ) : bunny.fate === "undecided" ? (
+      <Tooltip title={t("litterRoster.atCapTooltip")} arrow>
+        <span className="sb-badge sb-badge-lera">
+          {t("litterRoster.atCap")}
+        </span>
+      </Tooltip>
+    ) : (
+      <span className={styles["mb-ledger-num"]}>–</span>
+    );
+
+  const kitActions = (bunny: RosterBunny, position: number) => {
+    const atCap = bunny.provisional_number === null;
+    return (
+      <>
+        {/* Choosing kits to mark Död (roster sync) */}
+        {choosingDead && markable.includes(bunny.id) && (
+          <input
+            type="checkbox"
+            checked={deadChoice.includes(bunny.id)}
+            aria-label={t("litterRoster.markDeadCheckbox", { position })}
+            onChange={(e) =>
+              setMarkDeadIds((ids) =>
+                e.target.checked
+                  ? [...(ids ?? []), bunny.id]
+                  : (ids ?? []).filter((id) => id !== bunny.id),
+              )
+            }
+            style={{ width: 22, height: 22, accentColor: "var(--sb-lera)" }}
+          />
+        )}
+        <Tooltip title={t("litterRoster.editTooltip")} arrow>
+          <IconButton
+            size="small"
+            aria-label={t("litterRoster.editTooltip")}
+            onClick={() => setEditBunnyId(bunny.id)}
+          >
+            <EditIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+        {/* The API registers only the first Obestämd kit in roster order */}
+        {bunny.id === firstUndecided?.id && (
+          <Tooltip
+            title={
+              isTooYoung
+                ? t("litterRoster.registerDisabledAge", {
+                    days: daysUntilRegister,
+                  })
+                : atCap
+                  ? t("litterRoster.registerDisabledCap")
+                  : t("litterRoster.registerTooltip")
+            }
+            arrow
+          >
+            <span>
+              <button
+                type="button"
+                className="sb-btn sb-btn-sm"
+                disabled={isTooYoung || atCap}
+                onClick={() => setPromoteBunnyId(bunny.id)}
+              >
+                {t("litterRoster.registerButton")}
+              </button>
+            </span>
+          </Tooltip>
+        )}
+      </>
+    );
   };
 
   return (
@@ -413,253 +510,173 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         </p>
       )}
 
-      {unlisted.map((individual) => (
+      {(kits > 0 || notAdded > 0) && (
+        // One line per born kit: registered rabbits, the roster, then kits not added yet
         <div
-          key={individual.id as number}
-          className={styles["mb-kit-row"]}
-          data-testid="unlisted-row"
-        >
-          <span className={styles["mb-kit-drag"]} />
-          <span className={styles["mb-kit-pos"]} />
-          <div className={styles["mb-kit-id"]}>
-            <span className={`sb-meta ${styles["mb-kit-number"]}`}>
-              {individual.number as string}
-            </span>
-            {typeof individual.name === "string" && (
-              <span className={styles["mb-kit-label"]}>{individual.name}</span>
-            )}
-          </div>
-        </div>
-      ))}
-
-      {roster.length > 0 && (
-        <DragDropContext onDragEnd={handleDragEnd}>
-          <Droppable droppableId={`litter-roster-${breeding.id}`}>
-            {(droppableProvided) => (
-              <div
-                ref={droppableProvided.innerRef}
-                {...droppableProvided.droppableProps}
-                className={styles["mb-kit-list"]}
-              >
-                {roster.map((bunny, index) => {
-                  const isLinked = bunny.individual != null;
-                  const atCap = bunny.provisional_number === null && !isLinked;
-                  // The API registers only the first Obestämd kit in roster order
-                  const outOfOrder =
-                    !isLinked &&
-                    bunny.fate === "undecided" &&
-                    bunny.id !== firstUndecided?.id;
-                  // Disabled until 6 weeks, without a reserved
-                  // number, out of order, or for any fate but Obestämd.
-                  const registerDisabled =
-                    isTooYoung ||
-                    atCap ||
-                    outOfOrder ||
-                    bunny.fate !== "undecided";
-
-                  return (
-                    <Draggable
-                      key={bunny.id}
-                      draggableId={String(bunny.id)}
-                      index={index}
-                    >
-                      {(draggableProvided) => (
-                        <div
-                          ref={draggableProvided.innerRef}
-                          {...draggableProvided.draggableProps}
-                          className={styles["mb-kit-row"]}
-                          data-testid="kit-row"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {/* Drag handle */}
-                          <span
-                            {...draggableProvided.dragHandleProps}
-                            className={styles["mb-kit-drag"]}
-                            title={t("litterRoster.dragTooltip")}
-                          >
-                            ⋮⋮
-                          </span>
-
-                          {/* Position in the litter — the kit's identity
-                              until it gets a real number */}
-                          <span className={styles["mb-kit-pos"]}>
-                            {index + 1}
-                          </span>
-
-                          <div className={styles["mb-kit-id"]}>
-                            {/* Real number (registered) or suggested number */}
-                            {isLinked ? (
-                              <span
-                                className={`sb-meta ${styles["mb-kit-number"]} ${styles["is-registered"]}`}
-                              >
-                                ✓ {bunny.individual?.number as string}
-                              </span>
-                            ) : bunny.provisional_number ? (
-                              <Tooltip
-                                title={t("litterRoster.provisionalTooltip")}
-                                arrow
-                              >
-                                <span
-                                  className={`sb-meta ${styles["mb-kit-number"]} ${styles["is-provisional"]}`}
-                                >
-                                  {bunny.provisional_number}{" "}
-                                  <em>{t("litterRoster.suggestionSuffix")}</em>
-                                </span>
-                              </Tooltip>
-                            ) : bunny.fate === "undecided" ? (
-                              // A kit with another fate gets no number by design: it is not "full"
-                              <Tooltip
-                                title={t("litterRoster.atCapTooltip")}
-                                arrow
-                              >
-                                <span className="sb-badge sb-badge-lera">
-                                  {t("litterRoster.atCap")}
-                                </span>
-                              </Tooltip>
-                            ) : null}
-
-                            {/* Name/marking from the edit dialog */}
-                            {bunny.label && (
-                              <span className={styles["mb-kit-label"]}>
-                                {bunny.label}
-                              </span>
-                            )}
-
-                            {/* Observed sex + colour + notes */}
-                            {bunny.observed_sex && (
-                              <MbSex sex={bunny.observed_sex} />
-                            )}
-                            {bunny.observed_color && (
-                              <span className="sb-meta">
-                                {bunny.observed_color}
-                              </span>
-                            )}
-                            {bunny.notes && (
-                              <span className="sb-meta">{bunny.notes}</span>
-                            )}
-                          </div>
-
-                          <div className={styles["mb-kit-actions"]}>
-                            {/* Choosing kits to mark Död (roster sync) */}
-                            {choosingDead && markable.includes(bunny.id) && (
-                              <input
-                                type="checkbox"
-                                checked={deadChoice.includes(bunny.id)}
-                                aria-label={t("litterRoster.markDeadCheckbox", {
-                                  position: index + 1,
-                                })}
-                                onChange={(e) =>
-                                  setMarkDeadIds((ids) =>
-                                    e.target.checked
-                                      ? [...(ids ?? []), bunny.id]
-                                      : (ids ?? []).filter(
-                                          (id) => id !== bunny.id,
-                                        ),
-                                  )
-                                }
-                                style={{
-                                  width: 22,
-                                  height: 22,
-                                  accentColor: "var(--sb-lera)",
-                                }}
-                              />
-                            )}
-                            {/* Inline fate — same PATCH endpoint as the edit
-                                dialog, locked once the kit is registered */}
-                            <select
-                              className={styles["mb-fate-select"]}
-                              value={bunny.fate}
-                              aria-label={t("litterRoster.fateLabel")}
-                              disabled={isLinked || isPending}
-                              onChange={(e) =>
-                                handleFateChange(
-                                  bunny.id,
-                                  e.target.value as RosterBunny["fate"],
-                                )
-                              }
-                            >
-                              {FATE_OPTIONS.map((f) => (
-                                <option key={f} value={f}>
-                                  {t(`bunny.fate.${f}`)}
-                                </option>
-                              ))}
-                            </select>
-
-                            {!isLinked && (
-                              <Tooltip
-                                title={t("litterRoster.editTooltip")}
-                                arrow
-                              >
-                                <IconButton
-                                  size="small"
-                                  aria-label={t("litterRoster.editTooltip")}
-                                  onClick={() => setEditBunnyId(bunny.id)}
-                                >
-                                  <EditIcon fontSize="small" />
-                                </IconButton>
-                              </Tooltip>
-                            )}
-
-                            {isLinked ? (
-                              <span className="sb-badge sb-badge-skog">
-                                {t("bunny.fate.registered")}
-                              </span>
-                            ) : (
-                              <Tooltip
-                                title={
-                                  bunny.fate !== "undecided"
-                                    ? t("litterRoster.registerDisabledFate")
-                                    : isTooYoung
-                                      ? t("litterRoster.registerDisabledAge", {
-                                          days: daysUntilRegister,
-                                        })
-                                      : atCap
-                                        ? t("litterRoster.registerDisabledCap")
-                                        : outOfOrder
-                                          ? t(
-                                              "litterRoster.registerDisabledOrder",
-                                            )
-                                          : t("litterRoster.registerTooltip")
-                                }
-                                arrow
-                              >
-                                <span>
-                                  <button
-                                    type="button"
-                                    className="sb-btn sb-btn-sm"
-                                    disabled={registerDisabled}
-                                    onClick={() => setPromoteBunnyId(bunny.id)}
-                                  >
-                                    {t("litterRoster.registerButton")}
-                                  </button>
-                                </span>
-                              </Tooltip>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </Draggable>
-                  );
-                })}
-                {droppableProvided.placeholder}
-              </div>
-            )}
-          </Droppable>
-        </DragDropContext>
-      )}
-
-      {/* Bulk-add control — hidden when the roster already matches "born" */}
-      {remaining === 0 ? (
-        <p className="sb-meta" style={{ marginTop: 8 }}>
-          {litterSize != null && kits > litterSize
-            ? t("litterRoster.overFull", { added: kits, born: litterSize })
-            : t("litterRoster.allAdded", { count: litterSize ?? 0 })}
-        </p>
-      ) : (
-        <div
-          className={styles["mb-roster-add"]}
+          className={styles["mb-ledger"]}
           onClick={(e) => e.stopPropagation()}
         >
+          <div className={styles["mb-ledger-head"]} aria-hidden="true">
+            <span className={styles["mb-ledger-drag"]} />
+            <span className={styles["mb-ledger-pos"]}>
+              {t("litterRoster.colPos")}
+            </span>
+            <span className={styles["mb-ledger-who"]}>
+              <span>{t("litterRoster.colNumber")}</span>
+              <span>{t("litterRoster.colName")}</span>
+            </span>
+            <span className={styles["mb-ledger-fate"]}>
+              {t("litterRoster.fateLabel")}
+            </span>
+            <span className={styles["mb-ledger-act"]} />
+          </div>
+
+          {unlisted.map((individual, n) => (
+            <div
+              key={individual.id as number}
+              className={styles["mb-ledger-row"]}
+              data-testid="unlisted-row"
+            >
+              <span className={styles["mb-ledger-drag"]} />
+              <span className={styles["mb-ledger-pos"]}>{n + 1}</span>
+              {registeredCells(
+                String(individual.number),
+                individual.name as string | null,
+              )}
+              <span className={styles["mb-ledger-act"]} />
+            </div>
+          ))}
+
+          <DragDropContext onDragEnd={handleDragEnd}>
+            <Droppable droppableId={`litter-roster-${breeding.id}`}>
+              {(droppableProvided) => (
+                <div
+                  ref={droppableProvided.innerRef}
+                  {...droppableProvided.droppableProps}
+                >
+                  {roster.map((bunny, index) => {
+                    const position = unlisted.length + index + 1;
+                    const isLinked = bunny.individual != null;
+                    return (
+                      <Draggable
+                        key={bunny.id}
+                        draggableId={String(bunny.id)}
+                        index={index}
+                        // A registered kit keeps its number wherever it stands
+                        isDragDisabled={isLinked}
+                      >
+                        {(draggableProvided) => (
+                          <div
+                            ref={draggableProvided.innerRef}
+                            {...draggableProvided.draggableProps}
+                            className={styles["mb-ledger-row"]}
+                            data-k={
+                              isLinked || bunny.fate === "undecided"
+                                ? undefined
+                                : "decided"
+                            }
+                            data-testid="kit-row"
+                          >
+                            <span
+                              {...draggableProvided.dragHandleProps}
+                              className={styles["mb-ledger-drag"]}
+                              title={
+                                isLinked
+                                  ? undefined
+                                  : t("litterRoster.dragTooltip")
+                              }
+                            >
+                              {!isLinked && <DragIndicatorIcon />}
+                            </span>
+                            <span className={styles["mb-ledger-pos"]}>
+                              {position}
+                            </span>
+                            {isLinked ? (
+                              registeredCells(
+                                String(bunny.individual?.number),
+                                bunny.label,
+                                bunny.observed_sex,
+                              )
+                            ) : (
+                              <>
+                                <span className={styles["mb-ledger-who"]}>
+                                  {kitNumber(bunny)}
+                                  <span className={styles["mb-ledger-name"]}>
+                                    {bunny.label && (
+                                      <span
+                                        className={styles["mb-ledger-label"]}
+                                      >
+                                        {bunny.label}
+                                      </span>
+                                    )}
+                                    <MbSex sex={bunny.observed_sex} />
+                                    {bunny.observed_color && (
+                                      <span className="sb-meta">
+                                        {bunny.observed_color}
+                                      </span>
+                                    )}
+                                    {bunny.notes && (
+                                      <span className="sb-meta">
+                                        {bunny.notes}
+                                      </span>
+                                    )}
+                                  </span>
+                                </span>
+                                <span className={styles["mb-ledger-fate"]}>
+                                  {t(`bunny.fate.${bunny.fate}`)}
+                                </span>
+                              </>
+                            )}
+                            <span className={styles["mb-ledger-act"]}>
+                              {!isLinked && kitActions(bunny, position)}
+                            </span>
+                          </div>
+                        )}
+                      </Draggable>
+                    );
+                  })}
+                  {droppableProvided.placeholder}
+                </div>
+              )}
+            </Droppable>
+          </DragDropContext>
+
+          {Array.from({ length: notAdded }, (_, n) => (
+            <div
+              key={`not-added-${n}`}
+              className={styles["mb-ledger-row"]}
+              data-k="not-added"
+            >
+              <span className={styles["mb-ledger-drag"]} />
+              <span className={styles["mb-ledger-pos"]}>{kits + n + 1}</span>
+              <span className={styles["mb-ledger-who"]}>
+                <span className={styles["mb-ledger-num"]}>–</span>
+                <span className={styles["mb-ledger-name"]}>
+                  {t("litterRoster.notAdded")}
+                </span>
+              </span>
+              <span className={styles["mb-ledger-fate"]} />
+              <span className={styles["mb-ledger-act"]}>
+                {n === 0 && (
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-secondary sb-btn-sm"
+                    disabled={isPending}
+                    onClick={() => handleAddBunnies(addAll)}
+                  >
+                    {t("litterRoster.addN", { count: addAll })}
+                  </button>
+                )}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Litters without a born count (old data) add kits by number; the
+          others get a line per kit not added yet in the ledger above */}
+      {litterSize == null ? (
+        <div className={styles["mb-roster-add"]}>
           <input
             className="sb-input"
             type="number"
@@ -686,21 +703,19 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
             disabled={isPending}
-            onClick={handleAddBunnies}
+            onClick={() => handleAddBunnies()}
           >
             {isPending
               ? t("litterRoster.adding")
               : `+ ${t("litterRoster.add")}`}
           </button>
-          {litterSize != null && remaining != null && (
-            <span className="sb-meta">
-              {t("litterRoster.remaining", {
-                count: remaining,
-                born: litterSize,
-              })}
-            </span>
-          )}
         </div>
+      ) : (
+        kits > litterSize && (
+          <p className="sb-meta" style={{ marginTop: 8 }}>
+            {t("litterRoster.overFull", { added: kits, born: litterSize })}
+          </p>
+        )
       )}
 
       {/* Promote dialog */}

@@ -185,6 +185,31 @@ describe("BreedingList", () => {
     expect(screen.getByText("Stor kull")).toBeDefined();
   });
 
+  it("lists the offspring under Avkommor only when the kullista is not shown", () => {
+    const litter = [
+      {
+        ...mockBreedings[1],
+        individuals: [{ number: "G1274-2311", name: "Junior", sex: "male" }],
+      },
+    ];
+    renderWithTheme(<BreedingList breedings={litter} isLoading={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    expect(screen.getByText(/breeding\.offspring/)).toBeDefined();
+    cleanup();
+
+    // The kullista lists the same rabbits with links: no second list above it
+    renderWithTheme(
+      <BreedingList
+        breedings={litter}
+        isLoading={false}
+        canEdit
+        herdId="G1274"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    expect(screen.queryByText(/breeding\.offspring/)).toBeNull();
+  });
+
   it("marks a preliminary litter and confirms its count as it stands", () => {
     const onConfirmCount = vi.fn(() => Promise.resolve(true));
     const preliminary = [

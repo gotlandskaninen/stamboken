@@ -501,9 +501,7 @@
     "suggestionError": "Der Nummernvorschlag konnte nicht abgerufen werden",
     "certificateError": "Das Zertifikat konnte nicht erstellt werden: {{error}}",
     "registerAnother": "Ein weiteres Jungtier im Wurf registrieren",
-    "allAdded": "Alle {{count}} Jungtiere wurden zur Wurfliste hinzugefügt.",
     "overFull": "Die Wurfliste hat mehr Jungtiere als geboren wurden ({{added}} von {{born}}). Entferne die, die nicht zum Wurf gehören.",
-    "remaining": "Noch {{count}} von {{born}} gemeldeten",
     "gateClosed": "Registrierung öffnet in {{days}} Tagen",
     "gateOpen": "6 Wochen vorbei — kann registriert werden",
     "errorLitterFull": "Der Wurf ist vollständig — es können nicht mehr Jungtiere hinzugefügt werden, als geboren wurden.",
@@ -516,8 +514,12 @@
     "undo": "Rückgängig",
     "errorUndo": "Das Jungtier konnte nicht wiederhergestellt werden",
     "errorFate": "Der Verbleib konnte nicht gespeichert werden",
-    "registerDisabledFate": "Nur ein Jungtier mit dem Verbleib Unbestimmt kann registriert werden",
     "fateLabel": "Verbleib",
+    "colPos": "Nr.",
+    "colNumber": "Nummer",
+    "colName": "Name",
+    "notAdded": "Nicht in der Wurfliste",
+    "addN": "+ {{count}} hinzufügen",
     "dragTooltip": "Zum Umsortieren ziehen",
     "syncWarning": "Der Wurf hat {{alive}} lebende in der Liste, aber {{alive6w}} lebende nach 6 Wochen. Markieren Sie {{count}} Kaninchen als tot, bevor eine Urkunde ausgestellt werden kann.",
     "markDeadChoose": "Kaninchen zum Markieren als tot wählen",
@@ -528,8 +530,7 @@
     "errorLitterSizeRequired": "Geben Sie die Anzahl der geborenen Jungtiere ein, bevor ein Jungtier registriert werden kann.",
     "errorFullBorn": "Der Wurf ist voll: bis zur Anzahl der geborenen Jungtiere gibt es keine Individualnummern mehr.",
     "errorCertificateQuota": "Für den Wurf sind keine Zertifikate mehr übrig: die Zahl der Zertifikate hat die Zahl der nach 6 Wochen lebenden Jungtiere erreicht.",
-    "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Sehen oder erstellen Sie das Zertifikat auf der Seite des Kaninchens.",
-    "registerDisabledOrder": "Die Jungtiere werden von oben in der Wurfliste registriert. Ziehen Sie das Jungtier nach oben, wenn es vor den anderen registriert werden soll."
+    "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Sehen oder erstellen Sie das Zertifikat auf der Seite des Kaninchens."
   },
   "bunny": {
     "fate": {

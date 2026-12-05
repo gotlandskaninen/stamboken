@@ -708,8 +708,8 @@ export function BreedingList({
               </>
             )}
 
-            {/* Offspring list with clickable links */}
-            {offspring.length > 0 && (
+            {/* Offspring list with clickable links; the kullista below lists them when shown */}
+            {offspring.length > 0 && !(canEdit && !isMatingOnly && herdId) && (
               <Box sx={{ mt: 1 }}>
                 <span className="sb-eyebrow" style={{ letterSpacing: "0.1em" }}>
                   {t("breeding.offspring")} ({offspring.length})

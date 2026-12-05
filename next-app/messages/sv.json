@@ -513,9 +513,7 @@
     "suggestionError": "Kunde inte hämta förslag på nummer",
     "certificateError": "Intyget kunde inte skapas: {{error}}",
     "registerAnother": "Registrera en till i kullen",
-    "allAdded": "Alla {{count}} ungar är tillagda i kullistan.",
     "overFull": "Kullistan har fler ungar än antalet födda ({{added}} av {{born}}). Ta bort de som inte hör till kullen.",
-    "remaining": "{{count}} kvar av {{born}} rapporterade",
     "gateClosed": "Registrering öppnar om {{days}} dagar",
     "gateOpen": "6 veckor passerade — kan registreras",
     "errorLitterFull": "Kullen är full — det går inte att lägga till fler ungar än antalet födda.",
@@ -528,8 +526,12 @@
     "undo": "Ångra",
     "errorUndo": "Kunde inte återskapa ungen",
     "errorFate": "Kunde inte spara öde",
-    "registerDisabledFate": "Bara en unge som är Obestämd kan registreras",
     "fateLabel": "Öde",
+    "colPos": "Nr",
+    "colNumber": "Nummer",
+    "colName": "Namn",
+    "notAdded": "Inte tillagd i kullistan",
+    "addN": "+ Lägg till {{count}}",
     "dragTooltip": "Dra för att ändra ordning",
     "syncWarning": "Kullen har {{alive}} levande i kullistan men {{alive6w}} levande vid 6 veckor. Markera {{count}} kaniner som döda innan intyg kan utfärdas.",
     "markDeadChoose": "Välj kaniner att markera som döda",
@@ -540,8 +542,7 @@
     "errorLitterSizeRequired": "Fyll i antal födda i kullen innan en unge kan registreras.",
     "errorFullBorn": "Kullen är full: det finns inga fler individnummer upp till antal födda.",
     "errorCertificateQuota": "Kullen har inga fler intyg kvar: antalet intyg har nått antalet levande ungar vid 6 veckor.",
-    "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida.",
-    "registerDisabledOrder": "Ungarna registreras uppifrån i kullistan. Dra ungen uppåt om den ska registreras före de andra."
+    "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida."
   },
   "bunny": {
     "fate": {

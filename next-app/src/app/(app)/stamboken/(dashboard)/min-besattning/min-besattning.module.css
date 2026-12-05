@@ -391,85 +391,116 @@
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
-.mb-kit-list {
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--sb-line-faint);
+/* The kullista as a ledger: one line per born kit (Nr, Nummer, Namn, Öde).
+   On a phone the öde goes under the name. */
+.mb-ledger {
+  border-top: 1px solid var(--sb-line);
 }
-.mb-kit-row {
+.mb-ledger-head,
+.mb-ledger-row {
   display: grid;
-  grid-template-columns: auto auto 1fr;
-  grid-template-areas: "drag pos id" "drag pos actions";
-  gap: 6px 10px;
+  grid-template-columns: 16px 20px minmax(0, 1fr) auto;
+  grid-template-areas: "drag pos who act" "drag pos fate act";
+  column-gap: 8px;
   align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--sb-line-faint);
 }
-.mb-kit-drag {
-  grid-area: drag;
-  color: var(--sb-ink-4);
-  cursor: grab;
-  font-size: 13px;
-  letter-spacing: -2px;
-}
-.mb-kit-pos {
-  grid-area: pos;
-  font-family: var(--sb-display);
-  font-size: 18px;
-  color: var(--sb-ink-2);
-  min-width: 20px;
-  text-align: center;
-}
-.mb-kit-id {
-  grid-area: id;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.mb-kit-number.is-registered {
-  color: var(--sb-skog);
-  font-weight: 500;
-}
-.mb-kit-number.is-provisional {
-  font-style: normal;
-}
-.mb-kit-number.is-provisional em {
-  color: var(--sb-ink-4);
-  font-style: italic;
-}
-.mb-kit-label {
-  font-size: 14px;
-  font-weight: 500;
-}
-.mb-kit-actions {
-  grid-area: actions;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.mb-kit-actions :global(.sb-btn-sm) {
-  min-height: 32px;
-  padding: 5px 12px;
-}
-.mb-kit-actions :global(.sb-btn):disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.mb-fate-select {
+.mb-ledger-head {
+  display: none;
+  padding: 6px 0;
   font-family: var(--sb-mono);
   font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 5px 8px;
+  letter-spacing: 0.08em;
+  color: var(--sb-ink-3);
+  border-bottom: 1px solid var(--sb-line);
+}
+.mb-ledger-row {
+  min-height: 44px;
+  padding: 6px 0;
+  font-size: 14px;
+  border-bottom: 1px solid var(--sb-line-faint);
+  background: var(--sb-paper);
+}
+.mb-ledger-drag {
+  grid-area: drag;
+  display: inline-flex;
+  color: var(--sb-ink-4);
+  cursor: grab;
+}
+.mb-ledger-drag svg {
+  font-size: 18px;
+}
+.mb-ledger-pos {
+  grid-area: pos;
+  font-family: var(--sb-display);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--sb-ink-3);
+}
+.mb-ledger-who {
+  grid-area: who;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: baseline;
+}
+.mb-ledger-head .mb-ledger-pos {
+  font: inherit;
+  color: inherit;
+}
+.mb-ledger-num {
+  font-family: var(--sb-mono);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--sb-ink-3);
+}
+.mb-ledger-num.is-registered {
+  color: var(--sb-skog);
+  font-weight: 500;
+}
+.mb-ledger-num.is-provisional em {
+  color: var(--sb-ink-4);
+}
+.mb-ledger-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.mb-ledger-label {
+  font-weight: 500;
+  color: var(--sb-ink);
+}
+.mb-ledger-fate {
+  grid-area: fate;
+  font-family: var(--sb-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sb-ink-3);
+}
+.mb-ledger-fate.is-registered {
+  color: var(--sb-skog);
+}
+.mb-ledger-act {
+  grid-area: act;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.mb-ledger-act :global(.sb-btn-sm) {
   min-height: 32px;
-  background: var(--sb-paper-2);
-  color: var(--sb-ink-2);
-  border: 1px solid var(--sb-line);
-  border-radius: var(--sb-r-2);
-  cursor: pointer;
+  padding: 5px 12px;
+}
+.mb-ledger-act :global(.sb-btn):disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.mb-ledger-row[data-k] .mb-ledger-who,
+.mb-ledger-row[data-k] .mb-ledger-pos {
+  color: var(--sb-ink-4);
 }
 .mb-roster-add {
   display: flex;
@@ -578,17 +609,25 @@
     grid-template-columns: 1fr 1fr 1fr;
     gap: 16px;
   }
-  .mb-kit-row {
-    grid-template-columns: auto auto 1fr auto;
-    grid-template-areas: "drag pos id actions";
-  }
-  .mb-kit-actions {
-    justify-content: flex-end;
-  }
 }
 
 /* ================= >=980px (lines 275-288) ================= */
 @media (min-width: 980px) {
+  .mb-ledger-head {
+    display: grid;
+  }
+  .mb-ledger-head,
+  .mb-ledger-row {
+    grid-template-columns: 18px 22px minmax(0, 1fr) 8.5rem 10rem;
+    grid-template-areas: "drag pos who fate act";
+    column-gap: 10px;
+  }
+  .mb-ledger-row {
+    padding: 3px 0;
+  }
+  .mb-ledger-who {
+    grid-template-columns: 10.5rem minmax(0, 1fr);
+  }
   .mb-stats {
     grid-template-columns: repeat(4, 1fr);
   }
@@ -622,12 +661,11 @@
   }
 }
 
-/* ADR-0010, 375-px-kravet, on touch screens: 44px tap targets, and 16px text
-   in the fate select so iOS does not zoom in on focus. Last in the file so it
-   wins over the 32px rules above. */
+/* ADR-0010, 375-px-kravet, on touch screens: 44px tap targets. Last in the
+   file so it wins over the 32px rules above. */
 @media (pointer: coarse) {
   .mb-herd-chip,
-  .mb-kit-actions :global(.sb-btn-sm),
+  .mb-ledger-act :global(.sb-btn-sm),
   .mb-onboarding-links :global(.sb-btn-sm),
   .mb-onboarding-links a,
   .mb-onboarding :global(.sb-btn-ghost) {
@@ -636,15 +674,6 @@
   .mb-onboarding-links a {
     display: inline-flex;
     align-items: center;
-  }
-
-  /* 16px mono capitals shout; read like the other 16px fields instead. */
-  .mb-fate-select {
-    min-height: 44px;
-    font-family: var(--sb-body);
-    font-size: 16px;
-    text-transform: none;
-    letter-spacing: normal;
   }
 
   /* One offspring link per 44px row instead of 22px lines 6px apart. */
@@ -658,14 +687,13 @@
   }
 
   /* The tap area reaches into the roster's 14px padding and the column gap,
-     so the row shifts 22px instead of 42px. */
-  .mb-kit-drag {
-    display: inline-flex;
+     so the handle keeps its narrow column. */
+  .mb-ledger-drag {
     align-items: center;
     justify-content: center;
     min-width: 44px;
     min-height: 44px;
-    margin: 0 -6px 0 -14px;
+    margin: 0 -14px;
   }
 }
 
