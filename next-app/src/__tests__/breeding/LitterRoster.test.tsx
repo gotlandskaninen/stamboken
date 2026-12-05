@@ -664,6 +664,29 @@ describe("LitterRoster after a failed read", () => {
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
   });
 
+  it("drops nothing when the roster changed during the drag", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    await screen.findAllByTestId("kit-row");
+    // The drag began on kit 2 at index 1, but kit 1 is there now
+    act(() => {
+      dnd.onDragEnd({
+        draggableId: "2",
+        source: { index: 0, droppableId: "litter-roster-1" },
+        destination: { index: 2, droppableId: "litter-roster-1" },
+      });
+    });
+    expect(reorderRoster).not.toHaveBeenCalled();
+  });
+
   it("keeps the old rows hidden while it reads again after a failure", async () => {
     let read: (value: unknown) => void = () => {};
     getLitterRoster.mockResolvedValueOnce({
@@ -901,6 +924,45 @@ describe("LitterRoster promote dialog", () => {
       });
     });
     await screen.findByRole("dialog", { name: "Unge 3" });
+  });
+
+  it("opens no kit when the roster is rearranged before the next one opens", async () => {
+    let read: (value: unknown) => void = () => {};
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    getLitterRoster.mockReturnValueOnce(
+      new Promise((resolve) => {
+        read = resolve;
+      }),
+    );
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1, "registered", { number: "G1-2511" }), kit(3), kit(2)],
+    });
+    reorderRoster.mockResolvedValue({ success: true });
+    render(<LitterRoster breeding={litter} herdId="G1" />);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Registrera" }))[0],
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Nästa" }));
+    // Kit 3 is dragged before kit 2 while the roster is read
+    act(() => {
+      dnd.onDragEnd({
+        draggableId: "3",
+        source: { index: 2, droppableId: "litter-roster-1" },
+        destination: { index: 1, droppableId: "litter-roster-1" },
+      });
+    });
+    await act(async () => {
+      read({
+        success: true,
+        data: [kit(1, "registered", { number: "G1-2511" }), kit(2), kit(3)],
+      });
+    });
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("offers no next kit when the litter has no number left for it", async () => {

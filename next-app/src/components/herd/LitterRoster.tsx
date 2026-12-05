@@ -192,6 +192,10 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
 
   const handleDragEnd = (result: DropResult) => {
     if (!result.destination) return;
+    // The roster was read again during the drag: drop nothing rather than the wrong kit
+    if (String(roster[result.source.index]?.id) !== result.draggableId) return;
+    // Rearranging is a new step: a pending "Registrera en till" opens nothing
+    openNext.current = false;
     const newRoster = Array.from(roster);
     const [moved] = newRoster.splice(result.source.index, 1);
     newRoster.splice(result.destination.index, 0, moved);
