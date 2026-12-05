@@ -18,6 +18,7 @@ export const rabbit = (
   last_reported: "2025-12-31",
   death_date: null,
   death_day_known: true,
+  death_month_known: true,
   state: "att_valja",
   later: null,
   kopt: null,

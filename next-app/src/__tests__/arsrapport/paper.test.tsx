@@ -273,7 +273,7 @@ describe("ReportForm on paper", () => {
     fireEvent.keyDown(within(row(2)).getByLabelText("Finns kvar"), {
       key: "2",
     });
-    const month = within(row(2)).getByLabelText("Månad");
+    const month = within(row(2)).getByLabelText("Månad (frivillig)");
     expect(document.activeElement).toBe(month);
     fireEvent.change(month, { target: { value: "10" } });
     fireEvent.keyDown(month, { key: "Enter" });

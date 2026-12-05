@@ -91,6 +91,15 @@ nu, aldrig en rad som en rapport skrev. Efter sista dagen går försäljningen m
 En försäljning utan dag visas med månad. Skicka sparar årets försäljningar som ingen rapport skrev i
 inskicket (`salda_direkt`), så kvittot räknar dem bland de sålda, och en defekt på en såld kanin följer med.
 
+## Dödsfall
+
+Ett dödsfall anges med år, och med månad och dag om de är kända (#167, Jonas 2026-12-05). Utan dag sparas
+månadens sista dag och utan månad årets sista dag, eller dagens datum om det är tidigare (5.3). Rapportens vyer
+och kvittot visar bara det som angavs (`death_precision`). Året kan vara vilket som helst från födelsen till
+året efter rapportåret. Servern nekar ett dödsdatum före den sista dag kaninen är känd som levande
+(`dodsdatum_levde`: en tidigare 31 december-rapport, ett köp eller en kull) och ett svar som motsäger ett
+dödsdatum som registret redan har (`dodsdatum_registrerat`). Båda texterna anger datumet.
+
 ## Försäljningsförslag
 
 `GET …/besattning/<besättning>/<år>/forslag` svarar `{"forslag": [{id, individual_id, number, name,

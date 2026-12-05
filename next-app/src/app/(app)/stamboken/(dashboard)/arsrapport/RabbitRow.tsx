@@ -70,6 +70,21 @@ function BoughtBadge({ kopt }: { kopt: NonNullable<RabbitView["kopt"]> }) {
   );
 }
 
+// The death's years: from the birth to the year after the report's, and the entry's own. Without a birth date,
+// from the last report's year or the year before, whichever is earlier.
+export function deathYears(
+  r: RabbitView,
+  year: number,
+  chosen: number,
+): number[] {
+  const yearOf = (iso: string) => Number(iso.slice(0, 4));
+  const born = r.birth_date
+    ? yearOf(r.birth_date)
+    : Math.min(r.last_reported ? yearOf(r.last_reported) : year, year - 1);
+  const first = Math.min(born, chosen);
+  return Array.from({ length: year + 2 - first }, (_, i) => first + i);
+}
+
 function RabbitRowImpl({
   r,
   entry,
@@ -138,7 +153,8 @@ function RabbitRowImpl({
       <p className={styles.meta}>{meta}</p>
       {r.death_date && (
         <p className={styles.meta}>
-          Dödsfall registrerat {fmtDayOrMonth(r.death_date, r.death_day_known)}
+          Dödsfall registrerat{" "}
+          {fmtDayOrMonth(r.death_date, r.death_day_known, r.death_month_known)}
         </p>
       )}
 
@@ -354,38 +370,34 @@ function RabbitRowImpl({
                   set({ dod: { ...e.dod!, ar: Number(ev.target.value) } })
                 }
               >
-                {/* #167: the year before too, for a herd that did not report it; never before the birth */}
-                {[year - 1, year, year + 1]
-                  .filter(
-                    (y) =>
-                      !r.birth_date || y >= Number(r.birth_date.slice(0, 4)),
-                  )
-                  .map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
+                {/* #167 (Jonas 2026-12-05): any year from the birth; the server refuses one before the rabbit
+                    was last known alive, and names that day */}
+                {deathYears(r, year, e.dod.ar).map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
               </select>
             </label>
             <label className={styles.label}>
-              Månad
+              Månad (frivillig)
               <select
                 id={`month-${r.id}`}
                 data-paper-field="month"
                 className={styles.field}
                 style={{ width: "100%" }}
-                data-need={e.dod.manad === null || undefined}
                 value={e.dod.manad ?? ""}
                 onChange={(ev) =>
                   set({
                     dod: {
                       ...e.dod!,
                       manad: ev.target.value ? Number(ev.target.value) : null,
+                      dag: ev.target.value ? e.dod!.dag : null,
                     },
                   })
                 }
               >
-                <option value="">Välj månad</option>
+                <option value="">Ingen uppgift</option>
                 {MONTHS.map((m, i) => (
                   <option key={m} value={i + 1}>
                     {m}
@@ -402,6 +414,7 @@ function RabbitRowImpl({
                 style={{ width: "100%", boxSizing: "border-box" }}
                 inputMode="numeric"
                 maxLength={2}
+                disabled={e.dod.manad === null}
                 value={e.dod.dag ?? ""}
                 onChange={(ev) => {
                   const d = ev.target.value.replace(/\D/g, "");

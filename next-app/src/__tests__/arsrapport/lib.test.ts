@@ -14,6 +14,7 @@ import {
   type Entry,
   type FormState,
   saleIsProposal,
+  todayStockholm,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import { rabbit } from "./fixtures";
 
@@ -91,7 +92,7 @@ describe("isDone", () => {
       expect(isDone(adult, e({ val: "kvar", vikt }), false)).toBe(false);
     expect(isDone(adult, e({ val: "kvar", vikt: "7,2" }), false)).toBe(true);
   });
-  it("needs a month for a death and a sale", () => {
+  it("needs only a year for a death (#167)", () => {
     const dod = {
       ar: 2026,
       manad: null,
@@ -99,7 +100,10 @@ describe("isDone", () => {
       slaktad: false,
       anteckning: "",
     };
-    expect(isDone(adult, e({ val: "dod", dod }), false)).toBe(false);
+    expect(isDone(adult, e({ val: "dod", dod }), false)).toBe(true);
+    // a year after this one is in the future
+    const later = { ...dod, ar: Number(todayStockholm().slice(0, 4)) + 1 };
+    expect(isDone(adult, e({ val: "dod", dod: later }), false)).toBe(false);
     expect(
       isDone(adult, e({ val: "dod", dod: { ...dod, manad: 3 } }), false),
     ).toBe(true);
@@ -185,6 +189,13 @@ describe("editClears", () => {
       expect(editClears(code, before, { val: "kvar" }, false)).toBe(true);
     }
   });
+  it("judges a death given by its year alone (#167)", () => {
+    const y = (ar: number) => ({ ar, manad: null, dag: null });
+    expect(deathDateOk(y(2026), null, "2026-11-15")).toBe(true);
+    expect(deathDateOk(y(2027), null, "2026-11-15")).toBe(false);
+    expect(deathDateOk(y(2021), "2022-03-01", "2026-11-15")).toBe(false);
+    expect(deathDateOk(y(2022), "2022-03-01", "2026-11-15")).toBe(true);
+  });
   it("judges a death date like the server", () => {
     const d = (ar: number, manad: number, dag: number | null) => ({
       ar,
@@ -229,8 +240,10 @@ describe("incompleteText", () => {
     slaktad: false,
     anteckning: "",
   };
-  it("names what a half-filled death or sale lacks", () => {
-    expect(incompleteText(e({ val: "dod", dod }))).toBe("Välj månad.");
+  it("names what a half-filled sale lacks; a death's year is enough", () => {
+    expect(
+      incompleteText(e({ val: "dod", dod: { ...dod, manad: null } })),
+    ).toBeNull();
     expect(
       incompleteText(e({ val: "sald", sald: { till: "", manad: 3 } as never })),
     ).toBe("Ange köparen.");
@@ -333,13 +346,17 @@ describe("draft and body", () => {
       "kopare_id",
     );
   });
-  it("leaves out a choice that lacks its month, so that the server asks for it", () => {
+  it("sends a death by its year alone, never a day without its month (#167)", () => {
     const s = state();
     s.rabbits[2] = e({
       val: "dod",
-      dod: { ar: 2026, manad: null, dag: null, slaktad: false, anteckning: "" },
+      dod: { ar: 2023, manad: null, dag: 5, slaktad: true, anteckning: "" },
     });
-    expect(toBody(s, "k", null).rabbits).not.toHaveProperty("2");
+    expect(toBody(s, "k", null).rabbits["2"].dod).toMatchObject({
+      ar: 2023,
+      manad: null,
+      dag: null,
+    });
   });
   it("sends only the rabbits on the current list", () => {
     // FB1: a rabbit whose sale was approved has left the list, but a local copy may still hold it

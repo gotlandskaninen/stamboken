@@ -53,6 +53,10 @@ describe("RabbitRow", () => {
     expect(
       screen.getByText("Dödsfall registrerat 10 januari 2027"),
     ).toBeTruthy();
+    cleanup();
+    const yearOnly = { ...later, death_month_known: false }; // #167
+    render(<RabbitRow {...props({ r: rabbit(1, yearOnly) })} />);
+    expect(screen.getByText("Dödsfall registrerat 2027")).toBeTruthy();
   });
 
   it("opens the month for Död and keeps the year preselected", () => {
@@ -63,11 +67,11 @@ describe("RabbitRow", () => {
     expect(patch.val).toBe("dod");
     expect(patch.dod.ar).toBe(2026);
     rerender(<RabbitRow {...props({ entry: { ...EMPTY_ENTRY, ...patch } })} />);
-    expect(screen.getByLabelText("Månad")).toBeTruthy();
+    expect(screen.getByLabelText("Månad (frivillig)")).toBeTruthy();
     expect(screen.getByText("Slaktad")).toBeTruthy();
   });
 
-  it("offers the year before the report's for a death, never a year before the birth (#167)", () => {
+  it("offers every death year from the birth, with the month optional (#167)", () => {
     const dod = {
       ar: 2026,
       manad: null,
@@ -81,12 +85,42 @@ describe("RabbitRow", () => {
         (screen.getByLabelText("År") as HTMLSelectElement).options,
         (o) => o.value,
       );
-    render(<RabbitRow {...props({ entry })} />);
-    expect(years()).toEqual(["2025", "2026", "2027"]);
+    render(<RabbitRow {...props({ entry })} />); // born 2022
+    expect(years()).toEqual(["2022", "2023", "2024", "2025", "2026", "2027"]);
+    expect(
+      (screen.getByLabelText("Månad (frivillig)") as HTMLSelectElement).value,
+    ).toBe("");
+    expect(
+      (screen.getByLabelText("Dag (frivillig)") as HTMLInputElement).disabled,
+    ).toBe(true); // a day goes with its month
     cleanup();
     const young = rabbit(1, { birth_date: "2026-04-01" });
     render(<RabbitRow {...props({ entry, r: young })} />);
     expect(years()).toEqual(["2026", "2027"]);
+    cleanup();
+    const unknown = rabbit(1, {
+      birth_date: null,
+      last_reported: "2021-12-31",
+    });
+    render(<RabbitRow {...props({ entry, r: unknown })} />);
+    expect(years()[0]).toBe("2021");
+  });
+
+  it("clears the day with the month", () => {
+    const onChange = vi.fn();
+    const dod = { ar: 2026, manad: 3, dag: 4, slaktad: false, anteckning: "" };
+    render(
+      <RabbitRow
+        {...props({ onChange, entry: { ...EMPTY_ENTRY, val: "dod", dod } })}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Månad (frivillig)"), {
+      target: { value: "" },
+    });
+    expect(onChange.mock.calls[0][1].dod).toMatchObject({
+      manad: null,
+      dag: null,
+    });
   });
 
   it("offers the weight, Ej vägd with its reasons, and the gram and range hints", () => {

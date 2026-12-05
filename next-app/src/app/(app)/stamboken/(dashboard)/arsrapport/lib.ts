@@ -37,6 +37,7 @@ export interface RabbitView {
   last_reported: string | null;
   death_date: string | null;
   death_day_known: boolean; // false: the report gave it without its day, so its month is shown
+  death_month_known: boolean; // false: the report gave its year alone, so the year is shown (#167)
   state: "att_valja" | "redan_rapporterad" | "via_flytt";
   // day_known false: the report's sale dialog gave it without its day, so its month is shown
   later: { kind: string; date: string; day_known?: boolean } | null;
@@ -384,7 +385,7 @@ export interface BodyEntry {
   vikt?: number | string | null;
   ej_vagd?: string | null;
   hull?: Hull | null;
-  dod?: Omit<DodState, "manad"> & { manad: number };
+  dod?: DodState;
   sald?: {
     till: string;
     ar: number;
@@ -553,7 +554,7 @@ export const emptyState = (): FormState => ({
 // A choice that still lacks what the API needs counts as no choice.
 const complete = (e: Entry) =>
   e.val === "dod"
-    ? e.dod?.manad != null
+    ? !!e.dod // its year is enough (#167, Jonas 2026-12-05)
     : e.val === "sald"
       ? !!e.sald?.till && e.sald.manad != null
       : e.val !== null;
@@ -573,7 +574,7 @@ export function withoutGoneBuyer(e: Entry): Entry {
 export function incompleteText(e: Entry | undefined): string | null {
   if (!e || complete(e)) return null;
   if (e.val === "sald" && !e.sald?.till) return "Ange köparen.";
-  if (e.val === "dod" || e.val === "sald") return "Välj månad.";
+  if (e.val === "sald") return "Välj månad.";
   return null;
 }
 
@@ -588,10 +589,13 @@ export function deathDateOk(
   birth: string | null | undefined,
   today: string = todayStockholm(),
 ): boolean {
-  if (!d || d.manad == null) return true;
-  const ym = `${d.ar}-${String(d.manad).padStart(2, "0")}`;
+  if (!d) return true;
+  const ym = `${d.ar}-${String(d.manad ?? 1).padStart(2, "0")}`;
   if (ym > today.slice(0, 7)) return false;
-  const iso = eventDate(d, today)!;
+  // a year alone is its last day, or today when that is earlier (#167)
+  const end = `${d.ar}-12-31`;
+  const iso =
+    d.manad == null ? (end > today ? today : end) : eventDate(d, today)!;
   return iso <= today && (!birth || iso >= birth.slice(0, 10));
 }
 
@@ -758,8 +762,8 @@ function bodyEntry(e: Entry): BodyEntry | null {
       val: "dod",
       dod: {
         ar: d.ar,
-        manad: d.manad!,
-        dag: d.dag,
+        manad: d.manad,
+        dag: d.manad == null ? null : d.dag, // a day goes with its month
         slaktad: d.slaktad,
         anteckning: d.anteckning,
       },
@@ -1003,14 +1007,20 @@ export const fmtDate = (iso: string): string =>
     timeZone: iso.length > 10 ? STOCKHOLM : "UTC",
   }).format(new Date(iso));
 // A sale or death given without its day has a made-up one in the register (5.3): its month only, "maj 2025".
-export const fmtDayOrMonth = (iso: string, dayKnown: boolean): string =>
-  dayKnown
-    ? fmtDate(iso)
-    : new Intl.DateTimeFormat("sv-SE", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(new Date(iso));
+export const fmtDayOrMonth = (
+  iso: string,
+  dayKnown: boolean,
+  monthKnown = true,
+): string =>
+  !monthKnown
+    ? iso.slice(0, 4)
+    : dayKnown
+      ? fmtDate(iso)
+      : new Intl.DateTimeFormat("sv-SE", {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(new Date(iso));
 // Today's calendar date in Stockholm, "YYYY-MM-DD" (sv-SE formats that way).
 export const todayStockholm = (): string =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: STOCKHOLM }).format(new Date());
