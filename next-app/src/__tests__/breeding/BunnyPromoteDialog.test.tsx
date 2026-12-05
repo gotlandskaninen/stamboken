@@ -460,6 +460,35 @@ describe("BunnyPromoteDialog after a registration", () => {
     }
   }, 20000);
 
+  it("closes on Avbryt after an out-of-order refusal", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "Promote bunnies in slot order (lowest keeper first)",
+      errorTitle: "out_of_order",
+    });
+    const onPromoted = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <BunnyPromoteDialog
+        open
+        onClose={onClose}
+        onPromoted={onPromoted}
+        bunny={undecidedKit}
+        breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await screen.findByText("Måste registreras i ordning");
+    const cancel = screen.getAllByRole("button", {
+      name: "Avbryt",
+    })[0] as HTMLButtonElement;
+    await waitFor(() => expect(cancel.disabled).toBe(false)); // the transition
+    fireEvent.click(cancel);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onPromoted).not.toHaveBeenCalled();
+  }, 20000);
+
   it("offers the next kit only when there is one", async () => {
     promoteBunny.mockResolvedValue(promoted());
     const onRegisterAnother = vi.fn();
