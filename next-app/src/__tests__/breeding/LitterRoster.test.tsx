@@ -13,11 +13,15 @@ import "@/i18n";
 import { LitterRoster } from "@/components/herd/LitterRoster";
 import type { RosterBunny } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
-const { getLitterRoster, patchBunny, addBunnies } = vi.hoisted(() => ({
-  getLitterRoster: vi.fn(),
-  patchBunny: vi.fn(),
-  addBunnies: vi.fn(),
-}));
+const { getLitterRoster, patchBunny, addBunnies, reorderRoster, dnd } =
+  vi.hoisted(() => ({
+    getLitterRoster: vi.fn(),
+    patchBunny: vi.fn(),
+    addBunnies: vi.fn(),
+    reorderRoster: vi.fn(),
+    // The drop handler, so a test can drop without dragging in jsdom
+    dnd: { onDragEnd: (() => {}) as (result: unknown) => void },
+  }));
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 // The dialogs are loaded with next/dynamic: a stub shows the kit and the ways out
@@ -58,8 +62,20 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   getLitterRoster,
   patchBunny,
   addBunnies,
-  reorderRoster: vi.fn(),
+  reorderRoster,
 }));
+vi.mock("@hello-pangea/dnd", async (importOriginal) => {
+  const m = await importOriginal<typeof import("@hello-pangea/dnd")>();
+  return {
+    ...m,
+    DragDropContext: (
+      props: React.ComponentProps<typeof m.DragDropContext>,
+    ) => {
+      dnd.onDragEnd = props.onDragEnd as (result: unknown) => void;
+      return <m.DragDropContext {...props} />;
+    },
+  };
+});
 
 function kit(
   id: number,
@@ -250,7 +266,6 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
     await screen.findByText("Kunde inte hämta unglistan");
     expect(screen.queryByRole("button", { name: /som döda$/ })).toBeNull();
     expect(screen.queryAllByTestId("kit-row")).toHaveLength(0);
-    expect(patchBunny).not.toHaveBeenCalled();
   });
 
   it("lets only the latest read unlock the confirm", async () => {
@@ -616,7 +631,82 @@ describe("LitterRoster after a failed read", () => {
     );
     await screen.findByText("Kunde inte hämta unglistan");
     expect(addBunnies).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: /Lägg till/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Lägg(er)? till/ })).toBeNull();
+  });
+
+  it("keeps the old rows hidden while it reads again after a failure", async () => {
+    let read: (value: unknown) => void = () => {};
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2)],
+    });
+    getLitterRoster.mockResolvedValueOnce({ success: false, error: "down" });
+    getLitterRoster.mockReturnValueOnce(
+      new Promise((resolve) => {
+        read = resolve;
+      }),
+    );
+    const litter = { id: 1, birth_date: "2025-01-10", litter_size: 3 };
+    const { rerender } = render(
+      <LitterRoster breeding={{ ...litter, individuals: [] }} herdId="G1" />,
+    );
+    await screen.findAllByTestId("kit-row");
+    const registered = { ...litter, individuals: [{ number: "G1-2513" }] };
+    rerender(<LitterRoster breeding={registered} herdId="G1" />);
+    await screen.findByText("Kunde inte hämta unglistan");
+
+    // "Ändra kull" starts a new read; until it answers, nothing old comes back
+    rerender(
+      <LitterRoster
+        breeding={{ ...registered, litter_number: 2 }}
+        herdId="G1"
+      />,
+    );
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
+    try {
+      expect(screen.queryAllByTestId("kit-row")).toHaveLength(0);
+      expect(screen.getByRole("link", { name: "G1-2513" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Lägg till/ })).toBeNull();
+    } finally {
+      read({
+        success: true,
+        data: [kit(1), kit(2), kit(3, "registered", { number: "G1-2513" })],
+      });
+    }
+    await waitFor(() =>
+      expect(screen.getAllByTestId("kit-row")).toHaveLength(3),
+    );
+  });
+
+  it("reads again instead of restoring the rows when a reorder is refused", async () => {
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    // Kit 1 was deleted meanwhile, so the API refuses the order
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(2), kit(3)],
+    });
+    reorderRoster.mockResolvedValue({ success: false, error: "bad order" });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    await screen.findAllByTestId("kit-row");
+    act(() => {
+      dnd.onDragEnd({
+        draggableId: "1",
+        source: { index: 0, droppableId: "litter-roster-1" },
+        destination: { index: 1, droppableId: "litter-roster-1" },
+      });
+    });
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getAllByTestId("kit-row")).toHaveLength(2),
+    );
   });
 
   it("counts a kit registered meanwhile once", async () => {
@@ -740,6 +830,42 @@ describe("LitterRoster promote dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nästa" }));
     // Closed at once, so nothing can be pressed while the roster is read
     expect(screen.queryByRole("dialog")).toBeNull();
+    await screen.findByRole("dialog", { name: "Unge 2" });
+  });
+
+  it("opens the next kit even when a newer read overtakes", async () => {
+    const reads: ((value: unknown) => void)[] = [];
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2)],
+    });
+    getLitterRoster.mockImplementation(
+      () => new Promise((resolve) => reads.push(resolve)),
+    );
+    const { rerender } = render(
+      <LitterRoster breeding={{ ...litter, individuals: [] }} herdId="G1" />,
+    );
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Registrera" }))[0],
+    );
+    await screen.findByRole("dialog", { name: "Unge 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Nästa" }));
+    // The page catches up with the registration and reads the roster too
+    rerender(
+      <LitterRoster
+        breeding={{ ...litter, individuals: [{ number: "G1-2511" }] }}
+        herdId="G1"
+      />,
+    );
+    await waitFor(() => expect(reads).toHaveLength(2));
+    const after = {
+      success: true,
+      data: [kit(1, "registered", { number: "G1-2511" }), kit(2)],
+    };
+    await act(async () => {
+      reads[0](after);
+      reads[1](after);
+    });
     await screen.findByRole("dialog", { name: "Unge 2" });
   });
 

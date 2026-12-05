@@ -690,6 +690,16 @@
     min-height: 44px;
   }
 
+  /* A registered kit's number links to the rabbit's page; the tap area
+     reaches into the row's padding, so the row keeps its height. */
+  .mb-ledger-num.is-registered {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-height: 44px;
+    margin-block: -12px;
+  }
+
   /* The tap area reaches into the roster's 14px padding and the column gap,
      so the handle keeps its narrow column. */
   .mb-ledger-drag[data-rfd-drag-handle-draggable-id] {

@@ -72,7 +72,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const [unlisted, setUnlisted] = useState<Record<string, unknown>[]>([]);
   const [isLoading, setIsLoading] = useState(true); // read at mount
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [readOnce, setReadOnce] = useState(false);
+  // The latest read succeeded: only then are the kits, counts and actions shown
+  const [upToDate, setUpToDate] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [reorderError, setReorderError] = useState<string | null>(null);
   // number while typing, or "" transiently so the field can be cleared and
@@ -91,24 +92,31 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // Captured once at mount — stable for age-gate checks (no re-render on clock tick needed)
   const [nowMs] = useState(Date.now);
 
-  // Only the latest read counts: an older answer must not unlock anything
+  // Only the latest read sets the state: an older answer must not unlock
+  // anything, though it still answers its own caller
   const readSeq = useRef(0);
   const fetchRoster = useCallback(async () => {
     const seq = ++readSeq.current;
     setIsLoading(true);
-    setFetchError(null);
     try {
       const result = await getLitterRoster(breeding.id);
-      if (seq !== readSeq.current) return undefined;
+      if (seq !== readSeq.current) {
+        return result.success ? result.data : undefined;
+      }
       if (result.success) {
         setRoster(result.data);
         setUnlisted(result.unlisted ?? []);
-        setReadOnce(true);
+        setUpToDate(true);
+        setFetchError(null);
         return result.data;
       }
+      setUpToDate(false);
       setFetchError(result.error);
     } catch {
-      if (seq === readSeq.current) setFetchError(t("litterRoster.errorFetch"));
+      if (seq === readSeq.current) {
+        setUpToDate(false);
+        setFetchError(t("litterRoster.errorFetch"));
+      }
     } finally {
       if (seq === readSeq.current) setIsLoading(false);
     }
@@ -142,14 +150,15 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // without a recorded size (legacy data) stay capped only by the per-request
   // limit of 20.
   const litterSize = breeding.litter_size ?? null;
-  // Until the roster is read, and after a failed read, only the litter's
+  // Until a read succeeds again after a failed one, only the litter's
   // registered rabbits on the page show: no kits, counts or actions on rows
   // that may be stale
-  const upToDate = readOnce && !fetchError;
   const rosterRows = upToDate ? roster : [];
   const unlistedRows = upToDate
     ? unlisted
-    : ((breeding.individuals ?? []) as Record<string, unknown>[]);
+    : fetchError
+      ? ((breeding.individuals ?? []) as Record<string, unknown>[])
+      : [];
   const kits = rosterRows.length + unlistedRows.length;
   const remaining = litterSize != null ? Math.max(0, litterSize - kits) : null;
   const maxAdd = remaining != null ? Math.min(20, Math.max(1, remaining)) : 20;
@@ -176,7 +185,6 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
 
   const handleDragEnd = (result: DropResult) => {
     if (!result.destination) return;
-    const prevRoster = Array.from(roster);
     const newRoster = Array.from(roster);
     const [moved] = newRoster.splice(result.source.index, 1);
     newRoster.splice(result.destination.index, 0, moved);
@@ -194,8 +202,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           await fetchRoster();
         }
       } else {
-        setRoster(prevRoster);
+        // Read again rather than restore: the roster may have changed meanwhile
         setReorderError(t("litterRoster.errorReorder"));
+        await fetchRoster();
       }
     });
   };
