@@ -618,6 +618,7 @@ export function RegisterRabbitDialog({
               <Button
                 component={Link}
                 href={`/stamboken/individ/${encodeURIComponent(success.number)}`}
+                replace // the rabbit's page takes the dialog's history entry
                 variant="text"
               >
                 {t("addRabbit.viewRabbit")}

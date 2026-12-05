@@ -35,10 +35,8 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 
-afterEach(async () => {
+afterEach(() => {
   cleanup();
-  // a closed dialog's history.back() lands as a popstate later: not in the next test
-  await new Promise((resolve) => setTimeout(resolve, 20));
   vi.clearAllMocks();
 });
 
@@ -507,12 +505,16 @@ describe("BunnyPromoteDialog after a registration", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    const historyBack = vi.spyOn(window.history, "back");
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Registrera en till i kullen",
       }),
     );
     expect(onRegisterAnother).toHaveBeenCalledTimes(1);
+    // the dialog's history entry goes with it: the next kit's dialog takes its own (drift #165)
+    expect(historyBack).toHaveBeenCalledTimes(1);
+    historyBack.mockRestore();
 
     rerender(
       <BunnyPromoteDialog

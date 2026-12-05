@@ -80,10 +80,8 @@ const suggestion = {
   litter_number: 1,
 };
 
-afterEach(async () => {
+afterEach(() => {
   cleanup();
-  // a closed dialog's history.back() lands as a popstate later: not in the next test
-  await new Promise((resolve) => setTimeout(resolve, 20));
   vi.clearAllMocks();
 });
 

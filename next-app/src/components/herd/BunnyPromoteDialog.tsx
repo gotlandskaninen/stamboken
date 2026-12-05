@@ -535,15 +535,22 @@ export function BunnyPromoteDialog({
                 }}
               >
                 {onRegisterAnother && (
-                  <Button variant="outlined" onClick={onRegisterAnother}>
+                  <Button
+                    variant="outlined"
+                    onClick={() => {
+                      leave(); // the next kit's dialog takes an entry of its own
+                      onRegisterAnother();
+                    }}
+                  >
                     {t("litterRoster.registerAnother")}
                   </Button>
                 )}
                 <Button
                   component={Link}
                   href={`/stamboken/individ/${encodeURIComponent(success.number)}`}
+                  replace // the rabbit's page takes the dialog's history entry
                   variant="text"
-                  onClick={close} // the link takes the place of the dialog's entry
+                  onClick={close}
                 >
                   {t("addRabbit.viewRabbit")}
                 </Button>
