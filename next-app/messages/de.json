@@ -583,7 +583,7 @@
     "unlockConfirm": "Ja, entsperren",
     "unlockCancel": "Nein, {{number}} behalten",
     "positionLabel": "Position wählen",
-    "errorMaxReached": "Der Wurf ist vollständig — maximal 9 Kaninchen pro Wurf.",
+    "errorMaxReached": "Der Wurf ist voll: höchstens 9 Kaninchen pro Wurf können eine Individualnummer bekommen.",
     "errorLitterSize": "Die Anzahl der registrierten Kaninchen entspricht bereits der Wurfgröße.",
     "errorLitterSize6w": "Sie können in diesem Wurf nicht mehr als {{count}} Kaninchen registrieren — nur {{count}} waren nach 6 Wochen am Leben.",
     "errorPositionTaken": "Position {{position}} ist bereits belegt.",

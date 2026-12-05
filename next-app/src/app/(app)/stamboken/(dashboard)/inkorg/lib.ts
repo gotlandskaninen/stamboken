@@ -863,7 +863,7 @@ export function problemField(problem: Problem): FieldKey | null {
 // The registration answers some litter rules with a bare key as its detail;
 // RegisterRabbitDialog words them the same way (messages/sv.json addRabbit.*).
 const RULE_TEXT: Record<string, string> = {
-  max_reached: "Kullen är full — max 9 kaniner per kull.",
+  max_reached: "Kullen är full: högst 9 kaniner per kull kan få individnummer.",
   litter_size: "Antal registrerade kaniner matchar redan kullstorleken.",
   litter_size6w_required:
     "Fyll i hur många kaniner som var levande efter 6 veckor innan intyget kan sparas.",

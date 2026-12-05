@@ -549,7 +549,7 @@
     "unlockConfirm": "Yes, unlock",
     "unlockCancel": "No, keep {{number}}",
     "positionLabel": "Select position",
-    "errorMaxReached": "Litter is full — max 9 rabbits per litter.",
+    "errorMaxReached": "The litter is full: at most 9 rabbits per litter can get an individual number.",
     "errorLitterSize": "The number of registered rabbits already matches the litter size.",
     "errorLitterSize6w": "You cannot register more than {{count}} rabbits in this litter — only {{count}} were alive after 6 weeks.",
     "errorPositionTaken": "Position {{position}} is already taken.",
