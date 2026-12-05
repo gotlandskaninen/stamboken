@@ -1303,7 +1303,7 @@ gamla papper utan adress.
    länkar i anledningen; de nekas. Genbankshjälparen har bara fotovägen.
 
 Besättningens sida med fliken **Kaniner** når du också från
-[Besättning – redigera](#besättning--redigera) med **Kaniner och registrering**.
+[Besättning – redigera](#besättning--redigera) med **Öppna besättningens sida**.
 
 ### Korrigera besättningshistorik
 
@@ -1966,13 +1966,16 @@ besättningsnumret för att redigera.
 
 <!-- route: /stamboken/admin/besattningar/[herdId] -->
 
-Knappen **Kaniner och registrering** överst öppnar besättningens sida med fliken
-**Kaniner**, där **+ Lägg till kanin** finns.
+Under namnet står om besättningen är **Aktiv** eller **Inaktiv**. Den gröna knappen
+**Öppna besättningens sida** öppnar besättningens sida med fliken **Kaniner**, där
+**+ Lägg till kanin** finns.
 Kortet **Kontakt för besättningen** med **Redigera**: samma kontaktuppgifter och samma
 redigering som på Min besättning, se
-[Uppdatera besättningsuppgifter](#uppdatera-besättningsuppgifter). Under det
-**Fast telefonnummer**, **Hemsida**, reglaget **Besättningen är aktiv** och **Spara**.
-Under **Ägare** länkar till ägarnas användarsidor, och texten "En besättning kan ha flera
+[Uppdatera besättningsuppgifter](#uppdatera-besättningsuppgifter). Kortet
+**Besättningen** har **Fast telefonnummer**, **Hemsida**, reglaget **Besättningen är aktiv**
+och **Spara**. **Spara** går att klicka först när något är ändrat, och sidan visar
+"Ändringen är sparad." när det är klart.
+Kortet **Ägare** har länkar till ägarnas användarsidor, och texten "En besättning kan ha flera
 ägare: huvudmedlemmen i medlemskapet som besättningen hör till, och konton med rollen
 Ägare för besättningen. Huvudmedlemmen ändras i matrikeln."
 Besättningsnummer och namn kan inte ändras; en inaktiverad besättning behåller sin

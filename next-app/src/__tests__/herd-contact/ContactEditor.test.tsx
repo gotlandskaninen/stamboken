@@ -300,7 +300,8 @@ describe("ContactView answers", () => {
 
   it("groups rows by source and names the huvudmedlem in the footnote", () => {
     render(<ContactView herd={herd} contact={contact()} />);
-    expect(screen.getByText("Från ditt medlemskap")).toBeTruthy();
+    expect(screen.getByText("Från medlemskapet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Profil → Kontakt" })).toBeTruthy();
     expect(screen.getByText("Egna för besättningen")).toBeTruthy();
     expect(screen.getByText(/ändrar Anna själv under/)).toBeTruthy();
   });
