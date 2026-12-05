@@ -87,11 +87,13 @@ function RabbitRowImpl({
 }: RabbitRowProps) {
   const e = entry ?? EMPTY_ENTRY;
   const [viktOk, setViktOk] = React.useState<string | null>(null);
-  const custom =
-    !!e.ej_vagd && !(EJ_VAGD_REASONS as readonly string[]).includes(e.ej_vagd);
+  const preset =
+    !!e.ej_vagd && (EJ_VAGD_REASONS as readonly string[]).includes(e.ej_vagd);
+  const custom = !!e.ej_vagd && !preset;
   const [annatChosen, setAnnat] = React.useState(custom);
-  // an entry that comes after the mount (a local copy, a 409's draft) shows its own text too
-  const annat = annatChosen || custom;
+  // follows an entry that comes after the mount (a local copy, a 409's draft): its own text opens Annat, a preset
+  // reason closes it; an emptied text keeps it open
+  const annat = custom || (annatChosen && !preset);
   const [prevVikt, setPrevVikt] = React.useState(""); // the weight Ej vägd cleared: back when it is turned off
   const errId = `err-${r.id}`;
   const set = (patch: Partial<Entry>) => onChange(r.id, patch);

@@ -158,9 +158,13 @@ describe("RabbitRow", () => {
         })
         .map((r) => r.selectorText);
     };
+    // the chosen ones get a rule of their own, and it is the pressed one
     const unchosen = styledBy("Hann inte väga");
-    expect(styledBy("Ej vägd")).not.toEqual(unchosen);
-    expect(styledBy("Har ingen våg")).not.toEqual(unchosen);
+    for (const name of ["Ej vägd", "Har ingen våg"]) {
+      const own = styledBy(name).filter((s) => !unchosen.includes(s));
+      expect(own.length).toBeGreaterThan(0);
+      for (const s of own) expect(s).toContain('[aria-pressed="true"]');
+    }
   });
 
   it("shows an Annat reason that comes after the mount, as a local copy does", () => {
@@ -180,6 +184,20 @@ describe("RabbitRow", () => {
     fireEvent.change(field, { target: { value: "" } });
     rerender(<RabbitRow {...at(onChange.mock.lastCall![1].ej_vagd)} />);
     expect(screen.getByLabelText("Annat skäl")).toBeTruthy();
+  });
+
+  it("closes Annat when a later entry brings a preset reason", () => {
+    // Codex on #436: mounted with "Sjuk", then a draft with "Har ingen våg"
+    const at = (ej_vagd: string | null) =>
+      props({ entry: { ...EMPTY_ENTRY, val: "kvar", ej_vagd } });
+    const { rerender } = render(<RabbitRow {...at("Sjuk")} />);
+    rerender(<RabbitRow {...at("Har ingen våg")} />);
+    const pressed = screen
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-pressed") === "true")
+      .map((b) => b.textContent);
+    expect(pressed).toEqual(["Ej vägd", "Har ingen våg"]);
+    expect(screen.queryByLabelText("Annat skäl")).toBeNull();
   });
 
   it("sends Enter in the weight field on to the next one", () => {
