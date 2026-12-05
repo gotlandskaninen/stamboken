@@ -22,10 +22,10 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
         return ht_row(kind, from_herd=self.herds[0], herd=to or self.herds[1], signature=self.manager,
                       individual=self.kit, herd_tracking_date=date.today())  # fmt: skip
 
-    def issue(self, number=None):
+    def issue(self, number=None, body=None):
         with self.app as context:
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
-            return context.post(f"/api/v2/certificates/issue/{number or self.kit.number}", json={})
+            return context.post(f"/api/v2/certificates/issue/{number or self.kit.number}", json=body or {})
 
     def test_a_sold_rabbit_is_refused_with_409_and_the_text(self):
         self.sell()
@@ -82,3 +82,12 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
         self.assertEqual((stored.digital_certificate, stored.certificate_date), (None, None))
         self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
         self.assertEqual(db.HerdTracking.select().where(db.HerdTracking.kind == "TRANSFER").count(), transfers)
+
+    def test_a_breeder_who_cannot_edit_the_sold_rabbit_gets_the_sold_text_with_or_without_fields(self):
+        self.sell()
+        color = db.Color.select().first()
+        for body in ({}, {"color_id": color.id if color else 1}):
+            with self.subTest(body=body):
+                response = self.issue(body=body)
+                self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
+                self.assertEqual(response.get_json()["detail"], SOLD_BEFORE_CERTIFICATE)

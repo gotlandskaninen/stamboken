@@ -145,6 +145,9 @@ def issue_certificate(i_number):
 
     form = certificate_form(request.json, CERTIFICATE_V2_FIELDS)
 
+    if sold_before_certificate(individual):  # before the edit-rights refusal below: the sale is the reason
+        return problem(409, "Conflict", SOLD_BEFORE_CERTIFICATE)
+
     # The breeder keeps certificate authority after a transfer, but editing
     # individual data still requires edit rights on the current herd.
     can_edit_individual = user.can_edit(individual.id)
