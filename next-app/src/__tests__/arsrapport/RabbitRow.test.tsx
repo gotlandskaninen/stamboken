@@ -59,14 +59,15 @@ describe("RabbitRow", () => {
     expect(screen.getByText("Dödsfall registrerat 2027")).toBeTruthy();
   });
 
-  it("opens the month for Död and keeps the year preselected", () => {
+  it("opens the date for Död with no year chosen (Jonas 2026-12-05)", () => {
     const onChange = vi.fn();
     const { rerender } = render(<RabbitRow {...props({ onChange })} />);
     fireEvent.click(screen.getByLabelText("Död"));
     const patch = onChange.mock.calls[0][1];
     expect(patch.val).toBe("dod");
-    expect(patch.dod.ar).toBe(2026);
+    expect(patch.dod.ar).toBeNull();
     rerender(<RabbitRow {...props({ entry: { ...EMPTY_ENTRY, ...patch } })} />);
+    expect((screen.getByLabelText("År") as HTMLSelectElement).value).toBe("");
     expect(screen.getByLabelText("Månad (frivillig)")).toBeTruthy();
     expect(screen.getByText("Slaktad")).toBeTruthy();
   });
@@ -86,21 +87,30 @@ describe("RabbitRow", () => {
         (o) => o.value,
       );
     render(<RabbitRow {...props({ entry })} />); // born 2022
-    expect(years()).toEqual(["2022", "2023", "2024", "2025", "2026", "2027"]);
+    expect(years()).toEqual([
+      "",
+      "2022",
+      "2023",
+      "2024",
+      "2025",
+      "2026",
+      "2027",
+    ]);
+
     expect(
       (screen.getByLabelText("Månad (frivillig)") as HTMLSelectElement).value,
     ).toBe("");
     cleanup();
     const young = rabbit(1, { birth_date: "2026-04-01" });
     render(<RabbitRow {...props({ entry, r: young })} />);
-    expect(years()).toEqual(["2026", "2027"]);
+    expect(years()).toEqual(["", "2026", "2027"]);
     cleanup();
     const unknown = rabbit(1, {
       birth_date: null,
       last_reported: "2021-12-31",
     });
     render(<RabbitRow {...props({ entry, r: unknown })} />);
-    expect(years()[0]).toBe("2021");
+    expect(years()[1]).toBe("2021"); // after "Välj år"
     const day = () =>
       screen.getByLabelText("Dag (frivillig)") as HTMLInputElement;
     expect(day().disabled).toBe(true); // a day goes with its month
@@ -117,6 +127,7 @@ describe("RabbitRow", () => {
       <RabbitRow {...props({ entry: { ...entry, dod: { ...dod, ar: 0 } } })} />,
     );
     expect(years()).toEqual([
+      "",
       "0",
       "2022",
       "2023",

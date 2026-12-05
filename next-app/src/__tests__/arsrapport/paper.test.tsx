@@ -267,16 +267,16 @@ describe("ReportForm on paper", () => {
     expect(screen.getByRole("group", { name: /G9002-77/ })).toBeTruthy();
   });
 
-  it("returns to the number from Månad or Anteckning", () => {
+  it("returns to the number from År or Anteckning", () => {
     renderPaper();
     typeNumber("2");
     fireEvent.keyDown(within(row(2)).getByLabelText("Finns kvar"), {
       key: "2",
     });
-    const month = within(row(2)).getByLabelText("Månad (frivillig)");
-    expect(document.activeElement).toBe(month);
-    fireEvent.change(month, { target: { value: "10" } });
-    fireEvent.keyDown(month, { key: "Enter" });
+    const year = within(row(2)).getByLabelText("År");
+    expect(document.activeElement).toBe(year); // the year first (Jonas 2026-12-05)
+    fireEvent.change(year, { target: { value: "2026" } });
+    fireEvent.keyDown(year, { key: "Enter" });
     const number = screen.getByLabelText("Nummer efter G9001-");
     expect(document.activeElement).toBe(number);
     const note = within(row(2)).getByLabelText("Anteckning");

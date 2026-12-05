@@ -101,6 +101,10 @@ describe("isDone", () => {
       anteckning: "",
     };
     expect(isDone(adult, e({ val: "dod", dod }), false)).toBe(true);
+    // no year yet: the member picks it (Jonas 2026-12-05)
+    const noYear = e({ val: "dod", dod: { ...dod, ar: null } });
+    expect(isDone(adult, noYear, false)).toBe(false);
+    expect(incompleteText(noYear)).toBe("Välj år.");
     // a day without its month (an older draft's) waits for the month
     const dayOnly = e({ val: "dod", dod: { ...dod, dag: 12 } });
     expect(isDone(adult, dayOnly, false)).toBe(false);
@@ -478,7 +482,7 @@ describe("a body-shaped draft with wrong types", () => {
       },
     } as never).rabbits[1].dod;
     expect(dod).toEqual({
-      ar: 0,
+      ar: null,
       manad: 5,
       dag: null,
       slaktad: true,

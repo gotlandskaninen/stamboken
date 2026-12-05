@@ -259,7 +259,7 @@ describe("paper omissions", () => {
     ).toBeNull();
   });
 
-  it("sends a death given by its year alone and shows what the server still needs (#167)", async () => {
+  it("asks for a death's year, sends it alone and shows what the server still needs (#167)", async () => {
     const a = completionActions();
     a.dryRunCompletion.mockImplementationOnce(() =>
       ok({
@@ -271,6 +271,12 @@ describe("paper omissions", () => {
     render(<ReportForm env="demo" view={missingView()} actions={a} />);
     choose(1, "Finns kvar");
     choose(2, "Död");
+    sendAnswer();
+    expect(within(row(2)).getByText("Välj år.")).toBeTruthy(); // none preselected (Jonas 2026-12-05)
+    expect(a.dryRunCompletion).not.toHaveBeenCalled();
+    fireEvent.change(within(row(2)).getByLabelText("År"), {
+      target: { value: "2025" },
+    });
     sendAnswer();
     expect(within(row(2)).queryByText("Välj månad.")).toBeNull();
     expect(

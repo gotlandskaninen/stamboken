@@ -146,6 +146,7 @@ async function enterPaperRow(
 // Dead and sold rows of a big herd: the dead one in October, the sold ones to a buyer outside the genebank.
 async function markDead(r: Locator, month: string) {
   await r.getByRole("radio", { name: "Död", exact: true }).check();
+  await r.getByLabel(/^År/).selectOption("2025"); // none preselected
   await r.locator('select[id^="month-"]').selectOption(month);
 }
 async function markSold(
@@ -715,6 +716,9 @@ test("10. Paritet: samma svar på papper och digitalt ger samma data", async ({
     await expect(kvar(r)).toBeFocused();
     if (n === 2415) {
       await page.keyboard.press("2");
+      const year = r.getByLabel(/^År/); // the year first, none preselected
+      await expect(year).toBeFocused();
+      await year.selectOption("2025");
       const month = r.getByLabel("Månad");
       await month.selectOption("10");
       await month.press("Enter");

@@ -75,14 +75,14 @@ function BoughtBadge({ kopt }: { kopt: NonNullable<RabbitView["kopt"]> }) {
 export function deathYears(
   r: RabbitView,
   year: number,
-  chosen: number,
+  chosen: number | null,
 ): number[] {
   const yearOf = (iso: string) => Number(iso.slice(0, 4));
   const first = r.birth_date
     ? yearOf(r.birth_date)
     : Math.min(r.last_reported ? yearOf(r.last_reported) : year, year - 1);
   const years = Array.from({ length: year + 2 - first }, (_, i) => first + i);
-  return years.includes(chosen) ? years : [chosen, ...years];
+  return chosen === null || years.includes(chosen) ? years : [chosen, ...years];
 }
 
 function RabbitRowImpl({
@@ -115,7 +115,7 @@ function RabbitRowImpl({
       val,
       dod:
         val === "dod" && !e.dod
-          ? { ar: year, manad: null, dag: null, slaktad: false, anteckning: "" }
+          ? { ar: null, manad: null, dag: null, slaktad: false, anteckning: "" }
           : e.dod,
     });
   };
@@ -363,13 +363,22 @@ function RabbitRowImpl({
             <label className={styles.label}>
               År
               <select
+                id={`year-${r.id}`}
+                data-paper-field="year"
                 className={`${styles.field} ${styles.btn}`}
                 style={{ width: "100%" }}
-                value={e.dod.ar}
+                data-need={e.dod.ar === null || undefined}
+                value={e.dod.ar ?? ""}
                 onChange={(ev) =>
-                  set({ dod: { ...e.dod!, ar: Number(ev.target.value) } })
+                  set({
+                    dod: {
+                      ...e.dod!,
+                      ar: ev.target.value ? Number(ev.target.value) : null,
+                    },
+                  })
                 }
               >
+                <option value="">Välj år</option>
                 {/* #167 (Jonas 2026-12-05): any year from the birth; the server refuses one before the rabbit
                     was last known alive, and names that day */}
                 {deathYears(r, year, e.dod.ar).map((y) => (

@@ -340,7 +340,7 @@ export interface MyReport {
 // (BuyerFields, ADR-0016).
 export type Buyer = SaleBuyer;
 export interface DodState {
-  ar: number;
+  ar: number | null; // none until the member picks it (Jonas 2026-12-05)
   manad: number | null;
   dag: number | null;
   slaktad: boolean;
@@ -385,7 +385,7 @@ export interface BodyEntry {
   vikt?: number | string | null;
   ej_vagd?: string | null;
   hull?: Hull | null;
-  dod?: DodState;
+  dod?: Omit<DodState, "ar"> & { ar: number };
   sald?: {
     till: string;
     ar: number;
@@ -554,7 +554,7 @@ export const emptyState = (): FormState => ({
 // A choice that still lacks what the API needs counts as no choice.
 const complete = (e: Entry) =>
   e.val === "dod"
-    ? !!e.dod && (e.dod.manad != null || e.dod.dag == null) // its year is enough, a day needs its month (#167)
+    ? e.dod?.ar != null && (e.dod.manad != null || e.dod.dag == null) // a year is enough, a day needs its month (#167)
     : e.val === "sald"
       ? !!e.sald?.till && e.sald.manad != null
       : e.val !== null;
@@ -574,6 +574,7 @@ export function withoutGoneBuyer(e: Entry): Entry {
 export function incompleteText(e: Entry | undefined): string | null {
   if (!e || complete(e)) return null;
   if (e.val === "sald" && !e.sald?.till) return "Ange köparen.";
+  if (e.val === "dod" && e.dod?.ar == null) return "Välj år.";
   if (e.val === "sald" || e.val === "dod") return "Välj månad.";
   return null;
 }
@@ -585,17 +586,21 @@ export function incompleteText(e: Entry | undefined): string | null {
 // server takes the month's last day, or today if earlier. The day the rabbit is last known alive the server checks
 // alone (dodsdatum_levde, #167).
 export function deathDateOk(
-  d: { ar: number; manad: number | null; dag: number | null } | null,
+  d: { ar: number | null; manad: number | null; dag: number | null } | null,
   birth: string | null | undefined,
   today: string = todayStockholm(),
 ): boolean {
-  if (!d) return true;
+  if (!d || d.ar == null) return true; // no year yet: incomplete, not wrong
   const ym = `${d.ar}-${String(d.manad ?? 1).padStart(2, "0")}`;
   if (ym > today.slice(0, 7)) return false;
   // a year alone is its last day, or today when that is earlier (#167)
   const end = `${d.ar}-12-31`;
   const iso =
-    d.manad == null ? (end > today ? today : end) : eventDate(d, today)!;
+    d.manad == null
+      ? end > today
+        ? today
+        : end
+      : eventDate({ ...d, ar: d.ar }, today)!;
   return iso <= today && (!birth || iso >= birth.slice(0, 10));
 }
 
@@ -617,7 +622,7 @@ export function editClears(
   birth?: string | null,
 ): boolean {
   const date = (
-    a?: { ar: number; manad: number | null; dag: number | null } | null,
+    a?: { ar: number | null; manad: number | null; dag: number | null } | null,
   ) => (a ? `${a.ar}-${a.manad}-${a.dag}` : "");
   const dateChanged =
     ("dod" in patch && date(patch.dod) !== date(before.dod)) ||
@@ -761,7 +766,7 @@ function bodyEntry(e: Entry): BodyEntry | null {
     return {
       val: "dod",
       dod: {
-        ar: d.ar,
+        ar: d.ar!,
         manad: d.manad,
         dag: d.dag,
         slaktad: d.slaktad,
@@ -868,7 +873,7 @@ function pickEntry(raw: unknown): Entry {
       (["low", "normal", "high"] as const).find((h) => h === e.hull) ?? null,
     dod: dod
       ? {
-          ar: num(dod.ar) ?? 0,
+          ar: num(dod.ar),
           manad: num(dod.manad),
           dag: num(dod.dag),
           slaktad: !!dod.slaktad,
@@ -1183,6 +1188,7 @@ export type PaperField =
   | "other_reason"
   | "reason_text"
   | "hull"
+  | "year"
   | "month"
   | "day"
   | "slaktad"
@@ -1195,7 +1201,7 @@ export interface PaperState {
 const VAL_KEYS: Record<string, Val> = { "1": "kvar", "2": "dod", "3": "sald" };
 const AFTER_VAL: Record<string, PaperField> = {
   kvar: "vikt",
-  dod: "month",
+  dod: "year",
   sald: "sold",
 };
 export function paperKey(
