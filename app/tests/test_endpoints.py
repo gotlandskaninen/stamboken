@@ -95,6 +95,7 @@ class TestEndpoints(FlaskTest):
                 "is_matrikel_admin": test_user.is_matrikel_admin,
                 "is_manager": test_user.is_manager,
                 "is_owner": test_user.is_owner,
+                "inactive_herds": test_user.inactive_herds,
                 "username": test_user.username,
                 "validated": test_user.validated,
                 "profile_picture": test_user.profile_picture,

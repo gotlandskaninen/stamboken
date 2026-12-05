@@ -570,3 +570,40 @@ describe("köpanmälans länk och utkast vid ?edit=true", () => {
     expect(localStorage.getItem("herdbook-edit-prod-G1-2401")).not.toBeNull();
   });
 });
+
+describe("individual-detail länkar till egen besättning (#398)", () => {
+  const hrefs = () =>
+    ["Min besättning", "Alla kaniner"].map((name) =>
+      screen.getByRole("link", { name }).getAttribute("href"),
+    );
+
+  it("länkar till användarens egen besättning, inte den kaninen står i nu", () => {
+    search.value = "";
+    user.value = { is_admin: false, is_owner: ["G7"] };
+    render(ui({ ...individual, herd: "GX1" }));
+    expect(hrefs()).toEqual([
+      "/stamboken/min-besattning?herd=G7",
+      "/stamboken/min-besattning?herd=G7&tab=individuals",
+    ]);
+  });
+
+  it("med två besättningar länkar den till den kaninen står i", () => {
+    search.value = "";
+    user.value = { is_admin: false, is_owner: ["G7", "G8"] };
+    render(ui({ ...individual, herd: "G8" }));
+    expect(hrefs()).toEqual([
+      "/stamboken/min-besattning?herd=G8",
+      "/stamboken/min-besattning?herd=G8&tab=individuals",
+    ]);
+  });
+
+  it("utan egen besättning länkar den till Min besättning utan besättning", () => {
+    search.value = "";
+    user.value = { is_admin: true };
+    render(ui({ ...individual, herd: "G3" }));
+    expect(hrefs()).toEqual([
+      "/stamboken/min-besattning",
+      "/stamboken/min-besattning?tab=individuals",
+    ]);
+  });
+});

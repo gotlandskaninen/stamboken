@@ -228,6 +228,12 @@
     "slaughtered": "Slaughtered",
     "sold": "Sold"
   },
+  "herdPage": {
+    "inactive": "inactive",
+    "notFoundTitle": "Herd not found",
+    "notFoundText": "The herd {{herd}} does not exist, or you do not have access to it.",
+    "backToMyHerd": "Go to My herd"
+  },
   "breeding": {
     "newLitter": "New litter",
     "mother": "Mother",

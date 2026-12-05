@@ -105,7 +105,10 @@ class TestPermissions(DatabaseTest):
                 if expected["genebank"] not in user.accessible_genebanks:
                     self.assertIsNone(value)
                 else:
-                    expected["individuals"] = [i.as_dict() for i in herd_members(herd)]
+                    expected["individuals"] = [
+                        {**i.as_dict(), "updated_at": i.updated_at.isoformat() if i.updated_at else None}
+                        for i in herd_members(herd)
+                    ]
                     if "bank_account_number" in expected:  # the herd read carries the account's revision too
                         expected["bank_account_revision"] = da.support_account_revision(herd.membership_id)
                     # Sort individuals by number for consistent comparison

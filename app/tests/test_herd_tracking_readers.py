@@ -43,6 +43,14 @@ class TestReadersAgree(DatabaseTest):
         self.assertFalse(da.was_in_herd_at_date(ind.id, self.g1.id, self.recent))
         self.assertIn("G1-2501", genetics_service.reference_population_numbers(self.gb, self.recent))
 
+    def test_herd_payload_carries_updated_at_for_the_photo_url(self):
+        """The Kaniner tab versions /uppladdningar/ URLs with it, so a replaced photo is not served stale (#398)."""
+        ind = make_individual(self.g1, "G1-2510", self.recent)
+        ht_row("BIRTH", individual=ind, herd=self.g1, herd_tracking_date=self.recent)
+        item = {i["number"]: i for i in da.get_herd("G1", self.admin.uuid)["individuals"]}["G1-2510"]
+        self.assertEqual(item["updated_at"], db.Individual.get_by_id(ind.id).updated_at.isoformat())
+        self.assertIn("number", item)  # the existing fields stay (ADR-0006)
+
     def test_v1_first_row_is_the_current_herd_everywhere(self):
         """Review Focus 3 — legacy reads herd_tracking[0].herd as the current herd."""
         replaced = self._same_day_replaced_birth("G1-2502")

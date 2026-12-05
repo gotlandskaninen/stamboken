@@ -1761,7 +1761,11 @@ def get_herd(herd_id, user_uuid=None):
                 individual.bodyfat_set = bodyfat_map.get(individual.id, [])
                 individual.herd_tracking_set = tracking_map.get(individual.id, [])
 
-            data["individuals"] = [i.as_dict() for i in unique_individuals]
+            # updated_at is additive: the Kaniner tab versions the photo URL with it (as_dict strips it)
+            data["individuals"] = [
+                {**i.as_dict(), "updated_at": i.updated_at.isoformat() if i.updated_at else None}
+                for i in unique_individuals
+            ]
             return data
     except DoesNotExist:
         return data
