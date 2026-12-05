@@ -1,4 +1,7 @@
 import React from "react";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
@@ -9,6 +12,7 @@ import {
   EMPTY_ENTRY,
   PENDING_SALE_TEXT,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
+import styles from "@/app/(app)/stamboken/(dashboard)/arsrapport/arsrapport.module.css";
 import { rabbit } from "./fixtures";
 
 afterEach(cleanup);
@@ -114,6 +118,114 @@ describe("RabbitRow", () => {
       "Annat …",
     ])
       expect(screen.getByRole("button", { name: t })).toBeTruthy();
+  });
+
+  it("shows Ej vägd and the chosen reason as chosen, not only in aria-pressed", () => {
+    // vitest loads no CSS: the page's rules go in by hand, with the module's class names
+    const css = fs.readFileSync(
+      path.resolve(
+        path.dirname(fileURLToPath(import.meta.url)),
+        "../../app/(app)/stamboken/(dashboard)/arsrapport/arsrapport.module.css",
+      ),
+      "utf8",
+    );
+    const sheet = document.createElement("style");
+    sheet.textContent = css.replace(
+      /\.([a-zA-Z][\w-]*)/g,
+      (_, name: string) => `.${(styles as Record<string, string>)[name]}`,
+    );
+    document.head.append(sheet);
+    render(
+      <RabbitRow
+        {...props({
+          entry: { ...EMPTY_ENTRY, val: "kvar", ej_vagd: "Har ingen våg" },
+        })}
+      />,
+    );
+    const rules = [...sheet.sheet!.cssRules].filter(
+      (r): r is CSSStyleRule => r instanceof CSSStyleRule,
+    );
+    sheet.remove();
+    const styledBy = (name: string) => {
+      const button = screen.getByRole("button", { name });
+      return rules
+        .filter((r) => {
+          try {
+            return button.matches(r.selectorText);
+          } catch {
+            return false; // :global() and the like
+          }
+        })
+        .map((r) => r.selectorText);
+    };
+    // the chosen ones get a rule of their own, and it is the pressed one
+    const unchosen = styledBy("Hann inte väga");
+    for (const name of ["Ej vägd", "Har ingen våg"]) {
+      const own = styledBy(name).filter((s) => !unchosen.includes(s));
+      expect(own.length).toBeGreaterThan(0);
+      for (const s of own) expect(s).toContain('[aria-pressed="true"]');
+    }
+  });
+
+  it("shows an Annat reason that comes after the mount, as a local copy does", () => {
+    const onChange = vi.fn();
+    const at = (ej_vagd: string | null) =>
+      props({ onChange, entry: { ...EMPTY_ENTRY, val: "kvar", ej_vagd } });
+    const { rerender } = render(<RabbitRow {...at(null)} />);
+    rerender(<RabbitRow {...at("Sjuk")} />);
+    expect(
+      screen
+        .getByRole("button", { name: "Annat …" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    const field = screen.getByLabelText("Annat skäl") as HTMLInputElement;
+    expect(field.value).toBe("Sjuk");
+    // emptied to type another reason, the field stays
+    fireEvent.change(field, { target: { value: "" } });
+    rerender(<RabbitRow {...at(onChange.mock.lastCall![1].ej_vagd)} />);
+    expect(screen.getByLabelText("Annat skäl")).toBeTruthy();
+  });
+
+  it("closes Annat when a later entry brings a preset reason", () => {
+    // Codex on #436: mounted with "Sjuk", then a draft with "Har ingen våg"
+    const at = (ej_vagd: string | null) =>
+      props({ entry: { ...EMPTY_ENTRY, val: "kvar", ej_vagd } });
+    const { rerender } = render(<RabbitRow {...at("Sjuk")} />);
+    rerender(<RabbitRow {...at("Har ingen våg")} />);
+    const pressed = screen
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-pressed") === "true")
+      .map((b) => b.textContent);
+    expect(pressed).toEqual(["Ej vägd", "Har ingen våg"]);
+    expect(screen.queryByLabelText("Annat skäl")).toBeNull();
+  });
+
+  it("keeps the Annat field while the text typed in it matches a preset", () => {
+    // Opus on #436: "Har ingen våg hemma" passes "Har ingen våg" on the way
+    const onChange = vi.fn();
+    const at = (ej_vagd: string | null) =>
+      props({ onChange, entry: { ...EMPTY_ENTRY, val: "kvar", ej_vagd } });
+    const { rerender } = render(<RabbitRow {...at("")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Annat …" }));
+    rerender(<RabbitRow {...at("")} />);
+    fireEvent.change(screen.getByLabelText("Annat skäl"), {
+      target: { value: "Har ingen våg" },
+    });
+    rerender(<RabbitRow {...at(onChange.mock.lastCall![1].ej_vagd)} />);
+    expect(screen.getByLabelText("Annat skäl")).toBeTruthy();
+    // Codex on #436: only Annat is chosen, not the preset with the same words
+    expect(
+      screen
+        .getByRole("button", { name: "Har ingen våg" })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
+    // a weight ends Annat: a later draft with the preset shows the preset
+    fireEvent.change(screen.getByLabelText("Vikt"), {
+      target: { value: "3" },
+    });
+    rerender(<RabbitRow {...at(null)} />);
+    rerender(<RabbitRow {...at("Har ingen våg")} />);
+    expect(screen.queryByLabelText("Annat skäl")).toBeNull();
   });
 
   it("sends Enter in the weight field on to the next one", () => {

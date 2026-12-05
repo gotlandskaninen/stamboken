@@ -87,9 +87,14 @@ function RabbitRowImpl({
 }: RabbitRowProps) {
   const e = entry ?? EMPTY_ENTRY;
   const [viktOk, setViktOk] = React.useState<string | null>(null);
-  const [annat, setAnnat] = React.useState(
-    !!e.ej_vagd && !(EJ_VAGD_REASONS as readonly string[]).includes(e.ej_vagd),
+  const custom =
+    !!e.ej_vagd && !(EJ_VAGD_REASONS as readonly string[]).includes(e.ej_vagd);
+  // The text this row last wrote through Annat: the field stays while the entry still has it, also when it is
+  // emptied or typed into a preset's words. An entry from elsewhere (a local copy, a 409's draft) decides by itself.
+  const [ownText, setOwnText] = React.useState<string | null>(
+    custom ? e.ej_vagd : null,
   );
+  const annat = custom || (e.ej_vagd !== null && ownText === e.ej_vagd);
   const [prevVikt, setPrevVikt] = React.useState(""); // the weight Ej vägd cleared: back when it is turned off
   const errId = `err-${r.id}`;
   const set = (patch: Partial<Entry>) => onChange(r.id, patch);
@@ -218,7 +223,10 @@ function RabbitRowImpl({
               enterKeyHint="next"
               autoComplete="off"
               value={e.vikt}
-              onChange={(ev) => set({ vikt: ev.target.value, ej_vagd: null })}
+              onChange={(ev) => {
+                setOwnText(null);
+                set({ vikt: ev.target.value, ej_vagd: null });
+              }}
               onKeyDown={(ev) => {
                 if (ev.key === "Enter") {
                   ev.preventDefault();
@@ -234,7 +242,7 @@ function RabbitRowImpl({
               className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
               aria-pressed={e.ej_vagd !== null}
               onClick={() => {
-                setAnnat(false);
+                setOwnText(null);
                 if (e.ej_vagd === null) {
                   setPrevVikt(e.vikt);
                   set({ ej_vagd: "", vikt: "" });
@@ -281,9 +289,9 @@ function RabbitRowImpl({
                   id={i === 0 ? `ejvagd-reason-${r.id}` : undefined}
                   data-paper-field="reason"
                   className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-                  aria-pressed={e.ej_vagd === reason}
+                  aria-pressed={!annat && e.ej_vagd === reason}
                   onClick={() => {
-                    setAnnat(false);
+                    setOwnText(null);
                     set({ ej_vagd: reason });
                   }}
                 >
@@ -298,7 +306,7 @@ function RabbitRowImpl({
                 className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
                 aria-pressed={annat}
                 onClick={() => {
-                  setAnnat(true);
+                  setOwnText("");
                   set({ ej_vagd: "" });
                 }}
               >
@@ -312,7 +320,10 @@ function RabbitRowImpl({
                   aria-label="Annat skäl"
                   maxLength={200}
                   value={e.ej_vagd ?? ""}
-                  onChange={(ev) => set({ ej_vagd: ev.target.value })}
+                  onChange={(ev) => {
+                    setOwnText(ev.target.value);
+                    set({ ej_vagd: ev.target.value });
+                  }}
                 />
               )}
             </div>
