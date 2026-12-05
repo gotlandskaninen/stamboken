@@ -222,6 +222,10 @@ describe("klar for an item without documents", () => {
     expect(
       itemActions({ ...counted, documents_done: 1 }, helper),
     ).not.toContain("klar");
+    // another feature's item closes by its own decision
+    expect(
+      itemActions({ ...done(["klar"]), ref_type: "sale_proposal" }, helper),
+    ).not.toContain("klar");
   });
   it("is not offered with documents, to others, or on a closed item", () => {
     const withDocs = { ...item("tagen", holder(helper)), documents: 2 };

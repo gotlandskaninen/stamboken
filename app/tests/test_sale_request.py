@@ -673,11 +673,21 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.state(), "vantar_uppfodare")
         [(_, subject, text)] = self.mails("forsaljning.skickad")
         self.assertEqual(subject, f"Genbanksansvarig tar hand om försäljningen av {self.rabbit.number}")
-        self.assertIn(sale_request.WHY["utanfor"], text)
+        self.assertIn("registrerad i Stamboken som såld utanför genbanken", text)
+        self.assertNotIn("GX1", text)  # the register's code, not the member's words
         escalation = db.InboxItem.get(db.InboxItem.ref_type == sale_request.KIND)
         response = self.answer(response.get_json()["id"], "godkann", user=self.manager)
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual((self.state(), self.reload(escalation).state, self.holder()), ("klar", "klar", "G1"))
+
+    def test_the_sender_is_not_told_why_the_seller_cannot_be_asked(self):
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+        self.take()
+        self.assertTrue(self.from_item().get_json()["escalated"])
+        [(_, _, text)] = self.mails("forsaljning.skickad")
+        self.assertIn("G2 kan inte få frågan i Stamboken, så genbanksansvarig avgör försäljningen till G1.", text)
+        for detail in ("e-post", "medlemskap"):  # the seller's membership is not the sender's business
+            self.assertNotIn(detail, text)
 
     def test_the_handler_closes_an_item_whose_documents_an_answer_made_done(self):
         self.take()
@@ -686,6 +696,10 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.answer(request_id, "godkann")  # the item waited for something else: its handler hears
         self.assertEqual(self.state(), "vantar_foralder")
         inbox.take(self.reload(self.queue_item), self.helper, over=False)  # Arbeta vidare
+        db.InboxItem.update(ref_type="sale_proposal").where(db.InboxItem.id == self.queue_item.id).execute()
+        with self.assertRaises(inbox.InboxError):  # another feature's item closes by its own decision
+            inbox.change_state(self.reload(self.queue_item), self.helper, "klar")
+        db.InboxItem.update(ref_type=None).where(db.InboxItem.id == self.queue_item.id).execute()
         inbox.change_state(self.reload(self.queue_item), self.helper, "klar")
         self.assertEqual(self.state(), "klar")
         self.assertEqual(len(self.mails("inlasning.klar")), 1)
@@ -787,6 +801,7 @@ class TestEscalation(SaleRequestCase):
         self.assertEqual(row.recipient_kind, "member")
         self.assertEqual(subject, f"Genbanksansvarig har registrerat försäljningen av {self.rabbit.number}")
         self.assertIn("från G2 till G1", text)
+        self.assertIn("Du svarade inte inom 14 dagar", text)
 
     def test_only_the_buyers_genebank_managers_answer_and_only_escalated(self):
         request_id = self.ask().get_json()["id"]
@@ -800,6 +815,14 @@ class TestEscalation(SaleRequestCase):
         retract = self.client.post(f"{URL}/{request_id}/dra-tillbaka")
         self.assertEqual(retract.status_code, 404)  # the buyer's side stays the buyer's
         self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 200)
+
+    def test_genbanksansvarig_reads_that_the_rabbit_left_the_seller(self):
+        self.unreachable()
+        request_id = self.ask().get_json()["id"]
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        response = self.answer(request_id, "godkann", user=self.manager)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.MOVED_FROM_SELLER))
 
     def test_the_seller_may_still_answer_and_the_buyer_take_it_back(self):
         for name, answer in (
@@ -869,8 +892,12 @@ class TestEscalation(SaleRequestCase):
                 self.as_(user)
                 shown = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sale_request"]
                 self.assertEqual(
-                    {k: shown[k] for k in ("id", "number", "seller", "herd", "sale_date", "why", "decides")},
                     {
+                        k: shown[k]
+                        for k in ("id", "number", "seller", "herd", "sale_date", "why", "decides", "escalated")
+                    },
+                    {
+                        "escalated": True,
                         "id": request_id,
                         "number": self.rabbit.number,
                         "seller": "G2",

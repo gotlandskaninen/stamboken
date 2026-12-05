@@ -13,6 +13,7 @@ import {
   TextField,
 } from "@mui/material";
 import { useMode } from "@/lib/mode-context";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import {
   approveSaleRequest,
   findSaleRabbit,
@@ -25,6 +26,11 @@ import {
 const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in the browser's day
 const rabbitLabel = (r: { number: string; name: string | null }) =>
   r.name ? `${r.number} ${r.name}` : r.number;
+// Where the rabbit stands, for a member: GX1/MX1 are the register's codes for "sold outside the genebank".
+const standsIn = (herd: string) =>
+  isOutsideGenebankHerd(herd)
+    ? "står som såld utanför genbanken"
+    : `står i besättning ${herd}`;
 
 export function RequestRabbitDialog({
   herd,
@@ -71,9 +77,11 @@ export function RequestRabbitDialog({
       <DialogContent>
         {sent && found ? (
           <p>
-            {sent.escalated
-              ? `${found.herd} kan inte få frågan i Stamboken. Begäran går till genbanksansvarig, som avgör försäljningen.`
-              : `Begäran är skickad till ${found.herd}.`}{" "}
+            {!sent.escalated
+              ? `Begäran är skickad till ${found.herd}.`
+              : isOutsideGenebankHerd(found.herd)
+                ? "Begäran går till genbanksansvarig, som avgör försäljningen."
+                : `${found.herd} kan inte få frågan i Stamboken. Begäran går till genbanksansvarig, som avgör försäljningen.`}{" "}
             Du får en notis när försäljningen är avgjord.
           </p>
         ) : (
@@ -97,7 +105,7 @@ export function RequestRabbitDialog({
             {found && (
               <>
                 <p>
-                  {rabbitLabel(found)} står i besättning {found.herd}.
+                  {rabbitLabel(found)} {standsIn(found.herd)}.
                 </p>
                 <TextField
                   label="Säljdatum"

@@ -417,6 +417,16 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
         name: /Frågan ligger nu hos genbanksansvarig, men du kan fortfarande svara\./,
       }),
     ).toBeInTheDocument();
+    cleanup();
+    renderWith({
+      to_answer: [],
+      sent: [{ ...request, herd: "GX1", holder_name: null, escalated: true }],
+    });
+    expect(
+      screen.getByText(
+        "G2-2501 Kanel utanför genbanken: hos genbanksansvarig, som avgör försäljningen.",
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Dra tillbaka" }));
     await waitFor(() =>
       expect(sale.retractSaleRequest).toHaveBeenCalledWith(7, "prod"),

@@ -719,11 +719,13 @@ def not_a_sex_request(item):
 
 def change_state(item, user, state, *, note=None, duplicate_of=None):
     """
-    POST …/lage, by TRANSITIONS, and "klar" for a message or an item with no document left (MESSAGE_DONE_FROM), as when
-    an answered sale request made the last one done while the item waited for something else (#374).
+    POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM), or one of
+    the queue's own (no ref_type) with none left, as when an answered sale request made the last one done while the
+    item waited for something else (#374). Another feature's item closes by its own decision.
     """
     not_a_sex_request(item)
-    answered = item.kind == "meddelande" or not item.documents.where(InboxDocument.done_at.is_null(True)).exists()
+    documents = item.documents.where(InboxDocument.done_at.is_null(True)) if item.ref_type is None else item.documents
+    answered = item.kind == "meddelande" or not documents.exists()
     if not isinstance(state, str):
         raise InboxError(400, f"state är en av {', '.join(TRANSITIONS)}.")
     allowed = MESSAGE_DONE_FROM if state == "klar" and answered else TRANSITIONS.get(state)

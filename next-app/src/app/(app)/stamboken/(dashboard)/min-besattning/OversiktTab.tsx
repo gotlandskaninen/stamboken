@@ -26,6 +26,7 @@ import {
 } from "./actions";
 import { AnswerSaleDialog, RequestRabbitDialog } from "./SaleRequestDialogs";
 import { useMode } from "@/lib/mode-context";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import styles from "./min-besattning.module.css";
 
 const RegisterRabbitDialog = dynamic(
@@ -343,7 +344,11 @@ export default function OversiktTab({
               <div key={r.id} className={styles["mb-todo"]}>
                 <p>
                   {r.number}
-                  {r.name ? ` ${r.name}` : ""} från {r.herd}:{" "}
+                  {r.name ? ` ${r.name}` : ""}{" "}
+                  {isOutsideGenebankHerd(r.herd)
+                    ? "utanför genbanken"
+                    : `från ${r.herd}`}
+                  :{" "}
                   {r.state === "vantar"
                     ? r.escalated
                       ? "hos genbanksansvarig, som avgör försäljningen."

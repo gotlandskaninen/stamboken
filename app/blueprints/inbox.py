@@ -467,6 +467,8 @@ def item_detail(item_id):
         with DB_PROXY.atomic():
             notice = item.ref_type == purchase_notice.KIND
             selling = sale_request.waits_for_seller(item)
+            if selling:  # #374: with the request's other items, in the queue's order
+                sale_request.lock_for_open(item)
             if notice or selling:
                 # locked before the opening's event, whose FK takes KEY SHARE: two first openings would then both
                 # wait for the other's to close it; held through the closing

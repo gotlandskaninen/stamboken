@@ -51,6 +51,7 @@ NOT_FOUND = (
 WAITING = "Kaninen har redan en begäran som väntar på svar."
 DECIDED = "Begäran är redan besvarad."
 MOVED = "Kaninen står inte längre i din besättning. Avvisa begäran."
+MOVED_FROM_SELLER = "Kaninen står inte längre i säljarens besättning. Avvisa begäran."  # to genbanksansvarig
 NO_REASON = "Skriv varför du avvisar begäran."
 PROPOSED = "Säljaren har redan rapporterat försäljningen. Den väntar hos genbanksansvarig."
 NO_CERTIFICATE = (
@@ -528,7 +529,7 @@ def approve(user, request_id, sale_date=None) -> SaleRequest:
             return SaleRequest.get_by_id(request.id)
         rabbit = Individual.get_by_id(request.individual_id)
         if rabbit.current_herd.id != seller.id:
-            raise SaleRequestError(409, MOVED)
+            raise SaleRequestError(409, MOVED_FROM_SELLER if manager else MOVED)
         if not rabbit.alive:  # died since the request; record_sale would move it
             raise SaleRequestError(409, "Kaninen är registrerad som död. Avvisa begäran.")
         when = sale_date or request.sale_date
@@ -654,6 +655,15 @@ def waits_for_seller(item):
     return waiting and _waiting_on(item).exists()
 
 
+def lock_for_open(item):
+    """
+    Opening `item`, which waits for a request (waits_for_seller): the items of its requests, itself among them, locked
+    in id order before the caller's own lock of it, so that an escalation is never locked before the item it came
+    from.
+    """
+    _lock_items(list(_waiting_on(item)))
+
+
 def settle_item(item):
     """
     Opening a waiting item settles its request when the seller sold the rabbit to the buyer the ordinary way (as a
@@ -671,7 +681,7 @@ def escalation_json(item, user):
     if request is None:
         return None
     return {
-        **_json(request, "seller"),
+        **_json(request, "seller", {request.id} if escalated(request) else frozenset()),
         "seller": request.from_herd.herd,
         "why": WHY.get((item.ref_data or {}).get("why")),
         "decides": request.state == "vantar" and decides_for_seller(user, request),
@@ -742,7 +752,8 @@ def _sent_mail(params):
         return None
     escalation = _escalations(request).first()
     return {
-        "why": WHY.get((escalation.ref_data or {}).get("why")) if escalation else None,
+        "escalated": escalation is not None,
+        "outside": request.from_herd.herd in OUTSIDE_GENEBANK_HERDS,
         "number": request.individual.number,
         "name": request.individual.name,
         "seller_herd": request.from_herd.herd,
@@ -766,12 +777,15 @@ def _decided_mail(params):
     request = SaleRequest.get_or_none(SaleRequest.id == params["request_id"])
     if request is None or request.state not in ("godkand", "avvisad"):
         return None
+    escalation = _escalations(request).first()
     return {
         "number": request.individual.number,
         "herd": request.from_herd.herd,
         "buyer_herd": request.to_herd.herd,
         "approved": request.state == "godkand",
         "datum": sv_date(request.sale_date),
+        "late": escalation is not None and (escalation.ref_data or {}).get("why") == "frist",
+        "days": ESCALATE_DAYS,
     }
 
 

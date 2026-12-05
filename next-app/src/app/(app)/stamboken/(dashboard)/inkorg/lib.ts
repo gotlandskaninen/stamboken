@@ -512,15 +512,22 @@ export function itemActions(
     actions.push("hos_genbanksansvarig", "vantar_foralder", "ofullstandig");
   if (mine && HELD_STATES.includes(item.state))
     actions.push("dubblett", "skrap");
-  // Nothing left to save: a message is closed once answered, whatever its kind, and an item whose last document an
-  // answered sale request (#374) made done while it waited for something else.
-  const left = Array.isArray(item.documents)
-    ? item.documents.filter((d) => !["klar", "avfardad"].includes(d.status))
-        .length
-    : item.documents === undefined
-      ? undefined
-      : item.documents - (item.documents_done ?? 0);
-  if (mine && HELD_STATES.includes(item.state) && left === 0)
+  // Nothing left to save: a message is closed once answered, whatever its kind, and one of the queue's own items
+  // whose last document an answered sale request (#374) made done while it waited for something else. Another
+  // feature's item (ref_type) closes by its own decision.
+  const docs = item.documents;
+  const count = Array.isArray(docs) ? docs.length : docs;
+  const done = item.ref_type
+    ? 0
+    : Array.isArray(docs)
+      ? docs.filter((d) => ["klar", "avfardad"].includes(d.status)).length
+      : (item.documents_done ?? 0);
+  if (
+    mine &&
+    HELD_STATES.includes(item.state) &&
+    count !== undefined &&
+    count - done === 0
+  )
     actions.push("klar");
   if (CLOSED_STATES.includes(item.state) && boss) actions.push("oppna");
   return actions;

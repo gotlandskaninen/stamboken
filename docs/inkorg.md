@@ -145,7 +145,7 @@ bort.
 | `dubblett` | `…/lage` med `duplicate_of` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 | `skrap` | `…/lage` | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 | `klar` | det sista dokumentet blir klart eller avfärdat | alla öppna lägen | systemet |
-| `klar` | `…/lage`, bara för `kind: "meddelande"` och för en post där inget dokument återstår: utan dokument (till exempel ett mejl vars bilagor inte sparades), oavsett typ ("besvarat"), eller med alla dokument klara eller avfärdade, som när en besvarad försäljningsbegäran gjorde det sista klart medan posten väntade på något annat; dokument som kommit med ett svar måste vara klara eller avfärdade | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
+| `klar` | `…/lage`, bara för `kind: "meddelande"` och för en post där inget dokument återstår: utan dokument (till exempel ett mejl vars bilagor inte sparades), oavsett typ ("besvarat"), eller en post utan `ref_type` med alla dokument klara eller avfärdade, som när en besvarad försäljningsbegäran gjorde det sista klart medan posten väntade på något annat (en post för en annan funktion stängs av dess eget beslut); dokument som kommit med ett svar måste vara klara eller avfärdade | `tagen`, `vantar_uppfodare`, `vantar_foralder`, `ofullstandig` | handläggaren |
 
 Allt annat nekas med 409. `ny` och `vantar_uppfodare` kan inte sättas med `…/lage` (400), och inte heller
 `klar` för en post som varken är ett meddelande eller saknar dokument som återstår.
@@ -1496,7 +1496,8 @@ får notisen `forsaljning_begard` och mejlet `forsaljning.begaran`, och avsända
 besättning bara då). Posten går till
 `vantar_uppfodare`, med händelsen `forsaljning` (`{"request": 5, "number": "G2-2501", "seller": "G2"}`).
 Svaret är 201 `{"id": 5, "escalated": false}`. Kan säljaren inte få frågan går begäran direkt till
-genbanksansvarig (`"escalated": true`, se nedan), och `forsaljning.skickad` säger det.
+genbanksansvarig (`"escalated": true`, se nedan), och `forsaljning.skickad` säger det utan att säga varför:
+att säljaren inte kan få frågan, eller att kaninen är såld utanför genbanken.
 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
