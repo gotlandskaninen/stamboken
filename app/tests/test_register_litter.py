@@ -111,11 +111,24 @@ class TestRegisterLitter(LitterTest):
             self.add(born=BORN + timedelta(days=25))
         self.assertEqual(self.add(born=BORN + timedelta(days=26)).breed_date, BORN)
 
-    def test_the_earlier_of_two_litters_26_to_30_days_apart_registers_second(self):
-        """The later litter's mating, put 31 days before its birth, falls in the earlier one's gestation."""
+    def test_the_earlier_of_two_litters_26_to_30_days_apart_registered_second(self):
+        """
+        The later litter's mating, put 31 days before its birth, falls in the earlier one's gestation: refused,
+        saying which mating to move, so no pair is stored that a later edit of either litter would refuse (Codex r2).
+        """
         later = self.add(born=BORN + timedelta(days=28))
+        with self.assertRaises(IndividualRefused) as raised:
+            self.add()
+        self.assertEqual(
+            raised.exception.envelope["message"],
+            "Kullen som föddes 2025-06-07 har parningen 2025-05-07, före den här kullens födsel 2025-05-10. "
+            "Ändra den kullens parningsdatum till 2025-05-10 eller senare först.",
+        )
+        moved = da.update_breeding({"id": later.id, "breed_date": str(BORN)}, self.owner.uuid)
+        self.assertEqual(moved, {"status": "success"})
         self.assertEqual(self.add().birth_date, BORN)
-        self.assertEqual(db.Breeding.get_by_id(later.id).breed_date, BORN - timedelta(days=3))
+        recount = da.update_breeding({"id": later.id, "litter_size": 6}, self.owner.uuid)  # the later one still edits
+        self.assertEqual(recount, {"status": "success"})
 
     def test_a_litter_from_a_mating_the_day_she_kindled_registers(self):
         """Mated the day she kindled (Jonas 2026-12-05): the mating is put on that day, not inside her gestation."""

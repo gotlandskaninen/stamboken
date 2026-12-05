@@ -317,11 +317,11 @@ def validate_breeding_dates(
                 f"{MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum."
             )
 
-    # Gestation window. Too short next to a litter too close to another is left out: the litter says why, and the
-    # mating is often the estimate put on her last litter's birth day.
+    # Gestation window. Too short from a mating on the birth day of the litter too close is left out: that litter
+    # says why, and the mating is the estimate put on her last birth day.
     if breed_date_d and birth_date_d:
         gestation = (birth_date_d - breed_date_d).days
-        if (gestation < MIN_GESTATION_DAYS and not too_close) or gestation > MAX_GESTATION_DAYS:
+        if (gestation < MIN_GESTATION_DAYS and breed_date_d != too_close) or gestation > MAX_GESTATION_DAYS:
             errors.append(
                 f"Dräktighetsperioden måste vara mellan {MIN_GESTATION_DAYS} och "
                 f"{MAX_GESTATION_DAYS} dagar (var {gestation} dagar)."
@@ -334,8 +334,8 @@ def validate_breeding_dates(
             if kindled and kindled <= breed_date_d:  # mated on the day she kindled, or later
                 continue
             # Another birth of hers inside this litter's gestation, whatever that litter's mating date (it may have
-            # none, or one more than 38 days before its birth); one too close is told by the 26-day rule above.
-            if kindled and birth_date_d and kindled < birth_date_d and not too_close:
+            # none, or one more than 38 days before its birth); the one too close is told by the 26-day rule above.
+            if kindled and birth_date_d and kindled < birth_date_d and kindled != too_close:
                 errors.append(
                     f"Honan har en kull som föddes {kindled}, efter parningen {breed_date_d}. "
                     f"Parningsdatumet kan tidigast vara {kindled}."
@@ -345,7 +345,8 @@ def validate_breeding_dates(
                 continue
             existing_breed = _to_date(b.breed_date)
             gestation_end = existing_breed + timedelta(days=MAX_GESTATION_DAYS)
-            if existing_breed <= breed_date_d <= gestation_end:
+            # A litter's pregnancy lasts until its birth, an open mating's at most MAX_GESTATION_DAYS
+            if existing_breed <= breed_date_d and (kindled is not None or breed_date_d <= gestation_end):
                 errors.append(
                     f"Honan var dräktig från parningen {existing_breed} tills kullen föddes {kindled}. "
                     f"En ny parning kan tidigast vara {kindled}."
@@ -354,12 +355,21 @@ def validate_breeding_dates(
                     f"till och med {gestation_end}. Kontrollera datumen. Blev parningen ingen kull, ta bort den först."
                 )
                 break
-            # A litter's own gestation holds no other open mating of hers (#352). Only with the birth known: a mating
+            # A litter's own gestation holds no other mating of hers (#352). Only with the birth known: a mating
             # alone (Ny parning, the first step of + Ny kull) may be followed by a litter born before the next one.
-            # Another litter's mating is left out: the 26-day rule holds the births apart, and a later litter's mating
-            # may be the estimate put on it before this one was registered.
-            if birth_date_d and not b.birth_date and breed_date_d < existing_breed < birth_date_d:
-                errors.append(f"Honan har en parning {existing_breed:%Y-%m-%d} inom dräktighetstiden")
+            # A later litter's mating here is often the estimate put on it before this litter was registered; an
+            # earlier litter's, its whole gestation inside this one, is told by the 26-day rule.
+            if (
+                birth_date_d
+                and breed_date_d < existing_breed < birth_date_d
+                and (kindled is None or kindled > birth_date_d)
+            ):
+                errors.append(
+                    f"Kullen som föddes {kindled} har parningen {existing_breed}, före den här kullens födsel "
+                    f"{birth_date_d}. Ändra den kullens parningsdatum till {birth_date_d} eller senare först."
+                    if kindled
+                    else f"Honan har en parning {existing_breed:%Y-%m-%d} inom dräktighetstiden"
+                )
                 break
 
     # --- Warnings (non-blocking) ---
