@@ -473,6 +473,7 @@
     "errorLitterFull": "The litter is full — you cannot add more kits than were born.",
     "registerTooltip": "Enter the kit into the studbook — it then gets its genebank number.",
     "editTooltip": "Edit the kit's details",
+    "editKit": "Edit kit {{position}}",
     "suggestionSuffix": "(suggestion)",
     "provisionalTooltip": "Suggested genebank number — the kit gets its real number only when it is registered in the studbook.",
     "atCapTooltip": "All registration slots in the litter are taken — at most 9 kits per litter (or as many as were born) can be registered.",

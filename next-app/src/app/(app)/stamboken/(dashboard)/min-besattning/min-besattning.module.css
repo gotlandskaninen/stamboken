@@ -425,6 +425,8 @@
   grid-area: drag;
   display: inline-flex;
   color: var(--sb-ink-4);
+}
+.mb-ledger-drag[data-rfd-drag-handle-draggable-id] {
   cursor: grab;
 }
 .mb-ledger-drag svg {
@@ -499,6 +501,8 @@
   cursor: not-allowed;
 }
 .mb-ledger-row[data-k] .mb-ledger-who,
+.mb-ledger-row[data-k] .mb-ledger-num,
+.mb-ledger-row[data-k] .mb-ledger-label,
 .mb-ledger-row[data-k] .mb-ledger-pos {
   color: var(--sb-ink-4);
 }
@@ -688,7 +692,7 @@
 
   /* The tap area reaches into the roster's 14px padding and the column gap,
      so the handle keeps its narrow column. */
-  .mb-ledger-drag {
+  .mb-ledger-drag[data-rfd-drag-handle-draggable-id] {
     align-items: center;
     justify-content: center;
     min-width: 44px;

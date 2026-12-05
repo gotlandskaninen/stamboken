@@ -507,6 +507,7 @@
     "errorLitterFull": "Der Wurf ist vollständig — es können nicht mehr Jungtiere hinzugefügt werden, als geboren wurden.",
     "registerTooltip": "Tragen Sie das Jungtier ins Zuchtbuch ein — es erhält dann seine Genbanknummer.",
     "editTooltip": "Angaben des Jungtiers bearbeiten",
+    "editKit": "Jungtier {{position}} bearbeiten",
     "suggestionSuffix": "(Vorschlag)",
     "provisionalTooltip": "Vorgeschlagene Genbanknummer — das Jungtier erhält seine endgültige Nummer erst bei der Registrierung im Zuchtbuch.",
     "atCapTooltip": "Alle Registrierungsplätze des Wurfs sind belegt — höchstens 9 Jungtiere pro Wurf (oder so viele, wie geboren wurden) können registriert werden.",

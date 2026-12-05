@@ -27,6 +27,7 @@ vi.mock("next/dynamic", () => ({
       onClose: () => void;
       onRegisterAnother?: () => void;
       onDeleted?: (bunny: { id: number }) => void;
+      onSaved?: () => void;
     }) {
       return (
         <div role="dialog" aria-label={`Unge ${props.bunny.id}`}>
@@ -36,6 +37,11 @@ vi.mock("next/dynamic", () => ({
           {props.onRegisterAnother && (
             <button type="button" onClick={props.onRegisterAnother}>
               Nästa
+            </button>
+          )}
+          {props.onSaved && (
+            <button type="button" onClick={props.onSaved}>
+              Spara
             </button>
           )}
           {props.onDeleted && (
@@ -156,9 +162,10 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
         name: "Välj kaniner att markera som döda",
       }),
     );
-    // Kit 4 (preselected) is marked Slaktad in its edit dialog: 4 alive, 1 left to mark
+    // Kit 4 (preselected) was made Slaktad: closing its edit dialog reads the
+    // roster again, with 4 alive and 1 left to mark
     fireEvent.click(
-      screen.getAllByRole("button", { name: "Redigera ungens uppgifter" })[2],
+      screen.getAllByRole("button", { name: /^Redigera unge \d+$/ })[2],
     );
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", {
@@ -172,6 +179,51 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
 
     await waitFor(() => expect(patchBunny).toHaveBeenCalledTimes(1));
     expect(patchBunny).toHaveBeenCalledWith(3, { fate: "died" }, "prod");
+  });
+
+  it("keeps the confirm off until the roster is read again after a save", async () => {
+    let read: (value: unknown) => void = () => {};
+    getLitterRoster.mockResolvedValueOnce({ success: true, data: roster });
+    getLitterRoster.mockReturnValueOnce(
+      new Promise((resolve) => {
+        read = resolve;
+      }),
+    );
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size6w: 3 }}
+        herdId="G1"
+      />,
+    );
+    try {
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Välj kaniner att markera som döda",
+        }),
+      );
+      // Kit 4 (preselected) is saved as Slaktad in its dialog
+      fireEvent.click(
+        screen.getAllByRole("button", { name: /^Redigera unge \d+$/ })[2],
+      );
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Spara",
+        }),
+      );
+      const stale = screen.getByRole("button", { name: "Markera 2 som döda" });
+      expect((stale as HTMLButtonElement).disabled).toBe(true);
+    } finally {
+      read({
+        success: true,
+        data: roster.map((b) => (b.id === 4 ? { ...b, fate: "culled" } : b)),
+      });
+    }
+    const confirm = await screen.findByRole("button", {
+      name: "Markera 1 som döda",
+    });
+    await waitFor(() =>
+      expect((confirm as HTMLButtonElement).disabled).toBe(false),
+    );
   });
 
   it("shows no warning when the roster agrees", async () => {
@@ -265,7 +317,7 @@ describe("LitterRoster after the edit dialog", () => {
       />,
     );
     fireEvent.click(
-      await screen.findByRole("button", { name: "Redigera ungens uppgifter" }),
+      await screen.findByRole("button", { name: /^Redigera unge \d+$/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     await screen.findByText("G1-2511");
@@ -358,7 +410,7 @@ describe("LitterRoster as a ledger", () => {
       registered.querySelector('a[href="/stamboken/individ/G1-2511"]'),
     ).not.toBeNull();
     expect(
-      screen.getAllByRole("button", { name: "Redigera ungens uppgifter" }),
+      screen.getAllByRole("button", { name: /^Redigera unge \d+$/ }),
     ).toHaveLength(1); // only the kit still to be decided
   });
 
@@ -377,6 +429,50 @@ describe("LitterRoster as a ledger", () => {
     expect(screen.queryByLabelText("Antal")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "+ Lägg till 2" }));
     await waitFor(() => expect(addBunnies).toHaveBeenCalledWith(1, "prod", 2));
+  });
+
+  it("names a registered kit from the roster when the page has not caught up", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          ...kit(1, "registered", {
+            number: "G1-2511",
+            name: "Första",
+            sex: "female",
+          }),
+          label: "Prickig",
+          notes: "Vit fläck",
+        },
+      ],
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 1 }}
+        herdId="G1"
+      />,
+    );
+    const [row] = await screen.findAllByTestId("kit-row");
+    expect(row.textContent).toBe("1G1-2511Första♀ HonaVit fläckRegistrerad");
+  });
+
+  it("shows the litter's rabbits and no empty lines when the roster cannot be read", async () => {
+    getLitterRoster.mockResolvedValue({ success: false, error: "down" });
+    render(
+      <LitterRoster
+        breeding={{
+          id: 1,
+          birth_date: "2025-01-10",
+          litter_size: 3,
+          individuals: [{ id: 11, number: "G1-2511", name: "Första" }],
+        }}
+        herdId="G1"
+      />,
+    );
+    await screen.findByText("Kunde inte hämta unglistan");
+    expect(screen.getByRole("link", { name: "G1-2511" })).toBeTruthy();
+    expect(screen.queryByText("Inte tillagd i kullistan")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Lägg till/ })).toBeNull();
   });
 
   it("keeps the count field for a litter without a born count", async () => {
@@ -545,7 +641,7 @@ describe("LitterRoster undo of a deleted kit", () => {
       />,
     );
     fireEvent.click(
-      await screen.findByRole("button", { name: "Redigera ungens uppgifter" }),
+      await screen.findByRole("button", { name: /^Redigera unge \d+$/ }),
     );
     fireEvent.click(
       await screen.findByRole("button", { name: "Ta bort ungen" }),

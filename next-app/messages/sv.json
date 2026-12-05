@@ -519,6 +519,7 @@
     "errorLitterFull": "Kullen är full — det går inte att lägga till fler ungar än antalet födda.",
     "registerTooltip": "Skriv in ungen i stamboken — den får då sitt individnummer.",
     "editTooltip": "Redigera ungens uppgifter",
+    "editKit": "Redigera unge {{position}}",
     "suggestionSuffix": "(förslag)",
     "provisionalTooltip": "Föreslaget individnummer — ungen får sitt riktiga nummer först när den registreras i stamboken.",
     "atCapTooltip": "Alla registreringsplatser i kullen är upptagna — högst 9 ungar per kull (eller så många som föddes) kan registreras.",

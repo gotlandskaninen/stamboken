@@ -66,6 +66,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const [unlisted, setUnlisted] = useState<Record<string, unknown>[]>([]);
   const [isLoading, setIsLoading] = useState(true); // read at mount
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [readOnce, setReadOnce] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [reorderError, setReorderError] = useState<string | null>(null);
   // number while typing, or "" transiently so the field can be cleared and
@@ -92,6 +93,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       if (result.success) {
         setRoster(result.data);
         setUnlisted(result.unlisted ?? []);
+        setReadOnce(true);
         return result.data;
       }
       setFetchError(result.error);
@@ -130,11 +132,15 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // without a recorded size (legacy data) stay capped only by the per-request
   // limit of 20.
   const litterSize = breeding.litter_size ?? null;
-  const kits = roster.length + unlisted.length;
+  // Until the roster is read, the litter's rabbits on the page stand in for it
+  const unlistedRows = readOnce
+    ? unlisted
+    : ((breeding.individuals ?? []) as Record<string, unknown>[]);
+  const kits = roster.length + unlistedRows.length;
   const remaining = litterSize != null ? Math.max(0, litterSize - kits) : null;
   const maxAdd = remaining != null ? Math.min(20, Math.max(1, remaining)) : 20;
   // Not before the first read, or every born kit would show as not added
-  const notAdded = isLoading && kits === 0 ? 0 : (remaining ?? 0);
+  const notAdded = readOnce ? (remaining ?? 0) : 0;
   const addAll = Math.min(20, notAdded); // the API adds at most 20 at a time
 
   const handleAddBunnies = (
@@ -272,11 +278,12 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   );
   const registeredCells = (
     number: string,
-    name: string | null,
-    sex?: string | null,
+    name: unknown,
+    sex?: unknown,
+    notes?: string | null,
   ) => {
     const individual = individualsByNumber.get(number);
-    const shownName = (individual?.name as string | null) ?? name;
+    const shownName = (individual?.name ?? name) as string | null;
     return (
       <>
         <span className={styles["mb-ledger-who"]}>
@@ -290,7 +297,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
             {shownName && (
               <span className={styles["mb-ledger-label"]}>{shownName}</span>
             )}
-            <MbSex sex={(individual?.sex as string | null) ?? sex} />
+            <MbSex sex={(individual?.sex ?? sex) as string | null} />
+            {notes && <span className="sb-meta">{notes}</span>}
           </span>
         </span>
         <span
@@ -346,7 +354,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         <Tooltip title={t("litterRoster.editTooltip")} arrow>
           <IconButton
             size="small"
-            aria-label={t("litterRoster.editTooltip")}
+            aria-label={t("litterRoster.editKit", { position })}
             onClick={() => setEditBunnyId(bunny.id)}
           >
             <EditIcon fontSize="small" />
@@ -465,7 +473,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                 <button
                   type="button"
                   className="sb-btn sb-btn-sm"
-                  disabled={isPending || deadChoice.length === 0}
+                  disabled={isPending || isLoading || deadChoice.length === 0}
                   onClick={handleMarkDead}
                 >
                   {t("litterRoster.markDeadConfirm", {
@@ -531,9 +539,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
             <span className={styles["mb-ledger-act"]} />
           </div>
 
-          {unlisted.map((individual, n) => (
+          {unlistedRows.map((individual, n) => (
             <div
-              key={individual.id as number}
+              key={String(individual.number)}
               className={styles["mb-ledger-row"]}
               data-testid="unlisted-row"
             >
@@ -541,7 +549,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
               <span className={styles["mb-ledger-pos"]}>{n + 1}</span>
               {registeredCells(
                 String(individual.number),
-                individual.name as string | null,
+                individual.name,
+                individual.sex,
               )}
               <span className={styles["mb-ledger-act"]} />
             </div>
@@ -555,7 +564,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                   {...droppableProvided.droppableProps}
                 >
                   {roster.map((bunny, index) => {
-                    const position = unlisted.length + index + 1;
+                    const position = unlistedRows.length + index + 1;
                     const isLinked = bunny.individual != null;
                     return (
                       <Draggable
@@ -594,8 +603,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                             {isLinked ? (
                               registeredCells(
                                 String(bunny.individual?.number),
-                                bunny.label,
-                                bunny.observed_sex,
+                                bunny.individual?.name ?? bunny.label,
+                                bunny.individual?.sex,
+                                bunny.notes,
                               )
                             ) : (
                               <>
