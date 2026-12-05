@@ -122,7 +122,10 @@ class TestMigration62(CertV2Mixin, FlaskTest):
         audit(reissued, *reissue, datetime(2026, 5, 1))
         conversion = ({"certificate": "12", "digital_certificate": None}, {"digital_certificate": 9})
         audit(converted, *conversion, datetime(2026, 6, 1))
-        for individual in (first, reissued, converted):  # v2 rows exist for all three, as MIN(issued_at) would see
+        restored = self.individuals[2]  # issued before the log; the number cleared, then restored
+        audit(restored, {"certificate": "55"}, {"certificate": None}, datetime(2026, 4, 1))
+        audit(restored, none, {"certificate": "55", "digital_certificate": None}, datetime(2026, 4, 2))
+        for individual in (first, reissued, converted, restored):  # v2 rows for all, as MIN(issued_at) would see
             db.DigitalCertificateV2.create(
                 individual=individual, issued_by=self.owner, file_path="x", checksum="0", issued_at=datetime(2026, 3, 4)
             )
@@ -132,6 +135,7 @@ class TestMigration62(CertV2Mixin, FlaskTest):
         self.assertEqual(self.date_of(first), date(2026, 3, 4))
         self.assertIsNone(self.date_of(reissued))
         self.assertIsNone(self.date_of(converted))
+        self.assertIsNone(self.date_of(restored))
         db.Individual.update(certificate_date=None).where(db.Individual.id == first.id).execute()
         db.SchemaHistory.delete().where(db.SchemaHistory.version == 62).execute()
         db.migrate_61_to_62()  # a replay does not backfill

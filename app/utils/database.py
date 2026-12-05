@@ -5329,13 +5329,18 @@ def migrate_61_to_62():
         created = "certificate_date" not in {c.name for c in DATABASE.get_columns("individual")}
         DATABASE.execute_sql("ALTER TABLE individual ADD COLUMN IF NOT EXISTS certificate_date DATE")
         if created:
+            # The first logged change from no certificate to one, unless an earlier row (an INSERT too) already
+            # shows a certificate: a number cleared and restored, or one issued before the log, stays NULL.
             DATABASE.execute_sql(
-                "UPDATE individual SET certificate_date = a.first_change FROM "
-                "(SELECT record_id, MIN(changed_at)::date AS first_change FROM audit_log "
-                "WHERE table_name = 'individual' AND schema_name = 'public' AND operation = 'UPDATE' "
-                "AND COALESCE(old_data->>'certificate', '') = '' AND old_data->>'digital_certificate' IS NULL "
-                "AND (COALESCE(new_data->>'certificate', '') <> '' OR new_data->>'digital_certificate' IS NOT NULL) "
-                "GROUP BY record_id) a WHERE individual.individual_id::text = a.record_id"
+                "WITH m AS (SELECT record_id, operation, changed_at, "
+                "COALESCE(old_data->>'certificate', '') <> '' OR old_data->>'digital_certificate' IS NOT NULL AS had, "
+                "COALESCE(new_data->>'certificate', '') <> '' OR new_data->>'digital_certificate' IS NOT NULL AS has "
+                "FROM audit_log WHERE table_name = 'individual' AND schema_name = 'public'), "
+                "f AS (SELECT record_id, MIN(changed_at) AS at FROM m "
+                "WHERE operation = 'UPDATE' AND NOT had AND has GROUP BY record_id) "
+                "UPDATE individual SET certificate_date = f.at::date FROM f "
+                "WHERE individual.individual_id::text = f.record_id AND NOT EXISTS "
+                "(SELECT 1 FROM m WHERE m.record_id = f.record_id AND m.changed_at < f.at AND (m.had OR m.has))"
             )
         SchemaHistory.insert(  # pylint: disable=E1120
             version=62, comment="individual.certificate_date", applied=datetime.now()
