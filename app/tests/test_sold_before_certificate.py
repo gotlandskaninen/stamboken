@@ -32,6 +32,7 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
         response = self.issue()
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.get_json()["detail"], SOLD_BEFORE_CERTIFICATE)
+        self.assertEqual(response.get_json().get("rows"), [])  # the same answer as the locked refusal
         self.assertIsNone(db.Individual.get_by_id(self.kit.id).digital_certificate)
 
     def test_a_voided_sale_does_not_count(self):
