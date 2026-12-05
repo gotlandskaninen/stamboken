@@ -22,6 +22,7 @@ import utils.inbox_paper as inbox_paper
 import utils.inbox_purge as inbox_purge
 import utils.inbox_reconcile as inbox_reconcile
 import utils.purchase_notice as purchase_notice
+import utils.sale_request as sale_request
 import utils.settings as settings
 from extensions import limiter
 from flask import Blueprint, current_app, jsonify, request, send_file
@@ -465,16 +466,25 @@ def item_detail(item_id):
     try:
         with DB_PROXY.atomic():
             notice = item.ref_type == purchase_notice.KIND
-            if notice:
+            selling = sale_request.waits_for_seller(item)
+            if notice or selling:
                 # locked before the opening's event, whose FK takes KEY SHARE: two first openings would then both
                 # wait for the other's to close it; held through the closing
                 item = inbox.lock_item(item.id)
             inbox.open_item(item, current_user)
             if notice:  # a sent upload (S7) is closed by the report view or its worker, not under the worker's hands
                 purchase_notice.close_registered([item])  # a purchase notice whose transfer is registered closes itself
+            if selling:  # #374: a sale the seller registered the ordinary way answers the item's request
+                sale_request.settle_item(item)
     except inbox.InboxError as exc:  # the purge took it meanwhile
         return problem(exc.status, exc.title, exc.detail)
-    return jsonify(inbox.item_detail(InboxItem.get_by_id(item.id), current_user))
+    item = InboxItem.get_by_id(item.id)
+    detail = inbox.item_detail(item, current_user)
+    if inbox.can_handle(current_user, item.genebank_id):  # the register's holder, as _suggested shows the breeder
+        held = sale_request.held_elsewhere(item, item.documents)
+        for document in detail["documents"]:
+            document["held_elsewhere"] = held.get(document["id"])
+    return jsonify(detail)
 
 
 # [Next.js] The rabbit's active sales, for the sale panel: does the proof show a sale already registered, and

@@ -94,8 +94,14 @@ NOTICE_TEXTS = {
     "forsaljning_begard": "En köpare ber dig godkänna en försäljning",
     "forsaljning_godkand": "Säljaren har godkänt försäljningen",
     "forsaljning_avvisad": "Säljaren har avvisat försäljningen",
+    "forsaljning_skickad": "Säljaren har fått frågan om försäljningen",
 }
-SALE_REQUEST_NOTICES = ("forsaljning_begard", "forsaljning_godkand", "forsaljning_avvisad")  # utils/sale_request.py
+SALE_REQUEST_NOTICES = (  # utils/sale_request.py
+    "forsaljning_begard",
+    "forsaljning_godkand",
+    "forsaljning_avvisad",
+    "forsaljning_skickad",
+)
 DOC_TYPES = ("intyg", "bevis", "arsblankett", "annat")
 CERT_FORMATS = ("handskrivet", "datorskrivet", "v1_pdf", "intyg_b", "digitalt_v2")
 OPENED_EVERY = timedelta(hours=1)

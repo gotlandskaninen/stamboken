@@ -2,8 +2,13 @@
 A buyer's request that a rabbit bought from another herd be moved to the buyer's herd (#374). The herd that holds the
 rabbit now is the seller: anyone with access to it approves, which registers the seller's own sale with the date the
 buyer gave or the seller's correction, or rejects with a reason the buyer is told. The buyer may take it back while it
-waits. One waiting request per rabbit (idx_sale_request_waiting). Locks: the rabbit (lock_individual_for_edit), then the
-request row.
+waits. One waiting request per rabbit and seller (idx_sale_request_waiting).
+
+The queue's handler makes the same request from an item whose certificate is of a rabbit held by another herd (step 2):
+the item's herd is the buyer, its sender the one who asked, and the item waits ("vantar_uppfodare") until the request
+ends. Every end goes through _ended, which closes the item when the seller answered and hands it back to its handler
+when the request was taken back. Locks, the queue's order: the item, then the rabbit (lock_individual_for_edit), then
+the request row.
 """
 
 from datetime import date, timedelta
@@ -16,6 +21,7 @@ from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
     Herd,
+    InboxItem,
     Individual,
     SaleProposal,
     SaleRequest,
@@ -111,10 +117,68 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
     and mail.
     """
     herd, rabbit, _ = find(user, herd_code, number)
-    sale_date = _date(sale_date)
+    return _create(user, herd, rabbit, _date(sale_date), seller_code, requested_by=user.id)
+
+
+# What the queue's handler reads instead of the buyer's texts (create_for_item).
+HANDLER_TEXTS = {
+    NOT_FOUND: "Kaninen finns inte i Stamboken.",
+    UNREACHABLE: "Säljarens huvudmedlem saknar e-post eller ett aktivt medlemskap. Begäran kan inte skickas.",
+    OTHER_SELLER: "Kaninen har bytt besättning. Ladda om posten.",
+    NO_CERTIFICATE: "Kaninen har inget intyg och kan inte säljas till en besättning i genbanken.",
+}
+SENT = "forsaljning"  # the item's event when its handler made a request
+
+
+def create_for_item(user, item, number, sale_date, seller_code) -> SaleRequest:
+    """
+    The handler's request from `item`, locked by the caller: from the herd holding the rabbit, `seller_code` as the
+    item showed it, to the item's herd. The item's sender is the one who asked, and hears that the request is sent;
+    the item waits for the seller.
+    """
+    inbox.require_handler(item, user)
+    if item.state != "tagen":
+        raise SaleRequestError(409, "Posten väntar. Arbeta vidare med den för att skicka en begäran.")
+    if item.herd_id is None:
+        raise SaleRequestError(400, "Välj postens besättning först: den är köparen.", field="herd")
+    herd = item.herd
+    try:
+        rabbit = _in_genebank(number.strip().upper(), herd.genebank_id) if isinstance(number, str) else None
+        if rabbit is None:
+            raise SaleRequestError(404, NOT_FOUND, field="number")
+        _seller(rabbit, herd)
+        request = _create(
+            user, herd, rabbit, _date(sale_date), seller_code, requested_by=item.sender_user_id, item_id=item.id
+        )
+    except SaleRequestError as exc:
+        exc.detail = HANDLER_TEXTS.get(exc.detail, exc.detail)
+        raise
+    previous = item.state
+    inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
+    item.save()
+    inbox.log_event(item, user, SENT, request=request.id, number=rabbit.number, seller=request.from_herd.herd)
+    inbox.log_event(item, user, "lage", **{"from": previous, "to": item.state})
+    if item.sender_user_id is not None:  # the mail tells; the daily digest never lists a sale request's notices
+        inbox.notify(item.sender_user_id, "forsaljning_skickad", None, individual=rabbit.id, mailed=True)
+    inbox.mail_sender(
+        item, "forsaljning.skickad", {"request_id": request.id}, dedupe_key=f"forsaljning.skickad:{request.id}"
+    )
+    return request
+
+
+def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id=None) -> SaleRequest:
     if not isinstance(seller_code, str):
         raise SaleRequestError(400, "Ange säljarens besättning.", field="seller")
     with DB_PROXY.atomic():
+        older = list(  # the buyer's earlier requests for the rabbit, to a herd that no longer holds it, give way
+            SaleRequest.select().where(
+                SaleRequest.individual == rabbit.id,
+                SaleRequest.to_herd == herd.id,
+                SaleRequest.from_herd != rabbit.current_herd.id,
+                SaleRequest.state == "vantar",
+            )
+        )
+        _lock_items(older)  # before the rabbit: the queue's order
         lock_individual_for_edit(rabbit.id)
         rabbit = Individual.get_by_id(rabbit.id)
         seller = _seller(rabbit, herd)  # again under the lock
@@ -133,13 +197,9 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
             raise SaleRequestError(
                 409, "Säljaren har redan rapporterat försäljningen. Den väntar hos genbanksansvarig.", field="number"
             )
-        # the buyer's earlier request for the rabbit, to a herd that no longer holds it, gives way to this one
-        SaleRequest.update(state="atertagen", decided_by=user.id, decided_at=inbox.now()).where(
-            SaleRequest.individual == rabbit.id,
-            SaleRequest.to_herd == herd.id,
-            SaleRequest.from_herd != seller.id,
-            SaleRequest.state == "vantar",
-        ).execute()
+        for request in older:
+            if request.from_herd_id != seller.id:
+                _end(request, "atertagen", user)
         try:
             with DB_PROXY.atomic():
                 request = SaleRequest.create(
@@ -147,7 +207,8 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
                     from_herd=seller.id,
                     to_herd=herd.id,
                     sale_date=sale_date,
-                    requested_by=user.id,
+                    requested_by=requested_by,
+                    inbox_item_id=item_id,
                 )
         except IntegrityError:
             raise SaleRequestError(409, WAITING, field="number") from None
@@ -174,16 +235,24 @@ def _mail(kind, member, request, user, to="member"):
     )
 
 
+def _lock_items(requests):
+    """The queue items of `requests`, locked in id order; a purged one is skipped."""
+    ids = sorted({r.inbox_item_id for r in requests if r.inbox_item_id is not None})
+    if ids:
+        list(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(ids)).order_by(InboxItem.id).for_update())
+
+
 def _locked(request_id, user, side):
     """
     The waiting request for its party `side` ("from_herd", the seller, or "to_herd", the buyer), checked before any
-    lock: anyone else gets 404. Then the rabbit's lock and the request's own.
+    lock: anyone else gets 404. Then its queue item's lock, the rabbit's and the request's own.
     """
     request = SaleRequest.get_or_none(SaleRequest.id == request_id)
     if request is None or not (user.owns_herd_of(request.from_herd) or user.owns_herd_of(request.to_herd)):
         raise SaleRequestError(404, "Begäran finns inte.")
     if not user.owns_herd_of(getattr(request, side)):
         raise SaleRequestError(403, ONLY[side])
+    _lock_items([request])
     lock_individual_for_edit(request.individual_id)
     request = SaleRequest.select().where(SaleRequest.id == request_id).for_update().get()
     if request.state != "vantar":
@@ -191,10 +260,44 @@ def _locked(request_id, user, side):
     return request
 
 
+# The note on a waiting item's history when its request ends (_ended).
+ENDED = {
+    "godkand": "Säljaren har godkänt försäljningen.",
+    "avvisad": "Säljaren har avvisat försäljningen.",
+    "atertagen": "Begäran är tillbakadragen.",
+}
+
+
+def _end(request, state, user, **fields) -> bool:
+    """A waiting request ends as `state`, the only way one does; False when it no longer waited."""
+    ended = SaleRequest.update(
+        state=state, decided_by=user.id if user else None, decided_at=inbox.now(), **fields
+    ).where(SaleRequest.id == request.id, SaleRequest.state == "vantar")
+    if not ended.execute():
+        return False
+    _ended(request, state, user)
+    return True
+
+
+def _ended(request, state, user):
+    """
+    Its queue item, if it still waits for the seller: closed ("klar") once the seller answered, back to its handler
+    ("tagen") when the request was taken back. The answer's own mail tells the sender, not inlasning.klar. An item
+    taken back, closed or purged meanwhile is left as it is.
+    """
+    if request.inbox_item_id is None:
+        return
+    item = InboxItem.select().where(InboxItem.id == request.inbox_item_id).for_update().first()
+    if item is None or item.state != "vantar_uppfodare":
+        return
+    to = "tagen" if state == "atertagen" else "klar"
+    inbox._set_state(item, to)  # pylint: disable=protected-access
+    item.save()
+    inbox.log_event(item, user, "lage", **{"from": "vantar_uppfodare", "to": to, "note": ENDED[state]})
+
+
 def _decided(request, user, state, **fields):
-    SaleRequest.update(state=state, decided_by=user.id, decided_at=inbox.now(), **fields).where(
-        SaleRequest.id == request.id
-    ).execute()
+    _end(request, state, user, **fields)
     member = inbox.herd_holder(request.to_herd_id)
     _mail("forsaljning.svar", member, request, user)
     if request.requested_by_id is not None and (member is None or member.user_id != request.requested_by_id):
@@ -213,13 +316,8 @@ def _settle_sold(requests, user=None):
     for request in requests:
         if _sold_to_buyer(request):
             holder = current_holder_row(request.individual_id)  # None: back in its origin herd, the buyer's
-            SaleRequest.update(
-                state="godkand",
-                decided_by=user.id if user else None,
-                decided_at=inbox.now(),
-                herd_tracking_id=holder.id if holder else None,
-            ).where(SaleRequest.id == request.id, SaleRequest.state == "vantar").execute()
-            settled.append(request.id)
+            if _end(request, "godkand", user, herd_tracking_id=holder.id if holder else None):
+                settled.append(request.id)
     return settled
 
 
@@ -277,9 +375,7 @@ def retract(user, request_id) -> None:
         request = _locked(request_id, user, "to_herd")
         if _sold_to_buyer(request):  # the list settles it as approved
             raise SaleRequestError(409, "Kaninen står redan i din besättning. Ladda om sidan.")
-        SaleRequest.update(state="atertagen", decided_by=user.id, decided_at=inbox.now()).where(
-            SaleRequest.id == request.id
-        ).execute()
+        _end(request, "atertagen", user)
 
 
 def _json(request, side):
@@ -345,4 +441,74 @@ def _answer_mail(params):
         "approved": request.state == "godkand",
         "reason": request.reason or "",
         "datum": sv_date(request.sale_date),
+    }
+
+
+def _waiting_on(item):
+    return SaleRequest.select().where(SaleRequest.inbox_item_id == item.id, SaleRequest.state == "vantar")
+
+
+def waits_for_seller(item):
+    """The item waits for the answer to a request made from it."""
+    return item.state == "vantar_uppfodare" and _waiting_on(item).exists()
+
+
+def settle_item(item):
+    """
+    Opening a waiting item settles its request when the seller sold the rabbit to the buyer the ordinary way (as a
+    purchase notice closes itself); the caller holds the item's lock.
+    """
+    _settle_sold(list(_waiting_on(item)))
+
+
+def held_elsewhere(item, documents):
+    """
+    {document id: the rabbit its certificate is of, when a herd other than the item's holds it}: the number, name and
+    that herd, whether the herd is outside the genebank (no request until step 3), and the request waiting for it to
+    the item's herd. The rabbit is the document's own, or the one its reading found in Stamboken (läst or härlett),
+    looked up now: the stored reading may be old. Register data: for those who work the item's genebank only.
+    """
+    found = {}
+    for document in documents:
+        if document.individual_id is not None:
+            rabbit = Individual.get_or_none(Individual.id == document.individual_id)
+        else:
+            fields = (document.proposal or {}).get("fields") if isinstance(document.proposal, dict) else None
+            number = ((fields or {}).get("individual") or {}).get("value") if isinstance(fields, dict) else None
+            rabbit = _in_genebank(number, item.genebank_id) if isinstance(number, str) and item.genebank_id else None
+        if rabbit is None:
+            continue
+        holder = rabbit.current_herd
+        if holder is None or holder.id == item.herd_id:
+            continue
+        waiting = (
+            SaleRequest.select()
+            .where(
+                SaleRequest.individual == rabbit.id, SaleRequest.to_herd == item.herd_id, SaleRequest.state == "vantar"
+            )
+            .first()
+            if item.herd_id is not None
+            else None
+        )
+        found[document.id] = {
+            "number": rabbit.number,
+            "name": rabbit.name,
+            "herd": holder.herd,
+            "outside": holder.herd in OUTSIDE_GENEBANK_HERDS,
+            "waiting": {"id": waiting.id, "herd": waiting.from_herd.herd} if waiting else None,
+        }
+    return found
+
+
+@mail_kind("forsaljning.skickad", priority=1, category="T")
+def _sent_mail(params):
+    """To the queue item's sender: the handler asked the seller; only while the request waits."""
+    request = SaleRequest.get_or_none(SaleRequest.id == params["request_id"])
+    if request is None or request.state != "vantar":
+        return None
+    return {
+        "number": request.individual.number,
+        "name": request.individual.name,
+        "seller_herd": request.from_herd.herd,
+        "herd": request.to_herd.herd,
     }

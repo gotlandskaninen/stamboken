@@ -1,0 +1,12 @@
+{% block subject %}Vi har bett {{ seller_herd }} godkänna försäljningen av {{ number }}{% endblock %}
+
+{% block body %}
+Hej!
+
+Tack för intyget du skickade in. {{ number }}{% if name %} {{ name }}{% endif %} står i Stamboken hos besättning {{ seller_herd }}. Vi har bett {{ seller_herd }} godkänna försäljningen till {{ herd }}.
+
+Du får ett mejl när säljaren har svarat. Begäran syns i Stamboken under Min besättning:
+{{ base_url }}/stamboken/min-besattning?herd={{ herd }}
+
+Har du frågor? Svara på det här mejlet.
+{% endblock %}
