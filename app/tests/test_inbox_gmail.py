@@ -485,8 +485,38 @@ class TestSorting(GmailTest):
         (event,) = item.events.where(db.InboxEvent.kind == "svar")
         self.assertEqual(event.detail["text"], "Det är G1-2112.")
         self.assertEqual(event.detail["subject"], "Re: Fråga")
+        self.assertNotIn("uploader", event.detail)  # not the uploader's address: not theirs on Mina inskick
         (notice,) = db.Notice.select().where(db.Notice.kind == "svar")
         self.assertEqual((notice.user_id, notice.item_id), (self.helper.id, item.id))
+
+    def test_only_an_answer_to_our_mail_to_the_uploader_from_their_address_is_marked_theirs(self):
+        holder = self.holder(self.herds[0])  # a member without an account, with the account's address
+        db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()
+        item = self.waiting()
+
+        def answer(body, **headers):
+            self.fake.deliver(message(subject=f"Re: Fråga (ärende {item.id})", body=body, **headers))
+            self.read()
+            return item.events.where(db.InboxEvent.detail.contains({"text": body})).get().detail
+
+        to_uploader = self.our_mail(item, "inlasning.ofullstandig")
+        ours = answer("Här är baksidan.", In_Reply_To=to_uploader)
+        self.assertEqual(ours, {**ours, "sender_user": self.owner.id, "uploader": True})
+        self.assertNotIn("sender_member", ours)  # the holder's erasure leaves it
+        by_number = answer("Bara ärendenumret.")  # the address alone is the holder's too: as before, not marked
+        self.assertEqual((by_number["sender_member"], by_number.get("uploader")), (holder.id, None))
+        to_holder = mail.enqueue_mail(
+            "inlasning.fraga", "member", holder.id, {"item_id": item.id}, ref=("inbox_item", item.id)
+        )
+        to_them = answer("Till innehavaren.", In_Reply_To=mail.message_id(to_holder))
+        self.assertEqual((to_them["sender_member"], to_them.get("uploader")), (holder.id, None))
+
+        db.User.update(email="ny@example.org").where(db.User.id == self.owner.id).execute()
+        moved = answer("Från den gamla adressen.", In_Reply_To=to_uploader)  # the account's address is another now
+        self.assertEqual((moved["sender_member"], moved.get("uploader")), (holder.id, None))
+
+        matrikel.anonymize_person(holder, self.admin)  # the holder's erasure leaves the uploader's answer
+        self.assertEqual(item.events.where(db.InboxEvent.detail.contains({"uploader": True})).get().detail, ours)
 
     def test_anonymizing_the_replier_erases_only_their_reply_on_another_users_upload(self):
         holder = self.holder(self.herds[0])
