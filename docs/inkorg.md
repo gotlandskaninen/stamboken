@@ -1490,14 +1490,17 @@ Gränssnittet visar "Gäller kanske ärende 12". Handläggaren avgör.
 **Vem:** de som arbetar i kön. För larmet överst i kön.
 
 ```json
-{"gmail": {"enabled": true, "last_run_at": "2026-11-14T08:05:00+00:00", "last_error": null, "alarm": false}}
+{"gmail": {"enabled": true, "last_run_at": "2026-11-14T08:05:00+00:00", "last_error": null, "alarm": false,
+           "spam_unread": 0}}
 ```
 
 `last_run_at` är den senaste körningen som gick igenom, och `last_error` felet från den senaste
 körningen: ett mejl som inte gick att läsa (efter tre körningar i rad får det etiketten "Fel vid
 inläsning" i brevlådan) eller en körning som avbröts. `alarm` är sant när `last_error` finns, eller när
 läsningen är på och inte har gått igenom de senaste 20 minuterna. Gränssnittet visar då en rad
-överst i kön.
+överst i kön. `spam_unread` är antalet olästa mejl i brevlådans skräppost vid senaste körningen
+(`null` innan den första); kön visar dem på en egen rad, utan larm. Svar på våra mejl tas ur
+skräpposten av jobbet ([inkorg-gmail.md](inkorg-gmail.md)).
 
 ## Mina inskick
 
