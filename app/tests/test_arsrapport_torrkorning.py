@@ -498,11 +498,36 @@ class TorrkorningTest(ArsrapportTest):
         sold = self.sald(corrected, "G9002", 2026, 1, 10)  # a sale after 31/12 says it lived then too
         self.assertEqual(self.registered_refusals(corrected, sold), ["12 november 2025"])
         self.assertEqual(self.registered_refusals(corrected, self.dod(corrected, 2025, 11, slaktad=True)), [])
-        # the next year's report gave only the month: its day is made up, so any day in that month agrees
+        # the next year's report gave only the month: its day is made up, so any day in that month agrees, but not
+        # one after today (2026-01-15)
         self.round(2026)
         self.reported(self.h, self.dod(monthly, 2026, 1), year=2026)
         self.assertEqual(self.registered_refusals(monthly, self.dod(monthly, 2026, 1, 8)), [])
         self.assertEqual(self.registered_refusals(monthly, self.dod(monthly, 2025, 12)), ["i januari 2026"])
+        result = self.dry(self.body(self.dod(monthly, 2026, 1, 20)))
+        codes = [r["code"] for r in result["refusals"] if r["individual_id"] == monthly.id]
+        self.assertEqual(codes, ["dodsdatum_ogiltigt"])
+
+    def test_register_death_after_a_report_changes_its_answers(self):  # #167, Codex round 3
+        reopened, precise = self.rabbits(self.h, 2)
+        # "Välj igen" leaves the rabbit in the report with no answer; the editor then registers its death
+        self.reported(self.h, (str(reopened.id), {"val": None}))
+        admin = db.User.get_by_id(self.admin.id)
+        execute(admin, reopened.id, lambda ctx: [RecordDeath({"death_date": "2025-11-20"})])
+        self.assertEqual(self.registered_refusals(reopened, self.kvar(reopened, vikt=2.8)), ["20 november 2025"])
+        # the next year's report gave January, then its day: the same date, so no new death, but the day is known
+        self.round(2026)
+        report = self.reported(self.h, self.dod(precise, 2026, 1), year=2026)
+        db.YearlyReportSubmission.create(
+            report=report,
+            submission_key=uuid.uuid4(),
+            created_at=arsrapport.now(),
+            source="login",
+            user=admin,
+            data=arsrapport.stored_body(self.body(self.dod(precise, 2026, 1, 15))),
+            request_hash="test",
+        )
+        self.assertEqual(self.registered_refusals(precise, self.dod(precise, 2026, 1, 8)), ["15 januari 2026"])
 
     def test_unknown_rabbit_and_defect(self):
         (a,) = self.rabbits(self.h, 1)

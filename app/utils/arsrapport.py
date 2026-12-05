@@ -2094,15 +2094,20 @@ def _holder_on(individual_id, day, ops):
 def _registered_death(individual_id, ops):
     """
     The register's death the report did not write, as (day, day_known), else None: RecordDeath never overwrites it.
-    Another report's death given without its day has a made-up day (5.3), so only its month is known.
+    Another report's death given without its day has a made-up day (5.3), so only its month is known: by that
+    report's latest submission, as a day added to the same date writes no new death (diff).
     """
     died = Individual.select(Individual.death_date).where(Individual.id == individual_id).scalar()
     op = died is not None and str(latest_death_op(individual_id))
     if not op or op in ops:
         return None
+    source = YearlyReportSubmission.select(YearlyReportSubmission.report).where(
+        YearlyReportSubmission.operation_ids.contains_any(op)
+    )
     written = (
         YearlyReportSubmission.select(YearlyReportSubmission.data)
-        .where(YearlyReportSubmission.operation_ids.contains_any(op))
+        .where(YearlyReportSubmission.report.in_(source))
+        .order_by(YearlyReportSubmission.id.desc())
         .scalar()
     )
     return coerce_date(died), not dayless(written, individual_id, "dod")
@@ -2655,9 +2660,10 @@ def check(
         # The register's own death stays (wanted), so the answer must agree with it (Codex #167): a death in its day,
         # or its month when that is all it knows, and an answer that it lived on 31/12 (kvar, a sale after it) only if
         # it died after. A rabbit dead by then is on the list only through the report's last submission (_listed_5_2),
-        # so a first such answer costs no query. A death that agrees writes nothing, so the checks below do not apply
-        # to it (Opus #167).
-        registered = (entry.dod or (_lived(entry, last, on) and before is not None)) and _registered_death(rabbit, ops)
+        # a "Välj igen" one too, so a first such answer costs no query. A death that agrees writes nothing, so the
+        # latest life sign does not apply to it (Opus #167); birth and today still do, as the answer is stored.
+        told = latest is not None and str(rabbit) in (latest.get("rabbits") or {})
+        registered = (entry.dod or (_lived(entry, last, on) and told)) and _registered_death(rabbit, ops)
         if registered:
             day, day_known = registered
             if entry.dod:
@@ -2671,10 +2677,10 @@ def check(
                 text = f"Kaninen är redan registrerad som död {when}. Genbanksansvarig kan rätta det."
                 refusals.append(_refusal(rabbit, "dodsdatum_registrerat", text))
                 continue
-        elif entry.dod and not _death_possible(entry.dod, row["birth_date"], on):
+        if entry.dod and not _death_possible(entry.dod, row["birth_date"], on):
             refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt"))
             continue
-        elif entry.dod and (refusal := _lived_after(rabbit, entry.dod, ops, on)):
+        if entry.dod and not registered and (refusal := _lived_after(rabbit, entry.dod, ops, on)):
             refusals.append(refusal)
             continue
         if _lived(entry, last, on) and _holder_on(rabbit, last, ops) != herd.id:  # 5.4 point 1, before the attest
