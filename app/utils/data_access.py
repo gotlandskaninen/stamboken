@@ -4469,6 +4469,7 @@ _AUDIT_UNDO_SKIP = {
         "number",
         "digital_certificate",
         "certificate",
+        "certificate_date",
         "voided",
         "voided_at",
         "is_active",

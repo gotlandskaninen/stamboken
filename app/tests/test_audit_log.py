@@ -7,7 +7,7 @@ These tests only run when PostgreSQL is available (skipped on SQLite).
 
 import os
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 
 import utils.data_access as da
 import utils.database as db
@@ -272,6 +272,18 @@ class TestAuditTrigger(DatabaseTest):
         result, status = da.restore_record("hbuser", user.id, entries[0].id)
         self.assertEqual(status, 200, f"restore_record failed: {result}")
         self.assertEqual(db.User.get_by_id(user.id).fullname, "Före Ändring")
+
+    def test_restoring_a_snapshot_from_before_the_first_certificate_keeps_certificate_date(self):
+        individual = self.individuals[3]  # no certificate
+        self._clear_audit_log()
+        db.Individual.update(name="Före").where(db.Individual.id == individual.id).execute()
+        entry = self._get_audit_entries("individual", individual.id)[0]
+        self.assertIsNone(entry.old_data["certificate_date"])
+        when = date.today()
+        db.Individual.update(certificate_date=when).where(db.Individual.id == individual.id).execute()
+        result, status = da.restore_record("individual", individual.id, entry.id)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(db.Individual.get_by_id(individual.id).certificate_date, when)
 
     def test_imported_rows_cannot_be_reverted_or_restored(self):
         """Rows not written by the trigger (schema_name 'v1': the old
