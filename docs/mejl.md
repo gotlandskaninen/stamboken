@@ -401,7 +401,7 @@ kroppen, så den loggade raden är bara sökvägen.
 | `MAIL_MODE` | Effekt |
 |---|---|
 | `log` (standard) | Ingen SMTP-anslutning. Raden får `logged`, och loggen visar typ, id och mottagarens hänvisning, med den färdiga texten, länkkoderna maskerade, när `FLASK_ENV` inte är `production`. För `kopare.*` loggas bara kö-id, mejltyp och status. |
-| `allowlist` | `MAIL_ALLOWLIST` är en kommaseparerad lista med adresser och `@domän`. Mejl till något i listan skickas, med `[Demo]` och ett mellanslag först i ämnesraden; resten får `blocked`. |
+| `allowlist` | `MAIL_ALLOWLIST` är en kommaseparerad lista med adresser och `@domän`. Mejl till något i listan skickas, med `[Demo]` och ett mellanslag först i ämnesraden; resten får `blocked`. Undantag: Tyck till-mejlet till föreningens egen adress (`TYCK_TILL_MOTTAGARE`) skickas alltid, även med tom lista; använd `log` när ingen SMTP-trafik alls ska gå ut. |
 | `live` | Skickar. |
 
 Starten stoppas om `MAIL_MODE=live` och `DEMO_INSTANCE=true`, om
