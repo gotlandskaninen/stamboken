@@ -223,7 +223,10 @@ function RabbitRowImpl({
               enterKeyHint="next"
               autoComplete="off"
               value={e.vikt}
-              onChange={(ev) => set({ vikt: ev.target.value, ej_vagd: null })}
+              onChange={(ev) => {
+                setOwnText(null);
+                set({ vikt: ev.target.value, ej_vagd: null });
+              }}
               onKeyDown={(ev) => {
                 if (ev.key === "Enter") {
                   ev.preventDefault();
@@ -286,7 +289,7 @@ function RabbitRowImpl({
                   id={i === 0 ? `ejvagd-reason-${r.id}` : undefined}
                   data-paper-field="reason"
                   className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-                  aria-pressed={e.ej_vagd === reason}
+                  aria-pressed={!annat && e.ej_vagd === reason}
                   onClick={() => {
                     setOwnText(null);
                     set({ ej_vagd: reason });

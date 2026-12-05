@@ -213,6 +213,19 @@ describe("RabbitRow", () => {
     });
     rerender(<RabbitRow {...at(onChange.mock.lastCall![1].ej_vagd)} />);
     expect(screen.getByLabelText("Annat skäl")).toBeTruthy();
+    // Codex on #436: only Annat is chosen, not the preset with the same words
+    expect(
+      screen
+        .getByRole("button", { name: "Har ingen våg" })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
+    // a weight ends Annat: a later draft with the preset shows the preset
+    fireEvent.change(screen.getByLabelText("Vikt"), {
+      target: { value: "3" },
+    });
+    rerender(<RabbitRow {...at(null)} />);
+    rerender(<RabbitRow {...at("Har ingen våg")} />);
+    expect(screen.queryByLabelText("Annat skäl")).toBeNull();
   });
 
   it("sends Enter in the weight field on to the next one", () => {
