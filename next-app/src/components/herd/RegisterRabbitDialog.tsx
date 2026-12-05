@@ -41,6 +41,7 @@ import { useTranslation } from "react-i18next";
 import { CheckPageNameHint } from "@/components/herd/CheckPageNameHint";
 import Link from "next/link";
 import { useMode } from "@/lib/mode-context";
+import { useBackStep } from "@/hooks/useBackStep";
 import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
 import {
@@ -443,7 +444,7 @@ export function RegisterRabbitDialog({
     setSelectedPosition(suggestion?.suggested_position ?? null);
   };
 
-  const handleClose = () => {
+  const close = () => {
     resetForm();
     setMother(null);
     setFather(null);
@@ -451,6 +452,22 @@ export function RegisterRabbitDialog({
     setLitterSize("");
     setLitterSize6w("");
     onClose();
+  };
+  // Back on a phone: from a question to the form, with what was typed; from the form out
+  const leave = useBackStep(() => {
+    if (isPending) return true;
+    if (conflict) setConflict(null);
+    else if (unlockDialogOpen) setUnlockDialogOpen(false);
+    else if (infoAnchor) setInfoAnchor(null);
+    else {
+      close();
+      return false;
+    }
+    return true;
+  });
+  const handleClose = () => {
+    leave();
+    close();
   };
 
   const motherDisplay =

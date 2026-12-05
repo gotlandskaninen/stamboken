@@ -26,6 +26,7 @@ import { CheckPageNameHint } from "@/components/herd/CheckPageNameHint";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useMode } from "@/lib/mode-context";
+import { useBackStep } from "@/hooks/useBackStep";
 import { CoatChoice } from "@/components/herd/CoatChoice";
 import { ColorPicker, colorsFor } from "@/components/herd/ColorPicker";
 import {
@@ -414,11 +415,26 @@ export function BunnyPromoteDialog({
   };
 
   // After a registration the roster is read again, however the dialog closes
-  const handleClose = () => {
+  const close = () => {
     const promoted = success != null;
     resetForm();
     if (promoted) onPromoted();
     else onClose();
+  };
+  // Back on a phone: from a question to the form, with what was typed; from the form out
+  const leave = useBackStep(() => {
+    if (isPending || renumber.phase === "renumbering") return true;
+    if (numberConflict) setNumberConflict(null);
+    else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
+    else {
+      close();
+      return false;
+    }
+    return true;
+  });
+  const handleClose = () => {
+    leave();
+    close();
   };
 
   const motherDisplay =
@@ -527,7 +543,7 @@ export function BunnyPromoteDialog({
                   component={Link}
                   href={`/stamboken/individ/${encodeURIComponent(success.number)}`}
                   variant="text"
-                  onClick={handleClose}
+                  onClick={close} // the link takes the place of the dialog's entry
                 >
                   {t("addRabbit.viewRabbit")}
                 </Button>

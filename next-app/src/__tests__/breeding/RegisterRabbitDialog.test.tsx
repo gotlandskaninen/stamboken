@@ -7,6 +7,7 @@ import {
   fireEvent,
   waitFor,
   within,
+  act,
 } from "@testing-library/react";
 import "@/i18n";
 import { RegisterRabbitDialog } from "@/components/herd/RegisterRabbitDialog";
@@ -79,10 +80,18 @@ const suggestion = {
   litter_number: 1,
 };
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // a closed dialog's history.back() lands as a popstate later: not in the next test
+  await new Promise((resolve) => setTimeout(resolve, 20));
   vi.clearAllMocks();
 });
+
+// the phone's Back: the event comes from outside React
+const back = () =>
+  act(() => {
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
 
 // The dialog's selects have no accessible name: find one by the value it shows
 const selectShowing = (text: string) =>
@@ -568,7 +577,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
     ).toBeDefined();
   }, 20000);
 
-  async function fillPaper() {
+  async function fillPaper(onClose = () => {}) {
     suggestIndividualNumber.mockResolvedValue({
       success: true,
       data: {
@@ -592,7 +601,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
     render(
       <RegisterRabbitDialog
         open
-        onClose={() => {}}
+        onClose={onClose}
         herdId="G1"
         breeding={{
           id: 4,
@@ -646,6 +655,48 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
     );
     return conflict;
   }
+
+  // drift #165: a mistyped paper number is corrected in the form, not by starting over
+  const typed = () => [
+    (screen.getByRole("textbox", { name: /^Intygsnummer/ }) as HTMLInputElement)
+      .value,
+    (
+      screen.getByRole("textbox", {
+        name: /^Individnummer på pappret/,
+      }) as HTMLInputElement
+    ).value,
+  ];
+  const conflictTitle = "Individnumret på pappret stämmer inte med Stamboken";
+
+  it("goes back from the conflict to the form with what was typed (drift #165)", async () => {
+    const onClose = vi.fn();
+    const conflict = await fillPaper(onClose);
+    fireEvent.click(within(conflict).getByRole("button", { name: "Tillbaka" }));
+    expect(screen.queryByRole("dialog", { name: conflictTitle })).toBeNull();
+    expect(typed()).toEqual(["P-77", "G1-2512"]);
+    expect(onClose).not.toHaveBeenCalled();
+  }, 20000);
+
+  it("steps back one step at a time on the phone's Back (drift #165)", async () => {
+    const onClose = vi.fn();
+    const push = vi.spyOn(window.history, "pushState");
+    const historyBack = vi.spyOn(window.history, "back");
+    try {
+      await fillPaper(onClose);
+      push.mockClear();
+      back();
+      expect(screen.queryByRole("dialog", { name: conflictTitle })).toBeNull();
+      expect(typed()).toEqual(["P-77", "G1-2512"]);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(push).toHaveBeenCalledWith({ backStep: true }, ""); // the entry Back took is back
+      back();
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(historyBack).not.toHaveBeenCalled(); // Back took the entry itself
+    } finally {
+      push.mockRestore();
+      historyBack.mockRestore();
+    }
+  }, 20000);
 
   it("shows the conflict with no choice made and writes nothing for 'Pappret stämmer'", async () => {
     const conflict = await fillPaper();

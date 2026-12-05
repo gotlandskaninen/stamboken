@@ -740,6 +740,7 @@
     },
     "unknownHolder": "en kanin i en genbank du inte har åtkomst till",
     "noLitter": "finns inte",
+    "back": "Tillbaka",
     "nothingSaved": "Inget sparas förrän du väljer.",
     "useStamboken": "Pappret rättas",
     "useStambokenHelp": "Kaninen registreras som {{number}}. Stryk numret på pappret och skriv det rätta.",
