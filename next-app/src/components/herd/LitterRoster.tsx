@@ -190,12 +190,18 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     });
   };
 
-  const handleDragEnd = (result: DropResult) => {
-    if (!result.destination) return;
-    // The roster was read again during the drag: drop nothing rather than the wrong kit
-    if (String(roster[result.source.index]?.id) !== result.draggableId) return;
+  // The row order when the drag began: a drop on a roster read again meanwhile
+  // is ignored rather than move the wrong kit or to the wrong place
+  const dragOrder = useRef("");
+  const handleDragStart = () => {
+    dragOrder.current = roster.map((b) => b.id).join();
     // Rearranging is a new step: a pending "Registrera en till" opens nothing
     openNext.current = false;
+  };
+
+  const handleDragEnd = (result: DropResult) => {
+    if (!result.destination) return;
+    if (roster.map((b) => b.id).join() !== dragOrder.current) return;
     const newRoster = Array.from(roster);
     const [moved] = newRoster.splice(result.source.index, 1);
     newRoster.splice(result.destination.index, 0, moved);
@@ -589,7 +595,10 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
             </div>
           ))}
 
-          <DragDropContext onDragEnd={handleDragEnd}>
+          <DragDropContext
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+          >
             <Droppable droppableId={`litter-roster-${breeding.id}`}>
               {(droppableProvided) => (
                 <div

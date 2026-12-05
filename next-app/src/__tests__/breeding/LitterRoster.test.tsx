@@ -20,7 +20,10 @@ const { getLitterRoster, patchBunny, addBunnies, reorderRoster, dnd } =
     addBunnies: vi.fn(),
     reorderRoster: vi.fn(),
     // The drop handler, so a test can drop without dragging in jsdom
-    dnd: { onDragEnd: (() => {}) as (result: unknown) => void },
+    dnd: {
+      onDragStart: (() => {}) as (start: unknown) => void,
+      onDragEnd: (() => {}) as (result: unknown) => void,
+    },
   }));
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
@@ -71,6 +74,9 @@ vi.mock("@hello-pangea/dnd", async (importOriginal) => {
     DragDropContext: (
       props: React.ComponentProps<typeof m.DragDropContext>,
     ) => {
+      dnd.onDragStart = (props.onDragStart ?? (() => {})) as (
+        start: unknown,
+      ) => void;
       dnd.onDragEnd = props.onDragEnd as (result: unknown) => void;
       return <m.DragDropContext {...props} />;
     },
@@ -655,6 +661,7 @@ describe("LitterRoster after a failed read", () => {
     );
     await screen.findAllByTestId("kit-row");
     act(() => {
+      dnd.onDragStart({});
       dnd.onDragEnd({
         draggableId: "1",
         source: { index: 0, droppableId: "litter-roster-1" },
@@ -669,19 +676,27 @@ describe("LitterRoster after a failed read", () => {
       success: true,
       data: [kit(1), kit(2), kit(3)],
     });
-    render(
-      <LitterRoster
-        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
-        herdId="G1"
-      />,
-    );
+    const litter = { id: 1, birth_date: "2025-01-10", litter_size: 3 };
+    const { rerender } = render(<LitterRoster breeding={litter} herdId="G1" />);
     await screen.findAllByTestId("kit-row");
-    // The drag began on kit 2 at index 1, but kit 1 is there now
+    // Kit 1 is dragged to after kit 2 ...
+    act(() => dnd.onDragStart({}));
+    // ... while a read shows kit 3 before kit 2: kit 1 keeps its index
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), kit(3), kit(2)],
+    });
+    rerender(
+      <LitterRoster breeding={{ ...litter, litter_number: 2 }} herdId="G1" />,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByTestId("kit-row")[1].textContent).toContain("3"),
+    );
     act(() => {
       dnd.onDragEnd({
-        draggableId: "2",
+        draggableId: "1",
         source: { index: 0, droppableId: "litter-roster-1" },
-        destination: { index: 2, droppableId: "litter-roster-1" },
+        destination: { index: 1, droppableId: "litter-roster-1" },
       });
     });
     expect(reorderRoster).not.toHaveBeenCalled();
@@ -750,6 +765,7 @@ describe("LitterRoster after a failed read", () => {
     );
     await screen.findAllByTestId("kit-row");
     act(() => {
+      dnd.onDragStart({});
       dnd.onDragEnd({
         draggableId: "1",
         source: { index: 0, droppableId: "litter-roster-1" },
@@ -949,6 +965,7 @@ describe("LitterRoster promote dialog", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Nästa" }));
     // Kit 3 is dragged before kit 2 while the roster is read
     act(() => {
+      dnd.onDragStart({});
       dnd.onDragEnd({
         draggableId: "3",
         source: { index: 2, droppableId: "litter-roster-1" },
@@ -962,6 +979,33 @@ describe("LitterRoster promote dialog", () => {
       });
     });
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens no kit when the next one is read during a drag", async () => {
+    let read: (value: unknown) => void = () => {};
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    getLitterRoster.mockReturnValueOnce(
+      new Promise((resolve) => {
+        read = resolve;
+      }),
+    );
+    render(<LitterRoster breeding={litter} herdId="G1" />);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Registrera" }))[0],
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Nästa" }));
+    // A drag begins, and the read answers before the drop
+    act(() => dnd.onDragStart({}));
+    await act(async () => {
+      read({
+        success: true,
+        data: [kit(1, "registered", { number: "G1-2511" }), kit(2), kit(3)],
+      });
+    });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
