@@ -83,7 +83,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # inbox_document.copy_frame (60) + the degrees a paper certificate's photo is straightened by,
 # inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
 # unread mail in the mailbox's spam, gmail_sync.spam_unread (63).
-CURRENT_SCHEMA_VERSION = 63
+CURRENT_SCHEMA_VERSION = 64
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2779,6 +2779,30 @@ class SaleProposal(BaseModel):
         ]
 
 
+SALE_REQUEST_STATES = ("vantar", "godkand", "avvisad", "atertagen")
+
+
+class SaleRequest(BaseModel):
+    """A buyer's request that the herd holding a rabbit sells it to the buyer's herd; the seller answers (#374)."""
+
+    id = AutoField()
+    individual = ForeignKeyField(Individual, backref="+")
+    from_herd = ForeignKeyField(Herd, backref="+")
+    to_herd = ForeignKeyField(Herd, backref="+")
+    sale_date = DateField()
+    state = TextField(default="vantar", constraints=[SQL("DEFAULT 'vantar'")])
+    requested_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
+    created_at = TimestampTZField(default=_utcnow)
+    decided_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
+    decided_at = TimestampTZField(null=True)
+    reason = TextField(null=True)
+    herd_tracking_id = IntegerField(null=True)  # no FK, as sale_proposal's
+
+    class Meta:
+        table_name = "sale_request"
+        constraints = [SQL(f"CONSTRAINT sale_request_state_check CHECK ({_sql_in('state', SALE_REQUEST_STATES)})")]
+
+
 class YearlyReportDraft(BaseModel):
     """The server draft of a herd's report: the body without the matrikel and the buyers."""
 
@@ -2899,6 +2923,7 @@ MODELS = [
     MemberPreviousAddress,
     *INBOX_MODELS,
     *ARSRAPPORT_MODELS,
+    SaleRequest,
 ]
 
 
@@ -2988,6 +3013,8 @@ def init():
 
     # The support account's type and the emptied herd columns (migrate_57_to_58)
     _create_support_account_guards()
+
+    _create_sale_request_index()  # migrate_63_to_64
 
 
 def verify(try_init=True):
@@ -5358,6 +5385,25 @@ def migrate_62_to_63():
         ).execute()
 
 
+def _create_sale_request_index():
+    """One waiting request per rabbit (#374). Skipped on SQLite."""
+    if not isinstance(DATABASE, SqliteDatabase):
+        DATABASE.execute_sql(
+            'CREATE UNIQUE INDEX IF NOT EXISTS "idx_sale_request_waiting" ON "sale_request" (individual_id) '
+            "WHERE state = 'vantar'"
+        )
+
+
+def migrate_63_to_64():
+    """sale_request: a buyer asks the seller to register a sale (#374)."""
+    with DATABASE.atomic():
+        DATABASE.create_tables([SaleRequest], safe=True)
+        _create_sale_request_index()
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=64, comment="sale_request", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -5892,6 +5938,7 @@ MIGRATIONS = {
     (60, 61): migrate_60_to_61,  # inbox_document.straighten
     (61, 62): migrate_61_to_62,  # individual.certificate_date
     (62, 63): migrate_62_to_63,  # gmail_sync.spam_unread
+    (63, 64): migrate_63_to_64,  # sale_request
 }
 
 

@@ -90,7 +90,11 @@ NOTICE_TEXTS = {
     "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
+    "forsaljning_begard": "En köpare ber dig godkänna en försäljning",
+    "forsaljning_godkand": "Säljaren har godkänt försäljningen",
+    "forsaljning_avvisad": "Säljaren har avvisat försäljningen",
 }
+SALE_REQUEST_NOTICES = ("forsaljning_begard", "forsaljning_godkand", "forsaljning_avvisad")  # utils/sale_request.py
 DOC_TYPES = ("intyg", "bevis", "arsblankett", "annat")
 CERT_FORMATS = ("handskrivet", "datorskrivet", "v1_pdf", "intyg_b", "digitalt_v2")
 OPENED_EVERY = timedelta(hours=1)
@@ -1564,8 +1568,15 @@ def sex_change(item):
 
 
 def _notice_rabbit_numbers(user, notices):
-    """Only a current manager or admin sees the number. Address reviews belong to the sale's genebank."""
-    visible = {}
+    """
+    Only a current manager or admin sees the number. Address reviews belong to the sale's genebank. A sale request's
+    parties see it: the seller holds the rabbit and the buyer typed its number (#374).
+    """
+    parties = {n.id: n.individual_id for n in notices if n.individual_id and n.kind in SALE_REQUEST_NOTICES}
+    rabbits = Individual.select(Individual.id, Individual.number).where(Individual.id.in_(set(parties.values())))
+    numbers = dict(rabbits.tuples()) if parties else {}
+    visible = {notice: numbers[rabbit] for notice, rabbit in parties.items() if rabbit in numbers}
+    notices = [n for n in notices if n.id not in parties]
     for review in (False, True):
         about = {
             n.id: n.individual_id for n in notices if n.individual_id and (n.kind == "kopare_adresskontroll") == review

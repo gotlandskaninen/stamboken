@@ -1,0 +1,97 @@
+"""[Next.js] A buyer asks the herd holding a rabbit to sell it to the buyer's herd; the seller answers (#374)."""
+
+import utils.data_access as da
+import utils.sale_request as sale_request
+from flask import Blueprint, jsonify, request, session
+from utils.herd_tracking import HerdTrackingError
+from utils.individual_commands import IndividualRefused
+
+from .common import json_login_required, problem
+from .inbox import _command_problem
+
+sale_request_bp = Blueprint("sale_request", __name__, url_prefix="/api/v2")
+
+_TITLES = {400: "Bad Request", 403: "Forbidden", 404: "Not Found", 409: "Conflict"}
+
+
+def _user():
+    return da.fetch_user_info(session.get("user_id"))
+
+
+def _refused(exc):
+    extra = {"field": exc.field} if exc.field else {}
+    return problem(exc.status, _TITLES[exc.status], exc.detail, **extra)
+
+
+def _body():
+    body = request.get_json(silent=True)
+    return body if isinstance(body, dict) else {}
+
+
+@sale_request_bp.route("/forsaljningsbegaran/kanin", methods=["GET"])
+@json_login_required
+def find_rabbit():
+    """The buyer's form: the rabbit's name and the herd that holds it, before the request is sent."""
+    try:
+        _, rabbit, seller = sale_request.find(_user(), request.args.get("herd"), request.args.get("number"))
+    except sale_request.SaleRequestError as exc:
+        return _refused(exc)
+    return jsonify({"number": rabbit.number, "name": rabbit.name, "herd": seller.herd}), 200
+
+
+@sale_request_bp.route("/forsaljningsbegaran", methods=["GET"])
+@json_login_required
+def list_requests():
+    try:
+        return jsonify(sale_request.listing(_user(), request.args.get("herd"))), 200
+    except sale_request.SaleRequestError as exc:
+        return _refused(exc)
+
+
+@sale_request_bp.route("/forsaljningsbegaran", methods=["POST"])
+@json_login_required
+def create_request():
+    body = _body()
+    try:
+        created = sale_request.create(_user(), body.get("herd"), body.get("number"), body.get("sale_date"))
+    except sale_request.SaleRequestError as exc:
+        return _refused(exc)
+    except HerdTrackingError as exc:  # the lock helper's 409: the rabbit's litter changed meanwhile
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
+    return jsonify({"id": created.id}), 201
+
+
+@sale_request_bp.route("/forsaljningsbegaran/<int:request_id>/godkann", methods=["POST"])
+@json_login_required
+def approve_request(request_id):
+    try:
+        sale_request.approve(_user(), request_id, _body().get("sale_date"))
+    except sale_request.SaleRequestError as exc:
+        return _refused(exc)
+    except (IndividualRefused, HerdTrackingError) as exc:  # the register's no: the request keeps waiting
+        return _command_problem(exc)
+    return jsonify({"state": "godkand"}), 200
+
+
+@sale_request_bp.route("/forsaljningsbegaran/<int:request_id>/avvisa", methods=["POST"])
+@json_login_required
+def reject_request(request_id):
+    try:
+        sale_request.reject(_user(), request_id, _body().get("reason"))
+    except sale_request.SaleRequestError as exc:
+        return _refused(exc)
+    except HerdTrackingError as exc:
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
+    return jsonify({"state": "avvisad"}), 200
+
+
+@sale_request_bp.route("/forsaljningsbegaran/<int:request_id>/dra-tillbaka", methods=["POST"])
+@json_login_required
+def retract_request(request_id):
+    try:
+        sale_request.retract(_user(), request_id)
+    except sale_request.SaleRequestError as exc:
+        return _refused(exc)
+    except HerdTrackingError as exc:
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
+    return jsonify({"state": "atertagen"}), 200

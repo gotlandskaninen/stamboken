@@ -1,0 +1,14 @@
+{% block subject %}{% if approved %}{{ number }} är registrerad i din besättning{% else %}Försäljningen av {{ number }} är inte godkänd{% endif %}{% endblock %}
+
+{% block body %}
+Hej!
+
+{% if approved %}{{ seller_herd }} har godkänt försäljningen. {{ number }} står i {{ herd }} från {{ datum }}.
+{% else %}{{ seller_herd }} har avvisat din begäran om {{ number }}.
+
+Skäl: {{ reason }}
+
+Kontakta genbanksansvarig om du har köpt kaninen och inte kommer överens med säljaren.
+{% endif %}
+Har du frågor? Svara på det här mejlet.
+{% endblock %}
