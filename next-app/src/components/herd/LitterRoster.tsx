@@ -64,6 +64,8 @@ interface LitterRosterProps {
   herdId: string;
 }
 
+const isUndecided = (b: RosterBunny) => !b.individual && b.fate === "undecided";
+
 export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const { t } = useTranslation();
   const env = useMode();
@@ -92,28 +94,33 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // Captured once at mount — stable for age-gate checks (no re-render on clock tick needed)
   const [nowMs] = useState(Date.now);
 
-  // Only the latest read sets the state: an older answer must not unlock
-  // anything, though it still answers its own caller
+  // Only the latest read sets the state: an older answer must not unlock anything
   const readSeq = useRef(0);
+  // "Registrera en till" was pressed: the latest good read opens the next kit
+  const openNext = useRef(false);
   const fetchRoster = useCallback(async () => {
     const seq = ++readSeq.current;
     setIsLoading(true);
     try {
       const result = await getLitterRoster(breeding.id);
-      if (seq !== readSeq.current) {
-        return result.success ? result.data : undefined;
-      }
+      if (seq !== readSeq.current) return;
       if (result.success) {
         setRoster(result.data);
         setUnlisted(result.unlisted ?? []);
         setUpToDate(true);
         setFetchError(null);
-        return result.data;
+        if (openNext.current) {
+          const next = result.data.find(isUndecided);
+          if (next?.provisional_number != null) setPromoteBunnyId(next.id);
+        }
+      } else {
+        setUpToDate(false);
+        setFetchError(result.error);
       }
-      setUpToDate(false);
-      setFetchError(result.error);
+      openNext.current = false;
     } catch {
       if (seq === readSeq.current) {
+        openNext.current = false;
         setUpToDate(false);
         setFetchError(t("litterRoster.errorFetch"));
       }
@@ -195,17 +202,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         newRoster.map((b) => b.id),
         env,
       );
-      if (res.success) {
-        if (res.data) {
-          setRoster(res.data);
-        } else {
-          await fetchRoster();
-        }
-      } else {
-        // Read again rather than restore: the roster may have changed meanwhile
-        setReorderError(t("litterRoster.errorReorder"));
-        await fetchRoster();
-      }
+      if (!res.success) setReorderError(t("litterRoster.errorReorder"));
+      // Read again either way, so that no older read can land after this one
+      await fetchRoster();
     });
   };
 
@@ -279,8 +278,6 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   };
 
   const activeBunny = roster.find((b) => b.id === promoteBunnyId) ?? null;
-  const isUndecided = (b: RosterBunny) =>
-    !b.individual && b.fate === "undecided";
   const firstUndecided = roster.find(isUndecided);
   // The next kit after the one in the dialog, if the litter has a number for it
   const hasNextKit = roster.some(
@@ -772,12 +769,10 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           onPromoted={closePromote}
           onRegisterAnother={
             hasNextKit
-              ? async () => {
+              ? () => {
                   setPromoteBunnyId(null);
-                  const next = (await fetchRoster())?.find(isUndecided);
-                  if (next?.provisional_number != null) {
-                    setPromoteBunnyId(next.id);
-                  }
+                  openNext.current = true;
+                  fetchRoster();
                 }
               : undefined
           }

@@ -634,6 +634,36 @@ describe("LitterRoster after a failed read", () => {
     expect(screen.queryByRole("button", { name: /Lägg(er)? till/ })).toBeNull();
   });
 
+  it("reads the roster again after a reorder", async () => {
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(2), kit(1), kit(3)],
+    });
+    reorderRoster.mockResolvedValue({
+      success: true,
+      data: [kit(2), kit(1), kit(3)],
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    await screen.findAllByTestId("kit-row");
+    act(() => {
+      dnd.onDragEnd({
+        draggableId: "1",
+        source: { index: 0, droppableId: "litter-roster-1" },
+        destination: { index: 1, droppableId: "litter-roster-1" },
+      });
+    });
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+  });
+
   it("keeps the old rows hidden while it reads again after a failure", async () => {
     let read: (value: unknown) => void = () => {};
     getLitterRoster.mockResolvedValueOnce({
@@ -858,15 +888,19 @@ describe("LitterRoster promote dialog", () => {
       />,
     );
     await waitFor(() => expect(reads).toHaveLength(2));
-    const after = {
-      success: true,
-      data: [kit(1, "registered", { number: "G1-2511" }), kit(2)],
-    };
+    // The older read fails; the newer one shows kit 2 registered meanwhile
     await act(async () => {
-      reads[0](after);
-      reads[1](after);
+      reads[0]({ success: false, error: "down" });
+      reads[1]({
+        success: true,
+        data: [
+          kit(1, "registered", { number: "G1-2511" }),
+          kit(2, "registered", { number: "G1-2512" }),
+          kit(3),
+        ],
+      });
     });
-    await screen.findByRole("dialog", { name: "Unge 2" });
+    await screen.findByRole("dialog", { name: "Unge 3" });
   });
 
   it("offers no next kit when the litter has no number left for it", async () => {
