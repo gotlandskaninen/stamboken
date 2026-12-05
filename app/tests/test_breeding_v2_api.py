@@ -18,6 +18,7 @@ import utils.individual_commands as ic  # noqa: E402
 import utils.settings as settings  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 from moto import mock_aws  # noqa: E402
+from utils import number_assets  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
@@ -954,6 +955,19 @@ class TestLitterMovedToAnotherYearOrHerd(DatabaseTest):
         self.assertEqual((stored.birth_date, stored.litter_number), (date(2025, 12, 30), 9))
         self.assertEqual(self._numbers(self.kits), ["G1-2591", "G1-2592"])
         self.assertEqual(self._birth_row(self.kits[0]).herd_tracking_date, date(2025, 12, 30))
+
+    def test_a_zero_padded_holder_of_a_new_position_changes_nothing(self):
+        """G1-26032 is litter 3's position 2 in parse_number's form, as G1-2632 is: no two rabbits at one position."""
+        moved_away = db.Breeding.get(db.Breeding.litter_number == 1, db.Breeding.birth_date == date(2026, 1, 10))
+        holder = self._kit("G1-26032", moved_away)
+        with patch.object(number_assets, "record") as staged:
+            response = self._patch("man", self.litter, {"birth_date": "2026-01-03"})
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertIn("G1-26032", response.get_json()["detail"])
+        stored = db.Breeding.get_by_id(self.litter.id)
+        self.assertEqual((stored.birth_date, stored.litter_number), (date(2025, 12, 30), 9))
+        self.assertEqual(self._numbers([*self.kits, holder]), ["G1-2591", "G1-2592", "G1-26032"])
+        self.assertFalse(staged.called, "no certificate or photo staged to move")
 
 
 class TestRenumberMovesCertificate(DatabaseTest):

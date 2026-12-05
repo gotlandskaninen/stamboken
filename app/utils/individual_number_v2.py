@@ -672,10 +672,15 @@ def _check_number_conflicts(changes: list[dict]) -> None:
         return
     if twice := sorted({number for number in new_numbers if new_numbers.count(number) > 1}):  # two at one position
         raise IndividualNumberConflict(twice)
-    query = Individual.select(Individual.number).where(Individual.number.in_(new_numbers))
-    if change_ids:
-        query = query.where(Individual.id.not_in(change_ids))
-    conflicts = sorted(ind.number for ind in query)
+    # Compared in parse_number's form: a legacy G1-26032 holds litter 3's position 2, as G1-2632 does.
+    targets = {parse_number(number) for number in new_numbers}
+    held = []
+    for herd, year in {target[:2] for target in targets}:
+        query = Individual.select(Individual.number).where(Individual.number.startswith(f"{herd}-{year}"))
+        if change_ids:
+            query = query.where(Individual.id.not_in(change_ids))
+        held += [number for (number,) in query.tuples()]
+    conflicts = sorted(number for number in held if parse_number(number) in targets)
     if conflicts:
         raise IndividualNumberConflict(conflicts)
 
