@@ -630,12 +630,11 @@
     "litterSize6w": "Levande i kullen efter 6 veckor",
     "litterSize6wTooltip": "Antal kaniner som var levande 6 veckor efter födseln. Påverkar alla kaniner i kullen. Krävs innan intyg kan utfärdas när 6 veckor har passerat.",
     "colorTooltip": "Välj färg från listan med godkända färger för genbanken. Om färgen saknas kontakta genbanksansvarig.",
-    "certificateTooltip": "Papper = fysisk stamtavla som skickas på post. Digitalt = digitalt utfärdat intyg (kommer snart). En kanin registreras alltid med intyg.",
+    "certificateTooltip": "Papper = fysisk stamtavla som skickas på post. Digitalt = Stamboken utfärdar en signerad PDF direkt. En kanin registreras alltid med intyg.",
     "paperCertificateNumberTooltip": "Det nummer som står tryckt på pappersintyget. Måste vara unikt.",
     "certificate": "Intyg",
     "certificatePaper": "Papper",
     "certificateDigital": "Digitalt",
-    "certificateDigitalDisabled": "Kommer när digitala intyg är aktiverade",
     "certificateAttester": "Ditt namn står som intygare på intyget.",
     "checkPageNameHint": "Du har inte valt om ditt namn ska stå på intygets kontrollsida. Tills du väljer står din roll där, till exempel \"Uppfödaren\".",
     "checkPageNameHintLink": "Välj under Min profil",
@@ -666,8 +665,7 @@
     "shortcutHelp": "För en kanin vars kull inte finns i Stamboken. Kullen skapas automatiskt, med parningsdatum 31 dagar före födseln.",
     "shortcutLitterFound": "Kullen finns redan (kull {{number}}). Kaninen läggs till i den.",
     "shortcutMatingFound": "Det finns en parning från {{date}} utan födsel. Födseln registreras på den, och kaninen läggs i den kullen.",
-    "saveWithBirth": "Registrera födsel och kanin",
-    "certificateTooltipShortcut": "Papper = fysisk stamtavla som skickas på post. Digitalt = Stamboken utfärdar en signerad PDF direkt. En kanin registreras alltid med intyg."
+    "saveWithBirth": "Registrera födsel och kanin"
   },
   "bunnyEdit": {
     "title": "Redigera unge",

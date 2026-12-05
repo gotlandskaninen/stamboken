@@ -584,12 +584,11 @@
     "litterSize6w": "Alive in litter after 6 weeks",
     "litterSize6wTooltip": "Number of rabbits alive 6 weeks after birth. Affects all rabbits in the litter. Required before certificates can be issued after 6 weeks.",
     "colorTooltip": "Choose color from the list of approved colors for the gene bank. If the color is missing, contact the gene bank manager.",
-    "certificateTooltip": "Paper = physical pedigree sent by post. Digital = digitally issued certificate (coming soon). A rabbit is always registered with a certificate.",
+    "certificateTooltip": "Paper = a printed pedigree sent by post. Digital = the herdbook issues a signed PDF at once. A rabbit is always registered with a certificate.",
     "paperCertificateNumberTooltip": "The number printed on the paper certificate. Must be unique.",
     "certificate": "Certificate",
     "certificatePaper": "Paper",
     "certificateDigital": "Digital",
-    "certificateDigitalDisabled": "Coming when certificate v2 is active",
     "certificateAttester": "Your name will appear on the certificate as the person who certifies it.",
     "checkPageNameHint": "You have not chosen whether your name appears on the certificate's check page. Until you do, it shows your role, for example \"Uppfödaren\" (the breeder).",
     "checkPageNameHintLink": "Choose under My profile",
@@ -618,8 +617,7 @@
     "shortcutButton": "+ Add rabbit",
     "shortcutTitle": "Add rabbit",
     "shortcutHelp": "For a rabbit whose litter is not in the herdbook. The litter is created automatically, with the mating date 31 days before the birth.",
-    "shortcutLitterFound": "The litter already exists (litter {{number}}). The rabbit is added to it.",
-    "certificateTooltipShortcut": "Paper = a printed pedigree sent by post. Digital = the herdbook issues a signed PDF at once. A rabbit is always registered with a certificate."
+    "shortcutLitterFound": "The litter already exists (litter {{number}}). The rabbit is added to it."
   },
   "landing": {
     "brand": "Stamboken Online",
