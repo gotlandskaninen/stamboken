@@ -8,7 +8,6 @@ import utils.database as db
 from utils.individual_number_v2 import _create_individual_record
 
 from tests.database_test import _USE_POSTGRES
-from tests.ht_helpers import ht_row
 from tests.test_certificates_v2_api import CertV2Mixin
 from tests.test_endpoints import FlaskTest
 
@@ -85,19 +84,6 @@ class TestCertificateDate(CertV2Mixin, FlaskTest):
             self.assertEqual(self.date_of(kit), old)  # reissue
             self.assertEqual(context.patch(f"/api/v2/certificates/update/{paper.number}", json={}).status_code, 200)
             self.assertEqual(self.date_of(paper), old)  # paper -> digital conversion
-
-    def test_first_digital_certificate_after_a_move_within_the_membership_via_the_breeder_route_sets_today(self):
-        """Another herd holds it: the breeder issues through assign_certificate_number."""
-        self._start_mock_aws()
-        kit = self.individuals[3]
-        same = db.Membership.create(member_number=398, membership_status="active")
-        db.Herd.update(membership=same).where(db.Herd.id.in_([self.herds[0].id, self.herds[1].id])).execute()
-        ht_row("TRANSFER", from_herd=self.herds[0], herd=self.herds[1], signature=self.manager, individual=kit,
-               herd_tracking_date=datetime.now())  # fmt: skip
-        with self.app as context:
-            self.login(context, self.owner)
-            self.assertEqual(context.post(f"/api/v2/certificates/issue/{kit.number}", json={}).status_code, 201)
-        self.assertEqual(self.date_of(kit), date.today())
 
 
 @unittest.skipUnless(_USE_POSTGRES, "raw-SQL migration needs PostgreSQL")

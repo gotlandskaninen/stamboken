@@ -45,17 +45,6 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
                herd_tracking_date=date.today())  # fmt: skip
         self.assertEqual(self.issue().status_code, 409)
 
-    def test_a_move_between_herds_of_one_membership_is_no_sale(self):
-        same = db.Membership.create(member_number=398, membership_status="active")
-        db.Herd.update(membership=same).where(db.Herd.id.in_([self.herds[0].id, self.herds[1].id])).execute()
-        self.sell()
-        self.assertEqual(self.issue().status_code, 201)
-
-    def test_herds_without_membership_compare_by_herd_only(self):
-        db.Herd.update(membership=None).where(db.Herd.id.in_([self.herds[0].id, self.herds[1].id])).execute()
-        self.sell()
-        self.assertEqual(self.issue().status_code, 409)
-
     def test_an_existing_certificate_is_reissued_and_updated_after_a_sale(self):
         paper = self.individuals[0]  # certificate "12"
         ht_row("TRANSFER", from_herd=self.herds[0], herd=self.herds[1], signature=self.manager, individual=paper,
@@ -68,10 +57,6 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
         self.assertEqual((converted.status_code, reissued.status_code), (200, 200))
 
     def test_a_sale_in_the_issue_call_itself_is_refused_and_rolled_back(self):
-        a = db.Membership.create(member_number=3981, membership_status="active")
-        b = db.Membership.create(member_number=3982, membership_status="active")
-        db.Herd.update(membership=a).where(db.Herd.id == self.herds[0].id).execute()
-        db.Herd.update(membership=b).where(db.Herd.id == self.herds[1].id).execute()
         transfers = db.HerdTracking.select().where(db.HerdTracking.kind == "TRANSFER").count()
         with self.app as context:
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
@@ -93,7 +78,7 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
                 self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
                 self.assertEqual(response.get_json()["detail"], SOLD_BEFORE_CERTIFICATE)
 
-    def test_a_correction_to_another_membership_counts_as_a_sale(self):
+    def test_a_correction_to_another_herd_counts_as_a_sale(self):
         self.sell(kind="CORRECTION")
         response = self.issue()
         self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
@@ -108,16 +93,7 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
         self.sell()
         self.assertEqual(blocked(), "sold")
 
-    def test_a_sale_between_two_memberships_blocks(self):
-        for number, herd in ((3983, self.herds[0]), (3984, self.herds[1])):
-            member = db.Membership.create(member_number=number, membership_status="active")
-            db.Herd.update(membership=member).where(db.Herd.id == herd.id).execute()
-        self.sell()
-        self.assertEqual(self.issue().status_code, 409)
-
-    def test_a_sale_from_a_members_herd_to_a_herd_without_membership_blocks(self):
-        member = db.Membership.create(member_number=3985, membership_status="active")
-        db.Herd.update(membership=member).where(db.Herd.id == self.herds[0].id).execute()
+    def test_a_sale_outside_the_genebank_blocks(self):
         outside = db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför genbanken")
         self.sell(to=outside)
         self.assertEqual(self.issue().status_code, 409)

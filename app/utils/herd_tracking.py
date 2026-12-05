@@ -344,23 +344,19 @@ SOLD_BEFORE_CERTIFICATE = (
 def sold_before_certificate(individual):
     """
     True when the rabbit has been sold: an active TRANSFER or CORRECTION (MOVES) to a herd other than its origin
-    herd, and not one of the same membership as the origin herd (one member's herds). The first sale decides:
-    a rabbit bought back is still sold; a voided sale does not count.
+    herd. A member has one herd per genebank and rabbits stay in their genebank, so any such move is a sale
+    (Jonas 2026-12-05). The first sale decides: a rabbit bought back is still sold; a voided sale does not count.
     """
-    origin = Herd.get_by_id(individual.origin_herd_id)
-    query = (
+    return (
         HerdTracking.select(HerdTracking.id)
-        .join(Herd, on=(HerdTracking.herd == Herd.id))
         .where(
             HerdTracking.individual == individual.id,
             HerdTracking.kind.in_(MOVES),
             ht_not_voided(),
-            HerdTracking.herd != origin.id,
+            HerdTracking.herd != individual.origin_herd_id,
         )
+        .exists()
     )
-    if origin.membership_id is not None:
-        query = query.where(Herd.membership.is_null() | (Herd.membership != origin.membership_id))
-    return query.exists()
 
 
 def _active_rows(individual_id):

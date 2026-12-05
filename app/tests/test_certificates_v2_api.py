@@ -23,16 +23,6 @@ from tests.ht_helpers import ht_row
 from tests.test_endpoints import FlaskTest
 
 
-def share_membership(*herds):
-    """The herds belong to one member: a move between them is no sale (a first digital certificate is still allowed)."""
-    import utils.database as db
-
-    membership = db.Membership.get_or_none(db.Membership.member_number == 398) or db.Membership.create(
-        member_number=398, membership_status="active"
-    )
-    db.Herd.update(membership=membership).where(db.Herd.id.in_([h.id for h in herds])).execute()
-
-
 class CertV2Mixin:
     """Mixin that patches S3 endpoint for moto compatibility and starts mock_aws.
 
@@ -414,7 +404,7 @@ class TestCertificateV2Issue(CertV2Mixin, FlaskTest):
 
     def test_issue_requires_litter_size6w_and_a_roster_in_sync(self):
         """A first certificate needs litter_size6w, and no more kits alive in the roster than it says."""
-        from datetime import date, datetime
+        from datetime import date
 
         import utils.database as db
 
@@ -444,23 +434,11 @@ class TestCertificateV2Issue(CertV2Mixin, FlaskTest):
         db.Bunny.create(breeding=litter, slot_order=1, fate="registered", individual=rabbit)
         db.Bunny.create(breeding=litter, slot_order=2)
         db.Bunny.create(breeding=litter, slot_order=3)
-        # The owner with edit rights (rabbit still in G1) first, then as the breeder after a sale (no edit rights).
-        share_membership(*self.herds[:2])
+        # The owner with edit rights (rabbit still in G1); after a sale no first certificate is issued (#398).
         responses = {}
         with self.app as context:
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
             responses["editor"] = context.post(f"/api/v2/certificates/issue/{rabbit.number}", json={"color_id": 1})
-        ht_row(
-            "TRANSFER",
-            from_herd=self.herds[0],
-            herd=self.herds[1],
-            signature=self.manager,
-            individual=rabbit,
-            herd_tracking_date=datetime.now(),
-        )
-        with self.app as context:
-            context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
-            responses["breeder"] = context.post(f"/api/v2/certificates/issue/{rabbit.number}", json={})
         self.assertIsNone(
             db.Individual.get_by_id(rabbit.id).digital_certificate,
             "3 kits alive in the roster but litter_size6w=2, and a certificate was issued",
@@ -1304,45 +1282,6 @@ class TestCertificateV2Authorization(CertV2Mixin, FlaskTest):
             )
             self.assertEqual(response.status_code, 403)
 
-    def test_breeder_can_issue_after_transfer(self):
-        """Breeder (origin herd owner) can issue after the rabbit moved herds,
-        but cannot edit the individual's data in the same request."""
-        self._start_mock_aws()
-        from datetime import datetime
-
-        import utils.database as db
-
-        individual = self.individuals[3]  # origin_herd=herds[0], owned by self.owner
-        share_membership(*self.herds[:2])
-        ht_row(
-            "TRANSFER",
-            from_herd=self.herds[0],
-            herd=self.herds[1],
-            signature=self.manager,
-            individual=individual,
-            herd_tracking_date=datetime.now(),
-        )
-
-        with self.app as context:
-            context.post(
-                "/api/login",
-                json={"username": self.owner.email, "password": "pass"},
-            )
-            # Form edits require edit rights on the current herd — rejected.
-            response = context.post(
-                f"/api/v2/certificates/issue/{individual.number}",
-                json={"color_id": 1},
-            )
-            self.assertEqual(response.status_code, 403)
-            # Plain issuance (no edits) is the breeder's right.
-            response = context.post(
-                f"/api/v2/certificates/issue/{individual.number}",
-                json={},
-            )
-            self.assertEqual(response.status_code, 201)
-            refreshed = db.Individual.get(db.Individual.id == individual.id)
-            self.assertIsNotNone(refreshed.digital_certificate)
-
     def test_caretaker_genebank_change_via_certificate_issue_is_refused(self):
         """A herd change in the issue body is a transfer under the sale's rules. A herd-access grant sells as the
         owner (#326), and a move into another genebank is an admin correction, so this caretaker is refused."""
@@ -1710,8 +1649,7 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         self._start_mock_aws()
 
     def _sold(self, individual):
-        """Moved to G2 of the same member: the breeder (owner of G1) may issue, but not edit (the scoped branch)."""
-        share_membership(*self.herds[:2])
+        """Sold to G2: the breeder (owner of G1) may still issue, but not edit (the scoped branch)."""
         ht_row(
             "TRANSFER",
             from_herd=self.herds[0],
@@ -1738,14 +1676,6 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         stored = db.Individual.get_by_id(individual_id)
         body = response.get_json()
         return (response.status_code, body.get("individual_number"), stored.number, stored.death_date)
-
-    def test_breeder_issuance_keeps_a_death_and_renumber(self):
-        individual = self.individuals[3]  # G1-2112: born in G1, uncertified
-        self._sold(individual)
-        with self._committed_before_the_lock(individual.id, **self.MOVED):
-            response = self._request(self.owner, "post", f"/api/v2/certificates/issue/{individual.number}")
-        self.assertEqual(self._result(response, individual.id), (201, "G1-2119", "G1-2119", date(2026, 10, 1)))
-        self.assertIsNotNone(db.Individual.get_by_id(individual.id).digital_certificate)
 
     def test_breeder_conversion_keeps_a_death_and_renumber(self):
         individual = self.individuals[0]  # G1-2111: paper certificate "12"
@@ -1786,7 +1716,8 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
             ("patch", "update", self.individuals[0]),
         ):
             with self.subTest(route=route):
-                self._sold(individual)
+                if route == "update":  # the breeder converts after a sale; a first issuance after one is refused
+                    self._sold(individual)
                 with self._committed_before_the_lock(individual.id, origin_herd=self.herds[1].id):
                     response = self._request(self.owner, method, f"/api/v2/certificates/{route}/{individual.number}")
                 stored = db.Individual.get_by_id(individual.id)
@@ -1797,7 +1728,6 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
 
     def test_concurrent_issuance_keeps_the_first_number(self):
         individual = self.individuals[3]
-        self._sold(individual)
         with self._committed_before_the_lock(individual.id, digital_certificate=100500):
             response = self._request(self.owner, "post", f"/api/v2/certificates/issue/{individual.number}")
         stored = db.Individual.get_by_id(individual.id)
@@ -1832,7 +1762,6 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
             father=self.parents[1],
         )
         rabbit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2511", certificate="")
-        self._sold(rabbit)
         converted = self._request(self.owner, "patch", f"/api/v2/certificates/update/{rabbit.number}")
         issued = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
         self.assertEqual(
