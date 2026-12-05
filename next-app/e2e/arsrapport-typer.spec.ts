@@ -448,7 +448,7 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
   const box = page.getByRole("alert").filter({ hasText: "inte klar" });
   await expect(box).toContainText("1 kanin är inte klar");
   await expect(box).toContainText(
-    "Dödsdatumet kan inte vara före födelsen eller senare än i dag.",
+    "Dödsdatumet kan inte vara före födelsen eller kaninens senaste händelse, eller senare än i dag.",
   );
   await shot(page, "typ-c-fel-dodsdatum");
   await r(2551).locator('select[id^="month-"]').selectOption("6");
