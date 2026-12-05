@@ -646,6 +646,7 @@ export function WorkView({
             <SaleRequestFromItem
               key={doc.id}
               itemId={item.id}
+              documentId={doc.id}
               held={doc.held_elsewhere}
               buyer={item.herd ?? null}
               canAsk={

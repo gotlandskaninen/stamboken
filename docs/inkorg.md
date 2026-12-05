@@ -1438,13 +1438,15 @@ försäljning. `GET /api/v2/inkorg/{id}` ger då dokumentet `held_elsewhere`, ba
 postens genbank:
 `{"number": "G2-2501", "name": "Kanel", "herd": "G2", "outside": false, "waiting": null}`.
 Kaninen är dokumentets egen, eller den tolkningen hittade i Stamboken. `outside` betyder att GX1 eller MX1 har den,
-och `waiting` är begäran som redan väntar till postens besättning (`{"id": 5, "herd": "G2"}`).
+och `waiting` är begäran som redan väntar till postens besättning (`{"id": 5, "herd": "G2"}`). En post för en
+annan funktion (`ref_type`: anmält köp, kön, årsrapportens foto) och en post med en årsblankett får inget
+`held_elsewhere`, eftersom årsrapporten läser deras väntan.
 
 ### `POST /api/v2/inkorg/{id}/forsaljningsbegaran`
 
 **Vem:** handläggaren, med posten i läget `tagen` och en besättning vald. Kroppen är
-`{"number": "G2-2501", "seller": "G2", "sale_date": "2026-06-01"}`, där `seller` är besättningen
-som posten visade. Har kaninen bytt besättning sedan dess blir svaret 409.
+`{"document": 31, "seller": "G2", "sale_date": "2026-06-01"}`. Kaninen är dokumentets `held_elsewhere`, och `seller`
+är besättningen som posten visade. Har kaninen bytt besättning sedan dess blir svaret 409.
 
 Begäran går från besättningen som har kaninen till postens besättning, med postens uppladdare som den
 som bad. Samma regler gäller som när köparen själv begär kaninen (`sale_request.py`). Säljaren
@@ -1454,8 +1456,11 @@ får notisen `forsaljning_begard` och mejlet `forsaljning.begaran`, och avsända
 Svaret är 201 `{"id": 5}`.
 
 Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med `forsaljning.svar`, inte
-`inlasning.klar`. Drar köparen tillbaka begäran blir posten `tagen` igen. En post som någon har tagit
-tillbaka under tiden lämnas som den är.
+`inlasning.klar`. Har posten fler dokument som inte är klara, eller drar köparen tillbaka begäran, blir
+posten i stället `tagen` igen, och handläggaren får notisen `svar`. En vanlig försäljning till postens
+besättning stäms av när posten öppnas. Den stänger posten med `inlasning.klar`. En post som någon har
+tagit tillbaka under tiden lämnas som den är. Medan begäran väntar räknas posten inte som att den väntar
+på avsändaren, även om en tidigare fråga gick dit.
 
 Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som avgör ärenden),
 `sex_by_request` (`true` för den som har kaninen men bara får ändra könet genom ett ärende),

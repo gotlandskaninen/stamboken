@@ -16,11 +16,13 @@ const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in the
  */
 export function SaleRequestFromItem({
   itemId,
+  documentId,
   held,
   buyer,
   canAsk,
 }: {
   itemId: number;
+  documentId: number;
   held: HeldElsewhere;
   buyer: string | null;
   canAsk: boolean;
@@ -74,7 +76,7 @@ export function SaleRequestFromItem({
             setError(null);
             const res = await createSaleRequest(
               itemId,
-              held.number,
+              documentId,
               held.herd,
               date,
               env,

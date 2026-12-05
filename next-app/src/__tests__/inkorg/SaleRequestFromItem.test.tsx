@@ -39,7 +39,13 @@ const show = (
   buyer: string | null = "G9001",
 ) =>
   render(
-    <SaleRequestFromItem itemId={12} held={h} buyer={buyer} canAsk={canAsk} />,
+    <SaleRequestFromItem
+      itemId={12}
+      documentId={31}
+      held={h}
+      buyer={buyer}
+      canAsk={canAsk}
+    />,
   );
 
 describe("SaleRequestFromItem (#374)", () => {
@@ -64,7 +70,7 @@ describe("SaleRequestFromItem (#374)", () => {
     await waitFor(() =>
       expect(createSaleRequest).toHaveBeenCalledWith(
         12,
-        "G2-2501",
+        31,
         "G9002",
         "2026-06-01",
         "prod",

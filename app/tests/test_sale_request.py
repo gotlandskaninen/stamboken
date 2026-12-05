@@ -372,9 +372,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
     def take(self):
         inbox.take(self.reload(self.queue_item), self.helper, over=False)
 
-    def from_item(self, seller="G2", sale_date="2026-06-01", user=None):
+    def from_item(self, seller="G2", sale_date="2026-06-01", user=None, document=None):
         self.as_(user or self.helper)
-        body = {"number": self.rabbit.number, "sale_date": sale_date, "seller": seller}
+        body = {"document": document or self.document_id, "sale_date": sale_date, "seller": seller}
         return self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran", json=body)
 
     def detail(self):
@@ -411,8 +411,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(len(self.mails("forsaljning.begaran")), 1)
         waiting = self.detail()["documents"][0]["held_elsewhere"]["waiting"]
         self.assertEqual(waiting, {"id": request.id, "herd": "G2"})
-        events = [e["kind"] for e in self.detail()["events"]]
-        self.assertIn(sale_request.SENT, events)
+        [sent] = [e for e in self.detail()["events"] if e["kind"] == sale_request.SENT]
+        self.assertEqual(sent["detail"]["document"], self.document_id)
 
     def test_only_the_items_handler_asks(self):
         not_taken = self.from_item()
@@ -461,3 +461,54 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()
         self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
         self.assertEqual(self.state(), "tagen")
+
+    def test_another_document_to_work_hands_the_item_back(self):
+        db.InboxDocument.create(
+            item=self.queue_item.id, original_path="inkorg/original/x.jpg", sha256="1".rjust(64, "0"), mime="image/jpeg"
+        )
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.state(), "tagen")
+        self.assertIn((self.helper.id, None), self.notices("svar"))
+
+    def test_no_request_on_another_features_item(self):
+        db.InboxItem.update(ref_type="kop").where(db.InboxItem.id == self.queue_item.id).execute()
+        self.assertIsNone(self.detail()["documents"][0]["held_elsewhere"])
+        self.take()
+        response = self.from_item()
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.NOT_HELD))
+
+    def test_a_mailed_items_sender_is_told(self):
+        db.InboxItem.update(
+            sender_user=None, sender_address="avsandare@example.invalid", sender_authenticated=True, kind="mail"
+        ).where(db.InboxItem.id == self.queue_item.id).execute()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertIsNone(db.SaleRequest.get_by_id(request_id).requested_by_id)
+        self.assertEqual([r.recipient_kind for r, *_ in self.mails("forsaljning.skickad")], ["inbox_sender"])
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        kinds = sorted(r.recipient_kind for r, *_ in self.mails("forsaljning.svar"))
+        self.assertEqual(kinds, ["inbox_sender", "member"])
+        self.assertEqual(self.state(), "klar")
+
+    def test_settled_by_an_ordinary_sale_the_sender_hears_the_item_is_done(self):
+        self.take()
+        self.from_item()
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        self.detail()
+        self.assertEqual(self.state(), "klar")
+        self.assertEqual(len(self.mails("inlasning.klar")), 1)
+
+    def test_waiting_for_the_seller_is_not_waiting_for_the_sender(self):
+        self.take()
+        inbox.log_event(self.reload(self.queue_item), self.helper, "fraga", to="avsandaren", text="Vilket datum?")
+        self.from_item()
+        waiting = inbox._waiting_for_sender([self.reload(self.queue_item)])  # pylint: disable=protected-access
+        self.assertEqual(waiting, set())
+
+    def test_the_document_must_be_the_items(self):
+        self.take()
+        other = self.item(herd=0)
+        response = self.from_item(document=other.documents.get().id)
+        self.assertEqual(response.status_code, 404, response.get_json())

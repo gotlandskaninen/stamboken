@@ -111,7 +111,7 @@ def create_from_item(item_id):
 
     def make(item):
         created = sale_request.create_for_item(
-            current_user, item, body.get("number"), body.get("sale_date"), body.get("seller")
+            current_user, item, body.get("document"), body.get("sale_date"), body.get("seller")
         )
         return jsonify({"id": created.id}), 201
 
