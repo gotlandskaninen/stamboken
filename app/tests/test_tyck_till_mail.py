@@ -79,6 +79,7 @@ class TestTyckTillMail(MailTest):
         with mock.patch.multiple(settings.mail, mode="allowlist", allowlist=["named@example.net"]):
             mail.send_pending(self.now)
         self.assertEqual([envelope_to for _, _, envelope_to in relay.sent], [["funktion@example.org"]])
+        self.assertTrue(relay.sent[0][0]["Subject"].startswith("[Demo] "))
         self.assertEqual(self.row(other).status, "blocked")
 
     def test_subject_has_repo_number_and_reference(self):
