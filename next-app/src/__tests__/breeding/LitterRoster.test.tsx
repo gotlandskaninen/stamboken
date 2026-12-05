@@ -74,9 +74,11 @@ vi.mock("@hello-pangea/dnd", async (importOriginal) => {
     DragDropContext: (
       props: React.ComponentProps<typeof m.DragDropContext>,
     ) => {
-      dnd.onBeforeDragStart = (props.onBeforeDragStart ?? (() => {})) as (
-        start: unknown,
-      ) => void;
+      // Not connected: fail loudly rather than ignore every drop
+      dnd.onBeforeDragStart = (props.onBeforeDragStart ??
+        (() => {
+          throw new Error("onBeforeDragStart is not connected");
+        })) as (start: unknown) => void;
       dnd.onDragEnd = props.onDragEnd as (result: unknown) => void;
       return <m.DragDropContext {...props} />;
     },
@@ -724,6 +726,92 @@ describe("LitterRoster after a failed read", () => {
     expect(reorderRoster).not.toHaveBeenCalled();
   });
 
+  it("keeps the dropped order when a read already running answers", async () => {
+    let read: (value: unknown) => void = () => {};
+    let reorder: (value: unknown) => void = () => {};
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    getLitterRoster.mockReturnValueOnce(
+      new Promise((resolve) => {
+        read = resolve;
+      }),
+    );
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(2), kit(1), kit(3)],
+    });
+    reorderRoster.mockReturnValue(
+      new Promise((resolve) => {
+        reorder = resolve;
+      }),
+    );
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    await screen.findAllByTestId("kit-row");
+    // A save in the pencil's dialog starts a read
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Redigera unge \d+$/ })[0],
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Spara" }),
+    );
+    // Kit 1 is dropped after kit 2 before that read answers
+    act(() => {
+      dnd.onBeforeDragStart({});
+      dnd.onDragEnd({
+        draggableId: "1",
+        source: { index: 0, droppableId: "litter-roster-1" },
+        destination: { index: 1, droppableId: "litter-roster-1" },
+      });
+    });
+    await act(async () => {
+      read({ success: true, data: [kit(1), kit(2), kit(3)] });
+    });
+    expect(screen.getAllByTestId("kit-row")[0].textContent).toContain(
+      "G1-2512",
+    );
+    await act(async () => {
+      reorder({ success: true });
+    });
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
+  });
+
+  it("drops nothing when the roster could not be read during the drag", async () => {
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    getLitterRoster.mockResolvedValue({ success: false, error: "down" });
+    // A registered rabbit on the page keeps the ledger shown after the failure
+    const litter = {
+      id: 1,
+      birth_date: "2025-01-10",
+      litter_size: 4,
+      individuals: [{ number: "G1-2599" }],
+    };
+    const { rerender } = render(<LitterRoster breeding={litter} herdId="G1" />);
+    await screen.findAllByTestId("kit-row");
+    act(() => dnd.onBeforeDragStart({}));
+    rerender(
+      <LitterRoster breeding={{ ...litter, litter_number: 2 }} herdId="G1" />,
+    );
+    await screen.findByText("Kunde inte hämta unglistan");
+    act(() => {
+      dnd.onDragEnd({
+        draggableId: "1",
+        source: { index: 0, droppableId: "litter-roster-1" },
+        destination: { index: 1, droppableId: "litter-roster-1" },
+      });
+    });
+    expect(reorderRoster).not.toHaveBeenCalled();
+  });
+
   it("keeps the old rows hidden while it reads again after a failure", async () => {
     let read: (value: unknown) => void = () => {};
     getLitterRoster.mockResolvedValueOnce({
@@ -1029,6 +1117,36 @@ describe("LitterRoster promote dialog", () => {
       });
     });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens no next kit over the pencil's dialog opened meanwhile", async () => {
+    let read: (value: unknown) => void = () => {};
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [kit(1), kit(2), kit(3)],
+    });
+    getLitterRoster.mockReturnValueOnce(
+      new Promise((resolve) => {
+        read = resolve;
+      }),
+    );
+    render(<LitterRoster breeding={litter} herdId="G1" />);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Registrera" }))[0],
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Nästa" }));
+    // The breeder opens kit 3's pencil before the roster answers
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Redigera unge \d+$/ })[2],
+    );
+    await act(async () => {
+      read({
+        success: true,
+        data: [kit(1, "registered", { number: "G1-2511" }), kit(2), kit(3)],
+      });
+    });
+    expect(screen.getByRole("dialog", { name: "Unge 3" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Unge 2" })).toBeNull();
   });
 
   it("offers no next kit when the litter has no number left for it", async () => {

@@ -691,7 +691,8 @@
   }
 
   /* A registered kit's number links to the rabbit's page; the tap area
-     reaches into the row's padding, so the row keeps its height. */
+     reaches 12px past the text, into the row's padding and the empty edge
+     of the row above, so the row keeps its height. */
   .mb-ledger-num.is-registered {
     display: inline-flex;
     align-items: center;

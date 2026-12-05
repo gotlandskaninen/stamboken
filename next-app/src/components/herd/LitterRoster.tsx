@@ -111,7 +111,9 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         setFetchError(null);
         if (openNext.current) {
           const next = result.data.find(isUndecided);
-          if (next?.provisional_number != null) setPromoteBunnyId(next.id);
+          if (next?.provisional_number != null) {
+            setPromoteBunnyId((open) => open ?? next.id);
+          }
         }
       } else {
         setUpToDate(false);
@@ -201,22 +203,27 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   };
 
   const handleDragEnd = (result: DropResult) => {
-    if (!result.destination) return;
+    if (!result.destination || !upToDate) return;
     if (roster.map((b) => b.id).join() !== dragOrder.current) return;
     if (String(roster[result.source.index]?.id) !== result.draggableId) return;
     const newRoster = Array.from(roster);
     const [moved] = newRoster.splice(result.source.index, 1);
     newRoster.splice(result.destination.index, 0, moved);
+    // A read already running would put the old order back
+    readSeq.current++;
     setRoster(newRoster);
     startTransition(async () => {
-      const res = await reorderRoster(
-        breeding.id,
-        newRoster.map((b) => b.id),
-        env,
-      );
-      if (!res.success) setReorderError(t("litterRoster.errorReorder"));
-      // Read again either way, so that no older read can land after this one
-      await fetchRoster();
+      try {
+        const res = await reorderRoster(
+          breeding.id,
+          newRoster.map((b) => b.id),
+          env,
+        );
+        if (!res.success) setReorderError(t("litterRoster.errorReorder"));
+      } finally {
+        // Read again either way: the roster as the server has it
+        await fetchRoster();
+      }
     });
   };
 
@@ -391,7 +398,10 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           <IconButton
             size="small"
             aria-label={t("litterRoster.editKit", { position })}
-            onClick={() => setEditBunnyId(bunny.id)}
+            onClick={() => {
+              openNext.current = false; // another step: no next kit opens
+              setEditBunnyId(bunny.id);
+            }}
           >
             <EditIcon fontSize="small" />
           </IconButton>
@@ -415,7 +425,10 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
                 type="button"
                 className="sb-btn sb-btn-sm"
                 disabled={isTooYoung || atCap}
-                onClick={() => setPromoteBunnyId(bunny.id)}
+                onClick={() => {
+                  openNext.current = false;
+                  setPromoteBunnyId(bunny.id);
+                }}
               >
                 {t("litterRoster.registerButton")}
               </button>
