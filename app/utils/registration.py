@@ -555,7 +555,8 @@ def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
     if same and bunny_id is not None:  # never another kit's rabbit as the answer for this row
         row = Bunny.get_or_none(Bunny.id == bunny_id)
         same = row is not None and row.individual_id == found.id
-    readable = found.current_herd.genebank_id in getattr(actor, "accessible_genebanks", ())
+    holder = found.current_herd  # None for a rabbit that left every herd: then not readable here
+    readable = holder is not None and holder.genebank_id in getattr(actor, "accessible_genebanks", ())
     if not readable:
         raise RosterActionError(409, "registration_key_reused", KEY_REUSED)
     if not same:
