@@ -1441,4 +1441,37 @@ describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
     render(form(doc()));
     expect(pressed("Köpt kanin")).toBe("false");
   });
+
+  it("takes a reading that comes later, until the handler has chosen or typed", () => {
+    const { rerender } = render(form(doc()));
+    expect(pressed("Köpt kanin")).toBe("false");
+    rerender(form(doc({ cert_format: "digitalt_v2" })));
+    expect(pressed("Köpt kanin")).toBe("true");
+    expect(screen.queryByText(/Jämför varje rad/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ny kanin" }));
+    rerender(form(doc({ cert_format: "v1_pdf" })));
+    expect(pressed("Köpt kanin")).toBe("false");
+    cleanup();
+    const typed = render(form(doc()));
+    fireEvent.change(input("Namn"), { target: { value: "Kanel" } });
+    typed.rerender(form(doc({ held_elsewhere: held })));
+    expect(pressed("Köpt kanin")).toBe("false");
+  });
+
+  it("skips the document from Köpt kanin too", () => {
+    const onSkip = vi.fn();
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({ cert_format: "digitalt_v2" })}
+        colors={["viltgrå"]}
+        canSave
+        buyer="G9001"
+        onSaved={() => undefined}
+        onSkip={onSkip}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Hoppa över" }));
+    expect(onSkip).toHaveBeenCalled();
+  });
 });

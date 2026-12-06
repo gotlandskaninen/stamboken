@@ -1487,11 +1487,14 @@ anmält köp, kön, årsrapportens foto) och en post med en årsblankett får in
 I intygsformuläret är **Köpt kanin** ett tredje val bredvid **Ny kanin** och **Pappersintyg på en kanin som
 finns** (Jonas 2026-12-06). Det är förvalt när dokumentet har `held_elsewhere` eller fotot är ett digitalt
 intyg (`cert_format` `digitalt_v2` eller `v1_pdf`), och visar kaninen, säljdatum och knappen som skickar begäran.
+Förvalet följer en inläsning som kommer senare, tills handläggaren har valt eller skrivit något. Ett sparat eller
+klart intyg med `held_elsewhere` visar samma panel under maskningen. Ett dokument ger en begäran: medan den väntar
+svarar POST 409.
 
 ### `GET /api/v2/inkorg/{id}/forsaljningsbegaran/kanin?q=…`
 
 **Vem:** handläggaren. Kaninen i postens genbank som `q` anger: individnumret (också `M1173 2511`) eller
-intygsnumret, pappersintygets eller det digitala. Svaret har samma form som `held_elsewhere`. 404 när ingen
+intygsnumret, pappersintygets (före det digitala, och mellanslag räknas inte) eller det digitala. Svaret har samma form som `held_elsewhere`. 404 när ingen
 kanin i genbanken har numret, 409 när kaninen redan står i postens besättning, är död eller saknar intyg, och
 400 när posten saknar besättning.
 

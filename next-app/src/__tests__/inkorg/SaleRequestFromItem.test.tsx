@@ -141,6 +141,39 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     expect(createSaleRequest).not.toHaveBeenCalled();
   });
 
+  it("keeps the form when the send is refused", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, title: "Conflict", detail: "Redan skickad." },
+    });
+    show(held());
+    dateAndSend();
+    expect(await screen.findByText("Redan skickad.")).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText(/begäran till G9002 väntar/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("searches once, for the number in the box, and Enter on an empty box asks nothing", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    findSaleRabbit.mockReturnValue(new Promise((r) => (answer = r)));
+    show(null);
+    const query = screen.getByLabelText("Individnummer eller intygsnummer");
+    fireEvent.submit(query.closest("form")!);
+    expect(findSaleRabbit).not.toHaveBeenCalled();
+    fireEvent.change(query, { target: { value: "100533" } });
+    fireEvent.submit(query.closest("form")!);
+    await waitFor(() => expect(query).toHaveAttribute("readonly"));
+    fireEvent.submit(query.closest("form")!);
+    expect(findSaleRabbit).toHaveBeenCalledTimes(1);
+    answer({ ok: true, data: held() });
+    expect(
+      await screen.findByText("G2-2501 Kanel står i besättning G9002."),
+    ).toBeInTheDocument();
+    expect(query).not.toHaveAttribute("readonly");
+  });
+
   it("asks for a rabbit sold outside the genebank too: genbanksansvarig answers", () => {
     show(held({ herd: "GX1" }));
     expect(
@@ -161,7 +194,7 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
         /begäran till G9002 väntar på svar/,
       ],
       [held(), true, null, /Välj postens besättning/],
-      [held(), false, "G9001", /Ta ärendet/],
+      [held(), false, "G9001", /G2-2501 Kanel står i besättning G9002/],
     ];
     for (const [h, canAsk, buyer, text] of cases) {
       show(h, canAsk, buyer);

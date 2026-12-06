@@ -29,9 +29,10 @@ import {
 import { missingRows, ReconcileTable } from "./ReconcileTable";
 import { SaleRequestFromItem } from "./SaleRequestFromItem";
 
+import styles from "../inkorg.module.css";
+
 /** A digital certificate, on screen or printed: the rabbit is registered, so most likely bought. */
 const DIGITAL_FORMATS = ["digitalt_v2", "v1_pdf"];
-import styles from "../inkorg.module.css";
 
 const RECOMPUTE_MS = 250; // after the last keystroke
 // The table looks the registry up through …/avstamning, not number by number.
@@ -100,12 +101,15 @@ export function CertificateForm({
   );
   const [rex, setRex] = useState(false);
   // "Köpt kanin" (#374): first when the rabbit is in another herd, or the photo is of a digital certificate
-  // (as PR #446 reads the formats).
-  const [buying, setBuying] = useState(
-    () =>
-      doc.held_elsewhere != null ||
-      DIGITAL_FORMATS.includes(doc.cert_format ?? ""),
-  );
+  // (as PR #446 reads the formats), until the handler chooses or types; a reading that comes later counts too.
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const buying =
+    choice ??
+    (!touched &&
+      (doc.held_elsewhere != null ||
+        DIGITAL_FORMATS.includes(doc.cert_format ?? "")));
+  const readOf = (key: string) =>
+    latest?.fields[key]?.value ?? latest?.fields[key]?.read;
   // Bumped at once on every change: an answer is shown only beside the values it was asked for.
   const [version, setVersion] = useState(0);
   const setMode = (value: SaveMode) => {
@@ -238,7 +242,7 @@ export function CertificateForm({
             " Be uppfödaren om ett större foto, skriv av fälten, eller klicka Tolka igen för att tolka det ändå."}
         </p>
       )}
-      {latest && !applied && (
+      {latest && !applied && !buying && (
         <p className={styles.note}>
           Bildtolkningen har läst fotot.{" "}
           <button
@@ -250,7 +254,7 @@ export function CertificateForm({
           </button>
         </p>
       )}
-      {latest && applied && (
+      {latest && applied && !buying && (
         <p className={styles.note}>
           Jämför varje rad med fotot innan du sparar. Rader där tolkningen var
           osäker eller där pappret avviker från registret är tomma: skriv av dem
@@ -274,7 +278,7 @@ export function CertificateForm({
             className="sb-btn sb-btn-secondary sb-btn-sm"
             aria-pressed={!buying && mode === value}
             onClick={() => {
-              setBuying(false);
+              setChoice(false);
               setMode(value);
             }}
           >
@@ -285,7 +289,7 @@ export function CertificateForm({
           type="button"
           className="sb-btn sb-btn-secondary sb-btn-sm"
           aria-pressed={buying}
-          onClick={() => setBuying(true)}
+          onClick={() => setChoice(true)}
         >
           Köpt kanin
         </button>
@@ -297,17 +301,25 @@ export function CertificateForm({
       <section className={styles.card} aria-label="Det intyget visar">
         {header}
         <SaleRequestFromItem
+          key={JSON.stringify([buyer, doc.held_elsewhere])} // a refresh that moves the rabbit starts over
           itemId={itemId}
           documentId={doc.id}
           held={doc.held_elsewhere ?? null}
           read={String(
-            latest?.fields.individual?.value ??
-              latest?.fields.individual?.read ??
-              "",
+            readOf("individual") ?? readOf("paper_certificate") ?? "",
           )}
           buyer={buyer}
           canAsk={canSave}
         />
+        <div className={styles.row}>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={onSkip}
+          >
+            Hoppa över
+          </button>
+        </div>
       </section>
     );
 

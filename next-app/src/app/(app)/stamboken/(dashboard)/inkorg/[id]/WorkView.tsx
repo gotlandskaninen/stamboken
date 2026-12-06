@@ -60,7 +60,7 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import { AskBreeder } from "./AskBreeder";
-import { EscalatedSaleCard } from "./SaleRequestFromItem";
+import { EscalatedSaleCard, SaleRequestFromItem } from "./SaleRequestFromItem";
 import { ChooseHerd } from "./ChooseHerd";
 import { CertificateForm } from "./CertificateForm";
 import { MailFacts, MailThread, SenderUnconfirmed } from "./MailFacts";
@@ -1296,6 +1296,24 @@ export function WorkView({
               </button>
             </div>
           )}
+          {/* A saved certificate of a rabbit in another herd still asks for the sale (#374). */}
+          {doc?.doc_type === "intyg" &&
+            !purchase &&
+            doc.held_elsewhere &&
+            (doc.status === "sparad" || doc.status === "klar") && (
+              <div className={styles.card}>
+                <h2 className={styles.cardTitle}>Köpt kanin</h2>
+                <SaleRequestFromItem
+                  key={JSON.stringify([item.herd, doc.held_elsewhere])}
+                  itemId={item.id}
+                  documentId={doc.id}
+                  held={doc.held_elsewhere}
+                  read={doc.individual ?? ""}
+                  buyer={item.herd ?? null}
+                  canAsk={saving}
+                />
+              </div>
+            )}
         </section>
       </div>
     </div>

@@ -1184,6 +1184,32 @@ describe("WorkView: a sale request at genbanksansvarig (#374)", () => {
   });
 });
 
+describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () => {
+  it("still asks for the sale beside masking and once done", () => {
+    const held = {
+      number: "G9002-2501",
+      name: "Kanel",
+      herd: "G9002",
+      waiting: null,
+    };
+    for (const status of ["sparad", "klar"] as const) {
+      render(
+        view(item({ documents: [doc({ status, held_elsewhere: held })] })),
+      );
+      expect(screen.getByRole("heading", { name: "Köpt kanin" })).toBeVisible();
+      expect(
+        screen.getByText("G9002-2501 Kanel står i besättning G9002."),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
+      ).toBeTruthy();
+      cleanup();
+    }
+    render(view(item()));
+    expect(screen.queryByRole("heading", { name: "Köpt kanin" })).toBeNull();
+  });
+});
+
 describe("WorkView: a sex-change request (#368)", () => {
   const request = (sex_change: InboxDetail["sex_change"]) =>
     item({

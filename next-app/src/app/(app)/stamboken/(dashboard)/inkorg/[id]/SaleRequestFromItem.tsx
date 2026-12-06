@@ -63,28 +63,26 @@ export function SaleRequestFromItem({
     );
   if (!buyer)
     return (
-      <p className={styles.muted}>
-        Välj postens besättning för att skapa en försäljningsbegäran: den är
-        köparen.
-      </p>
-    );
-  if (!canAsk)
-    return (
       <section aria-label="Köpt kanin" className={styles.saleRequest}>
         {where}
         <p className={styles.muted}>
-          Ta ärendet för att skicka en försäljningsbegäran.
+          Välj postens besättning för att skapa en försäljningsbegäran: den är
+          köparen.
         </p>
       </section>
     );
+  // The item's note says how to go on: take it, or work on.
+  if (!canAsk) return where;
 
-  const search = () =>
+  const search = () => {
+    if (pending || !query.trim()) return; // Enter too
     start(async () => {
       setError(null);
       const res = await findSaleRabbit(itemId, query.trim(), env);
       if (res.ok) setFound(res.data);
       else setError(res.problem.detail);
     });
+  };
   const send = () =>
     start(async () => {
       if (!found) return;
@@ -121,6 +119,7 @@ export function SaleRequestFromItem({
           id={queryId}
           className="sb-input"
           value={query}
+          readOnly={pending} // a late answer belongs to the number it was asked for
           placeholder="M1173-2511 eller 100533"
           autoComplete="off"
           spellCheck={false}
