@@ -307,6 +307,8 @@ export function RegisterRabbitDialog({
   const needsCount =
     !!breeding &&
     (breeding.litter_size6w == null || !!breeding.litter_size6w_preliminary);
+  // A litter without a count born: the registration writes the count asked for here
+  const needsBorn = !!breeding && breeding.litter_size == null;
   // The litter_size6w field lifts "litter_size6w_required": it is saved with the registration
   const canIssueCertificate =
     !!suggestion?.can_issue_certificate ||
@@ -337,37 +339,14 @@ export function RegisterRabbitDialog({
     setSelectedPosition(null);
   };
 
-  const translateBackendError = (raw: string): string => {
-    // Map backend ValueError keys to localized messages
-    const max = suggestion?.certified_max_count ?? 0;
-    const used = suggestion?.certified_count ?? 0;
-    switch (raw) {
-      case "max_reached":
-        return t("addRabbit.errorMaxReached");
-      case "litter_size":
-        return t("addRabbit.errorLitterSize");
-      case "position_taken":
-        return t("addRabbit.errorPositionTaken", {
-          position: selectedPosition,
-        });
-      case "position_out_of_range":
-        return t("addRabbit.errorPositionRange");
-      case "litter_size6w_required":
-        return t("addRabbit.errorLitterSize6wRequired");
-      case "certificate_quota_exceeded":
-        return t("addRabbit.errorCertificateQuotaExceeded", { max, used });
-      case "roster_alive_exceeds_6w":
-        return t("addRabbit.errorRosterOutOfSync");
-      default:
-        return raw;
-    }
-  };
-
   const handleSubmit = (resolution?: NumberResolution) => {
     setError(null);
     startTransition(async () => {
       const litter = breedingId
-        ? { breeding_id: breedingId }
+        ? {
+            breeding_id: breedingId,
+            ...(needsBorn ? { litter_size: parseInt(litterSize) } : {}),
+          }
         : {
             mother: motherNumber!,
             father: fatherNumber!,
@@ -416,7 +395,7 @@ export function RegisterRabbitDialog({
         setConflict(null);
         // the mating changed since it was named: show the current one before the user saves again
         if (result.errorTitle === "mating_changed") await fetchSuggestion();
-        setError(translateBackendError(result.error));
+        setError(result.error);
       }
     });
   };
@@ -939,6 +918,20 @@ export function RegisterRabbitDialog({
               fullWidth
             />
 
+            {/* Count born: the litter has none yet, and the registration saves it */}
+            {needsBorn && (
+              <TextField
+                label={t("breeding.totalBorn")}
+                value={litterSize}
+                onChange={(e) => setLitterSize(e.target.value)}
+                type="number"
+                size="small"
+                fullWidth
+                required
+                slotProps={{ htmlInput: { min: 1 } }}
+              />
+            )}
+
             {/* Litter size 6w: missing, or preliminary until the certificate confirms it */}
             {needsCount && (
               <Box
@@ -1137,6 +1130,7 @@ export function RegisterRabbitDialog({
                 !(litterOrder && paper)) ||
               (shortcut && (!litterSize || !litterSize6w)) ||
               (needsCount && !litterSize6w) ||
+              (needsBorn && !(parseInt(litterSize) >= 1)) ||
               (paper && (!paperCertificate || !paperNumberReady)) ||
               (showUnlocked && selectedPosition == null)
             }

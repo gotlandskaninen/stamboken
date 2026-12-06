@@ -581,6 +581,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
           id: 4,
           birth_date: "2025-05-10",
           litter_number: 1,
+          litter_size: 5,
           litter_size6w: 4,
         }}
       />,
@@ -625,6 +626,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
           id: 4,
           birth_date: "2025-05-10",
           litter_number: 2,
+          litter_size: 5,
           litter_size6w: 4,
         }}
       />,
@@ -847,6 +849,94 @@ describe("RegisterRabbitDialog on a litter with a preliminary count", () => {
         expect.objectContaining({ breeding_id: 4, litter_size6w: 3 }),
         "prod",
       ),
+    );
+  }, 20000);
+});
+
+describe("RegisterRabbitDialog on a litter without a count born", () => {
+  const open = async (litter_size: number | null) => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+      },
+    });
+    checkIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        stamboken_number: "G1-2511",
+        paper_number: "G1-2511",
+        status: "match",
+        conflicts: [],
+        choices: [],
+        actions: [],
+      },
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={{
+          id: 4,
+          birth_date: "2025-05-10",
+          litter_number: 1,
+          litter_size,
+          litter_size6w: 3,
+        }}
+      />,
+    );
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2511" } },
+    );
+    await waitFor(() => expect(checkIndividualNumber).toHaveBeenCalled());
+  };
+
+  it("asks for Antal födda, keeps Registrera off until it is filled, and sends it", async () => {
+    registerIndividual.mockClear();
+    await open(null);
+    const save = screen.getByRole("button", { name: "Registrera" });
+    const born = screen.getByRole("spinbutton", { name: /^Antal födda/ });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(born, { target: { value: "5" } });
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(registerIndividual).toHaveBeenCalledWith(
+        expect.objectContaining({ breeding_id: 4, litter_size: 5 }),
+        "prod",
+      ),
+    );
+  }, 20000);
+
+  it("does not ask when the litter has a count born, and sends none", async () => {
+    registerIndividual.mockClear();
+    await open(5);
+    expect(
+      screen.queryByRole("spinbutton", { name: /^Antal födda/ }),
+    ).toBeNull();
+    const save = screen.getByRole("button", { name: "Registrera" });
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save);
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalled());
+    expect(registerIndividual.mock.calls[0][0]).not.toHaveProperty(
+      "litter_size",
     );
   }, 20000);
 });
