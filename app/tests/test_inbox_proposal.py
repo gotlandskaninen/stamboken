@@ -296,6 +296,16 @@ class TestPedigree(ProposalTest):
         proposal = self.propose(reading(far=ancestor("G9003", "2311")))
         self.assertIn("Far: G9003-2311 har ett kullsyskon av samma kön", " ".join(self.texts(proposal, False)))
 
+    def test_a_kennel_name_shared_by_the_litter_still_tells_it_apart(self):
+        # "Max von Ekudden" and "Mats von Ekudden" are alike by their shared kennel name; the name read is Max's
+        # when it is nearer his than his brother's.
+        for number, name in (("G9003-2311", "Max von Ekudden"), ("G9003-2312", "Mats von Ekudden")):
+            db.Individual.update(name=name).where(db.Individual.number == number).execute()
+        for name, source in (("Max von Ekudden", "läst"), ("Mats von Ekudden", "osäker"), ("", "osäker")):
+            with self.subTest(name=name):
+                proposal = self.propose(reading(far=ancestor("G9003", "2311", name)))
+                self.assertEqual(self.source(proposal, "father")[0], source)
+
     def test_a_littermate_of_the_other_sex_or_name_is_caught(self):
         for number, name in (("2312", "Max"), ("2313", "Max")):  # Mats is a brother, Maja a sister of Max
             with self.subTest(number):

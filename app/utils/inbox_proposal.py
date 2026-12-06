@@ -146,12 +146,17 @@ def _count(text):
     return int(match[1]) if match else None
 
 
+def _letters(name):
+    return re.sub(r"[^A-Z]", "", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().upper())
+
+
 def _same_name(a, b):
-    a, b = (
-        re.sub(r"[^A-Z]", "", unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().upper())
-        for s in (a, b)
-    )
+    a, b = _letters(a), _letters(b)
     return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
+
+
+def _likeness(a, b):
+    return difflib.SequenceMatcher(None, _letters(a), _letters(b)).ratio()
 
 
 def _has_certificate(rabbit):
@@ -166,7 +171,9 @@ def _littermate_doubt(rabbit, name):
     """
     Littermates share their parents and their birth date, so nothing in the pedigree tells them apart, and a
     misread individual digit lands exactly on one. A rabbit with a littermate of its sex (or of an unknown sex)
-    is therefore only told apart by its name: the doubt, unless the name read is its own and no such littermate's.
+    is therefore only told apart by its name: the doubt, unless the name read is its own and nearer it than any
+    such littermate's. Nearer, not merely unlike: a litter often shares a kennel name ("… von Ekudden"), and then
+    every name in it is alike.
     """
     if rabbit.breeding_id is None:
         return None
@@ -176,13 +183,10 @@ def _littermate_doubt(rabbit, name):
     alike = [m for m in mates if not (rabbit.sex and m.sex) or _sex(m.sex) == _sex(rabbit.sex)]
     if not alike:
         return None
-    if (
-        name
-        and rabbit.name
-        and _same_name(name, rabbit.name)
-        and not any(_same_name(name, m.name or "") for m in alike)
-    ):
-        return None
+    if name and rabbit.name and _same_name(name, rabbit.name):
+        own = _likeness(name, rabbit.name)
+        if all(_likeness(name, m.name or "") < own for m in alike):
+            return None
     return f"{rabbit.number} har ett kullsyskon av samma kön, och namnet på intyget skiljer dem inte åt"
 
 
