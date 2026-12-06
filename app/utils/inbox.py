@@ -1380,11 +1380,13 @@ def item_detail(item, user):
     arrived = next((e.detail or {} for e in events if e.kind == "inkommen"), {})
     mail = (e.detail for e in events if e.detail and e.kind in ("inkommen", "svar"))
     sent = questions_sent(item)
-    sale_ended = {  # a document a request's answer made done (_document_status's "avfardad"): how it ended
-        e.detail["document"]: e.detail.get("state")
-        for e in events
-        if e.kind == SALE_REQUEST_ENDED and (e.detail or {}).get("document")
-    }
+    sale_ended = {}  # a document a request's answer made done (_document_status's "avfardad"): how it ended
+    for e in events:
+        detail = e.detail or {}
+        if e.kind == SALE_REQUEST_ENDED and detail.get("document"):
+            sale_ended[detail["document"]] = detail.get("state")
+        elif e.kind == "dokument" and "dismissed" in detail.get("fields", []):
+            sale_ended.pop(detail.get("document"), None)  # reopened or dismissed by hand since
     return {
         **items_json([item])[0],
         "subject": arrived.get("subject"),

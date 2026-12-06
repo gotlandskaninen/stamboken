@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import { useMode } from "@/lib/mode-context";
@@ -59,7 +60,7 @@ export function SaleRequestFromItem({
     </p>
   );
   if (found?.waiting) {
-    const { herd, escalated, request } = found.waiting;
+    const { herd, escalated, request, item } = found.waiting;
     return (
       <section aria-label="Köpt kanin" className={styles.saleRequest}>
         {where}
@@ -68,6 +69,11 @@ export function SaleRequestFromItem({
             ? "Försäljningsbegäran ligger hos genbanksansvarig, som svarar i säljarens ställe."
             : `En försäljningsbegäran till ${herd} väntar på svar.`}
         </p>
+        {item && (
+          <Link prefetch={false} href={`/stamboken/inkorg/${item}`}>
+            Öppna begäran
+          </Link>
+        )}
         {request && (
           <button
             type="button"
@@ -130,7 +136,14 @@ export function SaleRequestFromItem({
         env,
         !!found.decides,
       );
-      if (!res.ok) return setError(res.problem.detail);
+      if (!res.ok) {
+        setError(res.problem.detail);
+        // The register changed meanwhile (the seller can be asked now, the rabbit moved): show it as it is.
+        if (res.problem.status !== 409) return;
+        const again = await findSaleRabbit(itemId, found.number, env);
+        if (again.ok) setFound(again.data);
+        return;
+      }
       // Registered: the document is done, and the refresh shows it so.
       if (res.data.state === "vantar")
         setFound({ ...found, waiting: { id: res.data.id, herd: found.herd } });

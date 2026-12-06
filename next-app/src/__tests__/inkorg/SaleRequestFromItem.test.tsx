@@ -47,6 +47,7 @@ const show = (
   canAsk = true,
   buyer: string | null = "G9001",
   read = "",
+  search = true,
 ) =>
   render(
     <SaleRequestFromItem
@@ -56,6 +57,7 @@ const show = (
       read={read}
       buyer={buyer}
       canAsk={canAsk}
+      search={search}
     />,
   );
 
@@ -229,6 +231,32 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
     decides: true,
   };
 
+  it("asks the seller when the seller can be asked after all (Opus 2026-12-06)", async () => {
+    const askable =
+      "Säljaren kan få frågan. Skicka en försäljningsbegäran i stället.";
+    createSaleRequest.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: askable },
+    });
+    findSaleRabbit.mockResolvedValue({
+      ok: true,
+      data: held({ decides: false }),
+    });
+    show(held({ decides: true }), true, "G9001", "", false);
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2026-06-01" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(askable);
+    expect(findSaleRabbit).toHaveBeenCalledWith(12, "G2-2501", "prod");
+    expect(
+      await screen.findByRole("button", { name: "Skicka försäljningsbegäran" }),
+    ).toBeInTheDocument();
+  });
+
   it("registers the sale at once when nobody can be asked", async () => {
     createSaleRequest.mockResolvedValue({
       ok: true,
@@ -295,6 +323,19 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
     await waitFor(() =>
       expect(approveSaleRequest).toHaveBeenCalledWith(7, "2026-06-01", "prod"),
     );
+  });
+
+  it("opens another item's escalated request where it is answered", () => {
+    show(
+      held({ waiting: { id: 5, herd: "G9002", escalated: true, item: 44 } }),
+    );
+    expect(screen.getByRole("link", { name: "Öppna begäran" })).toHaveAttribute(
+      "href",
+      "/stamboken/inkorg/44",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Svara i säljarens ställe" }),
+    ).not.toBeInTheDocument();
   });
 
   it("takes a pasted sale date", () => {

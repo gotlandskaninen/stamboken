@@ -110,14 +110,15 @@ export interface HeldElsewhere {
   /** Nobody can ask the seller, and the user is genbanksansvarig: the sale is registered at once (#450). */
   decides?: boolean;
   /**
-   * The request already waiting for it to the item's herd; `escalated`: at genbanksansvarig, and `request` for one,
-   * who answers it in the seller's place (#450).
+   * The request already waiting for it to the item's herd; `escalated`: at genbanksansvarig, and for one `request`,
+   * made from this item and answered here in the seller's place (#450), or `item`: its escalation, which answers it.
    */
   waiting: {
     id: number;
     herd: string;
     escalated?: boolean;
     request?: EscalatedSale | null;
+    item?: number | null;
   } | null;
 }
 

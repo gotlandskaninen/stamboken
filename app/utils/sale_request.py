@@ -268,7 +268,7 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
     sent = {"request": request.id, "number": rabbit.number, "seller": request.from_herd.herd, "document": document.id}
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
         inbox.log_event(item, user, SENT, **sent, direct=True)
-        _register(request, user, request.sale_date, manager=True)
+        _register(request, user, request.sale_date, manager=True, grant=inbox.InboxGrant(item, user, document))
         return SaleRequest.get_by_id(request.id)  # _end updated the row, not this instance
     inbox.log_event(item, user, SENT, **sent)
     if item.state != "vantar_uppfodare":
@@ -496,9 +496,9 @@ def _ended(request, state, user, told, note):
     The item it was made from (unless purged) gets the end in its history, also when it no longer waits: Ångra then no
     longer puts back a wait that is over. An answer makes the request's document done, with the sale read off it gone,
     unless it was saved and its copy is still to be made. An item that waited for its requests (no question since)
-    waits while one of them does. Otherwise it closes ("klar") once no document is left, when it waited or its handler
-    has it ("tagen"); it goes back to its handler ("tagen") when it waited and the request was taken back or a
-    document is left.
+    waits while one of them does. Otherwise it closes ("klar") once no document is left and none of its requests
+    waits, when it waited or its handler has it ("tagen"); it goes back to its handler ("tagen") when it waited and
+    the request was taken back or a document is left.
     Otherwise its handler gets a notice. A sender the answer's mail did not tell (an ordinary sale settled it, or the
     sender has no address) gets inlasning.klar.
     """
@@ -523,10 +523,11 @@ def _ended(request, state, user, told, note):
         done = {"document": document.id}  # inbox.sale_ended_since: a reading made meanwhile is not stored
     inbox.log_event(item, user, ENDED_EVENT, request=request.id, state=state, note=note, **done)
     waited = sent is not None and waits_for_sales(item)
-    if waited and _waiting_on(item).exists():
+    pending = _waiting_on(item).exists()
+    if waited and pending:
         return  # it waits for its other requests (#450)
     left = item.documents.where(InboxDocument.done_at.is_null(True)).exists()
-    if state != "atertagen" and not left and (waited or item.state == "tagen"):
+    if state != "atertagen" and not left and not pending and (waited or item.state == "tagen"):
         to = "klar"
     elif waited:
         to = "tagen"
@@ -670,9 +671,12 @@ def approve(user, request_id, sale_date=None) -> SaleRequest:
     return SaleRequest.get_by_id(request.id)
 
 
-def _register(request, user, when, manager):
-    """The sale itself, dated `when` (IndividualRefused, HerdTrackingError), and the request approved with it."""
-    record_sale(user, request.individual_id, request.to_herd.herd, when.isoformat())
+def _register(request, user, when, manager, grant=None):
+    """
+    The sale itself, dated `when` (IndividualRefused, HerdTrackingError), and the request approved with it. A sale
+    registered from an item's certificate (`grant`) is traced to it, so the item is kept (inbox.saved_items).
+    """
+    record_sale(user, request.individual_id, request.to_herd.herd, when.isoformat(), grant=grant)
     holder = current_holder_row(request.individual_id)
     _decided(request, user, "godkand", manager=manager, sale_date=when, herd_tracking_id=holder.id)
 
@@ -902,7 +906,8 @@ def _held_json(item, rabbit, holder, user):
     """
     The rabbit, the herd holding it and the request waiting for it to the item's herd, as the item shows them to
     `user`. `decides`: a request would go to genbanksansvarig, and `user` is one, who registers the sale directly
-    (#450); a waiting request at genbanksansvarig is answered on the item by one (`request`, as escalation_json's).
+    (#450); a waiting request at genbanksansvarig is answered on the item by one (`request`, as escalation_json's)
+    when the item made it, and otherwise on its escalation (`item`).
     """
     waiting = (
         SaleRequest.select()
@@ -918,13 +923,15 @@ def _held_json(item, rabbit, holder, user):
     )
     manager = item.herd_id is not None and inbox.manages(user, item.herd.genebank_id)
     if waiting is not None:
-        at_managers = escalated(waiting)
-        answers = at_managers and manager
+        escalation = _escalations(waiting).where(InboxItem.state.in_(inbox.OPEN_STATES)).first()  # as escalated()
+        own = waiting.inbox_item_id == item.id  # an answer here ends its document; another's is answered there
+        answers = escalation is not None and manager
         waiting = {
             "id": waiting.id,
             "herd": waiting.from_herd.herd,
-            "escalated": at_managers,
-            "request": {**_json(waiting, "seller", {waiting.id}), "seller": holder.herd} if answers else None,
+            "escalated": escalation is not None,
+            "request": {**_json(waiting, "seller", {waiting.id}), "seller": holder.herd} if answers and own else None,
+            "item": escalation.id if answers and not own else None,
         }
     return {
         "number": rabbit.number,

@@ -404,7 +404,8 @@ postens försäljningsbegäranden till köparbesättningens huvudmedlem (`"to": 
 `at`, `status` (som ovan) och `sale`, läget för begäran mejlet gäller eller `null`. Mottagaren står aldrig med.
 Frågornas mejl syns på sina händelser, och mejlen till säljaren är säljarens. Ett dokument som ett svar på en
 försäljningsbegäran gjorde klart har `sale_ended` (`godkand` eller `avvisad`), och gränssnittet skriver då
-"Försäljningen godkänd" eller "Försäljningen avvisad" i stället för "Avfärdat".
+"Försäljningen godkänd" eller "Försäljningen avvisad" i stället för "Avfärdat". Har handläggaren öppnat eller
+avfärdat dokumentet för hand sedan dess faller `sale_ended` bort.
 
 | `kind` | `detail` |
 |---|---|
@@ -1495,9 +1496,10 @@ individnumret, också där tolkningen var osäker och med mellanslag i stället 
 sedan intygsnumret, pappersintygets eller det digitala. Båda slås upp i postens genbank. Har handläggaren
 skickat en begäran från dokumentet visar `held_elsewhere` den så länge den väntar. `herd` kan vara GX1 eller MX1, och då går begäran direkt till
 genbanksansvarig. `waiting` är begäran som redan väntar från den besättningen till postens
-(`{"id": 5, "herd": "G2", "escalated": false, "request": null}`). `escalated` säger att den ligger hos
-genbanksansvarig, och för en genbanksansvarig är `request` begäran som i `sale_request` nedan, så att hen svarar
-i säljarens ställe direkt på posten (#450). `decides` är sant när begäran skulle gå till genbanksansvarig och
+(`{"id": 5, "herd": "G2", "escalated": false, "request": null, "item": null}`). `escalated` säger att den ligger
+hos genbanksansvarig. För en genbanksansvarig är `request` begäran som i `sale_request` nedan när den skickades från
+posten, så att hen svarar i säljarens ställe direkt på posten (#450). En annan posts begäran, eller köparens egen
+från Min besättning, besvaras på sin egen post: `item` är id:t för dess öppna eskaleringspost. `decides` är sant när begäran skulle gå till genbanksansvarig och
 användaren är genbanksansvarig för postens besättning: då registreras försäljningen direkt (se nedan). En begäran till en
 tidigare innehavare räknas inte, eftersom en ny begäran ersätter den. En post för en annan funktion (`ref_type`:
 anmält köp, kön, årsrapportens foto) och en post med en årsblankett får inget `held_elsewhere`, eftersom
@@ -1543,14 +1545,16 @@ under låset (annars 409). Ingen ny post skapas i kön. Försäljningen registre
 godkänner i säljarens ställe, och svaret är 201 med `"state": "godkand"`. Händelsen `forsaljning` får
 `"direct": true`, och historiken säger att försäljningen registrerades direkt. Avsändaren får
 `forsaljning.svar` och inte `forsaljning.skickad`. Säljaren i genbanken får `forsaljning.avgjord` om
-huvudmedlemmen har e-post. En säljare med konto men utan e-post får ingen notis.
+huvudmedlemmen har e-post. En säljare med konto men utan e-post får ingen notis. Försäljningen spåras till
+intyget som andra skrivningar genom posten ("inlagd från foto av"), så posten gallras inte bort.
 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
 dokumentet klart och tar bort försäljningen som lästes av fotot (händelsen får då `document`). Ett sparat
 intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så
 länge någon av dem väntar (#450). Annars flyttas posten bara medan den väntar på sina begäranden, alltså när
-ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
+ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Ingen av
+dem stänger posten medan en annan av postens begäranden väntar. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
 `forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
 har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
 köparen tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen `svar`, också när
