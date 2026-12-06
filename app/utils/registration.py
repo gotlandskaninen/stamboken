@@ -209,6 +209,9 @@ def _apply_certificate(individual, certificate_type, user_id):
 # Fate values that count as "not a keeper": excluded from the promotion order, so they never block the order gate.
 _NON_KEEPER_FATES = ["registered", "died", "culled", "kept_unregistered", "sold_unregistered"]
 
+LITTER_REGISTERED_MEANWHILE = (
+    "Kullen registrerades samtidigt. Öppna kullen och kontrollera den innan du registrerar igen."
+)
 MATING_CHANGED = "Parningen har ändrats sedan formuläret öppnades. Kontrollera uppgifterna och registrera igen."
 CERTIFICATE_UNUSABLE = "Intygsnumret kan inte användas. Kontakta genbanksansvarig."
 # The report's member never reads NO_LITTER_NUMBER: an older litter without a number that has rabbits (option 1).
@@ -594,11 +597,12 @@ def register_rabbit(
                 mating = plan["mating"]
                 # the open mating's row in the same ascending call: its mating date may count in another year
                 lock_herd_year(plan["herd"], plan["birth_date"].year, also=mating.id if mating else None)
-                # Under the locks: a litter of these parents registered meanwhile is the existing one
+                # Under the locks: a litter of these parents registered meanwhile is refused, the dialog's
+                # numbers being planned for a litter that did not exist (a retry key comes later)
                 key = {key: plan[key] for key in ("mother", "father", "birth_date")}
-                if (meanwhile := Breeding.get_or_none(**key)) is not None:
-                    existing, plan = meanwhile, None
-                elif mating is not None:  # the locked row decides the rest: still the open mating, and its number now
+                if Breeding.get_or_none(**key) is not None:
+                    raise RosterActionError(409, "litter_registered_meanwhile", LITTER_REGISTERED_MEANWHILE)
+                if mating is not None:  # the locked row decides the rest: still the open mating, and its number now
                     locked = Breeding.get_or_none(Breeding.id == mating.id)
                     if not mating_unchanged(locked, mating):
                         raise RosterActionError(409, "mating_changed", MATING_CHANGED)

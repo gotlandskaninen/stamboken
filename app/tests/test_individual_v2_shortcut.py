@@ -435,6 +435,37 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "litter_order_conflict"))
         self.assertEqual(self._written(), before)
 
+    def _after_planning(self, change):
+        """Runs `change` after the registration planned its litter and before it takes the locks."""
+        from unittest import mock
+
+        from utils import registration
+
+        real = registration._plan_new_litter
+
+        def planned(*args, **kwargs):
+            result = real(*args, **kwargs)
+            change()
+            return result
+
+        return mock.patch("utils.registration._plan_new_litter", side_effect=planned)
+
+    def test_a_litter_registered_at_the_same_time_is_refused_not_joined(self):
+        self._login()
+        before = self._written()
+
+        def appears():
+            self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.parents[1])
+
+        with self._after_planning(appears):
+            response = self.client.post(URL, json=self._body())
+        self.assertEqual(
+            (response.status_code, response.get_json()["title"]),
+            (409, "litter_registered_meanwhile"),
+            response.get_json(),
+        )
+        self.assertEqual(self._written(), (before[0] + 1, before[1]))  # only the other writer's litter
+
     def test_a_right_lost_while_waiting_for_the_locks_writes_no_litter(self):
         """The digital right is checked again once every lock is held; a refusal rolls back the new litter."""
         from unittest import mock
