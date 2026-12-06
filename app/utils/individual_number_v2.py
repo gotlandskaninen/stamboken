@@ -1289,7 +1289,9 @@ def number_check(
         conflicts.append({"kind": "number_taken", "paper": canonical, "stamboken": stamboken, "holder": holder(taken)})
     owner = None
     if paper_certificate:
-        owner = Individual.get_or_none((Individual.certificate == paper_certificate) & others)
+        owner = Individual.get_or_none(
+            (fn.TRIM(Individual.certificate) == paper_certificate) & others
+        )  # a legacy row may hold spaces
         if owner is not None:
             litter = Breeding.get_or_none(Breeding.id == owner.breeding_id)
             known = mother is not None and father is not None and litter is not None
