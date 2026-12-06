@@ -95,6 +95,20 @@ afterEach(() => {
 });
 
 describe("ReportForm in link mode", () => {
+  it("link mode says under Hälsa that injuries need not be reported", () => {
+    render(linkForm(actions()));
+    const hint = screen.getByText(
+      "Skador på grund av olycksfall eller liknande behöver inte redovisas.",
+    );
+    expect(hint.closest("[hidden]")).toBeNull();
+    expect(document.querySelectorAll(`#${hint.id}`)).toHaveLength(1);
+    expect(
+      screen
+        .getByRole("radiogroup", { name: "Hälsa" })
+        .getAttribute("aria-describedby"),
+    ).toBe(hint.id);
+  });
+
   it("link mode never reads sb_mode", async () => {
     vi.useFakeTimers();
     const a = actions();
