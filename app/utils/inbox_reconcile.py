@@ -58,6 +58,7 @@ HIDDEN = "en kanin i en annan genbank"
 DIGITAL = "digitalt intyg"
 # A photo of a printed digital certificate: its number is a digital one, never a paper certificate (Jonas 2026-12-06).
 DIGITAL_PHOTO = "Ett foto av ett digitalt intyg sparas inte som pappersintyg: avfärda dokumentet."
+DIGITAL_FORMAT = f"Formatet är Digitalt med QR-kod. {DIGITAL_PHOTO}"
 NOT_SEARCHED = (
     "Posten har ingen genbank, och individnumret pekar inte ut en genbank du arbetar i. Inget jämförs med registret."
 )
@@ -197,6 +198,8 @@ def reconcile(item, document, body, user):
     found = {key: registry.rabbit(numbers[key]) if numbers[key] else None for key in _RABBITS}
     birth = _date(typed["birth_date"]) if typed["birth_date"] else None
     rows, checks = {}, []
+    if document.cert_format == "digitalt_v2":  # the handler has said so: …/spara refuses it, whatever is typed
+        checks.append(_check(False, DIGITAL_FORMAT))
 
     # The registry's side: the rabbit and its litter, or for a new rabbit the parents typed and their litter. Only
     # what the user may read is compared with, so that no status tells them more than a name would.
@@ -554,7 +557,7 @@ def _litters(view, fit):
 
 def digital_holder(value):
     """The rabbit whose digital certificate `value` is, or None. An integer column: 0100533 and 100 533 are 100533."""
-    value = re.sub(r"\s", "", value) if isinstance(value, str) else ""
+    value = re.sub(r"\s", "", value).lstrip("0") if isinstance(value, str) else ""  # 0000100533 too
     return (
         Individual.get_or_none(Individual.digital_certificate == int(value))
         if re.fullmatch(r"[0-9]{1,9}", value)
