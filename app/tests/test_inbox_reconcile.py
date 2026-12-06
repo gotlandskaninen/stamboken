@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import utils.database as db
 import utils.inbox as inbox
 import utils.inbox_proposal as inbox_proposal
-from utils.inbox_reconcile import HIDDEN, NOT_SEARCHED
+from utils.inbox_reconcile import DIGITAL_PHOTO, HIDDEN, NOT_SEARCHED
 
 from tests.ht_helpers import ht_row, make_individual
 from tests.inbox_fixtures import InboxTest
@@ -601,6 +601,100 @@ class TestCheckedAsSavingTakesIt(ReconcileTest):
                 self.assertEqual(self.row(answer, "paper_certificate"), row)
                 self.assertIn(digital, self.texts(answer, False))
                 self.assertNotIn("Intygsnumret är ledigt.", self.texts(answer))
+
+    def test_a_photo_of_the_rabbits_digital_certificate_is_never_saved_as_paper(self):
+        # A printed digital certificate read as a paper one (item 10, 2026-12-06): saving replaced the digital one.
+        rabbits = [("G9001-2411", "male", "Digge", {"certificate": None, "digital_certificate": 9001})]
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), rabbits)
+        own = "9001 är det digitala intyget på G9001-2411. " + DIGITAL_PHOTO
+        answer = self.reconcile(mode="pappersintyg", individual="G9001-2411", paper_certificate=" 9001").get_json()
+        self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "digitalt intyg"))
+        self.assertIn(own, self.texts(answer, False))
+        self.assertNotIn("ersätts det digitala", " ".join(self.texts(answer)))
+        # The rabbit's number not yet typed (it was unsure on the photo): whose certificate it is, never "ledigt".
+        answer = self.reconcile(mode="pappersintyg", individual="", paper_certificate="9001").get_json()
+        self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "G9001-2411"))
+        self.assertIn(own, self.texts(answer, False))
+        self.assertNotIn("Intygsnumret är ledigt.", self.texts(answer))
+        inbox.take(self.queue_item, self.manager, over=False)
+        body = {
+            "action": "pappersintyg",
+            "individual": "G9001-2411",
+            "paper_certificate": "9001",
+            "paper_number": "G9001-2411",
+        }
+        saved = self.post(f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **body)
+        self.assertEqual(saved.status_code, 409, saved.get_json())
+        self.assertIn(own, str(saved.get_json()))
+        # With a leading zero or a space inside it is the same number to the integer column: refused alike.
+        for typed in ("09001", "9 001", "0000009001"):
+            path = f"/{self.queue_item.id}/dokument/{self.document.id}/spara"
+            saved = self.post(path, **{**body, "paper_certificate": typed})
+            self.assertEqual(saved.status_code, 409, saved.get_json())
+        # Nor as a new rabbit's paper certificate.
+        saved = self.post(path, **{**TYPED, "action": "ny_kanin", "paper_certificate": "9001"})
+        self.assertEqual(saved.status_code, 409, saved.get_json())
+        self.assertIn(own, str(saved.get_json()))
+        rabbit = db.Individual.get(db.Individual.number == "G9001-2411")
+        self.assertEqual((rabbit.certificate, rabbit.digital_certificate), (None, 9001))
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
+
+    def test_another_rabbits_digital_certificate_is_never_saved_as_paper_either(self):
+        # The photo is of one rabbit's digital certificate, the number typed (misread) is a sibling's with a paper one.
+        rabbits = [
+            ("G9001-2411", "male", "Papper", {"certificate": "P-42"}),
+            ("G9001-2412", "female", "Digge", {"certificate": None, "digital_certificate": 9002}),
+        ]
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), rabbits)
+        text = "9002 är det digitala intyget på G9001-2412. " + DIGITAL_PHOTO
+        answer = self.reconcile(mode="pappersintyg", individual="G9001-2411", paper_certificate="9002").get_json()
+        self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "G9001-2412"))
+        self.assertIn(text, self.texts(answer, False))
+        inbox.take(self.queue_item, self.manager, over=False)
+        body = {"action": "pappersintyg", "individual": "G9001-2411", "paper_number": "G9001-2411"}
+        saved = self.post(f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **body, paper_certificate="9002")
+        self.assertEqual(saved.status_code, 409, saved.get_json())
+        self.assertIn(text, str(saved.get_json()))
+        self.assertEqual(db.Individual.get(db.Individual.number == "G9001-2411").certificate, "P-42")
+        self.assertEqual(db.Individual.get(db.Individual.number == "G9001-2412").digital_certificate, 9002)
+
+    def test_a_document_marked_digital_is_never_saved_as_paper_whatever_is_typed(self):
+        # Its number misread as a free one; the old app's printed PDF carries the digital number too (cert_v1.py).
+        rabbits = [("G9001-2411", "male", "Utan", {"certificate": None, "digital_certificate": 9001})]
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), rabbits)
+        typed = {"individual": "G9001-2411", "paper_certificate": "9999", "paper_number": "G9001-2411"}
+        inbox.take(self.queue_item, self.manager, over=False)
+        for cert_format, label in (("digitalt_v2", "Digitalt med QR-kod"), ("v1_pdf", "Utskriven PDF")):
+            with self.subTest(cert_format=cert_format):
+                self.document.cert_format = cert_format
+                self.document.save()
+                text = f"Formatet är {label}. {DIGITAL_PHOTO}"
+                answer = self.reconcile(mode="pappersintyg", **typed).get_json()
+                self.assertIn(text, self.texts(answer, False))
+                self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "digitalt intyg"))
+                self.assertNotIn("Intygsnumret är ledigt.", self.texts(answer))
+                self.assertNotIn("ersätts det digitala", " ".join(self.texts(answer)))
+                path = f"/{self.queue_item.id}/dokument/{self.document.id}/spara"
+                saved = self.post(path, action="pappersintyg", **typed)
+                self.assertEqual(saved.status_code, 409, saved.get_json())
+                self.assertIn(text, str(saved.get_json()))
+        rabbit = db.Individual.get(db.Individual.number == "G9001-2411")
+        self.assertEqual((rabbit.certificate, rabbit.digital_certificate), (None, 9001))
+
+    def test_whose_digital_certificate_it_is_only_for_one_who_may_read_the_rabbit(self):
+        # Gotland's manager, on Gotland's item, typing a Mellerud rabbit and its digital number.
+        rabbit = make_individual(self.h["M9005"], "M9005-2411", date(2024, 4, 20))
+        rabbit.digital_certificate, rabbit.certificate = 9005, None
+        rabbit.save()
+        answer = self.reconcile(mode="pappersintyg", individual="", paper_certificate="9005").get_json()
+        self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "används redan"))
+        self.assertIn(f"9005 är det digitala intyget på {HIDDEN}. {DIGITAL_PHOTO}", self.texts(answer, False))
+        inbox.take(self.queue_item, self.manager, over=False)
+        body = {"action": "pappersintyg", "individual": "M9005-2411", "paper_number": "M9005-2411"}
+        saved = self.post(f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **body, paper_certificate="9005")
+        self.assertEqual(saved.status_code, 409, saved.get_json())
+        self.assertNotIn("M9005-2411", str(saved.get_json()))
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).digital_certificate, 9005)
 
     def test_a_certificate_number_only_as_saving_takes_it(self):
         # Saving trims the number and keeps the spaces inside: "AB 12" is not the stored "AB12".
