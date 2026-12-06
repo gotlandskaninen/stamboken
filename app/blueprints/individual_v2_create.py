@@ -34,6 +34,7 @@ from utils.individual_number_v2 import (
 from utils.registration import (
     NO_LITTER_NUMBER_REPORT,
     _as_int,
+    _no_rights_to_mother,
     finish_registration,
     litter_in,
     litter_key,
@@ -199,6 +200,8 @@ def number_suggestion(args, may, genebank=None):
     elif "mother" in args:
         mother, father, birth_date = litter_key(args, genebank)
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
+        if breeding is not None and not may(breeding.breeding_herd_id):
+            raise _no_rights_to_mother()  # the answer for a litter that does not exist, as the registration gives it
         if breeding is None:
             herd = mother.current_herd
             # the herd's right first: nothing of another herd's matings is told to someone without it

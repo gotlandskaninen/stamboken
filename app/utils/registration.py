@@ -315,9 +315,7 @@ def litter_key(values, genebank=None):
 
 def _no_rights_to_mother():
     """The one answer for a litter the caller may not register in, whether it exists or not (no existence leak)."""
-    return RosterActionError(
-        403, "Forbidden", "Modern finns inte i en besättning där du får registrera kaniner.", field="mother"
-    )
+    return RosterActionError(403, "Forbidden", "Du får inte registrera kaniner i den här kullen.", field="mother")
 
 
 def new_litter_refusal(herd, father, birth_date, may):

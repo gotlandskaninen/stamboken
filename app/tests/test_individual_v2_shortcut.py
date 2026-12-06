@@ -665,6 +665,18 @@ class TestShortcutSuggestion(ShortcutMixin, DatabaseTest):
         self.assertEqual(response.status_code, 403, response.get_json())
         self.assertNotIn("open_mating", response.get_json())
 
+    def test_an_existing_litter_and_a_missing_one_are_refused_alike(self):
+        mother, father = (db.Individual.get(db.Individual.number == n) for n in ("M3-1911", "M3-1811"))
+        self._login()
+        missing = self._suggest(mother="M3-1911", father="M3-1811")
+        db.Breeding.create(
+            breeding_herd_id=mother.origin_herd, mother=mother, father=father, birth_date=BIRTH, litter_number=1
+        )
+        existing = self._suggest(mother="M3-1911", father="M3-1811")
+        self.assertEqual(missing.status_code, 403, missing.get_json())
+        self.assertEqual(existing.get_json(), missing.get_json())
+        self.assertEqual(existing.get_json()["detail"], "Du får inte registrera kaniner i den här kullen.")
+
     def test_refusals_match_the_registration(self):
         self._litter(date(2025, 8, 1), 1)
         self._login()
