@@ -1640,7 +1640,11 @@ ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler 
 begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
 är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
 Ett intyg vars begäran är besvarad har statusen **Försäljningen godkänd** eller **Försäljningen
-avvisad**. Är alla dokument klara men ärendet fortfarande öppet, klickar du **Klar**.
+avvisad**, och ett godkänt intyg kan inte öppnas igen. Ligger en begäran som ärendet har skickat hos
+genbanksansvarig, och är du genbanksansvarig, svarar du direkt i ärendet med **Svara i säljarens
+ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Är alla
+dokument klara men ärendet fortfarande öppet, klickar du **Klar**. Väntar en försäljningsbegäran
+från ärendet går det inte, och ärendet stängs själv när den är besvarad.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
 dagar, eller som säljaren inte kan få, blir ett ärende i kön med rubriken **Försäljningsbegäran**.

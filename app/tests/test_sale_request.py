@@ -980,6 +980,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"
         self.assertEqual(self.client.patch(url, json={"dismissed": False}).status_code, 200)
         self.assertIsNotNone(db.InboxDocument.get_by_id(self.document_id).done_at)
+        self.assertEqual(self.detail(self.manager)["documents"][0]["sale_ended"], "godkand")  # still says so
         self.assertIsNone(self.detail(self.manager)["documents"][0]["held_elsewhere"])
         self.assertEqual(self.from_item(user=self.manager, number=other.number).status_code, 409)
 
@@ -992,6 +993,10 @@ class TestSaleRequestFromItem(SaleRequestCase):
         seller = db.Member.get(db.Member.membership == self.seller_herd.membership_id)
         buyer = db.Member.get(db.Member.user == self.owner.id)
         self.assertEqual((document.seller_member_id, document.buyer_member_id), (seller.id, buyer.id))
+        with db.DB_PROXY.atomic():  # the seller, who sent nothing, is erased: the photo naming them goes
+            paths = inbox_purge.erase_person_from_inbox(seller)
+        self.assertIn(document.original_path, paths)
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).original_path)
 
     def test_a_document_dismissed_by_hand_since_is_not_the_sales(self):
         # Opus 2026-12-06: reopened, then dismissed by hand, it shows "Avfärdat" again.

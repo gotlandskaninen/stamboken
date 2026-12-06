@@ -1419,7 +1419,8 @@ def item_detail(item, user):
         if e.kind == SALE_REQUEST_ENDED and detail.get("document"):
             sale_ended[detail["document"]] = detail.get("state")
         elif e.kind == "dokument" and "dismissed" in detail.get("fields", []):
-            sale_ended.pop(detail.get("document"), None)  # reopened or dismissed by hand since
+            if sale_ended.get(detail.get("document")) != "godkand":  # an approved one is never reopened
+                sale_ended.pop(detail.get("document"), None)  # reopened or dismissed by hand since
     return {
         **items_json([item])[0],
         "subject": arrived.get("subject"),
