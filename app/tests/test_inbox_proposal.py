@@ -325,6 +325,9 @@ class TestPedigree(ProposalTest):
             ("Yvonne von Ekudden", "Yvonne von Ekudden", "Max von Ekudden", True),
             ("Loki av Berga", "Lo av Berga", "Loke av Berga", False),  # nearer the brother (Codex, round 3)
             ("Stora-Boda", "Bo av Stora Boda", "Max av Stora Boda", False),  # the kennel name, read as one word
+            ("A. v. Ekudden", "Ida von Ekudden", "Annie v. Ekudden", False),  # a particle spelled two ways (Opus)
+            ("von Ekudden", "Max von Ekudden", "Mats v. Ekudden", False),
+            ("Max v. Ekudden", "Max von Ekudden", "Mats v. Ekudden", True),
         ):
             with self.subTest(read=read, other=other):
                 self.assertEqual(inbox_proposal._told_apart(read, own, other), apart)

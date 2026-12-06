@@ -155,12 +155,16 @@ def _same_name(a, b):
     return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
 
 
+_PARTICLES = {"", "AV", "V", "VON", "VAN", "FRAN", "I"}
+
+
 def _told_apart(read, own, other):
     """
     `read` names `own` and not `other` by the words the two do not share: a kennel name, whole or cut short, tells
     nothing, and nor does an initial both names begin with.
     """
-    read, own, other = ([w for w in map(_letters, name.split()) if w] for name in (read, own, other))
+    # A particle tells nothing, however spelled: "von" in one name and "v." in its littermate's (Opus, round 3).
+    read, own, other = ([w for w in map(_letters, name.split()) if w not in _PARTICLES] for name in (read, own, other))
     shared = set(own) & set(other)
     # A word cut from or misread for a shared one goes, never one that merely holds it: "AV" is in "GUSTAV".
     read = [w for w in read if not any(w in s or difflib.SequenceMatcher(None, w, s).ratio() >= 0.8 for s in shared)]
