@@ -951,10 +951,11 @@ tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
   numret, intygsnumret, namnet, könet, färgen, kullens födelsedatum och antal, mor och far, och deras
   föräldrar som far- och morföräldrar. Har kaninen digitalt intyg är intygsnumrets `registry`
   `"digitalt intyg"`, och en kontroll säger att pappersintyget ersätter det digitala när det sparas.
-  Är det inskrivna intygsnumret kaninens eget digitala är fotot ett utskrivet digitalt intyg: raden
-  skiljer sig, kontrollen säger att dokumentet ska avfärdas, och `…/spara` svarar 409. Är numret en
-  annan kanins digitala intyg, eller är `individual` tom, står den kaninens nummer (eller `"används
-  redan"`) som `registry` och raden skiljer sig, i stället för `"ledigt"`.
+- **Ett digitalt intygs nummer** (som tal: 0100533 och 100 533 är 100533) är ett foto av ett utskrivet
+  digitalt intyg, i båda lägena. Raden skiljer sig med `note` `"digitalt intyg"`, och `registry` är
+  `"digitalt intyg"` för den valda kaninens eget, annars den kaninens nummer eller `"används redan"`.
+  Kontrollen säger vems intyget är, med samma namnregel som ovan, och att dokumentet ska avfärdas.
+  `…/spara` och `…/provspara` svarar 409 med samma text och skriver inget.
 - `ny_kanin`: mor och far är kaninerna med de inskrivna numren, och far- och morföräldrarna är deras
   föräldrar i registret. Har mor och far rätt kön och är födelsedatumet helt prövas `paper_number` som
   vid registreringen: `registry` är `"Stamboken ger "` och numret Stamboken ger, skrivet som

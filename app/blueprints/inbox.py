@@ -956,11 +956,6 @@ def _assign_certificate(body, user, grant, document):
         raise inbox.InboxError(400, "Ange intygsnumret (paper_certificate), högst 20 tecken.")
     if parse_number(paper_number) is None:
         raise inbox.InboxError(400, PAPER_NUMBER_REQUIRED)
-    if inbox_reconcile.its_digital(certificate, individual):  # AssignPaperCertificate would replace it with itself
-        raise inbox.InboxError(
-            409,
-            f"{certificate.strip()} är det digitala intyget på {individual.number}. {inbox_reconcile.DIGITAL_PHOTO}",
-        )
     if (individual.certificate or individual.digital_certificate) and not _same_number(paper_number, individual):
         # A certified rabbit's number is never checked by the command (_verify_number): the paper must be its own.
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")
@@ -1019,6 +1014,10 @@ def _save(item_id, document_id, body, user, invalidate=True):
     if document.doc_type != "intyg" or document.individual_id is not None:
         raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
     grant = inbox.InboxGrant(item, user, document)
+    certificate = body.get("paper_certificate")
+    if (holder := inbox_reconcile.digital_holder(certificate)) is not None:
+        # A printed digital certificate is never a paper one: AssignPaperCertificate would replace it (IR-20).
+        raise inbox.InboxError(409, inbox_reconcile.digital_photo(inbox_reconcile.View(user), certificate, holder))
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
         result = _register_new(body, user, grant, invalidate)
