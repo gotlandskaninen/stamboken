@@ -923,6 +923,18 @@ describe("RegisterRabbitDialog on a litter without a count born", () => {
     );
   }, 20000);
 
+  it("keeps Registrera off for a count born that is not a whole number", async () => {
+    registerIndividual.mockClear();
+    await open(null);
+    const save = screen.getByRole("button", { name: "Registrera" });
+    const born = screen.getByRole("spinbutton", { name: /^Antal födda/ });
+    fireEvent.change(born, { target: { value: "5.9" } });
+    await waitFor(() => expect((born as HTMLInputElement).value).toBe("5.9"));
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(save);
+    expect(registerIndividual).not.toHaveBeenCalled();
+  }, 20000);
+
   it("does not ask when the litter has a count born, and sends none", async () => {
     registerIndividual.mockClear();
     await open(5);

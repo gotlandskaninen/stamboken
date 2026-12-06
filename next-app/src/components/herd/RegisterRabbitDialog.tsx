@@ -309,6 +309,7 @@ export function RegisterRabbitDialog({
     (breeding.litter_size6w == null || !!breeding.litter_size6w_preliminary);
   // A litter without a count born: the registration writes the count asked for here
   const needsBorn = !!breeding && breeding.litter_size == null;
+  const bornOk = /^\d+$/.test(litterSize) && Number(litterSize) >= 1; // "5.9" is no count
   // The litter_size6w field lifts "litter_size6w_required": it is saved with the registration
   const canIssueCertificate =
     !!suggestion?.can_issue_certificate ||
@@ -345,7 +346,7 @@ export function RegisterRabbitDialog({
       const litter = breedingId
         ? {
             breeding_id: breedingId,
-            ...(needsBorn ? { litter_size: parseInt(litterSize) } : {}),
+            ...(needsBorn ? { litter_size: Number(litterSize) } : {}),
           }
         : {
             mother: motherNumber!,
@@ -1130,7 +1131,7 @@ export function RegisterRabbitDialog({
                 !(litterOrder && paper)) ||
               (shortcut && (!litterSize || !litterSize6w)) ||
               (needsCount && !litterSize6w) ||
-              (needsBorn && !(parseInt(litterSize) >= 1)) ||
+              (needsBorn && !bornOk) ||
               (paper && (!paperCertificate || !paperNumberReady)) ||
               (showUnlocked && selectedPosition == null)
             }
