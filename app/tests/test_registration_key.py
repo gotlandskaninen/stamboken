@@ -6,11 +6,13 @@ isort:skip_file
 import json
 import os
 import uuid
+from datetime import date
 from unittest import mock
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import utils.database as db  # noqa: E402
+from herdbook import APP  # noqa: E402
 from utils import registration  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
@@ -164,11 +166,78 @@ class TestRegistrationKey(ShortcutMixin, DatabaseTest):
             self.assertEqual(data["title"], "Forbidden")
             self.assertNotIn(first["individual"]["number"], json.dumps(data))
 
+    def test_a_key_for_another_kits_row_is_a_409_naming_the_first_rabbit_and_leaves_the_row_open(self):
+        litter = self._litter(date_of(BIRTH_OLD), 1)
+        rows = [db.Bunny.create(breeding=litter, slot_order=i, observed_sex="male") for i in (1, 2)]
+        promote = {"certificate_type": "paper", "paper_certificate": "BK-1", "paper_number": "G1-2511"}
+        promote |= {"sex": "male", "color": "bleighe", "registration_key": KEY}
+        first = self.client.post(f"/api/v2/bunny/{rows[0].id}/promote", json=promote)
+        self.assertEqual(first.status_code, 201, first.get_json())
+        number = first.get_json()["individual"]["number"]
+        # the same row replays; the next kit, sent with the same key, never gets the first kit's rabbit
+        self.assertEqual(self.client.post(f"/api/v2/bunny/{rows[0].id}/promote", json=promote).status_code, 200)
+        second = self.client.post(f"/api/v2/bunny/{rows[1].id}/promote", json=promote)
+        self.assertEqual(second.status_code, 409, second.get_json())
+        data = second.get_json()
+        self.assertEqual((data["title"], data["number"]), ("registration_key_reused", number))
+        self.assertEqual(
+            data["detail"], f"Kaninen registrerades redan som {number}. Ändra uppgifterna på kaninens sida."
+        )
+        self.assertIsNone(db.Bunny.get_by_id(rows[1].id).individual_id)
+
+    def test_a_replay_does_not_hand_out_a_rabbit_the_caller_may_not_read(self):
+        first = self._post(self._body(registration_key=KEY), 201)
+        number = first["individual"]["number"]
+        db.HerdTracking.create(  # an admin moved it into a herd of the other genebank
+            kind="TRANSFER",
+            operation_id=uuid.uuid4(),
+            individual=db.Individual.get(db.Individual.number == number),
+            from_herd=self.herds[0],
+            herd=self.herds[2],
+            signature=self.admin,
+            herd_tracking_date=date_of("2025-06-01"),
+            notes="Felregistrerad",
+        )
+        for body in (self._body(registration_key=KEY), self._body(registration_key=KEY, sex="male")):
+            data = self._post(body, 409)
+            self.assertEqual(data["title"], "registration_key_reused")
+            self.assertNotIn("number", data)
+            self.assertNotIn(number, data["detail"])
+
+    def test_a_replay_after_a_number_conflict_compares_the_paper_with_the_number_it_said(self):
+        self._post(self._body(registration_key=OTHER_KEY, paper_certificate="SC-0", paper_number="G1-2512"), 201)
+        # the paper says G1-2512, which a sibling holds: the breeder takes Stamboken's G1-2511
+        body = self._body(registration_key=KEY, paper_number="G1-2512")
+        body["resolution"] = {"expected_number": "G1-2511", "choice": "use_stamboken_number"}
+        first = self._post(body, 201)
+        self.assertEqual(first["individual"]["number"], "G1-2511")
+        self.assertEqual(self._post(body, 200)["individual"]["number"], "G1-2511")
+        changed = self._post(body | {"paper_number": "G1-2514"}, 409)
+        self.assertEqual((changed["title"], changed["number"]), ("registration_key_reused", "G1-2511"))
+
+    def test_the_audit_log_never_shows_the_registration_key(self):
+        first = self._post(self._body(registration_key=KEY), 201)
+        self.client = APP.test_client(use_cookies=True)  # a manager, not the owner
+        self._login("admin", "pass")
+        read = self.client.get(f"/api/audit-log/individual/{first['individual']['id']}")
+        self.assertEqual(read.status_code, 200, read.get_json())
+        entries = read.get_json()["data"]
+        self.assertTrue(entries)
+        self.assertNotIn(KEY, json.dumps(entries))
+        self.assertTrue(any(e["new_data"] and "number" in e["new_data"] for e in entries))
+
+    def test_a_retry_that_raced_the_signing_gets_the_certificate_not_an_error(self):
+        with mock.patch(ISSUE, side_effect=RuntimeError("signeringen nere")):
+            first = self._post(self._digital(), 201)
+        stale = db.Individual.get(db.Individual.number == first["individual"]["number"])
+        db.Individual.update(digital_certificate=100777).where(db.Individual.id == stale.id).execute()
+        with mock.patch(ISSUE, side_effect=ValueError("certificate_exists")):
+            result = registration.finish_registration(stale, "digital", self.owner.id, True)
+        self.assertEqual(result, ("100777", None))
+
 
 BIRTH_OLD = "2025-03-25"
 
 
 def date_of(text):
-    from datetime import date
-
     return date.fromisoformat(text)
