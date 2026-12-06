@@ -351,6 +351,20 @@
       "moved": "{{name}} has been moved to {{herd}}.",
       "error": "Could not move the rabbit."
     },
+    "bevis": {
+      "title": "Sales certificate",
+      "intro": "Print the certificate before you sell. The rabbits and the seller are already on it. The buyer fills in their details, and you both sign.",
+      "buyerInStamboken": "If the buyer uses Stamboken, no certificate is needed. Then you only register the sale.",
+      "choose": "Rabbits on the certificate",
+      "perSheet": "Choose the rabbits the buyer takes, at most {{max}}. Five rabbits fit on one sheet. If you choose more, there will be more sheets.",
+      "download": "Download sales certificate (PDF)",
+      "downloadError": "The certificate could not be fetched. Try again in a moment.",
+      "loadError": "Could not load the rabbits in the herd.",
+      "notListed": "(no longer in the list)",
+      "notInDemo": "Print the sales certificate in the real Stamboken, not in the test environment.",
+      "print": "Print sales certificate",
+      "sellNote": "The sales certificate is printed before the sale and filled in while the buyer is with you. If the buyer uses Stamboken, no certificate is needed."
+    },
     "edit": {
       "editButton": "Edit",
       "exitButton": "Exit",

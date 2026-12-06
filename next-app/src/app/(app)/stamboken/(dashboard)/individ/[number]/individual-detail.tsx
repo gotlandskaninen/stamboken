@@ -29,6 +29,7 @@ import {
   HeartBroken as DeathIcon,
   Undo as UndoIcon,
   FavoriteBorder as TestMateIcon,
+  Print as PrintIcon,
 } from "@mui/icons-material";
 import type { Individual, PedigreeNode } from "@/redux/api/apiSlice";
 import { useUser } from "@/lib/user-context";
@@ -49,6 +50,7 @@ import { EditSaveBar } from "@/components/individual/EditSaveBar";
 import { ReportDeathDialog } from "@/components/individual/ReportDeathDialog";
 import { SexRequestPanel } from "@/components/individual/SexRequestPanel";
 import { SellRabbitDialog } from "@/components/individual/SellRabbitDialog";
+import { SalesCertificateDialog } from "@/components/individual/SalesCertificateDialog";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import {
@@ -90,6 +92,7 @@ export function CardActions({
   onUndoDeath,
   canSell,
   onSell,
+  onPrintCertificate,
   testMateHref,
   onUndoSale,
   deathReportHref,
@@ -102,6 +105,8 @@ export function CardActions({
   onUndoDeath: () => void;
   canSell: boolean;
   onSell: () => void;
+  /** The pre-filled sales certificate (#340); null where there is no seller to print (GX1/MX1). */
+  onPrintCertificate?: (() => void) | null;
   testMateHref: string | null;
   onUndoSale: (() => void) | null;
   /** The report that wrote the death: changed there, not undone here. */
@@ -251,6 +256,19 @@ export function CardActions({
           </ListItemIcon>
           <ListItemText>{t("individual.edit.sellIndividual")}</ListItemText>
         </MenuItem>
+        {onPrintCertificate && (
+          <MenuItem
+            onClick={() => {
+              setMenuAnchor(null);
+              onPrintCertificate();
+            }}
+          >
+            <ListItemIcon>
+              <PrintIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>{t("individual.bevis.print")}</ListItemText>
+          </MenuItem>
+        )}
         <MenuItem disabled>
           <ListItemIcon>
             <ReportIcon fontSize="small" />
@@ -447,6 +465,7 @@ export function IndividualDetail({
     searchParams.get("salj") === "1" && searchParams.get("miljo") === mode;
   const [sellDialogOpen, setSellDialogOpen] = React.useState(saleLink);
   const [sellError, setSellError] = React.useState<string | null>(null);
+  const [certificateOpen, setCertificateOpen] = React.useState(false);
   // The notice's link opens the sale once: a remount after an environment switch must not open it again, filled in.
   const closeSale = () => {
     setSellDialogOpen(false);
@@ -472,6 +491,8 @@ export function IndividualDetail({
     (!isOutsideGenebankHerd(herdId) ||
       !!user.is_admin ||
       !!user.is_manager?.includes(individual.genebank_id));
+  // GX1/MX1 is no seller: the certificate names the herd that sells (#340).
+  const canPrintCertificate = canSell && !isOutsideGenebankHerd(herdId);
 
   const loadHerds = React.useCallback(
     () => getGenebankHerds(individual.genebank_id),
@@ -841,6 +862,11 @@ export function IndividualDetail({
                       setSellError(null);
                       setSellDialogOpen(true);
                     }}
+                    onPrintCertificate={
+                      canPrintCertificate
+                        ? () => setCertificateOpen(true)
+                        : null
+                    }
                     testMateHref={testMateHref}
                     deathReportHref={
                       history?.death_report && !history.viewer.can_manage
@@ -1010,7 +1036,19 @@ export function IndividualDetail({
         }
         isSaving={isPending}
         error={sellError}
+        onPrintCertificate={
+          canPrintCertificate ? () => setCertificateOpen(true) : undefined
+        }
       />
+      {/* Mounted only while open: it loads the herd's rabbits, which the page has no other use for */}
+      {certificateOpen && canPrintCertificate && (
+        <SalesCertificateDialog
+          open
+          onClose={() => setCertificateOpen(false)}
+          herd={herdId}
+          individualNumber={individual.number || ""}
+        />
+      )}
     </Box>
   );
 }

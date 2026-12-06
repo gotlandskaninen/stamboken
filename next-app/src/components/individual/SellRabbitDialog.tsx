@@ -82,6 +82,8 @@ interface SellRabbitDialogProps {
   error?: string | null;
   /** The buyer herd and the date to start from (a purchase notice's, ?salj=1&till&datum); still checked as typed. */
   initial?: { herd?: string | null; date?: string | null };
+  /** Opens the pre-filled sales certificate (#340); without it the dialog does not mention the certificate. */
+  onPrintCertificate?: () => void;
 }
 
 const herdText = (herd: string, name?: string | null) =>
@@ -124,6 +126,7 @@ function SellRabbitDialogContent({
   isSaving,
   error,
   initial,
+  onPrintCertificate,
 }: SellRabbitDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -276,6 +279,30 @@ function SellRabbitDialogContent({
         >
           {t("individual.sell.intro")}
         </Box>
+        {onPrintCertificate && (
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 1.25,
+              fontSize: 13.5,
+              lineHeight: 1.45,
+              color: "var(--sb-ink-2)",
+              mb: 2,
+            }}
+            data-testid="sell-certificate"
+          >
+            <span>{t("individual.bevis.sellNote")}</span>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={onPrintCertificate}
+            >
+              {t("individual.bevis.print")}
+            </button>
+          </Box>
+        )}
 
         <Box
           className="sb-card"

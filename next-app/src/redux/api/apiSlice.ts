@@ -434,8 +434,9 @@ export const apiSlice = createApi({
       },
     }),
     // Herd data endpoints - using existing API structure
-    fetchHerd: builder.query<any, string>({
-      query: (herdId) => `/herd/${herdId}`,
+    // The mode names the dataset, as for the genetics queries: the cache key and the backend always agree.
+    fetchHerd: builder.query<any, { herd: string; mode: Mode }>({
+      query: ({ herd, mode }) => ({ url: `/herd/${herd}`, dataset: mode }),
       providesTags: ["Herd"],
     }),
     fetchActiveUsers: builder.query<any, void>({
@@ -604,6 +605,7 @@ export const {
   useFetchUserQuery,
   useLogoutMutation,
   useFetchActiveUsersQuery,
+  useFetchHerdQuery,
   useFetchIndividualQuery,
   useGetIndividualPedigreeQuery,
   useUpdateIndividualMutation,
