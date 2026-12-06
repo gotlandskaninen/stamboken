@@ -513,6 +513,17 @@ class TestSaveEndpoint(GrantTest):
         self.assertEqual(resp.status_code, 201, resp.get_json())
         self.assertEqual(self.rabbit("G1-2511").sex, "male")
 
+    def test_a_refusal_keeps_the_field_it_names(self):
+        """_placed reads a field from the wording only where the refusal has none: this detail says "färg"."""
+        from blueprints.common import problem
+        from blueprints.inbox import _placed
+
+        with herdbook.APP.test_request_context():
+            kept = _placed(problem(422, "litter_size_required", "Fyll i antal födda, inte färg.", field="litter_size"))
+            derived = _placed(problem(422, "Ogiltig begäran", "Fyll i färg."))
+        self.assertEqual(kept[0].get_json()["field"], "litter_size")
+        self.assertEqual(derived[0].get_json()["field"], "color")
+
     def test_an_existing_litters_counts_against_the_paper(self):
         item, document = self.taken(self.helper)
         self.login("hjalp")

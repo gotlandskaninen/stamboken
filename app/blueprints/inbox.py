@@ -842,10 +842,11 @@ def _field_of(title, detail):
 
 
 def _placed(response):
-    """A problem response with `field` added where the request field it concerns is known."""
+    """A problem response with `field` added where the request field it concerns is known: the refusal's own
+    `field` stays, else it is read from the title and wording."""
     body, status, headers = response
     problem_body = body.get_json()
-    if field := _field_of(problem_body["title"], problem_body["detail"]):
+    if "field" not in problem_body and (field := _field_of(problem_body["title"], problem_body["detail"])):
         problem_body["field"] = field
     return jsonify(problem_body), status, headers
 
