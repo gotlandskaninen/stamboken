@@ -2006,6 +2006,22 @@ describe("ReportForm", () => {
     expect(screen.getByText(PENDING_SALE_TEXT)).toBeTruthy();
   });
 
+  it("keeps the receipt's waiting sale while a fetch from before Skicka brings the view before it", async () => {
+    // Opus on #435: a new copy of the old view is not the refreshed one
+    const a = actions();
+    a.submitReport.mockImplementation(() =>
+      ok({ ...receipt, summary: { ...receipt.summary, salda: 1, vantar: 1 } }),
+    );
+    const { rerender } = render(
+      <ReportForm env="demo" view={view()} actions={a} />,
+    );
+    fillAll();
+    send();
+    expect(await screen.findByText(PENDING_SALE_TEXT)).toBeTruthy();
+    rerender(<ReportForm env="demo" view={view()} actions={a} />);
+    expect(screen.getByText(PENDING_SALE_TEXT)).toBeTruthy();
+  });
+
   it("says the round is closed instead of showing the form", () => {
     render(
       <ReportForm

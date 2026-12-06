@@ -35,7 +35,6 @@ const show = (r: ReceiptData | null, report: ReportView["report"]) =>
       busy={false}
       onChange={vi.fn()}
       onWithdraw={vi.fn()}
-      refreshed
     />,
   );
 

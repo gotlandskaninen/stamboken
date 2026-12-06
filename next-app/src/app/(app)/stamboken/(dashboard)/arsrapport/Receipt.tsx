@@ -52,7 +52,6 @@ export function Receipt({
   onChange,
   onWithdraw,
   focusOnMount = false,
-  refreshed = false,
   accountOffer = false,
 }: {
   view: ReportView;
@@ -64,7 +63,6 @@ export function Receipt({
   onWithdraw: (reason?: string) => Promise<React.ReactNode>;
   focusOnMount?: boolean; // right after a Skicka: show the receipt and read it out
   // the view has been fetched again since the receipt came: it alone says what waits
-  refreshed?: boolean;
   // the personal link where code login is on (5.1, fråga 9): offer an account, last
   accountOffer?: boolean;
 }) {
@@ -88,14 +86,13 @@ export function Receipt({
   const unstatedLabel = wordForm(sum.ej_angivna, "Ej angiven", "Ej angivna");
   // The link's withdrawal leaves the owner's sales standing (FB5), so it is always offered.
   const canWithdraw = !!report?.can_withdraw;
-  // right after Skicka, until the view is fetched again, the receipt says what waits; then the view alone, since a
-  // retry's receipt is the first one and a proposal may have been decided meanwhile
-  const pendingSale =
-    receipt && !refreshed
-      ? !!receipt.summary.vantar
-      : view.forslag.some((p) => p.state === "foreslagen");
+  // the receipt says what waits until the view has this submission; then the view alone, since a retry's receipt is
+  // the first one and a proposal may have been decided meanwhile
+  const pendingSale = !fresh
+    ? !!receipt.summary.vantar
+    : view.forslag.some((p) => p.state === "foreslagen");
   const at = report?.received_at ?? receipt?.created_at ?? "";
-  const source = receipt && !refreshed ? receipt.source : report?.source;
+  const source = !fresh ? receipt.source : report?.source;
   const when =
     source === "paper" || report?.from_paper
       ? fmtDate(receivedOn ?? report?.submitted?.received_on ?? at)
