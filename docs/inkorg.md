@@ -402,10 +402,11 @@ avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret)
 `mails` är mejlen Stamboken har skickat om posten (#450): till avsändaren (`"to": "sender"`), och svaret på
 postens försäljningsbegäranden till köparbesättningens huvudmedlem (`"to": "buyer"`). Varje mejl har `kind`,
 `at`, `status` (som ovan) och `sale`, läget för begäran mejlet gäller eller `null`. Mottagaren står aldrig med.
-Frågornas mejl syns på sina händelser, och mejlen till säljaren är säljarens. Ett dokument som ett svar på en
-försäljningsbegäran gjorde klart har `sale_ended` (`godkand` eller `avvisad`), och gränssnittet skriver då
-"Försäljningen godkänd" eller "Försäljningen avvisad" i stället för "Avfärdat". Har handläggaren öppnat eller
-avfärdat dokumentet för hand sedan dess faller `sale_ended` bort.
+Frågornas mejl syns på sina händelser, och mejlen till säljaren är säljarens. Ett dokument vars försäljningsbegäran är
+besvarad har `sale_ended` (`godkand` eller `avvisad`), och gränssnittet skriver då "Försäljningen godkänd" eller
+"Försäljningen avvisad" i stället för "Avfärdat" när dokumentet är avfärdat (`status` `avfardad`). Har
+handläggaren öppnat eller avfärdat dokumentet för hand sedan ett avslag faller `sale_ended` bort. Ett godkänt
+dokument går inte att öppna igen.
 
 | `kind` | `detail` |
 |---|---|

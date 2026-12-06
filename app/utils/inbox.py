@@ -97,7 +97,7 @@ NOTICE_TEXTS = {
     "forsaljning_skickad": "Försäljningsbegäran är skickad",
 }
 SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)
-SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once it is done
+SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once answered
 SALE_SELLER_MAILS = ("forsaljning.begaran", "forsaljning.paminnelse", "forsaljning.avgjord")  # the seller's
 SALE_REQUEST_NOTICES = (  # utils/sale_request.py
     "forsaljning_begard",
@@ -1417,7 +1417,7 @@ def item_detail(item, user):
     arrived = next((e.detail or {} for e in events if e.kind == "inkommen"), {})
     mail = (e.detail for e in events if e.detail and e.kind in ("inkommen", "svar"))
     sent = questions_sent(item)
-    sale_ended = {}  # a document a request's answer made done (_document_status's "avfardad"): how it ended
+    sale_ended = {}  # a document whose request was answered: how it ended (shown for _document_status's "avfardad")
     for e in events:
         detail = e.detail or {}
         if e.kind == SALE_REQUEST_ENDED and detail.get("document"):
