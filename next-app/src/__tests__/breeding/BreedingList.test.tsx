@@ -1,6 +1,12 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { BreedingList } from "@/components/herd/BreedingList";
 import {
@@ -15,12 +21,14 @@ vi.mock("@/components/herd/RegisterRabbitDialog", () => ({
     bunny?: { id: number };
     position?: number;
     breeding: { id: number };
+    onRegisterAnother?: () => void;
   }) => (
     <div
       data-testid="register-rabbit-dialog"
       data-breeding={props.breeding.id}
       data-bunny={props.bunny?.id ?? ""}
       data-position={props.position ?? ""}
+      data-another={props.onRegisterAnother ? "yes" : "no"}
     />
   ),
 }));
@@ -353,6 +361,46 @@ describe("BreedingList's register button", () => {
     const dialog = await screen.findByTestId("register-rabbit-dialog");
     expect(dialog.dataset.bunny).toBe("");
     expect(dialog.dataset.breeding).toBe(String(mockBreedings[1].id));
+  });
+
+  it("offers Registrera en till only when another open kit has a number", async () => {
+    const numbered = (id: number) => ({
+      ...kit(id, "undecided"),
+      provisional_number: `G1274-251${id}`,
+    });
+    vi.mocked(getLitterRoster).mockResolvedValue({
+      success: true,
+      data: [numbered(1), numbered(2)],
+      unlisted: [],
+    } as never);
+    clickRegister();
+    expect(
+      (await screen.findByTestId("register-rabbit-dialog")).dataset.another,
+    ).toBe("yes");
+    cleanup();
+    vi.mocked(getLitterRoster).mockResolvedValue({
+      success: true,
+      data: [numbered(1), kit(2, "died")],
+      unlisted: [],
+    } as never);
+    clickRegister();
+    expect(
+      (await screen.findByTestId("register-rabbit-dialog")).dataset.another,
+    ).toBe("no");
+  });
+
+  it("shows the error and opens no dialog when the roster cannot be read", async () => {
+    vi.mocked(getLitterRoster).mockResolvedValue({
+      success: false,
+      error: "unexpected_error",
+    } as never);
+    clickRegister();
+    await waitFor(() =>
+      expect(
+        screen.getAllByText("litterRoster.errorFetch").length,
+      ).toBeGreaterThan(0),
+    );
+    expect(screen.queryByTestId("register-rabbit-dialog")).toBeNull();
   });
 
   it("renumbers the year checked and the list shown (#397)", async () => {
