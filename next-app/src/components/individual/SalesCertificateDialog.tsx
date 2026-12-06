@@ -41,9 +41,12 @@ export const MAX_RABBITS = 30;
 export function SalesCertificateDialog({
   open,
   onClose,
-  herd,
+  herd: herdProp,
   individualNumber,
 }: SalesCertificateDialogProps) {
+  // The herd at opening, for the list and the download alike: a refreshed page that moved the rabbit meanwhile
+  // must not send an earlier choice with the new herd, which the server would then accept.
+  const [herd] = React.useState(herdProp);
   const { t } = useTranslation();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));

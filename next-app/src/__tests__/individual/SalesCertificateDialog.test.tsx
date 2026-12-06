@@ -103,6 +103,32 @@ describe("SalesCertificateDialog", () => {
     );
   });
 
+  it("keeps the herd it listed the rabbits in if the page moves the rabbit meanwhile", async () => {
+    herdQuery.mockReturnValue({
+      data: { individuals: RABBITS },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    const dialog = (herd: string) => (
+      <SalesCertificateDialog
+        open
+        onClose={vi.fn()}
+        herd={herd}
+        individualNumber="G1-2112"
+      />
+    );
+    const { rerender } = render(dialog("G1"));
+    rerender(dialog("G2")); // the page refreshed: the rabbit now stands in G2
+    expect(await fetched()).toBe(
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112",
+    );
+    expect(herdQuery).not.toHaveBeenCalledWith(
+      { herd: "G2", mode: "prod" },
+      expect.anything(),
+    );
+  });
+
   it("shows the server's refusal instead of a broken file", async () => {
     open();
     fetchMock.mockResolvedValue(
