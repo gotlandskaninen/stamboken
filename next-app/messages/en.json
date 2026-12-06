@@ -738,6 +738,7 @@
     },
     "unknownHolder": "a rabbit in a genebank you cannot access",
     "noLitter": "does not exist",
+    "back": "Back",
     "nothingSaved": "Nothing is saved until you choose.",
     "useStamboken": "The paper is corrected",
     "useStambokenHelp": "The rabbit is registered as {{number}}. Cross out the number on the paper and write the right one.",

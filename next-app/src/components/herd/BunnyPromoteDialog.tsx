@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition } from "react";
+import React, { useState, useEffect, useRef, useTransition } from "react";
 import {
   Alert,
   Box,
@@ -26,6 +26,7 @@ import { CheckPageNameHint } from "@/components/herd/CheckPageNameHint";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useMode } from "@/lib/mode-context";
+import { useBackStep } from "@/hooks/useBackStep";
 import { CoatChoice } from "@/components/herd/CoatChoice";
 import { ColorPicker, colorsFor } from "@/components/herd/ColorPicker";
 import {
@@ -414,11 +415,29 @@ export function BunnyPromoteDialog({
   };
 
   // After a registration the roster is read again, however the dialog closes
-  const handleClose = () => {
+  const close = () => {
     const promoted = success != null;
     resetForm();
     if (promoted) onPromoted();
     else onClose();
+  };
+  // The colour guide or card, while one is open over the form
+  const colorOpen = useRef<(() => void) | null>(null);
+  // Back on a phone: from a question to the form, with what was typed; from the form out
+  const leave = useBackStep(() => {
+    if (isPending || renumber.phase === "renumbering") return true;
+    if (numberConflict) setNumberConflict(null);
+    else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
+    else if (colorOpen.current) colorOpen.current();
+    else {
+      close();
+      return false;
+    }
+    return true;
+  });
+  const handleClose = () => {
+    leave();
+    close();
   };
 
   const motherDisplay =
@@ -519,15 +538,22 @@ export function BunnyPromoteDialog({
                 }}
               >
                 {onRegisterAnother && (
-                  <Button variant="outlined" onClick={onRegisterAnother}>
+                  <Button
+                    variant="outlined"
+                    onClick={() => {
+                      leave(); // the next kit's dialog takes an entry of its own
+                      onRegisterAnother();
+                    }}
+                  >
                     {t("litterRoster.registerAnother")}
                   </Button>
                 )}
                 <Button
                   component={Link}
                   href={`/stamboken/individ/${encodeURIComponent(success.number)}`}
+                  replace // the rabbit's page takes the dialog's history entry
                   variant="text"
-                  onClick={handleClose}
+                  onNavigate={close} // not on a click that opens a new tab
                 >
                   {t("addRabbit.viewRabbit")}
                 </Button>
@@ -621,6 +647,9 @@ export function BunnyPromoteDialog({
                 }
                 label={t("addRabbit.color")}
                 required
+                onDialogOpen={(close) => {
+                  colorOpen.current = close;
+                }}
               />
 
               {/* Name */}

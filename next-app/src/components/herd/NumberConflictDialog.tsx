@@ -208,8 +208,9 @@ export function NumberConflictDialog({
         </Box>
       </DialogContent>
       <DialogActions>
+        {/* Back to the form with everything typed: "Avbryt" read as dropping the registration (drift #165) */}
         <Button onClick={onClose} disabled={isSaving}>
-          {paperIsRight ? t("common.close") : t("common.cancel")}
+          {paperIsRight ? t("common.close") : t("numberConflict.back")}
         </Button>
       </DialogActions>
     </Dialog>

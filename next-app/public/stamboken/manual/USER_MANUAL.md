@@ -527,6 +527,8 @@ kullarna lades in, så vid en bortglömd kull är det ofta pappret som har rätt
   genbanksansvarig** som du kopierar med **Kopiera meddelandet**. Skriv i meddelandet
   varför pappret stämmer; utan det kan genbanksansvarig inte hjälpa. Du kan registrera
   kaninen igen när det är rättat.
+- **Tillbaka** – du kommer tillbaka till formuläret med allt du har fyllt i, till exempel
+  om du skrev fel nummer. Telefonens bakåtknapp gör samma sak.
 
 Är besättningen eller året på pappret ett annat än kullens, eller är kullen född före en
 kull som redan har nummer, går bara **Pappret stämmer**.

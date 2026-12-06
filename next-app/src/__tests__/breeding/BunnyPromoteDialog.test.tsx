@@ -6,6 +6,7 @@ import {
   cleanup,
   fireEvent,
   waitFor,
+  act,
 } from "@testing-library/react";
 import "@/i18n";
 import { BunnyPromoteDialog } from "@/components/herd/BunnyPromoteDialog";
@@ -504,12 +505,16 @@ describe("BunnyPromoteDialog after a registration", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    const historyBack = vi.spyOn(window.history, "back");
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Registrera en till i kullen",
       }),
     );
     expect(onRegisterAnother).toHaveBeenCalledTimes(1);
+    // the dialog's history entry goes with it (drift #165)
+    expect(historyBack).toHaveBeenCalledTimes(1);
+    historyBack.mockRestore();
 
     rerender(
       <BunnyPromoteDialog
@@ -586,4 +591,67 @@ describe("BunnyPromoteDialog refusals", () => {
     },
     20000,
   );
+});
+
+// drift #165: a mistyped paper number is corrected in the form, not by starting over
+describe("BunnyPromoteDialog and the phone's Back", () => {
+  it("steps back from the conflict to the form with what was typed, then out", async () => {
+    const check = {
+      stamboken_number: "G1-2511",
+      paper_number: "G1-2521",
+      status: "conflict",
+      conflicts: [],
+      choices: ["use_stamboken_number", "paper_is_right"],
+      actions: [],
+    };
+    checkIndividualNumber.mockResolvedValue({ success: true, data: check });
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "Individnumret på pappersintyget stämmer inte med Stambokens.",
+      errorTitle: "number_conflict",
+      numberCheck: check,
+    });
+    const onClose = vi.fn();
+    const back = () =>
+      act(() => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+    render(
+      <BunnyPromoteDialog
+        open
+        onClose={onClose}
+        onPromoted={() => {}}
+        bunny={undecidedKit}
+        breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.mouseDown(screen.getByText("Digitalt"));
+    fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+    const certificate = screen.getByLabelText(/^Intygsnummer/);
+    const paperNumber = screen.getByLabelText(/^Individnummer på pappret/);
+    fireEvent.change(certificate, { target: { value: "P-77" } });
+    fireEvent.change(paperNumber, { target: { value: "G1-2521" } });
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    const title = "Individnumret på pappret stämmer inte med Stamboken";
+    await screen.findByRole("dialog", { name: title });
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Pappret stämmer",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+
+    back();
+    expect(screen.queryByRole("dialog", { name: title })).toBeNull();
+    expect((certificate as HTMLInputElement).value).toBe("P-77");
+    expect((paperNumber as HTMLInputElement).value).toBe("G1-2521");
+    expect(onClose).not.toHaveBeenCalled();
+
+    back();
+    expect(onClose).toHaveBeenCalledOnce();
+  }, 20000);
 });

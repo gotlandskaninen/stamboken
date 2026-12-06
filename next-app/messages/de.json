@@ -726,6 +726,7 @@
     },
     "unknownHolder": "ein Kaninchen in einer Genbank ohne Zugriff",
     "noLitter": "gibt es nicht",
+    "back": "Zurück",
     "nothingSaved": "Nichts wird gespeichert, bevor Sie wählen.",
     "useStamboken": "Das Papier wird korrigiert",
     "useStambokenHelp": "Das Kaninchen wird als {{number}} registriert. Streichen Sie die Nummer auf dem Papier und schreiben Sie die richtige.",
