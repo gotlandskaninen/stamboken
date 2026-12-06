@@ -236,6 +236,10 @@ class TestRegistrationKey(ShortcutMixin, DatabaseTest):
         entries = read.get_json()["data"]
         self.assertTrue(entries)
         self.assertNotIn(KEY, json.dumps(entries))
+        admin = self.client.get("/api/v2/admin/audit-log?table=individual")  # the admin activity log, the other reader
+        self.assertEqual(admin.status_code, 200, admin.get_json())
+        self.assertTrue(admin.get_json()["rows"])
+        self.assertNotIn(KEY, json.dumps(admin.get_json()))
         self.assertTrue(any(e["new_data"] and "number" in e["new_data"] for e in entries))
 
     def test_a_retry_that_raced_the_signing_gets_the_certificate_not_an_error(self):
