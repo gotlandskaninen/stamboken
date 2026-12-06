@@ -162,7 +162,8 @@ def _told_apart(read, own, other):
     """
     read, own, other = ([w for w in map(_letters, name.split()) if w] for name in (read, own, other))
     shared = set(own) & set(other)
-    read = [w for w in read if not any(_same_name(w, s) for s in shared)]
+    # A word cut from or misread for a shared one goes, never one that merely holds it: "AV" is in "GUSTAV".
+    read = [w for w in read if not any(w in s or difflib.SequenceMatcher(None, w, s).ratio() >= 0.8 for s in shared)]
     read, own, other = ("".join(w for w in words if w not in shared) for words in (read, own, other))
     return _same_name(read, own) and not _same_name(read, other)
 

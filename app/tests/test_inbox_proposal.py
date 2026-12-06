@@ -321,6 +321,8 @@ class TestPedigree(ProposalTest):
             ("Kanel", "Kanel", "Kanela", False),
             ("Anna", "Anna", "Annabella", False),
             ("Bella", "Bella von Ekudden", "Stella", True),
+            ("Gustav av Berga", "Gustav av Berga", "Greta av Berga", True),  # "AV" in "GUSTAV" (advisor, round 2)
+            ("Yvonne von Ekudden", "Yvonne von Ekudden", "Max von Ekudden", True),
         ):
             with self.subTest(read=read, other=other):
                 self.assertEqual(inbox_proposal._told_apart(read, own, other), apart)
