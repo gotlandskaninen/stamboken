@@ -407,7 +407,8 @@ class TestRegisterLitter(LitterTest):
             litter_size=5,
             litter_size6w=5,
         )
-        kit = db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2551", sex="female")
+        color = db.Color.get(db.Color.genebank == self.g1.genebank_id)
+        kit = db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2551", sex="female", color=color)
         ht_row("BIRTH", herd=self.g1, individual=kit, herd_tracking_date=BORN)
         for patcher in (mock_aws(), mock.patch.object(settings.s3, "endpoint", None)):  # as CertV2Mixin
             patcher.start()
