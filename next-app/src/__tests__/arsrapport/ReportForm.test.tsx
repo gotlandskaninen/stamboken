@@ -689,6 +689,18 @@ describe("ReportForm", () => {
     ).toBeTruthy();
   });
 
+  it("says under Hälsa that injuries from accidents need not be reported", () => {
+    // a tester asked whether Hälsa means only diseases and defects (2026-12-05)
+    render(<ReportForm env="demo" view={view()} actions={actions()} />);
+    const group = screen.getByRole("radiogroup", { name: "Hälsa" });
+    expect(
+      document.getElementById(group.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toBe(
+      "Skador på grund av olycksfall eller liknande behöver inte redovisas.",
+    );
+  });
+
   it("shows the search, labelled, only from 15 rabbits", () => {
     const { unmount } = render(
       <ReportForm env="demo" view={view()} actions={actions()} />,
