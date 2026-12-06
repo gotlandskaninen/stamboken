@@ -10,6 +10,7 @@ from peewee import DataError, DoesNotExist, IntegrityError, fn
 
 import utils.data_access as da
 from utils.database import DATABASE, Breeding, Bunny, Color, Herd, Individual, lock_individuals, not_voided
+from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE, sold_before_certificate
 from utils.individual_commands import (
     estimated_mating,
     lock_mother_litters,
@@ -79,7 +80,7 @@ def _issue_digital_certificate(individual, user_id) -> int:
     Returns the assigned digital certificate number on success.
     """
     # Lazy import: the cert pipeline pulls in heavy PDF/signing deps.
-    from werkzeug.exceptions import BadRequest
+    from werkzeug.exceptions import BadRequest, Conflict
 
     import utils.data_access as da
     from utils.cert_service_v2 import ATTESTER_NAME_MISSING, attester_name, generate_and_store, invalidate_caches
@@ -112,7 +113,14 @@ def _issue_digital_certificate(individual, user_id) -> int:
                     raise ValueError("forbidden")
                 # The quota under the litter lock too, or two concurrent digital promotions could both take
                 # the last slot.
-                validate_first_certificate(Breeding.get_by_id(locked.breeding_id))
+                litter = Breeding.get_by_id(locked.breeding_id)
+                validate_first_certificate(litter)
+                # Decided here, after the registration commit: a sale may have been recorded meanwhile, and the
+                # certificate never prints a preliminary count.
+                if sold_before_certificate(locked):
+                    raise Conflict(SOLD_BEFORE_CERTIFICATE)
+                if litter.litter_size6w_preliminary:
+                    raise BadRequest(LITTER_COUNT_PRELIMINARY_DETAIL)
                 ind_dict = da.get_individual(locked.number, user_id)
                 if ind_dict is None:
                     raise ValueError("individual_lookup_failed")
@@ -131,6 +139,10 @@ def _issue_digital_certificate(individual, user_id) -> int:
             raise
     raise last_exc
 
+
+LITTER_COUNT_PRELIMINARY_DETAIL = (
+    "Antalet levande efter 6 veckor är inte bekräftat. Fyll i det på kullen, så kan intyget skapas."
+)
 
 DIGITAL_FORBIDDEN = (
     "Bara den som har tillgång till besättningen kan utfärda digitalt intyg, eftersom den som utfärdar intygar "

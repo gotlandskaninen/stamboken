@@ -1749,6 +1749,30 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         self.assertEqual(preliminary.get_json()["detail"], "litter_size6w_preliminary")
         self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
 
+    def _signing_refused(self, rabbit, detail):
+        """The registration committed without a certificate; signing then refuses: certificate_error, no certificate."""
+        from utils.registration import _apply_certificate
+
+        certificate, error = _apply_certificate(rabbit, "digital", self.owner.uuid)
+        self.assertEqual((certificate, error["title"], error["detail"]), (None, "certificate_issuance_failed", detail))
+        self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
+        self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
+
+    def test_signing_refuses_a_rabbit_sold_after_the_registration_commit(self):
+        from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE
+
+        self._sold(self.individuals[3])
+        self._signing_refused(self.individuals[3], SOLD_BEFORE_CERTIFICATE)
+
+    def test_signing_refuses_a_preliminary_count(self):
+        from utils.registration import LITTER_COUNT_PRELIMINARY_DETAIL
+
+        rabbit = self.individuals[3]
+        db.Breeding.update(litter_size6w=1, litter_size6w_preliminary=True).where(
+            db.Breeding.id == rabbit.breeding_id
+        ).execute()
+        self._signing_refused(rabbit, LITTER_COUNT_PRELIMINARY_DETAIL)
+
     def test_blank_paper_number_is_no_certificate(self):
         """Legacy create stores certificate="". The quota counts it as none,
         but the conversion route took it for a paper certificate and gave the breeder a first digital number
