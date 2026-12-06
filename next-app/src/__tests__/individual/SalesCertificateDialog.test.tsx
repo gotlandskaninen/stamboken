@@ -82,7 +82,7 @@ describe("SalesCertificateDialog", () => {
     open();
     expect(herdQuery).toHaveBeenCalledWith(
       { herd: "G1", mode: "prod" },
-      { skip: false },
+      { skip: false, refetchOnMountOrArgChange: true },
     );
     expect(checked("G1-2111 Majken")).toBe(false);
     expect(checked("G1-2112 Saga")).toBe(true);
@@ -178,7 +178,7 @@ describe("SalesCertificateDialog", () => {
     open();
     expect(herdQuery).toHaveBeenCalledWith(
       { herd: "G1", mode: "prod" },
-      { skip: true },
+      { skip: true, refetchOnMountOrArgChange: true },
     );
     expect(screen.queryByRole("button", { name: /Ladda ner/ })).toBeNull();
     screen.getByText(/i den riktiga Stamboken, inte i testmiljön/);

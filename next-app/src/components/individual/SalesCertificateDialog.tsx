@@ -54,7 +54,8 @@ export function SalesCertificateDialog({
   const demo = useMode() === "demo";
   const { data, isLoading, isError, refetch } = useFetchHerdQuery(
     { herd, mode: "prod" },
-    { skip: !open || demo },
+    // a sale or a death since the last opening goes through a server action, which leaves this cache as it was
+    { skip: !open || demo, refetchOnMountOrArgChange: true },
   );
   // Living rabbits with a number: a kit on the litter list has none yet, and the certificate names each by it.
   const rabbits = React.useMemo(
