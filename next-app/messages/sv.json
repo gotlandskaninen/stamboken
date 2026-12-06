@@ -547,7 +547,6 @@
     "markDeadCancel": "Avbryt",
     "markDeadCheckbox": "Markera unge {{position}} som död",
     "errorLitterSizeRequired": "Fyll i antal födda i kullen innan en unge kan registreras.",
-    "errorFullBorn": "Kullen är full: det finns inga fler individnummer upp till antal födda.",
     "errorCertificateQuota": "Kullen har inga fler intyg kvar: antalet intyg har nått antalet levande ungar vid 6 veckor.",
     "certificateErrorRetry": "Kaninen är registrerad, men intyget kunde inte skapas. Se eller skapa intyget på kaninens sida."
   },
@@ -619,7 +618,6 @@
     "sex": "Kön",
     "sexMale": "Hane",
     "sexFemale": "Hona",
-    "sexUnknown": "Okänt",
     "color": "Färg",
     "name": "Namn",
     "colorNote": "Färganteckning",

@@ -501,7 +501,6 @@
     "markDeadCancel": "Cancel",
     "markDeadCheckbox": "Mark kit {{position}} as dead",
     "errorLitterSizeRequired": "Enter the number born in the litter before a kit can be registered.",
-    "errorFullBorn": "The litter is full: there are no more individual numbers up to the number born.",
     "errorCertificateQuota": "The litter has no certificates left: the number of certificates has reached the number of kits alive at 6 weeks.",
     "certificateErrorRetry": "The rabbit is registered, but the certificate could not be created. See or create the certificate on the rabbit's page."
   },
@@ -573,7 +572,6 @@
     "sex": "Sex",
     "sexMale": "Male",
     "sexFemale": "Female",
-    "sexUnknown": "Unknown",
     "color": "Color",
     "name": "Name",
     "colorNote": "Color note",

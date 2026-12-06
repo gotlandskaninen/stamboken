@@ -579,8 +579,7 @@ export type CertForm = {
   paper_number: string;
   paper_certificate: string;
   name: string;
-  /** "unknown" only in the queue, where Okänt is a choice of its own (sent as null). */
-  sex: "" | "female" | "male" | "unknown";
+  sex: "" | "female" | "male";
   birth_date: string;
   color: string;
   litter_size: string;
@@ -732,13 +731,7 @@ export function takeRead(
   const text = read.trim();
   switch (key) {
     case "sex":
-      return /^hon/i.test(text)
-        ? "female"
-        : /^han/i.test(text)
-          ? "male"
-          : /^okän/i.test(text)
-            ? "unknown"
-            : null;
+      return /^hon/i.test(text) ? "female" : /^han/i.test(text) ? "male" : null;
     case "birth_date":
       return isoDate(text);
     case "litter_size":

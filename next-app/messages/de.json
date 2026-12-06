@@ -535,7 +535,6 @@
     "markDeadCancel": "Abbrechen",
     "markDeadCheckbox": "Jungtier {{position}} als tot markieren",
     "errorLitterSizeRequired": "Geben Sie die Anzahl der geborenen Jungtiere ein, bevor ein Jungtier registriert werden kann.",
-    "errorFullBorn": "Der Wurf ist voll: bis zur Anzahl der geborenen Jungtiere gibt es keine Individualnummern mehr.",
     "errorCertificateQuota": "Für den Wurf sind keine Zertifikate mehr übrig: die Zahl der Zertifikate hat die Zahl der nach 6 Wochen lebenden Jungtiere erreicht.",
     "certificateErrorRetry": "Das Kaninchen ist registriert, aber das Zertifikat konnte nicht erstellt werden. Sehen oder erstellen Sie das Zertifikat auf der Seite des Kaninchens."
   },
@@ -607,7 +606,6 @@
     "sex": "Geschlecht",
     "sexMale": "Männlich",
     "sexFemale": "Weiblich",
-    "sexUnknown": "Unbekannt",
     "color": "Farbe",
     "name": "Name",
     "colorNote": "Farbnotiz",

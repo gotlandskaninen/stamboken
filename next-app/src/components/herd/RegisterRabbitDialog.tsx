@@ -379,7 +379,7 @@ export function RegisterRabbitDialog({
       const result = await registerIndividual(
         {
           ...litter,
-          sex: sex === "unknown" ? null : sex,
+          sex,
           color,
           name: name || undefined,
           color_note: colorNote || undefined,
@@ -852,7 +852,6 @@ export function RegisterRabbitDialog({
               >
                 <MenuItem value="female">{t("addRabbit.sexFemale")}</MenuItem>
                 <MenuItem value="male">{t("addRabbit.sexMale")}</MenuItem>
-                <MenuItem value="unknown">{t("addRabbit.sexUnknown")}</MenuItem>
               </Select>
             </FormControl>
 

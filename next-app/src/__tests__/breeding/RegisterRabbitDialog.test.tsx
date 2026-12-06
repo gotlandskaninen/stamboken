@@ -102,6 +102,26 @@ function pick(label: RegExp, option: RegExp) {
 }
 
 describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
+  it("offers a doe or a buck, not Okänt", () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: suggestion,
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+      />,
+    );
+    fireEvent.keyDown(selectShowing("Hona")!, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Hona",
+      "Hane",
+    ]);
+  });
+
   it("asks for the litter, defaults to digital and sends no breeding_id", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,
