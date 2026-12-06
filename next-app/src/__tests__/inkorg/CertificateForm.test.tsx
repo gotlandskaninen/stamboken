@@ -1477,6 +1477,14 @@ describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows what the paper does not share with the registry beside the rabbit", () => {
+    render(form(doc({ held_elsewhere: held })));
+    expect(
+      screen.getByText(/far- och morföräldrarna på intyget är inte registrets/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Intygsnumret är ledigt.")).toBeNull();
+  });
+
   it("skips the document from Köpt kanin too", () => {
     const onSkip = vi.fn();
     render(

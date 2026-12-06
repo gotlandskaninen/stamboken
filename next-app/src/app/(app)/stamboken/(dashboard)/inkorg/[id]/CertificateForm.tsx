@@ -302,18 +302,25 @@ export function CertificateForm({
       </div>
     </>
   );
+  const saleRead = String(
+    readOf("individual") ?? readOf("paper_certificate") ?? "",
+  );
   if (buying)
     return (
       <section className={styles.card} aria-label="Det intyget visar">
         {header}
+        {/* what the paper does not share with the registry: another rabbit's certificate, or misread */}
+        {latest && (
+          <ProposalChecks
+            checks={latest.checks.filter((c) => c.ok === false)}
+          />
+        )}
         <SaleRequestFromItem
-          key={JSON.stringify([buyer, doc.held_elsewhere])} // a refresh that moves the rabbit starts over
+          key={JSON.stringify([buyer, doc.held_elsewhere, saleRead])} // a refresh or a later reading starts over
           itemId={itemId}
           documentId={doc.id}
           held={doc.held_elsewhere ?? null}
-          read={String(
-            readOf("individual") ?? readOf("paper_certificate") ?? "",
-          )}
+          read={saleRead}
           buyer={buyer}
           canAsk={canSave}
         />

@@ -435,14 +435,15 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.Individual.update(certificate="0100533").where(db.Individual.id == other.id).execute()
         self.assertEqual(self.find("0100533").get_json()["number"], other.number)
         self.assertEqual(self.find("100 533").get_json()["number"], self.rabbit.number)
-        db.Individual.update(certificate="100 533").where(db.Individual.id == other.id).execute()  # saved as written
-        for query in ("100 533", "100533"):
+        db.Individual.update(certificate="g 100 533").where(db.Individual.id == other.id).execute()  # as written
+        for query in ("G100 533", "g100533"):
             with self.subTest(query):
                 self.assertEqual(self.find(query).get_json()["number"], other.number)
         self.assertEqual(self.find("１００５３３").status_code, 404)  # not an ASCII number: no 500
         elsewhere = db.Herd.create(genebank=self.mellerud, herd="M5", herd_name="Fem")
         (mellerud,) = self.rabbits(elsewhere, 1, born=date(2025, 5, 3))
         db.Individual.update(certificate="M555").where(db.Individual.id == mellerud.id).execute()
+        self.assertEqual(self.find("m555").status_code, 404)  # the item's genebank only, in any case
         for query in (mellerud.number, "M555"):
             with self.subTest(query):
                 self.assertEqual(self.find(query).status_code, 404)

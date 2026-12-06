@@ -75,7 +75,14 @@ export function SaleRequestFromItem({
       </section>
     );
   // The item's note says how to go on: take it, or work on.
-  if (!canAsk) return where;
+  if (!canAsk)
+    return (
+      where ?? (
+        <p className={styles.muted}>
+          Tolkningen hittade ingen kanin i en annan besättning.
+        </p>
+      )
+    );
 
   const search = () => {
     if (pending || !query.trim()) return; // Enter too

@@ -1,9 +1,11 @@
 """[Next.js] A buyer asks the herd holding a rabbit to sell it to the buyer's herd; the seller answers (#374)."""
 
 import utils.data_access as da
+import utils.inbox as inbox
 import utils.sale_request as sale_request
 from flask import Blueprint, jsonify, request, session
 from flask_login import current_user
+from utils.database import InboxItem
 from utils.herd_tracking import HerdTrackingError
 from utils.individual_commands import IndividualRefused
 
@@ -107,11 +109,15 @@ def retract_request(request_id):
 @json_login_required
 @_queue_worker
 def find_for_item(item_id):
-    query = request.args.get("q")
+    item = InboxItem.get_or_none(InboxItem.id == item_id)  # a read: no lock
+    if item is None:
+        return problem(404, "Hittades inte", "Posten finns inte.")
     try:
-        return _locked(item_id, lambda item: (jsonify(sale_request.find_for_item(current_user, item, query)), 200))
+        return jsonify(sale_request.find_for_item(current_user, item, request.args.get("q"))), 200
     except sale_request.SaleRequestError as exc:
         return _refused(exc)
+    except inbox.InboxError as exc:
+        return problem(exc.status, exc.title, exc.detail)
 
 
 # [Next.js] "Skapa försäljningsbegäran" (#374 step 2): the item's handler asks the herd holding the rabbit its

@@ -178,8 +178,8 @@ def _rabbit_by(text, genebank_id):
         .where(Herd.genebank == genebank_id)
     )
     certificate = re.sub(r"\s", "", text)  # as inbox_proposal reads it: "100 533" is 100533
-    stored = fn.REPLACE(Individual.certificate, " ", "")  # a saved paper number keeps its spaces
-    number = in_genebank.where(stored == certificate).scalar()  # the paper's number first
+    stored = fn.UPPER(fn.REPLACE(Individual.certificate, " ", ""))  # a saved paper number keeps its spaces
+    number = in_genebank.where(stored == certificate.upper()).scalar()  # the paper's number first
     if number is None and DIGITAL_NUMBER.fullmatch(certificate):
         number = in_genebank.where(Individual.digital_certificate == int(certificate)).scalar()
     return _in_genebank(number, genebank_id) if number else None

@@ -196,6 +196,9 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
       [held(), true, null, /Välj postens besättning/],
       [held(), false, "G9001", /G2-2501 Kanel står i besättning G9002/],
     ];
+    show(null, false);
+    expect(screen.getByText(/hittade ingen kanin/)).toBeInTheDocument();
+    cleanup();
     for (const [h, canAsk, buyer, text] of cases) {
       show(h, canAsk, buyer);
       expect(
