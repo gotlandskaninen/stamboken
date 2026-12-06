@@ -16,11 +16,6 @@ import {
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
-import type { PickersActionBarProps } from "@mui/x-date-pickers/PickersActionBar";
-import {
-  usePickerActionsContext,
-  usePickerTranslations,
-} from "@mui/x-date-pickers/hooks";
 import { useTranslation } from "react-i18next";
 import { isValid, parseISO } from "date-fns";
 import {
@@ -32,6 +27,7 @@ import {
   type BuyerDraft,
   type SaleBuyer,
 } from "./BuyerFields";
+import { StockholmTodayActionBar } from "./SaleDatePicker";
 import {
   type GenebankHerd,
   isOutsideGenebankHerd,
@@ -40,22 +36,6 @@ import {
   toIsoDate,
   validateSaleDate,
 } from "@/utils/saleRules";
-
-/**
- * "Idag" action: MUI's built-in `today` uses the browser's timezone, but the API
- * validates against Stockholm's calendar date, so set that explicitly.
- */
-function StockholmTodayActionBar({ className, sx }: PickersActionBarProps) {
-  const { setValue } = usePickerActionsContext();
-  const translations = usePickerTranslations();
-  return (
-    <DialogActions className={className} sx={sx}>
-      <Button onClick={() => setValue(stockholmToday(), { source: "view" })}>
-        {translations.todayButtonLabel}
-      </Button>
-    </DialogActions>
-  );
-}
 
 type LoadHerdsResult =
   | { success: true; herds: GenebankHerd[] }

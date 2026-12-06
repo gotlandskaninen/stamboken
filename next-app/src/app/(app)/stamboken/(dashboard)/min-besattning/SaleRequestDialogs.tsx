@@ -12,6 +12,7 @@ import {
   DialogTitle,
   TextField,
 } from "@mui/material";
+import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import { useMode } from "@/lib/mode-context";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import {
@@ -23,7 +24,6 @@ import {
   type SaleRequest,
 } from "./actions";
 
-const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in the browser's day
 const rabbitLabel = (r: { number: string; name: string | null }) =>
   r.name ? `${r.number} ${r.name}` : r.number;
 // Where the rabbit stands, for a member: GX1/MX1 are the register's codes for "sold outside the genebank".
@@ -107,18 +107,7 @@ export function RequestRabbitDialog({
                 <p>
                   {rabbitLabel(found)} {standsIn(found.herd)}.
                 </p>
-                <TextField
-                  label="Säljdatum"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  slotProps={{
-                    inputLabel: { shrink: true },
-                    htmlInput: { max: today() },
-                  }}
-                  fullWidth
-                  margin="dense"
-                />
+                <SaleDatePicker value={date} onChange={setDate} />
               </>
             )}
             {error && (
@@ -212,18 +201,10 @@ export function AnswerSaleDialog({
             margin="dense"
           />
         ) : (
-          <TextField
-            label="Säljdatum"
-            type="date"
+          <SaleDatePicker
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={setDate}
             helperText="Köparen har angett datumet. Rätta det om det är fel."
-            slotProps={{
-              inputLabel: { shrink: true },
-              htmlInput: { max: today() },
-            }}
-            fullWidth
-            margin="dense"
           />
         )}
         {error && (

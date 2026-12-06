@@ -89,6 +89,8 @@ export interface InboxDocument {
   breeder_herd?: string | null;
   /** #374: the certificate's rabbit is held by another herd than the item's, for those who work the item. */
   held_elsewhere?: HeldElsewhere | null;
+  /** How the sale request that made the document done ended (#450): it was not dismissed. */
+  sale_ended?: "godkand" | "avvisad" | null;
 }
 
 export interface EscalatedSale extends SaleRequest {
@@ -105,8 +107,18 @@ export interface HeldElsewhere {
   name: string | null;
   /** The herd holding it now: the seller a request goes to. */
   herd: string;
-  /** The request already waiting for it to the item's herd. */
-  waiting: { id: number; herd: string } | null;
+  /** Nobody can ask the seller, and the user is genbanksansvarig: the sale is registered at once (#450). */
+  decides?: boolean;
+  /**
+   * The request already waiting for it to the item's herd; `escalated`: at genbanksansvarig, and `request` for one,
+   * who answers it in the seller's place (#450).
+   */
+  waiting: {
+    id: number;
+    herd: string;
+    escalated?: boolean;
+    request?: EscalatedSale | null;
+  } | null;
 }
 
 // The image reading (docs/inkorg.md, "Tolkning"): its status on a document and
@@ -228,6 +240,10 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   sender_authenticated: boolean | null;
   documents: InboxDocument[];
   events: InboxEvent[];
+  /** What Stamboken mailed about the item (#450): to its sender, and its requests' answers to the buyer. */
+  mails?: ItemMail[];
+  /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
+  waits_for_sales?: boolean;
   /** A report photo (kontroll, individual): the rabbit as the member registered it, keyed as CertForm; else null. */
   registered?: Partial<Record<keyof CertForm, string | number | null>> | null;
   /** A sale proposal's round year, or that of the proposal a purchase notice matches. Null for other items. */
@@ -324,6 +340,27 @@ export const DOC_STATUS_LABEL: Record<DocStatus, string> = {
   klar: "Klart",
   avfardad: "Avfärdat",
 };
+
+/** A document's status in words: one a sale request's answer made done says how the request ended (#450). */
+export function docStatusLabel(
+  d: Pick<InboxDocument, "status" | "sale_ended">,
+): string {
+  if (d.status === "avfardad" && d.sale_ended)
+    return d.sale_ended === "godkand"
+      ? "Försäljningen godkänd"
+      : "Försäljningen avvisad";
+  return DOC_STATUS_LABEL[d.status] ?? d.status;
+}
+
+export interface ItemMail {
+  kind: string;
+  at: string;
+  status: string;
+  /** The item's sender, or the buyer herd's main member (a sale request's answer). */
+  to: "sender" | "buyer";
+  /** The state of the sale request the mail is about, if any. */
+  sale: string | null;
+}
 
 export const DOC_TYPE_LABEL: Record<DocType, string> = {
   intyg: "Intyg",
