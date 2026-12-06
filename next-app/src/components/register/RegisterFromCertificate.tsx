@@ -533,6 +533,7 @@ export function RegisterFromCertificate({
                       {...params}
                       label="Färg"
                       size="small"
+                      required
                       error={!!errors.color}
                       helperText={errors.color ?? proposalHint(proposed.color)}
                     />

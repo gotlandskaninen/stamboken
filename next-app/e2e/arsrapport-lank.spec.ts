@@ -337,6 +337,8 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await field(/^Intygsnummer/).fill("E2E-2511");
   await field(/^Namn/).fill("Ungen");
   await dialog.getByLabel("Hona", { exact: true }).check();
+  await field(/^Färg/).fill("Albino");
+  await page.getByRole("option", { name: "Albino", exact: true }).click();
   await field(/^Födelsedatum/).fill("2025-06-20");
   await field(/^Far(?!-)/).fill("M9202-2412");
   await field(/^Antal födda/).fill("4");
@@ -351,6 +353,8 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2416");
   await sendPhoto();
   await field(/^Intygsnummer/).fill("E2E-2416");
+  await field(/^Färg/).fill("Albino");
+  await page.getByRole("option", { name: "Albino", exact: true }).click();
   await field(/^Födelsedatum/).fill("2024-12-01");
   await field(/^Mor/).fill("M9202-2411");
   await field(/^Far(?!-)/).fill("M9202-2412");
