@@ -292,8 +292,8 @@ class TestRenumberLitters(DatabaseTest):
         db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 2, 1), litter_number=2, litter_size=3)
         db.Individual.create(number=f"{herd.herd}-3011", origin_herd=herd, breeding=b1, sex="female")
         self._login()
-        # A verbatim number in another year (as legacy imports left them; the import route now refuses it)
-        # claims the number the renumber would assign.
+        # A verbatim number in another year (as legacy imports left them) claims the number the renumber would
+        # assign.
         other = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2029, 6, 1), litter_number=1)
         db.Individual.create(number=f"{herd.herd}-3021", origin_herd=herd, breeding=other)
         response = self.client.post(
