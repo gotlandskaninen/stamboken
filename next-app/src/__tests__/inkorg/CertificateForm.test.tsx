@@ -159,6 +159,17 @@ describe("CertificateForm with the image reading's proposal", () => {
     expect(input("Far")).toHaveValue("");
     expect(input("Farfar")).toHaveValue("");
     expect(input("Födelsedatum")).toHaveValue("");
+    // an example number in an empty field reads as a value (Jonas 2026-12-06)
+    for (const label of ["Individnummer på pappret", "Mor", "Far"])
+      expect(input(label)).not.toHaveAttribute("placeholder");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    expect(input("Individnummer i Stamboken")).not.toHaveAttribute(
+      "placeholder",
+    );
   });
 
   it("says why a photo too small was not read, and that Tolka igen reads it", () => {
