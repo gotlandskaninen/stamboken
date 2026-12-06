@@ -179,6 +179,14 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         self.assertEqual(data["conflicts"][0]["holder"]["number"], "G1-2511")
         self.assertEqual(data["choices"], ["use_stamboken_number", "paper_is_right"])
 
+    def test_no_duplicate_rabbit_in_a_litter_without_parents(self):
+        # Rabbits of a litter without known parents (legacy founders and imports) are not siblings of each other.
+        litter = self._litter(date(2025, 4, 3), 1)
+        self._rabbit("G1-2511", litter)
+        self._login()
+        data = self._check(breeding_id=litter.id, paper_number="G1-2512").get_json()
+        self.assertEqual((data["stamboken_number"], data["status"], data["conflicts"]), ("G1-2512", "match", []))
+
     def test_duplicate_litter_of_the_same_doe_with_another_father(self):
         litter = self._litter(date(2025, 4, 3), 1, **self._parents())
         near = self._litter(date(2025, 4, 20), 2, mother=self.parents[0], father=self.individuals[1])

@@ -449,8 +449,7 @@ def _registration_refusal(breeding, may):
         return problem(403, "Forbidden", "Åtkomst nekad")
 
     # Same minimum age as roster promotion — direct registration from litter
-    # context must not bypass the 42-day rule. (The manual import route is
-    # separate and stays exempt for historical rabbits.)
+    # context must not bypass the 42-day rule.
     if breeding.birth_date is None or (date_type.today() - breeding.birth_date).days < MIN_PROMOTE_AGE_DAYS:
         return problem(422, "too_young", f"Individual must be at least {MIN_PROMOTE_AGE_DAYS} days old to register")
     return None

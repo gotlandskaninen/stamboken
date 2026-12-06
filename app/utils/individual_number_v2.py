@@ -1301,8 +1301,8 @@ def number_check(
             kind = "duplicate_rabbit" if same else "certificate_taken"
             conflicts.append({"kind": kind, "paper": paper_certificate, "stamboken": None, "holder": holder(owner)})
     if individual is None and breeding is not None and (mother is not None or father is not None):
-        # A sibling registered without a certificate (and not a roster kit) may be this very rabbit; not in an
-        # import's phantom litter, whose rabbits share no known parents.
+        # A sibling registered without a certificate (and not a roster kit) may be this very rabbit; not in a
+        # litter without known parents (legacy founders and imports), whose rabbits are not siblings.
         siblings = Individual.select().where(
             (Individual.breeding == breeding)
             & not_voided()
