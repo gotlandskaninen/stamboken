@@ -298,10 +298,16 @@ class TestPedigree(ProposalTest):
 
     def test_a_kennel_name_shared_by_the_litter_still_tells_it_apart(self):
         # "Max von Ekudden" and "Mats von Ekudden" are alike by their shared kennel name; the name read is Max's
-        # when it is nearer his than his brother's.
+        # when it is nearer his than his brother's, and the kennel name alone is either's (Codex 2026-12-06).
         for number, name in (("G9003-2311", "Max von Ekudden"), ("G9003-2312", "Mats von Ekudden")):
             db.Individual.update(name=name).where(db.Individual.number == number).execute()
-        for name, source in (("Max von Ekudden", "läst"), ("Mats von Ekudden", "osäker"), ("", "osäker")):
+        for name, source in (
+            ("Max von Ekudden", "läst"),
+            ("Max v. Ekuden", "läst"),
+            ("Mats von Ekudden", "osäker"),
+            ("von Ekudden", "osäker"),
+            ("", "osäker"),
+        ):
             with self.subTest(name=name):
                 proposal = self.propose(reading(far=ancestor("G9003", "2311", name)))
                 self.assertEqual(self.source(proposal, "father")[0], source)

@@ -155,8 +155,13 @@ def _same_name(a, b):
     return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
 
 
-def _likeness(a, b):
-    return difflib.SequenceMatcher(None, _letters(a), _letters(b)).ratio()
+def _told_apart(read, own, other):
+    """`read` is nearer `own` than `other` by the words the two do not share: a kennel name tells nothing."""
+    read, own, other = ([w for w in map(_letters, name.split()) if w] for name in (read, own, other))
+    shared = set(own) & set(other)
+    read, own, other = ("".join(w for w in words if w not in shared) for words in (read, own, other))
+    likeness = [difflib.SequenceMatcher(None, read, name).ratio() for name in (own, other)]
+    return bool(read) and likeness[0] > likeness[1]
 
 
 def _has_certificate(rabbit):
@@ -172,8 +177,8 @@ def _littermate_doubt(rabbit, name):
     Littermates share their parents and their birth date, so nothing in the pedigree tells them apart, and a
     misread individual digit lands exactly on one. A rabbit with a littermate of its sex (or of an unknown sex)
     is therefore only told apart by its name: the doubt, unless the name read is its own and nearer it than any
-    such littermate's. Nearer, not merely unlike: a litter often shares a kennel name ("… von Ekudden"), and then
-    every name in it is alike.
+    such littermate's by what their names do not share. A litter often shares a kennel name ("… von Ekudden"):
+    every name in it is alike, and the kennel name alone is anyone's.
     """
     if rabbit.breeding_id is None:
         return None
@@ -184,8 +189,7 @@ def _littermate_doubt(rabbit, name):
     if not alike:
         return None
     if name and rabbit.name and _same_name(name, rabbit.name):
-        own = _likeness(name, rabbit.name)
-        if all(_likeness(name, m.name or "") < own for m in alike):
+        if all(_told_apart(name, rabbit.name, m.name or "") for m in alike):
             return None
     return f"{rabbit.number} har ett kullsyskon av samma kön, och namnet på intyget skiljer dem inte åt"
 
