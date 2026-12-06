@@ -83,7 +83,8 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # inbox_document.copy_frame (60) + the degrees a paper certificate's photo is straightened by,
 # inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
 # unread mail in the mailbox's spam, gmail_sync.spam_unread (63) + a buyer's request to the seller, sale_request (64)
-# + the queue item a request was made from, sale_request.inbox_item_id (65).
+# + the queue item a request was made from, sale_request.inbox_item_id (65) + the key that lets a retry of a
+# registration find its rabbit, individual.registration_key (66).
 CURRENT_SCHEMA_VERSION = 66
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
@@ -5438,7 +5439,8 @@ def migrate_64_to_65():
 def migrate_65_to_66():
     """individual.registration_key: a retry of a registration finds the rabbit it made (#426)."""
     with DATABASE.atomic():
-        DATABASE.execute_sql("ALTER TABLE individual ADD COLUMN IF NOT EXISTS registration_key VARCHAR(36) UNIQUE")
+        DATABASE.execute_sql("ALTER TABLE individual ADD COLUMN IF NOT EXISTS registration_key VARCHAR(36)")
+        _create_field_indexes(Individual, "registration_key")  # the unique index, named as a fresh bootstrap names it
         SchemaHistory.insert(  # pylint: disable=E1120
             version=66, comment="individual.registration_key", applied=datetime.now()
         ).execute()

@@ -1750,7 +1750,8 @@ class TestDatabaseMigration(DatabaseTest):
         def shape():
             columns = {(c.name, c.data_type, c.null) for c in db.DATABASE.get_columns("individual")}
             unique = {tuple(i.columns) for i in db.DATABASE.get_indexes("individual") if i.unique}
-            return {c for c in columns if c[0] == "registration_key"}, ("registration_key",) in unique
+            names = {i.name for i in db.DATABASE.get_indexes("individual") if tuple(i.columns) == ("registration_key",)}
+            return {c for c in columns if c[0] == "registration_key"}, ("registration_key",) in unique, names
 
         fresh = shape()
         self.assertTrue(fresh[1])
