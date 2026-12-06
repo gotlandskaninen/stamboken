@@ -2596,10 +2596,16 @@ export function ReportForm({
 
             <MbCard title="Hälsa">
               <div id="halsa" tabIndex={-1} className={styles.detail}>
+                {/* Anders 2026-12-06: the paper form stays as it is; on screen, injuries are said not to count */}
+                <p id="halsa-skador" className={styles.meta}>
+                  Skador på grund av olycksfall eller liknande behöver inte
+                  redovisas.
+                </p>
                 <div
                   className={styles.choices}
                   role="radiogroup"
                   aria-label="Hälsa"
+                  aria-describedby="halsa-skador"
                 >
                   {(
                     [

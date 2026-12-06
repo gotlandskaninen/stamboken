@@ -109,6 +109,20 @@ const renderPaper = (v = paperView(), a = actions(), p = paperProps()) => {
 };
 
 describe("ReportForm on paper", () => {
+  it("says under Hälsa that injuries need not be reported, on paper too", () => {
+    renderPaper();
+    const hint = screen.getByText(
+      "Skador på grund av olycksfall eller liknande behöver inte redovisas.",
+    );
+    expect(hint.closest("[hidden]")).toBeNull();
+    expect(document.querySelectorAll(`#${hint.id}`)).toHaveLength(1);
+    expect(
+      screen
+        .getByRole("radiogroup", { name: "Hälsa" })
+        .getAttribute("aria-describedby"),
+    ).toBe(hint.id);
+  });
+
   it("shows the entered and remaining counter and the key help", () => {
     renderPaper();
     expect(screen.getByText("0 inmatade, 3 kvar")).toBeTruthy();
