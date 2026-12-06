@@ -146,8 +146,8 @@ export function RegisterRabbitDialog({
   const [bellyColor, setBellyColor] = useState("");
   const [hairNotes, setHairNotes] = useState("");
   const [rex, setRex] = useState(false);
-  // A rabbit is only registered with a certificate. From a litter row digital is issued
-  // in the roster; the shortcut issues it at once, so it is the default there.
+  // A rabbit is only registered with a certificate; a digital one is issued at once. From a
+  // litter the dialog starts on paper, so a paper breeder never gets a digital one by mistake.
   const defaultCertificateType = shortcut ? "digital" : "paper";
   const [certificateType, setCertificateType] = useState<"paper" | "digital">(
     defaultCertificateType,
@@ -989,40 +989,13 @@ export function RegisterRabbitDialog({
                     >
                       {t("addRabbit.certificatePaper")}
                     </MenuItem>
-                    <MenuItem
-                      value="digital"
-                      disabled={!shortcut || !canIssueCertificate}
-                    >
-                      <Box
-                        sx={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "flex-start",
-                        }}
-                      >
-                        <Typography variant="body2">
-                          {t("addRabbit.certificateDigital")}
-                        </Typography>
-                        {!shortcut && (
-                          <Typography
-                            variant="caption"
-                            sx={{
-                              color: "text.secondary",
-                            }}
-                          >
-                            {t("addRabbit.certificateDigitalDisabled")}
-                          </Typography>
-                        )}
-                      </Box>
+                    <MenuItem value="digital" disabled={!canIssueCertificate}>
+                      {t("addRabbit.certificateDigital")}
                     </MenuItem>
                   </Select>
                 </FormControl>
                 <FieldInfo
-                  tooltipKey={
-                    shortcut
-                      ? "addRabbit.certificateTooltipShortcut"
-                      : "addRabbit.certificateTooltip"
-                  }
+                  tooltipKey="addRabbit.certificateTooltip"
                   label={t("addRabbit.certificate")}
                 />
               </Box>

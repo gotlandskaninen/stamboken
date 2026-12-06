@@ -472,17 +472,35 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     ).toBeDefined();
   }, 20000);
 
-  it("keeps the litter-row mode on paper with digital disabled", async () => {
+  it("starts the litter-row mode on paper and issues a digital certificate when chosen", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,
-      data: { ...suggestion, breeding_id: 4 },
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+      },
+    });
+    registerIndividual.mockResolvedValue({
+      success: true,
+      data: {
+        individual: { number: "G1-2511", name: null },
+        certificate: "100500",
+        certificate_error: null,
+      },
     });
     render(
       <RegisterRabbitDialog
         open
         onClose={() => {}}
         herdId="G1"
-        breeding={{ id: 4, birth_date: "2025-05-10", litter_number: 1 }}
+        breeding={{
+          id: 4,
+          birth_date: "2025-05-10",
+          litter_number: 1,
+          litter_size6w: 4,
+        }}
       />,
     );
     await waitFor(() =>
@@ -495,8 +513,25 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     const digital = within(screen.getByRole("listbox")).getByRole("option", {
       name: /Digitalt/,
     });
-    expect(digital.getAttribute("aria-disabled")).toBe("true");
-  });
+    expect(digital.getAttribute("aria-disabled")).not.toBe("true");
+    fireEvent.click(digital);
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    const payload = registerIndividual.mock.calls[0][0];
+    expect(payload).toMatchObject({
+      breeding_id: 4,
+      certificate_type: "digital",
+    });
+    expect(payload.paper_certificate).toBeUndefined();
+    const certificate = await screen.findByRole("link", { name: "Visa intyg" });
+    expect(certificate.getAttribute("href")).toBe(
+      "/api/v2/certificates/G1-2511",
+    );
+  }, 20000);
 });
 
 // The paper says kull 1, Stamboken kull 2 (spec 2026-10-30)
