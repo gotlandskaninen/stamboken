@@ -567,6 +567,12 @@ def register_rabbit(
     certificate_choice_problem(certificate_type, paper_certificate, paper_number, resolution)
     if certificate_type == "paper":
         scope.paper_outside(paper_number)
+        # The report's path skips number_check's lookup: the same trimmed match here, before anything is written
+        if (
+            genebank is not None
+            and Individual.select().where(fn.TRIM(Individual.certificate) == paper_certificate).exists()
+        ):
+            raise scope.unusable("paper")
     if name is not None and (not isinstance(name, str) or len(name) > 50):
         raise RosterActionError(400, "Bad Request", "Namnet måste vara text på högst 50 tecken.", field="name")
     if not isinstance(rex, bool):

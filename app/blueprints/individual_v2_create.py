@@ -260,6 +260,8 @@ def paper_number_check(form, actor, may, genebank=None):
     paper_outside(paper_number, genebank)
     if paper_certificate is not None and not isinstance(paper_certificate, str):
         return problem(400, "Bad Request", "paper_certificate must be a string")
+    if paper_certificate is not None:
+        paper_certificate = paper_certificate.strip()  # as the registration does
     if form.get("breeding_id") is not None:
         breeding = litter_in(Breeding.get_or_none(Breeding.id == _as_int(form["breeding_id"])), genebank)
         if breeding is None:

@@ -737,6 +737,14 @@ class TestCertificateNumberScope(AddRabbitTest):
         self.assertEqual((self.kits(), self.reload(item_id).ref_id), (0, None))
         self.assertEqual(self.kit(item_id, paper_certificate="P-FRI-1").status_code, 201)
 
+    def test_a_stored_certificate_number_with_spaces_is_taken_at_registration(self):
+        db.Individual.update(certificate=" P-FRI-9").where(db.Individual.id == self.foreign.id).execute()
+        item_id = self.photo_item()
+        refused = self.kit(item_id, paper_certificate="P-FRI-9")
+        self.assertEqual(refused.status_code, 409, refused.get_data(as_text=True))
+        self.assertEqual(refused.get_json()["detail"], "Intygsnumret kan inte användas. Kontakta genbanksansvarig.")
+        self.assertEqual((self.kits(), self.reload(item_id).ref_id), (0, None))
+
 
 class TestReportPhotoReading(AddRabbitTest):
     """G5: the photo is read after its rabbit is saved, and the queue gets the reading beside the registration."""

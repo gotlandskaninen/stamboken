@@ -176,6 +176,10 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         data = self._check(breeding_id=other.id, paper_number="G1-2521", paper_certificate="P-17").get_json()
         self.assertEqual(self._kinds(data), ["certificate_taken"])
         self.assertEqual(data["conflicts"][0]["holder"]["number"], "G1-2511")
+        # The route trims what it is given, as the registration does
+        padded = self._check(breeding_id=other.id, paper_number="G1-2521", paper_certificate=" P-17 ").get_json()
+        self.assertEqual(padded["conflicts"][0]["paper"], "P-17")
+        self.assertEqual(self._kinds(padded), ["certificate_taken"])
 
     def test_duplicate_rabbit_an_uncertified_sibling(self):
         litter = self._litter(date(2025, 4, 3), 1, **self._parents())
