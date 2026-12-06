@@ -477,6 +477,26 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
         self.assertEqual(self._written(), before)
 
+    def test_a_litter_the_user_may_not_register_in_is_told_like_a_missing_one(self):
+        mother, father = (db.Individual.get(db.Individual.number == n) for n in ("M3-1911", "M3-1811"))
+        answers = []
+        for existing in (False, True):
+            if existing:
+                db.Breeding.create(
+                    breeding_herd_id=mother.current_herd, birth_date=date(2025, 5, 10), litter_number=1,
+                    mother=mother, father=father, litter_size=5, litter_size6w=5,
+                )  # fmt: skip
+            for named in (None, 12345):
+                self.client = APP.test_client(use_cookies=True)
+                self._login()
+                response = self.client.post(
+                    URL, json=self._body(mother="M3-1911", father="M3-1811", open_mating_id=named)
+                )
+                data = response.get_json()
+                answers.append((response.status_code, data["title"], data["detail"], data.get("field")))
+        self.assertEqual(answers[0][0], 403, answers)
+        self.assertEqual(len(set(answers)), 1, answers)
+
     def test_a_right_lost_while_waiting_for_the_locks_writes_no_litter(self):
         """The digital right is checked again once every lock is held; a refusal rolls back the new litter."""
         from unittest import mock

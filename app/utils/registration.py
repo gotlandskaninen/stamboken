@@ -312,12 +312,17 @@ def litter_key(values, genebank=None):
     return mother, father, birth_date
 
 
+def _no_rights_to_mother():
+    """The one answer for a litter the caller may not register in, whether it exists or not (no existence leak)."""
+    return RosterActionError(
+        403, "Forbidden", "Modern finns inte i en besättning där du får registrera kaniner.", field="mother"
+    )
+
+
 def new_litter_refusal(herd, father, birth_date, may):
     """Raises the refusal of a new litter born in `herd` (the mother's) to `father`."""
     if herd is None or not may(herd):  # a mother whose latest herd event left her in no herd
-        raise RosterActionError(
-            403, "Forbidden", "Modern finns inte i en besättning där du får registrera kaniner.", field="mother"
-        )
+        raise _no_rights_to_mother()
     # Any registered buck of the genebank may be the father, alive or not (as for "Ny parning").
     if father.origin_herd.genebank_id != herd.genebank_id:
         raise RosterActionError(
@@ -381,6 +386,8 @@ def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
     named = litter.get("open_mating_id")
     existing = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
     if existing is not None:
+        if not may(existing.breeding_herd_id):  # before anything is told about the litter
+            raise _no_rights_to_mother()
         if named is not None and named != existing.id:
             raise RosterActionError(409, "mating_changed", MATING_CHANGED)
         return existing, None
