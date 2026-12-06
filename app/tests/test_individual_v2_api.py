@@ -302,6 +302,30 @@ class TestCreateIndividualV2(DatabaseTest):
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.get_json()["title"], "too_young")
 
+    def test_a_litter_without_a_birth_date_is_too_young_not_a_500(self):
+        """An open mating has no birth date: the counts of the call must not reach for it."""
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.parents[1], breed_date=date(2025, 4, 5)
+        )
+        written = (db.Breeding.select().count(), db.Individual.select().count())
+        self._login()
+        response = self.client.post(
+            "/api/v2/individual",
+            json={
+                "breeding_id": mating.id,
+                "sex": "female",
+                "color": "bleighe",
+                "litter_size": 5,
+                "litter_size6w": 3,
+                "certificate_type": "paper",
+                "paper_certificate": "GK-TEST-002",
+                "paper_number": "G1-2511",
+            },
+        )
+        self.assertEqual((response.status_code, response.get_json()["title"]), (422, "too_young"))
+        self.assertEqual((db.Breeding.select().count(), db.Individual.select().count()), written)
+        self.assertIsNone(db.Breeding.get_by_id(mating.id).litter_size)
+
     def test_non_integer_breeding_id_returns_400(self):
         """A non-numeric breeding_id returns 400."""
         self._login()

@@ -684,6 +684,7 @@ def register_rabbit(
                 raise RosterActionError(
                     422, "litter_size6w_above_born", LITTER_SIZE6W_ABOVE_BORN, field="litter_size6w"
                 )
+            _require_age(breeding.birth_date)  # before anything counts on the date: an open mating has none
             # A count from the call is never below the rabbits known alive at 6 weeks, this one among them
             if confirm_6w and litter_size6w < (known := kits_alive_at_6_weeks(breeding) + 1):
                 raise RosterActionError(
@@ -696,7 +697,6 @@ def register_rabbit(
             if born != breeding.litter_size:
                 breeding.litter_size = born
                 breeding.save(only=[Breeding.litter_size])
-            _require_age(breeding.birth_date)
             # The order of the litter numbers: this year's litters only, older years are as they were
             if breeding.birth_date.year == date.today().year:
                 order = check_litter_order(herd, breeding.birth_date.year, allow_gaps=True)
