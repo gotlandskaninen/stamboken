@@ -68,10 +68,10 @@ from utils.individual_number_v2 import (
 )
 from utils.legacy_compat import NOT_PROMOTED
 from utils.matrikel import resolve_own_membership
-from utils.registration import register_rabbit
+from utils.registration import may_register, register_rabbit
 
 from .common import json_login_required, problem
-from .individual_v2_create import _can_register_in_herd, registration_args, registration_response
+from .individual_v2_create import registration_args, registration_response
 from .individuals import _validate_sale
 from .uploads import MAX_FILE_SIZE, MAX_PIXELS, _too_many_pixels, _validate_magic_bytes, _webp_pixels
 
@@ -920,7 +920,7 @@ def _register_new(body, user, grant):
     try:
         registered = register_rabbit(
             current_user,
-            lambda herd: _can_register_in_herd(current_user, herd) or grant.allows(user, herd),
+            lambda herd: may_register(current_user, herd) or grant.allows(user, herd),
             **registration_args(form),
         )
     except RosterActionError as exc:

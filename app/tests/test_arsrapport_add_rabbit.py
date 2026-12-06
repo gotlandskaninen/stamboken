@@ -241,7 +241,7 @@ class TestPhoto(AddRabbitTest):
         db.User.update(fullname=None).where(db.User.id == caretaker.id).execute()
         self.assertEqual(mail.MAIL_KINDS[row.kind].build(row.params)["namn"], "En skötare")
         self.login("owner")
-        with mock.patch("blueprints.individual_v2_create._can_register_in_herd", return_value=False):
+        with mock.patch("blueprints.individual_v2_create.may_register", return_value=False):
             refused = self.upload_photo()
         self.assertEqual((refused.status_code, refused.get_json()["detail"]), (403, report_routes.NO_RIGHT_TO_ADD))
         self.assertEqual(db.InboxItem.select().count(), 1)

@@ -37,6 +37,7 @@ from utils.registration import (
     finish_registration,
     litter_in,
     litter_key,
+    may_register,
     new_litter_refusal,
     paper_outside,
     register_rabbit,
@@ -148,7 +149,7 @@ def register_individual(form, created=None):
     try:
         registered = register_rabbit(
             current_user,
-            lambda herd: _can_register_in_herd(current_user, herd),
+            lambda herd: may_register(current_user, herd),
             created=created,
             **registration_args(form),
         )
@@ -168,7 +169,7 @@ def may_register_in(actor, herd):
         if target is None or target.id != herd.id:
             return False
         code = getattr(actor, "code", None)
-        return code.herd_id == herd.id if code is not None else _can_register_in_herd(actor, target)
+        return code.herd_id == herd.id if code is not None else may_register(actor, target)
 
     return may
 
@@ -181,7 +182,7 @@ def suggest_number():
     Without breeding_id the litter is named by mother, father and birth_date, as for a registration
     without breeding_id: an existing litter's suggestion, or the first number of the litter to be created.
     """
-    return number_suggestion(request.args, lambda herd: _can_register_in_herd(current_user, herd))
+    return number_suggestion(request.args, lambda herd: may_register(current_user, herd))
 
 
 @_as_problem
@@ -244,7 +245,7 @@ def number_check_route():
     form = request.get_json(silent=True)
     if not isinstance(form, dict):
         return problem(400, "Bad Request", "Request body must be a JSON object")
-    return paper_number_check(form, current_user, lambda herd: _can_register_in_herd(current_user, herd))
+    return paper_number_check(form, current_user, lambda herd: may_register(current_user, herd))
 
 
 @_as_problem
@@ -336,16 +337,3 @@ def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):
         "breeding_id": breeding.id if breeding is not None else None,
         "litter_number": litter_number,
     }
-
-
-def _can_register_in_herd(user, herd):
-    """Check if user can register individuals in this herd (None: a mother whose herd is unknown)."""
-    if herd is None:
-        return False
-    if user.is_admin:
-        return True
-    if user.is_manager and herd.genebank_id in (user.is_manager or []):
-        return True
-    if user.owns_herd_of(herd):
-        return True
-    return False

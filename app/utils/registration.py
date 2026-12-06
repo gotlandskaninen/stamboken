@@ -482,6 +482,17 @@ def _roster_row(breeding, bunny_id):
     return None
 
 
+def may_register(user, herd):
+    """The one permission rule for registering in `herd` (None: a mother whose herd is unknown)."""
+    if herd is None:
+        return False
+    if user.is_admin:
+        return True
+    if user.is_manager and herd.genebank_id in (user.is_manager or []):
+        return True
+    return user.owns_herd_of(herd)
+
+
 def register_rabbit(
     actor,
     may,

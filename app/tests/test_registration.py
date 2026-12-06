@@ -127,6 +127,51 @@ class TestChecks(RegistrationTest):
         self.assertEqual(response.status_code, 201, response.get_json())
 
 
+LOGINS = {"manager": "man", "viewer": "spec"}
+
+
+class TestOnePermissionRule(RegistrationTest):
+    """Promote and POST /v2/individual share may_register: the same allow/deny for every role."""
+
+    def _users(self):
+        gx1 = db.Herd.create(genebank=self.genebanks[0], herd="GX1", is_active=True)
+        other_g1 = db.Herd.create(genebank=self.genebanks[1], herd="G1", is_active=True)
+        membership = db.Membership.create(member_number=61, membership_status="active")
+        users = {"admin": self.admin, "manager": self.manager, "viewer": self.viewer, "owner": self.owner}
+        other = da.register_user("other_manager", "pass")
+        other.add_role("manager", self.genebanks[1].id)
+        users["other_manager"] = other
+        for name, herd in (("gx1_owner", gx1), ("other_g1_owner", other_g1)):
+            users[name] = da.register_user(name, "pass")
+            users[name].add_role("owner", herd.id)
+        for name, role in (("family", "familjemedlem"), ("keeper", "skotare")):
+            users[name] = da.register_user(name, "pass")
+            member = db.Member.create(
+                membership=membership, first_name=name, last_name="T", email=f"{name}@example.com",
+                role=role, user=users[name],
+            )  # fmt: skip
+            db.HerdAccessGrant.create(member=member, herd=self.herds[0], granted_by=self.admin)
+        return users
+
+    def test_promote_and_post_agree_for_every_role(self):
+        allowed = {"admin", "manager", "owner", "family", "keeper"}
+        for number, name in enumerate(self._users(), 1):
+            with self.subTest(role=name):
+                self.client = APP.test_client(use_cookies=True)
+                self.assertEqual(self._login(LOGINS.get(name, name)).status_code, 200)
+                posted = self._litter(number * 2)
+                row = db.Bunny.create(
+                    breeding=self._litter(number * 2 + 1), slot_order=1, observed_sex="female", observed_color="bleighe"
+                )
+                paper = {"certificate_type": "paper", "paper_certificate": f"P-{number}"}
+                post = self.client.post(URL, json=self._body(posted)).status_code
+                promote = self.client.post(
+                    f"/api/v2/bunny/{row.id}/promote",
+                    json={**paper, "paper_number": f"G1-25{number * 2 + 1}1"},
+                ).status_code
+                self.assertEqual((post, promote), (201, 201) if name in allowed else (403, 403))
+
+
 class TestRosterRow(RegistrationTest):
     def _rows(self, litter, **per_row):
         return [

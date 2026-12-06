@@ -30,6 +30,7 @@ from utils.registration import (
     certificate_choice_problem,
     finish_registration,
     invalidate_herd_cache,
+    may_register,
     register_rabbit,
     unlisted_individuals,
 )
@@ -223,7 +224,7 @@ def promote_bunny(
     """
     registered = register_rabbit(
         user,
-        lambda herd: user.can_edit(herd.herd),
+        lambda herd: may_register(user, herd),
         bunny_id=bunny_id,
         litter_size=litter_size,
         litter_size6w=litter_size6w,
