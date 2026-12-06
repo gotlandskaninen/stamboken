@@ -60,12 +60,18 @@ from utils.individual_commands import (
     lock_individual_for_edit,
     record_sale,
 )
-from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, PAPER_NUMBER_REQUIRED, parse_number
+from utils.individual_number_v2 import (
+    LITTER_SIZE6W_ABOVE_BORN,
+    PAPER_NUMBER_REQUIRED,
+    RosterActionError,
+    parse_number,
+)
 from utils.legacy_compat import NOT_PROMOTED
 from utils.matrikel import resolve_own_membership
+from utils.registration import register_rabbit
 
 from .common import json_login_required, problem
-from .individual_v2_create import register_individual
+from .individual_v2_create import _can_register_in_herd, registration_args, registration_response
 from .individuals import _validate_sale
 from .uploads import MAX_FILE_SIZE, MAX_PIXELS, _too_many_pixels, _validate_magic_bytes, _webp_pixels
 
@@ -872,19 +878,15 @@ def _live_individual(number):
 
 def _missing_from_paper(body):
     """
-    What the queue asks for beyond POST /v2/individual, as "Registrera kanin" does (Jonas 2026-11-27): the colour,
-    the sex (female, male, or null for Okänt, sent as normal registration sends it) and both counts. A certificate
-    that cannot be read is not saved with gaps: the handler finds the details first. The refusal, or None.
+    What the queue asks for beyond POST /v2/individual, as "Registrera kanin" does (Jonas 2026-11-27): both counts
+    (the colour and the sex are checked by the registration). A certificate that cannot be read is not saved with
+    gaps: the handler finds the details first. The refusal, or None.
     """
 
     def count(key):
         value = body.get(key)
         return value if isinstance(value, int) and not isinstance(value, bool) else None
 
-    if not isinstance(body.get("color"), str) or not body["color"].strip():
-        return "Välj färg."
-    if "sex" not in body or body["sex"] not in ("female", "male", None):
-        return "Välj kön: hona, hane eller okänt."
     if not (count("litter_size") or 0) >= 1:
         return "Ange antal födda (minst 1)."
     if not (count("litter_size6w") or 0) >= 1:
@@ -897,26 +899,11 @@ def _missing_from_paper(body):
 def _as_on_paper(body, individual):
     """
     After registration, in its transaction (a refusal rolls it back), what registration does not hold the paper to:
-    its colour must be in the list of the genebank the rabbit was registered in (registration drops another in
-    silence), and an existing litter's counts must be the paper's. A litter without a count born takes the paper's,
-    as registration fills in the count alive at 6 weeks, if it holds every rabbit the litter has. Raises the refusal.
+    an existing litter's counts must be the paper's. Raises the refusal.
     """
-    if individual.color_id is None:
-        raise inbox.InboxError(400, "Välj en färg ur genbankens lista.")
     litter = Breeding.get_by_id(individual.breeding_id)  # locked by registration
     born, alive = body["litter_size"], body["litter_size6w"]
-    if litter.litter_size is None:
-        # Registration had no count to hold the litter to: the new rabbit, now one of them, must fit the paper's.
-        others = (
-            Individual.select()
-            .where((Individual.breeding == litter.id) & (Individual.id != individual.id) & not_voided())
-            .count()
-        )
-        if others + 1 > born:
-            raise inbox.InboxError(400, f"Kullen har redan {others} kaniner i Stamboken.")
-        litter.litter_size = born
-        litter.save(only=[Breeding.litter_size])
-    elif litter.litter_size != born:
+    if litter.litter_size != born:
         raise inbox.InboxError(400, f"Kullen har {litter.litter_size} födda i Stamboken.")
     # Registration writes the paper's count alive where the litter had none or a preliminary one: one it keeps was
     # confirmed, and must be the paper's.
@@ -924,22 +911,27 @@ def _as_on_paper(body, individual):
         raise inbox.InboxError(400, f"Kullen har {litter.litter_size6w} levande efter 6 veckor i Stamboken.")
 
 
-def _register_new(body, user, grant, invalidate=True):
+def _register_new(body, user, grant):
     """A new rabbit from the certificate, as POST /v2/individual registers it, with a paper certificate."""
     if missing := _missing_from_paper(body):
         raise inbox.InboxError(400, missing)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
     form["certificate_type"] = "paper"
-    created = []
-    response = register_individual(form, lambda herd: grant.allows(user, herd), created.append, invalidate)
-    if not created:
-        raise _Refused(response)
-    individual = created[0]
+    try:
+        registered = register_rabbit(
+            current_user,
+            lambda herd: _can_register_in_herd(current_user, herd) or grant.allows(user, herd),
+            **registration_args(form),
+        )
+    except RosterActionError as exc:
+        raise _Refused(problem(exc.status, exc.title, exc.detail, **exc.extra)) from exc
+    individual = registered.individual
     _as_on_paper(body, individual)
     birth = HerdTracking.get((HerdTracking.individual == individual.id) & (HerdTracking.kind == "BIRTH"))
     grant.trace(birth.operation_id)
-    # The rabbit as saved, its litter's counts included: registration answered before _as_on_paper filled them in.
-    return {**response[0].get_json(), "individual": Individual.get_by_id(individual.id).as_dict()}, individual
+    # The rabbit as saved, its litter's counts included: registration answered before _as_on_paper checked them.
+    answer = registration_response(registered, individual.certificate, None)
+    return {**answer, "individual": Individual.get_by_id(individual.id).as_dict()}, individual
 
 
 def _same_number(paper_number, individual):
@@ -1002,10 +994,10 @@ def _with_item(body_and_individual, item, document):
     return {**body, "item": inbox.items_json([item])[0], "document": inbox.documents_json([document])[0]}
 
 
-def _save(item_id, document_id, body, user, invalidate=True):
+def _save(item_id, document_id, body, user):
     """
     The save of a certificate document, in the caller's transaction: (result, item, document, grant). Raises the
-    refusal (_Refused, InboxError). `invalidate=False` for a trial the caller rolls back (…/provspara).
+    refusal (_Refused, InboxError).
     """
     action = body.get("action")
     item = inbox.lock_item(item_id)
@@ -1016,7 +1008,7 @@ def _save(item_id, document_id, body, user, invalidate=True):
     grant = inbox.InboxGrant(item, user, document)
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
-        result = _register_new(body, user, grant, invalidate)
+        result = _register_new(body, user, grant)
     elif action == "pappersintyg":
         result = _assign_certificate(body, user, grant, document)
     else:
@@ -1066,7 +1058,7 @@ def try_save(item_id, document_id):
             # A trial never waits long behind another write: it would hold the item, and the herd's litters, meanwhile.
             DB_PROXY.execute_sql("SET LOCAL lock_timeout = '2s'")
             before = _certificates_before(body)
-            result, _, _, grant = _save(item_id, document_id, body, user, invalidate=False)
+            result, _, _, grant = _save(item_id, document_id, body, user)
             raise _Trial(_written(body, result, before, grant, user))
     except _Trial as trial:
         return jsonify({"plan": trial.args[0], "refused": False})

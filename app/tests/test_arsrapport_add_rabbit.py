@@ -56,6 +56,7 @@ class AddRabbitTest(ArsrapportTest):
         )
         self.doe, self.buck, self.doe2 = self.rabbits(self.h, 3)  # female, male, female
         self.other_doe = self.rabbits(self.h2, 1)[0]
+        db.Color.create(name="grå", genebank=self.gotland)  # registration holds a rabbit to the genebank's colours
 
     def open_link(self, code=None, client=None):
         token = mail.link_token("rapport", (code or self.code).id)
@@ -85,6 +86,7 @@ class AddRabbitTest(ArsrapportTest):
             "paper_number": "G9001-2511",
             "paper_certificate": "P-2511",
             "sex": "female",
+            "color": "grå",
             "name": "Kulla",
             **fields,
         }

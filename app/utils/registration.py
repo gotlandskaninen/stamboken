@@ -3,15 +3,38 @@ Registering a rabbit: the certificate pieces every way in shares (moved from the
 """
 
 import logging
+from datetime import date
+from typing import NamedTuple
 
-from peewee import IntegrityError
+from peewee import DataError, DoesNotExist, IntegrityError, fn
 
-from utils.database import DATABASE, Breeding, Individual
+import utils.data_access as da
+from utils.database import DATABASE, Breeding, Bunny, Color, Herd, Individual, lock_individuals, not_voided
+from utils.individual_commands import (
+    estimated_mating,
+    lock_mother_litters,
+    mating_elsewhere,
+    mating_unchanged,
+    open_mating,
+)
 from utils.individual_number_v2 import (
     CHOICES,
+    LITTER_BORN_BEFORE_NUMBERED,
+    LITTER_SIZE6W_ABOVE_BORN,
+    NO_LITTER_NUMBER,
     PAPER_NUMBER_REQUIRED,
     RosterActionError,
+    RosterAliveExceeds6w,
+    _create_individual_record,
+    birth_litter_number,
+    check_litter_order,
+    lock_herd_year,
+    lock_litter,
+    number_check,
+    number_to_register,
+    number_unnumbered_litter,
     parse_number,
+    record_number_choice,
     validate_first_certificate,
 )
 
@@ -139,9 +162,9 @@ def certificate_choice_problem(certificate_type, paper_certificate, paper_number
     if certificate_type not in ("paper", "digital"):
         raise RosterActionError(400, "Bad Request", "Intyg krävs: välj pappersintyg eller digitalt intyg.")
     if certificate_type == "paper" and not paper_certificate:
-        raise RosterActionError(400, "Bad Request", "Intygsnummer krävs för pappersintyg.")
+        raise RosterActionError(400, "Bad Request", "Intygsnummer krävs för pappersintyg.", field="paper_certificate")
     if certificate_type == "paper" and parse_number(paper_number) is None:
-        raise RosterActionError(400, "Bad Request", PAPER_NUMBER_REQUIRED)
+        raise RosterActionError(400, "Bad Request", PAPER_NUMBER_REQUIRED, field="paper_number")
     if resolution is not None and not (isinstance(resolution, dict) and resolution.get("choice") in CHOICES):
         raise RosterActionError(400, "Bad Request", "resolution must be {expected_number, choice}")
 
@@ -165,3 +188,560 @@ def _apply_certificate(individual, certificate_type, user_id):
             logger.warning("Digital certificate issuance failed for %s: %s", individual.number, exc)
             return None, _certificate_error_detail(exc)
     return None, None
+
+
+# ---------------------------------------------------------------------------
+# register_rabbit: the one way a registered rabbit is created
+# ---------------------------------------------------------------------------
+
+# Fate values that count as "not a keeper": excluded from the promotion order, so they never block the order gate.
+_NON_KEEPER_FATES = ["registered", "died", "culled", "kept_unregistered", "sold_unregistered"]
+
+MATING_CHANGED = "Parningen har ändrats sedan formuläret öppnades. Kontrollera uppgifterna och registrera igen."
+CERTIFICATE_UNUSABLE = "Intygsnumret kan inte användas. Kontakta genbanksansvarig."
+# The report's member never reads NO_LITTER_NUMBER: an older litter without a number that has rabbits (option 1).
+NO_LITTER_NUMBER_REPORT = (
+    "Kullen har inget kullnummer än och redan registrerade kaniner. Välj Annan kull, eller kontakta genbanksansvarig."
+)
+LITTER_ORDER_CONFLICT = (
+    "Kullnumren i besättningen stämmer inte med kullarnas ordning. Rätta dem under Kullar och parningar innan du "
+    "registrerar årets kullar."
+)
+_NUMBER_REFUSALS = {  # generate_individual_number's error keys, in words
+    "litter_size": "Kullen har redan lika många kaniner som antal födda.",
+    "max_reached": "Kullen har redan nio kaniner, det högsta en kull kan ha.",
+    "position_out_of_range": "Platsen i kullen måste vara 1 till 9.",
+    "position_taken": "Platsen i kullen är redan tagen.",
+}
+
+
+class Registered(NamedTuple):
+    individual: Individual
+    litter: Breeding
+    litter_created: bool
+    number_check: dict | None
+
+
+class _Scope:
+    """
+    The yearly report's scope (4b), `genebank` or None: a parent, litter or paper number of another genebank reads
+    exactly as a missing one, before anything about it is said, so a link learns nothing outside its own genebank.
+    """
+
+    def __init__(self, genebank):
+        self.genebank = genebank
+
+    def holds(self, herd):
+        return self.genebank is None or (herd is not None and herd.genebank_id == self.genebank)
+
+    def paper_outside(self, paper_number):
+        paper = parse_number(paper_number)
+        if self.genebank is None or paper is None or self.holds(Herd.get_or_none(Herd.herd == paper[0])):
+            return
+        detail = "Besättningen i individnumret finns inte i genbanken. Kontrollera numret på intyget."
+        raise RosterActionError(400, "Bad Request", detail, field="paper_number")
+
+    def certificate_to_check(self, paper_certificate):
+        """No lookup by certificate number on the report's path (it reaches every genebank); the index decides."""
+        return paper_certificate if self.genebank is None else None
+
+    def unnumbered(self, exc):
+        """NO_LITTER_NUMBER's refusal, in Swedish at the birth date on the report's path."""
+        if self.genebank is not None and exc.detail == NO_LITTER_NUMBER:
+            return RosterActionError(400, "Bad Request", NO_LITTER_NUMBER_REPORT, field="birth_date")
+        return exc
+
+    def litter_order(self):
+        if self.genebank is None:
+            return LITTER_ORDER_CONFLICT
+        return f"{LITTER_ORDER_CONFLICT} Kontakta genbanksansvarig."
+
+    def unusable(self, certificate_type):
+        """A taken certificate number: on the report's path the same answer whichever genebank holds it."""
+        field = {"field": "paper_certificate"} if certificate_type == "paper" else {}
+        if self.genebank is not None:
+            return RosterActionError(409, "Conflict", CERTIFICATE_UNUSABLE, **field)
+        detail = "Registreringen krockade med en annan. Ett intygsnummer kan redan vara använt."
+        return RosterActionError(409, "Conflict", detail, **field)
+
+
+def litter_in(breeding, genebank):
+    return breeding if breeding is not None and _Scope(genebank).holds(breeding.breeding_herd_id) else None
+
+
+def paper_outside(paper_number, genebank):
+    """Raises the report's refusal of a paper number whose herd is outside `genebank`."""
+    _Scope(genebank).paper_outside(paper_number)
+
+
+def _live_individual(number, scope):
+    """The registered (not voided) individual with this number, or None; in `scope`, only one of its genebank."""
+    if not isinstance(number, str):
+        return None
+    found = Individual.get_or_none((Individual.number == number) & not_voided())
+    return found if found is not None and scope.holds(found.origin_herd) else None
+
+
+def litter_key(values, genebank=None):
+    """(mother, father, birth_date) naming the litter of a registration without breeding_id; raises 400."""
+    scope = _Scope(genebank)
+    mother, father = _live_individual(values.get("mother"), scope), _live_individual(values.get("father"), scope)
+    if mother is None or father is None:
+        raise RosterActionError(400, "Bad Request", "Välj mor och far bland registrerade kaniner.", field="mother")
+    try:
+        birth_date = date.fromisoformat(values.get("birth_date"))
+    except (TypeError, ValueError):
+        raise RosterActionError(
+            400, "Bad Request", "Födelsedatum måste anges som ÅÅÅÅ-MM-DD.", field="birth_date"
+        ) from None
+    return mother, father, birth_date
+
+
+def new_litter_refusal(herd, father, birth_date, may):
+    """Raises the refusal of a new litter born in `herd` (the mother's) to `father`."""
+    if herd is None or not may(herd):  # a mother whose latest herd event left her in no herd
+        raise RosterActionError(
+            403, "Forbidden", "Modern finns inte i en besättning där du får registrera kaniner.", field="mother"
+        )
+    # Any registered buck of the genebank may be the father, alive or not (as for "Ny parning").
+    if father.origin_herd.genebank_id != herd.genebank_id:
+        raise RosterActionError(
+            400, "Bad Request", "Fadern måste vara registrerad i samma genbank som modern.", field="father"
+        )
+    _require_age(birth_date)
+
+
+def _require_age(birth_date):
+    if birth_date is None or (date.today() - birth_date).days < MIN_PROMOTE_AGE_DAYS:
+        detail = f"Kaninen måste vara minst {MIN_PROMOTE_AGE_DAYS} dagar gammal för att registreras."
+        raise RosterActionError(422, "too_young", detail, field="birth_date")
+
+
+def _as_int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def unlisted_individuals(breeding):
+    """The litter's rabbits without a roster row: migrated from legacy, or added with "Lägg till kanin"."""
+    # This litter's rows only: a MoveToLitter before 2026-12 left the rabbit's row in the old litter
+    has_row = Bunny.select().where((Bunny.individual == Individual.id) & (Bunny.breeding == breeding))
+    return (
+        Individual.select()
+        .where((Individual.breeding == breeding) & not_voided() & ~fn.EXISTS(has_row))
+        .order_by(Individual.number)
+    )
+
+
+def invalidate_herd_cache(individual) -> None:
+    """Best-effort Next.js cache invalidation for the individual's origin herd."""
+    try:
+        from utils.cache_invalidation import get_genebank_id_for_herd, trigger_invalidation
+
+        for gid in get_genebank_id_for_herd(individual.origin_herd.herd):
+            trigger_invalidation(gid)
+    except Exception:  # noqa: BLE001 — cache invalidation must never fail the request
+        logger.warning("Cache invalidation failed for individual %s", individual.number)
+
+
+def finish_registration(individual, certificate_type, user_id):
+    """After the caller's own commit: the digital certificate (a failure keeps the rabbit and comes back as
+    certificate_error) and the cache. Returns (certificate, certificate_error)."""
+    certificate, error = _apply_certificate(individual, certificate_type, user_id)
+    invalidate_herd_cache(individual)
+    return certificate, error
+
+
+def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
+    """
+    The litter of a registration without breeding_id ("Lägg till kanin"), named by mother, father and birth_date,
+    unique in the litter table: an existing litter is reused (legacy's "Kull hittad"). Otherwise the new litter, in
+    the mother's herd, is validated here before anything is written; an open mating of the parents gets it as its
+    birth (legacy's "En parning är funnen", #352). Returns (existing_breeding, new_litter_fields), one of them set.
+    """
+    mother, father, birth_date = litter_key(litter, scope.genebank)
+    # The mating the dialog named must be the one written on: deleted, or since a litter of other dates, is a 409
+    named = litter.get("open_mating_id")
+    existing = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
+    if existing is not None:
+        if named is not None and named != existing.id:
+            raise RosterActionError(409, "mating_changed", MATING_CHANGED)
+        return existing, None
+
+    herd = mother.current_herd
+    new_litter_refusal(herd, father, birth_date, may)
+    if litter_size is None or litter_size < 1:
+        raise RosterActionError(400, "Bad Request", "Ange antal födda (minst 1).", field="litter_size")
+    # The report's member may leave the count empty: it is the count born, preliminary, as in "Lägg till kull"
+    # (RegisterLitter); elsewhere it is asked for.
+    if (litter_size6w is None and scope.genebank is None) or (litter_size6w is not None and litter_size6w < 1):
+        raise RosterActionError(400, "Bad Request", "Ange antal levande vid 6 veckor (minst 1).", field="litter_size6w")
+    if litter_size6w is not None and litter_size6w > litter_size:
+        raise RosterActionError(400, "Bad Request", LITTER_SIZE6W_ABOVE_BORN, field="litter_size6w")
+    try:
+        given = date.fromisoformat(litter["breed_date"]) if litter.get("breed_date") else None
+    except (TypeError, ValueError):
+        raise RosterActionError(
+            400, "Bad Request", "Parningsdatum måste anges som ÅÅÅÅ-MM-DD.", field="breed_date"
+        ) from None
+    # A given mating date (a certificate's) takes only a mating of that date; another one in the gestation is refused
+    # by the date rules below, as any second mating.
+    mating = open_mating(herd, mother, father, birth_date, breed_date=given)
+    if named is not None and named != (mating.id if mating is not None else None):
+        raise RosterActionError(409, "mating_changed", MATING_CHANGED)
+    if mating is None and (elsewhere := mating_elsewhere(herd, mother, father, birth_date)):
+        raise RosterActionError(409, "mating_in_other_herd", elsewhere)
+    # Rabbit gestation is 26–38 days: without a mating date, the mating is put 31 days before the birth, or on the
+    # day of the mother's litter in between (the same default as "+ Ny kull").
+    breed_date = mating.breed_date if mating is not None else given or estimated_mating(mother, birth_date)
+    # The same rules as a mating plus a birth: dates, parent ages and sexes, gestation, overlapping litters.
+    errors, _warnings = da.validate_breeding_dates(
+        breed_date=breed_date,
+        birth_date=birth_date,
+        mother=mother,
+        father=father,
+        litter_size=litter_size,
+        exclude_breeding_id=mating.id if mating is not None else None,
+    )
+    if errors:
+        raise RosterActionError(400, "Bad Request", " ".join(errors))
+    return None, {
+        "herd": herd,
+        "mother": mother,
+        "father": father,
+        "birth_date": birth_date,
+        "breed_date": None if mating is None and given is None else breed_date,  # None: estimated under the lock
+        "litter_size": litter_size,
+        "litter_size6w": litter_size6w,
+        "mating": mating,
+    }
+
+
+def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None):
+    """
+    Create the litter validated by _plan_new_litter, a count alive at 6 weeks of None as the count born, preliminary;
+    or, with `mating`, write it as that mating's birth. Call inside the registration's transaction, which holds the
+    mother's litters (lock_mother_litters).
+    """
+    litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating)
+    # Breeding rows before Individual rows (the global lock order); the parents re-read under their lock,
+    # as "Ny parning" does (a sale or an unpromote may have changed them since the check).
+    lock_individuals([mother.id, father.id])
+    mother_now, father_now = Individual.get_by_id(mother.id), Individual.get_by_id(father.id)
+    if mother_now.voided or father_now.voided or mother_now.current_herd.id != herd.id:
+        raise RosterActionError(409, "Conflict", "Mor eller far ändrades samtidigt. Försök igen.")
+    # _plan_new_litter looked before any lock: a litter of the mother's (26-day rule) or a parent may have changed,
+    # and a litter of hers registered meanwhile moves an estimated mating
+    breed_date = breed_date or estimated_mating(mother.id, birth_date)
+    errors, _warnings = da.validate_breeding_dates(
+        breed_date=breed_date,
+        birth_date=birth_date,
+        mother=mother_now,
+        father=father_now,
+        litter_size=litter_size,
+        exclude_breeding_id=mating.id if mating is not None else None,
+    )
+    if errors:
+        raise RosterActionError(400, "Bad Request", " ".join(errors))
+    if litter_number is None:
+        raise RosterActionError(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED, field="birth_date")
+    birth = {
+        "birth_date": birth_date,
+        "litter_size": litter_size,
+        "litter_size6w": litter_size if litter_size6w is None else litter_size6w,
+        "litter_size6w_preliminary": litter_size6w is None,
+        "litter_number": litter_number,
+    }
+    if mating is None:
+        return Breeding.create(breeding_herd_id=herd, mother=mother, father=father, breed_date=breed_date, **birth)
+    # the birth columns only, on the row locked with the year: the parents are not written
+    for field, value in birth.items():
+        setattr(mating, field, value)
+    mating.save(only=[getattr(Breeding, field) for field in birth])
+    return mating
+
+
+def _roster_row(breeding, bunny_id):
+    """The litter's row the rabbit takes, or None. A named row must be the first open keeper; unnamed, the first
+    open row is taken only when every open row is empty (no label, notes, observed sex or colour), else none."""
+    open_rows = list(
+        Bunny.select()
+        .where((Bunny.breeding == breeding) & Bunny.individual.is_null() & Bunny.fate.not_in(_NON_KEEPER_FATES))
+        .order_by(Bunny.slot_order, Bunny.id)
+    )
+    if bunny_id is not None:
+        if not open_rows or open_rows[0].id != bunny_id:
+            raise RosterActionError(
+                409, "out_of_order", "Kaninerna registreras i kullistans ordning: den första öppna ungen först."
+            )
+        return open_rows[0]
+    if open_rows and not any(row.label or row.notes or row.observed_sex or row.observed_color for row in open_rows):
+        return open_rows[0]
+    return None
+
+
+def register_rabbit(
+    actor,
+    may,
+    *,
+    breeding_id=None,
+    litter=None,
+    bunny_id=None,
+    litter_size=None,
+    litter_size6w=None,
+    sex=None,
+    color=None,
+    name=None,
+    color_note=None,
+    eye_color=None,
+    claw_color=None,
+    belly_color=None,
+    hair_notes=None,
+    rex=False,
+    position=None,
+    certificate_type=None,
+    paper_certificate=None,
+    paper_number=None,
+    resolution=None,
+    genebank=None,
+    created=None,
+) -> Registered:
+    """
+    The one way a registered rabbit is created (every way in calls it), with `actor` as the signer and `may(herd)`
+    deciding every herd it writes in. The litter is `breeding_id`, or `litter` (mother, father, birth_date and
+    optionally breed_date, open_mating_id: an existing litter of them, an open mating that gets the birth, or a new
+    litter). `bunny_id` names the litter's roster row the rabbit takes. `genebank`: the yearly report's scope.
+
+    Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
+    It never commits the outer transaction, touches the cache or issues the certificate: the caller does, after its
+    own commit (finish_registration). `created(individual)` runs in the transaction. Raises RosterActionError.
+    """
+    scope = _Scope(genebank)
+    # 1. The particulars
+    if certificate_type == "paper":
+        if paper_certificate is not None and (
+            not isinstance(paper_certificate, str) or len(paper_certificate.strip()) > 20
+        ):
+            raise RosterActionError(
+                400, "Bad Request", "Intygsnumret måste vara text på högst 20 tecken.", field="paper_certificate"
+            )
+        paper_certificate = paper_certificate.strip() if paper_certificate is not None else None
+    else:
+        paper_certificate = None
+    certificate_choice_problem(certificate_type, paper_certificate, paper_number, resolution)
+    if certificate_type == "paper":
+        scope.paper_outside(paper_number)
+    if name is not None and (not isinstance(name, str) or len(name) > 50):
+        raise RosterActionError(400, "Bad Request", "Namnet måste vara text på högst 50 tecken.", field="name")
+    if not isinstance(rex, bool):
+        raise RosterActionError(400, "Bad Request", "Rex måste vara sant eller falskt.", field="rex")
+    if position is not None and not 1 <= position <= 9:
+        raise RosterActionError(400, "Bad Request", "Platsen i kullen måste vara 1 till 9.", field="position")
+    if litter_size6w is not None and litter_size6w < 0:
+        raise RosterActionError(
+            400, "Bad Request", "Antal levande vid 6 veckor kan inte vara negativt.", field="litter_size6w"
+        )
+
+    # 2. The litter (the named row's litter, when only the row is named)
+    existing = plan = None
+    if breeding_id is None and bunny_id is not None:
+        row = Bunny.get_or_none(Bunny.id == bunny_id)
+        if row is None:
+            raise RosterActionError(404, "Not Found", f"Kaninen {bunny_id} finns inte i kullistan.")
+        breeding_id = row.breeding_id
+    if breeding_id is not None:
+        existing = litter_in(Breeding.get_or_none(Breeding.id == breeding_id), genebank)
+        if existing is None:
+            raise RosterActionError(404, "Not Found", f"Kullen {breeding_id} finns inte.")
+    else:
+        existing, plan = _plan_new_litter(litter or {}, may, scope, litter_size, litter_size6w)
+    if certificate_type == "digital":
+        herd = existing.breeding_herd_id if existing is not None else plan["herd"]
+        if refusal := digital_certificate_refusal(actor, herd):
+            raise RosterActionError(*refusal)
+
+    litter_created, check = False, None
+    try:
+        with DATABASE.atomic():
+            if plan is not None:
+                # Serialized with RegisterLitter (the same lock); _create_litter decides the dates again under it
+                lock_mother_litters(plan["mother"].id)
+                mating = plan["mating"]
+                # the open mating's row in the same ascending call: its mating date may count in another year
+                lock_herd_year(plan["herd"], plan["birth_date"].year, also=mating.id if mating else None)
+                # Under the locks: a litter of these parents registered meanwhile is the existing one
+                key = {key: plan[key] for key in ("mother", "father", "birth_date")}
+                if (meanwhile := Breeding.get_or_none(**key)) is not None:
+                    existing, plan = meanwhile, None
+                elif mating is not None:  # the locked row decides the rest: still the open mating, and its number now
+                    locked = Breeding.get_or_none(Breeding.id == mating.id)
+                    if not mating_unchanged(locked, mating):
+                        raise RosterActionError(409, "mating_changed", MATING_CHANGED)
+                    plan = {**plan, "mating": locked}
+            if plan is not None:
+                if certificate_type == "paper":
+                    # The paper's number against Stamboken's before the litter exists: a conflict writes nothing
+                    parts = {key: plan[key] for key in ("herd", "birth_date", "mother", "father", "mating")}
+                    check = number_check(
+                        actor, paper_number, paper_certificate=scope.certificate_to_check(paper_certificate), **parts
+                    )
+                    position = parse_number(number_to_register(check, resolution))[3]
+                breeding = _create_litter(**plan)
+                litter_created = plan["mating"] is None
+            else:
+                try:
+                    breeding = lock_litter(existing.id)
+                except DoesNotExist as exc:  # a concurrent breeding delete
+                    raise RosterActionError(404, "Not Found", "Kullen finns inte längre.") from exc
+            herd = breeding.breeding_herd_id
+
+            # 3. May: on the locked litter (a new litter's, again once every lock is held)
+            if not may(herd):
+                raise RosterActionError(403, "Forbidden", "Åtkomst nekad")
+
+            # 5. Digital: again on the locked litter, and not on a litter count that is still preliminary
+            if certificate_type == "digital":
+                if refusal := digital_certificate_refusal(actor, herd):
+                    raise RosterActionError(*refusal)
+                if breeding.litter_size6w_preliminary and litter_size6w is None:
+                    raise RosterActionError(
+                        422,
+                        "litter_size6w_preliminary",
+                        "Antalet levande vid 6 veckor är bara en förhandsuppgift. Ange det bekräftade antalet.",
+                        field="litter_size6w",
+                    )
+
+            # 6. The litter's counts and age
+            born = breeding.litter_size
+            if born is None and litter_size is not None:
+                rows = Bunny.select().where(Bunny.breeding == breeding).count()
+                held = rows + unlisted_individuals(breeding).count()
+                if litter_size < 1 or held > litter_size:
+                    raise RosterActionError(
+                        422,
+                        "litter_size_too_small",
+                        f"Kullen har redan {held} kaniner eller ungar i kullistan, fler än {litter_size} födda.",
+                        field="litter_size",
+                    )
+                born = litter_size
+            if born is None:
+                raise RosterActionError(422, "litter_size_required", "Ange antal födda (minst 1).", field="litter_size")
+            confirm_6w = litter_size6w is not None and (
+                breeding.litter_size6w is None or breeding.litter_size6w_preliminary
+            )
+            alive_6w = litter_size6w if confirm_6w else breeding.litter_size6w
+            if alive_6w is not None and alive_6w > born:
+                raise RosterActionError(
+                    422, "litter_size6w_above_born", LITTER_SIZE6W_ABOVE_BORN, field="litter_size6w"
+                )
+            if born != breeding.litter_size:
+                breeding.litter_size = born
+                breeding.save(only=[Breeding.litter_size])
+            _require_age(breeding.birth_date)
+            # The order of the litter numbers: this year's litters only, older years are as they were
+            if breeding.birth_date.year == date.today().year:
+                order = check_litter_order(herd.herd, breeding.birth_date.year, allow_gaps=True)
+                if not order["consistent"]:
+                    raise RosterActionError(
+                        409,
+                        "litter_order_conflict",
+                        scope.litter_order(),
+                        field="birth_date",
+                        conflicts=order["conflicts"],
+                    )
+
+            # 7. The roster row
+            row = _roster_row(breeding, bunny_id)
+
+            # 8. The rabbit: the values come from the call, inherited only from a row the caller named
+            if bunny_id is not None:
+                sex = sex if sex is not None else row.observed_sex
+                color = color if color is not None else row.observed_color
+            if sex not in ("male", "female"):
+                raise RosterActionError(422, "sex_required", "Välj kön: hona eller hane.", field="sex")
+            if not color:
+                raise RosterActionError(422, "color_required", "Välj färg.", field="color")
+            if not Color.select().where((Color.name == color) & (Color.genebank == herd.genebank)).exists():
+                raise RosterActionError(
+                    422, "unknown_color", f"Färgen {color} finns inte i genbankens färglista.", field="color"
+                )
+
+            # 9. Alive at 6 weeks, from the call: it replaces a preliminary count, the certificate's being confirmed
+            if confirm_6w:
+                breeding.litter_size6w = litter_size6w
+                breeding.litter_size6w_preliminary = False
+                breeding.save(only=[Breeding.litter_size6w, Breeding.litter_size6w_preliminary])
+
+            # 10. The number
+            if breeding.litter_number is None:  # a litter added without a certificate: this first one numbers it
+                try:
+                    check, numbered = number_unnumbered_litter(
+                        actor,
+                        breeding,
+                        certificate_type,
+                        paper_number,
+                        scope.certificate_to_check(paper_certificate),
+                        resolution,
+                    )
+                except RosterActionError as exc:
+                    raise scope.unnumbered(exc) from exc
+                if certificate_type == "paper":  # a digital certificate keeps the position the call chose
+                    position = numbered
+            try:
+                validate_first_certificate(breeding)
+            except RosterAliveExceeds6w as exc:
+                raise RosterActionError(422, str(exc), exc.detail, must_mark_dead=exc.must_mark_dead) from exc
+            except ValueError as exc:
+                missing = str(exc) == "litter_size6w_required"
+                raise RosterActionError(
+                    422,
+                    str(exc),
+                    "Fyll i antal levande vid 6 veckor innan intyg kan utfärdas"
+                    if missing
+                    else "Kullen har inga fler intyg kvar",
+                    **({"field": "litter_size6w"} if missing else {}),
+                ) from exc
+            if certificate_type == "paper" and check is None:
+                check = number_check(
+                    actor,
+                    paper_number,
+                    breeding=breeding,
+                    paper_certificate=scope.certificate_to_check(paper_certificate),
+                )
+                position = parse_number(number_to_register(check, resolution))[3]
+
+            # 11. The rabbit is created and linked
+            individual = _create_individual_record(
+                herd,
+                breeding,
+                position=position,
+                sex=sex,
+                color=color,
+                name=name,
+                color_note=color_note,
+                eye_color=eye_color,
+                claw_color=claw_color,
+                belly_color=belly_color,
+                hair_notes=hair_notes,
+                rex=rex,
+                paper_certificate=paper_certificate,
+                signature=actor,
+            )
+            if row is not None:
+                row.individual = individual
+                row.fate = "registered"
+                row.save()
+            if check is not None and check["status"] != "match":
+                record_number_choice(individual, actor, check)
+            if created is not None:
+                created(individual)
+    except ValueError as exc:  # number_to_register / _create_individual_record: a cap or a position
+        text = str(exc)
+        raise RosterActionError(422, "litter_full", _NUMBER_REFUSALS.get(text, text)) from exc
+    except IntegrityError as exc:
+        raise scope.unusable(certificate_type) from exc
+    except DataError as exc:
+        raise RosterActionError(422, "Unprocessable Entity", "Ett fält är för långt.") from exc
+    return Registered(individual, breeding, litter_created, check)

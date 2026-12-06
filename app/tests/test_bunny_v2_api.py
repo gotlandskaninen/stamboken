@@ -43,8 +43,8 @@ def _promote_without_certificate(client, bunny_id):
     unpromote and the post-commit issuance step start from this state.
     """
     with (
-        mock.patch("blueprints.bunny_v2._apply_certificate", return_value=(None, None)),
-        mock.patch("blueprints.bunny_v2.digital_certificate_refusal", return_value=None),  # any user, named or not
+        mock.patch("utils.registration._apply_certificate", return_value=(None, None)),
+        mock.patch("utils.registration.digital_certificate_refusal", return_value=None),  # any user, named or not
     ):
         return client.post(f"/api/v2/bunny/{bunny_id}/promote", json={"certificate_type": "digital"})
 
@@ -644,7 +644,7 @@ class TestBunnyPromote(DatabaseTest):
         litter_b = _old_litter(self.herds[0], litter_number=1, birth_date=today)
         b = db.Bunny.create(breeding=litter_b, slot_order=1)
         self._login()
-        with mock.patch("blueprints.bunny_v2.MIN_PROMOTE_AGE_DAYS", 0):
+        with mock.patch("utils.registration.MIN_PROMOTE_AGE_DAYS", 0):
             resp = self._promote(b.id)
         self.assertEqual(resp.status_code, 409)
         self.assertEqual(resp.get_json()["title"], "litter_order_conflict")
@@ -659,26 +659,34 @@ class TestBunnyPromote(DatabaseTest):
         self.assertEqual(resp.status_code, 409)
         self.assertEqual(resp.get_json()["title"], "out_of_order")
 
-    def test_promote_tenth_hits_cap_not_500(self):
-        # litter_size6w=10 keeps all ten kits within the certificate rules, so the 9-rabbit cap is what trips.
+    def test_a_tenth_rabbit_is_refused_not_500(self):
+        """No litter holds more than nine: the certificate quota (alive at 6 weeks, at most the born) stops it first."""
         litter = db.Breeding.create(
             breeding_herd_id=self.herds[0],
             birth_date=date(2025, 1, 10),
             litter_number=1,
             litter_size=9,
-            litter_size6w=10,
+            litter_size6w=9,
         )
         bunnies = [
             db.Bunny.create(breeding=litter, slot_order=i, observed_sex="female", observed_color="bleighe")
-            for i in range(1, 11)
+            for i in range(1, 10)
         ]
         self._login()
-        for bunny in bunnies[:9]:
+        for bunny in bunnies:
             self.assertEqual(self._promote(bunny.id).status_code, 201)
-        resp = self._promote(bunnies[9].id)  # 10th exceeds the 9-rabbit ceiling
-        self.assertEqual(resp.status_code, 422)
-        self.assertEqual(resp.get_json()["title"], "litter_full")
-        self.assertNotEqual(resp.status_code, 500)
+        resp = self.client.post(
+            "/api/v2/individual",
+            json={
+                "breeding_id": litter.id,
+                "sex": "female",
+                "color": "bleighe",
+                "certificate_type": "paper",
+                "paper_certificate": "PAP-TENTH",
+                "paper_number": paper_number_for(bunnies[0].id),
+            },
+        )
+        self.assertEqual((resp.status_code, resp.get_json()["title"]), (422, "certificate_quota_exceeded"))
 
     def test_owner_can_promote(self):
         litter = _old_litter(self.herds[0])  # G1 owned by self.owner
@@ -959,7 +967,7 @@ class TestBunnyPromoteDigitalV2(CertV2Mixin, DatabaseTest):
         before = db.Individual.select().count()
         refused = (403, "digital_certificate_forbidden", DIGITAL_FORBIDDEN)
         self.assertEqual(self._login().status_code, 200)
-        with mock.patch("blueprints.bunny_v2.digital_certificate_refusal", side_effect=[None, refused]) as check:
+        with mock.patch("utils.registration.digital_certificate_refusal", side_effect=[None, refused]) as check:
             resp = self._promote(b.id, certificate_type="digital")
         self.assertEqual(resp.status_code, 403, resp.get_data(as_text=True))
         self.assertEqual(check.call_count, 2)

@@ -6,45 +6,32 @@ See ADR-0007 for blueprint conventions.
 """
 
 import logging
-from datetime import date, datetime
+from datetime import datetime
 
 from flask import Blueprint, jsonify, request, session
 from flask_login import current_user
-from peewee import DataError, DoesNotExist, IntegrityError, fn
+from peewee import DataError, DoesNotExist, fn
 from utils.database import (
     DATABASE,
     Breeding,
     Bunny,
-    Color,
     DigitalCertificateV2,
     Individual,
     User,
     lock_individuals,
-    not_voided,
 )
 from utils.herd_tracking import HerdTrackingError, lock_buyer_items, void_all_for_unpromote
 from utils.inbox_purge import remove_originals
 from utils.individual_number_v2 import (
-    LITTER_SIZE6W_ABOVE_BORN,
-    PAPER_NUMBER_REQUIRED,
     RosterActionError,
-    RosterAliveExceeds6w,
-    _create_individual_record,
-    check_litter_order,
-    lock_litter,
-    number_check,
-    number_to_register,
-    number_unnumbered_litter,
-    parse_number,
     provisional_number,
-    record_number_choice,
-    validate_first_certificate,
 )
 from utils.registration import (
-    MIN_PROMOTE_AGE_DAYS,
-    _apply_certificate,
     certificate_choice_problem,
-    digital_certificate_refusal,
+    finish_registration,
+    invalidate_herd_cache,
+    register_rabbit,
+    unlisted_individuals,
 )
 from utils.sex_request import open_request
 
@@ -82,12 +69,6 @@ _STRING_FIELD_MAX_LENGTHS = {
 # Sanity cap per add request — slots cap at 9 but rosters may hold non-keepers.
 MAX_ADD_COUNT = 20
 
-# Fate values that count as "not a keeper" — excluded from the promotion order.
-# kept_unregistered bunnies will never be promoted, so they must not block the
-# order gate and must not reserve a provisional slot.
-_NON_KEEPER_FATES = ["registered", "died", "culled", "kept_unregistered", "sold_unregistered"]
-
-
 # ---------------------------------------------------------------------------
 # Service functions
 # ---------------------------------------------------------------------------
@@ -121,17 +102,6 @@ def add_bunnies(breeding, count=1, **fields) -> list:
             bunny = Bunny.create(breeding=breeding, slot_order=current_max + 1 + i, **filtered)
             created.append(bunny)
         return created
-
-
-def unlisted_individuals(breeding):
-    """The litter's rabbits without a roster row: migrated from legacy, or added with "Lägg till kanin"."""
-    # This litter's rows only: a MoveToLitter before 2026-12 left the rabbit's row in the old litter
-    has_row = Bunny.select().where((Bunny.individual == Individual.id) & (Bunny.breeding == breeding))
-    return (
-        Individual.select()
-        .where((Individual.breeding == breeding) & not_voided() & ~fn.EXISTS(has_row))
-        .order_by(Individual.number)
-    )
 
 
 def get_litter_roster(breeding) -> list:
@@ -232,6 +202,7 @@ def promote_bunny(
     paper_certificate=None,
     paper_number=None,
     resolution=None,
+    litter_size=None,
     litter_size6w=None,
     sex=None,
     color=None,
@@ -243,177 +214,35 @@ def promote_bunny(
     hair_notes=None,
     rex=False,
 ):
-    """Promote a bunny to a registered Individual.
-
-    Runs the whole 7-step flow inside ``DATABASE.atomic()`` with the herd/year's
-    breeding rows, then the litter, ``SELECT … FOR UPDATE`` (lock_litter) so the
-    litter's slot/number space is serialised. A paper certificate takes the paper's
-    position when free and its number must match Stamboken's (number_check), or the
-    breeder's resolution decides. Certificate issuance runs after the commit, in its
-    own transaction, so a cert failure can never roll back the registration itself.
+    """Register a roster row's rabbit: register_rabbit with the row named (the owner of the herd, or the genebank's
+    manager or admin, may). The certificate follows after the commit, in its own transaction, so a cert failure
+    can never roll back the registration itself.
 
     Returns ``(individual, certificate_filename, certificate_error)``.
-    Raises ``RosterActionError`` for any gate failure (403/404/409/422).
+    Raises ``RosterActionError`` for any gate failure.
     """
-    today = date.today()
-    if certificate_type == "paper" and parse_number(paper_number) is None:
-        raise RosterActionError(400, "Bad Request", PAPER_NUMBER_REQUIRED)
-
-    try:
-        bunny = Bunny.get_by_id(bunny_id)
-    except DoesNotExist as exc:
-        raise RosterActionError(404, "Not Found", f"Bunny {bunny_id} not found") from exc
-    breeding_id = bunny.breeding_id
-    if certificate_type == "digital":
-        litter = Breeding.get_or_none(Breeding.id == breeding_id)
-        if litter is not None and (refusal := digital_certificate_refusal(user, litter.breeding_herd_id)):
-            raise RosterActionError(*refusal)
-
-    with DATABASE.atomic():
-        # Lock the litter; a concurrent breeding delete surfaces as 404.
-        try:
-            breeding = lock_litter(breeding_id)
-        except DoesNotExist as exc:
-            raise RosterActionError(404, "Not Found", "Breeding not found") from exc
-        # Re-read the bunny under the lock (could have changed since the prelock read).
-        try:
-            bunny = Bunny.get_by_id(bunny_id)
-        except DoesNotExist as exc:
-            raise RosterActionError(404, "Not Found", f"Bunny {bunny_id} not found") from exc
-
-        herd = breeding.breeding_herd_id
-
-        # 1. Authorize — owner of the breeding herd, or genebank manager/admin.
-        if not user.can_edit(herd.herd):
-            raise RosterActionError(403, "Forbidden", "Åtkomst nekad")
-        # Again on the locked litter: it may have moved to another herd since the check before the lock.
-        if certificate_type == "digital" and (refusal := digital_certificate_refusal(user, breeding.breeding_herd_id)):
-            raise RosterActionError(*refusal)
-
-        # 2. Litter-size precondition (the mint helper defaults max to 9 when
-        #    null and would mint a colliding "…1" — guard explicitly).
-        if breeding.litter_size is None:
-            raise RosterActionError(422, "litter_size_required", "Litter size must be set before promotion")
-
-        # 3. Age gate.
-        if breeding.birth_date is None or (today - breeding.birth_date).days < MIN_PROMOTE_AGE_DAYS:
-            raise RosterActionError(
-                422, "too_young", f"Bunny must be at least {MIN_PROMOTE_AGE_DAYS} days old to promote"
-            )
-
-        # 4. Current-year litter-number conflict. Historical years are
-        #    grandfathered — only the current year blocks registration.
-        if breeding.birth_date.year == today.year:
-            order = check_litter_order(herd.herd, breeding.birth_date.year, allow_gaps=True)
-            if not order["consistent"]:
-                raise RosterActionError(
-                    409,
-                    "litter_order_conflict",
-                    "Litter numbering conflicts must be resolved before registering this year's litters",
-                    conflicts=order["conflicts"],
-                )
-
-        # 5. Order gate — must be the lowest-slot_order unpromoted keeper.
-        lowest_keeper = (
-            Bunny.select()
-            .where((Bunny.breeding == breeding) & (Bunny.individual.is_null()) & (Bunny.fate.not_in(_NON_KEEPER_FATES)))
-            .order_by(Bunny.slot_order, Bunny.id)
-            .first()
-        )
-        if lowest_keeper is None or lowest_keeper.id != bunny.id:
-            raise RosterActionError(409, "out_of_order", "Promote bunnies in slot order (lowest keeper first)")
-
-        # 5b. Legacy-parity required fields, checked after the litter-structural
-        #     gates so those trip first. A registered Individual must have a sex
-        #     and an official genebank color; _create_individual_record silently
-        #     drops unknown color names (lenient for legacy/import callers), so
-        #     validate here where we can reject with a 422.
-        effective_sex = sex if sex is not None else bunny.observed_sex
-        if effective_sex not in ("male", "female"):
-            raise RosterActionError(422, "sex_required", "Kön (hane/hona) måste anges vid registrering")
-        effective_color = color if color is not None else bunny.observed_color
-        if not effective_color:
-            raise RosterActionError(422, "color_required", "Färg måste anges vid registrering")
-        if not Color.select().where((Color.name == effective_color) & (Color.genebank == herd.genebank)).exists():
-            raise RosterActionError(
-                422, "unknown_color", f"Färgen '{effective_color}' finns inte i genbankens färglista"
-            )
-
-        # 5c. Certificate rules: litter_size6w declared, the roster in sync with it, and a free slot.
-        #     Alive at 6 weeks sent with the registration is saved in this transaction: a refusal leaves it unset.
-        #     A preliminary count is replaced by the certificate's confirmed one (L5), as in direct registration.
-        if litter_size6w is not None and (breeding.litter_size6w is None or breeding.litter_size6w_preliminary):
-            if litter_size6w > breeding.litter_size:
-                raise RosterActionError(422, "litter_size6w_above_born", LITTER_SIZE6W_ABOVE_BORN)
-            breeding.litter_size6w = litter_size6w
-            breeding.litter_size6w_preliminary = False
-            breeding.save(only=[Breeding.litter_size6w, Breeding.litter_size6w_preliminary])
-        check = position = None
-        if breeding.litter_number is None:  # a litter added without a certificate: this first one numbers it
-            try:
-                check, position = number_unnumbered_litter(
-                    user, breeding, certificate_type, paper_number, paper_certificate, resolution
-                )
-            except ValueError as exc:
-                raise RosterActionError(422, "litter_full", str(exc)) from exc
-        try:
-            validate_first_certificate(breeding)
-        except RosterAliveExceeds6w as exc:
-            raise RosterActionError(422, str(exc), exc.detail, must_mark_dead=exc.must_mark_dead) from exc
-        except ValueError as exc:
-            detail = (
-                "Fyll i antal levande vid 6 veckor innan intyg kan utfärdas"
-                if str(exc) == "litter_size6w_required"
-                else "Kullen har inga fler intyg kvar"
-            )
-            raise RosterActionError(422, str(exc), detail) from exc
-
-        # 5d. The paper's number against Stamboken's, under the lock: conflict → 409, nothing written.
-        if certificate_type == "paper" and check is None:
-            check = number_check(user, paper_number, breeding=breeding, paper_certificate=paper_certificate)
-            try:
-                position = parse_number(number_to_register(check, resolution))[3]
-            except ValueError as exc:
-                raise RosterActionError(422, "litter_full", str(exc)) from exc
-
-        # 6. Mint + create the Individual (the helper mints under our lock).
-        try:
-            individual = _create_individual_record(
-                herd,
-                breeding,
-                position=position,
-                sex=effective_sex,
-                color=effective_color,
-                name=name,
-                color_note=color_note,
-                eye_color=eye_color,
-                claw_color=claw_color,
-                belly_color=belly_color,
-                hair_notes=hair_notes,
-                rex=rex,
-                paper_certificate=paper_certificate if certificate_type == "paper" else None,
-                signature=user,
-            )
-        except ValueError as exc:
-            # litter_size / max_reached / position_* — a cap/validation failure (422, not 500).
-            raise RosterActionError(422, "litter_full", str(exc)) from exc
-        except IntegrityError as exc:
-            # Duplicate certificate number or Individual.number — a conflict (409, not 500).
-            raise RosterActionError(
-                409, "conflict", "A conflict prevented registration — a certificate number may already be in use"
-            ) from exc
-
-        # 7. Link the bunny (the Meta.Check passes once individual is set).
-        bunny.individual = individual
-        bunny.fate = "registered"
-        bunny.save()
-        if check is not None and check["status"] != "match":
-            record_number_choice(individual, user, check)
-
-    # Certificate is a SEPARATE step AFTER the promote commit; never raises.
-    certificate_filename, certificate_error = _apply_certificate(individual, certificate_type, user_id)
-
-    return individual, certificate_filename, certificate_error
+    registered = register_rabbit(
+        user,
+        lambda herd: user.can_edit(herd.herd),
+        bunny_id=bunny_id,
+        litter_size=litter_size,
+        litter_size6w=litter_size6w,
+        sex=sex,
+        color=color,
+        name=name,
+        color_note=color_note,
+        eye_color=eye_color,
+        claw_color=claw_color,
+        belly_color=belly_color,
+        hair_notes=hair_notes,
+        rex=rex,
+        certificate_type=certificate_type,
+        paper_certificate=paper_certificate,
+        paper_number=paper_number,
+        resolution=resolution,
+    )
+    certificate_filename, certificate_error = finish_registration(registered.individual, certificate_type, user_id)
+    return registered.individual, certificate_filename, certificate_error
 
 
 def unpromote_bunny(bunny_id):
@@ -491,17 +320,6 @@ def unpromote_bunny(bunny_id):
 
     remove_originals(files)
     return individual, bunny
-
-
-def _invalidate_herd_cache(individual) -> None:
-    """Best-effort Next.js cache invalidation for the individual's origin herd."""
-    try:
-        from utils.cache_invalidation import get_genebank_id_for_herd, trigger_invalidation
-
-        for gid in get_genebank_id_for_herd(individual.origin_herd.herd):
-            trigger_invalidation(gid)
-    except Exception:  # noqa: BLE001 — cache invalidation must never fail the request
-        logger.warning("Cache invalidation failed for individual %s", individual.number)
 
 
 # ---------------------------------------------------------------------------
@@ -696,6 +514,12 @@ def promote_bunny_route(id):
             litter_size6w = int(litter_size6w)
         except (TypeError, ValueError):
             return problem(400, "Bad Request", "litter_size6w must be an integer")
+    litter_size = body.get("litter_size")
+    if litter_size is not None:
+        try:
+            litter_size = int(litter_size)
+        except (TypeError, ValueError):
+            return problem(400, "Bad Request", "litter_size must be an integer")
 
     try:
         individual, certificate_filename, certificate_error = promote_bunny(
@@ -706,6 +530,7 @@ def promote_bunny_route(id):
             paper_certificate=body.get("paper_certificate"),
             paper_number=body.get("paper_number"),
             resolution=body.get("resolution"),
+            litter_size=litter_size,
             litter_size6w=litter_size6w,
             sex=body.get("sex"),
             color=body.get("color"),
@@ -722,7 +547,6 @@ def promote_bunny_route(id):
     except DataError:
         return problem(422, "Unprocessable Entity", "One or more fields exceed the maximum allowed length")
 
-    _invalidate_herd_cache(individual)
     return (
         jsonify(
             {
@@ -744,5 +568,5 @@ def unpromote_bunny_route(id):
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)
 
-    _invalidate_herd_cache(individual)
+    invalidate_herd_cache(individual)
     return jsonify({"individual": individual.as_dict(), "bunny": bunny.as_dict()}), 200

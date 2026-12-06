@@ -457,8 +457,8 @@ class TestSaveEndpoint(GrantTest):
             litter_size6w=alive,
         )
 
-    def refused(self, resp, detail, field):
-        self.assertEqual(resp.status_code, 400, resp.get_json())
+    def refused(self, resp, detail, field, status=400):
+        self.assertEqual(resp.status_code, status, resp.get_json())
         self.assertEqual((resp.get_json()["detail"], resp.get_json().get("field")), (detail, field), resp.get_json())
 
     def unsaved(self, document):
@@ -476,8 +476,9 @@ class TestSaveEndpoint(GrantTest):
                 with self.subTest(name, color=color):
                     self.refused(
                         self.save(item, document, **{**body, "color": color}),
-                        "Välj en färg ur genbankens lista.",
+                        f"Färgen {color} finns inte i genbankens färglista.",
                         "color",
+                        422,
                     )
                     self.unsaved(document)
         self.assertEqual(self.save(item, document, **NEW_RABBIT).status_code, 201)
@@ -502,12 +503,15 @@ class TestSaveEndpoint(GrantTest):
                     body[field] = value
                 with self.subTest(field=field, value=value):
                     resp = self.save(item, document, **body)
-                    self.assertEqual(resp.status_code, 400, resp.get_json())
+                    # the registration asks for the colour and the sex (422), the queue for the counts (400)
+                    self.assertEqual(resp.status_code, 422 if field in ("color", "sex") else 400, resp.get_json())
                     self.assertEqual(resp.get_json().get("field"), field, resp.get_json())
         self.unsaved(document)
-        resp = self.save(item, document, **{**NEW_RABBIT, "sex": None})  # Okänt, as normal registration sends it
+        resp = self.save(item, document, **{**NEW_RABBIT, "sex": None})  # Okänt is no longer offered
+        self.assertEqual((resp.status_code, resp.get_json().get("field")), (422, "sex"), resp.get_json())
+        resp = self.save(item, document, **{**NEW_RABBIT, "sex": "male"})
         self.assertEqual(resp.status_code, 201, resp.get_json())
-        self.assertIsNone(self.rabbit("G1-2511").sex)
+        self.assertEqual(self.rabbit("G1-2511").sex, "male")
 
     def test_an_existing_litters_counts_against_the_paper(self):
         item, document = self.taken(self.helper)
@@ -547,8 +551,9 @@ class TestSaveEndpoint(GrantTest):
         )
         self.refused(
             self.save(item, document, **{**NEW_RABBIT, "litter_size": 1, "litter_size6w": 1}),
-            "Kullen har redan 1 kaniner i Stamboken.",
-            "litter_size",
+            "Antal levande vid 6 veckor kan inte vara fler än antal födda.",  # the stored two alive, one born
+            "litter_size6w",
+            422,
         )
         self.unsaved(document)
         self.assertIsNone(db.Breeding.get_by_id(litter.id).litter_size)

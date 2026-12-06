@@ -358,7 +358,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         db.Breeding.update(father=self.individuals[1]).where(db.Breeding.id == mating.id).execute()
         before = self._written()
         self._login()
-        with mock.patch("blueprints.individual_v2_create.open_mating", return_value=seen):
+        with mock.patch("utils.registration.open_mating", return_value=seen):
             response = self.client.post(URL, json=self._body())
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
         self.assertEqual(self._written(), before)
@@ -378,7 +378,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             calls.append(db.Breeding.get_by_id(mating.id).birth_date)
             return None if len(calls) == 1 else (403, "digital_certificate_forbidden", DIGITAL_FORBIDDEN)
 
-        with mock.patch("blueprints.individual_v2_create.digital_certificate_refusal", side_effect=refusal):
+        with mock.patch("utils.registration.digital_certificate_refusal", side_effect=refusal):
             response = self.client.post(URL, json=self._body(certificate_type="digital", paper_certificate=None))
         self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
         self.assertEqual(calls[1], date(2025, 5, 10))  # the second check saw the birth written, and it was undone
@@ -452,7 +452,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
                 return None
             return 403, "digital_certificate_forbidden", DIGITAL_FORBIDDEN
 
-        with mock.patch("blueprints.individual_v2_create.digital_certificate_refusal", side_effect=refusal):
+        with mock.patch("utils.registration.digital_certificate_refusal", side_effect=refusal):
             response = self.client.post(URL, json=self._body(certificate_type="digital", paper_certificate=None))
         self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
         # The second check ran with the new litter already created in the transaction, and the refusal undid it.
