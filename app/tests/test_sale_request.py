@@ -741,6 +741,15 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).done_at)
         self.assertEqual(self.state(), "tagen")
 
+    def test_a_saved_certificate_sold_keeps_its_copy_to_make(self):
+        # 6cac16eb: the answer names every document it ends; a saved one keeps its step (advisor 2026-12-07).
+        db.InboxDocument.update(individual=self.rabbit.id).where(db.InboxDocument.id == self.document_id).execute()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).done_at)
+        self.assertEqual((self.state(), self.detail()["documents"][0]["status"]), ("tagen", "sparad"))
+
     def test_a_rabbit_not_in_the_genebank_is_refused(self):
         self.take()
         response = self.from_item(number="G2-9999")
