@@ -604,6 +604,7 @@ export const {
   useFetchUserQuery,
   useLogoutMutation,
   useFetchActiveUsersQuery,
+  useFetchHerdQuery,
   useFetchIndividualQuery,
   useGetIndividualPedigreeQuery,
   useUpdateIndividualMutation,

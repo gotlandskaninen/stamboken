@@ -79,6 +79,37 @@ describe("CardActions", () => {
     expect(onUndoSale).toHaveBeenCalled();
   });
 
+  it("prints the sales certificate from the menu, where there is a seller (#340)", () => {
+    const onPrintCertificate = vi.fn();
+    const props = { isEditing: false, onToggleEdit: noop, isAlive: true };
+    const actions = (print: (() => void) | null) => (
+      <ThemeProvider theme={createTheme()}>
+        <CardActions
+          {...props}
+          canEdit
+          onReportDeath={noop}
+          onUndoDeath={noop}
+          canSell
+          onSell={noop}
+          onPrintCertificate={print}
+          testMateHref={null}
+          onUndoSale={null}
+        />
+      </ThemeProvider>
+    );
+    const { rerender } = render(actions(onPrintCertificate));
+    fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Skriv ut försäljningsbevis" }),
+    );
+    expect(onPrintCertificate).toHaveBeenCalledOnce();
+    rerender(actions(null));
+    fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
+    expect(
+      screen.queryByRole("menuitem", { name: "Skriv ut försäljningsbevis" }),
+    ).toBeNull();
+  });
+
   it("hides 'Ångra försäljning' when the server does not allow it", () => {
     renderActions(true, null);
     fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
