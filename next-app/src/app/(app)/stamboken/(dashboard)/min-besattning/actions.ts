@@ -291,6 +291,8 @@ export async function registerIndividual(
     without_photo_reason?: string;
     /** Lägg till kanin: the open mating the dialog named, null for none (#352) */
     open_mating_id?: number | null;
+    /** One per registration: a retry after a lost answer finds its rabbit instead of making another */
+    registration_key?: string;
   },
   env: Mode,
 ): Promise<
@@ -307,6 +309,10 @@ export async function registerIndividual(
       error: string;
       errorTitle?: string;
       numberCheck?: NumberCheck;
+      /** The HTTP status; none when no answer came (timeout, network) */
+      errorStatus?: number;
+      /** registration_key_reused: the number of the rabbit the key already made */
+      errorNumber?: string;
     }
 > {
   try {
@@ -335,6 +341,11 @@ export async function registerIndividual(
         error: e.detail,
         errorTitle: e.title,
         numberCheck: numberConflict(e),
+        errorStatus: e.status,
+        errorNumber:
+          typeof e.extensions.number === "string"
+            ? e.extensions.number
+            : undefined,
       };
     }
     console.error("registerIndividual failed:", e);
@@ -654,7 +665,9 @@ export interface PromotePayload {
   paper_certificate?: string;
   paper_number?: string;
   resolution?: NumberResolution;
+  litter_size?: number;
   litter_size6w?: number;
+  registration_key?: string;
   sex?: string;
   name?: string;
   color?: string;
@@ -679,6 +692,8 @@ export type PromoteActionResult =
       error: string;
       errorTitle?: string;
       numberCheck?: NumberCheck;
+      errorStatus?: number;
+      errorNumber?: string;
     };
 
 export async function promoteBunny(
@@ -713,6 +728,11 @@ export async function promoteBunny(
         error: e.detail,
         errorTitle: e.title,
         numberCheck: numberConflict(e),
+        errorStatus: e.status,
+        errorNumber:
+          typeof e.extensions.number === "string"
+            ? e.extensions.number
+            : undefined,
       };
     }
     return { success: false, error: "unexpected_error" };
