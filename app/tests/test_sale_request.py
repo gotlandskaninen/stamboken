@@ -435,6 +435,10 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.Individual.update(certificate="0100533").where(db.Individual.id == other.id).execute()
         self.assertEqual(self.find("0100533").get_json()["number"], other.number)
         self.assertEqual(self.find("100 533").get_json()["number"], self.rabbit.number)
+        db.Individual.update(certificate="100 533").where(db.Individual.id == other.id).execute()  # saved as written
+        for query in ("100 533", "100533"):
+            with self.subTest(query):
+                self.assertEqual(self.find(query).get_json()["number"], other.number)
         self.assertEqual(self.find("１００５３３").status_code, 404)  # not an ASCII number: no 500
         elsewhere = db.Herd.create(genebank=self.mellerud, herd="M5", herd_name="Fem")
         (mellerud,) = self.rabbits(elsewhere, 1, born=date(2025, 5, 3))
@@ -461,8 +465,23 @@ class TestSaleRequestFromItem(SaleRequestCase):
         expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G4", "waiting": None}
         self.assertEqual(self.detail()["documents"][0]["held_elsewhere"], expected)
         db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()
+        (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 2))
+        response = self.from_item(number=other.number)  # Codex 2026-12-06: not another rabbit meanwhile
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.SENT_ALREADY))
         response = self.from_item(seller="G4", sale_date="2026-06-03")
         self.assertEqual(response.status_code, 201, response.get_json())
+        waiting = db.SaleRequest.select().where(db.SaleRequest.state == "vantar")
+        self.assertEqual([(r.individual_id, r.from_herd.herd) for r in waiting], [(self.rabbit.id, "G4")])
+
+    def test_a_saved_certificate_asks_for_its_own_rabbit(self):
+        """Codex 2026-12-06: the certificate and its copy are the rabbit's it was saved on."""
+        self.take()
+        db.InboxDocument.update(individual=self.rabbit.id).where(db.InboxDocument.id == self.document_id).execute()
+        (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 2))
+        response = self.from_item(number=other.number)
+        expected = sale_request.SAVED_ON.format(number=self.rabbit.number)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, expected))
+        self.assertFalse(db.SaleRequest.select().exists())
 
     def test_the_handler_asks_for_a_rabbit_the_reading_did_not_find(self):
         self.read()

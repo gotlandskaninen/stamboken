@@ -21,7 +21,7 @@ import logging
 import re
 from datetime import date, timedelta
 
-from peewee import IntegrityError
+from peewee import IntegrityError, fn
 
 import utils.inbox as inbox
 from utils.buyer_mail import sv_date
@@ -154,6 +154,7 @@ NOT_HELD = "Dokumentet kan inte ge en försäljningsbegäran. Ladda om posten."
 OTHER_BUYER = "Postens besättning har ändrats. Ladda om posten."
 CHOOSE_BUYER = "Välj postens besättning först: den är köparen."
 SENT_ALREADY = "En försäljningsbegäran från dokumentet väntar redan på svar. Ladda om posten."
+SAVED_ON = "Intyget är sparat på {number}. Begäran gäller den kaninen."
 NOT_IN_GENEBANK = "Ingen kanin i genbanken har det individnumret eller intygsnumret. Kontrollera numret mot fotot."
 NUMBER_PARTS = re.compile(r"([A-Z]+\d+)[\s.\-–]+(\d+)")
 DIGITAL_NUMBER = re.compile(r"[1-9][0-9]{0,8}")  # an integer column; "0100533" is a paper number
@@ -177,7 +178,8 @@ def _rabbit_by(text, genebank_id):
         .where(Herd.genebank == genebank_id)
     )
     certificate = re.sub(r"\s", "", text)  # as inbox_proposal reads it: "100 533" is 100533
-    number = in_genebank.where(Individual.certificate == certificate).scalar()  # the paper's number first
+    stored = fn.REPLACE(Individual.certificate, " ", "")  # a saved paper number keeps its spaces
+    number = in_genebank.where(stored == certificate).scalar()  # the paper's number first
     if number is None and DIGITAL_NUMBER.fullmatch(certificate):
         number = in_genebank.where(Individual.digital_certificate == int(certificate)).scalar()
     return _in_genebank(number, genebank_id) if number else None
@@ -232,11 +234,14 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
     document = inbox.document_of(item, document_id)
     if not _askable(item, document):
         raise SaleRequestError(409, NOT_HELD)
-    if _sent_for(item, document) is not None:  # one request per certificate: its answer closes the document
-        raise SaleRequestError(409, SENT_ALREADY)
     rabbit, herd = _rabbit_by(number, item.genebank_id), item.herd  # the one the handler found, read or typed
     if rabbit is None:
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
+    if document.individual_id is not None and rabbit.id != document.individual_id:  # the certificate and its copy
+        raise SaleRequestError(409, SAVED_ON.format(number=document.individual.number), field="number")
+    sent = _waiting_from(item, document)  # one request per certificate: its answer closes the document
+    if sent is not None and (sent.individual_id, sent.to_herd_id) != (rabbit.id, herd.id):
+        raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
     _seller_for(rabbit, item)
     try:
         request = _create(
@@ -830,21 +835,26 @@ def _held(item, document):
     return rabbit, holder
 
 
+def _waiting_from(item, document):
+    """The latest request the handler sent from `document`, while it waits; None otherwise."""
+    for event in item.events.where(InboxEvent.kind == SENT).order_by(InboxEvent.id.desc()):
+        if (event.detail or {}).get("document") == document.id:
+            request = SaleRequest.get_or_none(SaleRequest.id == event.detail.get("request"))
+            return request if request is not None and request.state == "vantar" else None
+    return None
+
+
 def _sent_for(item, document):
     """
-    The rabbit and seller of the request the handler sent from `document` that still waits, to the item's herd from
-    the herd that still holds the rabbit; None otherwise, and the document shows the rabbit where it is now.
+    The rabbit and seller of _waiting_from's request, to the item's herd from the herd that still holds the rabbit;
+    None otherwise, and the document shows the rabbit where it is now: a new request to its holder replaces it.
     """
-    for event in item.events.where(InboxEvent.kind == SENT).order_by(InboxEvent.id.desc()):
-        if (event.detail or {}).get("document") != document.id:
-            continue
-        request = SaleRequest.get_or_none(SaleRequest.id == event.detail.get("request"))
-        if request is None or request.state != "vantar" or request.to_herd_id != item.herd_id:
-            return None
-        rabbit = request.individual
-        holder = rabbit.current_herd
-        return (rabbit, holder) if holder is not None and holder.id == request.from_herd_id else None
-    return None
+    request = _waiting_from(item, document)
+    if request is None or request.to_herd_id != item.herd_id:
+        return None
+    rabbit = request.individual
+    holder = rabbit.current_herd
+    return (rabbit, holder) if holder is not None and holder.id == request.from_herd_id else None
 
 
 def _held_json(item, rabbit, holder):
