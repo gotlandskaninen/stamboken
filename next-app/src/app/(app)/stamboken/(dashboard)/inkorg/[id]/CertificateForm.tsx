@@ -28,6 +28,9 @@ import {
 } from "../lib";
 import { missingRows, ReconcileTable } from "./ReconcileTable";
 import { SaleRequestFromItem } from "./SaleRequestFromItem";
+
+/** A digital certificate, on screen or printed: the rabbit is registered, so most likely bought. */
+const DIGITAL_FORMATS = ["digitalt_v2", "v1_pdf"];
 import styles from "../inkorg.module.css";
 
 const RECOMPUTE_MS = 250; // after the last keystroke
@@ -96,9 +99,12 @@ export function CertificateForm({
     initialGrandparents(latest),
   );
   const [rex, setRex] = useState(false);
-  // "Köpt kanin" (#374): first when the rabbit is in another herd, or the photo is of a digital certificate.
+  // "Köpt kanin" (#374): first when the rabbit is in another herd, or the photo is of a digital certificate
+  // (as PR #446 reads the formats).
   const [buying, setBuying] = useState(
-    () => doc.held_elsewhere != null || doc.cert_format === "digitalt_v2",
+    () =>
+      doc.held_elsewhere != null ||
+      DIGITAL_FORMATS.includes(doc.cert_format ?? ""),
   );
   // Bumped at once on every change: an answer is shown only beside the values it was asked for.
   const [version, setVersion] = useState(0);

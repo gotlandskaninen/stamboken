@@ -1486,7 +1486,7 @@ anmält köp, kön, årsrapportens foto) och en post med en årsblankett får in
 
 I intygsformuläret är **Köpt kanin** ett tredje val bredvid **Ny kanin** och **Pappersintyg på en kanin som
 finns** (Jonas 2026-12-06). Det är förvalt när dokumentet har `held_elsewhere` eller fotot är ett digitalt
-intyg (`cert_format` `digitalt_v2`), och visar kaninen, säljdatum och knappen som skickar begäran.
+intyg (`cert_format` `digitalt_v2` eller `v1_pdf`), och visar kaninen, säljdatum och knappen som skickar begäran.
 
 ### `GET /api/v2/inkorg/{id}/forsaljningsbegaran/kanin?q=…`
 

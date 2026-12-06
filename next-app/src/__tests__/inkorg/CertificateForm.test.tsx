@@ -1386,6 +1386,7 @@ describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
     for (const changes of [
       { held_elsewhere: held },
       { cert_format: "digitalt_v2" },
+      { cert_format: "v1_pdf" },
     ]) {
       render(
         <CertificateForm
