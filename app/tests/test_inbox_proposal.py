@@ -306,11 +306,24 @@ class TestPedigree(ProposalTest):
             ("Max v. Ekuden", "läst"),
             ("Mats von Ekudden", "osäker"),
             ("von Ekudden", "osäker"),
+            ("von Ekudd", "osäker"),  # Codex 2026-12-06, round 2: cut short, the kennel name is still anyone's
+            ("M von Ekudden", "osäker"),  # the initial both names begin with
             ("", "osäker"),
         ):
             with self.subTest(name=name):
                 proposal = self.propose(reading(far=ancestor("G9003", "2311", name)))
                 self.assertEqual(self.source(proposal, "father")[0], source)
+
+    def test_a_name_inside_a_littermates_is_no_name_of_its_own(self):
+        # Opus 2026-12-06, round 2: what the names do not share is compared as before the kennel names (_same_name).
+        for read, own, other, apart in (
+            ("Bella", "Bella", "Bellan", False),
+            ("Kanel", "Kanel", "Kanela", False),
+            ("Anna", "Anna", "Annabella", False),
+            ("Bella", "Bella von Ekudden", "Stella", True),
+        ):
+            with self.subTest(read=read, other=other):
+                self.assertEqual(inbox_proposal._told_apart(read, own, other), apart)
 
     def test_a_littermate_of_the_other_sex_or_name_is_caught(self):
         for number, name in (("2312", "Max"), ("2313", "Max")):  # Mats is a brother, Maja a sister of Max
