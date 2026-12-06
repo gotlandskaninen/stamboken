@@ -399,6 +399,13 @@ eller misslyckat före köat, och skickat före stoppat (frågan gick, fast ett 
 avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret) före nästa fråga. En
 `svar` har också `from`: namnet på medlemmen eller kontot som svarade, eller `null`.
 
+`mails` är mejlen Stamboken har skickat om posten (#450): till avsändaren (`"to": "sender"`), och svaret på
+postens försäljningsbegäranden till köparbesättningens huvudmedlem (`"to": "buyer"`). Varje mejl har `kind`,
+`at`, `status` (som ovan) och `sale`, läget för begäran mejlet gäller eller `null`. Mottagaren står aldrig med.
+Frågornas mejl syns på sina händelser, och mejlen till säljaren är säljarens. Ett dokument som ett svar på en
+försäljningsbegäran gjorde klart har `sale_ended` (`godkand` eller `avvisad`), och gränssnittet skriver då
+"Försäljningen godkänd" eller "Försäljningen avvisad" i stället för "Avfärdat".
+
 | `kind` | `detail` |
 |---|---|
 | `inkommen` | `{"documents": 2}`; för ett mejl också `not_saved` (namnen på bilagor som inte sparades) och `maybe_item` (posten ett svar från någon annan kanske gäller), när de finns |
@@ -1482,13 +1489,16 @@ Postens detalj och Mina inskick har `sex_change`:
 Ett intyg på en kanin som redan står i Stamboken hos en annan besättning än postens behöver en
 försäljning. `GET /api/v2/inkorg/{id}` ger då dokumentet `held_elsewhere`, bara för den som arbetar
 postens genbank:
-`{"number": "G2-2501", "name": "Kanel", "herd": "G2", "waiting": null}`.
+`{"number": "G2-2501", "name": "Kanel", "herd": "G2", "decides": false, "waiting": null}`.
 Bara ett intyg som inte är avfärdat har det. Kaninen är dokumentets egen, eller den tolkningen läste: först
 individnumret, också där tolkningen var osäker och med mellanslag i stället för bindestreck ("M1173 2511"),
 sedan intygsnumret, pappersintygets eller det digitala. Båda slås upp i postens genbank. Har handläggaren
 skickat en begäran från dokumentet visar `held_elsewhere` den så länge den väntar. `herd` kan vara GX1 eller MX1, och då går begäran direkt till
 genbanksansvarig. `waiting` är begäran som redan väntar från den besättningen till postens
-(`{"id": 5, "herd": "G2"}`). En begäran till en
+(`{"id": 5, "herd": "G2", "escalated": false, "request": null}`). `escalated` säger att den ligger hos
+genbanksansvarig, och för en genbanksansvarig är `request` begäran som i `sale_request` nedan, så att hen svarar
+i säljarens ställe direkt på posten (#450). `decides` är sant när begäran skulle gå till genbanksansvarig och
+användaren är genbanksansvarig för postens besättning: då registreras försäljningen direkt (se nedan). En begäran till en
 tidigare innehavare räknas inte, eftersom en ny begäran ersätter den. En post för en annan funktion (`ref_type`:
 anmält köp, kön, årsrapportens foto) och en post med en årsblankett får inget `held_elsewhere`, eftersom
 årsrapporten läser deras väntan.
@@ -1509,7 +1519,10 @@ kanin i genbanken har numret, 409 när kaninen redan står i postens besättning
 
 ### `POST /api/v2/inkorg/{id}/forsaljningsbegaran`
 
-**Vem:** handläggaren, med posten i läget `tagen` och en besättning vald. Kroppen är
+**Vem:** handläggaren, med posten i läget `tagen`, eller i `vantar_uppfodare` när posten väntar på sina
+försäljningsbegäranden (ingen fråga är skickad sedan den senaste begäran), och en besättning vald. Detaljen ger
+då `waits_for_sales: true`, och handläggaren skickar en begäran för nästa intyg utan Arbeta vidare (#450).
+Kroppen är
 `{"document": 31, "number": "G2-2501", "seller": "G2", "buyer": "G1", "sale_date": "2026-06-01"}`. Kaninen är den
 formuläret visade: dokumentets `held_elsewhere` eller den handläggaren sökte fram, och `number` slås upp som
 `q` ovan. `seller` och `buyer` är besättningarna som formuläret visade. Har något av dem ändrats sedan dess blir svaret 409.
@@ -1524,12 +1537,20 @@ Svaret är 201 `{"id": 5, "escalated": false}`. Kan säljaren inte få frågan g
 genbanksansvarig (`"escalated": true`, se nedan), och `forsaljning.skickad` säger det utan att säga varför:
 att säljaren inte kan få frågan, eller att kaninen är såld utanför genbanken.
 
+Med `"decide": true` registrerar genbanksansvarig försäljningen direkt (#450). Det kräver att användaren är
+genbanksansvarig för postens besättning (annars 403) och att säljaren inte kan få frågan, vilket prövas igen
+under låset (annars 409). Ingen ny post skapas i kön. Försäljningen registreras som när genbanksansvarig
+godkänner i säljarens ställe, och svaret är 201 med `"state": "godkand"`. Händelsen `forsaljning` får
+`"direct": true`, och historiken säger att försäljningen registrerades direkt. Avsändaren får
+`forsaljning.svar` och inte `forsaljning.skickad`. Säljaren i genbanken får `forsaljning.avgjord` om
+huvudmedlemmen har e-post. En säljare med konto men utan e-post får ingen notis.
+
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
 dokumentet klart och tar bort försäljningen som lästes av fotot (händelsen får då `document`). Ett sparat
-intyg vars kopia inte är gjord behåller sitt steg. Posten flyttas bara medan den väntar på just den begäran,
-alltså när ingen senare fråga eller begäran har skickats, eller när handläggaren har den (`tagen`) och inget
-dokument återstår. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
+intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så
+länge någon av dem väntar (#450). Annars flyttas posten bara medan den väntar på sina begäranden, alltså när
+ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
 `forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
 har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
 köparen tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen `svar`, också när

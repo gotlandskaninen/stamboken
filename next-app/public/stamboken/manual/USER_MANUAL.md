@@ -1627,13 +1627,20 @@ Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett 
 står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken inte hittat kaninen,
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
-taget fyller du i **Säljdatum** och klickar **Skicka försäljningsbegäran**. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
+taget fyller du i **Säljdatum** och klickar **Skicka försäljningsbegäran**. Datumet kan du skriva
+eller klistra in som ÅÅÅÅ-MM-DD. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
 [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
 frågan är skickad. Ärendet väntar på svar och stängs när försäljningen är godkänd eller avvisad. Finns
 det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Svaret går till
 avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
 igen. Står kaninen utanför genbanken (GX1/MX1), eller kan säljaren inte få frågan, går begäran
-direkt till genbanksansvarig. Är alla dokument klara men ärendet fortfarande öppet, klickar du **Klar**.
+direkt till genbanksansvarig. Är du själv genbanksansvarig heter knappen då **Registrera
+försäljningen**, och försäljningen registreras direkt utan något nytt ärende i kön. Avsändaren får
+ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler intyg, skickar du
+begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
+är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
+Ett intyg vars begäran är besvarad har statusen **Försäljningen godkänd** eller **Försäljningen
+avvisad**. Är alla dokument klara men ärendet fortfarande öppet, klickar du **Klar**.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
 dagar, eller som säljaren inte kan få, blir ett ärende i kön med rubriken **Försäljningsbegäran**.

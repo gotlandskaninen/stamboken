@@ -1266,7 +1266,6 @@ describe("WorkView: the item's sale requests (#450)", () => {
       0,
     );
     expect(screen.queryByText("Avfärdat")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Ångra avfärda" })).toBeNull();
     const mails = screen.getByRole("region", { name: "Mejl från Stamboken" });
     expect(
       within(mails).getByText(

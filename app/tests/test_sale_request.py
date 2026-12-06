@@ -844,6 +844,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertTrue(self.detail(self.manager)["documents"][0]["held_elsewhere"]["decides"])
         response = self.from_item(seller="GX1", user=self.manager, decide=True)
         self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["state"], "godkand")  # the form shows it registered, not waiting
         request = db.SaleRequest.get_by_id(response.get_json()["id"])
         self.assertEqual((request.state, request.decided_by_id, self.holder()), ("godkand", self.manager.id, "G1"))
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())

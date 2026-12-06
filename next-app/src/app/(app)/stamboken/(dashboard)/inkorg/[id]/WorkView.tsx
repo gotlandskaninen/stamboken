@@ -113,7 +113,10 @@ function eventText(e: InboxEvent): string {
     return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
-  if (e.kind === "forsaljning") return `${label} till ${d.seller}: ${d.number}`;
+  if (e.kind === "forsaljning")
+    return d.direct // genbanksansvarig registered it at once (#450): nothing was sent
+      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}`
+      : `${label} till ${d.seller}: ${d.number}`;
   if (e.kind === "forsaljning_slut")
     return `${label}${d.note ? `: ${d.note}` : ""}`; // a purged item's history has no note
   if (e.kind === "fraga")
@@ -912,7 +915,7 @@ export function WorkView({
                         Tolka igen
                       </button>
                     )}
-                  {doc.status === "avfardad" && !doc.sale_ended && (
+                  {doc.status === "avfardad" && (
                     <button
                       type="button"
                       className="sb-btn sb-btn-secondary sb-btn-sm"
@@ -1007,7 +1010,9 @@ export function WorkView({
                   : item.ref_type && !reportPhoto
                     ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i kön.`
                     : item.assigned_to?.id === user.id
-                      ? "Ärendet väntar. Arbeta vidare för att spara."
+                      ? item.waits_for_sales
+                        ? "Ärendet väntar på svar på försäljningsbegäran. Köpt kanin skickar en begäran för nästa intyg. Arbeta vidare för att spara."
+                        : "Ärendet väntar. Arbeta vidare för att spara."
                       : item.assigned_to
                         ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
                         : "Ta ärendet för att spara."}

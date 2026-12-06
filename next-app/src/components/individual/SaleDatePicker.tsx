@@ -76,7 +76,7 @@ export function SaleDatePicker({
           size: "small",
           margin: "dense",
           required: true,
-          error,
+          error: error || undefined, // false would hide the picker's own errors
           helperText,
         },
       }}

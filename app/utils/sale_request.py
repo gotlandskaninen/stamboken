@@ -269,7 +269,7 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
         inbox.log_event(item, user, SENT, **sent, direct=True)
         _register(request, user, request.sale_date, manager=True)
-        return request
+        return SaleRequest.get_by_id(request.id)  # _end updated the row, not this instance
     inbox.log_event(item, user, SENT, **sent)
     if item.state != "vantar_uppfodare":
         previous = item.state
