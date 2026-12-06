@@ -572,6 +572,7 @@ def register_rabbit(
 
     # 2. The litter (the named row's litter, when only the row is named)
     existing = plan = None
+    by_key = False
     if breeding_id is None and bunny_id is not None:
         row = Bunny.get_or_none(Bunny.id == bunny_id)
         if row is None:
@@ -583,6 +584,7 @@ def register_rabbit(
             raise RosterActionError(404, "Not Found", f"Kullen {breeding_id} finns inte.")
     else:
         existing, plan = _plan_new_litter(litter or {}, may, scope, litter_size, litter_size6w)
+        by_key = existing is not None
     if certificate_type == "digital":
         herd = existing.breeding_herd_id if existing is not None else plan["herd"]
         if refusal := digital_certificate_refusal(actor, herd):
@@ -622,6 +624,13 @@ def register_rabbit(
                     breeding = lock_litter(existing.id)
                 except DoesNotExist as exc:  # a concurrent breeding delete
                     raise RosterActionError(404, "Not Found", "Kullen finns inte längre.") from exc
+                # Found by its parents and birth date: still the litter of them under the lock
+                if by_key and (breeding.mother_id, breeding.father_id, breeding.birth_date) != (
+                    existing.mother_id,
+                    existing.father_id,
+                    existing.birth_date,
+                ):
+                    raise RosterActionError(409, "mating_changed", MATING_CHANGED)
             herd = breeding.breeding_herd_id
 
             # 3. May: on the locked litter (a new litter's, again once every lock is held)

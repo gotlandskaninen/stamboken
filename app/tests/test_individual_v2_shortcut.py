@@ -466,6 +466,17 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         )
         self.assertEqual(self._written(), (before[0] + 1, before[1]))  # only the other writer's litter
 
+    def test_a_litter_changed_before_the_lock_is_refused(self):
+        litter = self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.parents[1])
+        self._login()
+        before = self._written()
+        with self._after_planning(
+            lambda: db.Breeding.update(father=self.individuals[1]).where(db.Breeding.id == litter.id).execute()
+        ):
+            response = self.client.post(URL, json=self._body())
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
+        self.assertEqual(self._written(), before)
+
     def test_a_right_lost_while_waiting_for_the_locks_writes_no_litter(self):
         """The digital right is checked again once every lock is held; a refusal rolls back the new litter."""
         from unittest import mock
