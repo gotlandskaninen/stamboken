@@ -477,7 +477,6 @@ export function ReportForm({
   const [failTick, setFailTick] = React.useState(0);
   const [receipt, setReceipt] = React.useState<ReceiptData | null>(null);
   // the view the receipt came on: a newer one is the refresh after Skicka
-  const [receiptView, setReceiptView] = React.useState<ReportView | null>(null);
   const [withdrawn, setWithdrawn] = React.useState<string | null>(null);
   const [withdrawing, setWithdrawing] = React.useState(false);
   // The report revision this page's own Skicka of a change, or Dra tillbaka, just replaced. Until router.refresh
@@ -1246,7 +1245,6 @@ export function ReportForm({
       if (ownsLocal()) writeLocal(store, herd.herd, year, null);
       setLocalCopy(false);
       setReceipt(res.data);
-      setReceiptView(viewRef.current);
       setMode("receipt");
       setWithdrawn(null);
       // On paper the submit has closed the item: ReportView is not read again
@@ -1640,7 +1638,6 @@ export function ReportForm({
           onChange={startChange}
           onWithdraw={withdraw}
           focusOnMount={!!receipt}
-          refreshed={view !== receiptView}
         />
       </div>
     );
@@ -2506,10 +2503,20 @@ export function ReportForm({
                           <td role="cell" data-label="Mor">
                             <span className={styles.srOnly}>Mor: </span>
                             {l.mother ?? "–"}
+                            {l.mother_name && (
+                              <span className={styles.parentName}>
+                                {l.mother_name}
+                              </span>
+                            )}
                           </td>
                           <td role="cell" data-label="Far">
                             <span className={styles.srOnly}>Far: </span>
                             {l.father ?? "–"}
+                            {l.father_name && (
+                              <span className={styles.parentName}>
+                                {l.father_name}
+                              </span>
+                            )}
                           </td>
                           <td role="cell" data-label="Födda">
                             <span className={styles.srOnly}>Födda: </span>

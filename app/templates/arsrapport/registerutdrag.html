@@ -45,6 +45,7 @@ table { width: 100%; border-collapse: collapse; }
 th { font-size: 8pt; font-weight: 400; color: var(--ink-2); text-align: left; padding: 1.2mm 2mm 1mm 0; border-bottom: .6pt solid var(--grey); vertical-align: bottom; }
 td { text-align: left; padding: 1.6mm 2mm 1mm 0; border-bottom: .6pt solid var(--grey); vertical-align: top; }
 td.num { font-family: var(--mono); font-size: 9pt; font-weight: 500; color: var(--ink); }
+td.num .parent { font-family: var(--sans); font-size: 8.5pt; font-weight: 400; color: var(--ink-2); }
 tr { page-break-inside: avoid; }
 p { margin: 0 0 2mm; }
 ul { margin: 0 0 2mm; padding-left: 5mm; }
@@ -85,7 +86,7 @@ ul { margin: 0 0 2mm; padding-left: 5mm; }
 <table>
 <thead><tr><th>Datum</th><th>Kull</th><th>Mor</th><th>Far</th><th>Födda</th><th>Levande vid 6 veckor</th></tr></thead>
 {% for l in litters %}
-<tr><td class="num">{{ l.date }}</td><td>{{ l.number or "" }}</td><td class="num">{{ l.mother or "" }}</td><td class="num">{{ l.father or "" }}</td><td class="num">{{ l.born if l.born is not none else "" }}</td><td class="num">{{ l.alive if l.alive is not none else "" }}</td></tr>
+<tr><td class="num">{{ l.date }}</td><td>{{ l.number or "" }}</td><td class="num">{{ l.mother or "" }}{% if l.mother_name %}<br><span class="parent">{{ l.mother_name }}</span>{% endif %}</td><td class="num">{{ l.father or "" }}{% if l.father_name %}<br><span class="parent">{{ l.father_name }}</span>{% endif %}</td><td class="num">{{ l.born if l.born is not none else "" }}</td><td class="num">{{ l.alive if l.alive is not none else "" }}</td></tr>
 {% endfor %}
 </table>
 {% else %}<p>Inga kullar under {{ year }} i Stamboken.</p>{% endif %}

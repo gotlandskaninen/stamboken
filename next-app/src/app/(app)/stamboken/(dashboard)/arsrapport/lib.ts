@@ -111,7 +111,9 @@ export interface Litter {
   litter_number: number | null;
   birth_date: string;
   mother: string | null;
+  mother_name?: string | null; // the parents' names, as the paper form has them
   father: string | null;
+  father_name?: string | null;
   litter_size: number | null;
   litter_size6w: number | null;
   preliminary: boolean;
@@ -270,6 +272,14 @@ export interface ReportView {
   other_active_herd: boolean;
   rabbits: RabbitView[];
   litters: Litter[];
+  // the year's purchases into the herd, also of rabbits sold on before 31 December
+  kopta: {
+    individual_id: number;
+    number: string;
+    name: string | null;
+    datum: string;
+    fran: string | null;
+  }[];
   sales: {
     individual_id: number;
     number: string;
@@ -294,13 +304,21 @@ export interface ReportView {
     status: string;
     source: string;
     revision: number;
+    submission_id: number | null; // the latest submission's, the one `submitted` is
     received_at: string;
     report_date: string;
     on_time: boolean;
     submitted:
       | (Partial<DraftData> & {
           received_on?: string;
-          salda_direkt?: { individual_id: number }[]; // the year's sales no report wrote
+          // the year's sales no report wrote, as the server gave them at Skicka (_sold_besides)
+          salda_direkt?: {
+            individual_id: number;
+            till: string;
+            ar: number;
+            manad: number;
+            dag: number | null;
+          }[];
         })
       | null;
     can_change: boolean;
@@ -393,6 +411,7 @@ export interface BodyEntry {
     dag: number | null;
     kopare?: Buyer;
     kopare_id?: number;
+    forslag?: number | null; // the server's: the proposal this sale went as (5.9)
   };
 }
 
