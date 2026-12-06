@@ -204,7 +204,9 @@ button.confirmDanger:hover:not(:disabled) {
   flex-wrap: wrap;
   gap: 8px;
 }
-.filters button[aria-pressed="true"] {
+/* also a row's Ej vägd and its reason: without it a chosen reason looked unchosen */
+.filters button[aria-pressed="true"],
+.row button[aria-pressed="true"] {
   background: var(--sb-skog-soft);
   color: var(--sb-skog);
   border-color: var(--sb-skog);
