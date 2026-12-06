@@ -499,8 +499,8 @@ export function RegisterFromCertificate({
                 text("sex", "Kön", {
                   select: true,
                   children: [
-                    <MenuItem key="" value="">
-                      Inte angivet
+                    <MenuItem key="" value="" disabled>
+                      Välj hona eller hane
                     </MenuItem>,
                     <MenuItem key="female" value="female">
                       Hona

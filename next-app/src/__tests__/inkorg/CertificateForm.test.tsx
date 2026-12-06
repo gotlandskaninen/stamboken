@@ -746,6 +746,21 @@ describe("CertificateForm saves as before the move", () => {
     expect(saveCertificate).toHaveBeenCalledWith(12, 31, NEW_RABBIT, "prod");
   });
 
+  it("keeps Spara shut until Hona or Hane is chosen", () => {
+    render(form(doc(), vi.fn()));
+    type("Intygsnummer", "P-1");
+    type("Far", "g9002-2311");
+    type("Födelsedatum", "2025-05-10");
+    type("Färg", "viltgrå");
+    type("Antal födda", "5");
+    type("Levande efter 6 veckor", "4");
+    const save = screen.getByRole("button", { name: "Spara och nästa" });
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/Kvar att fylla i: kön\./)).toBeTruthy();
+    type("Kön", "female");
+    expect(save).toBeEnabled();
+  });
+
   it("keeps the Päls choice: Rex is sent", async () => {
     vi.mocked(saveCertificate).mockResolvedValue({
       ok: true,
