@@ -181,7 +181,9 @@ class TestRegistrationKey(ShortcutMixin, DatabaseTest):
         data = second.get_json()
         self.assertEqual((data["title"], data["number"]), ("registration_key_reused", number))
         self.assertEqual(
-            data["detail"], f"Kaninen registrerades redan som {number}. Ändra uppgifterna på kaninens sida."
+            data["detail"],
+            f"Den här registreringen gjordes redan, för kanin {number}. "
+            "Öppna kullen och kontrollera den innan du registrerar igen.",
         )
         self.assertIsNone(db.Bunny.get_by_id(rows[1].id).individual_id)
 
