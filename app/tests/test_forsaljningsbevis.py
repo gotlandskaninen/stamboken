@@ -38,7 +38,10 @@ def _air(page):
 
 
 def _rabbits(n):
-    return [{"number": f"G1-24{i:02d}", "name": "Ett långt kaninnamn"} for i in range(n)]
+    return [{"number": f"G1-24{i:02d}", "name": "Ett långt kaninnamn", "intyg": True} for i in range(n)]
+
+
+INTYG = "Intyget följer kaninen, beviset visar ditt köp."
 
 
 class LayoutTest(unittest.TestCase):
@@ -63,6 +66,19 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(len(names), 2)  # the number's box and the name's
         for box in names:  # the page's text column ends 16 mm from the right edge
             self.assertLessEqual((box.border_box_x() + box.border_width()) * MM, A4[0] - 16 + 0.01)
+
+    def test_a_sheet_with_a_rabbit_without_intyg_does_not_promise_one(self):
+        with_intyg, without = _rabbits(2)[0], {**_rabbits(2)[1], "intyg": False}
+        sheets = forsaljningsbevis.html([[with_intyg], [with_intyg, without]], "Kim Exempel", "G1").split(
+            'class="a4slip"'
+        )
+        self.assertEqual(len(sheets), 3)  # what comes before the first sheet, then the two sheets
+        self.assertIn(INTYG, sheets[1])
+        self.assertNotIn(INTYG, sheets[2])
+        for sheet in sheets[1:]:  # the rest of the information to the buyer stays word for word
+            self.assertIn("Säljs den vidare eller dör den, mejla stamboken@gotlandskaninen.se", sheet)
+            self.assertIn("Så sparar föreningen köparens uppgifter.", sheet)
+            self.assertIn("Rätt att invända:", sheet)
 
     def test_more_rabbits_go_on_more_sheets(self):
         rabbits = _rabbits(2 * forsaljningsbevis.PER_SHEET + 1)
@@ -100,6 +116,12 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertEqual(self.get("G1-2111").status_code, 401)
 
     def test_owner_prints_two_rabbits_and_the_download_is_logged(self):
+        db.Individual.update(certificate="1234", digital_certificate=None).where(
+            db.Individual.number == "G1-2111"
+        ).execute()
+        db.Individual.update(certificate=None, digital_certificate=None).where(
+            db.Individual.number == "G1-2112"
+        ).execute()
         self.login("owner")
         response = self.get("G1-2112", "G1-2111", "G1-2112")
         self.assertEqual((response.status_code, response.data), (200, b"%PDF-1.7 test"))
@@ -107,7 +129,10 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertIn("attachment; filename=forsaljningsbevis-G1.pdf", response.headers["Content-Disposition"])
         self.assertEqual(response.headers["Cache-Control"], "no-store, private")
         # each rabbit once, in the order asked; the seller is the herd's contact, never the buyer
-        rabbits = [{"number": i.number, "name": i.name or ""} for i in (self.individuals[3], self.individuals[0])]
+        rabbits = [
+            {"number": i.number, "name": i.name or "", "intyg": intyg}
+            for i, intyg in ((self.individuals[3], False), (self.individuals[0], True))
+        ]
         self.pdf.assert_called_once_with(rabbits, "owner1", "G1")
         ids = [self.individuals[3].id, self.individuals[0].id]
         self.assertEqual(

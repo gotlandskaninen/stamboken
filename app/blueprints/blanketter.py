@@ -81,7 +81,15 @@ def forsaljningsbevis_pdf():
         refused, (rabbits, seller, herd) = _sellable(numbers, request.args.get("besattning"))
     if refused:
         return refused
-    body = forsaljningsbevis.pdf([{"number": r.number, "name": r.name or ""} for r in rabbits], seller, herd)
+    sheet = [
+        {
+            "number": r.number,
+            "name": r.name or "",
+            "intyg": bool(r.certificate or r.digital_certificate),
+        }  # as is_registered
+        for r in rabbits
+    ]
+    body = forsaljningsbevis.pdf(sheet, seller, herd)
     # The id too: changed_by is a name or an e-mail, which two accounts can share.
     log_export(Individual, "forsaljningsbevis", individuals=[r.id for r in rabbits], actor_id=current_user.id)
     # nosemgrep: python.flask.security.audit.xss.make-response-with-unknown-content.make-response-with-unknown-content
