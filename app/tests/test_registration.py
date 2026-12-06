@@ -98,6 +98,36 @@ class TestChecks(RegistrationTest):
         for position in (1, 2, 3):
             self.assertEqual(self.client.post(URL, json=self._body(litter, position)).status_code, 201)
 
+    def test_the_litter_order_is_checked_in_the_herd_itself_not_in_the_other_genebanks_same_code(self):
+        this_year = date.today().year
+        yy = str(this_year)[2:]
+        other_g1 = db.Herd.create(genebank=self.genebanks[1], herd="G1", is_active=True)
+
+        def litter(herd, month, number):
+            return db.Breeding.create(
+                breeding_herd_id=herd, birth_date=date(this_year, 1, month), litter_number=number,
+                litter_size=5, litter_size6w=5, litter_size6w_preliminary=False,
+            )  # fmt: skip
+
+        # G1 of Gotland has this year's litters out of order; Mellerud's G1 has one, in order
+        late, early = litter(self.herds[0], 8, 1), litter(self.herds[0], 3, 2)
+        target = litter(other_g1, 2, 1)
+        body = {
+            "breeding_id": target.id, "sex": "female", "color": "bläåh", "certificate_type": "paper",
+            "paper_certificate": "OTHER-1", "paper_number": f"G1-{yy}11",
+        }  # fmt: skip
+        self._login()
+        response = self.client.post(URL, json=body)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        # The same herd out of order: its own litters are named, and only those
+        litter(other_g1, 1, 2)
+        response = self.client.post(URL, json={**body, "paper_certificate": "OTHER-2", "paper_number": f"G1-{yy}12"})
+        data = response.get_json()
+        self.assertEqual((response.status_code, data["title"]), (409, "litter_order_conflict"), data)
+        named = {c["breeding_id"] for c in data["conflicts"]}
+        self.assertTrue(named)
+        self.assertFalse(named & {late.id, early.id}, named)
+
     def test_alive_at_six_weeks_cannot_exceed_the_born(self):
         litter = self._litter(litter_size=3, litter_size6w=4)  # stored: four alive of three born
         self._login()

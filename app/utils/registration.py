@@ -685,7 +685,7 @@ def register_rabbit(
             _require_age(breeding.birth_date)
             # The order of the litter numbers: this year's litters only, older years are as they were
             if breeding.birth_date.year == date.today().year:
-                order = check_litter_order(herd.herd, breeding.birth_date.year, allow_gaps=True)
+                order = check_litter_order(herd, breeding.birth_date.year, allow_gaps=True)
                 if not order["consistent"]:
                     raise RosterActionError(
                         409,
