@@ -159,6 +159,9 @@ describe("CertificateForm with the image reading's proposal", () => {
     expect(input("Far")).toHaveValue("");
     expect(input("Farfar")).toHaveValue("");
     expect(input("Födelsedatum")).toHaveValue("");
+    // an example number in an empty field reads as a value (Jonas 2026-12-06)
+    for (const label of ["Individnummer på pappret", "Mor", "Far"])
+      expect(input(label)).not.toHaveAttribute("placeholder");
   });
 
   it("says why a photo too small was not read, and that Tolka igen reads it", () => {
@@ -248,6 +251,9 @@ describe("CertificateForm with the image reading's proposal", () => {
       }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2411");
+    expect(input("Individnummer på pappret")).not.toHaveAttribute(
+      "placeholder",
+    );
   });
 
   it("while the photo is read, or when it failed, the form is empty", () => {

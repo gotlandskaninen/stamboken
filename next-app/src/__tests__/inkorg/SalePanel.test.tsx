@@ -107,6 +107,9 @@ const save = () =>
 describe("SalePanel with a buyer outside the association", () => {
   it("shows the buyer fields and the proof note instead of 'not saved' from 2028", () => {
     panel(found(), false, BEVIS_DATE);
+    expect(screen.getByLabelText(/Individnummer/)).not.toHaveAttribute(
+      "placeholder",
+    );
     expect(screen.queryByLabelText(/Köparens namn/)).toBeNull();
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
