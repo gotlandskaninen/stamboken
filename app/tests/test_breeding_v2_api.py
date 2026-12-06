@@ -787,7 +787,7 @@ class TestAliveAt6WeeksWithinLitterSize(DatabaseTest):
                 "paper_number": "G1-2511",
             },
         )
-        self.assertEqual((response.status_code, response.get_json().get("detail")), (400, self.MESSAGE))
+        self.assertEqual((response.status_code, response.get_json().get("detail")), (422, self.MESSAGE))
         self.assertIsNone(db.Breeding.get_by_id(litter.id).litter_size6w)
 
 

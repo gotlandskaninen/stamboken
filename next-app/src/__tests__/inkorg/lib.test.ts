@@ -490,11 +490,7 @@ describe("problemField", () => {
       "mother",
     ],
     [
-      p(
-        403,
-        "Forbidden",
-        "Modern finns inte i en besättning där du får registrera kaniner.",
-      ),
+      p(403, "Forbidden", "Du får inte registrera kaniner i den här kullen."),
       "mother",
     ],
     [

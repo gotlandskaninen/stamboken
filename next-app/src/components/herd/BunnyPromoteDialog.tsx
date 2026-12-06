@@ -235,10 +235,6 @@ export function BunnyPromoteDialog({
       }
       case "out_of_order":
         return t("litterRoster.registerOutOfOrder");
-      case "litter_full":
-        return raw === "litter_size"
-          ? t("litterRoster.errorFullBorn")
-          : t("addRabbit.errorMaxReached");
       case "sex_required":
         return t("addRabbit.errorSexRequired");
       case "color_required":
@@ -249,6 +245,9 @@ export function BunnyPromoteDialog({
         return t("addRabbit.errorLitterSize6wRequired");
       case "roster_alive_exceeds_6w":
       case "litter_size6w_above_born":
+      case "litter_size_too_small":
+      case "litter_size6w_preliminary":
+      case "litter_full": // the server words which cap it hit
       case "digital_certificate_forbidden":
       case "attester_name_missing":
         return raw; // the API's sentence (with the counts; the roster offers the fix)

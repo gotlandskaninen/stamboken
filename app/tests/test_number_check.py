@@ -167,6 +167,20 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         # The certificate number is unique: Stamboken's number with it would not save either.
         self.assertEqual((same["choices"], other["choices"]), (["paper_is_right"], ["paper_is_right"]))
 
+    def test_a_stored_certificate_number_with_spaces_is_the_same_paper(self):
+        """The old app stored " P-17" with its space: the same paper as a new "P-17"."""
+        litter = self._litter(date(2025, 4, 3), 1, **self._parents())
+        self._rabbit("G1-2511", litter, certificate=" P-17")
+        other = self._litter(date(2025, 5, 3), 2, **self._parents())
+        self._login()
+        data = self._check(breeding_id=other.id, paper_number="G1-2521", paper_certificate="P-17").get_json()
+        self.assertEqual(self._kinds(data), ["certificate_taken"])
+        self.assertEqual(data["conflicts"][0]["holder"]["number"], "G1-2511")
+        # The route trims what it is given, as the registration does
+        padded = self._check(breeding_id=other.id, paper_number="G1-2521", paper_certificate=" P-17 ").get_json()
+        self.assertEqual(padded["conflicts"][0]["paper"], "P-17")
+        self.assertEqual(self._kinds(padded), ["certificate_taken"])
+
     def test_duplicate_rabbit_an_uncertified_sibling(self):
         litter = self._litter(date(2025, 4, 3), 1, **self._parents())
         self._rabbit("G1-2511", litter)  # registered (legacy) without a certificate, not a roster kit

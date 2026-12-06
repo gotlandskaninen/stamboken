@@ -111,7 +111,15 @@ function readDrafts(key: string, now = Date.now()): Draft[] | null {
       localStorage.removeItem(key);
       return null;
     }
-    return stored.drafts.map((d) => ({ ...d, photo: { status: "tom" } }));
+    return stored.drafts.map((d) => ({
+      ...d,
+      // an older draft may hold "unknown": no sex chosen now
+      form: {
+        ...d.form,
+        sex: d.form.sex === "male" || d.form.sex === "female" ? d.form.sex : "",
+      },
+      photo: { status: "tom" },
+    }));
   } catch {
     return null;
   }

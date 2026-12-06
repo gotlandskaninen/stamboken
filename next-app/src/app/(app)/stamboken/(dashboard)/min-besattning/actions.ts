@@ -317,6 +317,7 @@ export async function registerIndividual(
     }>("/v2/individual", {
       method: "POST",
       body: JSON.stringify(data),
+      timeout: 60000, // signing the certificate follows the write
       expectedMode: env,
     });
     revalidatePath("/stamboken/min-besattning");
@@ -693,6 +694,7 @@ export async function promoteBunny(
     }>(`/v2/bunny/${bunnyId}/promote`, {
       method: "POST",
       body: JSON.stringify(payload),
+      timeout: 60000, // signing the certificate follows the write
       expectedMode: env,
     });
     revalidatePath("/stamboken/min-besattning");

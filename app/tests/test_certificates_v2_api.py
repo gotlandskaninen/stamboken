@@ -46,6 +46,11 @@ class CertV2Mixin:
         super().setUp()
         # The issuing user attests in her own name, so she needs one .
         db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
+        # The first digital certificate needs sex and colour (the fixture's rabbits predate them).
+        fathers = db.Breeding.select(db.Breeding.father).where(db.Breeding.father.is_null(False))
+        db.Individual.update(sex="male").where(db.Individual.sex.is_null() & db.Individual.id.in_(fathers)).execute()
+        db.Individual.update(sex="female").where(db.Individual.sex.is_null()).execute()
+        db.Individual.update(color=db.Color.select().first()).where(db.Individual.color.is_null()).execute()
         # Patch S3 endpoint to None so moto intercepts boto3 calls
         self._s3_endpoint_patcher = patch.object(settings.s3, "endpoint", None)
         self._s3_endpoint_patcher.start()
@@ -380,7 +385,14 @@ class TestCertificateV2Issue(CertV2Mixin, FlaskTest):
             mother=self.parents[0],
             father=self.parents[1],
         )
-        certified = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2511", certificate="P1")
+        certified = db.Individual.create(
+            origin_herd=self.herds[0],
+            breeding=litter,
+            number="G1-2511",
+            certificate="P1",
+            sex="female",
+            color=self.colors[0],
+        )
         rabbit = db.Individual.create(
             origin_herd=self.herds[0], breeding=litter, number="G1-2512", color=self.colors[0]
         )
@@ -557,6 +569,21 @@ class TestCertificateV2Update(CertV2Mixin, FlaskTest):
             refreshed = db.Individual.get(db.Individual.id == individual.id)
             self.assertIsNotNone(refreshed.digital_certificate)
             self.assertIsNone(refreshed.certificate)
+
+    def test_conversion_refuses_a_colour_of_another_genebank_and_keeps_the_paper(self):
+        self._start_mock_aws()
+        import utils.database as db
+
+        individual = self.individuals[0]  # certificate="12", no digital
+        foreign = db.Color.create(name="Främmande", genebank=self.genebanks[1])
+        db.Individual.update(color=foreign).where(db.Individual.id == individual.id).execute()
+        refused = self._request(self.owner, "patch", f"/api/v2/certificates/update/{individual.number}", {})
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.COLOR_FOREIGN))
+        kept = db.Individual.get_by_id(individual.id)
+        self.assertEqual((kept.certificate, kept.digital_certificate), ("12", None))
+        self.assertEqual(
+            db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == kept.id).count(), 0
+        )
 
     def test_owner_converts_paper_to_digital(self):
         """The breeder (no manager rights) still gets a number: issue_digital is the route's own argument."""
@@ -1749,6 +1776,30 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         self.assertEqual(preliminary.get_json()["detail"], "litter_size6w_preliminary")
         self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
 
+    def _signing_refused(self, rabbit, detail):
+        """The registration committed without a certificate; signing then refuses: certificate_error, no certificate."""
+        from utils.registration import _apply_certificate
+
+        certificate, error = _apply_certificate(rabbit, "digital", self.owner.uuid)
+        self.assertEqual((certificate, error["title"], error["detail"]), (None, "certificate_issuance_failed", detail))
+        self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
+        self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
+
+    def test_signing_refuses_a_rabbit_sold_after_the_registration_commit(self):
+        from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE
+
+        self._sold(self.individuals[3])
+        self._signing_refused(self.individuals[3], SOLD_BEFORE_CERTIFICATE)
+
+    def test_signing_refuses_a_preliminary_count(self):
+        from utils.registration import LITTER_COUNT_PRELIMINARY_DETAIL
+
+        rabbit = self.individuals[3]
+        db.Breeding.update(litter_size6w=1, litter_size6w_preliminary=True).where(
+            db.Breeding.id == rabbit.breeding_id
+        ).execute()
+        self._signing_refused(rabbit, LITTER_COUNT_PRELIMINARY_DETAIL)
+
     def test_blank_paper_number_is_no_certificate(self):
         """Legacy create stores certificate="". The quota counts it as none,
         but the conversion route took it for a paper certificate and gave the breeder a first digital number
@@ -1772,6 +1823,21 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         # The rabbit page's way on (#391): "" does not make the litter certified, so the count can be given.
         counted = self._request(self.owner, "post", f"/api/v2/breeding/{litter.id}/antal", {"litter_size6w": 1})
         self.assertEqual(counted.status_code, 200, counted.get_json())
+        # An older rabbit without sex and colour: refused, naming what to fill in; then issued.
+        refused = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.SEX_REQUIRED))
+        db.Individual.update(sex="male").where(db.Individual.id == rabbit.id).execute()
+        refused = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.COLOR_REQUIRED))
+        self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
+        # A colour of the other genebank is refused too, until it is corrected to the rabbit's own genebank's.
+        foreign = db.Color.create(name="Främmande", genebank=self.genebanks[1])
+        db.Individual.update(color=foreign).where(db.Individual.id == rabbit.id).execute()
+        refused = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.COLOR_FOREIGN))
+        self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
+        own = db.Color.create(name="Egen", genebank=self.genebanks[0])
+        db.Individual.update(color=own).where(db.Individual.id == rabbit.id).execute()
         retried = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
         self.assertEqual(retried.status_code, 201, retried.get_json())
 

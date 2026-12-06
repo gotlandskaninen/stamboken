@@ -56,6 +56,7 @@ class AddRabbitTest(ArsrapportTest):
         )
         self.doe, self.buck, self.doe2 = self.rabbits(self.h, 3)  # female, male, female
         self.other_doe = self.rabbits(self.h2, 1)[0]
+        db.Color.create(name="grå", genebank=self.gotland)  # registration holds a rabbit to the genebank's colours
 
     def open_link(self, code=None, client=None):
         token = mail.link_token("rapport", (code or self.code).id)
@@ -85,6 +86,7 @@ class AddRabbitTest(ArsrapportTest):
             "paper_number": "G9001-2511",
             "paper_certificate": "P-2511",
             "sex": "female",
+            "color": "grå",
             "name": "Kulla",
             **fields,
         }
@@ -239,7 +241,7 @@ class TestPhoto(AddRabbitTest):
         db.User.update(fullname=None).where(db.User.id == caretaker.id).execute()
         self.assertEqual(mail.MAIL_KINDS[row.kind].build(row.params)["namn"], "En skötare")
         self.login("owner")
-        with mock.patch("blueprints.individual_v2_create._can_register_in_herd", return_value=False):
+        with mock.patch("blueprints.individual_v2_create.may_register", return_value=False):
             refused = self.upload_photo()
         self.assertEqual((refused.status_code, refused.get_json()["detail"]), (403, report_routes.NO_RIGHT_TO_ADD))
         self.assertEqual(db.InboxItem.select().count(), 1)
@@ -393,6 +395,13 @@ class TestRegister(AddRabbitTest):
         self.assertEqual(chosen.status_code, 201, chosen.get_data(as_text=True))
         command = db.IndividualCommand.get(db.IndividualCommand.command == "UseStambokenNumber")
         self.assertEqual((command.actor_id, command.access_code_id), (None, self.code.id))
+
+    def test_five_born_and_four_alive_are_kept_as_given(self):
+        self.open_link()
+        response = self.kit(self.photo_item())
+        self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
+        litter = db.Individual.get_by_id(response.get_json()["id"]).breeding
+        self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (5, 4, False))
 
     def test_an_empty_count_makes_a_new_litter_preliminary(self):
         """
@@ -727,6 +736,14 @@ class TestCertificateNumberScope(AddRabbitTest):
         self.assertEqual(answers[0].get_json(), answers[1].get_json())
         self.assertEqual((self.kits(), self.reload(item_id).ref_id), (0, None))
         self.assertEqual(self.kit(item_id, paper_certificate="P-FRI-1").status_code, 201)
+
+    def test_a_stored_certificate_number_with_spaces_is_taken_at_registration(self):
+        db.Individual.update(certificate=" P-FRI-9").where(db.Individual.id == self.foreign.id).execute()
+        item_id = self.photo_item()
+        refused = self.kit(item_id, paper_certificate="P-FRI-9")
+        self.assertEqual(refused.status_code, 409, refused.get_data(as_text=True))
+        self.assertEqual(refused.get_json()["detail"], "Intygsnumret kan inte användas. Kontakta genbanksansvarig.")
+        self.assertEqual((self.kits(), self.reload(item_id).ref_id), (0, None))
 
 
 class TestReportPhotoReading(AddRabbitTest):

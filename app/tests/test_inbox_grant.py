@@ -183,6 +183,33 @@ class TestSaveEndpoint(GrantTest):
         )
         self.assertEqual(self.save(item, document, **NEW_RABBIT).status_code, 409)  # saved once
 
+    def test_five_born_and_four_alive_are_kept_as_given(self):
+        item, document = self.taken(self.helper)
+        self.login("hjalp")
+        resp = self.save(item, document, **NEW_RABBIT)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        litter = db.Breeding.get_by_id(resp.get_json()["breeding"]["id"])
+        self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (5, 4, False))
+
+    def test_rows_with_a_sex_set_are_not_taken_by_a_rabbit_registered_without_one(self):
+        """Five roster rows with the sex observed and one dead: the certificate's rabbit takes none of them."""
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.parents[1],
+            birth_date=date(2025, 5, 10), litter_number=1, litter_size=5, litter_size6w=4,
+            litter_size6w_preliminary=False,
+        )  # fmt: skip
+        for slot in range(1, 6):
+            db.Bunny.create(
+                breeding=litter, slot_order=slot, observed_sex="female", fate="died" if slot == 5 else "undecided"
+            )
+        item, document = self.taken(self.helper)
+        self.login("hjalp")
+        resp = self.save(item, document, **NEW_RABBIT)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(resp.get_json()["breeding"]["id"], litter.id)
+        rows = list(db.Bunny.select().where(db.Bunny.breeding == litter))
+        self.assertEqual((len(rows), [row.individual_id for row in rows]), (5, [None] * 5))
+
     def test_the_coat_from_the_certificate(self):
         item, document = self.taken(self.helper)
         self.login("hjalp")
@@ -457,8 +484,8 @@ class TestSaveEndpoint(GrantTest):
             litter_size6w=alive,
         )
 
-    def refused(self, resp, detail, field):
-        self.assertEqual(resp.status_code, 400, resp.get_json())
+    def refused(self, resp, detail, field, status=400):
+        self.assertEqual(resp.status_code, status, resp.get_json())
         self.assertEqual((resp.get_json()["detail"], resp.get_json().get("field")), (detail, field), resp.get_json())
 
     def unsaved(self, document):
@@ -476,8 +503,9 @@ class TestSaveEndpoint(GrantTest):
                 with self.subTest(name, color=color):
                     self.refused(
                         self.save(item, document, **{**body, "color": color}),
-                        "Välj en färg ur genbankens lista.",
+                        f"Färgen {color} finns inte i genbankens färglista.",
                         "color",
+                        422,
                     )
                     self.unsaved(document)
         self.assertEqual(self.save(item, document, **NEW_RABBIT).status_code, 201)
@@ -502,12 +530,26 @@ class TestSaveEndpoint(GrantTest):
                     body[field] = value
                 with self.subTest(field=field, value=value):
                     resp = self.save(item, document, **body)
-                    self.assertEqual(resp.status_code, 400, resp.get_json())
+                    # the registration asks for the colour and the sex (422), the queue for the counts (400)
+                    self.assertEqual(resp.status_code, 422 if field in ("color", "sex") else 400, resp.get_json())
                     self.assertEqual(resp.get_json().get("field"), field, resp.get_json())
         self.unsaved(document)
-        resp = self.save(item, document, **{**NEW_RABBIT, "sex": None})  # Okänt, as normal registration sends it
+        resp = self.save(item, document, **{**NEW_RABBIT, "sex": None})  # Okänt is no longer offered
+        self.assertEqual((resp.status_code, resp.get_json().get("field")), (422, "sex"), resp.get_json())
+        resp = self.save(item, document, **{**NEW_RABBIT, "sex": "male"})
         self.assertEqual(resp.status_code, 201, resp.get_json())
-        self.assertIsNone(self.rabbit("G1-2511").sex)
+        self.assertEqual(self.rabbit("G1-2511").sex, "male")
+
+    def test_a_refusal_keeps_the_field_it_names(self):
+        """_placed reads a field from the wording only where the refusal has none: this detail says "färg"."""
+        from blueprints.common import problem
+        from blueprints.inbox import _placed
+
+        with herdbook.APP.test_request_context():
+            kept = _placed(problem(422, "litter_size_required", "Fyll i antal födda, inte färg.", field="litter_size"))
+            derived = _placed(problem(422, "Ogiltig begäran", "Fyll i färg."))
+        self.assertEqual(kept[0].get_json()["field"], "litter_size")
+        self.assertEqual(derived[0].get_json()["field"], "color")
 
     def test_an_existing_litters_counts_against_the_paper(self):
         item, document = self.taken(self.helper)
@@ -547,8 +589,9 @@ class TestSaveEndpoint(GrantTest):
         )
         self.refused(
             self.save(item, document, **{**NEW_RABBIT, "litter_size": 1, "litter_size6w": 1}),
-            "Kullen har redan 1 kaniner i Stamboken.",
-            "litter_size",
+            "Antal levande vid 6 veckor kan inte vara fler än antal födda.",  # the stored two alive, one born
+            "litter_size6w",
+            422,
         )
         self.unsaved(document)
         self.assertIsNone(db.Breeding.get_by_id(litter.id).litter_size)

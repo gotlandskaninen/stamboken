@@ -113,7 +113,6 @@ const LEGEND =
 const SEX: Record<string, string> = {
   female: "Hona",
   male: "Hane",
-  unknown: "Okänt",
 };
 
 export const rowKeys = (mode: SaveMode) =>

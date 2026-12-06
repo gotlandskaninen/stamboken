@@ -28,7 +28,7 @@ OWNERS = {
 }
 ALLOWED = {
     "utils/individual_number_v2.py": "creation: the paper number of a new rabbit (REGISTER_WITH_PAPER, checked there)",
-    "blueprints/bunny_v2.py": "in-memory fix-up of the promoted instance for the response, never saved",
+    "utils/registration.py": "in-memory fix-up of the registered instance for the response, never saved",
     "cli/seed.py": "seed data creates rabbits with a certificate",
     "herdbook.py": "update of a plain dict (the form), not of the model",
 }

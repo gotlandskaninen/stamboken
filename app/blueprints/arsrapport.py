@@ -36,13 +36,20 @@ from utils.database import (
     SaleProposal,
     YearlyReportRound,
 )
+from utils.individual_number_v2 import RosterActionError
 from utils.legacy_compat import report_link_only
 from utils.matrikel import LinkError, resolve_own_membership
+from utils.registration import finish_registration, register_rabbit
 from utils.report_code import CodeActor, actor_key
 
 from .common import check_genebank_access, json_login_required, manager_required, problem
 from .inbox import REGISTRATION_FIELDS, _each_image, _Refused, certificate_upload_refusal
-from .individual_v2_create import may_register_in, number_suggestion, paper_number_check, register_individual_as
+from .individual_v2_create import (
+    may_register_in,
+    number_suggestion,
+    paper_number_check,
+    registration_args,
+)
 from .members import cancel_email_code, update_member_contact, verify_member_email
 from .rapport_link import _environment, session_codes, touch
 from .uploads import MAX_FILE_REQUEST
@@ -824,12 +831,20 @@ def add_rabbit(herd, year):
             arsrapport.mail_added(herd, access, current_user, "individual", individual.id)
             created.append(individual)
 
-        return register_individual_as(actor, herd, form, bind)
+        return register_rabbit(
+            actor,
+            may_register_in(actor, herd),
+            genebank=herd.genebank_id,
+            created=bind,
+            **registration_args(form),
+        )
 
-    response = arsrapport._litter_write(herd, round_, access, actor, write)  # pylint: disable=protected-access
-    if not created:
-        return response  # the registration's refusal; nothing was written
+    try:
+        arsrapport._litter_write(herd, round_, access, actor, write)  # pylint: disable=protected-access
+    except RosterActionError as exc:  # the registration's refusal; nothing was written
+        return problem(exc.status, exc.title, exc.detail, **exc.extra)
     individual = created[0]
+    finish_registration(individual, "paper", None)  # after the commit: the cache
     listed = any(row["id"] == individual.id for row in arsrapport.report_list(herd, round_.report_year))
     return jsonify({"id": individual.id, "number": individual.number, "item_id": item_id, "listed": listed}), 201
 

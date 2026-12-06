@@ -551,7 +551,7 @@ def _renumbered():
     return Breeding.litter_number.is_null(False) | (Breeding.birth_date.is_null(False) & ~has_rabbits)
 
 
-def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False) -> dict:
+def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: bool = False) -> dict:
     """Check if litter numbers match chronological birth_date order.
 
     `allow_gaps`: only an order that is not rising is a conflict, since a paper certificate may give a litter a
@@ -562,7 +562,8 @@ def check_litter_order(herd_identifier: str, year: int, allow_gaps: bool = False
         {"consistent": bool, "conflicts": list[dict], "digest": str}; the digest binds a renumber's confirm to this
         list: every conflicting litter's id and old and new number, and the id and number of each rabbit in it.
     """
-    herd = Herd.get(Herd.herd == herd_identifier)
+    # A herd code is unique only within its genebank: a caller that has the herd passes it
+    herd = herd_identifier if isinstance(herd_identifier, Herd) else Herd.get(Herd.herd == herd_identifier)
 
     litters = list(
         Breeding.select(
@@ -1289,7 +1290,9 @@ def number_check(
         conflicts.append({"kind": "number_taken", "paper": canonical, "stamboken": stamboken, "holder": holder(taken)})
     owner = None
     if paper_certificate:
-        owner = Individual.get_or_none((Individual.certificate == paper_certificate) & others)
+        owner = Individual.get_or_none(
+            (fn.TRIM(Individual.certificate) == paper_certificate) & others
+        )  # a legacy row may hold spaces
         if owner is not None:
             litter = Breeding.get_or_none(Breeding.id == owner.breeding_id)
             known = mother is not None and father is not None and litter is not None
