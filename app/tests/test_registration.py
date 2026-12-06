@@ -1,0 +1,208 @@
+"""One function registers a rabbit: the checks every way in shares (utils/registration.py).
+
+isort:skip_file
+"""
+
+import os
+from datetime import date
+
+os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
+
+import utils.data_access as da  # noqa: E402
+import utils.database as db  # noqa: E402
+from herdbook import APP, limiter  # noqa: E402
+
+from tests.database_test import DatabaseTest  # noqa: E402
+
+limiter.enabled = False
+
+URL = "/api/v2/individual"
+
+
+class RegistrationTest(DatabaseTest):
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+
+    def _login(self, username="admin", password="pass"):  # nosemgrep: hardcoded-password-default-argument
+        return self.client.post("/api/login", json={"username": username, "password": password})
+
+    def _litter(self, litter_number=1, **fields):
+        """A historic litter of G1 (exempt from the current year's order check), without parents."""
+        fields = {"litter_size": 5, "litter_size6w": 5, "litter_size6w_preliminary": False, **fields}
+        return db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2025, 3, 25), litter_number=litter_number, **fields
+        )
+
+    def _body(self, litter, position=1, **overrides):
+        body = {
+            "breeding_id": litter.id,
+            "sex": "female",
+            "color": "bleighe",
+            "certificate_type": "paper",
+            "paper_certificate": f"REG-{litter.id}-{position}",
+            "paper_number": f"G1-25{litter.litter_number}{position}",
+        }
+        return {**body, **overrides}
+
+    def _written(self):
+        return db.Individual.select().count(), db.Breeding.select().count(), db.Bunny.select().count()
+
+    def _refused(self, body, status, title, field=None):
+        before = self._written()
+        response = self.client.post(URL, json=body)
+        data = response.get_json()
+        self.assertEqual((response.status_code, data["title"]), (status, title), data)
+        if field is not None:
+            self.assertEqual(data.get("field"), field)
+        self.assertEqual(self._written(), before)
+        return data
+
+
+class TestChecks(RegistrationTest):
+    def test_a_rabbit_is_a_doe_or_a_buck(self):
+        litter = self._litter()
+        self._login()
+        for sex in (None, "unknown", ""):
+            with self.subTest(sex=sex):
+                self._refused(self._body(litter, sex=sex), 422, "sex_required", "sex")
+        self.assertEqual(self.client.post(URL, json=self._body(litter, sex="male")).status_code, 201)
+
+    def test_the_colour_is_required_and_in_the_genebanks_list(self):
+        litter = self._litter()
+        self._login()
+        self._refused(self._body(litter, color=None), 422, "color_required", "color")
+        self._refused(self._body(litter, color="nosuchcolour"), 422, "unknown_color", "color")
+        self._refused(self._body(litter, color="bläåh"), 422, "unknown_color", "color")  # Mellerud's
+
+    def test_the_count_born_is_filled_from_the_request_and_capped(self):
+        litter = self._litter(litter_size=None, litter_size6w=None)
+        for slot in (1, 2, 3):
+            db.Bunny.create(breeding=litter, slot_order=slot)
+        self._login()
+        body = self._body(litter, litter_size6w=3)
+        self._refused(body, 422, "litter_size_required", "litter_size")
+        self._refused({**body, "litter_size": 2}, 422, "litter_size_too_small", "litter_size")  # three rows
+        response = self.client.post(URL, json={**body, "litter_size": 4})
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(db.Breeding.get_by_id(litter.id).litter_size, 4)
+
+    def test_a_count_born_already_stored_is_not_held_against_a_rabbit_without_a_row(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        for slot in (1, 2, 3):
+            db.Bunny.create(breeding=litter, slot_order=slot, observed_sex="female")
+        self._login()
+        # three rows, three born: a fourth rabbit without a row is the generator's cap, not the fill check
+        for position in (1, 2, 3):
+            self.assertEqual(self.client.post(URL, json=self._body(litter, position)).status_code, 201)
+
+    def test_alive_at_six_weeks_cannot_exceed_the_born(self):
+        litter = self._litter(litter_size=3, litter_size6w=4)  # stored: four alive of three born
+        self._login()
+        self._refused(self._body(litter), 422, "litter_size6w_above_born", "litter_size6w")
+        sent = self._litter(2, litter_size=3, litter_size6w=None)
+        self._refused(self._body(sent, litter_size6w=4), 422, "litter_size6w_above_born", "litter_size6w")
+
+    def test_a_digital_certificate_needs_a_confirmed_count_before_anything_is_written(self):
+        litter = self._litter(litter_size6w=5, litter_size6w_preliminary=True)
+        db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
+        self._login("owner")
+        body = {"breeding_id": litter.id, "sex": "female", "color": "bleighe", "certificate_type": "digital"}
+        self._refused(body, 422, "litter_size6w_preliminary", "litter_size6w")
+        self.assertTrue(db.Breeding.get_by_id(litter.id).litter_size6w_preliminary)
+
+    def test_a_viewer_of_another_genebanks_same_code_herd_may_not_register(self):
+        """Herd codes are unique only within a genebank: the owner of Mellerud's G1 is not G1's owner."""
+        other_g1 = db.Herd.create(genebank=self.genebanks[1], herd="G1", is_active=True)
+        stranger = da.register_user("stranger", "pass")
+        stranger.add_role("owner", other_g1.id)
+        litter = self._litter()
+        self._login("stranger")
+        self._refused(self._body(litter), 403, "Forbidden")
+        self.client = APP.test_client(use_cookies=True)
+        self._login("owner")  # the real owner of G1
+        response = self.client.post(URL, json=self._body(litter))
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+
+class TestRosterRow(RegistrationTest):
+    def _rows(self, litter, **per_row):
+        return [
+            db.Bunny.create(breeding=litter, slot_order=n, **fields) for n, fields in enumerate(per_row.values(), 1)
+        ]
+
+    def test_when_every_open_row_is_empty_the_first_is_linked(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        first, second, third = self._rows(litter, a={}, b={}, c={})
+        self._login()
+        response = self.client.post(URL, json=self._body(litter))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        number = response.get_json()["individual"]["number"]
+        first = db.Bunny.get_by_id(first.id)
+        self.assertEqual((first.individual.number, first.fate), (number, "registered"))
+        self.assertIsNone(db.Bunny.get_by_id(second.id).individual_id)
+        self.assertEqual(db.Bunny.select().where(db.Bunny.breeding == litter).count(), 3)
+
+    def test_one_open_row_with_notes_means_no_row(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        self._rows(litter, a={}, b={"notes": "svart nos"}, c={})
+        self._login()
+        response = self.client.post(URL, json=self._body(litter))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        rows = db.Bunny.select().where(db.Bunny.breeding == litter)
+        self.assertEqual([(row.individual_id, row.fate) for row in rows], [(None, "undecided")] * 3)
+
+    def test_five_rows_with_sex_set_and_one_dead_register_without_a_row_and_add_none(self):
+        litter = self._litter(litter_size=6, litter_size6w=5)
+        self._rows(litter, **{str(n): {"observed_sex": "female"} for n in range(5)}, dead={"fate": "died"})
+        self._login()
+        response = self.client.post(URL, json=self._body(litter))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        rows = list(db.Bunny.select().where(db.Bunny.breeding == litter))
+        self.assertEqual((len(rows), [row.individual_id for row in rows if row.individual_id]), (6, []))
+
+    def test_a_named_row_must_be_the_first_open_keeper_and_is_linked(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        first, second, _ = self._rows(
+            litter,
+            a={"observed_sex": "female", "observed_color": "bleighe"},
+            b={"observed_sex": "male", "observed_color": "bleighe"},
+            c={},
+        )
+        self._login()
+        promote = f"/api/v2/bunny/{second.id}/promote"
+        paper = {"certificate_type": "paper", "paper_certificate": "ROW-1", "paper_number": "G1-2511"}
+        response = self.client.post(promote, json=paper)
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "out_of_order"))
+        response = self.client.post(f"/api/v2/bunny/{first.id}/promote", json=paper)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        linked = db.Bunny.get_by_id(first.id)  # sex and colour come from the row the caller named
+        self.assertEqual((linked.fate, linked.individual.sex), ("registered", "female"))
+
+
+class TestRollback(RegistrationTest):
+    def test_a_refusal_leaves_nothing_written_inside_an_outer_transaction(self):
+        from utils.individual_number_v2 import RosterActionError
+        from utils.registration import register_rabbit
+
+        before = self._written()
+        with db.DATABASE.atomic():
+            db.Color.create(name="outer-marker", genebank=self.genebanks[0])  # the caller's own write
+            with self.assertRaises(RosterActionError) as refused:
+                register_rabbit(
+                    self.admin,
+                    lambda herd: True,
+                    litter={"mother": "G1-1911", "father": "G2-1711", "birth_date": "2025-05-10"},
+                    litter_size=5,
+                    litter_size6w=4,
+                    sex="female",
+                    color="nosuchcolour",  # refused after the new litter is written
+                    certificate_type="paper",
+                    paper_certificate="RB-1",
+                    paper_number="G1-2511",
+                )
+            self.assertEqual(refused.exception.title, "unknown_color")
+            self.assertEqual(self._written(), before)  # the litter it created is gone
+            self.assertTrue(db.Color.select().where(db.Color.name == "outer-marker").exists())  # the caller's stays
