@@ -1014,6 +1014,12 @@ def _save(item_id, document_id, body, user, invalidate=True):
     if document.doc_type != "intyg" or document.individual_id is not None:
         raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
     grant = inbox.InboxGrant(item, user, document)
+    if document.cert_format == "digitalt_v2":
+        raise inbox.InboxError(409, inbox_reconcile.DIGITAL_FORMAT)
+    certificate = body.get("paper_certificate")
+    if (holder := inbox_reconcile.digital_holder(certificate)) is not None:
+        # A printed digital certificate is never a paper one: AssignPaperCertificate would replace it (IR-20).
+        raise inbox.InboxError(409, inbox_reconcile.digital_photo(inbox_reconcile.View(user), certificate, holder))
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
         result = _register_new(body, user, grant, invalidate)
