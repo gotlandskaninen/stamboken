@@ -3,12 +3,12 @@
 {% block body %}
 Hej!
 
-{% if approved %}{{ seller_herd }} har godkänt försäljningen. {{ number }} står i {{ herd }} från {{ datum }}.
-{% else %}{{ seller_herd }} har avvisat din begäran om {{ number }}.
+{% if approved %}{% if manager %}Genbanksansvarig{% else %}{{ seller_herd }}{% endif %} har godkänt försäljningen. {{ number }} står i {{ herd }} från {{ datum }}.
+{% else %}{% if manager %}Genbanksansvarig{% else %}{{ seller_herd }}{% endif %} har avvisat din begäran om {{ number }}.
 
 Skäl: {{ reason }}
-
+{% if not manager %}
 Kontakta genbanksansvarig om du har köpt kaninen och inte kommer överens med säljaren.
-{% endif %}
+{% endif %}{% endif %}
 Har du frågor? Svara på det här mejlet.
 {% endblock %}

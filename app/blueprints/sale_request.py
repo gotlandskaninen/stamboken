@@ -61,7 +61,7 @@ def create_request():
         return _refused(exc)
     except HerdTrackingError as exc:  # the lock helper's 409: the rabbit's litter changed meanwhile
         return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
-    return jsonify({"id": created.id}), 201
+    return jsonify({"id": created.id, "escalated": sale_request.escalated(created)}), 201
 
 
 @sale_request_bp.route("/forsaljningsbegaran/<int:request_id>/godkann", methods=["POST"])
@@ -119,7 +119,7 @@ def create_from_item(item_id):
             body.get("seller"),
             body.get("buyer"),
         )
-        return jsonify({"id": created.id}), 201
+        return jsonify({"id": created.id, "escalated": sale_request.escalated(created)}), 201
 
     try:
         return _locked(item_id, make)

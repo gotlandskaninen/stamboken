@@ -2,9 +2,11 @@
 
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_purge as inbox_purge
 import utils.mail as mail
 import utils.sale_request as sale_request
 
@@ -203,12 +205,6 @@ class TestSaleRequest(SaleRequestCase):
                 self.assertEqual(response.status_code, 404, response.get_json())
         self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")
 
-    def test_a_seller_nobody_can_mail_is_not_asked(self):
-        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
-        response = self.ask()
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.UNREACHABLE))
-        self.assertFalse(db.SaleRequest.select().exists())
-
     def test_a_reason_without_contact_details(self):
         request_id = self.ask().get_json()["id"]
         response = self.answer(request_id, "avvisa", reason="Ring mig på 070-123 45 67.")
@@ -247,14 +243,6 @@ class TestSaleRequest(SaleRequestCase):
         response = self.ask(seller="G4")
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.OTHER_SELLER))
         self.assertFalse(db.SaleRequest.select().exists())
-
-    def test_an_inactive_membership_is_not_asked(self):
-        db.Membership.update(membership_status="inactive").where(
-            db.Membership.id == self.seller_herd.membership_id
-        ).execute()
-        response = self.ask()
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.UNREACHABLE))
-        self.assertEqual(self.notices("forsaljning_begard"), [])
 
     def test_a_rabbit_without_certificate(self):
         db.Individual.update(certificate=None, digital_certificate=None).where(
@@ -394,7 +382,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
 
     def test_the_item_shows_the_rabbit_held_elsewhere(self):
         [document] = self.detail()["documents"]
-        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G2", "outside": False, "waiting": None}
+        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G2", "waiting": None}
         self.assertEqual(document["held_elsewhere"], expected)
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 1))
         self.assertIsNone(self.detail()["documents"][0]["held_elsewhere"])  # the sender's own herd holds it
@@ -675,9 +663,381 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.state(), "hos_genbanksansvarig")
         self.assertIn((self.manager.id, None), self.notices("svar"))
 
-    def test_a_form_without_the_buyer_is_refused(self):
+    def test_a_rabbit_sold_outside_the_genebank_goes_to_genbanksansvarig(self):
+        outside = db.Herd.create(genebank=self.gotland, herd="GX1", herd_name="Utanför")
+        ht_row("TRANSFER", herd=outside, individual=self.rabbit, herd_tracking_date=date(2026, 1, 10))
+        self.take()
+        response = self.from_item(seller="GX1")
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertTrue(response.get_json()["escalated"])
+        self.assertEqual(self.state(), "vantar_uppfodare")
+        [(_, subject, text)] = self.mails("forsaljning.skickad")
+        self.assertEqual(subject, f"Genbanksansvarig tar hand om försäljningen av {self.rabbit.number}")
+        self.assertIn("registrerad i Stamboken som såld utanför genbanken", text)
+        self.assertNotIn("GX1", text)  # the register's code, not the member's words
+        escalation = db.InboxItem.get(db.InboxItem.ref_type == sale_request.KIND)
+        response = self.answer(response.get_json()["id"], "godkann", user=self.manager)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual((self.state(), self.reload(escalation).state, self.holder()), ("klar", "klar", "G1"))
+
+    def test_the_sender_is_not_told_why_the_seller_cannot_be_asked(self):
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+        self.take()
+        self.assertTrue(self.from_item().get_json()["escalated"])
+        [(_, _, text)] = self.mails("forsaljning.skickad")
+        self.assertIn("G2 kan inte få frågan i Stamboken, så genbanksansvarig avgör försäljningen till G1.", text)
+        for detail in ("e-post", "medlemskap"):  # the seller's membership is not the sender's business
+            self.assertNotIn(detail, text)
+
+    def test_the_handler_closes_an_item_whose_documents_an_answer_made_done(self):
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        db.InboxItem.update(state="vantar_foralder").where(db.InboxItem.id == self.queue_item.id).execute()
+        self.answer(request_id, "godkann")  # the item waited for something else: its handler hears
+        self.assertEqual(self.state(), "vantar_foralder")
+        inbox.take(self.reload(self.queue_item), self.helper, over=False)  # Arbeta vidare
+        db.InboxItem.update(ref_type="sale_proposal").where(db.InboxItem.id == self.queue_item.id).execute()
+        with self.assertRaises(inbox.InboxError):  # another feature's item closes by its own decision
+            inbox.change_state(self.reload(self.queue_item), self.helper, "klar")
+        db.InboxItem.update(ref_type=None).where(db.InboxItem.id == self.queue_item.id).execute()
+        inbox.change_state(self.reload(self.queue_item), self.helper, "klar")
+        self.assertEqual(self.state(), "klar")
+        self.assertEqual(len(self.mails("inlasning.klar")), 1)
+
+    def test_a_form_without_the_buyer_or_the_rabbit_is_refused(self):
         self.take()
         self.as_(self.helper)
-        body = {"document": self.document_id, "number": self.rabbit.number, "sale_date": "2026-06-01", "seller": "G2"}
-        response = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran", json=body)
-        self.assertEqual(response.status_code, 400, response.get_json())
+        full = {"document": self.document_id, "number": self.rabbit.number, "sale_date": "2026-06-01", "seller": "G2"}
+        for missing, field in (("buyer", "herd"), ("number", "document")):
+            with self.subTest(missing):
+                body = {**full, "buyer": "G1"}
+                del body[missing]
+                response = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran", json=body)
+                self.assertEqual((response.status_code, response.get_json()["field"]), (400, field))
+
+    def test_a_member_whose_account_is_closed_gets_no_link(self):
+        member = db.Member.get(db.Member.user == self.owner.id)
+        db.InboxItem.update(sender_user=None, member=member.id).where(db.InboxItem.id == self.queue_item.id).execute()
+        db.User.update(is_active=False).where(db.User.id == self.owner.id).execute()
+        self.take()
+        self.assertEqual(self.from_item().status_code, 201)
+        [(_, _, text)] = self.mails("forsaljning.skickad")
+        self.assertNotIn("min-besattning", text)
+
+
+class TestEscalation(SaleRequestCase):
+    """#374 step 3: a request the seller cannot or does not answer goes to genbanksansvarig, who answers instead."""
+
+    def escalation(self):
+        return db.InboxItem.get(db.InboxItem.ref_type == sale_request.KIND)
+
+    def unreachable(self):
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+
+    def outside(self):
+        outside = db.Herd.create(genebank=self.gotland, herd="GX1", herd_name="Utanför")
+        ht_row("TRANSFER", herd=outside, individual=self.rabbit, herd_tracking_date=date(2026, 1, 10))
+
+    def test_a_seller_who_cannot_be_asked_goes_to_genbanksansvarig(self):
+        def inactive():
+            db.Membership.update(membership_status="inactive").where(
+                db.Membership.id == self.seller_herd.membership_id
+            ).execute()
+
+        for name, setup, seller, why, told in (
+            ("no e-mail", self.unreachable, "G2", "saknar_epost", [(self.seller.id, self.rabbit.id)]),  # an account
+            ("inactive", inactive, "G2", "saknar_epost", []),
+            ("outside the genebank", self.outside, "GX1", "utanfor", []),
+        ):
+            with self.subTest(name):
+                db.Member.update(email="g2@example.invalid").where(
+                    db.Member.membership == self.seller_herd.membership_id
+                ).execute()  # each case alone
+                setup()
+                response = self.ask(seller=seller)
+                self.assertEqual(response.status_code, 201, response.get_json())
+                self.assertTrue(response.get_json()["escalated"])
+                item = self.escalation()
+                self.assertEqual(
+                    (item.kind, item.state, item.genebank_id, item.herd_id, item.ref_id, item.ref_data),
+                    ("kontroll", "ny", self.gotland.id, self.buyer_herd.id, response.get_json()["id"], {"why": why}),
+                )
+                self.assertIn((self.manager.id, None), self.notices("ny_post"))
+                self.assertEqual((self.notices("forsaljning_begard"), self.mails("forsaljning.begaran")), (told, []))
+                self.as_(self.owner)
+                [row] = self.client.get(URL, query_string={"herd": "G1"}).get_json()["sent"]
+                self.assertTrue(row["escalated"])
+                db.InboxEvent.delete().execute()
+                db.InboxItem.delete().execute()
+                db.SaleRequest.delete().execute()
+                db.Notice.delete().execute()
+
+    def test_genbanksansvarig_answers_in_the_sellers_place(self):
+        self.outside()
+        for action, body, state in (
+            ("godkann", {"sale_date": "2026-06-02"}, "godkand"),
+            ("avvisa", {"reason": "Kaninen är inte såld."}, "avvisad"),
+        ):
+            with self.subTest(action):
+                self.void(db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.herd == self.buyer_herd.id)
+                request_id = self.ask(seller="GX1").get_json()["id"]
+                response = self.answer(request_id, action, user=self.manager, **body)
+                self.assertEqual(response.status_code, 200, response.get_json())
+                self.assertEqual(db.SaleRequest.get_by_id(request_id).state, state)
+                self.assertEqual(self.holder(), "G1" if state == "godkand" else "GX1")
+                item = db.InboxItem.get(db.InboxItem.ref_id == request_id)
+                self.assertEqual(item.state, "klar")
+                ended = item.events.where(db.InboxEvent.kind == sale_request.ENDED_EVENT).get()
+                self.assertEqual(ended.detail["note"], sale_request.ENDED_BY_MANAGER[state])
+                [(_, _, text)] = [m for m in self.mails("forsaljning.svar") if m[0].params["request_id"] == request_id]
+                verb = "godkänt" if state == "godkand" else "avvisat"
+                self.assertIn(f"Genbanksansvarig har {verb}", text)
+                self.assertNotIn("Kontakta genbanksansvarig", text)
+        self.assertEqual(self.mails("forsaljning.avgjord"), [])  # GX1 has no main member to tell
+
+    def test_the_seller_hears_that_genbanksansvarig_answered(self):
+        """Jonas 2026-12-05: the seller gets forsaljning.avgjord; nobody when the seller answers."""
+        self.answer(self.ask().get_json()["id"], "avvisa", reason="Inte såld.")
+        self.assertEqual(self.mails("forsaljning.avgjord"), [])
+        for action, body, subject, line in (
+            ("avvisa", {"reason": "Inte såld."}, "avvisat", "Genbanksansvarig har avvisat begäran."),
+            ("godkann", {}, "registrerat", "från G2 till G1"),
+        ):
+            with self.subTest(action):
+                request_id = self.ask().get_json()["id"]
+                sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+                self.assertEqual(self.answer(request_id, action, user=self.manager, **body).status_code, 200)
+                [(row, sent, text)] = [
+                    m for m in self.mails("forsaljning.avgjord") if m[0].params["request_id"] == request_id
+                ]
+                self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
+                self.assertEqual(sent, f"Genbanksansvarig har {subject} försäljningen av {self.rabbit.number}")
+                self.assertIn(line, text)
+                self.assertIn("Du svarade inte inom 14 dagar", text)
+                self.assertNotIn("står kvar", text)  # the rabbit may have moved on: the manager was told to reject
+
+    def test_an_inactive_seller_is_told_too(self):
+        """The seller herd's main member, whatever the membership's state: escalated at once, so never asked."""
+        db.Membership.update(membership_status="inactive").where(
+            db.Membership.id == self.seller_herd.membership_id
+        ).execute()
+        request_id = self.ask().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 200)
+        [(_, _, text)] = self.mails("forsaljning.avgjord")
+        self.assertIn("Du kunde inte få frågan i Stamboken", text)
+
+    def test_genbanksansvarig_who_is_the_buyer_answers_and_is_named(self):
+        """Jonas 2026-12-05: a genbanksansvarig may answer their own herd's request ("de är allsmäktiga"), logged."""
+        self.manager.add_role("owner", self.buyer_herd.id)
+        request_id = self.ask(user=self.manager).get_json()["id"]
+        sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+        self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 200)
+        request = db.SaleRequest.get_by_id(request_id)
+        self.assertEqual((request.state, request.decided_by_id), ("godkand", self.manager.id))
+        sale = db.IndividualCommand.get(
+            db.IndividualCommand.individual == self.rabbit.id, db.IndividualCommand.command == "TransferIndividual"
+        )
+        self.assertEqual(sale.actor_id, self.manager.id)
+        ended = self.escalation().events.where(db.InboxEvent.kind == sale_request.ENDED_EVENT).get()
+        self.assertEqual(ended.user_id, self.manager.id)
+
+    def test_only_the_buyers_genebank_managers_answer_and_only_escalated(self):
+        request_id = self.ask().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 404)  # not escalated
+        sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+        other = self.user("mman", ("manager", self.genebanks[1].id))
+        for user in (other, self.helper):
+            with self.subTest(user.username):
+                self.assertEqual(self.answer(request_id, "godkann", user=user).status_code, 404)
+        self.as_(self.manager)
+        retract = self.client.post(f"{URL}/{request_id}/dra-tillbaka")
+        self.assertEqual(retract.status_code, 404)  # the buyer's side stays the buyer's
+        self.assertEqual(self.answer(request_id, "godkann", user=self.manager).status_code, 200)
+
+    def test_genbanksansvarig_reads_that_the_rabbit_left_the_seller(self):
+        self.unreachable()
+        request_id = self.ask().get_json()["id"]
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        response = self.answer(request_id, "godkann", user=self.manager)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.MOVED_FROM_SELLER))
+
+    def test_the_seller_may_still_answer_and_the_buyer_take_it_back(self):
+        for name, answer in (
+            ("seller", lambda request_id: self.answer(request_id, "godkann")),
+            ("buyer", lambda request_id: self.answer(request_id, "dra-tillbaka", user=self.owner)),
+        ):
+            with self.subTest(name):
+                self.void(db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.herd == self.buyer_herd.id)
+                request_id = self.ask().get_json()["id"]
+                sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+                self.assertEqual(answer(request_id).status_code, 200)
+                item = db.InboxItem.get(db.InboxItem.ref_id == request_id)
+                self.assertEqual(item.state, "klar")
+                ended = item.events.where(db.InboxEvent.kind == sale_request.ENDED_EVENT).get()
+                self.assertEqual(
+                    ended.detail["note"], sale_request.ENDED["godkand" if name == "seller" else "atertagen"]
+                )
+                self.assertEqual(self.mails("forsaljning.avgjord"), [])  # only after genbanksansvarig
+
+    def test_the_deadlines(self):
+        request_id = self.ask().get_json()["id"]
+        created = db.SaleRequest.get_by_id(request_id).created_at
+        sale_request.run_deadlines(created + timedelta(days=sale_request.REMIND_DAYS - 1))
+        self.assertEqual(self.mails("forsaljning.paminnelse"), [])
+        for _ in range(2):
+            sale_request.run_deadlines(created + timedelta(days=sale_request.REMIND_DAYS))
+        [(row, subject, text)] = self.mails("forsaljning.paminnelse")
+        self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
+        self.assertEqual(subject, f"Påminnelse: godkänn försäljningen av {self.rabbit.number}")
+        day = sale_request.sv_date(created.date() + timedelta(days=sale_request.ESCALATE_DAYS))
+        self.assertIn(f"Svarar du inte före {day} går begäran till genbanksansvarig", text)
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())
+        for _ in range(2):
+            sale_request.run_deadlines(created + timedelta(days=sale_request.ESCALATE_DAYS))
+        item = self.escalation()  # once
+        self.assertEqual((item.ref_id, item.ref_data), (request_id, {"why": "frist"}))
+        self.assertEqual(self.mails("forsaljning.paminnelse"), [])  # an unsent reminder is not sent once escalated
+        self.as_(self.seller)
+        [row] = self.client.get(URL, query_string={"herd": "G2"}).get_json()["to_answer"]
+        self.assertTrue(row["escalated"])
+
+    def test_a_seller_who_can_no_longer_be_asked(self):
+        request_id = self.ask().get_json()["id"]
+        self.unreachable()  # the address went after the request was sent
+        sale_request.run_deadlines(datetime.now(timezone.utc))
+        self.assertEqual((self.escalation().ref_id, self.escalation().ref_data), (request_id, {"why": "saknar_epost"}))
+        self.assertEqual(self.mails("forsaljning.paminnelse"), [])
+
+    def test_one_failing_request_does_not_stop_the_job(self):
+        (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 4, 1))
+        first = self.ask().get_json()["id"]
+        second = self.ask(number=other.number).get_json()["id"]
+        later = datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS)
+        with mock.patch.object(sale_request, "_unreachable", side_effect=[RuntimeError("fel"), None]):
+            sale_request.run_deadlines(later)
+        self.assertEqual(
+            [item.ref_id for item in db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND)], [second]
+        )
+        self.assertEqual(db.SaleRequest.get_by_id(first).state, "vantar")
+
+    def test_an_answer_while_the_job_escalates_asks_for_a_reload(self):
+        request_id = self.ask().get_json()["id"]
+        lock = sale_request.lock_individual_for_edit
+
+        def escalated_meanwhile(individual_id):  # the job committed while the answer waited for the rabbit
+            sale_request._escalate(db.SaleRequest.get_by_id(request_id), "frist")  # pylint: disable=protected-access
+            return lock(individual_id)
+
+        with mock.patch.object(sale_request, "lock_individual_for_edit", side_effect=escalated_meanwhile):
+            response = self.answer(request_id, "godkann")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ESCALATED_MEANWHILE))
+
+    def test_why_is_shown_to_the_genebanks_workers_only(self):
+        self.unreachable()
+        self.ask()
+        item = self.escalation()
+        for user, shown in ((self.manager, True), (self.mellerud_helper, False)):
+            with self.subTest(user.username):
+                self.as_(user)
+                detail = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
+                self.assertIsNone(detail["ref_data"])
+                self.assertEqual("sale_request" in detail, shown)
+
+    def test_the_job_settles_an_ordinary_sale_after_escalating(self):
+        self.unreachable()
+        request_id = self.ask().get_json()["id"]
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        sale_request.run_deadlines(datetime.now(timezone.utc))
+        self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.escalation().state), ("godkand", "klar"))
+
+    def test_the_days_are_swedish(self):
+        request_id = self.ask().get_json()["id"]
+        just_after_midnight = datetime(2026, 12, 1, 23, 30, tzinfo=timezone.utc)  # 2 December 00.30 in Sweden
+        db.SaleRequest.update(created_at=just_after_midnight).where(db.SaleRequest.id == request_id).execute()
+        sale_request.run_deadlines(datetime(2026, 12, 15, 6, 0, tzinfo=timezone.utc))  # 13 Swedish days, 14 in UTC
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())
+        [(_, _, text)] = self.mails("forsaljning.paminnelse")
+        self.assertIn("Svarar du inte före 16 december 2026", text)
+
+    def test_a_new_request_while_the_job_escalates_the_old_one_asks_for_a_retry(self):
+        old = self.ask().get_json()["id"]
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        self.main_member(next_holder, email="g4@example.invalid")
+        lock = sale_request.lock_individual_for_edit
+
+        def escalated_meanwhile(individual_id):
+            sale_request._escalate(db.SaleRequest.get_by_id(old), "frist")  # pylint: disable=protected-access
+            return lock(individual_id)
+
+        with mock.patch.object(sale_request, "lock_individual_for_edit", side_effect=escalated_meanwhile):
+            response = self.ask(seller="G4", sale_date="2026-06-03")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ESCALATED_MEANWHILE))
+        self.assertEqual(db.SaleRequest.get_by_id(old).state, "vantar")
+
+    def test_the_list_leaves_a_request_escalated_meanwhile_to_the_next_listing(self):
+        request_id = self.ask().get_json()["id"]
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        lock = sale_request.lock_individual_for_edit
+
+        def escalated_meanwhile(individual_id):
+            sale_request._escalate(db.SaleRequest.get_by_id(request_id), "frist")  # pylint: disable=protected-access
+            return lock(individual_id)
+
+        with mock.patch.object(sale_request, "lock_individual_for_edit", side_effect=escalated_meanwhile):
+            settled = sale_request._settle_sold([db.SaleRequest.get_by_id(request_id)])  # pylint: disable=protected-access
+        self.assertEqual((settled, db.SaleRequest.get_by_id(request_id).state), ([], "vantar"))
+
+    def test_the_job_settles_an_ordinary_sale(self):
+        request_id = self.ask().get_json()["id"]
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        sale_request.run_deadlines(datetime.now(timezone.utc) + timedelta(days=sale_request.ESCALATE_DAYS))
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "godkand")
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())
+
+    def test_the_queue_leaves_the_escalation_alone(self):
+        self.unreachable()
+        self.ask()
+        item = self.escalation()
+        refused = inbox.DECIDED_ELSEWHERE[sale_request.KIND]
+        for name, call in (
+            ("take", lambda: inbox.take(item, self.manager, over=False)),
+            ("close", lambda: inbox.change_state(item, self.manager, "klar")),
+        ):
+            with self.subTest(name):
+                with self.assertRaises(inbox.InboxError) as caught:
+                    call()
+                self.assertEqual(caught.exception.detail, refused)
+
+    def test_the_item_shows_the_request(self):
+        self.unreachable()
+        request_id = self.ask().get_json()["id"]
+        item = self.escalation()
+        for user, decides in ((self.manager, True), (self.helper, False)):
+            with self.subTest(user.username):
+                self.as_(user)
+                shown = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sale_request"]
+                self.assertEqual(
+                    {
+                        k: shown[k]
+                        for k in ("id", "number", "seller", "herd", "sale_date", "why", "decides", "escalated")
+                    },
+                    {
+                        "escalated": True,
+                        "id": request_id,
+                        "number": self.rabbit.number,
+                        "seller": "G2",
+                        "herd": "G1",
+                        "sale_date": "2026-06-01",
+                        "why": sale_request.WHY["saknar_epost"],
+                        "decides": decides,
+                    },
+                )
+
+    def test_a_closed_escalation_is_purged_as_a_message(self):
+        self.unreachable()
+        request_id = self.ask().get_json()["id"]
+        self.answer(request_id, "avvisa", user=self.manager, reason="Inte såld.")
+        closed = self.escalation().closed_at
+        self.assertEqual(inbox_purge.purge_messages(closed + inbox.months(inbox_purge.MESSAGE_MONTHS + 1)), 1)

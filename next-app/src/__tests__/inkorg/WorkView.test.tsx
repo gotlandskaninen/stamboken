@@ -1141,6 +1141,49 @@ describe("WorkView: a sale proposal", () => {
   });
 });
 
+describe("WorkView: a sale request at genbanksansvarig (#374)", () => {
+  const escalated = (decides: boolean) =>
+    item({
+      kind: "kontroll",
+      state: "ny",
+      assigned_to: null,
+      ref_type: "forsaljningsbegaran",
+      documents: [],
+      sale_request: {
+        id: 7,
+        number: "G2-2501",
+        name: "Kanel",
+        sale_date: "2026-06-01",
+        state: "vantar",
+        reason: null,
+        herd: "G9001",
+        holder_name: null,
+        created_at: "2026-06-02T10:00:00+00:00",
+        escalated: true,
+        seller: "G9002",
+        why: "Säljaren har inte svarat på 14 dagar.",
+        decides,
+      },
+    });
+
+  it("shows the request, and the answer to the buyer genebank's manager only", () => {
+    render(view(escalated(true), boss, false, []));
+    expect(screen.getByRole("region", { name: "Registrering" })).toBeVisible();
+    expect(
+      screen.getByText(/G9001 har köpt G2-2501 Kanel av G9002/),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Svara i säljarens ställe" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Ta / })).toBeNull();
+    cleanup();
+    render(view(escalated(false), boss, false, []));
+    expect(
+      screen.queryByRole("button", { name: "Svara i säljarens ställe" }),
+    ).toBeNull();
+  });
+});
+
 describe("WorkView: a sex-change request (#368)", () => {
   const request = (sex_change: InboxDetail["sex_change"]) =>
     item({

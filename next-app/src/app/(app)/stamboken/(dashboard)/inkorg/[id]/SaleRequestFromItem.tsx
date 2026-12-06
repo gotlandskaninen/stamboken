@@ -3,7 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useMode } from "@/lib/mode-context";
-import type { HeldElsewhere } from "../lib";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
+import { fmtDate } from "../../arsrapport/lib";
+import { AnswerSaleDialog } from "../../min-besattning/SaleRequestDialogs";
+import type { EscalatedSale, HeldElsewhere } from "../lib";
 import { createSaleRequest } from "./forsaljning";
 import styles from "../inkorg.module.css";
 
@@ -39,14 +42,7 @@ export function SaleRequestFromItem({
   if (held.waiting)
     next = (
       <p className={styles.muted}>
-        En försäljningsbegäran väntar på svar från {held.waiting.herd}.
-      </p>
-    );
-  else if (held.outside)
-    next = (
-      <p className={styles.muted}>
-        Kaninen är såld utanför genbanken. Genbanksansvarig registrerar
-        försäljningen.
+        En försäljningsbegäran till {held.waiting.herd} väntar på svar.
       </p>
     );
   else if (!buyer)
@@ -101,9 +97,10 @@ export function SaleRequestFromItem({
           />
         </label>
         <p className={styles.muted}>
-          {held.herd} får en notis och ett mejl och godkänner eller avvisar
-          försäljningen till {buyer}. Avsändaren får veta att begäran är
-          skickad. Ärendet väntar på svaret från {held.herd}.
+          {isOutsideGenebankHerd(held.herd)
+            ? `Kaninen är såld utanför genbanken, så begäran går till genbanksansvarig, som godkänner eller avvisar försäljningen till ${buyer}.`
+            : `${held.herd} får en notis och ett mejl och godkänner eller avvisar försäljningen till ${buyer}. Kan ${held.herd} inte få frågan går den till genbanksansvarig.`}{" "}
+          Avsändaren får veta att begäran är skickad. Ärendet väntar på svaret.
         </p>
         {error && (
           <p className="sb-meta" role="alert">
@@ -138,6 +135,48 @@ export function SaleRequestFromItem({
         {rabbit} finns redan i Stamboken hos besättning {held.herd}.
       </p>
       {next}
+    </section>
+  );
+}
+
+/**
+ * #374 step 3: a sale request at genbanksansvarig. Its facts, and for a manager
+ * of the buyer's genebank (`sale.decides`) the seller's own answer: approve,
+ * with the date, or reject with a reason the buyer reads.
+ */
+export function EscalatedSaleCard({ sale }: { sale: EscalatedSale }) {
+  const [answering, setAnswering] = useState(false);
+  const rabbit = sale.name ? `${sale.number} ${sale.name}` : sale.number;
+  const buyer = sale.holder_name
+    ? `${sale.herd} (${sale.holder_name})`
+    : sale.herd;
+  return (
+    <section aria-label="Försäljningsbegäran">
+      <p>
+        {buyer} har köpt {rabbit} av {sale.seller} och ber om att försäljningen
+        registreras. Köparen anger att den gjordes {fmtDate(sale.sale_date)}.
+      </p>
+      {sale.why && <p className={styles.muted}>{sale.why}</p>}
+      {sale.state !== "vantar" ? (
+        <p className={styles.muted}>Begäran är avgjord.</p>
+      ) : sale.decides ? (
+        <button
+          type="button"
+          className="sb-btn sb-btn-sm"
+          onClick={() => setAnswering(true)}
+        >
+          Svara i säljarens ställe
+        </button>
+      ) : (
+        <p className={styles.muted}>Genbanksansvarig svarar på begäran.</p>
+      )}
+      {answering && (
+        <AnswerSaleDialog
+          request={sale}
+          seller={sale.seller}
+          onClose={() => setAnswering(false)}
+        />
+      )}
     </section>
   );
 }

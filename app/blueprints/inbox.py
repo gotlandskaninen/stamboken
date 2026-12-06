@@ -467,6 +467,8 @@ def item_detail(item_id):
         with DB_PROXY.atomic():
             notice = item.ref_type == purchase_notice.KIND
             selling = sale_request.waits_for_seller(item)
+            if selling:  # #374: with the request's other items, in the queue's order
+                sale_request.lock_for_open(item)
             if notice or selling:
                 # locked before the opening's event, whose FK takes KEY SHARE: two first openings would then both
                 # wait for the other's to close it; held through the closing
@@ -474,16 +476,20 @@ def item_detail(item_id):
             inbox.open_item(item, current_user)
             if notice:  # a sent upload (S7) is closed by the report view or its worker, not under the worker's hands
                 purchase_notice.close_registered([item])  # a purchase notice whose transfer is registered closes itself
-            if selling:  # #374: a sale the seller registered the ordinary way answers the item's request
+            if selling:  # #374: a sale the seller registered the ordinary way answers the item's request, or escalation
                 sale_request.settle_item(item)
     except inbox.InboxError as exc:  # the purge took it meanwhile
         return problem(exc.status, exc.title, exc.detail)
     item = InboxItem.get_by_id(item.id)
     detail = inbox.item_detail(item, current_user)
+    if item.ref_type == sale_request.KIND:  # why it came: in sale_request, for those who work its genebank only
+        detail["ref_data"] = None
     if inbox.can_handle(current_user, item.genebank_id):  # the register's holder, as _suggested shows the breeder
         held = sale_request.held_elsewhere(item, item.documents)
         for document in detail["documents"]:
             document["held_elsewhere"] = held.get(document["id"])
+        if item.ref_type == sale_request.KIND:  # #374 step 3: the request genbanksansvarig answers here
+            detail["sale_request"] = sale_request.escalation_json(item, current_user)
     return jsonify(detail)
 
 

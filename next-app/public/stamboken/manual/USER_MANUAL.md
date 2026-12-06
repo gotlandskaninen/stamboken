@@ -696,10 +696,15 @@ göra det. Besättningen som har kaninen i dag får frågan och godkänner eller
 3. Fyll i **Säljdatum**, dagen du köpte kaninen, och klicka **Skicka begäran**.
 
 Säljaren får en notis och ett mejl. Under tiden står begäran i rutan **Köpta kaniner** med
-"väntar på svar från säljaren", och du kan klicka **Dra tillbaka**. När säljaren har svarat
+"väntar på svar från säljaren", och du kan klicka **Dra tillbaka**. När försäljningen är avgjord
 får du en notis och ett mejl. Godkänd står kaninen i din besättning. Avvisad visas
-säljarens skäl i rutan i 14 dagar; har du köpt kaninen och kommer inte överens med
+skälet i rutan i 14 dagar; har du köpt kaninen och kommer inte överens med
 säljaren, kontakta genbanksansvarig.
+
+Svarar säljaren inte får hen en påminnelse efter 7 dagar. Efter 14 dagar går begäran till
+genbanksansvarig, och rutan visar "hos genbanksansvarig". Dit går den också direkt när säljaren
+inte kan få frågan i Stamboken, till exempel när säljaren saknar e-post eller kaninen står utanför
+genbanken. Genbanksansvarig godkänner eller avvisar i säljarens ställe.
 
 **Du är säljaren.** Begäran visas under **Att göra** med märket **Försäljning**, till
 exempel "G9001 (Anna Andersson) ber dig godkänna försäljningen av G9002-2512 Kanel."
@@ -707,7 +712,8 @@ Klicka raden. Kontrollera **Säljdatum**, som köparen har fyllt i, och rätta d
 fel. Klicka **Godkänn försäljningen**, så registreras en vanlig försäljning till köparens
 besättning med samma regler som under [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin).
 Stämmer det inte, klicka **Avvisa**, skriv ett **Skäl** (köparen får läsa det) och klicka
-**Avvisa begäran**. En familjemedlem eller skötare med åtkomst svarar på samma sätt.
+**Avvisa begäran**. En familjemedlem eller skötare med åtkomst svarar på samma sätt. Har
+begäran gått till genbanksansvarig säger raden det, men du kan fortfarande svara.
 
 Har du skickat ett intyg på en kanin som står i en annan besättning, kan genbanksansvarig skicka
 samma fråga åt dig. Du får då ett mejl om att frågan är skickad, och begäran syns i rutan
@@ -1620,10 +1626,20 @@ i Stamboken hos besättning G9002." Då behöver avsändaren en försäljning. N
 taget klickar du **Skapa försäljningsbegäran**, fyller i **Säljdatum** och klickar **Skicka
 begäran**. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
 [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
-frågan är skickad. Ärendet väntar på svar och stängs när säljaren har godkänt eller avvisat. Finns
-det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Säljarens svar går till
+frågan är skickad. Ärendet väntar på svar och stängs när försäljningen är godkänd eller avvisad. Finns
+det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Svaret går till
 avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
-igen. Står kaninen utanför genbanken (GX1/MX1) registrerar genbanksansvarig försäljningen själv.
+igen. Står kaninen utanför genbanken (GX1/MX1), eller kan säljaren inte få frågan, går begäran
+direkt till genbanksansvarig. Är alla dokument klara men ärendet fortfarande öppet, klickar du **Klar**.
+
+**Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
+dagar, eller som säljaren inte kan få, blir ett ärende i kön med rubriken **Försäljningsbegäran**.
+Det visar kaninen, köparen, säljaren, säljdatumet och varför begäran har kommit hit. Ärendet tas
+inte som andra ärenden. Är du genbanksansvarig i köparens genbank klickar du **Svara i säljarens
+ställe**. Kontrollera **Säljdatum** och klicka **Godkänn försäljningen**, så registreras
+försäljningen från säljarens besättning till köparens. Stämmer det inte, klicka **Avvisa**, skriv
+ett **Skäl** (köparen får läsa det) och klicka **Avvisa begäran**. Ärendet stängs av sig självt
+när begäran är avgjord, också om säljaren svarar eller köparen drar tillbaka den först.
 
 Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går
