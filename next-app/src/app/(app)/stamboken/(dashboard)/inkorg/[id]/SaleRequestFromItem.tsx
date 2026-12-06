@@ -146,6 +146,7 @@ export function SaleRequestFromItem({
         if (res.problem.status !== 409) return;
         const again = await findSaleRabbit(itemId, found.number, env);
         if (again.ok) return setFound(again.data);
+        if (![404, 409].includes(again.problem.status)) return; // the lookup failed: the form and its reason stay
         setFound(null); // no longer to be asked for: its reason instead
         setError(again.problem.detail);
         router.refresh();

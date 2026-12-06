@@ -284,6 +284,31 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("keeps the form when the second lookup fails (Opus 2026-12-06, round 3)", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: "Kaninen har flyttats." },
+    });
+    findSaleRabbit.mockResolvedValue({
+      ok: false,
+      problem: { status: 500, detail: "Något gick fel." },
+    });
+    show(held({ decides: true }), true, "G9001", "", false);
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2026-06-01" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Kaninen har flyttats.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
+    ).toBeInTheDocument();
+  });
+
   it("registers the sale at once when nobody can be asked", async () => {
     createSaleRequest.mockResolvedValue({
       ok: true,
