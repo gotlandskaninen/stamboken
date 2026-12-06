@@ -101,6 +101,19 @@ def retract_request(request_id):
     return jsonify({"state": "atertagen"}), 200
 
 
+# [Next.js] "Köpt kanin" in the item's certificate form (#374): the rabbit a number names, read or typed by the handler,
+# its number or its certificate's, and the herd holding it, before the request is sent.
+@sale_request_bp.route("/inkorg/<int:item_id>/forsaljningsbegaran/kanin", methods=["GET"])
+@json_login_required
+@_queue_worker
+def find_for_item(item_id):
+    query = request.args.get("q")
+    try:
+        return _locked(item_id, lambda item: (jsonify(sale_request.find_for_item(current_user, item, query)), 200))
+    except sale_request.SaleRequestError as exc:
+        return _refused(exc)
+
+
 # [Next.js] "Skapa försäljningsbegäran" (#374 step 2): the item's handler asks the herd holding the rabbit its
 # certificate is of to sell it to the item's herd; the item waits for the answer.
 @sale_request_bp.route("/inkorg/<int:item_id>/forsaljningsbegaran", methods=["POST"])

@@ -12,6 +12,11 @@ import {
 } from "@testing-library/react";
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/forsaljning", () => ({
+  createSaleRequest: vi.fn(),
+  findSaleRabbit: vi.fn(),
+}));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   reconcileDocument: vi.fn(async () => null),
   saveCertificate: vi.fn(),
@@ -1364,5 +1369,75 @@ describe("CertificateForm's mandatory rows", () => {
       />,
     );
     expect(left()).toBeUndefined();
+  });
+});
+
+describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
+  const held = {
+    number: "G9002-2501",
+    name: "Kanel",
+    herd: "G9002",
+    waiting: null,
+  };
+  const pressed = (name: string) =>
+    screen.getByRole("button", { name }).getAttribute("aria-pressed");
+
+  it("opens on Köpt kanin when the rabbit is in another herd or the photo is digital", () => {
+    for (const changes of [
+      { held_elsewhere: held },
+      { cert_format: "digitalt_v2" },
+    ]) {
+      render(
+        <CertificateForm
+          itemId={12}
+          doc={doc(changes)}
+          colors={["viltgrå"]}
+          canSave
+          buyer="G9001"
+          onSaved={() => undefined}
+          onSkip={() => undefined}
+        />,
+      );
+      expect(pressed("Köpt kanin")).toBe("true");
+      expect(
+        screen.getByLabelText("Individnummer eller intygsnummer"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Spara och nästa" }),
+      ).not.toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("switches between saving the certificate and asking for the sale", () => {
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({ held_elsewhere: held })}
+        colors={["viltgrå"]}
+        canSave
+        buyer="G9001"
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    expect(pressed("Köpt kanin")).toBe("false");
+    expect(
+      screen.getByRole("button", { name: "Spara och nästa" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Köpt kanin" }));
+    expect(
+      screen.getByText("G9002-2501 Kanel står i besättning G9002."),
+    ).toBeInTheDocument();
+  });
+
+  it("opens on the reading's choice otherwise", () => {
+    render(form(doc()));
+    expect(pressed("Köpt kanin")).toBe("false");
   });
 });

@@ -60,7 +60,7 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import { AskBreeder } from "./AskBreeder";
-import { EscalatedSaleCard, SaleRequestFromItem } from "./SaleRequestFromItem";
+import { EscalatedSaleCard } from "./SaleRequestFromItem";
 import { ChooseHerd } from "./ChooseHerd";
 import { CertificateForm } from "./CertificateForm";
 import { MailFacts, MailThread, SenderUnconfirmed } from "./MailFacts";
@@ -645,21 +645,6 @@ export function WorkView({
                 </div>
               ))}
             </div>
-          )}
-
-          {doc?.held_elsewhere && (
-            <SaleRequestFromItem
-              key={doc.id}
-              itemId={item.id}
-              documentId={doc.id}
-              held={doc.held_elsewhere}
-              buyer={item.herd ?? null}
-              canAsk={
-                !noRole &&
-                item.state === "tagen" &&
-                item.assigned_to?.id === user.id
-              }
-            />
           )}
 
           {!noRole &&
@@ -1259,6 +1244,7 @@ export function WorkView({
               colors={colors}
               colorsByLetter={colorsByLetter}
               canSave={saving}
+              buyer={item.herd ?? null}
               onSaved={(d) => advance(d)}
               onSkip={() => advance(doc, true)}
             />

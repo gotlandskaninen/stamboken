@@ -4,6 +4,40 @@ import { revalidatePath } from "next/cache";
 import { ApiError, fetchApi } from "@/lib/api";
 import type { Mode } from "@/lib/mode";
 import type { ActionResult } from "../actions";
+import type { HeldElsewhere } from "../lib";
+
+function refused(e: ApiError) {
+  return {
+    ok: false as const,
+    problem: {
+      status: e.status,
+      title: e.title,
+      detail: e.detail,
+      extensions: e.extensions,
+    },
+  };
+}
+
+/**
+ * "Köpt kanin" (#374): the rabbit of the item's genebank that `query` names,
+ * its number or its certificate's, and the herd holding it, the seller.
+ */
+export async function findSaleRabbit(
+  id: number,
+  query: string,
+  env: Mode,
+): Promise<ActionResult<HeldElsewhere>> {
+  try {
+    const data = await fetchApi<HeldElsewhere>(
+      `/v2/inkorg/${id}/forsaljningsbegaran/kanin?q=${encodeURIComponent(query)}`,
+      { expectedMode: env },
+    );
+    return { ok: true, data };
+  } catch (e) {
+    if (e instanceof ApiError) return refused(e);
+    throw e;
+  }
+}
 
 /**
  * "Skapa försäljningsbegäran" (#374): the item's handler asks `seller`, the
@@ -39,16 +73,7 @@ export async function createSaleRequest(
     revalidatePath(`/stamboken/inkorg/${id}`);
     return { ok: true, data };
   } catch (e) {
-    if (e instanceof ApiError)
-      return {
-        ok: false,
-        problem: {
-          status: e.status,
-          title: e.title,
-          detail: e.detail,
-          extensions: e.extensions,
-        },
-      };
+    if (e instanceof ApiError) return refused(e);
     throw e;
   }
 }

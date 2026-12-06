@@ -1474,20 +1474,33 @@ Ett intyg på en kanin som redan står i Stamboken hos en annan besättning än 
 försäljning. `GET /api/v2/inkorg/{id}` ger då dokumentet `held_elsewhere`, bara för den som arbetar
 postens genbank:
 `{"number": "G2-2501", "name": "Kanel", "herd": "G2", "waiting": null}`.
-Bara ett intyg som inte är avfärdat har det. Kaninen är dokumentets egen, eller den tolkningen hittade i
-Stamboken, och båda slås upp i postens genbank. `herd` kan vara GX1 eller MX1, och då går begäran direkt till
+Bara ett intyg som inte är avfärdat har det. Kaninen är dokumentets egen, eller den tolkningen läste: först
+individnumret, också där tolkningen var osäker och med mellanslag i stället för bindestreck ("M1173 2511"),
+sedan intygsnumret, pappersintygets eller det digitala. Båda slås upp i postens genbank. Har handläggaren
+skickat en begäran från dokumentet visar `held_elsewhere` den så länge den väntar. `herd` kan vara GX1 eller MX1, och då går begäran direkt till
 genbanksansvarig. `waiting` är begäran som redan väntar från den besättningen till postens
 (`{"id": 5, "herd": "G2"}`). En begäran till en
 tidigare innehavare räknas inte, eftersom en ny begäran ersätter den. En post för en annan funktion (`ref_type`:
 anmält köp, kön, årsrapportens foto) och en post med en årsblankett får inget `held_elsewhere`, eftersom
 årsrapporten läser deras väntan.
 
+I intygsformuläret är **Köpt kanin** ett tredje val bredvid **Ny kanin** och **Pappersintyg på en kanin som
+finns** (Jonas 2026-12-06). Det är förvalt när dokumentet har `held_elsewhere` eller fotot är ett digitalt
+intyg (`cert_format` `digitalt_v2`), och visar kaninen, säljdatum och knappen som skickar begäran.
+
+### `GET /api/v2/inkorg/{id}/forsaljningsbegaran/kanin?q=…`
+
+**Vem:** handläggaren. Kaninen i postens genbank som `q` anger: individnumret (också `M1173 2511`) eller
+intygsnumret, pappersintygets eller det digitala. Svaret har samma form som `held_elsewhere`. 404 när ingen
+kanin i genbanken har numret, 409 när kaninen redan står i postens besättning, är död eller saknar intyg, och
+400 när posten saknar besättning.
+
 ### `POST /api/v2/inkorg/{id}/forsaljningsbegaran`
 
 **Vem:** handläggaren, med posten i läget `tagen` och en besättning vald. Kroppen är
-`{"document": 31, "number": "G2-2501", "seller": "G2", "buyer": "G1", "sale_date": "2026-06-01"}`. Kaninen är
-dokumentets `held_elsewhere`. `number`, `seller` och `buyer` är kaninen och besättningarna som formuläret
-visade. Har något av dem ändrats sedan dess blir svaret 409.
+`{"document": 31, "number": "G2-2501", "seller": "G2", "buyer": "G1", "sale_date": "2026-06-01"}`. Kaninen är den
+formuläret visade: dokumentets `held_elsewhere` eller den handläggaren sökte fram, och `number` slås upp som
+`q` ovan. `seller` och `buyer` är besättningarna som formuläret visade. Har något av dem ändrats sedan dess blir svaret 409.
 
 Begäran går från besättningen som har kaninen till postens besättning, med postens uppladdare som den
 som bad. Samma regler gäller som när köparen själv begär kaninen (`sale_request.py`). Säljaren
