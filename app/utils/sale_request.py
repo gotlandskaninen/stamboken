@@ -851,10 +851,10 @@ def _askable(item, document):
     """
     if item.ref_type is not None or item.genebank_id is None or document.doc_type != "intyg":
         return False
-    if document.done_at is not None and not (document.public_path or document.herd_tracking_id):
+    if document.done_at is not None and not document.public_path:
         return False  # dismissed, or its request answered
-    if inbox.sold_through_request(document):
-        return False  # its sale approved, though opened again (v2.32.0 let Ångra avfärda do that)
+    if document.herd_tracking_id is not None or inbox.sold_through_request(document):
+        return False  # one certificate, one sale: one saved from it, or its request approved (v2.32.0 reopened some)
     return not item.documents.where(InboxDocument.doc_type == "arsblankett").exists()
 
 

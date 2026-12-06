@@ -1245,7 +1245,7 @@ sin plats i historiken. Alla andra får 400.
 | 400 | besättning eller datum saknas eller är okänd; `title: "Ogiltig försäljning"` med försäljningens regler: datumet i framtiden, före 43 dagars ålder eller före kaninens senaste händelse, en annan genbank, en kanin utan intyg till en annan besättning än GX1/MX1, kaninen finns redan där |
 | 403 | anroparen får inte sälja kaninen |
 | 404 | kaninen finns inte |
-| 409 | som för `…/spara`; en försäljning är redan registrerad genom dokumentet; `from_photo` utan läsning; eller besättningshistoriken skulle bli motsägelsefull (med `rows`) |
+| 409 | som för `…/spara`; en försäljning är redan registrerad genom dokumentet, eller en försäljningsbegäran från det är godkänd; `from_photo` utan läsning; eller besättningshistoriken skulle bli motsägelsefull (med `rows`) |
 
 ## Maskning och kopian på kaninen
 
@@ -1511,7 +1511,8 @@ finns** (Jonas 2026-12-06). Det är förvalt när dokumentet har `held_elsewhere
 intyg (`cert_format` `digitalt_v2` eller `v1_pdf`), och visar kaninen, säljdatum och knappen som skickar begäran.
 Förvalet följer en inläsning som kommer senare, tills handläggaren har valt eller skrivit något. Ett sparat eller
 klart intyg med `held_elsewhere` visar samma panel under maskningen. Ett dokument ger en begäran: medan den väntar
-svarar POST 409.
+svarar POST 409. Ett dokument bär också en försäljning: när en försäljning är registrerad genom det
+(`…/overlat`) eller en begäran från det är godkänd, finns ingen `held_elsewhere`, och POST svarar 409.
 
 ### `GET /api/v2/inkorg/{id}/forsaljningsbegaran/kanin?q=…`
 

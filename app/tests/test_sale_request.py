@@ -1016,7 +1016,27 @@ class TestSaleRequestFromItem(SaleRequestCase):
         # Codex 2026-12-06, round 3: v2.32.0's Ångra avfärda cleared done_at after an approval.
         other, _ = self.direct_with_another_left()
         db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == self.document_id).execute()
+        for event in db.InboxEvent.select().where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED):
+            event.detail = {k: v for k, v in event.detail.items() if k != "document"}  # as v2.32.0 wrote some
+            event.save()
         self.assertEqual(self.from_item(user=self.manager, number=other.number).status_code, 409)
+
+    def test_one_certificate_carries_one_sale(self):
+        # Codex 2026-12-07, round 4: a saved certificate sold by its request, or by the sale panel, sells no more.
+        db.InboxDocument.update(individual=self.rabbit.id).where(db.InboxDocument.id == self.document_id).execute()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        self.as_(self.helper)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/overlat"
+        body = {"individual": self.rabbit.number, "herd": self.seller_herd.herd, "date": "2026-06-02"}
+        response = self.client.post(url, json=body)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.SOLD_THROUGH))
+        sale = db.SaleRequest.get_by_id(request_id).herd_tracking_id  # and the other way round
+        db.SaleRequest.update(state="avvisad").execute()
+        db.InboxDocument.update(herd_tracking_id=sale).where(db.InboxDocument.id == self.document_id).execute()
+        response = self.from_item()
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.NOT_HELD))
 
     def test_an_approved_certificate_names_the_seller_and_the_buyer(self):
         # Codex 2026-12-06, round 2: erasing either finds the photo (inbox_purge), as for a sale saved on it.

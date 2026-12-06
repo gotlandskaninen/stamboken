@@ -815,17 +815,21 @@ def sales_waiting(item):
     return SaleRequest.select().where(SaleRequest.inbox_item_id == item.id, SaleRequest.state == "vantar").exists()
 
 
+SOLD_THROUGH = "En försäljning är redan registrerad genom dokumentet."
+
+
 def sold_through_request(document):
-    """A sale request's approval made the document done (sale_request._ended): its sale stays, and so does it."""
-    return (
-        InboxEvent.select()
-        .where(
-            InboxEvent.item == document.item_id,
-            InboxEvent.kind == SALE_REQUEST_ENDED,
-            InboxEvent.detail.contains({"document": document.id, "state": "godkand"}),
-        )
-        .exists()
+    """
+    A sale request from the document was approved: its sale stays, and so does it. By the request its event names, as
+    an approval's own event named no document it was dismissed before (v2.32.0).
+    """
+    sent = InboxEvent.select(InboxEvent.detail).where(
+        InboxEvent.item == document.item_id,
+        InboxEvent.kind == SALE_REQUEST_EVENT,
+        InboxEvent.detail.contains({"document": document.id}),
     )
+    requests = [detail["request"] for (detail,) in sent.tuples()]
+    return SaleRequest.select().where(SaleRequest.id.in_(requests), SaleRequest.state == "godkand").exists()
 
 
 def close_if_done(item, user):

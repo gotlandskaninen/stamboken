@@ -1170,8 +1170,8 @@ def transfer(item_id, document_id):
                 raise inbox.InboxError(409, "Läsningen har ändrats, fyll i köparen igen.")
             individual = _live_individual(body.get("individual"))
             inbox.require_same_rabbit(document, individual)
-            if document.herd_tracking_id is not None:
-                raise inbox.InboxError(409, "En försäljning är redan registrerad genom dokumentet.")
+            if document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
+                raise inbox.InboxError(409, inbox.SOLD_THROUGH)
             grant = inbox.InboxGrant(item, user, document)
             lock_individual_for_edit(individual.id)
             latest = current_holder_row(individual.id)
