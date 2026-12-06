@@ -124,8 +124,8 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.pdf.assert_not_called()
 
     def test_one_herd_per_certificate(self):
-        self.login("man")  # may sell both, from two herds
-        self.assertEqual(self.get("G1-2111", "G2-2011").status_code, 400)
+        self.login("man")  # may sell both, from two herds: one was not in the herd it was chosen from
+        self.assertEqual(self.get("G1-2111", "G2-2011").status_code, 409)
         self.assertEqual(self.get("G2-2011", herd="G2").status_code, 200)
 
     def test_a_rabbit_moved_since_the_list_was_read(self):
@@ -133,7 +133,10 @@ class ForsaljningsbevisTest(DatabaseTest):
                signature=self.manager, herd_tracking_date=datetime.now())  # fmt: skip
         self.login("man")  # may sell in both herds: the list said G1, the rabbit is now in G2
         self.assertEqual(self.get("G1-2112").status_code, 409)
-        self.assertEqual(self.get("G1-2112", herd=None).status_code, 409)
+        response = self.get("G1-2111", "G1-2112")  # one of several moved: that one is named
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("G1-2112 står inte längre i G1", response.get_json()["detail"])
+        self.assertEqual(self.get("G1-2112", herd=None).status_code, 400)  # no herd named: not a move
         self.assertEqual(self.logged(), [])
         self.pdf.assert_not_called()
 

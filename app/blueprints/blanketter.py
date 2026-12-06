@@ -73,6 +73,8 @@ def forsaljningsbevis_pdf():
     numbers = list(dict.fromkeys(request.args.getlist("nummer")))  # each rabbit once, in the order asked
     if not numbers or len(numbers) > MAX_RABBITS:
         return problem(400, "Ogiltig begäran", f"Välj mellan 1 och {MAX_RABBITS} kaniner.")
+    if not request.args.get("besattning"):
+        return problem(400, "Ogiltig begäran", "Ange besättningen som kaninerna valdes i.")
     # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
     # another's seller.
     with snapshot_read():
@@ -106,12 +108,13 @@ def _sellable(numbers, listed_in):
     dead = next((r for r in rabbits if not r.alive), None)
     if dead:
         return problem(400, "Ogiltig begäran", f"{dead.number} är rapporterad som död."), nothing
-    herds = {r.current_herd for r in rabbits}
-    if len(herds) > 1:
-        return problem(400, "Ogiltig begäran", "Kaninerna på ett bevis ska stå i samma besättning."), nothing
-    herd = herds.pop()
-    if herd is None or herd.herd != listed_in:  # moved since the list was read: another herd would be the seller
-        return problem(409, "Kaninen har flyttats", "Stäng beviset och öppna det igen från kaninens sida."), nothing
+    # Each in the herd they were chosen from: one moved since would make another herd the seller.
+    herds = [r.current_herd for r in rabbits]
+    moved = next((r for r, h in zip(rabbits, herds, strict=True) if h.herd != listed_in), None)
+    if moved:
+        detail = f"{moved.number} står inte längre i {listed_in}. Ladda om sidan och välj kaninerna igen."
+        return problem(409, "Kaninen har flyttats", detail), nothing
+    herd = herds[0]
     if herd.herd in OUTSIDE_GENEBANK_HERDS:
         return problem(400, "Ogiltig begäran", "Kaninen står inte i en besättning som kan vara säljare."), nothing
     seller = herd_contact(herd).rows["name"].value or ""  # the herd's contact; an empty line is written by hand
