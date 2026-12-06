@@ -58,7 +58,8 @@ HIDDEN = "en kanin i en annan genbank"
 DIGITAL = "digitalt intyg"
 # A photo of a printed digital certificate: its number is a digital one, never a paper certificate (Jonas 2026-12-06).
 DIGITAL_PHOTO = "Ett foto av ett digitalt intyg sparas inte som pappersintyg: avfärda dokumentet."
-DIGITAL_FORMAT = f"Formatet är Digitalt med QR-kod. {DIGITAL_PHOTO}"
+# The formats of a printed digital certificate: the old app's PDF carries the rabbit's digital number (cert_v1.py).
+DIGITAL_FORMATS = {"v1_pdf": "Utskriven PDF", "digitalt_v2": "Digitalt med QR-kod"}
 NOT_SEARCHED = (
     "Posten har ingen genbank, och individnumret pekar inte ut en genbank du arbetar i. Inget jämförs med registret."
 )
@@ -198,8 +199,8 @@ def reconcile(item, document, body, user):
     found = {key: registry.rabbit(numbers[key]) if numbers[key] else None for key in _RABBITS}
     birth = _date(typed["birth_date"]) if typed["birth_date"] else None
     rows, checks = {}, []
-    if document.cert_format == "digitalt_v2":  # the handler has said so: …/spara refuses it, whatever is typed
-        checks.append(_check(False, DIGITAL_FORMAT))
+    if marked := digital_format(document):
+        checks.append(_check(False, marked))
 
     # The registry's side: the rabbit and its litter, or for a new rabbit the parents typed and their litter. Only
     # what the user may read is compared with, so that no status tells them more than a name would.
@@ -274,7 +275,11 @@ def reconcile(item, document, body, user):
             checks.append(_check(False, f"{numbers['individual']} är {HIDDEN}."))
         elif rabbit is not None:
             checks.append(_check(None, f"{rabbit.number} finns i Stamboken."))
-            if rabbit.digital_certificate is not None and digital_holder(typed["paper_certificate"]) is None:
+            if (
+                rabbit.digital_certificate is not None
+                and not marked
+                and digital_holder(typed["paper_certificate"]) is None
+            ):
                 # AssignPaperCertificate: a paper number replaces it (IR-20)
                 checks.append(
                     _check(False, f"{rabbit.number} har digitalt intyg. Sparar du pappersintyget ersätts det digitala.")
@@ -329,7 +334,7 @@ def reconcile(item, document, body, user):
         rows["paper_number"] = _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user)
         if litter is None:
             checks.extend(_litters(view, fit))
-    rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks)
+    rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)
 
     rows["name"] = compare("name", rabbit.name if rabbit else None, lambda a, b: a.casefold() == b.casefold())
     rows["sex"] = compare("sex", _sex(rabbit.sex) if rabbit else None, lambda text, theirs: _typed_sex(text) == theirs)
@@ -555,6 +560,12 @@ def _litters(view, fit):
     return lines
 
 
+def digital_format(document):
+    """Why …/spara refuses a document the handler has marked as a digital certificate, whatever is typed; or None."""
+    label = DIGITAL_FORMATS.get(document.cert_format)
+    return f"Formatet är {label}. {DIGITAL_PHOTO}" if label else None
+
+
 def digital_holder(value):
     """The rabbit whose digital certificate `value` is, or None. An integer column: 0100533 and 100 533 are 100533."""
     value = re.sub(r"\s", "", value).lstrip("0") if isinstance(value, str) else ""  # 0000100533 too
@@ -572,7 +583,7 @@ def digital_photo(view, value, holder):
     )
 
 
-def _certificate(view, typed, rabbit, empty, checks):
+def _certificate(view, typed, rabbit, empty, checks, marked):
     """
     The certificate number as saving takes it (trimmed, spaces inside kept): the rabbit's own, or a free one. A
     rabbit with a digital certificate has none to compare with, and a free number replaces its digital one.
@@ -591,6 +602,8 @@ def _certificate(view, typed, rabbit, empty, checks):
         if rabbit is not None and holder.id == rabbit.id:
             return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
         return {"registry": holder.number if view.sees(holder) else USED, "status": DIFFERS, "note": DIGITAL}
+    if marked:  # its check is said already: a misread number is never free
+        return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
     if own:
         if value == own:
             checks.append(_check(True, "Intygsnumret är kaninens."))
