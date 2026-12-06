@@ -70,7 +70,11 @@ export function SaleRequestFromItem({
             : `En försäljningsbegäran till ${herd} väntar på svar.`}
         </p>
         {item && (
-          <Link prefetch={false} href={`/stamboken/inkorg/${item}`}>
+          <Link
+            className="sb-btn sb-btn-sm"
+            prefetch={false}
+            href={`/stamboken/inkorg/${item}`}
+          >
             Öppna begäran
           </Link>
         )}
