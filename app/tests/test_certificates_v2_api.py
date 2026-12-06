@@ -385,7 +385,14 @@ class TestCertificateV2Issue(CertV2Mixin, FlaskTest):
             mother=self.parents[0],
             father=self.parents[1],
         )
-        certified = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2511", certificate="P1")
+        certified = db.Individual.create(
+            origin_herd=self.herds[0],
+            breeding=litter,
+            number="G1-2511",
+            certificate="P1",
+            sex="female",
+            color=self.colors[0],
+        )
         rabbit = db.Individual.create(
             origin_herd=self.herds[0], breeding=litter, number="G1-2512", color=self.colors[0]
         )
@@ -562,6 +569,21 @@ class TestCertificateV2Update(CertV2Mixin, FlaskTest):
             refreshed = db.Individual.get(db.Individual.id == individual.id)
             self.assertIsNotNone(refreshed.digital_certificate)
             self.assertIsNone(refreshed.certificate)
+
+    def test_conversion_refuses_a_colour_of_another_genebank_and_keeps_the_paper(self):
+        self._start_mock_aws()
+        import utils.database as db
+
+        individual = self.individuals[0]  # certificate="12", no digital
+        foreign = db.Color.create(name="Främmande", genebank=self.genebanks[1])
+        db.Individual.update(color=foreign).where(db.Individual.id == individual.id).execute()
+        refused = self._request(self.owner, "patch", f"/api/v2/certificates/update/{individual.number}", {})
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.COLOR_FOREIGN))
+        kept = db.Individual.get_by_id(individual.id)
+        self.assertEqual((kept.certificate, kept.digital_certificate), ("12", None))
+        self.assertEqual(
+            db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == kept.id).count(), 0
+        )
 
     def test_owner_converts_paper_to_digital(self):
         """The breeder (no manager rights) still gets a number: issue_digital is the route's own argument."""

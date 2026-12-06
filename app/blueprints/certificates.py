@@ -113,6 +113,17 @@ def _cert_entity(cert_row):
     }
 
 
+def _require_sex_and_colour(individual_id):
+    """The first digital certificate attests sex and colour of the rabbit's genebank, read after the form's writes."""
+    filled = db.Individual.get_by_id(individual_id)
+    if filled.sex not in ("male", "female"):
+        raise _IndividualUpdateError({"message": SEX_REQUIRED})
+    if filled.color_id is None:
+        raise _IndividualUpdateError({"message": COLOR_REQUIRED})
+    if filled.color.genebank_id != filled.origin_herd.genebank_id:
+        raise _IndividualUpdateError({"message": COLOR_FOREIGN})
+
+
 @certificates_bp.route("/v2/certificates/issue/<i_number>", methods=["POST"])  # [Next.js]
 @json_login_required
 def issue_certificate(i_number):
@@ -211,13 +222,7 @@ def issue_certificate(i_number):
                 raise _IndividualUpdateError({"message": LITTER_COUNT_PRELIMINARY})
             # The first digital certificate attests sex and colour, as a registration requires them (an older
             # rabbit may lack them): after the form's writes, which may have filled them in.
-            filled = db.Individual.get_by_id(individual.id)
-            if filled.sex not in ("male", "female"):
-                raise _IndividualUpdateError({"message": SEX_REQUIRED})
-            if filled.color_id is None:
-                raise _IndividualUpdateError({"message": COLOR_REQUIRED})
-            if filled.color.genebank_id != filled.origin_herd.genebank_id:
-                raise _IndividualUpdateError({"message": COLOR_FOREIGN})
+            _require_sex_and_colour(individual.id)
             # update_individual mutates ind_dict in place (parents/color become
             # Peewee objects) — refetch the canonical dict before rendering, or
             # the PDF silently loses its pedigree. By id: the URL number may be stale.
@@ -303,6 +308,8 @@ def update_certificate(i_number):
                     raise _IndividualUpdateError(result)
             elif issue_digital:
                 assign_certificate_number(individual)
+            if issue_digital:  # a conversion signs sex and colour too: a refusal rolls the number back
+                _require_sex_and_colour(individual.id)
             individual = db.Individual.get_by_id(individual.id)
             ind_dict = da.get_individual(individual.number, user_id)
             # A digital number without a current row is a v1 certificate: the new one says it replaces it (#142).
