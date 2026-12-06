@@ -8,7 +8,6 @@ See ADR-0007 for blueprint conventions.
 import logging
 import re
 from datetime import date as date_type
-from datetime import timedelta
 
 import utils.data_access as da
 from flask import Blueprint, jsonify, request
@@ -17,7 +16,7 @@ from peewee import DataError, DoesNotExist, IntegrityError
 from utils.database import DATABASE, Breeding, Color, Herd, Individual, lock_individuals, not_voided
 from utils.herd_tracking import HerdTrackingInvalid, record_herd_tracking, reject_contact_details
 from utils.individual_commands import (
-    GESTATION_DAYS,
+    estimated_mating,
     lock_mother_litters,
     mating_elsewhere,
     mating_unchanged,
@@ -756,9 +755,9 @@ def _shortcut_litter(form, may, genebank=None):
         return None, None, problem(409, "mating_changed", MATING_CHANGED)
     if mating is None and (elsewhere := mating_elsewhere(herd, mother, father, birth_date)):
         return None, None, problem(409, "mating_in_other_herd", elsewhere)
-    # Rabbit gestation is 26–38 days: without a mating date, the mating is put 31 days before the birth
-    # (the same default as "+ Ny kull").
-    breed_date = mating.breed_date if mating is not None else given or birth_date - timedelta(days=GESTATION_DAYS)
+    # Rabbit gestation is 26–38 days: without a mating date, the mating is put 31 days before the birth, or on the
+    # day of the mother's litter in between (the same default as "+ Ny kull").
+    breed_date = mating.breed_date if mating is not None else given or estimated_mating(mother, birth_date)
     # The same rules as a mating plus a birth: dates, parent ages and sexes, gestation, overlapping litters.
     errors, _warnings = da.validate_breeding_dates(
         breed_date=breed_date,
@@ -775,7 +774,7 @@ def _shortcut_litter(form, may, genebank=None):
         "mother": mother,
         "father": father,
         "birth_date": birth_date,
-        "breed_date": breed_date,
+        "breed_date": None if mating is None and given is None else breed_date,  # None: estimated under the lock
         "litter_size": litter_size,
         "litter_size6w": litter_size6w,
         "mating": mating,
@@ -799,7 +798,9 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     mother_now, father_now = Individual.get_by_id(mother.id), Individual.get_by_id(father.id)
     if mother_now.voided or father_now.voided or mother_now.current_herd.id != herd.id:
         raise RosterActionError(409, "Conflict", "Mor eller far ändrades samtidigt. Försök igen.")
-    # _shortcut_litter looked before any lock: a litter of the mother's (35-day rule) or a parent may have changed
+    # _shortcut_litter looked before any lock: a litter of the mother's (26-day rule) or a parent may have changed,
+    # and a litter of hers registered meanwhile moves an estimated mating
+    breed_date = breed_date or estimated_mating(mother.id, birth_date)
     errors, _warnings = da.validate_breeding_dates(
         breed_date=breed_date,
         birth_date=birth_date,

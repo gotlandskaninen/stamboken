@@ -917,7 +917,9 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
 # Herd, two year digits, the litter number, one position digit: G1274-2512, G1274-25102.
 NUMBER_PATTERN = re.compile(r"([A-Za-z]+\d+)-(\d{2})(\d+)(\d)")
 PAPER_NUMBER_REQUIRED = "Skriv individnumret som det står på pappersintyget, till exempel G1274-2512."
-DUPLICATE_LITTER_DAYS = 35  # a litter of the same mother this close is the same litter registered twice
+# A litter of the same mother this close is the same litter registered twice: closer than data_access's
+# MIN_DAYS_BETWEEN_LITTERS (26 days, a doe mated the day she kindles), which imports this module.
+DUPLICATE_LITTER_DAYS = 25
 CHOICES = ("use_stamboken_number", "paper_is_right")
 ONLY_PAPER_IS_RIGHT = {
     "litter_order",
