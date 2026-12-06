@@ -6,15 +6,14 @@ See ADR-0007 for blueprint conventions.
 """
 
 import logging
-import re
 from datetime import date as date_type
 
 import utils.data_access as da
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
-from peewee import DataError, DoesNotExist, IntegrityError
-from utils.database import DATABASE, Breeding, Color, Herd, Individual, lock_individuals, not_voided
-from utils.herd_tracking import HerdTrackingInvalid, record_herd_tracking, reject_contact_details
+from peewee import DataError, IntegrityError
+from utils.database import DATABASE, Breeding, Herd, Individual, lock_individuals, not_voided
+from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
 from utils.individual_commands import (
     estimated_mating,
     lock_mother_litters,
@@ -34,8 +33,6 @@ from utils.individual_number_v2 import (
     RosterAliveExceeds6w,
     _create_individual_record,
     birth_litter_number,
-    conflict_extensions,
-    herd_year,
     lock_herd_year,
     lock_litter,
     new_litter_number,
@@ -46,7 +43,6 @@ from utils.individual_number_v2 import (
     parse_number,
     record_number_choice,
     suggest_individual_number,
-    suggest_litter_number,
     validate_first_certificate,
 )
 
@@ -444,192 +440,6 @@ def paper_number_check(form, actor, may, genebank=None):
     if not may(herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
     return jsonify(number_check(actor, paper_number, paper_certificate=paper_certificate, **litter)), 200
-
-
-@individual_v2_create_bp.route("/v2/individual/import", methods=["POST"])
-@json_login_required
-def import_individual():
-    """Import an existing individual without a litter context (utan kull).
-
-    Creates a minimal Breeding (no mother/father) so Individual.breeding is never
-    null — Individual.as_dict() dereferences self.breeding.birth_date without a
-    null guard (database.py ~L771), and cert issuance also loads Breeding.
-
-    Decision — provided vs minted number:
-      If the request supplies ``number`` (historical import), it must lie in the
-      authorized herd's namespace (``{herd}-<digits>``) and is then stored as-is
-      on the Individual; the Individual is created directly (bypassing
-      ``_create_individual_record``'s number-mint logic). The minimal Breeding takes
-      the litter number the number names (an earlier import's phantom litter with that
-      number and birth date is reused; any other litter with it refuses the import), and
-      the number must pass number_check against it.
-      If ``number`` is omitted, ``_create_individual_record`` mints the number
-      normally from the minimal Breeding.
-
-    Required body fields: ``herd`` (string), ``birth_date`` (YYYY-MM-DD).
-    Optional: ``number``, ``sex``, ``color``, ``name``, ``color_note``,
-    ``eye_color``, ``claw_color``, ``belly_color``, ``hair_notes``, ``rex`` (boolean).
-    """
-    form = request.get_json(silent=True)
-    if not form or not isinstance(form, dict):
-        return problem(400, "Bad Request", "Request body must be a JSON object")
-
-    herd_identifier = form.get("herd")
-    if not herd_identifier:
-        return problem(400, "Bad Request", "herd is required")
-    if not isinstance(herd_identifier, str):
-        return problem(400, "Bad Request", "herd must be a string")
-
-    try:
-        herd = Herd.get(Herd.herd == herd_identifier)
-    except DoesNotExist:
-        return problem(404, "Not Found", f"Herd {herd_identifier!r} not found")
-
-    if not _can_register_in_herd(current_user, herd):
-        return problem(403, "Forbidden", "Åtkomst nekad")
-
-    birth_date_str = form.get("birth_date")
-    if not birth_date_str:
-        return problem(400, "Bad Request", "birth_date is required (YYYY-MM-DD)")
-
-    try:
-        birth_date = date_type.fromisoformat(birth_date_str)
-    except (TypeError, ValueError):
-        return problem(400, "Bad Request", "birth_date must be YYYY-MM-DD")
-
-    provided_number = form.get("number")
-    if provided_number is not None and not isinstance(provided_number, str):
-        return problem(400, "Bad Request", "number must be a string")
-    if provided_number and (
-        len(provided_number) > 20
-        or not re.fullmatch(rf"{re.escape(herd.herd)}-\d+", provided_number)
-        or parse_number(provided_number) is None
-    ):
-        return problem(422, "Unprocessable Entity", f"number must match {herd.herd}-<digits> (max 20 characters)")
-
-    if refusal := rex_problem(form):
-        return refusal
-
-    sex = form.get("sex")
-    color_name = form.get("color")
-
-    try:
-        with DATABASE.atomic():
-            # Serialise the herd/year litter-number space before reading it (mirrors
-            # register_birth's FOR UPDATE pattern), so two concurrent imports for the
-            # same herd/year can't compute the same litter_number and collide on
-            # idx_breeding_herd_year_litter.
-            lock_herd_year(herd, birth_date.year)
-
-            breeding = None
-            if provided_number:
-                # The phantom litter is the litter the number names: a new one in front would push the herd's
-                # real litters +1 and flag the breeders' correct papers as wrong.
-                litter_number = parse_number(provided_number)[2]
-                named = herd_year(herd, birth_date.year).where(Breeding.litter_number == litter_number).first()
-                if named is not None:
-                    # An earlier import's phantom litter (no parents, the same birth date) takes the siblings.
-                    if (named.mother_id, named.father_id, named.birth_date) != (None, None, birth_date):
-                        raise RosterActionError(
-                            409,
-                            "Conflict",
-                            f"Kull {litter_number} år {birth_date.year} finns redan i besättning {herd.herd}: "
-                            "importera kaninen i den kullen eller kontakta genbanksansvarig.",
-                        )
-                    breeding = named
-            else:
-                litter_number = suggest_litter_number(herd.herd, birth_date)["suggested"]
-
-            if breeding is None:
-                # Minimal Breeding — no mother/father; litter_number from the number or the suggestion.
-                breeding = Breeding.create(
-                    breeding_herd_id=herd,
-                    mother=None,
-                    father=None,
-                    birth_date=birth_date,
-                    litter_number=litter_number,
-                )
-            # Lock the row before Individual creation (mirrors create_individual).
-            breeding = Breeding.select().where(Breeding.id == breeding.id).for_update().get()
-
-            if provided_number:
-                # The same check as a registration: year, position and the number free everywhere (voided too).
-                check = number_check(current_user, provided_number, breeding=breeding)
-                if check["status"] != "match":
-                    raise RosterActionError(
-                        409,
-                        "number_conflict",
-                        f"Numret {provided_number} går inte att importera.",
-                        **conflict_extensions(check),
-                    )
-                # Historical import: store the caller-supplied number verbatim.
-                individual = Individual.create(
-                    number=provided_number,
-                    origin_herd=herd,
-                    breeding=breeding,
-                    sex=sex,
-                    name=form.get("name"),
-                    color_note=form.get("color_note"),
-                    eye_color=form.get("eye_color"),
-                    claw_color=form.get("claw_color"),
-                    belly_color=form.get("belly_color"),
-                    hair_notes=form.get("hair_notes"),
-                    rex=form.get("rex", False),
-                    is_active=True,
-                )
-                if color_name:
-                    try:
-                        color_obj = Color.get(Color.name == color_name, Color.genebank == herd.genebank)
-                        individual.color = color_obj
-                        individual.save()
-                    except DoesNotExist:
-                        pass
-                record_herd_tracking(individual, herd, birth_date, "BIRTH", current_user)
-            else:
-                individual = _create_individual_record(
-                    herd,
-                    breeding,
-                    sex=sex,
-                    color=color_name,
-                    name=form.get("name"),
-                    color_note=form.get("color_note"),
-                    eye_color=form.get("eye_color"),
-                    claw_color=form.get("claw_color"),
-                    belly_color=form.get("belly_color"),
-                    hair_notes=form.get("hair_notes"),
-                    rex=form.get("rex", False),
-                    signature=current_user,
-                )
-    except RosterActionError as e:
-        return problem(e.status, e.title, e.detail, **e.extra)
-    except IntegrityError:
-        # The atomic() block rolled back — no orphan Breeding/Individual remains.
-        if provided_number:
-            # Caller supplied a number that already exists on another Individual.
-            return problem(409, "Conflict", f"Individual number {provided_number!r} already exists")
-        # Mint path: concurrent import for the same herd/year claimed the litter slot first.
-        return problem(409, "Conflict", "Litter-number conflict: a concurrent import used the same slot. Please retry.")
-    except DataError:
-        return problem(422, "Unprocessable Entity", "One or more fields exceed the maximum allowed length")
-    except ValueError as e:
-        return problem(400, "Bad Request", str(e))
-
-    response_data = {
-        "individual": individual.as_dict(),
-        "certificate": None,
-        "certificate_error": None,
-    }
-
-    # Cache invalidation (best-effort)
-    try:
-        from utils.cache_invalidation import get_genebank_id_for_herd, trigger_invalidation
-
-        for gid in get_genebank_id_for_herd(herd.herd):
-            trigger_invalidation(gid)
-    except Exception:
-        logger.warning("Cache invalidation failed for individual %s", individual.number)
-
-    return jsonify(response_data), 201
 
 
 def _registration_refusal(breeding, may):
