@@ -70,6 +70,7 @@ export function SaleDatePicker({
       }}
       maxDate={stockholmToday()}
       format="yyyy-MM-dd"
+      closeOnSelect // on a phone too: the action bar has only Idag, no OK
       slotProps={{
         textField: {
           fullWidth: true,
