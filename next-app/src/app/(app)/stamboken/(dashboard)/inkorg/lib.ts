@@ -84,6 +84,19 @@ export interface InboxDocument {
   individual_genebank_id?: number | null;
   /** "Fråga uppfödaren": the herd of the rabbit's breeder, as the item detail tells it (docs/inkorg.md). */
   breeder_herd?: string | null;
+  /** #374: the certificate's rabbit is held by another herd than the item's, for those who work the item. */
+  held_elsewhere?: HeldElsewhere | null;
+}
+
+export interface HeldElsewhere {
+  number: string;
+  name: string | null;
+  /** The herd holding it now: the seller a request goes to. */
+  herd: string;
+  /** Held outside the genebank (GX1/MX1): no request from here. */
+  outside: boolean;
+  /** The request already waiting for it to the item's herd. */
+  waiting: { id: number; herd: string } | null;
 }
 
 // The image reading (docs/inkorg.md, "Tolkning"): its status on a document and

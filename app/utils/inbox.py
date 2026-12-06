@@ -94,8 +94,16 @@ NOTICE_TEXTS = {
     "forsaljning_begard": "En köpare ber dig godkänna en försäljning",
     "forsaljning_godkand": "Säljaren har godkänt försäljningen",
     "forsaljning_avvisad": "Säljaren har avvisat försäljningen",
+    "forsaljning_skickad": "Säljaren har fått frågan om försäljningen",
 }
-SALE_REQUEST_NOTICES = ("forsaljning_begard", "forsaljning_godkand", "forsaljning_avvisad")  # utils/sale_request.py
+SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)
+SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once it is done
+SALE_REQUEST_NOTICES = (  # utils/sale_request.py
+    "forsaljning_begard",
+    "forsaljning_godkand",
+    "forsaljning_avvisad",
+    "forsaljning_skickad",
+)
 DOC_TYPES = ("intyg", "bevis", "arsblankett", "annat")
 CERT_FORMATS = ("handskrivet", "datorskrivet", "v1_pdf", "intyg_b", "digitalt_v2")
 OPENED_EVERY = timedelta(hours=1)
@@ -482,6 +490,7 @@ def sale_ended_since(item_id, document_id, since):
             kind == "kopia"
             or (kind == "dokument" and {"dismissed", "doc_type"} & set(detail.get("fields", [])))
             or (kind == "sparad" and detail.get("action") in ("overlatelse", "bevis"))
+            or kind == SALE_REQUEST_ENDED
         ):
             return True
     return False
@@ -797,7 +806,15 @@ def close_if_done(item, user):
     _set_state(item, "klar")
     item.save()
     log_event(item, user, "lage", **{"from": previous, "to": "klar"})
-    # Once per item: a reopened and closed item does not tell its sender again (a cancelled mail did not tell).
+    tell_closed(item)
+    release_sender(item)
+
+
+def tell_closed(item):
+    """
+    "Ditt inskick är klart" to the uploader (a notice) and the sender (inlasning.klar), once per item: a reopened and
+    closed item does not tell its sender again (a cancelled mail did not tell).
+    """
     told = MailMessage.select().where(
         (MailMessage.kind == "inlasning.klar")
         & (MailMessage.ref_type == "inbox_item")
@@ -811,7 +828,6 @@ def close_if_done(item, user):
         ):
             notify(item.sender_user_id, "klar", item, mailed=True)
         mail_sender(item, "inlasning.klar", {"item_id": item.id})
-    release_sender(item)
 
 
 def retention_start(item):
@@ -1544,11 +1560,14 @@ def _sender_exchange(items):
 
 
 def _waiting_for_sender(items):
-    """The items that wait for their sender: marked incomplete, or the last question went to the sender."""
+    """
+    The items that wait for their sender: marked incomplete, or the last question went to the sender and no sale
+    request was made after it (that waits for the seller).
+    """
     asking = [item.id for item in items if item.state == "vantar_uppfodare"]
     last = (
         InboxEvent.select(InboxEvent.item, InboxEvent.detail)
-        .where(InboxEvent.item.in_(asking) & (InboxEvent.kind == "fraga"))
+        .where(InboxEvent.item.in_(asking) & InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)))
         .distinct(InboxEvent.item)
         .order_by(InboxEvent.item, InboxEvent.at.desc(), InboxEvent.id.desc())
     )

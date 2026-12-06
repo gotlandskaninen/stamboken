@@ -60,6 +60,7 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import { AskBreeder } from "./AskBreeder";
+import { SaleRequestFromItem } from "./SaleRequestFromItem";
 import { ChooseHerd } from "./ChooseHerd";
 import { CertificateForm } from "./CertificateForm";
 import { MailFacts, MailThread, SenderUnconfirmed } from "./MailFacts";
@@ -94,6 +95,8 @@ const EVENT_LABEL: Record<string, string> = {
   kon_godkand: "Kön godkänt",
   kon_avslagen: "Kön inte godkänt",
   besattning: "Besättning vald",
+  forsaljning: "Försäljningsbegäran skickad",
+  forsaljning_slut: "Försäljningsbegäran avslutad",
 };
 
 function eventText(e: InboxEvent): string {
@@ -105,6 +108,9 @@ function eventText(e: InboxEvent): string {
     return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
+  if (e.kind === "forsaljning") return `${label} till ${d.seller}: ${d.number}`;
+  if (e.kind === "forsaljning_slut")
+    return `${label}${d.note ? `: ${d.note}` : ""}`; // a purged item's history has no note
   if (e.kind === "fraga")
     return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
@@ -637,6 +643,21 @@ export function WorkView({
                 </div>
               ))}
             </div>
+          )}
+
+          {doc?.held_elsewhere && (
+            <SaleRequestFromItem
+              key={doc.id}
+              itemId={item.id}
+              documentId={doc.id}
+              held={doc.held_elsewhere}
+              buyer={item.herd ?? null}
+              canAsk={
+                !noRole &&
+                item.state === "tagen" &&
+                item.assigned_to?.id === user.id
+              }
+            />
           )}
 
           {!noRole &&

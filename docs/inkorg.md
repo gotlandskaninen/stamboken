@@ -112,7 +112,7 @@ bort.
 |---|---|---|
 | `ny` | ingen har tagit posten | nej |
 | `tagen` | en handläggare har posten | ja |
-| `vantar_uppfodare` | en fråga till avsändaren, uppfödaren eller genbanksansvarig är skickad (`…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`); gränssnittet säger "Väntar på svar" | ja |
+| `vantar_uppfodare` | en fråga till avsändaren, uppfödaren eller genbanksansvarig är skickad (`…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`), eller en försäljningsbegäran väntar på säljarens svar (`…/forsaljningsbegaran`); gränssnittet säger "Väntar på svar" | ja |
 | `vantar_foralder` | ett intyg kan inte sparas förrän en förälder finns | ja |
 | `hos_genbanksansvarig` | lämnad till genbanksansvarig för korrigering eller beslut | nej |
 | `ofullstandig` | något saknas; handläggaren har skrivit vad, och avsändaren har fått ett mejl | ja |
@@ -135,7 +135,9 @@ bort.
 | `tagen` | `…/lage` (öppna igen) | `klar`, `dubblett`, `skrap` | genbanksansvarig för postens genbank, admin; den som öppnar blir handläggare |
 | `tagen` | den sista föräldern posten väntar på sparas (var som helst i Stamboken) | `vantar_foralder` | systemet |
 | `tagen` | ett svar från avsändaren läses in (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)) | `vantar_uppfodare`, `ofullstandig` | systemet |
-| `vantar_uppfodare` | `…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig` | `tagen` | handläggaren |
+| `vantar_uppfodare` | `…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`, `…/forsaljningsbegaran` | `tagen` | handläggaren |
+| `klar` | säljaren godkänner eller avvisar postens försäljningsbegäran och inget annat dokument återstår, eller en vanlig försäljning till postens besättning stäms av | `vantar_uppfodare` | systemet |
+| `tagen` | köparen drar tillbaka postens försäljningsbegäran, eller säljaren svarar och ett annat dokument återstår | `vantar_uppfodare` | systemet |
 | `vantar_foralder` | `…/lage`; något dokument måste ha `waiting_for` | `tagen` | handläggaren |
 | `hos_genbanksansvarig` | `…/lage`; handläggaren tas bort | `tagen` | handläggaren |
 | `ofullstandig` | `…/lage` med `note` (vad som saknas) | `tagen` | handläggaren |
@@ -1429,6 +1431,48 @@ Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
 arkiveras originalet först, som i `flask certificates reissue-v1`. Saknas originalet, eller är det ett annat intygs
 fil, ger den 409 och skriver ingenting; går S3 inte att nå ger den 503.
 
+## Försäljningsbegäran från en post (#374)
+
+Ett intyg på en kanin som redan står i Stamboken hos en annan besättning än postens behöver en
+försäljning. `GET /api/v2/inkorg/{id}` ger då dokumentet `held_elsewhere`, bara för den som arbetar
+postens genbank:
+`{"number": "G2-2501", "name": "Kanel", "herd": "G2", "outside": false, "waiting": null}`.
+Bara ett intyg som inte är avfärdat har det. Kaninen är dokumentets egen, eller den tolkningen hittade i
+Stamboken, och båda slås upp i postens genbank. `outside` betyder att GX1 eller MX1 har den, och `waiting` är
+begäran som redan väntar från den besättningen till postens (`{"id": 5, "herd": "G2"}`). En begäran till en
+tidigare innehavare räknas inte, eftersom en ny begäran ersätter den. En post för en annan funktion (`ref_type`:
+anmält köp, kön, årsrapportens foto) och en post med en årsblankett får inget `held_elsewhere`, eftersom
+årsrapporten läser deras väntan.
+
+### `POST /api/v2/inkorg/{id}/forsaljningsbegaran`
+
+**Vem:** handläggaren, med posten i läget `tagen` och en besättning vald. Kroppen är
+`{"document": 31, "number": "G2-2501", "seller": "G2", "buyer": "G1", "sale_date": "2026-06-01"}`. Kaninen är
+dokumentets `held_elsewhere`. `number`, `seller` och `buyer` är kaninen och besättningarna som formuläret
+visade. Har något av dem ändrats sedan dess blir svaret 409.
+
+Begäran går från besättningen som har kaninen till postens besättning, med postens uppladdare som den
+som bad. Samma regler gäller som när köparen själv begär kaninen (`sale_request.py`). Säljaren
+får notisen `forsaljning_begard` och mejlet `forsaljning.begaran`, och avsändaren får
+`forsaljning.skickad` och, om hen har ett konto, notisen `forsaljning_skickad` (mejlet länkar till Min
+besättning bara då). Posten går till
+`vantar_uppfodare`, med händelsen `forsaljning` (`{"request": 5, "number": "G2-2501", "seller": "G2"}`).
+Svaret är 201 `{"id": 5}`.
+
+När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
+också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
+dokumentet klart och tar bort försäljningen som lästes av fotot (händelsen får då `document`). Ett sparat
+intyg vars kopia inte är gjord behåller sitt steg. Posten flyttas bara medan den väntar på just den begäran,
+alltså när ingen senare fråga eller begäran har skickats, eller när handläggaren har den (`tagen`) och inget
+dokument återstår. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
+`forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
+har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
+köparen tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen `svar`, också när
+posten redan har lämnat väntan. En vanlig försäljning till postens besättning stäms av när posten öppnas
+eller Min besättning listar begäran, med samma lås som säljarens svar. Den stänger posten med
+`inlasning.klar`. Medan begäran väntar räknas posten inte som att den väntar på avsändaren, även om en
+tidigare fråga gick dit.
+
 Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som avgör ärenden),
 `sex_by_request` (`true` för den som har kaninen men bara får ändra könet genom ett ärende),
 `can_issue_certificate` (`true` för uppfödaren, som uppdaterar intyget) och `sex_request`, det öppna ärendet
@@ -1580,6 +1624,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `forsaljning_begard` | En köpare ber dig godkänna en försäljning | kontot för huvudmedlemmen i besättningen som har kaninen (#374), med kaninens nummer och utan `item_id`; länkar till Min besättning |
 | `forsaljning_godkand` | Säljaren har godkänt försäljningen | köparen som skickade begäran, med kaninens nummer; länkar till kaninen |
 | `forsaljning_avvisad` | Säljaren har avvisat försäljningen | köparen som skickade begäran, med kaninens nummer; länkar till Min besättning, där skälet står |
+| `forsaljning_skickad` | Säljaren har fått frågan om försäljningen | uppladdaren av ett ärende som handläggaren skapat en försäljningsbegäran från; länkar till Min besättning |
 
 En notis blir läst när posten öppnas (`GET /api/v2/inkorg/{id}`), när Mina inskick öppnas
 (notiser av typen `klar`) eller genom `…/notiser/las`.

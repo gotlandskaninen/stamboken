@@ -82,8 +82,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # member_change_request.revoked_reason (59) + the frame a paper certificate's copy is cropped to,
 # inbox_document.copy_frame (60) + the degrees a paper certificate's photo is straightened by,
 # inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
-# unread mail in the mailbox's spam, gmail_sync.spam_unread (63) + a buyer's request to the seller, sale_request (64).
-CURRENT_SCHEMA_VERSION = 64
+# unread mail in the mailbox's spam, gmail_sync.spam_unread (63) + a buyer's request to the seller, sale_request (64)
+# + the queue item a request was made from, sale_request.inbox_item_id (65).
+CURRENT_SCHEMA_VERSION = 65
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2811,6 +2812,7 @@ class SaleRequest(BaseModel):
     decided_at = TimestampTZField(null=True)
     reason = TextField(null=True)
     herd_tracking_id = IntegerField(null=True)  # no FK, as sale_proposal's
+    inbox_item_id = IntegerField(null=True)  # the queue item it was made from (#374 step 2); no FK: the queue purges
 
     class Meta:
         table_name = "sale_request"
@@ -5421,6 +5423,15 @@ def migrate_63_to_64():
         ).execute()
 
 
+def migrate_64_to_65():
+    """sale_request.inbox_item_id: a request made from a queue item, which waits for the seller's answer."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql("ALTER TABLE sale_request ADD COLUMN IF NOT EXISTS inbox_item_id INTEGER")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=65, comment="sale_request.inbox_item_id", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -5956,6 +5967,7 @@ MIGRATIONS = {
     (61, 62): migrate_61_to_62,  # individual.certificate_date
     (62, 63): migrate_62_to_63,  # gmail_sync.spam_unread
     (63, 64): migrate_63_to_64,  # sale_request
+    (64, 65): migrate_64_to_65,  # sale_request.inbox_item_id
 }
 
 

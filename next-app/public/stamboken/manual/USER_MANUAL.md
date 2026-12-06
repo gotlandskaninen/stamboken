@@ -703,6 +703,10 @@ besättning med samma regler som under [Sälja eller flytta en kanin](#sälja-el
 Stämmer det inte, klicka **Avvisa**, skriv ett **Skäl** (köparen får läsa det) och klicka
 **Avvisa begäran**. En familjemedlem eller skötare med åtkomst svarar på samma sätt.
 
+Har du skickat ett intyg på en kanin som står i en annan besättning, kan genbanksansvarig skicka
+samma fråga åt dig. Du får då ett mejl om att frågan är skickad, och begäran syns i rutan
+**Köpta kaniner**.
+
 ### Provpara
 
 Innan du parar kan du se vilken inavelsgrad avkomman skulle få.
@@ -1603,6 +1607,17 @@ svaren syns överst i ärendet, med vem frågan gick till, om mejlet har skickat
 kommit. När svaret kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från
 någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden
 **Gäller kanske** och en länk till ditt ärende.
+
+**Kaninen finns redan hos en annan besättning.** Gäller intyget en kanin som redan står i
+Stamboken hos en annan besättning än ärendets, står det till exempel "G9002-2512 Kanel finns redan
+i Stamboken hos besättning G9002." Då behöver avsändaren en försäljning. När ärendet är ditt och
+taget klickar du **Skapa försäljningsbegäran**, fyller i **Säljdatum** och klickar **Skicka
+begäran**. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
+[Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
+frågan är skickad. Ärendet väntar på svar och stängs när säljaren har godkänt eller avvisat. Finns
+det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Säljarens svar går till
+avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
+igen. Står kaninen utanför genbanken (GX1/MX1) registrerar genbanksansvarig försäljningen själv.
 
 Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går

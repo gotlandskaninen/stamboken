@@ -143,7 +143,11 @@ export function noticeHref(
   if (n.kind === "kopare_adresskontroll" && n.individual_number != null)
     return `/stamboken/notiser/koparadress/${encodeURIComponent(n.individual_number)}`;
   // #374: the seller answers, and the buyer reads a rejection's reason, under Min besättning
-  if (n.kind === "forsaljning_begard" || n.kind === "forsaljning_avvisad")
+  if (
+    n.kind === "forsaljning_begard" ||
+    n.kind === "forsaljning_avvisad" ||
+    n.kind === "forsaljning_skickad"
+  )
     return n.herd
       ? `/stamboken/min-besattning?herd=${encodeURIComponent(n.herd)}`
       : "/stamboken/min-besattning";

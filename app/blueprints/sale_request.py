@@ -3,11 +3,12 @@
 import utils.data_access as da
 import utils.sale_request as sale_request
 from flask import Blueprint, jsonify, request, session
+from flask_login import current_user
 from utils.herd_tracking import HerdTrackingError
 from utils.individual_commands import IndividualRefused
 
 from .common import json_login_required, problem
-from .inbox import _command_problem, _invalidate
+from .inbox import _command_problem, _invalidate, _locked, _queue_worker
 
 sale_request_bp = Blueprint("sale_request", __name__, url_prefix="/api/v2")
 
@@ -98,3 +99,31 @@ def retract_request(request_id):
     except HerdTrackingError as exc:
         return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
     return jsonify({"state": "atertagen"}), 200
+
+
+# [Next.js] "Skapa försäljningsbegäran" (#374 step 2): the item's handler asks the herd holding the rabbit its
+# certificate is of to sell it to the item's herd; the item waits for the answer.
+@sale_request_bp.route("/inkorg/<int:item_id>/forsaljningsbegaran", methods=["POST"])
+@json_login_required
+@_queue_worker
+def create_from_item(item_id):
+    body = _body()
+
+    def make(item):
+        created = sale_request.create_for_item(
+            current_user,
+            item,
+            body.get("document"),
+            body.get("number"),
+            body.get("sale_date"),
+            body.get("seller"),
+            body.get("buyer"),
+        )
+        return jsonify({"id": created.id}), 201
+
+    try:
+        return _locked(item_id, make)
+    except sale_request.SaleRequestError as exc:
+        return _refused(exc)
+    except HerdTrackingError as exc:  # the lock helper's 409: the rabbit's litter changed meanwhile
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
