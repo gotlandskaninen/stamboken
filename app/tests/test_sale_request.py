@@ -531,6 +531,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         for action, body in (("godkann", {}), ("avvisa", {"reason": "Inte såld."})):
             with self.subTest(action):
                 db.SaleRequest.delete().execute()
+                db.InboxEvent.delete().where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED).execute()  # unsold
                 db.InboxItem.update(state="tagen", assigned_to=None).where(
                     db.InboxItem.id == self.queue_item.id
                 ).execute()
@@ -967,9 +968,11 @@ class TestSaleRequestFromItem(SaleRequestCase):
         inbox.close_if_done(self.reload(self.queue_item), self.manager)
         self.assertEqual(self.state(), "tagen")
         self.assertEqual(self.mails("inlasning.klar"), [])
-        self.as_(self.manager)  # nor by hand (Opus 2026-12-06, round 2)
-        response = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/lage", json={"state": "klar"})
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.SALES_WAITING))
+        self.as_(self.manager)  # nor by hand (Opus 2026-12-06, round 2), as Skräp or Dubblett either (Codex, round 3)
+        for state in ("klar", "skrap", "dubblett"):
+            body = {"state": state, "duplicate_of": self.queue_item.id + 1}
+            response = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/lage", json=body)
+            self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.SALES_WAITING), state)
         self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
         self.assertEqual(self.state(), "klar")
 
@@ -982,6 +985,28 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertIsNotNone(db.InboxDocument.get_by_id(self.document_id).done_at)
         self.assertEqual(self.detail(self.manager)["documents"][0]["sale_ended"], "godkand")  # still says so
         self.assertIsNone(self.detail(self.manager)["documents"][0]["held_elsewhere"])
+        self.assertEqual(self.from_item(user=self.manager, number=other.number).status_code, 409)
+
+    def test_a_certificate_dismissed_while_its_request_waits_keeps_the_sale(self):
+        # Codex 2026-12-06, round 3: the approval named no document, so Ångra avfärda let it sell another rabbit.
+        other, _ = self.second_document()  # left: the item stays open
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"
+        self.assertEqual(self.client.patch(url, json={"dismissed": True}).status_code, 200)
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        self.as_(self.helper)
+        self.assertEqual(self.client.patch(url, json={"dismissed": False}).status_code, 200)
+        document = db.InboxDocument.get_by_id(self.document_id)
+        self.assertIsNotNone(document.done_at)
+        self.assertIsNotNone(document.seller_member_id)
+        self.assertEqual(self.detail()["documents"][0]["sale_ended"], "godkand")
+        self.assertEqual(self.from_item(number=other.number).status_code, 409)
+
+    def test_a_certificate_opened_again_before_the_guard_sells_nothing_more(self):
+        # Codex 2026-12-06, round 3: v2.32.0's Ångra avfärda cleared done_at after an approval.
+        other, _ = self.direct_with_another_left()
+        db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == self.document_id).execute()
         self.assertEqual(self.from_item(user=self.manager, number=other.number).status_code, 409)
 
     def test_an_approved_certificate_names_the_seller_and_the_buyer(self):

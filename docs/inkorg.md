@@ -732,7 +732,8 @@ dokumentet blir klart (`inlasning.klar`). Öppnar genbanksansvarig eller admin e
 `note`, `dubblett` utan en annan post, `vantar_foralder` när inget dokument har `waiting_for`; 403 när
 någon annan än genbanksansvarig eller admin öppnar en stängd post; 409 när anroparen inte är
 handläggare, övergången inte finns eller ett meddelande har dokument som inte är klara (`Gör klart
-eller avfärda dokumenten först.`), eller `vantar_foralder` när varje nummer i `waiting_for` redan finns i
+eller avfärda dokumenten först.`), `klar`, `skrap` eller `dubblett` medan en försäljningsbegäran från posten
+väntar, eller `vantar_foralder` när varje nummer i `waiting_for` redan finns i
 Stamboken (numren tas då bort, se [Dokument](#dokument)).
 
 ## Dokument
@@ -1550,13 +1551,14 @@ intyget som andra skrivningar genom posten ("inlagd från foto av"), så posten 
 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
-dokumentet klart och tar bort försäljningen som lästes av fotot (händelsen får då `document`). Ett sparat
+dokumentet klart och tar bort försäljningen som lästes av fotot. Händelsen får `document`, också när
+dokumentet redan var avfärdat. Ett sparat
 intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så
 länge någon av dem väntar (#450). Annars flyttas posten bara medan den väntar på sina begäranden, alltså när
 ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Ingen av
 dem stänger posten medan en annan av postens begäranden väntar, och inte heller det sista dokumentet som blir
 klart på annat sätt (en bekräftad maskning, ett avfärdat foto). Ett godkännande skriver säljarens och köparens
-huvudmedlem på dokumentet, som när en försäljning sparas från det, så att radering av någon av dem hittar fotot. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
+huvudmedlem på dokumentet, också på ett avfärdat, som när en försäljning sparas från det, så att radering av någon av dem hittar fotot. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
 `forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
 har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
 köparen tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen `svar`, också när

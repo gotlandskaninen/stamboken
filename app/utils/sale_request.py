@@ -516,9 +516,10 @@ def _ended(request, state, user, told, note):
     sent = item.events.where(InboxEvent.kind == SENT, InboxEvent.detail.contains({"request": request.id})).first()
     document = item.documents.where(InboxDocument.id == (sent.detail or {}).get("document")).first() if sent else None
     done = {}
-    if state != "atertagen" and document and document.done_at is None and document.individual_id is None:
-        document.done_at = inbox.now()
-        inbox.drop_sale_reading(document)
+    if state != "atertagen" and document:  # one dismissed meanwhile too: the answer is its (sold_through_request)
+        if document.done_at is None and document.individual_id is None:
+            document.done_at = inbox.now()
+            inbox.drop_sale_reading(document)
         if state == "godkand":  # the photo names them: erasing either finds it (inbox_purge), as inbox.transferred
             document.seller_member = inbox.herd_holder(request.from_herd_id) or document.seller_member
             document.buyer_member = inbox.herd_holder(request.to_herd_id) or document.buyer_member
@@ -852,6 +853,8 @@ def _askable(item, document):
         return False
     if document.done_at is not None and not (document.public_path or document.herd_tracking_id):
         return False  # dismissed, or its request answered
+    if inbox.sold_through_request(document):
+        return False  # its sale approved, though opened again (v2.32.0 let Ångra avfärda do that)
     return not item.documents.where(InboxDocument.doc_type == "arsblankett").exists()
 
 

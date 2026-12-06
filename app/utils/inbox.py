@@ -755,7 +755,7 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
             raise InboxError(409, f"{names} finns redan i Stamboken. Posten väntar inte på någon förälder.", keep=True)
     if state == "klar" and item.documents.where(InboxDocument.done_at.is_null(True)).exists():
         raise InboxError(409, "Gör klart eller avfärda dokumenten först.")
-    if state == "klar" and sales_waiting(item):
+    if state in CLOSED_STATES and sales_waiting(item):  # Skräp and Dubblett too: the seller's yes would still sell
         raise InboxError(409, SALES_WAITING)
     item.duplicate_of = None
     if state == "dubblett":

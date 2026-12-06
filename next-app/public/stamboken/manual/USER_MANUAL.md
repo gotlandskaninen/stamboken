@@ -1644,7 +1644,8 @@ avvisad**, och ett godkänt intyg kan inte öppnas igen. Ligger en begäran som 
 genbanksansvarig, och är du genbanksansvarig, svarar du direkt i ärendet med **Svara i säljarens
 ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Är alla
 dokument klara men ärendet fortfarande öppet, klickar du **Klar**. Väntar en försäljningsbegäran
-från ärendet går det inte, och ärendet stängs själv när den är besvarad.
+från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när
+begäran är besvarad.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
 dagar, eller som säljaren inte kan få, blir ett ärende i kön med rubriken **Försäljningsbegäran**.
