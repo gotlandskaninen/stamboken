@@ -5,12 +5,24 @@ import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { BreedingList } from "@/components/herd/BreedingList";
 import {
   checkLitterOrder,
+  getLitterRoster,
   renumberLitters,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/components/herd/RegisterRabbitDialog", () => ({
-  RegisterRabbitDialog: () => <div data-testid="register-rabbit-dialog" />,
+  RegisterRabbitDialog: (props: {
+    bunny?: { id: number };
+    position?: number;
+    breeding: { id: number };
+  }) => (
+    <div
+      data-testid="register-rabbit-dialog"
+      data-breeding={props.breeding.id}
+      data-bunny={props.bunny?.id ?? ""}
+      data-position={props.position ?? ""}
+    />
+  ),
 }));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/min-besattning/actions",
@@ -19,6 +31,11 @@ vi.mock(
     checkLitterOrder: vi.fn(async () => ({
       success: true,
       data: { consistent: true, conflicts: [], digest: "d0" },
+    })),
+    getLitterRoster: vi.fn(async () => ({
+      success: true,
+      data: [],
+      unlisted: [],
     })),
     renumberLitters: vi.fn(async () => ({
       success: true,
@@ -273,6 +290,69 @@ describe("BreedingList's register button", () => {
         mockBreedings[1].id,
       ),
     );
+  });
+
+  const kit = (id: number, fate: string, individual: object | null = null) => ({
+    id,
+    breeding_id: 2,
+    slot_order: id,
+    observed_sex: null,
+    observed_color: null,
+    label: null,
+    notes: null,
+    fate,
+    provisional_number: null,
+    individual,
+  });
+  // The card's own roster reads it too, so the answer stays until the test is done
+  afterEach(() =>
+    vi.mocked(getLitterRoster).mockResolvedValue({
+      success: true,
+      data: [],
+      unlisted: [],
+    }),
+  );
+  const clickRegister = () => {
+    renderWithTheme(
+      <BreedingList
+        breedings={[{ ...mockBreedings[1], birth_date: "2025-05-06" }]}
+        isLoading={false}
+        canEdit
+        herdId="G1274"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    fireEvent.click(screen.getByRole("button", { name: "addRabbit.title" }));
+  };
+
+  it("opens the dialog with the litter's first open kit and its Nr", async () => {
+    vi.mocked(getLitterRoster).mockResolvedValue({
+      success: true,
+      data: [
+        kit(10, "died"),
+        kit(11, "undecided", { number: "G1274-2511" }),
+        kit(12, "undecided"),
+        kit(13, "undecided"),
+      ],
+      unlisted: [{ number: "G1274-2501" }],
+    } as never);
+    clickRegister();
+    const dialog = await screen.findByTestId("register-rabbit-dialog");
+    expect(dialog.dataset.bunny).toBe("12");
+    expect(dialog.dataset.position).toBe("4"); // one rabbit without a row, then rows 1-3
+    expect(dialog.dataset.breeding).toBe(String(mockBreedings[1].id));
+  });
+
+  it("opens the dialog with the litter alone when no kit is open", async () => {
+    vi.mocked(getLitterRoster).mockResolvedValue({
+      success: true,
+      data: [kit(10, "died"), kit(11, "kept_unregistered")],
+      unlisted: [],
+    } as never);
+    clickRegister();
+    const dialog = await screen.findByTestId("register-rabbit-dialog");
+    expect(dialog.dataset.bunny).toBe("");
+    expect(dialog.dataset.breeding).toBe(String(mockBreedings[1].id));
   });
 
   it("renumbers the year checked and the list shown (#397)", async () => {
