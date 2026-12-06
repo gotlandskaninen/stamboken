@@ -6,6 +6,7 @@ import {
   cleanup,
   fireEvent,
   waitFor,
+  act,
 } from "@testing-library/react";
 import { ColorPicker } from "@/components/herd/ColorPicker";
 import { TESTNYCKEL } from "../fargatlas/testnyckel";
@@ -190,6 +191,28 @@ describe("ColorPicker", () => {
       await screen.findByRole("heading", { name: "22 Viltgrå" }),
     ).toBeDefined();
     expect(screen.getByText("Testbeskrivning")).toBeDefined();
+  });
+
+  it("låter dialogens Tillbaka stänga ett öppet kort (drift #165)", async () => {
+    let closeOpen: (() => void) | null = null;
+    render(
+      <ColorPicker
+        options={options}
+        value="Viltgrå"
+        onChange={() => {}}
+        genebank="Gotlandskanin"
+        onDialogOpen={(close) => {
+          closeOpen = close;
+        }}
+      />,
+    );
+    expect(closeOpen).toBeNull(); // nothing open: Back closes the form
+    fireEvent.click(screen.getByRole("button", { name: "Visa färgen" }));
+    await screen.findByRole("dialog");
+    expect(closeOpen).not.toBeNull();
+    act(() => closeOpen!());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(closeOpen).toBeNull();
   });
 
   it("läser atlasen igen när kortet öppnas efter ett fel", async () => {

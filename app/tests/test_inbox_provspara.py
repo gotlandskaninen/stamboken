@@ -144,7 +144,7 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
         self.assertEqual((saved.status_code, saved.get_json()["detail"]), (400, "Kullen har 3 födda i Stamboken."))
 
     def test_the_date_rules_of_a_new_litter(self):
-        # The parents' litter born two days off: a second one within 35 days is refused, not created.
+        # The parents' litter born two days off: a second one within 26 days is refused, not created.
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 12), [], size=5)
         trial = self.trial(self.body())
         saved = self.call("spara", self.body())

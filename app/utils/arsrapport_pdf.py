@@ -55,7 +55,7 @@ def _sold_and_dead(herd, round_):
     year = round_.report_year
     first, last = date(year, 1, 1), date(year, 12, 31)
     report = arsrapport.current_report(herd, round_)
-    written = (  # the submissions' data by operation id: a sale or death given without its day shows its month (5.3)
+    written = (  # the submissions' data by operation id: a sale given without its day shows its month (5.3)
         {str(op): sub.data for sub in arsrapport._submissions(report) for op in sub.operation_ids}  # pylint: disable=protected-access
         if report
         else {}
@@ -83,14 +83,15 @@ def _sold_and_dead(herd, round_):
     ]
     deaths = Individual.select(Individual.id, Individual.death_date).where(Individual.death_date.between(first, last))
     dead = [
-        (row.id, row.death_date, arsrapport.dayless(written.get(str(latest_death_op(row.id))), row.id, "dod"))
+        (row.id, row.death_date, arsrapport.death_precision(row.id, latest_death_op(row.id)))
         for row in deaths.order_by(Individual.death_date, Individual.id)
         if arsrapport._holder_on(row.id, row.death_date, set()) == herd.id  # pylint: disable=protected-access
     ]
     numbers = _numbers([i for i, _, _ in sold + dead])
+    width = {arsrapport.DAY: 10, arsrapport.MONTH: 7, arsrapport.YEAR: 4}  # "2025-11-12", "2025-11", "2025"
     return (
         [{"number": numbers[i], "date": day.isoformat()[: 7 if dayless_ else 10]} for i, day, dayless_ in sold],
-        [{"number": numbers[i], "date": day.isoformat()[: 7 if dayless_ else 10]} for i, day, dayless_ in dead],
+        [{"number": numbers[i], "date": day.isoformat()[: width[precision]]} for i, day, precision in dead],
     )
 
 
@@ -219,6 +220,8 @@ def _disease(name, value):
 
 
 def _when(month):
-    return (
-        f"{month['ar']}-{month['manad']:02d}" + (f"-{month['dag']:02d}" if month.get("dag") else "") if month else None
-    )
+    """A death's or sale's date as given: "2025-05-12", "2025-05", or a death's year alone, "2025" (#167)."""
+    if not month:
+        return None
+    parts = [f"{month['ar']}"] + [f"{month[key]:02d}" for key in ("manad", "dag") if month.get(key)]
+    return "-".join(parts)

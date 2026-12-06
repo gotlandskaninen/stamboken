@@ -13,9 +13,10 @@ from datetime import date, datetime
 import utils.arsrapport as arsrapport
 import utils.database as db
 from utils.arsrapport import ArsrapportError, Effect, order, partial_date
+from utils.herd_tracking import latest_death_op
 from utils.individual_commands import ClearFields, RecordDeath, Undo, execute
 
-from tests.arsrapport_fixtures import ArsrapportTest
+from tests.arsrapport_fixtures import ArsrapportTest, _entry
 from tests.ht_helpers import _void, ht_row
 
 LAST = date(2025, 12, 31)
@@ -74,6 +75,8 @@ class TorrkorningTest(ArsrapportTest):
 
     def test_partial_date_without_day(self):  # a death and a sale alike
         assert partial_date(2025, 2, None, date(2026, 1, 10)) == date(2025, 2, 28)
+        assert partial_date(2025, None, None, date(2026, 1, 10)) == date(2025, 12, 31)  # a death's year alone (#167)
+        assert partial_date(2026, None, None, date(2026, 1, 10)) == date(2026, 1, 10)
         assert partial_date(2026, 1, None, date(2026, 1, 10)) == date(2026, 1, 10)
         assert partial_date(2025, 12, 24, date(2026, 1, 10)) == date(2025, 12, 24)
 
@@ -99,6 +102,10 @@ class TorrkorningTest(ArsrapportTest):
             arsrapport.parse_submission(self.body(self.kvar(a, vikt=2.8)), paper=False).rabbits[a.id].vikt, 2.8
         )
 
+        # a death's month is optional (#167, Jonas 2026-12-05)
+        year_only = arsrapport.parse_submission(self.body(self.dod(a, 2023, None)), paper=False).rabbits[a.id].dod
+        self.assertEqual((year_only["ar"], year_only["manad"], year_only["dag"]), (2023, None, None))
+
         paper = arsrapport.parse_submission(self.paper_body(), paper=True).paper
         self.assertEqual(paper["received_on"], date(2026, 1, 10))
         self.assertIsNone(paper["signed_on"])
@@ -112,6 +119,9 @@ class TorrkorningTest(ArsrapportTest):
             "vikt bool": self.body(self.kvar(a, vikt=True)),
             "dod without date": self.body(self.dod(a, 2025, 13)),
             "dod day zero": self.body(self.dod(a, 2025, 5, 0)),
+            "dod day without month": self.body(self.dod(a, 2025, None, 5)),
+            "sald without month": self.body(self.sald(a, "G9002", 2025, None)),
+            "huge year without month": self.body(self.dod(a, 10**20, None)),
             "sald day zero": self.body(self.sald(a, "G9002", 2025, 5, 0)),
             "huge year": self.body(self.dod(a, 10**20, 5)),
             "huge vikt": self.body(self.kvar(a, vikt=10**400)),
@@ -186,6 +196,21 @@ class TorrkorningTest(ArsrapportTest):
         execute(db.User.get_by_id(self.admin.id), dead.id, lambda ctx: [Undo(death_op, reason="Fel kanin")])
         self.assertEqual(arsrapport.current(report, kept.id), [Effect("weight", LAST, (2.8,))])
         self.assertEqual(arsrapport.current(report, dead.id), [])
+
+    def test_a_changed_note_keeps_the_day_a_death_resolved_to(self):  # Codex #167
+        (a,) = self.rabbits(self.h, 1)
+        report = self.reported(self.h, self.dod(a, 2026, None))  # resolved to today, 2026-01-15
+        before = self.parse(self.dod(a, 2026, None)).rabbits[a.id]
+        sub = self.parse(
+            _entry(a, "dod", dod={"ar": 2026, "manad": None, "dag": None, "slaktad": True, "anteckning": "x"})
+        )
+        entry = sub.rabbits[a.id]
+        (row,) = [r for r in arsrapport.report_list(self.h, 2025, report) if r["id"] == a.id]
+        later = date(2026, 2, 20)
+        want = arsrapport.wanted(entry, row, report, self.h, 2025, later)
+        remove, add = arsrapport.diff(arsrapport.current(report, a.id), want, LAST, before, entry)
+        self.assertEqual([e.date for e in remove + add if e.kind == "death"], [date(2026, 1, 15)] * 2)
+        self.assertEqual(next(e for e in add if e.kind == "death").value[1:], (True, "x"))
 
     def test_death_an_editor_replaced_or_cleared_is_not_current(self):  # review Important 1
         replaced, cleared, other = self.rabbits(self.h, 3)
@@ -416,6 +441,154 @@ class TorrkorningTest(ArsrapportTest):
         self.login("owner")
         response = self.api("POST", "/besattning/G9001/2025/skicka", **self.body(self.dod(a, 2026, 2)))
         self.assertEqual((response.status_code, response.get_json()["refusals"]), (422, refused))
+
+    def test_death_before_the_rabbit_is_last_known_alive_is_refused(self):  # #167; today is 2026-01-15
+        attested, changed, doe, dead, legacy = self.rabbits(self.h, 5, sexes=("female",))
+        (bought,) = self.rabbits(self.g9002, 1)
+        new_years_eve = date(2024, 12, 31)
+        ht_row("ATTESTATION", herd=self.h, individual=attested, herd_tracking_date=new_years_eve)
+        # written after the attestation, the same day: the attestation still holds (Codex)
+        ht_row("TRANSFER", from_herd=self.g9002, herd=self.h, individual=attested, herd_tracking_date=new_years_eve)
+        # the old app attested a rabbit on any day: one that died that day may say so (Opus)
+        ht_row("ATTESTATION", herd=self.h, individual=legacy, herd_tracking_date=date(2025, 3, 10))
+        ht_row("TRANSFER", from_herd=self.g9002, herd=self.h, individual=bought, herd_tracking_date=date(2025, 6, 10))
+        db.Breeding.create(breeding_herd_id=self.h, birth_date=date(2025, 5, 2), mother=doe, litter_size=1)
+        db.Individual.update(death_date=date(2026, 1, 5)).where(db.Individual.id == dead.id).execute()
+        # a later litter is wrong data, but the register's death stands and the report writes none (Opus)
+        db.Breeding.create(breeding_herd_id=self.h, birth_date=date(2026, 1, 10), mother=dead, litter_size=1)
+        self.reported(self.h, self.kvar(changed, vikt=2.8))  # the report's own 31/12 is not in the way
+
+        def refused(rabbit, *when):
+            result = self.dry(self.body(self.dod(rabbit, *when)))
+            return [r["code"] for r in result["refusals"] if r["individual_id"] == rabbit.id]
+
+        before = (
+            (attested, (2024, 12)),
+            (attested, (2024, 6, 1)),
+            (bought, (2025, 5, 31)),
+            (bought, (2025, 5)),
+            (doe, (2025, 5, 1)),
+            (doe, (2024, 10)),
+            (legacy, (2025, 3, 9)),
+            (attested, (2024, None)),  # its year alone is its last day: the reported 31/12 (#167)
+        )
+        for rabbit, when in before:
+            with self.subTest(rabbit=rabbit.number, when=when):
+                self.assertEqual(refused(rabbit, *when), ["dodsdatum_levde"])
+        message = {
+            r["individual_id"]: r["message"]
+            for rabbit, when in ((attested, (2024, 12)), (bought, (2025, 5)), (doe, (2025, 5, 1)))
+            for r in self.dry(self.body(self.dod(rabbit, *when)))["refusals"]
+            if r["individual_id"] == rabbit.id
+        }
+        self.assertEqual(
+            message,
+            {
+                attested.id: "Kaninen levde 31 december 2024 enligt en årsrapport. Välj ett senare datum.",
+                bought.id: "Stamboken visar att kaninen levde i juni 2025. Dödsdatumet kan inte vara tidigare.",
+                doe.id: "Stamboken visar att kaninen levde 2 maj 2025. Dödsdatumet kan inte vara tidigare.",
+            },
+        )
+        # a purchase counts from its month: a sale given without its day is stored on the month's last
+        after = (
+            (attested, (2025, 1)),
+            (bought, (2025, 6, 9)),
+            (bought, (2025, 6)),
+            (doe, (2025, 5, 2)),
+            (legacy, (2025, 3, 10)),
+            (attested, (2025, None)),
+            (bought, (2025, None)),
+            (changed, (2025, 6)),
+            (dead, (2026, 1)),
+            (dead, (2026, 1, 5)),
+        )
+        for rabbit, when in after:
+            with self.subTest(rabbit=rabbit.number, when=when):
+                self.assertEqual(refused(rabbit, *when), [])
+        # the register's own death date stays, so an answer that contradicts it is refused with that date
+        self.assertEqual(self.registered_refusals(dead, self.dod(dead, 2025, 12)), ["5 januari 2026"])
+        self.assertEqual(self.registered_refusals(dead, self.dod(dead, 2026, 1, 6)), ["5 januari 2026"])
+
+    def registered_refusals(self, rabbit, entry):
+        """The dates dodsdatum_registrerat names for `rabbit` when `entry` is dry-run."""
+        prefix, suffix = "Kaninen är redan registrerad som död ", ". Genbanksansvarig kan rätta det."
+        refusals = self.dry(self.body(entry))["refusals"]
+        mine = [r for r in refusals if r["individual_id"] == rabbit.id and r["code"] == "dodsdatum_registrerat"]
+        return [r["message"].removeprefix(prefix).removesuffix(suffix) for r in mine]
+
+    def test_answer_against_a_death_the_register_keeps(self):  # #167, Codex round 2
+        corrected, monthly = self.rabbits(self.h, 2)
+        self.reported(self.h, self.dod(corrected, 2025, 11))
+        admin = db.User.get_by_id(self.admin.id)
+        execute(admin, corrected.id, lambda ctx: [RecordDeath({"death_date": "2025-11-12"})])  # the editor's exact day
+        # a correction to kvar would attest a rabbit the register has dead on 31/12
+        self.assertEqual(self.registered_refusals(corrected, self.kvar(corrected, vikt=2.8)), ["12 november 2025"])
+        sold = self.sald(corrected, "G9002", 2026, 1, 10)  # a sale after 31/12 says it lived then too
+        self.assertEqual(self.registered_refusals(corrected, sold), ["12 november 2025"])
+        self.assertEqual(self.registered_refusals(corrected, self.dod(corrected, 2025, 11, slaktad=True)), [])
+        # the next year's report gave only the month: its day is made up, so any day in that month agrees, but not
+        # one after today (2026-01-15)
+        self.round(2026)
+        self.reported(self.h, self.dod(monthly, 2026, 1), year=2026)
+        self.assertEqual(self.registered_refusals(monthly, self.dod(monthly, 2026, 1, 8)), [])
+        self.assertEqual(self.registered_refusals(monthly, self.dod(monthly, 2025, 12)), ["i januari 2026"])
+        result = self.dry(self.body(self.dod(monthly, 2026, 1, 20)))
+        codes = [r["code"] for r in result["refusals"] if r["individual_id"] == monthly.id]
+        self.assertEqual(codes, ["dodsdatum_ogiltigt"])
+        self.assertEqual(self.registered_refusals(monthly, self.dod(monthly, 2026, None)), [])  # the year agrees
+
+    def test_answer_against_a_death_given_by_its_year(self):  # #167: a year alone (Jonas 2026-12-05)
+        (yearly,) = self.rabbits(self.h, 1)
+        self.round(2026)
+        self.reported(self.h, self.dod(yearly, 2026, None), year=2026)  # stored as today, 2026-01-15
+        self.assertEqual(db.Individual.get_by_id(yearly.id).death_date, date(2026, 1, 15))
+        self.assertEqual(self.registered_refusals(yearly, self.dod(yearly, 2026, 1, 3)), [])
+        self.assertEqual(self.registered_refusals(yearly, self.dod(yearly, 2025, 12)), ["2026"])
+        (row,) = [r for r in arsrapport.report_list(self.h, 2025) if r["id"] == yearly.id]
+        self.assertEqual(
+            (row["death_date"], row["death_day_known"], row["death_month_known"]), ("2026-01-15", False, False)
+        )
+        self.assertEqual(
+            self.dry(self.body(self.dod(yearly, 2027, None)))["refusals"][0]["code"], "dodsdatum_registrerat"
+        )
+
+    def test_register_death_after_a_report_changes_its_answers(self):  # #167, Codex round 3
+        reopened, precise = self.rabbits(self.h, 2)
+        # "Välj igen" leaves the rabbit in the report with no answer; the editor then registers its death
+        self.reported(self.h, (str(reopened.id), {"val": None}))
+        admin = db.User.get_by_id(self.admin.id)
+        execute(admin, reopened.id, lambda ctx: [RecordDeath({"death_date": "2025-11-20"})])
+        self.assertEqual(self.registered_refusals(reopened, self.kvar(reopened, vikt=2.8)), ["20 november 2025"])
+        # the next year's report gave January, then its day: the same date, so no new death, but the day is known
+        self.round(2026)
+        report = self.reported(self.h, self.dod(precise, 2026, 1), year=2026)
+        db.YearlyReportSubmission.create(
+            report=report,
+            submission_key=uuid.uuid4(),
+            created_at=arsrapport.now(),
+            source="login",
+            user=admin,
+            data=arsrapport.stored_body(self.body(self.dod(precise, 2026, 1, 15))),
+            request_hash="test",
+        )
+        self.assertEqual(self.registered_refusals(precise, self.dod(precise, 2026, 1, 8)), ["15 januari 2026"])
+
+    def test_precision_survives_an_answer_that_leaves_the_rabbit_out(self):  # #167, Opus on 35ddf26b
+        (left,) = self.rabbits(self.h, 1)
+        self.round(2026)
+        report = self.reported(self.h, self.dod(left, 2026, 1), year=2026)
+        # an Ändra that left the rabbit out (an ending genebank needs no answer) writes nothing: the death stays
+        db.YearlyReportSubmission.create(
+            report=report,
+            submission_key=uuid.uuid4(),
+            created_at=arsrapport.now(),
+            source="login",
+            user=db.User.get_by_id(self.admin.id),
+            data=arsrapport.stored_body(self.body(ending_genbank=True)),
+            request_hash="test",
+        )
+        self.assertEqual(self.registered_refusals(left, self.dod(left, 2026, 1, 8)), [])
+        self.assertEqual(arsrapport.death_precision(left.id, latest_death_op(left.id)), arsrapport.MONTH)
 
     def test_unknown_rabbit_and_defect(self):
         (a,) = self.rabbits(self.h, 1)

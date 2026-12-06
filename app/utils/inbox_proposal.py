@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 from utils.database import Breeding, Color, Herd, Individual, not_voided
 from utils.individual_commands import open_mating
-from utils.individual_number_v2 import number_check
+from utils.individual_number_v2 import DUPLICATE_LITTER_DAYS, number_check
 
 READ, DERIVED, DEVIATES, UNSURE = "läst", "härlett", "avviker", "osäker"
 # Each parent: its key on the certificate, its father's and its mother's, the sexes it may have, its label.
@@ -45,7 +45,8 @@ _NUMBER_CONFLICTS = {
     "position",
     "number_taken",
 }
-SAME_LITTER_DAYS = 35  # a litter of the same parents this close is the certificate's, registered on another date
+# A litter of the same parents this close is the certificate's, registered on another date (closer than 26 days)
+SAME_LITTER_DAYS = DUPLICATE_LITTER_DAYS
 MAX_LISTED = 5  # litters listed for the handler when nothing read picks one
 _DIGIT_FOR = str.maketrans({"S": "5", "s": "5", "O": "0", "o": "0", "l": "1", "I": "1", "|": "1"})
 # Why a number read was not found.

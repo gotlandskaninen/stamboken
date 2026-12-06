@@ -259,7 +259,7 @@ describe("paper omissions", () => {
     ).toBeNull();
   });
 
-  it("shows what a chosen row still needs before sending any answers", async () => {
+  it("asks for a death's year, sends it alone and shows what the server still needs (#167)", async () => {
     const a = completionActions();
     a.dryRunCompletion.mockImplementationOnce(() =>
       ok({
@@ -272,12 +272,13 @@ describe("paper omissions", () => {
     choose(1, "Finns kvar");
     choose(2, "Död");
     sendAnswer();
-    expect(within(row(2)).getByText("Välj månad.")).toBeTruthy();
+    expect(within(row(2)).getByText("Välj år.")).toBeTruthy(); // none preselected (Jonas 2026-12-05)
     expect(a.dryRunCompletion).not.toHaveBeenCalled();
-    fireEvent.change(within(row(2)).getByLabelText("Månad"), {
-      target: { value: "2" },
+    fireEvent.change(within(row(2)).getByLabelText("År"), {
+      target: { value: "2025" },
     });
     sendAnswer();
+    expect(within(row(2)).queryByText("Välj månad.")).toBeNull();
     expect(
       await within(row(1)).findByText(
         "Vuxna kaniner behöver vikt eller Ej vägd.",
@@ -2830,7 +2831,7 @@ describe("ReportForm", () => {
     ).toBe("");
   });
 
-  it("says what a half-filled death lacks and drops the row error when the row is edited", async () => {
+  it("drops a row's refusal when the row is edited", async () => {
     const a = actions();
     a.dryRun.mockImplementation(() =>
       ok({
@@ -2841,15 +2842,16 @@ describe("ReportForm", () => {
     );
     render(<ReportForm env="demo" view={view()} actions={a} />);
     choose(2, "Död");
+    fireEvent.change(within(row(2)).getByLabelText("År"), {
+      target: { value: "2026" },
+    });
     send();
     const box = (await screen.findByText("1 kanin är inte klar")).closest(
       "div",
     )!;
-    expect(box.textContent).toContain("Välj månad.");
-    expect(within(row(2)).getByText("Välj månad.")).toBeTruthy();
+    expect(box.textContent).not.toContain("Välj månad."); // a death's year is enough (#167)
     choose(2, "Finns kvar");
     expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
-    expect(within(row(2)).queryByText("Välj månad.")).toBeNull();
   });
 
   it("repeats the save state in the sticky bar, hidden from screen readers", () => {

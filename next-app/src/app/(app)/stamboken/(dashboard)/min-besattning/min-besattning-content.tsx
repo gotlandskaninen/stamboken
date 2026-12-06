@@ -185,12 +185,22 @@ export default function MinBesattningContent({
         // Reuse existing breeding record
         breedingId = existingBreeding.id;
       } else {
+        // The estimated mating, never before her latest litter in between: a doe can be mated the day she kindles
+        // (the server's estimated_mating). shortcut: sees only this herd's litters, so a doe that kindled in another
+        // herd less than 31 days before gets the server's refusal naming that litter; estimate on the server if it
+        // happens.
+        const kindled = (breedingList || [])
+          .filter((b: any) => b.mother === data.mother && b.birth_date)
+          .map((b: any) => String(b.birth_date).slice(0, 10))
+          .filter((d: string) => d >= data.breedingDate && d < data.birthDate)
+          .sort()
+          .pop();
         // Create new breeding event (date = estimated breeding date)
         const breedingResult = await registerBreedingAction(
           {
             father: data.father,
             mother: data.mother,
-            date: data.breedingDate,
+            date: kindled ?? data.breedingDate,
             notes: "",
             breeding_herd: data.breedingHerd,
           },
