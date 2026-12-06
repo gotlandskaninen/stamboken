@@ -27,3 +27,4 @@ rad här. Regler för dagligt arbete får också en rad med länk i `CLAUDE.md`.
 | [ADR-0018](0018-ett-organisationsprojekt-och-issues-som-ko.md) | Ett publikt organisationsprojekt, med issues som enda kö | förslag | 2026-11-10 |
 | [ADR-0019](0019-explicit-state-machines.md) | Explicita tillståndsmaskiner där en implicit har ett hål | förslag | 2026-11-15 |
 | [ADR-0020](0020-gamla-appen-stangs-en-funktion-i-taget.md) | Gamla appen stängs en funktion i taget | accepterad | 2026-11-23 |
+| [ADR-0021](0021-en-kanin-registreras-genom-register-rabbit.md) | En kanin registreras genom register_rabbit | accepterad | 2026-12-06 |
