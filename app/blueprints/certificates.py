@@ -43,8 +43,11 @@ logger = logging.getLogger("herdbook.cert_v2_api")
 
 certificates_bp = Blueprint("certificates_v2", __name__, url_prefix="/api")
 RABBIT_SWAPPED = "Kaninen med det här numret har bytts. Ladda om sidan och försök igen."
-SEX_REQUIRED = "Kaninens kön saknas. Fyll i om det är en hona eller en hane innan intyget skapas."
-COLOR_REQUIRED = "Kaninens färg saknas. Fyll i färgen innan intyget skapas."
+# Who fills it in: a breeder whose rabbit has moved can issue the certificate but not edit the rabbit.
+_WHO_FILLS_IN = "Det fylls i av besättningen där kaninen finns nu, eller av genbanksansvarig."
+SEX_REQUIRED = f"Kaninens kön saknas. Fyll i om det är en hona eller en hane innan intyget skapas. {_WHO_FILLS_IN}"
+COLOR_REQUIRED = f"Kaninens färg saknas. Fyll i färgen innan intyget skapas. {_WHO_FILLS_IN}"
+COLOR_FOREIGN = f"Kaninens färg finns inte i kaninens genbank. Rätta färgen innan intyget skapas. {_WHO_FILLS_IN}"
 LITTER_COUNT_PRELIMINARY = "litter_size6w_preliminary"  # a rule key; the page asks for the count
 
 
@@ -213,6 +216,8 @@ def issue_certificate(i_number):
                 raise _IndividualUpdateError({"message": SEX_REQUIRED})
             if filled.color_id is None:
                 raise _IndividualUpdateError({"message": COLOR_REQUIRED})
+            if filled.color.genebank_id != filled.origin_herd.genebank_id:
+                raise _IndividualUpdateError({"message": COLOR_FOREIGN})
             # update_individual mutates ind_dict in place (parents/color become
             # Peewee objects) — refetch the canonical dict before rendering, or
             # the PDF silently loses its pedigree. By id: the URL number may be stale.

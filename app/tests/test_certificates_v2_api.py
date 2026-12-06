@@ -1808,7 +1808,14 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         refused = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
         self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.COLOR_REQUIRED))
         self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
-        db.Individual.update(color=db.Color.select().first()).where(db.Individual.id == rabbit.id).execute()
+        # A colour of the other genebank is refused too, until it is corrected to the rabbit's own genebank's.
+        foreign = db.Color.create(name="Främmande", genebank=self.genebanks[1])
+        db.Individual.update(color=foreign).where(db.Individual.id == rabbit.id).execute()
+        refused = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.COLOR_FOREIGN))
+        self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
+        own = db.Color.create(name="Egen", genebank=self.genebanks[0])
+        db.Individual.update(color=own).where(db.Individual.id == rabbit.id).execute()
         retried = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
         self.assertEqual(retried.status_code, 201, retried.get_json())
 
