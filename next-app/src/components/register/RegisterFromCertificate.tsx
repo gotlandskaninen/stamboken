@@ -190,7 +190,6 @@ const WHERE: [Where, string][] = [
 const SEXES: [string, string][] = [
   ["female", "Hona"],
   ["male", "Hane"],
-  ["", "Inte angivet"],
 ];
 const ADD_PARENT: Record<Parent, string> = {
   mother: "Lägg till modern från hennes intyg nu",
@@ -431,6 +430,10 @@ export function RegisterFromCertificate({
       className={`${styles.card} ${member ? report.memberFields : ""}`}
       onSubmit={(e) => {
         e.preventDefault();
+        if (member && mode === "ny_kanin" && !form.sex) {
+          setErrors({ sex: "Välj hona eller hane." });
+          return;
+        }
         submit();
       }}
     >
@@ -476,12 +479,20 @@ export function RegisterFromCertificate({
                             type="radio"
                             name={sexName}
                             checked={form.sex === value}
-                            onChange={() => onChange("sex", value)}
+                            onChange={() => {
+                              onChange("sex", value);
+                              setErrors((e) => ({ ...e, sex: undefined }));
+                            }}
                           />
                           <span>{label}</span>
                         </label>
                       ))}
                     </div>
+                    {errors.sex && (
+                      <p className={report.errorText} role="alert">
+                        {errors.sex}
+                      </p>
+                    )}
                   </fieldset>
                 </Field>
               ) : (

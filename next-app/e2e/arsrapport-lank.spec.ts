@@ -336,6 +336,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await field(/^Individnummer på pappret/).fill("M9202-2511");
   await field(/^Intygsnummer/).fill("E2E-2511");
   await field(/^Namn/).fill("Ungen");
+  await dialog.getByLabel("Hona", { exact: true }).check();
   await field(/^Födelsedatum/).fill("2025-06-20");
   await field(/^Far(?!-)/).fill("M9202-2412");
   await field(/^Antal födda/).fill("4");
