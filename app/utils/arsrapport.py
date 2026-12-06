@@ -672,6 +672,12 @@ def _listed_or_sold(herd, year, listed):
     return set(listed) | {rabbit for (rabbit,) in sold.tuples()}
 
 
+def _death_known(individual_id, death):
+    """report_list's death_day_known and death_month_known for the rabbit's death `death` (None: none shown)."""
+    precision = DAY if death is None else death_precision(individual_id, latest_death_op(individual_id))
+    return {"death_day_known": precision == DAY, "death_month_known": precision >= MONTH}
+
+
 def report_list(herd, year, report=None):
     """
     ReportView.rabbits, sorted on number: the 5.2 list plus every rabbit in the report's latest submission (D3b).
@@ -717,10 +723,8 @@ def report_list(herd, year, report=None):
             "adult": birth is None or birth < date(year, 1, 1),
             "last_reported": None,
             "death_date": _iso(death) if death is not None and death > last else None,
-            # a death the report wrote without its day: its month only (5.3)
-            "death_day_known": death is None
-            or death <= last
-            or not dayless(written.get(str(latest_death_op(rabbit["id"]))), rabbit["id"], "dod"),
+            # a report's death without its day shows its month, without its month its year (5.3, #167)
+            **_death_known(rabbit["id"], death if death is not None and death > last else None),
             "state": "att_valja",
             "later": None,
             "kopt": None,
@@ -1888,15 +1892,25 @@ def _vikt(value):
     raise _bad("vikt", "Ange vikten i kilo, till exempel 2,8.")
 
 
-def _month(value, field_, extra):
-    """{ar, manad, dag|null} of a real date, the day optional (5.3); the keys of `extra` are the caller's."""
+def _month(value, field_, extra, year_only=False):
+    """
+    {ar, manad|null, dag|null} of a real date, the day optional (5.3), and the month too when `year_only` (a death,
+    #167: then the day goes with it); the keys of `extra` are the caller's.
+    """
     value = _keys(value, ("ar", "manad", "dag", *extra), field_)
     ar, manad, dag = value.get("ar"), value.get("manad"), value.get("dag")
     try:
-        if not (_is_int(ar) and _is_int(manad) and (dag is None or _is_int(dag))):
+        if not (_is_int(ar) and (dag is None or _is_int(dag))):
             raise ValueError
-        date(ar, manad, 1 if dag is None else dag)
+        if manad is None and year_only and dag is None:
+            date(ar, 1, 1)
+        elif not _is_int(manad):
+            raise ValueError
+        else:
+            date(ar, manad, 1 if dag is None else dag)
     except (ValueError, OverflowError) as exc:
+        if year_only:
+            raise _bad(field_, "Ange året, och månaden och dagen om de är kända.") from exc
         raise _bad(field_, "Ange år och månad, och dagen om den är känd.") from exc
     return {"ar": ar, "manad": manad, "dag": dag}
 
@@ -1915,7 +1929,7 @@ def _entry(key, raw):
         raise _bad("hull", "Hullet är mager, normal eller fet.")
     dod = sald = None  # the details of another choice are left behind
     if val == "dod":
-        dod = _month(raw.get("dod"), "dod", ("slaktad", "anteckning"))
+        dod = _month(raw.get("dod"), "dod", ("slaktad", "anteckning"), year_only=True)
         slaktad = raw["dod"].get("slaktad", False)
         if not isinstance(slaktad, bool):
             raise _bad("dod", "Slaktad är ja eller nej.")
@@ -2052,9 +2066,14 @@ def parse_submission(body: dict, *, paper: bool) -> Submission:
 
 
 def partial_date(ar, manad, dag, on: date) -> date:
-    """A death's or a sale's date (5.3): without the day, the month's last day, or `on` when that is earlier."""
+    """
+    A death's or a sale's date (5.3): without the day, the month's last day, and without the month (a death, #167,
+    Jonas 2026-12-05), the year's, or `on` when that is earlier.
+    """
     if dag is not None:
         return date(ar, manad, dag)
+    if manad is None:
+        return min(date(ar, 12, 31), on)
     return min(date(ar, manad, calendar.monthrange(ar, manad)[1]), on)
 
 
@@ -2091,10 +2110,47 @@ def _holder_on(individual_id, day, ops):
     return holder or Individual.select(Individual.origin_herd).where(Individual.id == individual_id).scalar()
 
 
+DAY, MONTH, YEAR = 3, 2, 1  # how much of a death date is known: the parts of (year, month, day) that are real
+
+
+def death_precision(individual_id, op):
+    """
+    How much of the date the rabbit's death `op` (a RecordDeath) wrote is known (5.3, #167): DAY, or MONTH or YEAR
+    for a report's death given without them, whose register date fills them in. A report's latest answer of Död for
+    the rabbit holds it, as a day added to the same date writes no new death (diff); an Ändra that left the rabbit
+    out leaves the answer before it (Opus). DAY for a death no report wrote.
+    """
+    source = YearlyReportSubmission.select(YearlyReportSubmission.report).where(
+        YearlyReportSubmission.operation_ids.contains_any(str(op))
+    )
+    submissions = (
+        YearlyReportSubmission.select(YearlyReportSubmission.data)
+        .where(YearlyReportSubmission.report.in_(source))
+        .order_by(YearlyReportSubmission.id.desc())
+    )
+    for (data,) in submissions.tuples():
+        entry = ((data or {}).get("rabbits") or {}).get(str(individual_id))
+        dod = entry.get("dod") if isinstance(entry, dict) else None
+        if isinstance(dod, dict):
+            return DAY if dod.get("dag") is not None else MONTH if dod.get("manad") is not None else YEAR
+    return DAY
+
+
+def death_text(day, precision):
+    """A death date as Swedish text, as much of it as is known: "12 november 2025", "i november 2025", "2025"."""
+    return {DAY: sv_date(day), MONTH: f"i {sv_date(day, month_only=True)}", YEAR: str(day.year)}[precision]
+
+
 def _registered_death(individual_id, ops):
-    """The register has a death date the report did not write: RecordDeath never overwrites it with a month."""
+    """
+    The register's death the report did not write, as (day, death_precision), else None: RecordDeath never
+    overwrites it.
+    """
     died = Individual.select(Individual.death_date).where(Individual.id == individual_id).scalar()
-    return died is not None and str(latest_death_op(individual_id)) not in ops
+    op = died is not None and str(latest_death_op(individual_id))
+    if not op or op in ops:
+        return None
+    return coerce_date(died), death_precision(individual_id, op)
 
 
 def _sale_code(herd, till):
@@ -2194,9 +2250,14 @@ def current(report, individual_id) -> list[Effect]:
     return effects
 
 
+def same_date(a, b) -> bool:
+    """The same date as entered, including an omitted month or day."""
+    return all(a[key] == b[key] for key in ("ar", "manad", "dag"))
+
+
 def same_sale(a, b) -> bool:
     """The same buyer herd and date as entered, including an omitted day."""
-    return bool(a and b) and all(a[key] == b[key] for key in ("till", "ar", "manad", "dag"))
+    return bool(a and b) and a["till"] == b["till"] and same_date(a, b)
 
 
 def _proposals(report):
@@ -2228,8 +2289,10 @@ def diff(cur, want, last, prev_entry=None, entry=None) -> tuple[list[Effect], li
     latest submission as `prev_entry` (always with `entry`). Pure. Once a row goes, every later one comes off too,
     so that each void hits the latest row, and the wanted ones from there on are written again.
     """
-    if prev_entry and prev_entry.dod == entry.dod:  # same raw input: do not re-resolve the death date
-        want = [next((c for c in cur if c.kind == "death"), w) if w.kind == "death" else w for w in want]
+    # the same date as entered keeps the day it resolved to (5.3), while Slaktad or the note may change (Codex #167)
+    kept = next((c for c in cur if c.kind == "death"), None)
+    if kept and prev_entry and prev_entry.dod and entry.dod and same_date(prev_entry.dod, entry.dod):
+        want = [Effect("death", kept.date, (kept.date, *w.value[1:])) if w.kind == "death" else w for w in want]
     fixed = bool(entry and entry.sald and entry.sald.get("kopare") is not None)
     if prev_entry and same_sale(prev_entry.sald, entry.sald):  # a correction keeps the date
         want = [next((c for c in cur if c.kind == "transfer"), w) if w.kind == "transfer" else w for w in want]
@@ -2315,6 +2378,47 @@ def _vikt_ovanlig(individual_id, vikt):
     return Refusal(individual_id, "vikt_ovanlig", f"Stämmer {format(vikt, 'g').replace('.', ',')} kg?")
 
 
+def _last_sign(individual_id, ops):
+    """
+    The latest day the rabbit is known alive as (day, strict, month_only), or None: its active life-sign rows outside
+    `ops` (D3b) and the births of its litters as the mother. Strict on a 31/12 attestation, a report's: the rabbit
+    lived that day.
+    shortcut: a purchase counts from the first of its month, as a sale given without its day is stored on the month's
+    last (5.3); read the sale's submission if a death earlier in the purchase month must be refused.
+    """
+    rows = HerdTracking.select(HerdTracking.kind, HerdTracking.herd_tracking_date, HerdTracking.operation_id).where(
+        HerdTracking.individual == individual_id, ht_not_voided(), HerdTracking.kind.in_(LIFE_SIGN_KINDS)
+    )
+    signs = []
+    for row in rows:
+        if str(row.operation_id) not in ops:
+            day = coerce_date(row.herd_tracking_date)
+            report = row.kind == "ATTESTATION" and (day.month, day.day) == (12, 31)  # legacy attested any day
+            bought = row.kind == "TRANSFER"
+            signs.append((day.replace(day=1) if bought else day, report, bought))
+    litter = Breeding.select(fn.MAX(Breeding.birth_date)).where(Breeding.mother == individual_id).scalar()
+    if litter is not None:
+        signs.append((coerce_date(litter), False, False))
+    return max(signs, default=None)
+
+
+def _lived_after(individual_id, dod, ops, on):
+    """#167: the refusal of a death before the day the rabbit is last known alive (_last_sign), with that day."""
+    sign = _last_sign(individual_id, ops)
+    if sign is None:
+        return None
+    seen, strict, month_only = sign
+    died = partial_date(dod["ar"], dod["manad"], dod["dag"], on)
+    if died > seen or (died == seen and not strict):
+        return None
+    if strict:
+        text = f"Kaninen levde {sv_date(seen)} enligt en årsrapport. Välj ett senare datum."
+    else:
+        when = f"i {sv_date(seen, month_only=True)}" if month_only else sv_date(seen)
+        text = f"Stamboken visar att kaninen levde {when}. Dödsdatumet kan inte vara tidigare."
+    return _refusal(individual_id, "dodsdatum_levde", text)
+
+
 def _death_possible(dod, birth, on):
     """
     Codex 3: the death's resolved date is on or after the birth (`birth`, report_list's ISO date) and not after `on`,
@@ -2322,7 +2426,7 @@ def _death_possible(dod, birth, on):
     """
     died = partial_date(dod["ar"], dod["manad"], dod["dag"], on)
     return (
-        (dod["ar"], dod["manad"]) <= (on.year, on.month)
+        (dod["ar"], dod["manad"] or 1) <= (on.year, on.month)
         and died <= on
         and not (birth and died < date.fromisoformat(birth))
     )
@@ -2600,8 +2704,31 @@ def check(
             remove, add = diff(current(report, rabbit), [], last, before, entry)
             refusals += _register_refusals(rabbit, remove, add, ops, access.role == "admin")
             continue
+        # The register's own death stays (wanted), so the answer must agree with it (Codex #167): a death in its day,
+        # or its month when that is all it knows, and an answer that it lived on 31/12 (kvar, a sale after it) only if
+        # it died after. A rabbit dead by then is on the list only through the report's last submission (_listed_5_2),
+        # a "Välj igen" one too, so a first such answer costs no query. A death that agrees writes nothing, so the
+        # latest life sign does not apply to it (Opus #167); birth and today still do, as the answer is stored.
+        told = latest is not None and str(rabbit) in (latest.get("rabbits") or {})
+        registered = (entry.dod or (_lived(entry, last, on) and told)) and _registered_death(rabbit, ops)
+        if registered:
+            day, precision = registered
+            if entry.dod:  # each part both give is the same: year, then month, then day
+                given = (entry.dod["ar"], entry.dod["manad"], entry.dod["dag"])
+                known = (day.year, day.month, day.day)[:precision]
+                agrees = all(part is None or part == real for part, real in zip(given, known, strict=False))
+            else:
+                agrees = day > last
+            if not agrees:
+                when = death_text(day, precision)
+                text = f"Kaninen är redan registrerad som död {when}. Genbanksansvarig kan rätta det."
+                refusals.append(_refusal(rabbit, "dodsdatum_registrerat", text))
+                continue
         if entry.dod and not _death_possible(entry.dod, row["birth_date"], on):
             refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt"))
+            continue
+        if entry.dod and not registered and (refusal := _lived_after(rabbit, entry.dod, ops, on)):
+            refusals.append(refusal)
             continue
         if _lived(entry, last, on) and _holder_on(rabbit, last, ops) != herd.id:  # 5.4 point 1, before the attest
             refusals.append(_refusal(rabbit, "inte_innehavare"))

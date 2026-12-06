@@ -70,6 +70,21 @@ function BoughtBadge({ kopt }: { kopt: NonNullable<RabbitView["kopt"]> }) {
   );
 }
 
+// The death's years: from the birth to the year after the report's, and the entry's own first when it is not
+// among them (a draft's). Without a birth date, from the last report's year or the year before, the earlier.
+export function deathYears(
+  r: RabbitView,
+  year: number,
+  chosen: number | null,
+): number[] {
+  const yearOf = (iso: string) => Number(iso.slice(0, 4));
+  const first = r.birth_date
+    ? yearOf(r.birth_date)
+    : Math.min(r.last_reported ? yearOf(r.last_reported) : year, year - 1);
+  const years = Array.from({ length: year + 2 - first }, (_, i) => first + i);
+  return chosen === null || years.includes(chosen) ? years : [chosen, ...years];
+}
+
 function RabbitRowImpl({
   r,
   entry,
@@ -100,7 +115,7 @@ function RabbitRowImpl({
       val,
       dod:
         val === "dod" && !e.dod
-          ? { ar: year, manad: null, dag: null, slaktad: false, anteckning: "" }
+          ? { ar: null, manad: null, dag: null, slaktad: false, anteckning: "" }
           : e.dod,
     });
   };
@@ -138,7 +153,8 @@ function RabbitRowImpl({
       <p className={styles.meta}>{meta}</p>
       {r.death_date && (
         <p className={styles.meta}>
-          Dödsfall registrerat {fmtDayOrMonth(r.death_date, r.death_day_known)}
+          Dödsfall registrerat{" "}
+          {fmtDayOrMonth(r.death_date, r.death_day_known, r.death_month_known)}
         </p>
       )}
 
@@ -347,14 +363,25 @@ function RabbitRowImpl({
             <label className={styles.label}>
               År
               <select
+                id={`year-${r.id}`}
+                data-paper-field="year"
                 className={`${styles.field} ${styles.btn}`}
                 style={{ width: "100%" }}
-                value={e.dod.ar}
+                data-need={e.dod.ar === null || undefined}
+                value={e.dod.ar ?? ""}
                 onChange={(ev) =>
-                  set({ dod: { ...e.dod!, ar: Number(ev.target.value) } })
+                  set({
+                    dod: {
+                      ...e.dod!,
+                      ar: ev.target.value ? Number(ev.target.value) : null,
+                    },
+                  })
                 }
               >
-                {[year, year + 1].map((y) => (
+                <option value="">Välj år</option>
+                {/* #167 (Jonas 2026-12-05): any year from the birth; the server refuses one before the rabbit
+                    was last known alive, and names that day */}
+                {deathYears(r, year, e.dod.ar).map((y) => (
                   <option key={y} value={y}>
                     {y}
                   </option>
@@ -362,24 +389,24 @@ function RabbitRowImpl({
               </select>
             </label>
             <label className={styles.label}>
-              Månad
+              Månad (frivillig)
               <select
                 id={`month-${r.id}`}
                 data-paper-field="month"
                 className={styles.field}
                 style={{ width: "100%" }}
-                data-need={e.dod.manad === null || undefined}
                 value={e.dod.manad ?? ""}
                 onChange={(ev) =>
                   set({
                     dod: {
                       ...e.dod!,
                       manad: ev.target.value ? Number(ev.target.value) : null,
+                      dag: ev.target.value ? e.dod!.dag : null,
                     },
                   })
                 }
               >
-                <option value="">Välj månad</option>
+                <option value="">Ingen uppgift</option>
                 {MONTHS.map((m, i) => (
                   <option key={m} value={i + 1}>
                     {m}
@@ -396,6 +423,8 @@ function RabbitRowImpl({
                 style={{ width: "100%", boxSizing: "border-box" }}
                 inputMode="numeric"
                 maxLength={2}
+                // a day goes with its month; an older draft's day without one stays editable (Opus #167)
+                disabled={e.dod.manad === null && e.dod.dag === null}
                 value={e.dod.dag ?? ""}
                 onChange={(ev) => {
                   const d = ev.target.value.replace(/\D/g, "");

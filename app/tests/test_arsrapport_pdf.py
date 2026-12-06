@@ -100,6 +100,17 @@ class PdfTest(ArsrapportTest):
                 self.assertIn(name, fonts)
             self.assertNotIn("DejaVu", fonts)
 
+    def test_receipt_shows_a_death_by_what_was_given(self):  # #167: a year alone, a month, a day
+        by_year, by_month, by_day = self.rabbits(self.h, 3)
+        report = self.reported(
+            self.h, self.dod(by_year, 2025, None), self.dod(by_month, 2025, 6), self.dod(by_day, 2025, 6, 3)
+        )
+        receipt = render_text(receipt_context(report, arsrapport._submissions(report)[-1]))  # pylint: disable=protected-access
+        for number, when in ((by_year, "2025"), (by_month, "2025-06"), (by_day, "2025-06-03")):
+            line = next(line for line in receipt.splitlines() if number.number in line)
+            self.assertIn(when, line)
+        self.assertNotIn("2025-12-31", receipt)
+
     def test_text_versions_carry_the_same_facts_as_the_pdfs(self):
         kept, sold = self.rabbits(self.h, 2)
         db.Breeding.create(

@@ -980,6 +980,7 @@ export function ReportForm({
         other_reason: null,
         reason_text: `ejvagd-text-${id}`,
         hull: `hull-${id}`,
+        year: `year-${id}`,
         month: `month-${id}`,
         day: `dag-${id}`,
         slaktad: `slaktad-${id}-ja`,
@@ -2901,7 +2902,7 @@ export function ReportForm({
               if (where === "sald") onSell(rabbit.id);
               else if (where === "dod") {
                 const dod = {
-                  ar: year,
+                  ar: null, // the member picks the year (Jonas 2026-12-05)
                   manad: null,
                   dag: null,
                   slaktad: false,

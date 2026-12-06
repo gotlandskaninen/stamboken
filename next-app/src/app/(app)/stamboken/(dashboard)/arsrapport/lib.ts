@@ -37,6 +37,7 @@ export interface RabbitView {
   last_reported: string | null;
   death_date: string | null;
   death_day_known: boolean; // false: the report gave it without its day, so its month is shown
+  death_month_known: boolean; // false: the report gave its year alone, so the year is shown (#167)
   state: "att_valja" | "redan_rapporterad" | "via_flytt";
   // day_known false: the report's sale dialog gave it without its day, so its month is shown
   later: { kind: string; date: string; day_known?: boolean } | null;
@@ -339,7 +340,7 @@ export interface MyReport {
 // (BuyerFields, ADR-0016).
 export type Buyer = SaleBuyer;
 export interface DodState {
-  ar: number;
+  ar: number | null; // none until the member picks it (Jonas 2026-12-05)
   manad: number | null;
   dag: number | null;
   slaktad: boolean;
@@ -384,7 +385,7 @@ export interface BodyEntry {
   vikt?: number | string | null;
   ej_vagd?: string | null;
   hull?: Hull | null;
-  dod?: Omit<DodState, "manad"> & { manad: number };
+  dod?: Omit<DodState, "ar"> & { ar: number };
   sald?: {
     till: string;
     ar: number;
@@ -553,7 +554,7 @@ export const emptyState = (): FormState => ({
 // A choice that still lacks what the API needs counts as no choice.
 const complete = (e: Entry) =>
   e.val === "dod"
-    ? e.dod?.manad != null
+    ? e.dod?.ar != null && (e.dod.manad != null || e.dod.dag == null) // a year is enough, a day needs its month (#167)
     : e.val === "sald"
       ? !!e.sald?.till && e.sald.manad != null
       : e.val !== null;
@@ -573,7 +574,8 @@ export function withoutGoneBuyer(e: Entry): Entry {
 export function incompleteText(e: Entry | undefined): string | null {
   if (!e || complete(e)) return null;
   if (e.val === "sald" && !e.sald?.till) return "Ange köparen.";
-  if (e.val === "dod" || e.val === "sald") return "Välj månad.";
+  if (e.val === "dod" && e.dod?.ar == null) return "Välj år.";
+  if (e.val === "sald" || e.val === "dod") return "Välj månad.";
   return null;
 }
 
@@ -581,16 +583,24 @@ export function incompleteText(e: Entry | undefined): string | null {
 // touches the field the refusal is about, or the row became klar under a local
 // check that covers it. Server-only refusals stay until their field changes.
 // A death date the server would accept: not after today (Stockholm), not before the birth. Without a day the
-// server takes the month's last day, or today if earlier.
+// server takes the month's last day, or today if earlier. The day the rabbit is last known alive the server checks
+// alone (dodsdatum_levde, #167).
 export function deathDateOk(
-  d: { ar: number; manad: number | null; dag: number | null } | null,
+  d: { ar: number | null; manad: number | null; dag: number | null } | null,
   birth: string | null | undefined,
   today: string = todayStockholm(),
 ): boolean {
-  if (!d || d.manad == null) return true;
-  const ym = `${d.ar}-${String(d.manad).padStart(2, "0")}`;
+  if (!d || d.ar == null) return true; // no year yet: incomplete, not wrong
+  const ym = `${d.ar}-${String(d.manad ?? 1).padStart(2, "0")}`;
   if (ym > today.slice(0, 7)) return false;
-  const iso = eventDate(d, today)!;
+  // a year alone is its last day, or today when that is earlier (#167)
+  const end = `${d.ar}-12-31`;
+  const iso =
+    d.manad == null
+      ? end > today
+        ? today
+        : end
+      : eventDate({ ...d, ar: d.ar }, today)!;
   return iso <= today && (!birth || iso >= birth.slice(0, 10));
 }
 
@@ -612,7 +622,7 @@ export function editClears(
   birth?: string | null,
 ): boolean {
   const date = (
-    a?: { ar: number; manad: number | null; dag: number | null } | null,
+    a?: { ar: number | null; manad: number | null; dag: number | null } | null,
   ) => (a ? `${a.ar}-${a.manad}-${a.dag}` : "");
   const dateChanged =
     ("dod" in patch && date(patch.dod) !== date(before.dod)) ||
@@ -622,6 +632,9 @@ export function editClears(
       return (
         dateChanged && deathDateOk({ ...before, ...patch }.dod ?? null, birth)
       );
+    case "dodsdatum_levde": // dates only the server knows (#167)
+    case "dodsdatum_registrerat":
+      return dateChanged || ("val" in patch && patch.val !== before.val);
     case "vikt_saknas":
     case "vikt_ogiltig":
       return (
@@ -720,7 +733,8 @@ export function isDone(
   submitted?: BodyEntry["sald"] | null, // the rabbit's sale in report.submitted
   canSell = true,
 ): boolean {
-  if (ending) return true; // 5.7: an ending genebank needs neither choice nor weight
+  // 5.7: an ending genebank needs neither choice nor weight, but a Död it chose needs its year (Opus #167)
+  if (ending) return !e?.val || complete(e);
   if (!e || e.val === null) return r.state !== "att_valja";
   if (e.val === "ej_angiven") return true; // P44: kept from a paper submission
   if (!complete(e)) return false;
@@ -753,8 +767,8 @@ function bodyEntry(e: Entry): BodyEntry | null {
     return {
       val: "dod",
       dod: {
-        ar: d.ar,
-        manad: d.manad!,
+        ar: d.ar!,
+        manad: d.manad,
         dag: d.dag,
         slaktad: d.slaktad,
         anteckning: d.anteckning,
@@ -860,7 +874,7 @@ function pickEntry(raw: unknown): Entry {
       (["low", "normal", "high"] as const).find((h) => h === e.hull) ?? null,
     dod: dod
       ? {
-          ar: num(dod.ar) ?? 0,
+          ar: num(dod.ar),
           manad: num(dod.manad),
           dag: num(dod.dag),
           slaktad: !!dod.slaktad,
@@ -999,14 +1013,20 @@ export const fmtDate = (iso: string): string =>
     timeZone: iso.length > 10 ? STOCKHOLM : "UTC",
   }).format(new Date(iso));
 // A sale or death given without its day has a made-up one in the register (5.3): its month only, "maj 2025".
-export const fmtDayOrMonth = (iso: string, dayKnown: boolean): string =>
-  dayKnown
-    ? fmtDate(iso)
-    : new Intl.DateTimeFormat("sv-SE", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(new Date(iso));
+export const fmtDayOrMonth = (
+  iso: string,
+  dayKnown: boolean,
+  monthKnown = true,
+): string =>
+  !monthKnown
+    ? iso.slice(0, 4)
+    : dayKnown
+      ? fmtDate(iso)
+      : new Intl.DateTimeFormat("sv-SE", {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(new Date(iso));
 // Today's calendar date in Stockholm, "YYYY-MM-DD" (sv-SE formats that way).
 export const todayStockholm = (): string =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: STOCKHOLM }).format(new Date());
@@ -1169,6 +1189,7 @@ export type PaperField =
   | "other_reason"
   | "reason_text"
   | "hull"
+  | "year"
   | "month"
   | "day"
   | "slaktad"
@@ -1181,7 +1202,7 @@ export interface PaperState {
 const VAL_KEYS: Record<string, Val> = { "1": "kvar", "2": "dod", "3": "sald" };
 const AFTER_VAL: Record<string, PaperField> = {
   kvar: "vikt",
-  dod: "month",
+  dod: "year",
   sald: "sold",
 };
 export function paperKey(
@@ -1207,6 +1228,9 @@ export function paperKey(
       return { ...state, field: "reason" };
     if (field === "other_reason") return { ...state, field: "reason_text" };
     if (field === "reason_text" && needsReason) return state;
+    // a death's year, then its month (Jonas 2026-12-05: the year is the member's choice, the month optional)
+    if (field === "year")
+      return needsReason ? state : { ...state, field: "month" };
     if (field !== "val") return { ...state, field: "number" };
   }
   return state;

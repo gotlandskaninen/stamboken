@@ -18,7 +18,7 @@ const at = (field: PaperState["field"], val: PaperState["val"] = null) => ({
 describe("paperKey", () => {
   it("1, 2 and 3 choose on the radio group and move on", () => {
     expect(paperKey(at("val"), "1")).toEqual(at("vikt", "kvar"));
-    expect(paperKey(at("val"), "2")).toEqual(at("month", "dod"));
+    expect(paperKey(at("val"), "2")).toEqual(at("year", "dod")); // the year first (Jonas 2026-12-05)
     expect(paperKey(at("val"), "3")).toEqual(at("sold", "sald"));
   });
 
