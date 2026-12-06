@@ -98,6 +98,7 @@ NOTICE_TEXTS = {
 }
 SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)
 SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once it is done
+SALE_SELLER_MAILS = ("forsaljning.begaran", "forsaljning.paminnelse", "forsaljning.avgjord")  # the seller's
 SALE_REQUEST_NOTICES = (  # utils/sale_request.py
     "forsaljning_begard",
     "forsaljning_godkand",
@@ -1379,6 +1380,11 @@ def item_detail(item, user):
     arrived = next((e.detail or {} for e in events if e.kind == "inkommen"), {})
     mail = (e.detail for e in events if e.detail and e.kind in ("inkommen", "svar"))
     sent = questions_sent(item)
+    sale_ended = {  # a document a request's answer made done (_document_status's "avfardad"): how it ended
+        e.detail["document"]: e.detail.get("state")
+        for e in events
+        if e.kind == SALE_REQUEST_ENDED and (e.detail or {}).get("document")
+    }
     return {
         **items_json([item])[0],
         "subject": arrived.get("subject"),
@@ -1393,9 +1399,14 @@ def item_detail(item, user):
         "can_ask_managers": handles and bool(other_managers(item, user)),
         "documents": [
             # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
-            {**shown, "breeder_herd": _suggested(item, document, user) if handles else None}
+            {
+                **shown,
+                "breeder_herd": _suggested(item, document, user) if handles else None,
+                "sale_ended": sale_ended.get(document.id),
+            }
             for shown, document in zip(documents_json(documents, report_photo(item), user), documents, strict=True)
         ],
+        "mails": item_mails(item),
         "events": [
             {
                 "id": e.id,
@@ -1411,6 +1422,37 @@ def item_detail(item, user):
         "registered": registered_rabbit(item),
         "sex_change": sex_change(item) if item.ref_type == SEX_CHANGE else None,
     }
+
+
+def item_mails(item):
+    """
+    What Stamboken mailed about the item (#450): to its sender, and its sale requests' answers to the buyer herd's main
+    member; the kind, when, how far it got and the request's state, never to whom. A question's mail shows on its event
+    (questions_sent), and a request's mails to the seller are the seller's.
+    """
+    mine = SaleRequest.inbox_item_id == item.id
+    if item.ref_type == SALE_REQUEST_ITEM:  # an escalation: its request's
+        mine |= SaleRequest.id == item.ref_id
+    states = dict(SaleRequest.select(SaleRequest.id, SaleRequest.state).where(mine).tuples())
+    about = ((MailMessage.ref_type == "inbox_item") & (MailMessage.ref_id == item.id)) & (
+        MailMessage.kind != "inlasning.fraga"
+    )
+    if states:
+        about |= (
+            (MailMessage.ref_type == "sale_request")
+            & MailMessage.ref_id.in_(list(states))
+            & MailMessage.kind.not_in(SALE_SELLER_MAILS)
+        )
+    return [
+        {
+            "kind": row.kind,
+            "at": _iso(row.sent_at or row.created_at),
+            "status": row.status,
+            "to": "sender" if row.ref_type == "inbox_item" else "buyer",
+            "sale": states.get((row.params or {}).get("request_id")),
+        }
+        for row in MailMessage.select().where(about).order_by(MailMessage.id)
+    ]
 
 
 def _suggested(item, document, user):

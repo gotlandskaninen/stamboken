@@ -491,9 +491,10 @@ def item_detail(item_id):
     if item.ref_type == sale_request.KIND:  # why it came: in sale_request, for those who work its genebank only
         detail["ref_data"] = None
     if inbox.can_handle(current_user, item.genebank_id):  # the register's holder, as _suggested shows the breeder
-        held = sale_request.held_elsewhere(item, item.documents)
+        held = sale_request.held_elsewhere(item, item.documents, current_user)
         for document in detail["documents"]:
             document["held_elsewhere"] = held.get(document["id"])
+        detail["waits_for_sales"] = sale_request.waits_for_sales(item)  # its handler asks for the next meanwhile
         if item.ref_type == sale_request.KIND:  # #374 step 3: the request genbanksansvarig answers here
             detail["sale_request"] = sale_request.escalation_json(item, current_user)
     return jsonify(detail)
