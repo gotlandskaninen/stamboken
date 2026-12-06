@@ -153,8 +153,10 @@ ENDED_EVENT = inbox.SALE_REQUEST_ENDED
 NOT_HELD = "Dokumentet kan inte ge en försäljningsbegäran. Ladda om posten."
 OTHER_BUYER = "Postens besättning har ändrats. Ladda om posten."
 CHOOSE_BUYER = "Välj postens besättning först: den är köparen."
+SENT_ALREADY = "En försäljningsbegäran från dokumentet väntar redan på svar. Ladda om posten."
 NOT_IN_GENEBANK = "Ingen kanin i genbanken har det individnumret eller intygsnumret. Kontrollera numret mot fotot."
 NUMBER_PARTS = re.compile(r"([A-Z]+\d+)[\s.\-–]+(\d+)")
+DIGITAL_NUMBER = re.compile(r"[1-9][0-9]{0,8}")  # an integer column; "0100533" is a paper number
 
 
 def _rabbit_by(text, genebank_id):
@@ -169,10 +171,15 @@ def _rabbit_by(text, genebank_id):
     rabbit = _in_genebank(f"{parts[1]}-{parts[2]}" if parts else text.upper(), genebank_id)
     if rabbit is not None:
         return rabbit
-    by_certificate = Individual.certificate == text
-    if text.isdigit() and len(text) <= 9:  # digital_certificate is an integer column
-        by_certificate |= Individual.digital_certificate == int(text)
-    number = Individual.select(Individual.number).where(by_certificate).scalar()
+    in_genebank = (
+        Individual.select(Individual.number)
+        .join(Herd, on=(Individual.origin_herd == Herd.id))
+        .where(Herd.genebank == genebank_id)
+    )
+    certificate = re.sub(r"\s", "", text)  # as inbox_proposal reads it: "100 533" is 100533
+    number = in_genebank.where(Individual.certificate == certificate).scalar()  # the paper's number first
+    if number is None and DIGITAL_NUMBER.fullmatch(certificate):
+        number = in_genebank.where(Individual.digital_certificate == int(certificate)).scalar()
     return _in_genebank(number, genebank_id) if number else None
 
 
@@ -225,6 +232,8 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
     document = inbox.document_of(item, document_id)
     if not _askable(item, document):
         raise SaleRequestError(409, NOT_HELD)
+    if _sent_for(item, document) is not None:  # one request per certificate: its answer closes the document
+        raise SaleRequestError(409, SENT_ALREADY)
     rabbit, herd = _rabbit_by(number, item.genebank_id), item.herd  # the one the handler found, read or typed
     if rabbit is None:
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
@@ -822,11 +831,19 @@ def _held(item, document):
 
 
 def _sent_for(item, document):
-    """The rabbit and seller of the request the handler sent from `document` that still waits, or None."""
+    """
+    The rabbit and seller of the request the handler sent from `document` that still waits, to the item's herd from
+    the herd that still holds the rabbit; None otherwise, and the document shows the rabbit where it is now.
+    """
     for event in item.events.where(InboxEvent.kind == SENT).order_by(InboxEvent.id.desc()):
-        if (event.detail or {}).get("document") == document.id:
-            request = SaleRequest.get_or_none(SaleRequest.id == event.detail.get("request"))
-            return (request.individual, request.from_herd) if request and request.state == "vantar" else None
+        if (event.detail or {}).get("document") != document.id:
+            continue
+        request = SaleRequest.get_or_none(SaleRequest.id == event.detail.get("request"))
+        if request is None or request.state != "vantar" or request.to_herd_id != item.herd_id:
+            return None
+        rabbit = request.individual
+        holder = rabbit.current_herd
+        return (rabbit, holder) if holder is not None and holder.id == request.from_herd_id else None
     return None
 
 
