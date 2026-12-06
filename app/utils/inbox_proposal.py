@@ -175,10 +175,12 @@ def _told_apart(read, own, other):
     # A word cut from or misread for a shared one goes, never one that merely holds it ("AV" is in "GUSTAV"), nor the
     # rabbit's own ("BO" is in "BODA").
     read = [w for w in read if w in own or not any(w in s or alike(w, s) for s in shared)]
+    # The read is the rabbit's name: cut from it, nearly it, or each of its words whole ("Max av Berga" for a "Max"
+    # registered bare; Opus, round 4); never its name inside a word: "LO" in "LOKI", a littermate's misread, and "BO"
+    # in "STORABODA", the kennel name (Codex, round 3).
+    whole = bool(own) and all(any(alike(o, r) for r in read) for o in own)
     read, own, other = ("".join(words) for words in (read, own, other))
-    # Cut from the rabbit's name, or nearly it; its name inside the read names nothing: "LO" in "LOKI", a littermate's
-    # misread, and "BO" in "STORABODA", the kennel name (Codex 2026-12-06, round 3).
-    near = bool(read) and (read in own or difflib.SequenceMatcher(None, read, own).ratio() >= 0.8)
+    near = bool(read) and (whole or read in own or alike(read, own))
     return near and not _same_name(read, other)
 
 

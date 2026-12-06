@@ -331,6 +331,8 @@ class TestPedigree(ProposalTest):
             ("av Ekudden", "Max av Ekudden", "Mats v. Ekuden", False),  # the register spells it two ways (Codex)
             ("Bo av Stora Boda", "Bo av Stora Boda", "Max von Stora Boda", True),  # "BO" in "BODA", but its own
             ("Ida av Idala", "Ida av Idala", "Eva av Idala", True),
+            ("Max av Berga", "Max", "Mats", True),  # the register without the kennel name (Opus, round 4)
+            ("Max hane", "Max", "Mats", True),
         ):
             with self.subTest(read=read, other=other):
                 self.assertEqual(inbox_proposal._told_apart(read, own, other), apart)
