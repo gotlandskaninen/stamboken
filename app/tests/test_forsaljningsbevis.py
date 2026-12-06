@@ -23,13 +23,16 @@ def _boxes(box):
         yield from _boxes(child)
 
 
+def _classes(box):
+    return ((getattr(box, "element", None) is not None and box.element.get("class")) or "").split()
+
+
 def _air(page):
     """Millimetres between the note's bottom and the buyer information's top: what the drift form check measures."""
     edges = {}
     for box in _boxes(page._page_box):  # pylint: disable=protected-access
-        classes = (getattr(box, "element", None) is not None and box.element.get("class") or "").split()
         for name in ("note", "info"):
-            if name in classes and box.element_tag == "div":
+            if name in _classes(box) and box.element_tag == "div":
                 edges[name] = (box.border_box_y(), box.border_box_y() + box.border_height())
     return (edges["info"][0] - edges["note"][1]) * MM
 
@@ -48,6 +51,18 @@ class LayoutTest(unittest.TestCase):
     def test_one_more_rabbit_would_run_into_the_buyer_information(self):
         document = forsaljningsbevis.render([_rabbits(forsaljningsbevis.PER_SHEET + 1)], "Kim Exempel", "G1")
         self.assertLess(_air(document.pages[0]), 2 * MM)
+
+    def test_a_long_name_stays_in_its_box(self):
+        rabbits = [{"number": "G1-2401", "name": "W" * 50}]  # Individual.name holds 50 characters
+        page = forsaljningsbevis.render([rabbits], "Kim Exempel", "G1").pages[0]
+        names = {}  # the outermost box of each name element: the text inside it is clipped
+        for box in _boxes(page._page_box):  # pylint: disable=protected-access
+            if "kname" in _classes(box):
+                names.setdefault(id(box.element), box)
+        names = list(names.values())
+        self.assertEqual(len(names), 2)  # the number's box and the name's
+        for box in names:  # the page's text column ends 16 mm from the right edge
+            self.assertLessEqual((box.border_box_x() + box.border_width()) * MM, A4[0] - 16 + 0.01)
 
     def test_more_rabbits_go_on_more_sheets(self):
         rabbits = _rabbits(2 * forsaljningsbevis.PER_SHEET + 1)
