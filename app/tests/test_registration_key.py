@@ -215,6 +215,18 @@ class TestRegistrationKey(ShortcutMixin, DatabaseTest):
         changed = self._post(body | {"paper_number": "G1-2514"}, 409)
         self.assertEqual((changed["title"], changed["number"]), ("registration_key_reused", "G1-2511"))
 
+    def test_a_sibling_with_the_same_key_and_another_name_is_not_answered_with_the_first_rabbit(self):
+        first = self._post(self._body(registration_key=KEY, name="Alfa"), 201)
+        number = first["individual"]["number"]
+        data = self._post(self._body(registration_key=KEY, name="Beta"), 409)
+        self.assertEqual((data["title"], data["number"]), ("registration_key_reused", number))
+        self._post(self._body(registration_key=KEY, name="Alfa"), 200)  # the same particulars still replay
+        litter = db.Breeding.get_by_id(first["breeding"]["id"])
+        by_id = self._body(registration_key=KEY, name="Beta", breeding_id=litter.id)
+        by_id = {k: v for k, v in by_id.items() if k not in ("mother", "father", "birth_date")}
+        self.assertEqual(self._post(by_id, 409)["number"], number)
+        self.assertEqual(db.Individual.select().where(db.Individual.registration_key == KEY).count(), 1)
+
     def test_the_audit_log_never_shows_the_registration_key(self):
         first = self._post(self._body(registration_key=KEY), 201)
         self.client = APP.test_client(use_cookies=True)  # a manager, not the owner

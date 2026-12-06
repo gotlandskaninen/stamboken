@@ -536,7 +536,7 @@ def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
         return None
     if found.voided or found.origin_herd_id != herd.id or not in_litter(found.breeding):
         raise RosterActionError(409, "registration_key_reused", KEY_REUSED)
-    certificate_type, paper_certificate, paper_number, _resolution, sex, color = call
+    certificate_type, paper_certificate, paper_number, _resolution, sex, color, traits = call
     held = "paper" if found.certificate else "digital" if found.digital_certificate else None
     same = held in (None, "digital") if certificate_type == "digital" else held == "paper"
     if same and certificate_type == "paper":
@@ -552,6 +552,8 @@ def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
     # sex and colour from a roster row's observation (None here) were saved with the rabbit
     same = same and (sex is None or found.sex == sex)
     same = same and (color is None or (found.color is not None and found.color.name == color))
+    # every other particular the call sends: an empty one is empty on the rabbit too (None and "" alike)
+    same = same and all((getattr(found, field) or None) == (value or None) for field, value in traits.items())
     if same and bunny_id is not None:  # never another kit's rabbit as the answer for this row
         row = Bunny.get_or_none(Bunny.id == bunny_id)
         same = row is not None and row.individual_id == found.id
@@ -654,7 +656,16 @@ def register_rabbit(
             raise RosterActionError(
                 400, "Bad Request", "Registreringsnyckeln måste vara ett UUID.", field="registration_key"
             ) from None
-    call = (certificate_type, paper_certificate, paper_number, resolution, sex, color)
+    traits = dict(
+        name=name,
+        color_note=color_note,
+        eye_color=eye_color,
+        claw_color=claw_color,
+        belly_color=belly_color,
+        hair_notes=hair_notes,
+        rex=rex,
+    )
+    call = (certificate_type, paper_certificate, paper_number, resolution, sex, color, traits)
 
     # 2. The litter (the named row's litter, when only the row is named)
     existing = plan = None
