@@ -29,6 +29,8 @@ type FetchApiOptions = RequestInit & {
    * this page rendered.
    */
   expectedMode?: Mode;
+  /** Called with the HTTP status of an answer that is ok (a 200 where a 201 was expected is a replay). */
+  onStatus?: (status: number) => void;
 };
 
 // WR-04 guard: warn once per server process when a demo-mode request must fall
@@ -47,6 +49,7 @@ export async function fetchApi<T>(
     forceProd = false,
     byHost = false,
     expectedMode,
+    onStatus,
     isolateDemo = expectedMode !== undefined,
     ...fetchOptions
   } = options ?? {};
@@ -205,6 +208,7 @@ export async function fetchApi<T>(
       throw new ApiError(problem);
     }
 
+    onStatus?.(res.status);
     // A HEAD has no body: the status is the answer.
     if (res.status === 204 || fetchOptions.method === "HEAD")
       return undefined as T;

@@ -653,6 +653,7 @@
     "cancel": "Avbryt",
     "success": "{{name}} registrerad som {{number}}",
     "successNoName": "Kanin registrerad som {{number}}",
+    "successReplayed": "Registreringen hade redan gått igenom: kaninen är {{number}}.",
     "registerAnother": "Registrera en till i kullen",
     "answerLost": "Svaret kom inte fram. Tryck på Registrera igen – samma registrering skickas, så kaninen registreras inte två gånger.",
     "issueCertificate": "Utfärda digitalt intyg",

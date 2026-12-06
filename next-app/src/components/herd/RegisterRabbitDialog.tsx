@@ -130,6 +130,8 @@ interface SuccessData {
   certificate_type: string;
   digital_certificate: string | null;
   certificate_error: string | null;
+  /** The server answered the registration's key with the rabbit it already made */
+  replayed: boolean;
 }
 
 function formatDate(d: Date): string {
@@ -140,16 +142,18 @@ function formatDate(d: Date): string {
 }
 
 // The key of a registration whose answer was lost, kept per litter (herd, mother, birth date: the same from
-// the litter card, a roster row and "Lägg till kanin") so that a reopened dialog retries it
+// the litter card, a roster row and "Lägg till kanin") so that a reopened dialog retries it. One per database:
+// the mode is in the name, so a success in the test environment never clears a production key.
 const keyName = (
+  mode: string,
   herdId: string,
   mother: string | null | undefined,
   birthDate: string | null | undefined,
   breedingId?: number,
 ) =>
   mother && birthDate
-    ? `registration-key:${herdId}:${mother}:${birthDate}`
-    : `registration-key:${herdId}:${breedingId ?? ""}`;
+    ? `registration-key:${mode}:${herdId}:${mother}:${birthDate}`
+    : `registration-key:${mode}:${herdId}:${breedingId ?? ""}`;
 // A v4 UUID; crypto.randomUUID is missing in older browsers and on plain http
 const newKey = () => {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -219,6 +223,7 @@ export function RegisterRabbitDialog({
     birthDate && !isNaN(birthDate.getTime()) ? formatDate(birthDate) : null;
   // A registration whose answer was lost waits for its retry under this name
   const storeName = keyName(
+    mode,
     herdId,
     breeding?.mother ?? motherNumber,
     breeding?.birth_date ?? birthDateIso,
@@ -416,6 +421,7 @@ export function RegisterRabbitDialog({
   // The litter_size6w field lifts "litter_size6w_required": it is saved with the registration
   const canIssueCertificate =
     rowMode || // the server refuses a certificate the litter cannot get
+    pendingKey || // the original registration may be sent again, whatever the numbers say now
     !!suggestion?.can_issue_certificate ||
     (suggestion?.certificate_blocked_reason === "litter_size6w_required" &&
       litterSize6w !== "");
@@ -547,9 +553,10 @@ export function RegisterRabbitDialog({
       // The connection to Next was lost: no answer, the key stays
       result = { success: false as const, error: "unexpected_error" };
     }
-    // The key goes on success and on a definite 4xx; a timeout (408), a 5xx, a rejection or no status keep it
+    // The key goes only when the server answered it: with its rabbit, or with registration_key_reused. Any other
+    // answer came before or without the key being used, and an unknown key is harmless on the next try
     const status = result.success ? undefined : result.errorStatus;
-    if (result.success || (status && status < 500 && status !== 408))
+    if (result.success || result.errorTitle === "registration_key_reused")
       storage.remove(storeName);
     const unsure =
       !result.success &&
@@ -569,6 +576,7 @@ export function RegisterRabbitDialog({
         digital_certificate:
           certificateType === "digital" ? result.data.certificate : null,
         certificate_error: result.data.certificate_error,
+        replayed: result.replayed,
       });
       return true;
     }
@@ -866,12 +874,14 @@ export function RegisterRabbitDialog({
           /* Success card */
           <Box>
             <Alert severity="success" sx={{ mb: 2 }}>
-              {success.name
-                ? t("addRabbit.success", {
-                    name: success.name,
-                    number: success.number,
-                  })
-                : t("addRabbit.successNoName", { number: success.number })}
+              {success.replayed
+                ? t("addRabbit.successReplayed", { number: success.number })
+                : success.name
+                  ? t("addRabbit.success", {
+                      name: success.name,
+                      number: success.number,
+                    })
+                  : t("addRabbit.successNoName", { number: success.number })}
             </Alert>
             {success.certificate_error && (
               <Alert severity="warning" sx={{ mb: 2 }}>
@@ -1415,8 +1425,11 @@ export function RegisterRabbitDialog({
               !color ||
               !sex ||
               (!rowMode &&
-                !pendingKey && // a lost answer is retried even when the litter now looks full
-                !(suggestion?.can_register && canIssueCertificate) &&
+                // a lost answer is retried even when the litter now looks full or out of certificates; the father and
+                // the loaded suggestion are still needed
+                !(pendingKey
+                  ? !!suggestion && (!shortcut || !!fatherNumber)
+                  : suggestion?.can_register && canIssueCertificate) &&
                 !(litterOrder && paper)) ||
               (shortcut && (!litterSize || !litterSize6w)) ||
               (needsCount && !litterSize6w) ||

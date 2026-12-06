@@ -298,6 +298,8 @@ export async function registerIndividual(
 ): Promise<
   | {
       success: true;
+      /** The server answered a known registration_key with the rabbit it made (200, not 201) */
+      replayed: boolean;
       data: {
         individual: Record<string, unknown>;
         certificate: string | null;
@@ -316,11 +318,13 @@ export async function registerIndividual(
     }
 > {
   try {
+    let status = 201;
     const result = await fetchApi<{
       individual: Record<string, unknown>;
       certificate: string | null;
       certificate_error: unknown;
     }>("/v2/individual", {
+      onStatus: (s) => (status = s),
       method: "POST",
       body: JSON.stringify(data),
       timeout: 60000, // signing the certificate follows the write
@@ -329,6 +333,7 @@ export async function registerIndividual(
     revalidatePath("/stamboken/min-besattning");
     return {
       success: true,
+      replayed: status === 200,
       data: {
         ...result,
         certificate_error: problemText(result.certificate_error),
@@ -686,7 +691,7 @@ export interface PromoteResult {
 }
 
 export type PromoteActionResult =
-  | { success: true; data: PromoteResult }
+  | { success: true; replayed: boolean; data: PromoteResult }
   | {
       success: false;
       error: string;
@@ -702,11 +707,13 @@ export async function promoteBunny(
   env: Mode,
 ): Promise<PromoteActionResult> {
   try {
+    let status = 201;
     const resp = await fetchApi<{
       individual: Record<string, unknown>;
       certificate: string | null;
       certificate_error: unknown;
     }>(`/v2/bunny/${bunnyId}/promote`, {
+      onStatus: (s) => (status = s),
       method: "POST",
       body: JSON.stringify(payload),
       timeout: 60000, // signing the certificate follows the write
@@ -715,6 +722,7 @@ export async function promoteBunny(
     revalidatePath("/stamboken/min-besattning");
     return {
       success: true,
+      replayed: status === 200,
       data: {
         individual: resp.individual,
         certificate: resp.certificate,

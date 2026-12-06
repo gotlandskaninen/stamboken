@@ -36,9 +36,11 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   renumberLitters,
   getColors: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+const modeNow = vi.hoisted(() => ({ value: "prod" }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => modeNow.value }));
 
 afterEach(() => {
+  modeNow.value = "prod";
   cleanup();
   sessionStorage.clear();
   vi.clearAllMocks();
@@ -741,7 +743,7 @@ describe("RegisterRabbitDialog with a roster row", () => {
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
     const key = keyOf(0);
     expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-/);
-    expect(sessionStorage.getItem("registration-key:G1:4")).toBe(key);
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(key);
 
     // no status (a rejected action) or a 5xx is as unsure: the key stays, and the text says so
     await screen.findByText(/Svaret kom inte fram/);
@@ -768,29 +770,30 @@ describe("RegisterRabbitDialog with a roster row", () => {
     fireEvent.click(save());
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(3));
     expect(keyOf(2)).toBe(key);
-    // a 4xx is an answer: the key goes
-    await waitFor(() =>
-      expect(sessionStorage.getItem("registration-key:G1:4")).toBeNull(),
-    );
+    // a 422 came before the key was used: the key stays, the next try sends it again
     await waitFor(() =>
       expect((save() as HTMLButtonElement).disabled).toBe(false),
     );
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(key);
+    promoteBunny.mockResolvedValue(promoted());
     fireEvent.click(save());
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(4));
-    expect(keyOf(3)).not.toBe(key);
+    expect(keyOf(3)).toBe(key);
+    await screen.findByText("Kanin registrerad som G1-2511");
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBeNull();
   }, 20000);
 
   it("saves the key before the call is sent, and keeps it when the action is rejected or times out", async () => {
     let storedDuringCall: string | null = null;
     promoteBunny.mockImplementationOnce(async () => {
-      storedDuringCall = sessionStorage.getItem("registration-key:G1:4");
+      storedDuringCall = sessionStorage.getItem("registration-key:prod:G1:4");
       throw new Error("lost connection to Next");
     });
     renderRow();
     fireEvent.click(save());
     await screen.findByText(/Svaret kom inte fram/);
     expect(storedDuringCall).toMatch(/^[0-9a-f]{8}-/);
-    expect(sessionStorage.getItem("registration-key:G1:4")).toBe(
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(
       storedDuringCall,
     );
 
@@ -808,14 +811,14 @@ describe("RegisterRabbitDialog with a roster row", () => {
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
     await screen.findByText(/Svaret kom inte fram/);
     expect(keyOf(1)).toBe(storedDuringCall);
-    expect(sessionStorage.getItem("registration-key:G1:4")).toBe(
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(
       storedDuringCall,
     );
   }, 20000);
 
   it("names the pending key by herd, mother and birth date: the same for every way in", async () => {
     sessionStorage.setItem(
-      "registration-key:G1:G1-1911:2025-05-10",
+      "registration-key:prod:G1:G1-1911:2025-05-10",
       "22222222-2222-4222-8222-222222222222",
     );
     promoteBunny.mockResolvedValue({ success: false, error: "x" });
@@ -837,9 +840,66 @@ describe("RegisterRabbitDialog with a roster row", () => {
     expect(keyOf(0)).toBe("22222222-2222-4222-8222-222222222222");
   }, 20000);
 
+  it("keeps the key through a 408 and a 401 until the registration goes through", async () => {
+    promoteBunny.mockResolvedValueOnce({
+      success: false,
+      error: "Servern svarade inte i tid",
+      errorTitle: "Timeout",
+      errorStatus: 408,
+    });
+    renderRow();
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
+    const key = keyOf(0);
+    await waitFor(() =>
+      expect((save() as HTMLButtonElement).disabled).toBe(false),
+    );
+    promoteBunny.mockResolvedValueOnce({
+      success: false,
+      error: "Session expired",
+      errorTitle: "Not authenticated",
+      errorStatus: 401,
+    });
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(keyOf(1)).toBe(key);
+    await waitFor(() =>
+      expect((save() as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(key);
+    promoteBunny.mockResolvedValueOnce(promoted());
+    fireEvent.click(save());
+    await screen.findByText("Kanin registrerad som G1-2511");
+    expect(keyOf(2)).toBe(key);
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBeNull();
+  }, 20000);
+
+  it("keeps one pending key per database: a success in the test environment leaves the production key", async () => {
+    const prodKey = "11111111-1111-4111-8111-111111111111";
+    sessionStorage.setItem("registration-key:prod:G1:4", prodKey);
+    modeNow.value = "demo";
+    promoteBunny.mockResolvedValue(promoted());
+    renderRow();
+    fireEvent.click(save());
+    await screen.findByText("Kanin registrerad som G1-2511");
+    expect(keyOf(0)).not.toBe(prodKey);
+    expect(sessionStorage.getItem("registration-key:demo:G1:4")).toBeNull();
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(prodKey);
+  }, 20000);
+
+  it("says when the answer was a replay of a registration that had gone through", async () => {
+    promoteBunny.mockResolvedValue({ ...promoted(), replayed: true });
+    renderRow();
+    fireEvent.click(save());
+    await screen.findByText(
+      "Registreringen hade redan gått igenom: kaninen är G1-2511.",
+    );
+    expect(screen.queryByText("Kanin registrerad som G1-2511")).toBeNull();
+  }, 20000);
+
   it("clears the key after a registration", async () => {
     sessionStorage.setItem(
-      "registration-key:G1:4",
+      "registration-key:prod:G1:4",
       "11111111-1111-4111-8111-111111111111",
     );
     promoteBunny.mockResolvedValue(promoted());
@@ -847,7 +907,7 @@ describe("RegisterRabbitDialog with a roster row", () => {
     fireEvent.click(save());
     await screen.findByText("Kanin registrerad som G1-2511");
     expect(keyOf(0)).toBe("11111111-1111-4111-8111-111111111111");
-    expect(sessionStorage.getItem("registration-key:G1:4")).toBeNull();
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBeNull();
   }, 20000);
 
   it("shows the detail and a link to the rabbit the key already made", async () => {
@@ -860,7 +920,7 @@ describe("RegisterRabbitDialog with a roster row", () => {
       errorNumber: "G1-2511",
     });
     sessionStorage.setItem(
-      "registration-key:G1:4",
+      "registration-key:prod:G1:4",
       "11111111-1111-4111-8111-111111111111",
     );
     renderRow();
@@ -869,6 +929,6 @@ describe("RegisterRabbitDialog with a roster row", () => {
     expect(
       screen.getByRole("link", { name: "Visa G1-2511" }).getAttribute("href"),
     ).toBe("/stamboken/individ/G1-2511");
-    expect(sessionStorage.getItem("registration-key:G1:4")).toBeNull();
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBeNull();
   }, 20000);
 });

@@ -597,7 +597,7 @@ describe("RegisterRabbitDialog with a pending registration key", () => {
   };
 
   it("keeps Registrera enabled on a litter that looks full, and resends the key", async () => {
-    sessionStorage.setItem("registration-key:G1:G1-1911:2025-05-10", KEY);
+    sessionStorage.setItem("registration-key:prod:G1:G1-1911:2025-05-10", KEY);
     registerIndividual.mockResolvedValue({ success: false, error: "x" });
     renderFull();
     await typeColour();
@@ -608,6 +608,72 @@ describe("RegisterRabbitDialog with a pending registration key", () => {
     fireEvent.click(save);
     await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
     expect(registerIndividual.mock.calls[0][0].registration_key).toBe(KEY);
+  }, 20000);
+
+  it("keeps both certificate choices and Registrera when no certificate is left, so the original can be sent again", async () => {
+    sessionStorage.setItem("registration-key:prod:G1:G1-1911:2025-05-10", KEY);
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_register: false,
+        limited_by: "litter_size",
+        can_issue_certificate: false,
+        certificate_blocked_reason: "certificate_quota_exceeded",
+      },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={litter}
+      />,
+    );
+    await typeColour();
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Registrera",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    fireEvent.mouseDown(selectShowing("Digitalt")!);
+    for (const name of [/Papper/, /Digitalt/])
+      expect(
+        screen.getByRole("option", { name }).getAttribute("aria-disabled"),
+      ).not.toBe("true");
+  }, 20000);
+
+  it("does not lift the other conditions: Lägg till kanin still needs the father and the loaded suggestion", async () => {
+    sessionStorage.setItem("registration-key:prod:G1:G1-1911:2025-05-10", KEY);
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, can_register: false, limited_by: "litter_size" },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+      />,
+    );
+    pick(/^Mor/, /Saga/);
+    const birth = screen
+      .getByRole("group", { name: /Födelsedatum/ })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(birth, { target: { value: "2025-05-10" } });
+    // no father: nothing is asked of the server and the form's save stays out of reach
+    await new Promise((r) => setTimeout(r, 50));
+    expect(suggestIndividualNumber).not.toHaveBeenCalled();
+    const save = screen.queryByRole("button", { name: "Registrera" });
+    expect(!save || (save as HTMLButtonElement).disabled).toBe(true);
+    pick(/^Far/, /Storm/);
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
   }, 20000);
 
   it("keeps Registrera disabled on a full litter without a pending key", async () => {
