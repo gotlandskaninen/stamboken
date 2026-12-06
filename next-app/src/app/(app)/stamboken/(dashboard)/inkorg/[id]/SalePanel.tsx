@@ -247,7 +247,6 @@ export function SalePanel({
           onChange={(e) => set({ individual: e.target.value })}
           error={!!errors.individual}
           helperText={errors.individual}
-          placeholder="G1274-2512"
           size="small"
           required
         />

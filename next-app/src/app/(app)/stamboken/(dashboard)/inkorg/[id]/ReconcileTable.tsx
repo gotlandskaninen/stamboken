@@ -32,13 +32,6 @@ const ROWS: [RowKey, string][] = [
   ["farmor", "Farmor"],
 ];
 const GRANDPARENTS = new Set<RowKey>(["morfar", "mormor", "farfar", "farmor"]);
-// The fields that had an example number before the table (not the grandparents: it would read as theirs).
-const EXAMPLE = new Set<RowKey>([
-  "individual",
-  "paper_number",
-  "mother",
-  "father",
-]);
 // What Spara needs in each mode. A new rabbit, as in "Registrera kanin" (Jonas 2026-11-27): nothing on the
 // paper is left out; a certificate that cannot be read waits until the handler has found the details.
 const REQUIRED: Record<SaveMode, RowKey[]> = {
@@ -229,7 +222,6 @@ export function ReconcileTable({
           maxLength={
             key === "paper_certificate" ? 20 : key === "name" ? 50 : undefined
           }
-          placeholder={EXAMPLE.has(key) ? "G1274-2512" : undefined}
           autoComplete="off"
           spellCheck={false}
         />
