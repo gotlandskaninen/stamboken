@@ -56,6 +56,8 @@ LITTER = "kullen finns i registret"
 NOT_FOUND = "finns inte"
 HIDDEN = "en kanin i en annan genbank"
 DIGITAL = "digitalt intyg"
+# A photo of a printed digital certificate: its number is a digital one, never a paper certificate (Jonas 2026-12-06).
+DIGITAL_PHOTO = "Ett foto av ett digitalt intyg sparas inte som pappersintyg: avfärda dokumentet."
 NOT_SEARCHED = (
     "Posten har ingen genbank, och individnumret pekar inte ut en genbank du arbetar i. Inget jämförs med registret."
 )
@@ -269,7 +271,8 @@ def reconcile(item, document, body, user):
             checks.append(_check(False, f"{numbers['individual']} är {HIDDEN}."))
         elif rabbit is not None:
             checks.append(_check(None, f"{rabbit.number} finns i Stamboken."))
-            if rabbit.digital_certificate is not None:  # AssignPaperCertificate: a paper number replaces it (IR-20)
+            if rabbit.digital_certificate is not None and not its_digital(typed["paper_certificate"], rabbit):
+                # AssignPaperCertificate: a paper number replaces it (IR-20)
                 checks.append(
                     _check(False, f"{rabbit.number} har digitalt intyg. Sparar du pappersintyget ersätts det digitala.")
                 )
@@ -549,6 +552,11 @@ def _litters(view, fit):
     return lines
 
 
+def its_digital(value, rabbit):
+    """Whether `value` is the rabbit's own digital certificate number: the photo is of that certificate."""
+    return rabbit.digital_certificate is not None and value.strip() == str(rabbit.digital_certificate)
+
+
 def _certificate(view, typed, rabbit, empty, checks):
     """
     The certificate number as saving takes it (trimmed, spaces inside kept): the rabbit's own, or a free one. A
@@ -562,6 +570,9 @@ def _certificate(view, typed, rabbit, empty, checks):
     if len(value) > Individual.certificate.max_length:
         checks.append(_check(False, f"Intygsnumret är för långt: högst {Individual.certificate.max_length} tecken."))
         return {"registry": None, "status": DIFFERS, "note": "för långt"}
+    if rabbit is not None and its_digital(value, rabbit):
+        checks.append(_check(False, f"{value} är det digitala intyget på {rabbit.number}. {DIGITAL_PHOTO}"))
+        return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
     if own:
         if value == own:
             checks.append(_check(True, "Intygsnumret är kaninens."))
@@ -569,6 +580,15 @@ def _certificate(view, typed, rabbit, empty, checks):
         checks.append(_check(False, f"{rabbit.number} har redan intyg {own} i Stamboken."))
         return {"registry": own, "status": DIFFERS, "note": OTHER}
     holder = Individual.get_or_none(Individual.certificate == value)
+    other = (  # an integer column: only ASCII digits that fit it
+        Individual.get_or_none(Individual.digital_certificate == int(value))
+        if holder is None and re.fullmatch(r"[0-9]{1,9}", value)
+        else None
+    )
+    if other is not None:
+        shown = other.number if view.sees(other) else HIDDEN
+        checks.append(_check(False, f"{value} är det digitala intyget på {shown}."))
+        return {"registry": other.number if view.sees(other) else USED, "status": DIFFERS, "note": DIGITAL}
     if holder is None and digital:  # its check says what saving does
         return {"registry": DIGITAL, "status": DIFFERS, "note": "ersätter det digitala"}
     if holder is None:

@@ -956,6 +956,11 @@ def _assign_certificate(body, user, grant, document):
         raise inbox.InboxError(400, "Ange intygsnumret (paper_certificate), högst 20 tecken.")
     if parse_number(paper_number) is None:
         raise inbox.InboxError(400, PAPER_NUMBER_REQUIRED)
+    if inbox_reconcile.its_digital(certificate, individual):  # AssignPaperCertificate would replace it with itself
+        raise inbox.InboxError(
+            409,
+            f"{certificate.strip()} är det digitala intyget på {individual.number}. {inbox_reconcile.DIGITAL_PHOTO}",
+        )
     if (individual.certificate or individual.digital_certificate) and not _same_number(paper_number, individual):
         # A certified rabbit's number is never checked by the command (_verify_number): the paper must be its own.
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")
