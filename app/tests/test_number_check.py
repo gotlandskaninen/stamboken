@@ -24,7 +24,6 @@ limiter.enabled = False
 
 CHECK = "/api/v2/individual/number-check"
 CREATE = "/api/v2/individual"
-IMPORT = "/api/v2/individual/import"
 
 
 class NumberCheckMixin:
@@ -179,6 +178,14 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         self.assertEqual(self._kinds(data), ["duplicate_rabbit"])
         self.assertEqual(data["conflicts"][0]["holder"]["number"], "G1-2511")
         self.assertEqual(data["choices"], ["use_stamboken_number", "paper_is_right"])
+
+    def test_no_duplicate_rabbit_in_a_litter_without_parents(self):
+        # Rabbits of a litter without known parents (legacy founders and imports) are not siblings of each other.
+        litter = self._litter(date(2025, 4, 3), 1)
+        self._rabbit("G1-2511", litter)
+        self._login()
+        data = self._check(breeding_id=litter.id, paper_number="G1-2512").get_json()
+        self.assertEqual((data["stamboken_number"], data["status"], data["conflicts"]), ("G1-2512", "match", []))
 
     def test_duplicate_litter_of_the_same_doe_with_another_father(self):
         litter = self._litter(date(2025, 4, 3), 1, **self._parents())
@@ -515,44 +522,6 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
         self.assertEqual(self._kinds(response.get_json()), ["litter_number_taken"])
         self.assertEqual(self._written(), before)
         self.assertIsNone(db.Breeding.get_by_id(self.litter.id).litter_number)
-
-
-class TestImport(NumberCheckMixin, DatabaseTest):
-    def _import(self, number, birth_date="2025-05-10"):
-        return self.client.post(IMPORT, json={"herd": "G1", "birth_date": birth_date, "number": number})
-
-    def test_the_phantom_litter_is_the_litter_the_number_names(self):
-        self._login("admin")
-        response = self._import("G1-2532")
-        self.assertEqual(response.status_code, 201, response.get_json())
-        self.assertEqual(db.Individual.get(db.Individual.number == "G1-2532").breeding.litter_number, 3)
-
-    def test_siblings_share_the_phantom_litter(self):
-        self._login("admin")
-        first, second = self._import("G1-2531"), self._import("G1-2532")
-        self.assertEqual((first.status_code, second.status_code), (201, 201), second.get_json())
-        litters = {db.Individual.get(db.Individual.number == n).breeding_id for n in ("G1-2531", "G1-2532")}
-        self.assertEqual(len(litters), 1)
-
-    def test_a_taken_litter_digit_is_refused(self):
-        self._litter(date(2025, 5, 10), 3, **self._parents())  # a real litter: register in it instead
-        self._login("admin")
-        before = self._written()
-        response = self._import("G1-2532")
-        self.assertEqual(response.status_code, 409)
-        self.assertIn("Kull 3 år 2025 finns redan", response.get_json()["detail"])
-        self.assertEqual(self._written(), before)
-
-    def test_the_number_check_applies(self):
-        other = self._litter(date(2024, 6, 1), 1)
-        self._rabbit("G1-2531", other, voided=True)
-        self._login("admin")
-        before = self._written()
-        for number, kinds in (("G1-2531", ["position", "number_taken"]), ("G1-2432", ["year"])):
-            with self.subTest(number=number):
-                response = self._import(number)
-                self.assertEqual((response.status_code, self._kinds(response.get_json())), (409, kinds))
-        self.assertEqual(self._written(), before)
 
 
 class TestConcurrentRegistrations(NumberCheckMixin, DatabaseTest):

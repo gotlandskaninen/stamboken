@@ -1027,8 +1027,8 @@ def new_litter_number(herd, birth_date, *, lock, exclude=None):
     of that year is born later (litters are numbered by birth date; fitting one in needs a renumber).
 
     max+1 rather than suggest_litter_number's chronological position, which collides with an existing number
-    when the year has a gap (a deleted litter). With `lock`, the herd/year rows are locked first (as
-    import_individual does), so two registrations cannot take the same number. `exclude`: the open mating that gets
+    when the year has a gap (a deleted litter). With `lock`, the herd/year rows are locked first, so two
+    registrations cannot take the same number. `exclude`: the open mating that gets
     the birth, not counted against itself (a renumber may have given it a number).
     """
     query = herd_year(herd, birth_date.year).order_by(Breeding.id)
@@ -1301,8 +1301,8 @@ def number_check(
             kind = "duplicate_rabbit" if same else "certificate_taken"
             conflicts.append({"kind": kind, "paper": paper_certificate, "stamboken": None, "holder": holder(owner)})
     if individual is None and breeding is not None and (mother is not None or father is not None):
-        # A sibling registered without a certificate (and not a roster kit) may be this very rabbit; not in an
-        # import's phantom litter, whose rabbits share no known parents.
+        # A sibling registered without a certificate (and not a roster kit) may be this very rabbit; not in a
+        # litter without known parents (legacy founders and imports), whose rabbits are not siblings.
         siblings = Individual.select().where(
             (Individual.breeding == breeding)
             & not_voided()
