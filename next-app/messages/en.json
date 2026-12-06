@@ -360,6 +360,7 @@
       "download": "Download sales certificate (PDF)",
       "downloadError": "The certificate could not be fetched. Try again in a moment.",
       "loadError": "Could not load the rabbits in the herd.",
+      "notListed": "(no longer in the list)",
       "notInDemo": "Print the sales certificate in the real Stamboken, not in the test environment.",
       "print": "Print sales certificate",
       "sellNote": "The sales certificate is printed before the sale and filled in while the buyer is with you. If the buyer uses Stamboken, no certificate is needed."

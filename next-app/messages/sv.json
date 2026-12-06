@@ -360,6 +360,7 @@
       "download": "Ladda ner försäljningsbevis (PDF)",
       "downloadError": "Beviset gick inte att hämta. Försök igen om en stund.",
       "loadError": "Kunde inte hämta kaninerna i besättningen.",
+      "notListed": "(finns inte längre i listan)",
       "notInDemo": "Skriv ut försäljningsbeviset i den riktiga Stamboken, inte i testmiljön.",
       "print": "Skriv ut försäljningsbevis",
       "sellNote": "Försäljningsbeviset skrivs ut före försäljningen och fylls i medan köparen är hos dig. Använder köparen Stamboken behövs inget bevis."

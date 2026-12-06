@@ -149,6 +149,15 @@ describe("SalesCertificateDialog", () => {
     expect(await fetched()).toBe(
       "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&nummer=G1-2112",
     );
+    // still shown, so that the seller can take it off after the server's refusal
+    fetchMock.mockReset();
+    fireEvent.click(
+      screen.getByLabelText("G1-2112 (finns inte längre i listan)"),
+    );
+    expect(screen.queryByLabelText(/^G1-2112/)).toBeNull();
+    expect(await fetched()).toBe(
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111",
+    );
   });
 
   it("shows the server's refusal instead of a broken file", async () => {

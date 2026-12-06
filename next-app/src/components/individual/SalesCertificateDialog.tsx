@@ -81,9 +81,15 @@ export function SalesCertificateDialog({
   // In the list's order, so the sheet lists them as the dialog does. A chosen rabbit that a reloaded list no
   // longer shows is still sent: the server then names it, rather than the sheet leaving it out unsaid.
   const listed = rabbits.map((r) => r.number);
-  const ordered = [
-    ...listed.filter((n) => chosen.includes(n)),
-    ...chosen.filter((n) => !listed.includes(n)),
+  const missing = chosen.filter((n) => !listed.includes(n));
+  const ordered = [...listed.filter((n) => chosen.includes(n)), ...missing];
+  // ...and shown last, still chosen, so that it can be unticked
+  const shown = [
+    ...rabbits,
+    ...missing.map((number) => ({
+      number,
+      name: t("individual.bevis.notListed"),
+    })),
   ];
   const full = ordered.length >= MAX_RABBITS;
   const [busy, setBusy] = React.useState(false);
@@ -185,7 +191,7 @@ export function SalesCertificateDialog({
             <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)", mb: 1 }}>
               {t("individual.bevis.perSheet", { max: MAX_RABBITS })}
             </Box>
-            {rabbits.map((r) => (
+            {shown.map((r) => (
               <FormControlLabel
                 key={r.number}
                 sx={{ display: "flex", ml: 0 }}
