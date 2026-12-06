@@ -34,16 +34,13 @@ const RECOMPUTE_MS = 250; // after the last keystroke
 const noLookup: Lookup = async () => undefined;
 // The numbers as the table matched them ("g9001 2411" is G9001-2411), so what stämmer is what Spara sends.
 const NUMBERS = ["individual", "paper_number", "mother", "father"];
-// Okänt is sent as normal registration sends it: null.
 const asMatched = (payload: Record<string, unknown>) =>
   Object.fromEntries(
     Object.entries(payload).map(([key, value]) => [
       key,
-      key === "sex" && value === "unknown"
-        ? null
-        : NUMBERS.includes(key) && typeof value === "string"
-          ? (normalNumber(value) ?? value)
-          : value,
+      NUMBERS.includes(key) && typeof value === "string"
+        ? (normalNumber(value) ?? value)
+        : value,
     ]),
   );
 

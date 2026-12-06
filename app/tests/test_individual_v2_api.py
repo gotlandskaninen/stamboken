@@ -16,8 +16,6 @@ from tests.database_test import DatabaseTest  # noqa: E402
 
 limiter.enabled = False
 
-IMPORT_URL = "/api/v2/individual/import"
-
 
 class TestCreateIndividualV2(DatabaseTest):
     """Tests for POST /api/v2/individual."""
@@ -86,8 +84,8 @@ class TestCreateIndividualV2(DatabaseTest):
         data = response.get_json()
         self.assertEqual(data["individual"]["certificate"], "GK-TEST-001")
 
-    def test_unknown_sex_sends_null(self):
-        """Sex=null creates individual with no sex set."""
+    def test_unknown_sex_is_refused(self):
+        """A registered rabbit is a doe or a buck on every way in (Jonas 2026-12-05): null writes nothing."""
         self._login()
         response = self.client.post(
             "/api/v2/individual",
@@ -101,15 +99,17 @@ class TestCreateIndividualV2(DatabaseTest):
                 "litter_size6w": 5,
             },
         )
-        self.assertEqual(response.status_code, 201)
-        data = response.get_json()
-        self.assertIsNone(data["individual"]["sex"])
+        self.assertEqual((response.status_code, response.get_json()["title"]), (422, "sex_required"))
+        self.assertEqual(response.get_json()["field"], "sex")
+        self.assertFalse(db.Individual.select().where(db.Individual.breeding == self.test_breeding).exists())
 
     def test_create_rex(self):
         """rex true is stored and returned; false is stored; a non-boolean is a 400 that creates nothing."""
         self._login()
         body = {
             "breeding_id": self.test_breeding.id,
+            "sex": "female",
+            "color": "bleighe",
             "certificate_type": "paper",
             "paper_number": "G1-2511",
             "paper_certificate": "GK-REX-001",
@@ -133,6 +133,8 @@ class TestCreateIndividualV2(DatabaseTest):
             "/api/v2/individual",
             json={
                 "breeding_id": self.test_breeding.id,
+                "sex": "female",
+                "color": "bleighe",
                 "certificate_type": "paper",
                 "paper_number": "G1-2511",
                 "paper_certificate": "GK-REX-002",
@@ -221,6 +223,7 @@ class TestCreateIndividualV2(DatabaseTest):
                 "color": "bleighe",
                 "certificate_type": "paper",
                 "paper_certificate": "GK-TEST-001",
+                "paper_number": "G1-2511",
             },
         )
         self.assertEqual(response.status_code, 403)
@@ -249,6 +252,8 @@ class TestCreateIndividualV2(DatabaseTest):
             "/api/v2/individual",
             json={
                 "breeding_id": self.test_breeding.id,
+                "sex": "female",
+                "color": "bleighe",
                 "certificate_type": "paper",
                 "paper_certificate": "GK-DUP-001",
                 "paper_number": "G1-2511",
@@ -260,6 +265,8 @@ class TestCreateIndividualV2(DatabaseTest):
             "/api/v2/individual",
             json={
                 "breeding_id": self.test_breeding.id,
+                "sex": "female",
+                "color": "bleighe",
                 "certificate_type": "paper",
                 "paper_certificate": "GK-DUP-001",
                 "paper_number": "G1-2512",
@@ -285,13 +292,39 @@ class TestCreateIndividualV2(DatabaseTest):
             "/api/v2/individual",
             json={
                 "breeding_id": young.id,
+                "sex": "female",
                 "color": "bleighe",
                 "certificate_type": "paper",
                 "paper_certificate": "GK-TEST-001",
+                "paper_number": "G1-2511",
             },
         )
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.get_json()["title"], "too_young")
+
+    def test_a_litter_without_a_birth_date_is_too_young_not_a_500(self):
+        """An open mating has no birth date: the counts of the call must not reach for it."""
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.parents[1], breed_date=date(2025, 4, 5)
+        )
+        written = (db.Breeding.select().count(), db.Individual.select().count())
+        self._login()
+        response = self.client.post(
+            "/api/v2/individual",
+            json={
+                "breeding_id": mating.id,
+                "sex": "female",
+                "color": "bleighe",
+                "litter_size": 5,
+                "litter_size6w": 3,
+                "certificate_type": "paper",
+                "paper_certificate": "GK-TEST-002",
+                "paper_number": "G1-2511",
+            },
+        )
+        self.assertEqual((response.status_code, response.get_json()["title"]), (422, "too_young"))
+        self.assertEqual((db.Breeding.select().count(), db.Individual.select().count()), written)
+        self.assertIsNone(db.Breeding.get_by_id(mating.id).litter_size)
 
     def test_non_integer_breeding_id_returns_400(self):
         """A non-numeric breeding_id returns 400."""
@@ -349,7 +382,12 @@ class TestCreateIndividualV2(DatabaseTest):
         problem = response.get_json()
         self.assertEqual(
             (response.status_code, problem.get("detail"), problem.get("must_mark_dead")),
-            (400, "roster_alive_exceeds_6w", 2),
+            (
+                422,
+                "Kullen har 4 levande i kullistan men 2 levande vid 6 veckor. "
+                "Markera 2 kaniner som döda innan intyg kan utfärdas.",
+                2,
+            ),
             "4 kits alive in the roster but litter_size6w=2, and the certificate was not refused",
         )
         self.assertFalse(db.Individual.select().where(db.Individual.breeding == self.test_breeding).exists())
@@ -359,7 +397,7 @@ class TestCreateIndividualV2(DatabaseTest):
         without roster rows (2 positions, litter_size6w=1) took two paper certificates on day 42."""
         self._login()
         outcomes = {}
-        for litter_number, days in ((2, 41), (3, 42), (4, 43)):
+        for litter_number, days in ((4, 41), (3, 42), (2, 43)):  # numbered in birth order, as the order check wants
             litter = db.Breeding.create(
                 breeding_herd_id=self.herds[0],
                 birth_date=date.today() - timedelta(days=days),
@@ -381,34 +419,31 @@ class TestCreateIndividualV2(DatabaseTest):
                     },
                 )
                 outcomes[days].append((response.status_code, response.get_json().get("detail")))
-        too_young = (422, "Individual must be at least 42 days old to register")
+        too_young = (422, "Kaninen måste vara minst 42 dagar gammal för att registreras.")
         self.assertEqual(
             outcomes,
             {
                 41: [too_young, too_young],
-                42: [(201, None), (400, "certificate_quota_exceeded")],
-                43: [(201, None), (400, "certificate_quota_exceeded")],
+                42: [(201, None), (422, "Kullen har inga fler intyg kvar")],
+                43: [(201, None), (422, "Kullen har inga fler intyg kvar")],
             },
         )
 
     def test_registration_is_decided_on_the_locked_litter(self):
         """Final review (24a65b0): the herd was authorized before the litter lock. An admin moving the litter
         to M3 meanwhile let a G1 owner set M3's litter_size6w and add a G1-born rabbit to M3's litter."""
-        import blueprints.individual_v2_create as create
+        import utils.registration as registration
 
-        real, moved = create._can_register_in_herd, []
+        real_litter_in = registration.litter_in
 
-        def authorized_then_moved(user, herd):
-            allowed = real(user, herd)
-            if not moved:  # an admin's move commits after the request's authorization, before its lock
-                moved.append(True)
-                db.Breeding.update(breeding_herd_id=self.herds[2]).where(
-                    db.Breeding.id == self.test_breeding.id
-                ).execute()
-            return allowed
+        def moved_after_read(breeding, genebank):
+            found = real_litter_in(breeding, genebank)
+            # an admin's move commits after the request's first read of the litter, before its lock
+            db.Breeding.update(breeding_herd_id=self.herds[2]).where(db.Breeding.id == breeding.id).execute()
+            return found
 
         self._login("owner")  # owner of G1, the litter's herd when the request starts
-        with mock.patch.object(create, "_can_register_in_herd", side_effect=authorized_then_moved):
+        with mock.patch.object(registration, "litter_in", side_effect=moved_after_read):
             response = self.client.post(
                 "/api/v2/individual",
                 json={
@@ -451,9 +486,7 @@ class TestCreateIndividualV2(DatabaseTest):
         failed = {"type": "about:blank", "title": "certificate_issuance_failed", "status": 503, "detail": "nere"}
         for outcome, certificate, error in ((("100500", None), "100500", None), ((None, failed), None, failed)):
             with self.subTest(certificate=certificate):
-                with mock.patch(
-                    "blueprints.individual_v2_create._apply_certificate", return_value=outcome
-                ) as apply_certificate:
+                with mock.patch("utils.registration._apply_certificate", return_value=outcome) as apply_certificate:
                     response = self.client.post(
                         "/api/v2/individual",
                         json={
@@ -469,175 +502,3 @@ class TestCreateIndividualV2(DatabaseTest):
                 self.assertEqual((data["certificate"], data["certificate_error"]), (certificate, error))
                 registered, certificate_type, _user_id = apply_certificate.call_args.args
                 self.assertEqual((registered.number, certificate_type), (data["individual"]["number"], "digital"))
-
-
-class TestImportIndividualV2(DatabaseTest):
-    """Tests for POST /api/v2/individual/import (utan-kull / no-litter-context path).
-
-    An Individual created without a litter must still have a non-null Breeding
-    so that Individual.as_dict() (which dereferences self.breeding.birth_date at
-    database.py ~L771) and cert issuance do not crash.
-    """
-
-    def setUp(self):
-        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
-        APP.config["TESTING"] = True
-        self.client = APP.test_client(use_cookies=True)
-        super().setUp()
-
-    def _login(self, username="admin", password="pass"):  # nosemgrep: hardcoded-password-default-argument
-        return self.client.post(
-            "/api/login",
-            json={"username": username, "password": password},
-        )
-
-    def test_import_creates_individual_with_minimal_breeding(self):
-        """POST /api/v2/individual/import → 201; Individual has non-null breeding;
-        Individual.as_dict() does not raise."""
-        self._login()
-        response = self.client.post(
-            IMPORT_URL,
-            json={
-                "herd": "G1",
-                "birth_date": "2030-01-15",
-                "sex": "female",
-                "color": "bleighe",
-                "name": "ImportKanin",
-            },
-        )
-        self.assertEqual(response.status_code, 201)
-        data = response.get_json()
-        self.assertIn("individual", data)
-        ind = data["individual"]
-        # Number was minted from the minimal breeding
-        self.assertIsNotNone(ind.get("number"))
-        # birth_date in response comes from Individual.as_dict() → self.breeding.birth_date
-        # If breeding were null this would have crashed on the server side
-        self.assertEqual(ind.get("birth_date"), "2030-01-15")
-        # Verify in DB: the Individual's breeding_id must be non-null
-        db_ind = db.Individual.get(db.Individual.number == ind["number"])
-        self.assertIsNotNone(db_ind.breeding_id)
-        # Call as_dict() directly — must not raise
-        as_d = db_ind.as_dict()
-        self.assertEqual(as_d["birth_date"], "2030-01-15")
-
-    def test_import_rex(self):
-        """The import takes rex as a boolean, with and without a given number."""
-        self._login()
-        body = {"herd": "G1", "birth_date": "2030-01-15"}
-        for extra in ({}, {"number": "G1-3012"}):
-            with self.subTest(extra=extra):
-                created = self.client.post(IMPORT_URL, json={**body, **extra, "rex": True})
-                self.assertEqual(created.status_code, 201, created.get_json())
-                self.assertIs(created.get_json()["individual"]["rex"], True)
-                refused = self.client.post(IMPORT_URL, json={**body, **extra, "rex": "ja"})
-                self.assertEqual(refused.status_code, 400)
-
-    def test_import_requires_herd(self):
-        """Missing herd returns 400."""
-        self._login()
-        response = self.client.post(IMPORT_URL, json={"birth_date": "2030-01-15"})
-        self.assertEqual(response.status_code, 400)
-
-    def test_import_requires_birth_date(self):
-        """Missing birth_date returns 400."""
-        self._login()
-        response = self.client.post(IMPORT_URL, json={"herd": "G1"})
-        self.assertEqual(response.status_code, 400)
-
-    def test_import_unknown_herd_returns_404(self):
-        """Non-existent herd returns 404."""
-        self._login()
-        response = self.client.post(IMPORT_URL, json={"herd": "ZZZZ", "birth_date": "2030-01-15"})
-        self.assertEqual(response.status_code, 404)
-
-    def test_import_requires_authentication(self):
-        """Unauthenticated request returns 401."""
-        response = self.client.post(IMPORT_URL, json={"herd": "G1", "birth_date": "2030-01-15"})
-        self.assertEqual(response.status_code, 401)
-
-    def test_import_viewer_denied(self):
-        """Viewer cannot import individuals."""
-        self._login(username="spec", password="pass")
-        response = self.client.post(IMPORT_URL, json={"herd": "G1", "birth_date": "2030-01-15"})
-        self.assertEqual(response.status_code, 403)
-
-    def test_import_owner_can_register(self):
-        """Owner of the herd can import."""
-        self._login(username="owner", password="pass")
-        response = self.client.post(
-            IMPORT_URL,
-            json={
-                "herd": "G1",
-                "birth_date": "2030-02-01",
-                "sex": "male",
-            },
-        )
-        self.assertEqual(response.status_code, 201)
-
-    def test_import_with_provided_number(self):
-        """Supplying an explicit number stores it verbatim on the Individual."""
-        self._login()
-        response = self.client.post(
-            IMPORT_URL,
-            json={
-                "herd": "G1",
-                "birth_date": "2025-05-10",
-                "number": "G1-2531",
-                "sex": "male",
-            },
-        )
-        self.assertEqual(response.status_code, 201)
-        data = response.get_json()
-        self.assertEqual(data["individual"]["number"], "G1-2531")
-        # Breeding must still be non-null, and is the litter the number names
-        db_ind = db.Individual.get(db.Individual.number == "G1-2531")
-        self.assertEqual(db_ind.breeding.litter_number, 3)
-
-    def test_import_duplicate_provided_number_returns_409(self):
-        """A provided number that already exists → 409 (not an uncaught 500)."""
-        self._login()
-        first = self.client.post(
-            IMPORT_URL,
-            json={"herd": "G1", "birth_date": "2025-05-10", "number": "G1-2532"},
-        )
-        self.assertEqual(first.status_code, 201)
-        dup = self.client.post(
-            IMPORT_URL,
-            json={"herd": "G1", "birth_date": "2025-06-11", "number": "G1-2532"},
-        )
-        self.assertEqual(dup.status_code, 409)
-
-    def test_import_foreign_namespace_number_returns_422(self):
-        """A provided number must lie in the authorized herd's namespace."""
-        self._login()
-        response = self.client.post(
-            IMPORT_URL,
-            json={"herd": "G1", "birth_date": "2025-05-10", "number": "G2-2911"},
-        )
-        self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.get_json()["title"], "Unprocessable Entity")
-
-    def test_import_malformed_number_returns_422(self):
-        """A number that is not {herd}-<digits> returns 422."""
-        self._login()
-        response = self.client.post(
-            IMPORT_URL,
-            json={"herd": "G1", "birth_date": "2025-05-10", "number": "G1-HIST-001"},
-        )
-        self.assertEqual(response.status_code, 422)
-
-    def test_import_non_string_herd_returns_400(self):
-        """A non-string herd returns 400."""
-        self._login()
-        response = self.client.post(IMPORT_URL, json={"herd": 123, "birth_date": "2025-05-10"})
-        self.assertEqual(response.status_code, 400)
-
-    def test_import_non_string_number_returns_400(self):
-        """A non-string number returns 400."""
-        self._login()
-        response = self.client.post(
-            IMPORT_URL,
-            json={"herd": "G1", "birth_date": "2025-05-10", "number": 12345},
-        )
-        self.assertEqual(response.status_code, 400)

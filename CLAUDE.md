@@ -74,6 +74,9 @@ läggs till med `gh project item-add`
   `update_individual` ([ADR-0015](docs/adr/0015-individual-write-commands.md));
   ångra och rättelse via kommandologgen
   ([ADR-0017](docs/adr/0017-individual-command-log-and-undo.md)).
+- En registrerad kanin skapas bara genom `register_rabbit` i
+  `app/utils/registration.py`, med `may` för behörighet och `created` för det som
+  hör till kaninen ([ADR-0021](docs/adr/0021-en-kanin-registreras-genom-register-rabbit.md)).
 - Medlemskapets status och intygskolumnerna har var sin övergångstabell
   (`membership_lifecycle.py`, `certificate_lifecycle.py`); fältet skrivs bara i
   den ägande modulen, och en ny maskin görs explicit först när den har ett hål

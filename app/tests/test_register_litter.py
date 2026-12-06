@@ -10,11 +10,11 @@ import time
 from datetime import date, timedelta
 from unittest import mock
 
-import blueprints.individual_v2_create as create
 import utils.arsrapport as arsrapport
 import utils.data_access as da
 import utils.database as db
 import utils.individual_commands as ic
+import utils.registration as create
 import utils.report_code as report_code
 import utils.settings as settings
 from herdbook import APP
@@ -407,7 +407,8 @@ class TestRegisterLitter(LitterTest):
             litter_size=5,
             litter_size6w=5,
         )
-        kit = db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2551", sex="female")
+        color = db.Color.get(db.Color.genebank == self.g1.genebank_id)
+        kit = db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2551", sex="female", color=color)
         ht_row("BIRTH", herd=self.g1, individual=kit, herd_tracking_date=BORN)
         for patcher in (mock_aws(), mock.patch.object(settings.s3, "endpoint", None)):  # as CertV2Mixin
             patcher.start()
@@ -684,7 +685,7 @@ class TestLaterCertificate(LitterTest):
 
     def test_digital_certificate_before_a_numbered_litter_is_refused(self):
         self.numbered(1, born=date(2025, 8, 1))  # born after ours: fitting ours in needs a renumber
-        response = self.register(certificate_type="digital", paper_certificate=None, paper_number=None)
+        response = self.register(certificate_type="digital", paper_certificate=None, paper_number=None, litter_size6w=5)
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "litter_order_conflict"))
         self.assertEqual(self.state(), (None, 5, True, 0))
 
@@ -768,7 +769,9 @@ class TestLaterCertificate(LitterTest):
         )
 
     def test_a_digital_registration_keeps_the_chosen_position(self):
-        response = self.register(certificate_type="digital", paper_certificate=None, paper_number=None, position=3)
+        response = self.register(
+            certificate_type="digital", paper_certificate=None, paper_number=None, position=3, litter_size6w=5
+        )
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["individual"]["number"], "G1-2513")
 
@@ -795,7 +798,7 @@ class TestPromotionNumbersTheLitter(LitterTest):
             def today(cls):
                 return date(2026, 11, 16)
 
-        patcher = mock.patch("blueprints.bunny_v2.date", Frozen)
+        patcher = mock.patch("utils.registration.date", Frozen)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.litter = self.add(born=self.BORN_2026)

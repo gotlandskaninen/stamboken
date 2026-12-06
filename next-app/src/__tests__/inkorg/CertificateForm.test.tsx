@@ -551,13 +551,12 @@ describe("CertificateForm's table for a new rabbit", () => {
     type("Far", "g9002 2311");
     type("Födelsedatum", "2025-05-10");
     fillPaper();
-    type("Kön", "unknown");
     await wait(250);
     fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
     await wait(0);
     const tried = vi.mocked(trySave).mock.lastCall?.[2];
     expect(tried).toEqual(vi.mocked(saveCertificate).mock.lastCall?.[2]);
-    expect(tried).toMatchObject({ sex: null, father: "G9002-2311" });
+    expect(tried).toMatchObject({ sex: "female", father: "G9002-2311" });
   });
 
   it("a number already in the registry offers its rabbit, and the switch keeps the paper", async () => {
@@ -745,6 +744,21 @@ describe("CertificateForm saves as before the move", () => {
     fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
     expect(saveCertificate).toHaveBeenCalledWith(12, 31, NEW_RABBIT, "prod");
+  });
+
+  it("keeps Spara shut until Hona or Hane is chosen", () => {
+    render(form(doc(), vi.fn()));
+    type("Intygsnummer", "P-1");
+    type("Far", "g9002-2311");
+    type("Födelsedatum", "2025-05-10");
+    type("Färg", "viltgrå");
+    type("Antal födda", "5");
+    type("Levande efter 6 veckor", "4");
+    const save = screen.getByRole("button", { name: "Spara och nästa" });
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/Kvar att fylla i: kön\./)).toBeTruthy();
+    type("Kön", "female");
+    expect(save).toBeEnabled();
   });
 
   it("keeps the Päls choice: Rex is sent", async () => {
@@ -1220,7 +1234,7 @@ describe("CertificateForm's mandatory rows", () => {
     expect(spara()).toBeEnabled();
   });
 
-  it("Okänt is a choice of its own, sent as normal registration sends it", async () => {
+  it("offers a doe or a buck, not Okänt, and sends the one chosen", async () => {
     vi.mocked(saveCertificate).mockResolvedValue({
       ok: true,
       data: { item: {} as never, document: doc() },
@@ -1231,15 +1245,13 @@ describe("CertificateForm's mandatory rows", () => {
       within(screen.getByLabelText("Kön"))
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["Välj", "Hona", "Hane", "Okänt"]);
-    type("Kön", "unknown");
-    expect(spara()).toBeEnabled();
+    ).toEqual(["Välj", "Hona", "Hane"]);
     fireEvent.click(spara());
     await waitFor(() =>
       expect(saveCertificate).toHaveBeenCalledWith(
         12,
         31,
-        expect.objectContaining({ sex: null, color: "viltgrå" }),
+        expect.objectContaining({ sex: "female", color: "viltgrå" }),
         "prod",
       ),
     );

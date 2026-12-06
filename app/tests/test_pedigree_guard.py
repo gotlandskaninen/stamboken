@@ -269,6 +269,9 @@ class TestPedigreeGuardV2Routes(PedigreeFixture, FlaskTest):
             with self.app as context:
                 # The owner of the origin herd (G1) updates, and needs a name for it.
                 db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
+                # The certificate attests sex and colour of the rabbit's genebank (registration requires them).
+                colour = db.Color.get(db.Color.genebank == db.Individual.get_by_id(self.a.id).origin_herd.genebank_id)
+                db.Individual.update(color=colour).where(db.Individual.id == self.a.id).execute()
                 context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
                 response = context.patch(f"/api/v2/certificates/update/{self.a.number}", json={"breeding": c_litter.id})
         self.assertEqual(response.status_code, 503, response.get_json())

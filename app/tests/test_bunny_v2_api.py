@@ -43,8 +43,8 @@ def _promote_without_certificate(client, bunny_id):
     unpromote and the post-commit issuance step start from this state.
     """
     with (
-        mock.patch("blueprints.bunny_v2._apply_certificate", return_value=(None, None)),
-        mock.patch("blueprints.bunny_v2.digital_certificate_refusal", return_value=None),  # any user, named or not
+        mock.patch("utils.registration._apply_certificate", return_value=(None, None)),
+        mock.patch("utils.registration.digital_certificate_refusal", return_value=None),  # any user, named or not
     ):
         return client.post(f"/api/v2/bunny/{bunny_id}/promote", json={"certificate_type": "digital"})
 
@@ -644,7 +644,7 @@ class TestBunnyPromote(DatabaseTest):
         litter_b = _old_litter(self.herds[0], litter_number=1, birth_date=today)
         b = db.Bunny.create(breeding=litter_b, slot_order=1)
         self._login()
-        with mock.patch("blueprints.bunny_v2.MIN_PROMOTE_AGE_DAYS", 0):
+        with mock.patch("utils.registration.MIN_PROMOTE_AGE_DAYS", 0):
             resp = self._promote(b.id)
         self.assertEqual(resp.status_code, 409)
         self.assertEqual(resp.get_json()["title"], "litter_order_conflict")
@@ -659,26 +659,34 @@ class TestBunnyPromote(DatabaseTest):
         self.assertEqual(resp.status_code, 409)
         self.assertEqual(resp.get_json()["title"], "out_of_order")
 
-    def test_promote_tenth_hits_cap_not_500(self):
-        # litter_size6w=10 keeps all ten kits within the certificate rules, so the 9-rabbit cap is what trips.
+    def test_a_tenth_rabbit_is_refused_not_500(self):
+        """No litter holds more than nine: the certificate quota (alive at 6 weeks, at most the born) stops it first."""
         litter = db.Breeding.create(
             breeding_herd_id=self.herds[0],
             birth_date=date(2025, 1, 10),
             litter_number=1,
             litter_size=9,
-            litter_size6w=10,
+            litter_size6w=9,
         )
         bunnies = [
             db.Bunny.create(breeding=litter, slot_order=i, observed_sex="female", observed_color="bleighe")
-            for i in range(1, 11)
+            for i in range(1, 10)
         ]
         self._login()
-        for bunny in bunnies[:9]:
+        for bunny in bunnies:
             self.assertEqual(self._promote(bunny.id).status_code, 201)
-        resp = self._promote(bunnies[9].id)  # 10th exceeds the 9-rabbit ceiling
-        self.assertEqual(resp.status_code, 422)
-        self.assertEqual(resp.get_json()["title"], "litter_full")
-        self.assertNotEqual(resp.status_code, 500)
+        resp = self.client.post(
+            "/api/v2/individual",
+            json={
+                "breeding_id": litter.id,
+                "sex": "female",
+                "color": "bleighe",
+                "certificate_type": "paper",
+                "paper_certificate": "PAP-TENTH",
+                "paper_number": paper_number_for(bunnies[0].id),
+            },
+        )
+        self.assertEqual((resp.status_code, resp.get_json()["title"]), (422, "certificate_quota_exceeded"))
 
     def test_owner_can_promote(self):
         litter = _old_litter(self.herds[0])  # G1 owned by self.owner
@@ -943,7 +951,7 @@ class TestBunnyPromoteDigitalV2(CertV2Mixin, DatabaseTest):
 
     def test_digital_right_is_checked_again_on_the_locked_litter(self):
         """A litter moved to another herd between the check and the lock: refused, nothing written."""
-        from blueprints.bunny_v2 import DIGITAL_FORBIDDEN
+        from utils.registration import DIGITAL_FORBIDDEN
 
         litter = db.Breeding.create(
             breeding_herd_id=self.herds[0],
@@ -959,7 +967,7 @@ class TestBunnyPromoteDigitalV2(CertV2Mixin, DatabaseTest):
         before = db.Individual.select().count()
         refused = (403, "digital_certificate_forbidden", DIGITAL_FORBIDDEN)
         self.assertEqual(self._login().status_code, 200)
-        with mock.patch("blueprints.bunny_v2.digital_certificate_refusal", side_effect=[None, refused]) as check:
+        with mock.patch("utils.registration.digital_certificate_refusal", side_effect=[None, refused]) as check:
             resp = self._promote(b.id, certificate_type="digital")
         self.assertEqual(resp.status_code, 403, resp.get_data(as_text=True))
         self.assertEqual(check.call_count, 2)
@@ -968,7 +976,7 @@ class TestBunnyPromoteDigitalV2(CertV2Mixin, DatabaseTest):
 
     def test_digital_issuance_rechecks_the_quota_under_the_litter_lock(self):
         """The digital certificate is issued after the promote commit; a slot taken meanwhile refuses it."""
-        from blueprints.bunny_v2 import _issue_digital_certificate
+        from utils.registration import _issue_digital_certificate
 
         self._start_mock_aws()
         litter = db.Breeding.create(
@@ -995,7 +1003,7 @@ class TestBunnyPromoteDigitalV2(CertV2Mixin, DatabaseTest):
     def test_digital_issuance_keeps_a_change_committed_after_the_promote(self):
         """Final review: issuance runs after the promote commit with the promote's instance. Saving that whole
         row restored a death recorded in between; only the certificate columns are written."""
-        from blueprints.bunny_v2 import _issue_digital_certificate
+        from utils.registration import _issue_digital_certificate
 
         self._start_mock_aws()
         litter = db.Breeding.create(
@@ -1027,7 +1035,7 @@ class TestBunnyPromoteDigitalV2(CertV2Mixin, DatabaseTest):
         committing while it waited for the litter lock voided the rabbit and freed its slot (voided rabbits are
         not counted), and the rabbit still got a verifiable certificate. The same for a rabbit another
         route certified meanwhile, and for a user without the right to issue."""
-        import blueprints.bunny_v2 as bunny_v2
+        import utils.registration as registration
 
         self._start_mock_aws()
         litter = db.Breeding.create(
@@ -1056,7 +1064,7 @@ class TestBunnyPromoteDigitalV2(CertV2Mixin, DatabaseTest):
             db.Individual.update(digital_certificate=100500).where(db.Individual.id == certified.id).execute()
 
         db.User.update(fullname="Test Namn").where(db.User.id == self.viewer.id).execute()  # the name check comes first
-        real_database = bunny_v2.DATABASE
+        real_database = registration.DATABASE
         for individual, user, concurrent, error in (
             (unpromoted, self.owner, unpromote, "individual_lookup_failed"),
             (certified, self.owner, certify, "certificate_exists"),
@@ -1064,9 +1072,9 @@ class TestBunnyPromoteDigitalV2(CertV2Mixin, DatabaseTest):
         ):
             # Commits as issuance opens its transaction: after any read before it, before its locks.
             database = mock.Mock(atomic=lambda concurrent=concurrent: concurrent() or real_database.atomic())
-            with self.subTest(error=error), mock.patch.object(bunny_v2, "DATABASE", database):
+            with self.subTest(error=error), mock.patch.object(registration, "DATABASE", database):
                 with self.assertRaisesRegex(ValueError, error):
-                    bunny_v2._issue_digital_certificate(individual, user.uuid)
+                    registration._issue_digital_certificate(individual, user.uuid)
         self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
         self.assertEqual(db.Individual.get_by_id(certified.id).digital_certificate, 100500)
 

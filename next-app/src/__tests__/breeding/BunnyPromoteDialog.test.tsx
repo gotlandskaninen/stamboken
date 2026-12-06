@@ -564,8 +564,18 @@ describe("BunnyPromoteDialog refusals", () => {
     ],
     [
       "litter_full",
-      "litter_size",
-      "Kullen är full: det finns inga fler individnummer upp till antal födda.",
+      "Kullen har redan lika många kaniner som antal födda.",
+      "Kullen har redan lika många kaniner som antal födda.",
+    ],
+    [
+      "litter_size_too_small",
+      "Kullen har redan 3 kaniner eller ungar i kullistan, fler än 2 födda.",
+      "Kullen har redan 3 kaniner eller ungar i kullistan, fler än 2 födda.",
+    ],
+    [
+      "litter_size6w_preliminary",
+      "Antalet levande vid 6 veckor är bara en förhandsuppgift. Ange det bekräftade antalet.",
+      "Antalet levande vid 6 veckor är bara en förhandsuppgift. Ange det bekräftade antalet.",
     ],
     [
       "certificate_quota_exceeded",

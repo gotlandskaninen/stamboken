@@ -91,6 +91,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             ),
             ("G1", "G1-1911", "G2-1711", date(2025, 5, 10), date(2025, 4, 9), 5, 4),
         )
+        self.assertFalse(litter.litter_size6w_preliminary)  # five born, four alive: both given
         self.assertEqual((data["individual"]["number"], data["individual"]["certificate"]), ("G1-2511", "SC-1"))
 
     def test_without_photo_keeps_the_reason_with_the_registration(self):  # Registrera utan foto, #334
@@ -358,7 +359,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         db.Breeding.update(father=self.individuals[1]).where(db.Breeding.id == mating.id).execute()
         before = self._written()
         self._login()
-        with mock.patch("blueprints.individual_v2_create.open_mating", return_value=seen):
+        with mock.patch("utils.registration.open_mating", return_value=seen):
             response = self.client.post(URL, json=self._body())
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
         self.assertEqual(self._written(), before)
@@ -367,7 +368,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
     def test_a_refusal_after_the_birth_was_written_leaves_the_mating_open(self):
         from unittest import mock
 
-        from blueprints.bunny_v2 import DIGITAL_FORBIDDEN
+        from utils.registration import DIGITAL_FORBIDDEN
 
         mating = self._mating(date(2025, 4, 5))
         db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
@@ -378,7 +379,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             calls.append(db.Breeding.get_by_id(mating.id).birth_date)
             return None if len(calls) == 1 else (403, "digital_certificate_forbidden", DIGITAL_FORBIDDEN)
 
-        with mock.patch("blueprints.individual_v2_create.digital_certificate_refusal", side_effect=refusal):
+        with mock.patch("utils.registration.digital_certificate_refusal", side_effect=refusal):
             response = self.client.post(URL, json=self._body(certificate_type="digital", paper_certificate=None))
         self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
         self.assertEqual(calls[1], date(2025, 5, 10))  # the second check saw the birth written, and it was undone
@@ -435,11 +436,73 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "litter_order_conflict"))
         self.assertEqual(self._written(), before)
 
+    def _after_planning(self, change):
+        """Runs `change` after the registration planned its litter and before it takes the locks."""
+        from unittest import mock
+
+        from utils import registration
+
+        real = registration._plan_new_litter
+
+        def planned(*args, **kwargs):
+            result = real(*args, **kwargs)
+            change()
+            return result
+
+        return mock.patch("utils.registration._plan_new_litter", side_effect=planned)
+
+    def test_a_litter_registered_at_the_same_time_is_refused_not_joined(self):
+        self._login()
+        before = self._written()
+
+        def appears():
+            self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.parents[1])
+
+        with self._after_planning(appears):
+            response = self.client.post(URL, json=self._body())
+        self.assertEqual(
+            (response.status_code, response.get_json()["title"]),
+            (409, "litter_registered_meanwhile"),
+            response.get_json(),
+        )
+        self.assertEqual(self._written(), (before[0] + 1, before[1]))  # only the other writer's litter
+
+    def test_a_litter_changed_before_the_lock_is_refused(self):
+        litter = self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.parents[1])
+        self._login()
+        before = self._written()
+        with self._after_planning(
+            lambda: db.Breeding.update(father=self.individuals[1]).where(db.Breeding.id == litter.id).execute()
+        ):
+            response = self.client.post(URL, json=self._body())
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "mating_changed"))
+        self.assertEqual(self._written(), before)
+
+    def test_a_litter_the_user_may_not_register_in_is_told_like_a_missing_one(self):
+        mother, father = (db.Individual.get(db.Individual.number == n) for n in ("M3-1911", "M3-1811"))
+        answers = []
+        for existing in (False, True):
+            if existing:
+                db.Breeding.create(
+                    breeding_herd_id=mother.current_herd, birth_date=date(2025, 5, 10), litter_number=1,
+                    mother=mother, father=father, litter_size=5, litter_size6w=5,
+                )  # fmt: skip
+            for named in (None, 12345):
+                self.client = APP.test_client(use_cookies=True)
+                self._login()
+                response = self.client.post(
+                    URL, json=self._body(mother="M3-1911", father="M3-1811", open_mating_id=named)
+                )
+                data = response.get_json()
+                answers.append((response.status_code, data["title"], data["detail"], data.get("field")))
+        self.assertEqual(answers[0][0], 403, answers)
+        self.assertEqual(len(set(answers)), 1, answers)
+
     def test_a_right_lost_while_waiting_for_the_locks_writes_no_litter(self):
         """The digital right is checked again once every lock is held; a refusal rolls back the new litter."""
         from unittest import mock
 
-        from blueprints.bunny_v2 import DIGITAL_FORBIDDEN
+        from utils.registration import DIGITAL_FORBIDDEN
 
         before = self._written()
         db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
@@ -452,7 +515,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
                 return None
             return 403, "digital_certificate_forbidden", DIGITAL_FORBIDDEN
 
-        with mock.patch("blueprints.individual_v2_create.digital_certificate_refusal", side_effect=refusal):
+        with mock.patch("utils.registration.digital_certificate_refusal", side_effect=refusal):
             response = self.client.post(URL, json=self._body(certificate_type="digital", paper_certificate=None))
         self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
         # The second check ran with the new litter already created in the transaction, and the refusal undid it.
@@ -601,6 +664,18 @@ class TestShortcutSuggestion(ShortcutMixin, DatabaseTest):
         response = self._suggest(mother="M3-1911", father="M3-1811")
         self.assertEqual(response.status_code, 403, response.get_json())
         self.assertNotIn("open_mating", response.get_json())
+
+    def test_an_existing_litter_and_a_missing_one_are_refused_alike(self):
+        mother, father = (db.Individual.get(db.Individual.number == n) for n in ("M3-1911", "M3-1811"))
+        self._login()
+        missing = self._suggest(mother="M3-1911", father="M3-1811")
+        db.Breeding.create(
+            breeding_herd_id=mother.origin_herd, mother=mother, father=father, birth_date=BIRTH, litter_number=1
+        )
+        existing = self._suggest(mother="M3-1911", father="M3-1811")
+        self.assertEqual(missing.status_code, 403, missing.get_json())
+        self.assertEqual(existing.get_json(), missing.get_json())
+        self.assertEqual(existing.get_json()["detail"], "Du får inte registrera kaniner i den här kullen.")
 
     def test_refusals_match_the_registration(self):
         self._litter(date(2025, 8, 1), 1)

@@ -9,6 +9,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 
 // "Lägg till kanin från intyget" (4b Task 4): the shared registration form in the report's wrapper.
@@ -223,6 +224,7 @@ describe("the photo", () => {
     type(/^Födelsedatum/, "2025-05-10");
     type(/^Mor/, "G9001-2411");
     type(/^Far(?!-)/, "G9001-2412");
+    fireEvent.click(screen.getByLabelText("Hona"));
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     expect(await screen.findByText(gone)).toBeInTheDocument();
     expect(screen.getAllByText(gone)).toHaveLength(1); // at the photo, not again under the form
@@ -280,6 +282,7 @@ describe("the photo", () => {
       type(/^Födelsedatum/, "2025-05-10");
       type(/^Mor/, "G9001-2411");
       type(/^Far(?!-)/, "G9001-2412");
+      fireEvent.click(screen.getByLabelText("Hona"));
       fireEvent.click(screen.getByRole("button", { name: "Spara" }));
       await waitFor(() => expect(onClose).toHaveBeenCalled());
       expect(register.mock.calls[0][2]).toMatchObject({ item_id: 8 });
@@ -479,6 +482,55 @@ describe("the lookups", () => {
     ).toBeNull();
   });
 
+  it("Spara without a Kön says so at the choices, and the server's field error lands there too", async () => {
+    upload.mockResolvedValueOnce(uploaded(7));
+    register.mockResolvedValueOnce({
+      ok: false,
+      problem: {
+        status: 422,
+        title: "Kön saknas",
+        detail: "Kön måste anges.",
+        extensions: { field: "sex" },
+      },
+    });
+    await opened();
+    choosePhoto();
+    await screen.findByText("Fotot är uppladdat.");
+    type(/^Individnummer på pappret/, "G9001-2511");
+    type(/^Intygsnummer/, "P-2511");
+    type(/^Födelsedatum/, "2025-05-10");
+    type(/^Mor/, "G9001-2411");
+    type(/^Far(?!-)/, "G9001-2412");
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    const group = screen.getByRole("group", { name: "Kön" });
+    expect(within(group).getByText("Välj hona eller hane.")).toBeTruthy();
+    expect(register).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Hane"));
+    expect(screen.queryByText("Välj hona eller hane.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    expect(await within(group).findByText("Kön måste anges.")).toBeTruthy();
+  });
+
+  it("a draft that holds the old unknown sex comes back with none chosen", async () => {
+    await opened();
+    type(/^Namn/, "Kulla");
+    fireEvent.click(screen.getByLabelText("Hane"));
+    back();
+    fireEvent.click(screen.getByRole("button", { name: "Spara som utkast" }));
+    await closeAll();
+    const key = Object.keys(localStorage).find((k) =>
+      k.startsWith("arsrapport:kanin:"),
+    )!;
+    localStorage.setItem(
+      key,
+      localStorage.getItem(key)!.replace('"sex":"male"', '"sex":"unknown"'),
+    );
+    await opened();
+    expect(input(/^Namn/)).toHaveValue("Kulla");
+    expect(screen.getByLabelText("Hane")).not.toBeChecked();
+    expect(screen.getByLabelText("Hona")).not.toBeChecked();
+  });
+
   it("is the member's variant: larger fields, and Kön as choices", async () => {
     open();
     const form = input(/^Namn/).closest("form")!;
@@ -490,8 +542,8 @@ describe("the lookups", () => {
     expect(radios.map((r) => r.closest("label")?.textContent)).toEqual([
       "Hona",
       "Hane",
-      "Inte angivet",
     ]);
+    expect(radios.some((r) => r.checked)).toBe(false); // none chosen at the start
     expect(screen.queryByRole("combobox", { name: "Kön" })).toBeNull();
     fireEvent.click(screen.getByLabelText("Hane"));
     expect(screen.getByLabelText("Hane")).toBeChecked();
@@ -724,6 +776,7 @@ describe("a late answer", () => {
     open();
     type(/^Mor/, "G9001-2411");
     type(/^Far(?!-)/, "G9001-2412");
+    fireEvent.click(screen.getByLabelText("Hona"));
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Lägg till modern från hennes intyg nu",
@@ -761,6 +814,7 @@ describe("a late answer", () => {
     type(/^Födelsedatum/, "2024-05-01");
     type(/^Mor/, "G9001-2201");
     type(/^Far(?!-)/, "G9001-2202");
+    fireEvent.click(screen.getByLabelText("Hona"));
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(register).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Avbryt" })).toBeDisabled();
@@ -785,6 +839,7 @@ describe("Back while a registration is out", () => {
     type(/^Födelsedatum/, "2025-05-10");
     type(/^Mor/, "G9001-2411");
     type(/^Far(?!-)/, "G9001-2412");
+    fireEvent.click(screen.getByLabelText("Hona"));
   };
 
   it("waits for a parent's registration, and the kit's form comes back", async () => {
@@ -807,6 +862,7 @@ describe("Back while a registration is out", () => {
     type(/^Födelsedatum/, "2024-05-01");
     type(/^Mor/, "G9001-2201");
     type(/^Far(?!-)/, "G9001-2202");
+    fireEvent.click(screen.getByLabelText("Hona"));
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(register).toHaveBeenCalled());
     pushState.mockClear();
@@ -881,6 +937,7 @@ describe("a missing parent", () => {
     type(/^Intygsnummer/, "P-2511");
     type(/^Födelsedatum/, "2025-05-10");
     type(/^Far(?!-)/, "G9001-2412");
+    fireEvent.click(screen.getByLabelText("Hona"));
     type(/^Mor/, "G9001-2411");
     fireEvent.click(
       await screen.findByRole("button", {
@@ -903,6 +960,7 @@ describe("a missing parent", () => {
     type(/^Födelsedatum/, "2024-05-01");
     type(/^Mor/, "G9001-2201");
     type(/^Far(?!-)/, "G9001-2202");
+    fireEvent.click(screen.getByLabelText("Hona"));
     fireEvent.click(screen.getByLabelText("Finns kvar"));
     motherIn = true;
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
