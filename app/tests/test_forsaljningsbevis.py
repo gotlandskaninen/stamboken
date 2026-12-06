@@ -139,12 +139,28 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.login("man")
         self.assertEqual(self.get("G1-2112").status_code, 400)
 
+    def test_a_voided_litter_slot_is_no_rabbit(self):
+        db.Individual.update(voided=True).where(db.Individual.number == "G1-2112").execute()
+        self.login("owner")
+        self.assertEqual(self.get("G1-2112").status_code, 403)
+        self.assertEqual(self.logged(), [])
+
     def test_unknown_none_and_too_many(self):
         self.login("owner")
-        self.assertEqual(self.get("G1-9999").status_code, 404)
+        self.assertEqual(self.get("G1-9999").status_code, 403)  # as a rabbit of another herd: no probing
         self.assertEqual(self.get().status_code, 400)
         self.assertEqual(self.get(*[f"G1-{n}" for n in range(31)]).status_code, 400)
         self.assertEqual(self.logged(), [])
+
+    def test_no_log_no_certificate(self):
+        self.login("owner")
+        with (
+            mock.patch.dict(APP.config, {"PROPAGATE_EXCEPTIONS": False}),
+            mock.patch("blueprints.blanketter.log_export", side_effect=RuntimeError("audit down")),
+        ):
+            response = self.get("G1-2111")
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn(b"%PDF", response.data)
 
     def test_head_is_refused_and_not_logged(self):
         self.login("owner")

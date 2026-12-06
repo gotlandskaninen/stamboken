@@ -12,7 +12,7 @@ import utils.inbox as inbox
 import utils.settings as settings
 from flask import Blueprint, make_response, request, send_file
 from flask_login import current_user
-from utils.database import OUTSIDE_GENEBANK_HERDS, Herd, Individual
+from utils.database import OUTSIDE_GENEBANK_HERDS, Herd, Individual, not_voided, snapshot_read
 from utils.herd_contact import herd_contact
 
 from .common import json_login_required, log_export, problem
@@ -73,30 +73,44 @@ def forsaljningsbevis_pdf():
     numbers = list(dict.fromkeys(request.args.getlist("nummer")))  # each rabbit once, in the order asked
     if not numbers or len(numbers) > MAX_RABBITS:
         return problem(400, "Ogiltig begäran", f"Välj mellan 1 och {MAX_RABBITS} kaniner.")
-    rabbits = {i.number: i for i in Individual.select().where(Individual.number.in_(numbers))}
-    missing = [n for n in numbers if n not in rabbits]
-    if missing:
-        return problem(404, "Hittades inte", f"Kaninen {missing[0]} finns inte i Stamboken.")
-    rabbits = [rabbits[n] for n in numbers]
-    # The same right as the sale itself: whoever may sell the rabbit (User.can_transfer).
-    if not all(current_user.can_transfer(r.id) for r in rabbits):
-        return problem(403, "Åtkomst nekad", "Du kan bara skriva ut försäljningsbevis för kaniner du kan sälja.")
-    dead = next((r for r in rabbits if not r.alive), None)
-    if dead:
-        return problem(400, "Ogiltig begäran", f"{dead.number} är rapporterad som död.")
-    herds = {r.current_herd for r in rabbits}
-    if len(herds) > 1:
-        return problem(400, "Ogiltig begäran", "Kaninerna på ett bevis ska stå i samma besättning.")
-    herd = herds.pop()
-    if herd is None or herd.herd in OUTSIDE_GENEBANK_HERDS:
-        return problem(400, "Ogiltig begäran", "Kaninen står inte i någon besättning som kan stå som säljare.")
-    seller = herd_contact(herd).rows["name"].value or ""  # the herd's contact; an empty line is written by hand
-    body = forsaljningsbevis.pdf([{"number": r.number, "name": r.name or ""} for r in rabbits], seller, herd.herd)
+    # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
+    # another's seller.
+    with snapshot_read():
+        refused, (rabbits, seller, herd) = _sellable(numbers)
+    if refused:
+        return refused
+    body = forsaljningsbevis.pdf([{"number": r.number, "name": r.name or ""} for r in rabbits], seller, herd)
     # The id too: changed_by is a name or an e-mail, which two accounts can share.
     log_export(Individual, "forsaljningsbevis", individuals=[r.id for r in rabbits], actor_id=current_user.id)
     # nosemgrep: python.flask.security.audit.xss.make-response-with-unknown-content.make-response-with-unknown-content
     response = make_response(body)
     response.headers["Content-Type"] = "application/pdf"
-    response.headers["Content-Disposition"] = f"attachment; filename=forsaljningsbevis-{herd.herd}.pdf"
+    response.headers["Content-Disposition"] = f"attachment; filename=forsaljningsbevis-{herd}.pdf"
     response.headers["Cache-Control"] = "no-store, private"
     return response
+
+
+def _sellable(numbers):
+    """(problem, (rabbits, the seller's name, the herd code)): only rabbits the user may sell, alive and in one herd
+    that can be a seller."""
+    nothing = (None, None, None)
+    found = Individual.select().where(Individual.number.in_(numbers), not_voided())  # a voided litter slot is none
+    rabbits = {i.number: i for i in found}
+    # The same right as the sale itself (User.can_transfer); an unknown number gets the same answer, so that the
+    # address tells no one which numbers exist.
+    if any(n not in rabbits or not current_user.can_transfer(rabbits[n].id) for n in numbers):
+        return problem(
+            403, "Åtkomst nekad", "Du kan bara skriva ut försäljningsbevis för kaniner du kan sälja."
+        ), nothing
+    rabbits = [rabbits[n] for n in numbers]
+    dead = next((r for r in rabbits if not r.alive), None)
+    if dead:
+        return problem(400, "Ogiltig begäran", f"{dead.number} är rapporterad som död."), nothing
+    herds = {r.current_herd for r in rabbits}
+    if len(herds) > 1:
+        return problem(400, "Ogiltig begäran", "Kaninerna på ett bevis ska stå i samma besättning."), nothing
+    herd = herds.pop()
+    if herd is None or herd.herd in OUTSIDE_GENEBANK_HERDS:
+        return problem(400, "Ogiltig begäran", "Kaninen står inte i en besättning som kan vara säljare."), nothing
+    seller = herd_contact(herd).rows["name"].value or ""  # the herd's contact; an empty line is written by hand
+    return None, (rabbits, seller, herd.herd)
