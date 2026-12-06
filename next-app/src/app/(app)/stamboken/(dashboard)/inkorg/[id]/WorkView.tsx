@@ -1245,6 +1245,11 @@ export function WorkView({
               colorsByLetter={colorsByLetter}
               canSave={saving}
               buyer={item.herd ?? null}
+              canBuy={
+                item.genebank_id != null &&
+                !item.ref_type &&
+                !item.documents.some((d) => d.doc_type === "arsblankett")
+              }
               onSaved={(d) => advance(d)}
               onSkip={() => advance(doc, true)}
             />
@@ -1304,13 +1309,14 @@ export function WorkView({
               <div className={styles.card}>
                 <h2 className={styles.cardTitle}>Köpt kanin</h2>
                 <SaleRequestFromItem
-                  key={JSON.stringify([item.herd, doc.held_elsewhere])}
+                  key={JSON.stringify([doc.id, item.herd, doc.held_elsewhere])}
                   itemId={item.id}
                   documentId={doc.id}
                   held={doc.held_elsewhere}
                   read={doc.individual ?? ""}
                   buyer={item.herd ?? null}
                   canAsk={saving}
+                  search={false}
                 />
               </div>
             )}

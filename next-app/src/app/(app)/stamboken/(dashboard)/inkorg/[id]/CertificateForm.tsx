@@ -67,6 +67,7 @@ export function CertificateForm({
   colorsByLetter,
   canSave,
   buyer = null,
+  canBuy = true,
   onSaved,
   onSkip,
 }: {
@@ -82,6 +83,8 @@ export function CertificateForm({
   canSave: boolean;
   /** The item's herd: a bought rabbit's buyer. */
   buyer?: string | null;
+  /** Whether the item may ask for a sale at all (sale_request._askable): no Köpt kanin otherwise. */
+  canBuy?: boolean;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
 }) {
@@ -104,10 +107,11 @@ export function CertificateForm({
   // (as PR #446 reads the formats), until the handler chooses or types; a reading that comes later counts too.
   const [choice, setChoice] = useState<boolean | null>(null);
   const buying =
-    choice ??
-    (!touched &&
-      (doc.held_elsewhere != null ||
-        DIGITAL_FORMATS.includes(doc.cert_format ?? "")));
+    canBuy &&
+    (choice ??
+      (!touched &&
+        (doc.held_elsewhere != null ||
+          DIGITAL_FORMATS.includes(doc.cert_format ?? ""))));
   const readOf = (key: string) =>
     latest?.fields[key]?.value ?? latest?.fields[key]?.read;
   // Bumped at once on every change: an answer is shown only beside the values it was asked for.
@@ -285,14 +289,16 @@ export function CertificateForm({
             {label}
           </button>
         ))}
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary sb-btn-sm"
-          aria-pressed={buying}
-          onClick={() => setChoice(true)}
-        >
-          Köpt kanin
-        </button>
+        {canBuy && (
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            aria-pressed={buying}
+            onClick={() => setChoice(true)}
+          >
+            Köpt kanin
+          </button>
+        )}
       </div>
     </>
   );

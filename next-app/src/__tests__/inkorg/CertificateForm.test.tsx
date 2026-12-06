@@ -1458,6 +1458,25 @@ describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
     expect(pressed("Köpt kanin")).toBe("false");
   });
 
+  it("offers no Köpt kanin where the item may not ask for a sale", () => {
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({ cert_format: "digitalt_v2", held_elsewhere: held })}
+        colors={["viltgrå"]}
+        canSave
+        buyer="G9001"
+        canBuy={false}
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Köpt kanin" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Spara och nästa" }),
+    ).toBeInTheDocument();
+  });
+
   it("skips the document from Köpt kanin too", () => {
     const onSkip = vi.fn();
     render(

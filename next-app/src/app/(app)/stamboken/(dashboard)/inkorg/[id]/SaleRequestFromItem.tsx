@@ -26,6 +26,7 @@ export function SaleRequestFromItem({
   read,
   buyer,
   canAsk,
+  search: searchable = true,
 }: {
   itemId: number;
   documentId: number;
@@ -34,6 +35,8 @@ export function SaleRequestFromItem({
   read: string;
   buyer: string | null;
   canAsk: boolean;
+  /** False for a saved certificate: it asks for the rabbit it was saved on. */
+  search?: boolean;
 }) {
   const env = useMode();
   const router = useRouter();
@@ -111,33 +114,37 @@ export function SaleRequestFromItem({
         else search();
       }}
     >
-      <label className="sb-label" htmlFor={queryId}>
-        Individnummer eller intygsnummer
-      </label>
-      <div className={styles.saleSearch}>
-        <input
-          id={queryId}
-          className="sb-input"
-          value={query}
-          readOnly={pending} // a late answer belongs to the number it was asked for
-          placeholder="M1173-2511 eller 100533"
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setFound(null);
-            setError(null);
-          }}
-        />
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary"
-          disabled={pending || !query.trim()}
-          onClick={search}
-        >
-          Sök
-        </button>
-      </div>
+      {searchable && (
+        <>
+          <label className="sb-label" htmlFor={queryId}>
+            Individnummer eller intygsnummer
+          </label>
+          <div className={styles.saleSearch}>
+            <input
+              id={queryId}
+              className="sb-input"
+              value={query}
+              readOnly={pending} // a late answer belongs to the number it was asked for
+              placeholder="M1173-2511 eller 100533"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setFound(null);
+                setError(null);
+              }}
+            />
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              disabled={pending || !query.trim()}
+              onClick={search}
+            >
+              Sök
+            </button>
+          </div>
+        </>
+      )}
       {where}
       {found && (
         <>

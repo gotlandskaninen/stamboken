@@ -98,10 +98,11 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/SalePanel", () => ({
   SalePanel: () => null,
 }));
+const certificateForm = vi.hoisted(() => vi.fn((_props: object) => null));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/CertificateForm",
   () => ({
-    CertificateForm: () => null,
+    CertificateForm: certificateForm,
   }),
 );
 
@@ -1203,10 +1204,26 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
       expect(
         screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
       ).toBeTruthy();
+      // the certificate asks for the rabbit it was saved on (Codex 2026-12-06)
+      expect(
+        screen.queryByLabelText("Individnummer eller intygsnummer"),
+      ).toBeNull();
       cleanup();
     }
     render(view(item()));
     expect(screen.queryByRole("heading", { name: "Köpt kanin" })).toBeNull();
+  });
+
+  it("offers Köpt kanin only where the item may ask for a sale", () => {
+    const canBuy = () =>
+      (certificateForm.mock.lastCall?.[0] as { canBuy?: boolean }).canBuy;
+    const certificate = doc({ status: "ny", individual: null });
+    render(view(item({ documents: [certificate] })));
+    expect(canBuy()).toBe(true);
+    cleanup();
+    const form = doc({ id: 32, doc_type: "arsblankett", individual: null });
+    render(view(item({ documents: [certificate, form] })));
+    expect(canBuy()).toBe(false); // the yearly report reads the item's waiting
   });
 });
 
