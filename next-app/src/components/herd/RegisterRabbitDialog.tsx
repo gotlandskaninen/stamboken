@@ -60,6 +60,7 @@ import {
   registerIndividual,
   renumberLitters,
   suggestIndividualNumber,
+  updateBreeding,
   type IndividualNumberSuggestion,
   type NumberCheck,
   type NumberResolution,
@@ -138,16 +139,26 @@ function formatDate(d: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-// The key of a registration whose answer was lost, kept per litter so that a reopened dialog retries it
+// The key of a registration whose answer was lost, kept per litter (herd, mother, birth date: the same from
+// the litter card, a roster row and "Lägg till kanin") so that a reopened dialog retries it
 const keyName = (
   herdId: string,
-  breedingId: number | undefined,
-  mother: string | null,
-  birthDate: string | null,
+  mother: string | null | undefined,
+  birthDate: string | null | undefined,
+  breedingId?: number,
 ) =>
-  breedingId != null
-    ? `registration-key:${breedingId}`
-    : `registration-key:${herdId}:${mother}:${birthDate}`;
+  mother && birthDate
+    ? `registration-key:${herdId}:${mother}:${birthDate}`
+    : `registration-key:${herdId}:${breedingId ?? ""}`;
+// A v4 UUID; crypto.randomUUID is missing in older browsers and on plain http
+const newKey = () => {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
 const storage = {
   get: (name: string) => {
     try {
@@ -206,6 +217,13 @@ export function RegisterRabbitDialog({
   const fatherNumber = father?.number ?? null;
   const birthDateIso =
     birthDate && !isNaN(birthDate.getTime()) ? formatDate(birthDate) : null;
+  // A registration whose answer was lost waits for its retry under this name
+  const storeName = keyName(
+    herdId,
+    breeding?.mother ?? motherNumber,
+    breeding?.birth_date ?? birthDateIso,
+    breedingId,
+  );
 
   // Form state
   // A kit without an observed sex stays unset: the breeder must choose
@@ -236,6 +254,8 @@ export function RegisterRabbitDialog({
   const [conflict, setConflict] = useState<NumberCheck | null>(null);
   const [litterSize6w, setLitterSize6w] = useState("");
   const paper = certificateType === "paper";
+  // The server answers a retry with its rabbit, or refuses it: also when the numbers say the litter is full
+  const pendingKey = storage.get(storeName) !== null;
   const paperNumberReady = PAPER_NUMBER.test(paperNumber.trim());
 
   // Number suggestion state
@@ -468,9 +488,10 @@ export function RegisterRabbitDialog({
   ): Promise<boolean> => {
     setError(null);
     setExistingNumber(null);
-    // One key per registration: a retry after a lost answer reuses it, so the server finds its rabbit
-    const storeName = keyName(herdId, breedingId, motherNumber, birthDateIso);
-    const registration_key = storage.get(storeName) ?? crypto.randomUUID();
+    // One key per registration, saved before the call: a retry after a lost answer reuses it, so the server
+    // finds its rabbit
+    const registration_key = storage.get(storeName) ?? newKey();
+    storage.set(storeName, registration_key);
     const fields = {
       color,
       name: name || undefined,
@@ -487,43 +508,56 @@ export function RegisterRabbitDialog({
       litter_size6w: litterSize6w ? parseInt(litterSize6w, 10) : undefined,
       registration_key,
     };
-    const result = bunny
-      ? await promoteBunny(
-          bunny.id,
-          {
-            ...fields,
-            sex: sex || undefined,
-            litter_size: needsBorn ? Number(litterSize) : undefined,
-          },
-          mode,
-        )
-      : await registerIndividual(
-          {
-            ...(breedingId
-              ? {
-                  breeding_id: breedingId,
-                  ...(needsBorn ? { litter_size: Number(litterSize) } : {}),
-                }
-              : {
-                  mother: motherNumber!,
-                  father: fatherNumber!,
-                  birth_date: birthDateIso!,
-                  litter_size: parseInt(litterSize, 10),
-                  // the mating the dialog named, or none: another one at the API is a 409 (#352)
-                  open_mating_id: openMating?.id ?? null,
-                }),
-            ...fields,
-            sex: sex || null,
-            // A paper certificate takes the paper's position (the API decides)
-            position: unlocked && !paper ? selectedPosition : undefined,
-            without_photo_reason: withoutPhotoReason,
-          },
-          mode,
-        );
-    // Any answer from the server settles the key; only a lost one (no status, or a 5xx) keeps it
-    if (result.success || (result.errorStatus ?? 500) < 500)
+    let result;
+    try {
+      result = bunny
+        ? await promoteBunny(
+            bunny.id,
+            {
+              ...fields,
+              sex: sex || undefined,
+              litter_size: needsBorn ? Number(litterSize) : undefined,
+            },
+            mode,
+          )
+        : await registerIndividual(
+            {
+              ...(breedingId
+                ? {
+                    breeding_id: breedingId,
+                    ...(needsBorn ? { litter_size: Number(litterSize) } : {}),
+                  }
+                : {
+                    mother: motherNumber!,
+                    father: fatherNumber!,
+                    birth_date: birthDateIso!,
+                    litter_size: parseInt(litterSize, 10),
+                    // the mating the dialog named, or none: another one at the API is a 409 (#352)
+                    open_mating_id: openMating?.id ?? null,
+                  }),
+              ...fields,
+              sex: sex || null,
+              // A paper certificate takes the paper's position (the API decides)
+              position: unlocked && !paper ? selectedPosition : undefined,
+              without_photo_reason: withoutPhotoReason,
+            },
+            mode,
+          );
+    } catch {
+      // The connection to Next was lost: no answer, the key stays
+      result = { success: false as const, error: "unexpected_error" };
+    }
+    // The key goes on success and on a definite 4xx; a timeout (408), a 5xx, a rejection or no status keep it
+    const status = result.success ? undefined : result.errorStatus;
+    if (result.success || (status && status < 500 && status !== 408))
       storage.remove(storeName);
-    else storage.set(storeName, registration_key);
+    const unsure =
+      !result.success &&
+      (status === 408 ||
+        // no problem title (a machine key such as unexpected_error) is no answer of ours: a rejected
+        // action, a network error or the HTML page of a 502 from nginx
+        (!/^[a-z][a-z0-9_]*$/.test(result.errorTitle ?? "") &&
+          (!status || status >= 500)));
 
     if (result.success) {
       setConflict(null);
@@ -568,7 +602,26 @@ export function RegisterRabbitDialog({
     }
     if (result.errorTitle === "registration_key_reused" && result.errorNumber)
       setExistingNumber(result.errorNumber);
-    setError(translateError(result.error, result.errorTitle));
+    if (
+      rowMode &&
+      breeding &&
+      result.errorTitle === "roster_alive_exceeds_6w" &&
+      litterSize6w
+    ) {
+      // Kept on the litter after all, so the roster offers the kits to mark dead
+      try {
+        await updateBreeding(
+          breeding.id,
+          { litter_size6w: parseInt(litterSize6w, 10) },
+          mode,
+        );
+      } catch {} // the refusal is shown either way
+    }
+    setError(
+      unsure
+        ? t("addRabbit.answerLost")
+        : translateError(result.error, result.errorTitle),
+    );
     return false;
   };
 
@@ -881,6 +934,8 @@ export function RegisterRabbitDialog({
                     {" "}
                     <Link
                       href={`/stamboken/individ/${encodeURIComponent(existingNumber)}`}
+                      replace // the rabbit's page takes the dialog's history entry
+                      onNavigate={close}
                     >
                       {t("addRabbit.viewExisting", { number: existingNumber })}
                     </Link>
@@ -1360,6 +1415,7 @@ export function RegisterRabbitDialog({
               !color ||
               !sex ||
               (!rowMode &&
+                !pendingKey && // a lost answer is retried even when the litter now looks full
                 !(suggestion?.can_register && canIssueCertificate) &&
                 !(litterOrder && paper)) ||
               (shortcut && (!litterSize || !litterSize6w)) ||

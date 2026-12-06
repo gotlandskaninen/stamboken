@@ -86,7 +86,6 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     fireEvent.click(save);
 
     await screen.findByText(/Markera 1 kaniner som döda/);
-    // Saved by the promote's own transaction: a refused registration leaves the litter as it was
     expect(promoteBunny).toHaveBeenCalledWith(
       9,
       expect.objectContaining({
@@ -96,8 +95,14 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
       "prod",
     );
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
-    // Kept in the dialog, not saved on the litter by a call of its own: a refusal leaves the litter as it was
-    expect(updateBreeding).not.toHaveBeenCalled();
+    // Kept on the litter after the refusal, so the roster offers the kits to mark dead
+    await waitFor(() =>
+      expect(updateBreeding).toHaveBeenCalledWith(
+        4,
+        { litter_size6w: 2 },
+        "prod",
+      ),
+    );
     expect(
       (
         screen.getByRole("spinbutton", {
@@ -736,10 +741,10 @@ describe("RegisterRabbitDialog with a roster row", () => {
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
     const key = keyOf(0);
     expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-/);
-    expect(sessionStorage.getItem("registration-key:4")).toBe(key);
+    expect(sessionStorage.getItem("registration-key:G1:4")).toBe(key);
 
-    // a timeout from the server action carries no status, a 5xx is as unsure
-    await screen.findByText("Kunde inte registrera kanin");
+    // no status (a rejected action) or a 5xx is as unsure: the key stays, and the text says so
+    await screen.findByText(/Svaret kom inte fram/);
     await waitFor(() =>
       expect((save() as HTMLButtonElement).disabled).toBe(false),
     );
@@ -765,7 +770,7 @@ describe("RegisterRabbitDialog with a roster row", () => {
     expect(keyOf(2)).toBe(key);
     // a 4xx is an answer: the key goes
     await waitFor(() =>
-      expect(sessionStorage.getItem("registration-key:4")).toBeNull(),
+      expect(sessionStorage.getItem("registration-key:G1:4")).toBeNull(),
     );
     await waitFor(() =>
       expect((save() as HTMLButtonElement).disabled).toBe(false),
@@ -775,9 +780,66 @@ describe("RegisterRabbitDialog with a roster row", () => {
     expect(keyOf(3)).not.toBe(key);
   }, 20000);
 
+  it("saves the key before the call is sent, and keeps it when the action is rejected or times out", async () => {
+    let storedDuringCall: string | null = null;
+    promoteBunny.mockImplementationOnce(async () => {
+      storedDuringCall = sessionStorage.getItem("registration-key:G1:4");
+      throw new Error("lost connection to Next");
+    });
+    renderRow();
+    fireEvent.click(save());
+    await screen.findByText(/Svaret kom inte fram/);
+    expect(storedDuringCall).toMatch(/^[0-9a-f]{8}-/);
+    expect(sessionStorage.getItem("registration-key:G1:4")).toBe(
+      storedDuringCall,
+    );
+
+    // fetchApi's own timeout is a 408: as unsure as no answer
+    promoteBunny.mockResolvedValueOnce({
+      success: false,
+      error: "Servern svarade inte i tid",
+      errorTitle: "Timeout",
+      errorStatus: 408,
+    });
+    await waitFor(() =>
+      expect((save() as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    await screen.findByText(/Svaret kom inte fram/);
+    expect(keyOf(1)).toBe(storedDuringCall);
+    expect(sessionStorage.getItem("registration-key:G1:4")).toBe(
+      storedDuringCall,
+    );
+  }, 20000);
+
+  it("names the pending key by herd, mother and birth date: the same for every way in", async () => {
+    sessionStorage.setItem(
+      "registration-key:G1:G1-1911:2025-05-10",
+      "22222222-2222-4222-8222-222222222222",
+    );
+    promoteBunny.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        bunny={undecidedKit}
+        breeding={{
+          ...litter,
+          mother: "G1-1911",
+          birth_date: "2025-05-10",
+        }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledOnce());
+    expect(keyOf(0)).toBe("22222222-2222-4222-8222-222222222222");
+  }, 20000);
+
   it("clears the key after a registration", async () => {
     sessionStorage.setItem(
-      "registration-key:4",
+      "registration-key:G1:4",
       "11111111-1111-4111-8111-111111111111",
     );
     promoteBunny.mockResolvedValue(promoted());
@@ -785,7 +847,7 @@ describe("RegisterRabbitDialog with a roster row", () => {
     fireEvent.click(save());
     await screen.findByText("Kanin registrerad som G1-2511");
     expect(keyOf(0)).toBe("11111111-1111-4111-8111-111111111111");
-    expect(sessionStorage.getItem("registration-key:4")).toBeNull();
+    expect(sessionStorage.getItem("registration-key:G1:4")).toBeNull();
   }, 20000);
 
   it("shows the detail and a link to the rabbit the key already made", async () => {
@@ -798,7 +860,7 @@ describe("RegisterRabbitDialog with a roster row", () => {
       errorNumber: "G1-2511",
     });
     sessionStorage.setItem(
-      "registration-key:4",
+      "registration-key:G1:4",
       "11111111-1111-4111-8111-111111111111",
     );
     renderRow();
@@ -807,6 +869,6 @@ describe("RegisterRabbitDialog with a roster row", () => {
     expect(
       screen.getByRole("link", { name: "Visa G1-2511" }).getAttribute("href"),
     ).toBe("/stamboken/individ/G1-2511");
-    expect(sessionStorage.getItem("registration-key:4")).toBeNull();
+    expect(sessionStorage.getItem("registration-key:G1:4")).toBeNull();
   }, 20000);
 });

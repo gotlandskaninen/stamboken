@@ -654,6 +654,7 @@
     "success": "{{name}} registrerad som {{number}}",
     "successNoName": "Kanin registrerad som {{number}}",
     "registerAnother": "Registrera en till i kullen",
+    "answerLost": "Svaret kom inte fram. Tryck på Registrera igen – samma registrering skickas, så kaninen registreras inte två gånger.",
     "issueCertificate": "Utfärda digitalt intyg",
     "viewCertificate": "Visa intyg",
     "viewRabbit": "Visa kanin",

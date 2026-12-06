@@ -608,6 +608,7 @@
     "success": "{{name}} registered as {{number}}",
     "successNoName": "Rabbit registered as {{number}}",
     "registerAnother": "Register another in the litter",
+    "answerLost": "The answer did not arrive. Press Register again: the same registration is sent, so the rabbit is not registered twice.",
     "issueCertificate": "Issue digital certificate",
     "viewCertificate": "View certificate",
     "viewRabbit": "View rabbit",

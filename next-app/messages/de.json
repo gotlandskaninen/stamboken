@@ -628,6 +628,7 @@
     "success": "{{name}} als {{number}} registriert",
     "successNoName": "Kaninchen als {{number}} registriert",
     "registerAnother": "Ein weiteres Jungtier im Wurf registrieren",
+    "answerLost": "Die Antwort ist nicht angekommen. Drücken Sie erneut auf Registrieren: Es wird dieselbe Registrierung gesendet, das Tier wird also nicht zweimal registriert.",
     "issueCertificate": "Digitales Zertifikat ausstellen",
     "viewCertificate": "Zertifikat anzeigen",
     "viewRabbit": "Kaninchen anzeigen",

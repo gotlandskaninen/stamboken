@@ -560,6 +560,69 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
   }, 20000);
 });
 
+describe("RegisterRabbitDialog with a pending registration key", () => {
+  const litter = {
+    id: 4,
+    mother: "G1-1911",
+    birth_date: "2025-05-10",
+    litter_size: 5,
+    litter_size6w: 4,
+  };
+  const KEY = "11111111-1111-4111-8111-111111111111";
+  const renderFull = () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_register: false,
+        limited_by: "litter_size",
+        can_issue_certificate: true,
+      },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={litter}
+      />,
+    );
+  };
+  const typeColour = async () => {
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+  };
+
+  it("keeps Registrera enabled on a litter that looks full, and resends the key", async () => {
+    sessionStorage.setItem("registration-key:G1:G1-1911:2025-05-10", KEY);
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    renderFull();
+    await typeColour();
+    const save = screen.getByRole("button", { name: "Registrera" });
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save);
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    expect(registerIndividual.mock.calls[0][0].registration_key).toBe(KEY);
+  }, 20000);
+
+  it("keeps Registrera disabled on a full litter without a pending key", async () => {
+    renderFull();
+    await typeColour();
+    await waitFor(() =>
+      expect(screen.getByText(/matchar redan kullstorleken/)).toBeTruthy(),
+    );
+    expect(
+      (screen.getByRole("button", { name: "Registrera" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  }, 20000);
+});
+
 // The paper says kull 1, Stamboken kull 2 (spec 2026-10-30)
 const conflictCheck = {
   stamboken_number: "G1-2522",
