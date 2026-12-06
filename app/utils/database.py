@@ -84,7 +84,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
 # unread mail in the mailbox's spam, gmail_sync.spam_unread (63) + a buyer's request to the seller, sale_request (64)
 # + the queue item a request was made from, sale_request.inbox_item_id (65).
-CURRENT_SCHEMA_VERSION = 65
+CURRENT_SCHEMA_VERSION = 66
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -922,6 +922,8 @@ class Individual(BaseModel):
     digital_certificate = IntegerField(unique=True, null=True)
     # The day the rabbit first got a certificate in Stamboken; counts as a life sign for Aktiv. Never overwritten.
     certificate_date = DateField(null=True)
+    # A UUID the app's dialog makes per registration and reuses on a retry (#426); never in a response.
+    registration_key = CharField(36, unique=True, null=True)
     foot_ring = CharField(20, null=True)
     # ISO 11784: 15 digits, Swedish chips start with 752. Empty is NULL.
     microchip = CharField(15, null=True, constraints=[Check("microchip ~ '^[0-9]{15}$'")])
@@ -1040,6 +1042,7 @@ class Individual(BaseModel):
         the weight, color, and bodyfat tables.
         """
         data = super().as_dict()
+        data.pop("registration_key", None)
         data["genebank_id"] = self.current_herd.genebank.id
         data["is_active"] = self.active
         data["is_registered"] = bool(self.certificate or self.digital_certificate)
@@ -5432,6 +5435,15 @@ def migrate_64_to_65():
         ).execute()
 
 
+def migrate_65_to_66():
+    """individual.registration_key: a retry of a registration finds the rabbit it made (#426)."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql("ALTER TABLE individual ADD COLUMN IF NOT EXISTS registration_key VARCHAR(36) UNIQUE")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=66, comment="individual.registration_key", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -5968,6 +5980,7 @@ MIGRATIONS = {
     (62, 63): migrate_62_to_63,  # gmail_sync.spam_unread
     (63, 64): migrate_63_to_64,  # sale_request
     (64, 65): migrate_64_to_65,  # sale_request.inbox_item_id
+    (65, 66): migrate_65_to_66,  # individual.registration_key
 }
 
 
