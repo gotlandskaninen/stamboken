@@ -72,10 +72,12 @@ export function SalesCertificateDialog({
   // The caller mounts the dialog per opening, so each starts from the rabbit it was opened from.
   const [chosen, setChosen] = React.useState<string[]>([individualNumber]);
 
-  const toggle = (number: string) =>
+  const toggle = (number: string) => {
+    setFailed(null); // the refusal was about the earlier choice
     setChosen((now) =>
       now.includes(number) ? now.filter((n) => n !== number) : [...now, number],
     );
+  };
   // In the list's order, so the sheet lists them as the dialog does.
   const ordered = rabbits
     .map((r) => r.number)
@@ -106,7 +108,7 @@ export function SalesCertificateDialog({
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = "forsaljningsbevis.pdf";
+      a.download = `forsaljningsbevis-${herd}.pdf`; // as the server names it: two herds, two names
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000); // some browsers read the file after click() returns
     } catch {

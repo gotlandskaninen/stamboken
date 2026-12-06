@@ -93,6 +93,9 @@ describe("SalesCertificateDialog", () => {
     );
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(saved).toHaveBeenCalledOnce();
+    expect((saved.mock.contexts[0] as HTMLAnchorElement).download).toBe(
+      "forsaljningsbevis-G1.pdf",
+    );
   });
 
   it("puts several rabbits for one buyer on one download, in the list's order", async () => {
@@ -142,6 +145,8 @@ describe("SalesCertificateDialog", () => {
       "G1-2112 är rapporterad som död.",
     );
     expect(saved).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("G1-2111 Majken")); // a new choice clears the old refusal
+    expect(screen.queryByTestId("bevis-error")).toBeNull();
   });
 
   it("offers no download when no rabbit is chosen", () => {
