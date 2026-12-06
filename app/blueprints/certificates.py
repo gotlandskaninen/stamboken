@@ -43,6 +43,8 @@ logger = logging.getLogger("herdbook.cert_v2_api")
 
 certificates_bp = Blueprint("certificates_v2", __name__, url_prefix="/api")
 RABBIT_SWAPPED = "Kaninen med det här numret har bytts. Ladda om sidan och försök igen."
+SEX_REQUIRED = "Kaninens kön saknas. Fyll i om det är en hona eller en hane innan intyget skapas."
+COLOR_REQUIRED = "Kaninens färg saknas. Fyll i färgen innan intyget skapas."
 LITTER_COUNT_PRELIMINARY = "litter_size6w_preliminary"  # a rule key; the page asks for the count
 
 
@@ -204,6 +206,13 @@ def issue_certificate(i_number):
             litter_id = db.Individual.get_by_id(individual.id).breeding_id
             if litter_id and db.Breeding.get_by_id(litter_id).litter_size6w_preliminary:
                 raise _IndividualUpdateError({"message": LITTER_COUNT_PRELIMINARY})
+            # The first digital certificate attests sex and colour, as a registration requires them (an older
+            # rabbit may lack them): after the form's writes, which may have filled them in.
+            filled = db.Individual.get_by_id(individual.id)
+            if filled.sex not in ("male", "female"):
+                raise _IndividualUpdateError({"message": SEX_REQUIRED})
+            if filled.color_id is None:
+                raise _IndividualUpdateError({"message": COLOR_REQUIRED})
             # update_individual mutates ind_dict in place (parents/color become
             # Peewee objects) — refetch the canonical dict before rendering, or
             # the PDF silently loses its pedigree. By id: the URL number may be stale.

@@ -46,6 +46,11 @@ class CertV2Mixin:
         super().setUp()
         # The issuing user attests in her own name, so she needs one .
         db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
+        # The first digital certificate needs sex and colour (the fixture's rabbits predate them).
+        fathers = db.Breeding.select(db.Breeding.father).where(db.Breeding.father.is_null(False))
+        db.Individual.update(sex="male").where(db.Individual.sex.is_null() & db.Individual.id.in_(fathers)).execute()
+        db.Individual.update(sex="female").where(db.Individual.sex.is_null()).execute()
+        db.Individual.update(color=db.Color.select().first()).where(db.Individual.color.is_null()).execute()
         # Patch S3 endpoint to None so moto intercepts boto3 calls
         self._s3_endpoint_patcher = patch.object(settings.s3, "endpoint", None)
         self._s3_endpoint_patcher.start()
@@ -1796,6 +1801,14 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         # The rabbit page's way on (#391): "" does not make the litter certified, so the count can be given.
         counted = self._request(self.owner, "post", f"/api/v2/breeding/{litter.id}/antal", {"litter_size6w": 1})
         self.assertEqual(counted.status_code, 200, counted.get_json())
+        # An older rabbit without sex and colour: refused, naming what to fill in; then issued.
+        refused = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.SEX_REQUIRED))
+        db.Individual.update(sex="male").where(db.Individual.id == rabbit.id).execute()
+        refused = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.COLOR_REQUIRED))
+        self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)
+        db.Individual.update(color=db.Color.select().first()).where(db.Individual.id == rabbit.id).execute()
         retried = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
         self.assertEqual(retried.status_code, 201, retried.get_json())
 
