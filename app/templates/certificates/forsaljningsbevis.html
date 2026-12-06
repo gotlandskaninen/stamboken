@@ -95,7 +95,7 @@ html, body { background:#E6E3DC; } @media print { html, body { background:#fff; 
 
 /* Stamboken only: one sheet per page when the rabbits need more than one. */
 .a4slip + .a4slip { break-before: page; }
-/* WeasyPrint (65) lays out a few things unlike Chrome, which the design was measured in; these give Chrome's geometry.
+/* WeasyPrint (65 to 70) lays out a few things unlike Chrome, which the design was measured in; these give Chrome's geometry.
    It does not blockify inline-flex items or an <i> in a flex row. It sizes an inline-block as if a negative margin
    were positive, so neighbouring boxes share one border by dropping the left one instead of overlapping (6.12 mm is
    6.4 mm less the .8pt border). It counts a flex item's margin twice, so the room after a heading's number is content.
