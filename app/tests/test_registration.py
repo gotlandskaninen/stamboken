@@ -5,6 +5,7 @@ isort:skip_file
 
 import os
 from datetime import date
+from unittest import mock
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
@@ -104,7 +105,15 @@ class TestChecks(RegistrationTest):
         )
 
     def test_the_litter_order_is_checked_in_the_herd_itself_not_in_the_other_genebanks_same_code(self):
-        this_year = date.today().year
+        class Frozen(date):  # this year's litters must be past 42 days whenever the test runs
+            @classmethod
+            def today(cls):
+                return date(2026, 11, 16)
+
+        patcher = mock.patch("utils.registration.date", Frozen)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        this_year = 2026
         yy = str(this_year)[2:]
         other_g1 = db.Herd.create(genebank=self.genebanks[1], herd="G1", is_active=True)
 
