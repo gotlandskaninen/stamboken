@@ -26,8 +26,15 @@ def text_of(pdf: bytes) -> str:
 
 
 def test_text_keeps_multiline_values_inside_their_fields():
-    extract = render_text({"mode": "utdrag", "rabbits": [{"number": "G1-1", "name": "Lilla\r\nMy"}]})
+    extract = render_text(
+        {
+            "mode": "utdrag",
+            "rabbits": [{"number": "G1-1", "name": "Lilla\r\nMy"}],
+            "litters": [{"date": "2025-05-02", "mother": "G1-1", "mother_name": "Lilla\r\nMy", "father_name": "Bruno"}],
+        }
+    )
     assert next(line for line in extract.splitlines() if "G1-1" in line).endswith("Lilla My")
+    assert " " * 22 + "Lilla My × Bruno" in extract.splitlines()
     receipt = render_text(
         {
             "mode": "kvittens",
@@ -113,6 +120,7 @@ class PdfTest(ArsrapportTest):
 
     def test_text_versions_carry_the_same_facts_as_the_pdfs(self):
         kept, sold = self.rabbits(self.h, 2)
+        db.Individual.update(name="Mormor Maja").where(db.Individual.id == kept.id).execute()
         db.Breeding.create(
             breeding_herd_id=self.h, mother=kept, father=sold, breed_date=date(2025, 4, 1),
             birth_date=date(2025, 5, 2), litter_size=5, litter_size6w=4,
@@ -132,6 +140,8 @@ class PdfTest(ArsrapportTest):
             self.assertNotIn(BUYER["name"], text)
         self.assertIn("Registerutdrag, bara för kontroll", extract)
         self.assertIn("2025-05-02", extract)
+        # the litter's parents by name too, as the paper form has them (Ida 2026-12-05)
+        self.assertIn("Mormor Maja × ", extract)
         self.assertIn("2025-10-03", extract)
         self.assertIn("utanför genbanken", receipt)
         self.assertIn("Inga sjukdomsfall eller defekter", receipt)

@@ -319,7 +319,9 @@ class ListaTest(ArsrapportTest):
                     "litter_number": 3,
                     "birth_date": "2025-05-01",
                     "mother": "G1-2111",
+                    "mother_name": self.individuals[0].name,
                     "father": None,
+                    "father_name": None,
                     "litter_size": 4,
                     "litter_size6w": 4,
                     "preliminary": False,
@@ -348,6 +350,32 @@ class ListaTest(ArsrapportTest):
             ],
         )
         self.assertEqual(view["herds"], ["G2"])  # active, in the genebank, not G1 itself and not GX1
+
+    def test_view_lists_the_years_purchases_also_sold_on(self):
+        # #435: bought in March and sold on in October, so off the list; the list's `kopt` leaves it out
+        [sold_on, kept, voided, last_year] = self.rabbits(self.g2, 4, born=date(2024, 6, 1))
+        ht_row("TRANSFER", from_herd=self.g2, herd=self.g1, individual=sold_on, herd_tracking_date=date(2025, 3, 1))
+        ht_row("TRANSFER", from_herd=self.g1, herd=self.g2, individual=sold_on, herd_tracking_date=date(2025, 10, 1))
+        ht_row("TRANSFER", from_herd=self.g2, herd=self.g1, individual=kept, herd_tracking_date=date(2025, 4, 2))
+        undone = ht_row(
+            "TRANSFER", from_herd=self.g2, herd=self.g1, individual=voided, herd_tracking_date=date(2025, 5, 1)
+        )
+        _void(undone, self.manager)
+        ht_row("TRANSFER", from_herd=self.g2, herd=self.g1, individual=last_year, herd_tracking_date=date(2024, 12, 1))
+        self.login("owner")
+        self.assertEqual(
+            self.view().json["kopta"],
+            [
+                {
+                    "individual_id": rabbit.id,
+                    "number": rabbit.number,
+                    "name": rabbit.name,
+                    "datum": day,
+                    "fran": "G2",
+                }
+                for rabbit, day in [(sold_on, "2025-03-01"), (kept, "2025-04-02")]
+            ],
+        )
 
     def test_registered_later_death_is_shown(self):
         [rabbit] = self.rabbits(self.g1, 1)

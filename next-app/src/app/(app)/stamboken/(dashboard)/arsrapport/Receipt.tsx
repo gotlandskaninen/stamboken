@@ -20,6 +20,7 @@ import {
   type Summary,
 } from "./lib";
 import { ReportStatus } from "./ReportStatus";
+import { DETAIL_ID, SubmittedDetails } from "./SubmittedDetails";
 import styles from "./arsrapport.module.css";
 
 const WITHDRAW_TEXT =
@@ -51,7 +52,6 @@ export function Receipt({
   onChange,
   onWithdraw,
   focusOnMount = false,
-  refreshed = false,
   accountOffer = false,
 }: {
   view: ReportView;
@@ -63,7 +63,6 @@ export function Receipt({
   onWithdraw: (reason?: string) => Promise<React.ReactNode>;
   focusOnMount?: boolean; // right after a Skicka: show the receipt and read it out
   // the view has been fetched again since the receipt came: it alone says what waits
-  refreshed?: boolean;
   // the personal link where code login is on (5.1, fråga 9): offer an account, last
   accountOffer?: boolean;
 }) {
@@ -78,18 +77,22 @@ export function Receipt({
     window.scrollTo({ top: 0 });
     headRef.current?.focus();
   }, [focusOnMount]);
-  const sum = receipt?.summary ?? summaryOf(view);
+  // The view's numbers and lists once it has this submission or a later one (a manager's rejection writes one); the
+  // receipt's until then, also when a fetch that began before Skicka brings the one before it.
+  const fresh =
+    !receipt || (report?.submission_id ?? 0) >= receipt.submission_id;
+  const sum = fresh ? summaryOf(view) : receipt.summary;
+  const showDetails = fresh && !!report?.submitted;
   const unstatedLabel = wordForm(sum.ej_angivna, "Ej angiven", "Ej angivna");
   // The link's withdrawal leaves the owner's sales standing (FB5), so it is always offered.
   const canWithdraw = !!report?.can_withdraw;
-  // right after Skicka, until the view is fetched again, the receipt says what waits; then the view alone, since a
-  // retry's receipt is the first one and a proposal may have been decided meanwhile
-  const pendingSale =
-    receipt && !refreshed
-      ? !!receipt.summary.vantar
-      : view.forslag.some((p) => p.state === "foreslagen");
+  // the receipt says what waits until the view has this submission; then the view alone, since a retry's receipt is
+  // the first one and a proposal may have been decided meanwhile
+  const pendingSale = !fresh
+    ? !!receipt.summary.vantar
+    : view.forslag.some((p) => p.state === "foreslagen");
   const at = report?.received_at ?? receipt?.created_at ?? "";
-  const source = receipt && !refreshed ? receipt.source : report?.source;
+  const source = !fresh ? receipt.source : report?.source;
   const when =
     source === "paper" || report?.from_paper
       ? fmtDate(receivedOn ?? report?.submitted?.received_on ?? at)
@@ -129,17 +132,31 @@ export function Receipt({
         Klart. Årsrapporten för {view.herd.herd} kom in {when}.
       </h2>
       <div className={styles.stats}>
-        {[
-          ["Finns kvar", sum.kvar],
-          [wordForm(sum.doda, "Död", "Döda"), sum.doda],
-          [wordForm(sum.salda, "Såld", "Sålda"), sum.salda],
-          ...(sum.ej_angivna ? [[unstatedLabel, sum.ej_angivna]] : []),
-        ].map(([label, n]) => (
-          <div key={label}>
-            <div className={styles.statNum}>{n}</div>
-            <div className={styles.statLabel}>{label}</div>
-          </div>
-        ))}
+        {(
+          [
+            ["Finns kvar", sum.kvar, DETAIL_ID.kvar],
+            [wordForm(sum.doda, "Död", "Döda"), sum.doda, DETAIL_ID.doda],
+            [wordForm(sum.salda, "Såld", "Sålda"), sum.salda, DETAIL_ID.salda],
+            ...(sum.ej_angivna
+              ? [[unstatedLabel, sum.ej_angivna, DETAIL_ID.ej_angivna]]
+              : []),
+          ] as [string, number, string][]
+        ).map(([label, n, id]) => {
+          const stat = (
+            <>
+              <div className={styles.statNum}>{n}</div>
+              <div className={styles.statLabel}>{label}</div>
+            </>
+          );
+          // a link to its list below, once the view has this submission
+          return n > 0 && showDetails ? (
+            <a key={label} href={`#${id}`} className={styles.statLink}>
+              {stat}
+            </a>
+          ) : (
+            <div key={label}>{stat}</div>
+          );
+        })}
       </div>
       {pendingSale && <p className={styles.meta}>{PENDING_SALE_TEXT}</p>}
       {receipt && receipt.source !== "paper" && receipt.matrikel.length > 0 && (
@@ -225,6 +242,7 @@ export function Receipt({
           </span>
         </div>
       )}
+      {showDetails && <SubmittedDetails view={view} />}
       {accountOffer && (
         <div className={styles.detail}>
           <p style={{ margin: 0 }}>

@@ -1115,6 +1115,7 @@ def _report_json(report, round_, access, is_open):
         "report_date": _iso(report.report_date),
         "on_time": on_time(report, round_),
         "submitted": submissions[-1].data if submissions else None,
+        "submission_id": submissions[-1].id if submissions else None,  # the receipt waits for a view this new
         # fråga 16, P39c: after end_date only an editor changes the report; the others read it
         "can_change": is_open or access.editor,
         "can_withdraw": can_withdraw,
@@ -1216,7 +1217,10 @@ def shown_account(number):
 
 
 def report_litters(herd, year):
-    """ReportView.litters: the herd's litters born in `year`; `preliminary` while the 6-week count is a guess."""
+    """
+    ReportView.litters: the herd's litters born in `year`, with the parents' names as the paper form has them;
+    `preliminary` while the 6-week count is a guess.
+    """
     Mother, Father = Individual.alias(), Individual.alias()
     litters = (
         Breeding.select(
@@ -1224,7 +1228,9 @@ def report_litters(herd, year):
             Breeding.litter_number,
             Breeding.birth_date,
             Mother.number.alias("mother"),
+            Mother.name.alias("mother_name"),
             Father.number.alias("father"),
+            Father.name.alias("father_name"),
             Breeding.litter_size,
             Breeding.litter_size6w,
             Breeding.litter_size6w_preliminary.alias("preliminary"),
@@ -1236,6 +1242,34 @@ def report_litters(herd, year):
         .order_by(Breeding.birth_date, Breeding.id)
     )
     return [{**row, "birth_date": _iso(row["birth_date"])} for row in litters.dicts()]
+
+
+def report_purchases(herd, year):
+    """
+    ReportView.kopta: the year's purchases into `herd`, also of rabbits sold on before 31 December, which the list's
+    `kopt` leaves out: the number, name, day and seller's herd, nothing of the seller.
+    """
+    Seller = Herd.alias()
+    rows = (
+        HerdTracking.select(
+            HerdTracking.individual.alias("individual_id"),
+            Individual.number,
+            Individual.name,
+            HerdTracking.herd_tracking_date.alias("datum"),
+            Seller.herd.alias("fran"),
+        )
+        .join(Individual, on=(HerdTracking.individual == Individual.id))
+        .switch(HerdTracking)
+        .join(Seller, JOIN.LEFT_OUTER, on=(HerdTracking.from_herd == Seller.id))
+        .where(
+            HerdTracking.herd == herd.id,
+            HerdTracking.kind == "TRANSFER",
+            ht_not_voided(),
+            HerdTracking.herd_tracking_date.between(date(year, 1, 1), date(year, 12, 31)),
+        )
+        .order_by(HerdTracking.herd_tracking_date, HerdTracking.id)
+    )
+    return [{**row, "datum": _iso(row["datum"])} for row in rows.dicts()]
 
 
 def buyer_herds(herd):
@@ -1385,6 +1419,7 @@ def report_view(herd, round_, access, user):
         "other_active_herd": other_active,
         "rabbits": list(rabbits.values()),
         "litters": report_litters(herd, year),
+        "kopta": report_purchases(herd, year),
         "sales": [
             {**sale, "undo": row["id"] if row["id"] in undo else None}
             for sale, row in zip(_sales_json(report, sales), sales, strict=True)
