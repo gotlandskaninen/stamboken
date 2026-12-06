@@ -91,6 +91,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             ),
             ("G1", "G1-1911", "G2-1711", date(2025, 5, 10), date(2025, 4, 9), 5, 4),
         )
+        self.assertFalse(litter.litter_size6w_preliminary)  # five born, four alive: both given
         self.assertEqual((data["individual"]["number"], data["individual"]["certificate"]), ("G1-2511", "SC-1"))
 
     def test_without_photo_keeps_the_reason_with_the_registration(self):  # Registrera utan foto, #334

@@ -396,6 +396,13 @@ class TestRegister(AddRabbitTest):
         command = db.IndividualCommand.get(db.IndividualCommand.command == "UseStambokenNumber")
         self.assertEqual((command.actor_id, command.access_code_id), (None, self.code.id))
 
+    def test_five_born_and_four_alive_are_kept_as_given(self):
+        self.open_link()
+        response = self.kit(self.photo_item())
+        self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
+        litter = db.Individual.get_by_id(response.get_json()["id"]).breeding
+        self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (5, 4, False))
+
     def test_an_empty_count_makes_a_new_litter_preliminary(self):
         """
         Item 4: the count alive at 6 weeks is not always on the certificate. Left empty for a new litter, it is the

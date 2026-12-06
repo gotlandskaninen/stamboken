@@ -739,7 +739,9 @@ def register_rabbit(
                         resolution,
                     )
                 except RosterActionError as exc:
-                    raise scope.unnumbered(exc) from exc
+                    if (refusal := scope.unnumbered(exc)) is exc:
+                        raise
+                    raise refusal from exc
                 if certificate_type == "paper":  # a digital certificate keeps the position the call chose
                     position = numbered
             try:

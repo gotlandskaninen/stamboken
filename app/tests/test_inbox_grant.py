@@ -183,6 +183,33 @@ class TestSaveEndpoint(GrantTest):
         )
         self.assertEqual(self.save(item, document, **NEW_RABBIT).status_code, 409)  # saved once
 
+    def test_five_born_and_four_alive_are_kept_as_given(self):
+        item, document = self.taken(self.helper)
+        self.login("hjalp")
+        resp = self.save(item, document, **NEW_RABBIT)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        litter = db.Breeding.get_by_id(resp.get_json()["breeding"]["id"])
+        self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (5, 4, False))
+
+    def test_rows_with_a_sex_set_are_not_taken_by_a_rabbit_registered_without_one(self):
+        """Five roster rows with the sex observed and one dead: the certificate's rabbit takes none of them."""
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.parents[1],
+            birth_date=date(2025, 5, 10), litter_number=1, litter_size=5, litter_size6w=4,
+            litter_size6w_preliminary=False,
+        )  # fmt: skip
+        for slot in range(1, 6):
+            db.Bunny.create(
+                breeding=litter, slot_order=slot, observed_sex="female", fate="died" if slot == 5 else "undecided"
+            )
+        item, document = self.taken(self.helper)
+        self.login("hjalp")
+        resp = self.save(item, document, **NEW_RABBIT)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(resp.get_json()["breeding"]["id"], litter.id)
+        rows = list(db.Bunny.select().where(db.Bunny.breeding == litter))
+        self.assertEqual((len(rows), [row.individual_id for row in rows]), (5, [None] * 5))
+
     def test_the_coat_from_the_certificate(self):
         item, document = self.taken(self.helper)
         self.login("hjalp")

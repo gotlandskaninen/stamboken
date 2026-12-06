@@ -31,10 +31,11 @@ class RegistrationTest(DatabaseTest):
 
     def _litter(self, litter_number=1, **fields):
         """A historic litter of G1 (exempt from the current year's order check), without parents."""
-        fields = {"litter_size": 5, "litter_size6w": 5, "litter_size6w_preliminary": False, **fields}
-        return db.Breeding.create(
-            breeding_herd_id=self.herds[0], birth_date=date(2025, 3, 25), litter_number=litter_number, **fields
-        )
+        fields = {
+            "litter_size": 5, "litter_size6w": 5, "litter_size6w_preliminary": False,
+            "breeding_herd_id": self.herds[0], **fields,
+        }  # fmt: skip
+        return db.Breeding.create(birth_date=date(2025, 3, 25), litter_number=litter_number, **fields)
 
     def _body(self, litter, position=1, **overrides):
         body = {
@@ -94,9 +95,13 @@ class TestChecks(RegistrationTest):
         for slot in (1, 2, 3):
             db.Bunny.create(breeding=litter, slot_order=slot, observed_sex="female")
         self._login()
-        # three rows, three born: a fourth rabbit without a row is the generator's cap, not the fill check
+        # three rows, three born: the three register against their rows; a fourth is the generator's cap
         for position in (1, 2, 3):
             self.assertEqual(self.client.post(URL, json=self._body(litter, position)).status_code, 201)
+        fourth = self.client.post(URL, json=self._body(litter, 4))
+        self.assertEqual(
+            (fourth.status_code, fourth.get_json()["title"]), (422, "certificate_quota_exceeded"), fourth.get_json()
+        )
 
     def test_the_litter_order_is_checked_in_the_herd_itself_not_in_the_other_genebanks_same_code(self):
         this_year = date.today().year
@@ -143,6 +148,14 @@ class TestChecks(RegistrationTest):
         response = self.client.post(URL, json={**body, "litter_size6w": 3})
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(db.Breeding.get_by_id(litter.id).litter_size6w, 3)
+
+    def test_a_paper_certificate_number_is_trimmed_and_not_only_spaces(self):
+        litter = self._litter()
+        self._login()
+        self._refused(self._body(litter, paper_certificate="   "), 400, "Bad Request")
+        response = self.client.post(URL, json=self._body(litter, paper_certificate="  SPC-1  "))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["individual"]["certificate"], "SPC-1")
 
     def test_alive_at_six_weeks_cannot_exceed_the_born(self):
         litter = self._litter(litter_size=3, litter_size6w=4)  # stored: four alive of three born
@@ -205,9 +218,14 @@ class TestOnePermissionRule(RegistrationTest):
             with self.subTest(role=name):
                 self.client = APP.test_client(use_cookies=True)
                 self.assertEqual(self._login(LOGINS.get(name, name)).status_code, 200)
-                posted = self._litter(number * 2)
+                # GX1's owner registers into a GX1 litter: the special herds are no one's to register in
+                herd = {"breeding_herd_id": db.Herd.get(db.Herd.herd == "GX1")} if name == "gx1_owner" else {}
+                posted = self._litter(number * 2, **herd)
                 row = db.Bunny.create(
-                    breeding=self._litter(number * 2 + 1), slot_order=1, observed_sex="female", observed_color="bleighe"
+                    breeding=self._litter(number * 2 + 1, **herd),
+                    slot_order=1,
+                    observed_sex="female",
+                    observed_color="bleighe",
                 )
                 paper = {"certificate_type": "paper", "paper_certificate": f"P-{number}"}
                 post = self.client.post(URL, json=self._body(posted)).status_code
