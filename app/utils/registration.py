@@ -13,6 +13,7 @@ from utils.database import DATABASE, Breeding, Bunny, Color, Herd, Individual, l
 from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE, sold_before_certificate
 from utils.individual_commands import (
     estimated_mating,
+    kits_alive_at_6_weeks,
     lock_mother_litters,
     mating_elsewhere,
     mating_unchanged,
@@ -678,6 +679,15 @@ def register_rabbit(
             if alive_6w is not None and alive_6w > born:
                 raise RosterActionError(
                     422, "litter_size6w_above_born", LITTER_SIZE6W_ABOVE_BORN, field="litter_size6w"
+                )
+            # A count from the call is never below the rabbits known alive at 6 weeks, this one among them
+            if confirm_6w and litter_size6w < (known := kits_alive_at_6_weeks(breeding) + 1):
+                raise RosterActionError(
+                    422,
+                    "litter_size6w_below_alive",
+                    f"Kullen har redan {known - 1} levande kaniner registrerade, och den här blir nummer {known}. "
+                    f"Antalet levande vid 6 veckor kan inte vara {litter_size6w}.",
+                    field="litter_size6w",
                 )
             if born != breeding.litter_size:
                 breeding.litter_size = born

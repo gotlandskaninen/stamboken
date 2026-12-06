@@ -128,6 +128,22 @@ class TestChecks(RegistrationTest):
         self.assertTrue(named)
         self.assertFalse(named & {late.id, early.id}, named)
 
+    def test_a_count_from_the_call_is_not_below_the_rabbits_known_alive(self):
+        litter = self._litter(litter_size=5, litter_size6w=None)
+        for number in (1, 2):  # alive, without roster rows, with certificates of their own
+            db.Individual.create(
+                number=f"G1-251{number}", origin_herd=self.herds[0], breeding=litter, certificate=f"SIB-{number}"
+            )
+        self._login()
+        body = self._body(litter, position=3)
+        # two alive and this one is the third: confirming 1 is refused, 3 is registered
+        data = self._refused({**body, "litter_size6w": 1}, 422, "litter_size6w_below_alive", "litter_size6w")
+        self.assertIn("2 levande", data["detail"])
+        self.assertIsNone(db.Breeding.get_by_id(litter.id).litter_size6w)
+        response = self.client.post(URL, json={**body, "litter_size6w": 3})
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(db.Breeding.get_by_id(litter.id).litter_size6w, 3)
+
     def test_alive_at_six_weeks_cannot_exceed_the_born(self):
         litter = self._litter(litter_size=3, litter_size6w=4)  # stored: four alive of three born
         self._login()
