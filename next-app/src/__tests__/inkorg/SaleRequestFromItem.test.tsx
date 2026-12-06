@@ -149,6 +149,7 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
       ok: false,
       problem: { status: 409, title: "Conflict", detail: "Redan skickad." },
     });
+    findSaleRabbit.mockResolvedValue({ ok: true, data: held() }); // asked again: the same rabbit
     show(held());
     dateAndSend();
     expect(await screen.findByText("Redan skickad.")).toBeInTheDocument();
@@ -255,6 +256,32 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
     expect(
       await screen.findByRole("button", { name: "Skicka försäljningsbegäran" }),
     ).toBeInTheDocument();
+  });
+
+  it("drops a rabbit no longer to be asked for (Codex 2026-12-06)", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: "Kaninen har flyttats." },
+    });
+    findSaleRabbit.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: "G2-2501 står redan i G9001." },
+    });
+    show(held({ decides: true }), true, "G9001", "", false);
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2026-06-01" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "G2-2501 står redan i G9001.",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Registrera försäljningen" }),
+    ).not.toBeInTheDocument();
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("registers the sale at once when nobody can be asked", async () => {

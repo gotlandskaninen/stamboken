@@ -753,7 +753,7 @@ Stamboken (numren tas då bort, se [Dokument](#dokument)).
 | `straighten` | ett tal från −15 till 15 (grader medurs efter `rotation`), avrundat till en decimal. Inte `true`/`false`, NaN eller oändligt. Ändras `rotation` eller `straighten` medan dokumentet väntar på tolkningen räknas försöken om från 0: en läsning av den gamla vridningen kastas och var inget försök |
 | `mask_rects` | `null` eller en lista med högst 20 rektanglar, se [Maskning](#maskning-och-kopian-på-kaninen) |
 | `waiting_for` | `null`, `[]` eller en lista med ett eller två individnummer (till exempel `G1-2431`) som inte finns i Stamboken än |
-| `dismissed` | `true` avfärdar dokumentet (klart utan att något sparas, till exempel ett foto som inte är ett intyg); `false` ångrar det, om inget har sparats från dokumentet |
+| `dismissed` | `true` avfärdar dokumentet (klart utan att något sparas, till exempel ett foto som inte är ett intyg); `false` ångrar det, om inget har sparats från dokumentet och ingen försäljningsbegäran från det har godkänts |
 
 När dokumentet har en kopia nekas `rotation`, `straighten`, `mask_rects` och `doc_type` (409): kopian görs bara om
 med `…/maskning`. `doc_type` nekas också när något har sparats från dokumentet (en kanin eller en
@@ -1554,7 +1554,9 @@ dokumentet klart och tar bort försäljningen som lästes av fotot (händelsen f
 intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så
 länge någon av dem väntar (#450). Annars flyttas posten bara medan den väntar på sina begäranden, alltså när
 ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Ingen av
-dem stänger posten medan en annan av postens begäranden väntar. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
+dem stänger posten medan en annan av postens begäranden väntar, och inte heller det sista dokumentet som blir
+klart på annat sätt (en bekräftad maskning, ett avfärdat foto). Ett godkännande skriver säljarens och köparens
+huvudmedlem på dokumentet, som när en försäljning sparas från det, så att radering av någon av dem hittar fotot. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
 `forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
 har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
 köparen tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen `svar`, också när

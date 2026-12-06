@@ -915,25 +915,26 @@ export function WorkView({
                         Tolka igen
                       </button>
                     )}
-                  {doc.status === "avfardad" && (
-                    <button
-                      type="button"
-                      className="sb-btn sb-btn-secondary sb-btn-sm"
-                      disabled={pending}
-                      onClick={() =>
-                        run(() =>
-                          updateDocument(
-                            item.id,
-                            doc.id,
-                            { dismissed: false },
-                            mode,
-                          ),
-                        )
-                      }
-                    >
-                      Ångra avfärda
-                    </button>
-                  )}
+                  {doc.status === "avfardad" &&
+                    doc.sale_ended !== "godkand" && (
+                      <button
+                        type="button"
+                        className="sb-btn sb-btn-secondary sb-btn-sm"
+                        disabled={pending}
+                        onClick={() =>
+                          run(() =>
+                            updateDocument(
+                              item.id,
+                              doc.id,
+                              { dismissed: false },
+                              mode,
+                            ),
+                          )
+                        }
+                      >
+                        Ångra avfärda
+                      </button>
+                    )}
                 </div>
               )}
             </>

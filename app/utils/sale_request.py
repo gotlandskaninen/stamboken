@@ -519,6 +519,9 @@ def _ended(request, state, user, told, note):
     if state != "atertagen" and document and document.done_at is None and document.individual_id is None:
         document.done_at = inbox.now()
         inbox.drop_sale_reading(document)
+        if state == "godkand":  # the photo names them: erasing either finds it (inbox_purge), as inbox.transferred
+            document.seller_member = inbox.herd_holder(request.from_herd_id) or document.seller_member
+            document.buyer_member = inbox.herd_holder(request.to_herd_id) or document.buyer_member
         document.save()
         done = {"document": document.id}  # inbox.sale_ended_since: a reading made meanwhile is not stored
     inbox.log_event(item, user, ENDED_EVENT, request=request.id, state=state, note=note, **done)

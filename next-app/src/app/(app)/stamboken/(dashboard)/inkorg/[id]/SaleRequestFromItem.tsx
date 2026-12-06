@@ -145,7 +145,10 @@ export function SaleRequestFromItem({
         // The register changed meanwhile (the seller can be asked now, the rabbit moved): show it as it is.
         if (res.problem.status !== 409) return;
         const again = await findSaleRabbit(itemId, found.number, env);
-        if (again.ok) setFound(again.data);
+        if (again.ok) return setFound(again.data);
+        setFound(null); // no longer to be asked for: its reason instead
+        setError(again.problem.detail);
+        router.refresh();
         return;
       }
       // Registered: the document is done, and the refresh shows it so.

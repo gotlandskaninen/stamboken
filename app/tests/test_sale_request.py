@@ -946,6 +946,53 @@ class TestSaleRequestFromItem(SaleRequestCase):
         [document] = self.detail()["documents"]
         self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", "godkand"))
 
+    def direct_with_another_left(self):
+        """The first certificate's rabbit held in GX1 and registered directly; the second keeps the item open."""
+        other, second = self.second_document()
+        self.outside()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        response = self.from_item(seller="GX1", user=self.manager, decide=True)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        return other, second
+
+    def test_masking_the_last_copy_waits_for_the_seller(self):
+        # Codex 2026-12-06, round 2: a document done some other way (a copy confirmed) closes nothing while a
+        # request from the item waits.
+        other, second = self.second_document()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        db.InboxDocument.update(individual=other.id).where(db.InboxDocument.id == second.id).execute()  # saved
+        first = self.from_item(document=second.id, number=other.number, user=self.manager).get_json()["id"]
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
+        db.InboxDocument.update(done_at=datetime.now(timezone.utc)).execute()  # both done: one dismissed, one masked
+        inbox.close_if_done(self.reload(self.queue_item), self.manager)
+        self.assertEqual(self.state(), "tagen")
+        self.assertEqual(self.mails("inlasning.klar"), [])
+        self.as_(self.manager)  # nor by hand (Opus 2026-12-06, round 2)
+        response = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/lage", json={"state": "klar"})
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.SALES_WAITING))
+        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.state(), "klar")
+
+    def test_a_document_whose_sale_was_approved_stays_done(self):
+        # Codex 2026-12-06, round 2: reopened, it could have sold another rabbit on the same certificate.
+        other, _ = self.direct_with_another_left()
+        self.as_(self.manager)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"
+        self.assertEqual(self.client.patch(url, json={"dismissed": False}).status_code, 200)
+        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document_id).done_at)
+        self.assertIsNone(self.detail(self.manager)["documents"][0]["held_elsewhere"])
+        self.assertEqual(self.from_item(user=self.manager, number=other.number).status_code, 409)
+
+    def test_an_approved_certificate_names_the_seller_and_the_buyer(self):
+        # Codex 2026-12-06, round 2: erasing either finds the photo (inbox_purge), as for a sale saved on it.
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        document = db.InboxDocument.get_by_id(self.document_id)
+        seller = db.Member.get(db.Member.membership == self.seller_herd.membership_id)
+        buyer = db.Member.get(db.Member.user == self.owner.id)
+        self.assertEqual((document.seller_member_id, document.buyer_member_id), (seller.id, buyer.id))
+
     def test_a_document_dismissed_by_hand_since_is_not_the_sales(self):
         # Opus 2026-12-06: reopened, then dismissed by hand, it shows "Avfärdat" again.
         self.second_document()  # left: the item goes back to its handler

@@ -755,6 +755,8 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
             raise InboxError(409, f"{names} finns redan i Stamboken. Posten väntar inte på någon förälder.", keep=True)
     if state == "klar" and item.documents.where(InboxDocument.done_at.is_null(True)).exists():
         raise InboxError(409, "Gör klart eller avfärda dokumenten först.")
+    if state == "klar" and sales_waiting(item):
+        raise InboxError(409, SALES_WAITING)
     item.duplicate_of = None
     if state == "dubblett":
         other = InboxItem.get_or_none(InboxItem.id == duplicate_of) if isinstance(duplicate_of, int) else None
@@ -805,9 +807,35 @@ def release_sender(item, *, force=False):
         forget_recipient("inbox_sender", item.id)
 
 
+SALES_WAITING = "En försäljningsbegäran från posten väntar på svar. Posten stängs när den är besvarad."
+
+
+def sales_waiting(item):
+    """A sale request made from the item waits: its answer closes the item (sale_request._ended), nothing else."""
+    return SaleRequest.select().where(SaleRequest.inbox_item_id == item.id, SaleRequest.state == "vantar").exists()
+
+
+def sold_through_request(document):
+    """A sale request's approval made the document done (sale_request._ended): its sale stays, and so does it."""
+    return (
+        InboxEvent.select()
+        .where(
+            InboxEvent.item == document.item_id,
+            InboxEvent.kind == SALE_REQUEST_ENDED,
+            InboxEvent.detail.contains({"document": document.id, "state": "godkand"}),
+        )
+        .exists()
+    )
+
+
 def close_if_done(item, user):
-    """The last document done or dismissed closes the item ("klar") and tells the uploader, or the mail's sender."""
+    """
+    The last document done or dismissed closes the item ("klar") and tells the uploader, or the mail's sender; not
+    while a sale request made from it waits (its answer closes it, sale_request._ended).
+    """
     if item.state in CLOSED_STATES or item.documents.where(InboxDocument.done_at.is_null(True)).exists():
+        return
+    if sales_waiting(item):
         return
     if not item.documents.exists():
         return
@@ -988,7 +1016,12 @@ def update_document(item, document, user, changes):
     if changes.get("dismissed"):
         document.done_at = document.done_at or now()
         drop_sale_reading(document)
-    elif changes.get("dismissed") is False and document.public_path is None and document.herd_tracking_id is None:
+    elif (
+        changes.get("dismissed") is False
+        and document.public_path is None
+        and document.herd_tracking_id is None
+        and not sold_through_request(document)
+    ):
         document.done_at = None
     document.save()
     log_event(item, user, "dokument", document=document.id, fields=sorted(changes))

@@ -1272,6 +1272,13 @@ describe("WorkView: the item's sale requests (#450)", () => {
         /Kaninen är registrerad i besättningen · till köparen · skickat/,
       ),
     ).toBeVisible();
+    // Its sale stays, so it is not reopened (Codex 2026-12-06); a rejected one is.
+    expect(screen.queryByRole("button", { name: "Ångra avfärda" })).toBeNull();
+    cleanup();
+    render(view(item({ documents: [{ ...done, sale_ended: "avvisad" }] })));
+    expect(
+      screen.getByRole("button", { name: "Ångra avfärda" }),
+    ).toBeInTheDocument();
   });
 });
 
