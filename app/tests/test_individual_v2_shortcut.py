@@ -367,7 +367,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
     def test_a_refusal_after_the_birth_was_written_leaves_the_mating_open(self):
         from unittest import mock
 
-        from blueprints.bunny_v2 import DIGITAL_FORBIDDEN
+        from utils.registration import DIGITAL_FORBIDDEN
 
         mating = self._mating(date(2025, 4, 5))
         db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
@@ -439,7 +439,7 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
         """The digital right is checked again once every lock is held; a refusal rolls back the new litter."""
         from unittest import mock
 
-        from blueprints.bunny_v2 import DIGITAL_FORBIDDEN
+        from utils.registration import DIGITAL_FORBIDDEN
 
         before = self._written()
         db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()

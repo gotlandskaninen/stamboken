@@ -45,8 +45,13 @@ from utils.individual_number_v2 import (
     suggest_individual_number,
     validate_first_certificate,
 )
+from utils.registration import (
+    MIN_PROMOTE_AGE_DAYS,
+    _apply_certificate,
+    certificate_choice_problem,
+    digital_certificate_refusal,
+)
 
-from .bunny_v2 import MIN_PROMOTE_AGE_DAYS, _apply_certificate, certificate_choice_problem, digital_certificate_refusal
 from .common import json_login_required, problem, rex_problem
 
 logger = logging.getLogger(__name__)
@@ -162,8 +167,10 @@ def _register(form, actor, may, created, genebank=None, invalidate=True):
 
     certificate_type = form.get("certificate_type")
     paper_number, resolution = form.get("paper_number"), form.get("resolution")
-    if refusal := certificate_choice_problem(certificate_type, form.get("paper_certificate"), paper_number, resolution):
-        return refusal
+    try:
+        certificate_choice_problem(certificate_type, form.get("paper_certificate"), paper_number, resolution)
+    except RosterActionError as exc:
+        return problem(exc.status, exc.title, exc.detail, **exc.extra)
     if certificate_type == "paper" and (refusal := _paper_outside(paper_number, genebank)):
         return refusal
     if certificate_type == "digital":
