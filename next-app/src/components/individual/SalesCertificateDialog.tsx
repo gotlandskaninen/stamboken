@@ -78,10 +78,13 @@ export function SalesCertificateDialog({
       now.includes(number) ? now.filter((n) => n !== number) : [...now, number],
     );
   };
-  // In the list's order, so the sheet lists them as the dialog does.
-  const ordered = rabbits
-    .map((r) => r.number)
-    .filter((n) => chosen.includes(n));
+  // In the list's order, so the sheet lists them as the dialog does. A chosen rabbit that a reloaded list no
+  // longer shows is still sent: the server then names it, rather than the sheet leaving it out unsaid.
+  const listed = rabbits.map((r) => r.number);
+  const ordered = [
+    ...listed.filter((n) => chosen.includes(n)),
+    ...chosen.filter((n) => !listed.includes(n)),
+  ];
   const full = ordered.length >= MAX_RABBITS;
   const [busy, setBusy] = React.useState(false);
   const [failed, setFailed] = React.useState<string | null>(null);

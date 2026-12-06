@@ -132,6 +132,25 @@ describe("SalesCertificateDialog", () => {
     );
   });
 
+  it("still sends a chosen rabbit that the reloaded list no longer shows", async () => {
+    open();
+    fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
+    // the list comes back from the server without Saga, sold meanwhile
+    herdQuery.mockReturnValue({
+      data: { individuals: RABBITS.filter((r) => r.number !== "G1-2112") },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    // off and on again: two renders with the new list, and Majken still chosen
+    fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
+    fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
+    expect(screen.queryByLabelText("G1-2112 Saga")).toBeNull();
+    expect(await fetched()).toBe(
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&nummer=G1-2112",
+    );
+  });
+
   it("shows the server's refusal instead of a broken file", async () => {
     open();
     fetchMock.mockResolvedValue(
