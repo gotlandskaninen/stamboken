@@ -1620,11 +1620,14 @@ kommit. När svaret kommer blir ärendet ditt och taget igen, och du får en not
 någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden
 **Gäller kanske** och en länk till ditt ärende.
 
-**Kaninen finns redan hos en annan besättning.** Gäller intyget en kanin som redan står i
-Stamboken hos en annan besättning än ärendets, står det till exempel "G9002-2512 Kanel finns redan
-i Stamboken hos besättning G9002." Då behöver avsändaren en försäljning. När ärendet är ditt och
-taget klickar du **Skapa försäljningsbegäran**, fyller i **Säljdatum** och klickar **Skicka
-begäran**. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
+**Köpt kanin.** Gäller intyget en kanin som redan står i Stamboken hos en annan besättning än
+ärendets, behöver avsändaren en försäljning. Välj då **Köpt kanin** under **Det intyget visar**,
+bredvid **Ny kanin** och **Pappersintyg på en kanin som finns**. Valet är redan gjort när
+Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett digitalt intyg. Där
+står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken inte hittat kaninen,
+skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
+intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
+taget fyller du i **Säljdatum** och klickar **Skicka försäljningsbegäran**. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
 [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
 frågan är skickad. Ärendet väntar på svar och stängs när försäljningen är godkänd eller avvisad. Finns
 det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Svaret går till

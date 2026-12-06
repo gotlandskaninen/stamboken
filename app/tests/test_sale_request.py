@@ -387,6 +387,112 @@ class TestSaleRequestFromItem(SaleRequestCase):
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 1))
         self.assertIsNone(self.detail()["documents"][0]["held_elsewhere"])  # the sender's own herd holds it
 
+    def read(self, **fields):
+        reading = {"fields": fields, "checks": []}
+        db.InboxDocument.update(proposal=reading).where(db.InboxDocument.id == self.document_id).execute()
+
+    def find(self, query):
+        self.as_(self.helper)
+        return self.client.get(
+            f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/kanin", query_string={"q": query}
+        )
+
+    def test_an_unsure_reading_or_the_certificate_number_finds_the_rabbit(self):
+        """Jonas 2026-12-06 (item 10): a number read with a space, or only a digital certificate's number."""
+        db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
+        for name, fields in (
+            (
+                "unsure",
+                {"individual": {"value": None, "source": "osäker", "read": self.rabbit.number.replace("-", " ")}},
+            ),
+            ("certificate", {"paper_certificate": {"value": "100533", "source": "läst"}}),
+            ("another rabbit's", {"paper_certificate": {"value": None, "source": "avviker", "read": "100 533"}}),
+        ):
+            with self.subTest(name):
+                self.read(**fields)
+                self.assertEqual(self.detail()["documents"][0]["held_elsewhere"]["number"], self.rabbit.number)
+
+    def test_the_handler_finds_a_rabbit_by_number_or_certificate(self):
+        db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
+        self.assertEqual(self.find(self.rabbit.number).status_code, 409)  # take the item first
+        self.take()
+        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G2", "waiting": None}
+        for query in (self.rabbit.number, self.rabbit.number.replace("-", " ").lower(), " 100533 "):
+            with self.subTest(query):
+                response = self.find(query)
+                self.assertEqual((response.status_code, response.get_json()), (200, expected))
+        missing = self.find("G9-9999")
+        self.assertEqual((missing.status_code, missing.get_json()["detail"]), (404, sale_request.NOT_IN_GENEBANK))
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 1))
+        held = self.find(self.rabbit.number)
+        self.assertEqual((held.status_code, held.get_json()["detail"]), (409, f"{self.rabbit.number} står redan i G1."))
+
+    def test_the_certificate_number_is_the_genebanks_paper_number_first(self):
+        """Codex 2026-12-06: a paper number with a leading zero is not the digital 100533; other genebanks are out."""
+        self.take()
+        (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 2))
+        db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
+        db.Individual.update(certificate="0100533").where(db.Individual.id == other.id).execute()
+        self.assertEqual(self.find("0100533").get_json()["number"], other.number)
+        self.assertEqual(self.find("100 533").get_json()["number"], self.rabbit.number)
+        db.Individual.update(certificate="g 100 533").where(db.Individual.id == other.id).execute()  # as written
+        for query in ("G100 533", "g100533"):
+            with self.subTest(query):
+                self.assertEqual(self.find(query).get_json()["number"], other.number)
+        self.assertEqual(self.find("１００５３３").status_code, 404)  # not an ASCII number: no 500
+        elsewhere = db.Herd.create(genebank=self.mellerud, herd="M5", herd_name="Fem")
+        (mellerud,) = self.rabbits(elsewhere, 1, born=date(2025, 5, 3))
+        db.Individual.update(certificate="M555").where(db.Individual.id == mellerud.id).execute()
+        self.assertEqual(self.find("m555").status_code, 404)  # the item's genebank only, in any case
+        for query in (mellerud.number, "M555"):
+            with self.subTest(query):
+                self.assertEqual(self.find(query).status_code, 404)
+
+    def test_one_request_per_certificate(self):
+        """Codex 2026-12-06: the item taken back while the request waits sends no second one from the document."""
+        self.take()
+        self.assertEqual(self.from_item().status_code, 201)
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()
+        (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 2))
+        response = self.from_item(number=other.number)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.SENT_ALREADY))
+
+    def test_a_sent_request_shows_the_rabbit_where_it_is_now(self):
+        """Codex 2026-12-06: sold on meanwhile, the rabbit shows at its new herd, and a new request may go there."""
+        self.take()
+        self.assertEqual(self.from_item().status_code, 201)
+        third = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=third, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G4", "waiting": None}
+        self.assertEqual(self.detail()["documents"][0]["held_elsewhere"], expected)
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()
+        (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 2))
+        response = self.from_item(number=other.number)  # Codex 2026-12-06: not another rabbit meanwhile
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.SENT_ALREADY))
+        response = self.from_item(seller="G4", sale_date="2026-06-03")
+        self.assertEqual(response.status_code, 201, response.get_json())
+        waiting = db.SaleRequest.select().where(db.SaleRequest.state == "vantar")
+        self.assertEqual([(r.individual_id, r.from_herd.herd) for r in waiting], [(self.rabbit.id, "G4")])
+
+    def test_a_saved_certificate_asks_for_its_own_rabbit(self):
+        """Codex 2026-12-06: the certificate and its copy are the rabbit's it was saved on."""
+        self.take()
+        db.InboxDocument.update(individual=self.rabbit.id).where(db.InboxDocument.id == self.document_id).execute()
+        (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 2))
+        response = self.from_item(number=other.number)
+        expected = sale_request.SAVED_ON.format(number=self.rabbit.number)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, expected))
+        self.assertFalse(db.SaleRequest.select().exists())
+
+    def test_the_handler_asks_for_a_rabbit_the_reading_did_not_find(self):
+        self.read()
+        self.assertIsNone(self.detail()["documents"][0]["held_elsewhere"])
+        self.take()
+        response = self.from_item(number=self.rabbit.number.replace("-", " "))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        waiting = self.detail()["documents"][0]["held_elsewhere"]
+        self.assertEqual((waiting["number"], waiting["waiting"]["id"]), (self.rabbit.number, response.get_json()["id"]))
+
     def test_the_handler_asks_the_seller(self):
         self.take()
         response = self.from_item()
@@ -631,10 +737,10 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).done_at)
         self.assertEqual(self.state(), "tagen")
 
-    def test_another_rabbit_than_the_form_showed_is_refused(self):
+    def test_a_rabbit_not_in_the_genebank_is_refused(self):
         self.take()
         response = self.from_item(number="G2-9999")
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.NOT_HELD))
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (404, sale_request.NOT_IN_GENEBANK))
 
     def test_the_answer_drops_the_sale_read_off_the_photo(self):
         document = db.InboxDocument.get_by_id(self.document_id)

@@ -18,9 +18,10 @@ items, then the rabbit (lock_individual_for_edit), then the request row.
 """
 
 import logging
+import re
 from datetime import date, timedelta
 
-from peewee import IntegrityError
+from peewee import IntegrityError, fn
 
 import utils.inbox as inbox
 from utils.buyer_mail import sv_date
@@ -149,8 +150,67 @@ HANDLER_TEXTS = {
 }
 SENT = inbox.SALE_REQUEST_EVENT
 ENDED_EVENT = inbox.SALE_REQUEST_ENDED
-NOT_HELD = "Dokumentets kanin står inte hos en annan besättning i genbanken. Ladda om posten."
+NOT_HELD = "Dokumentet kan inte ge en försäljningsbegäran. Ladda om posten."
 OTHER_BUYER = "Postens besättning har ändrats. Ladda om posten."
+CHOOSE_BUYER = "Välj postens besättning först: den är köparen."
+SENT_ALREADY = "En försäljningsbegäran från dokumentet väntar redan på svar. Ladda om posten."
+SAVED_ON = "Intyget är sparat på {number}. Begäran gäller den kaninen."
+NOT_IN_GENEBANK = "Ingen kanin i genbanken har det individnumret eller intygsnumret. Kontrollera numret mot fotot."
+NUMBER_PARTS = re.compile(r"([A-Z]+\d+)[\s.\-–]+(\d+)")
+DIGITAL_NUMBER = re.compile(r"[1-9][0-9]{0,8}")  # an integer column; "0100533" is a paper number
+
+
+def _rabbit_by(text, genebank_id):
+    """
+    The live rabbit of the genebank `text` names, as typed or read off a certificate: its number ("M1173 2511" too),
+    or its certificate's number, paper or digital.
+    """
+    text = text.strip() if isinstance(text, str) else ""
+    if not text or genebank_id is None:
+        return None
+    parts = NUMBER_PARTS.fullmatch(text.upper())
+    rabbit = _in_genebank(f"{parts[1]}-{parts[2]}" if parts else text.upper(), genebank_id)
+    if rabbit is not None:
+        return rabbit
+    in_genebank = (
+        Individual.select(Individual.number)
+        .join(Herd, on=(Individual.origin_herd == Herd.id))
+        .where(Herd.genebank == genebank_id)
+    )
+    certificate = re.sub(r"\s", "", text)  # as inbox_proposal reads it: "100 533" is 100533
+    stored = fn.UPPER(fn.REPLACE(Individual.certificate, " ", ""))  # a saved paper number keeps its spaces
+    number = in_genebank.where(stored == certificate.upper()).scalar()  # the paper's number first
+    if number is None and DIGITAL_NUMBER.fullmatch(certificate):
+        number = in_genebank.where(Individual.digital_certificate == int(certificate)).scalar()
+    return _in_genebank(number, genebank_id) if number else None
+
+
+def _seller_for(rabbit, item):
+    """_seller for the handler: the herd holding the rabbit, which sells it to the item's herd."""
+    holder = rabbit.current_herd
+    if holder is None:
+        raise SaleRequestError(409, f"{rabbit.number} står inte i någon besättning.", field="number")
+    if holder.id == item.herd_id:
+        raise SaleRequestError(409, f"{rabbit.number} står redan i {item.herd.herd}.", field="number")
+    try:
+        return _seller(rabbit, item.herd)
+    except SaleRequestError as exc:
+        exc.detail = HANDLER_TEXTS.get(exc.detail, exc.detail)
+        raise
+
+
+def find_for_item(user, item, query):
+    """
+    What the handler's "Köpt kanin" shows before the request is sent: the rabbit `query` names in the item's genebank
+    (its number or its certificate's), the herd holding it and the request already waiting for it.
+    """
+    inbox.require_handler(item, user)
+    if item.herd_id is None:
+        raise SaleRequestError(400, CHOOSE_BUYER, field="herd")
+    rabbit = _rabbit_by(query, item.genebank_id)
+    if rabbit is None:
+        raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
+    return _held_json(item, rabbit, _seller_for(rabbit, item))
 
 
 def create_for_item(user, item, document_id, number, sale_date, seller_code, buyer_code) -> SaleRequest:
@@ -164,7 +224,7 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
     if item.state != "tagen":
         raise SaleRequestError(409, "Posten väntar. Arbeta vidare med den för att skicka en begäran.")
     if item.herd_id is None:
-        raise SaleRequestError(400, "Välj postens besättning först: den är köparen.", field="herd")
+        raise SaleRequestError(400, CHOOSE_BUYER, field="herd")
     if not isinstance(document_id, int) or not isinstance(number, str):
         raise SaleRequestError(400, "Ange dokumentet och kaninen.", field="document")
     if not isinstance(buyer_code, str):
@@ -172,12 +232,18 @@ def create_for_item(user, item, document_id, number, sale_date, seller_code, buy
     if buyer_code != item.herd.herd:
         raise SaleRequestError(409, OTHER_BUYER, field="herd")
     document = inbox.document_of(item, document_id)
-    found = _held(item, document)
-    if found is None or found[0].number != number:
+    if not _askable(item, document):
         raise SaleRequestError(409, NOT_HELD)
-    rabbit, herd = found[0], item.herd
+    rabbit, herd = _rabbit_by(number, item.genebank_id), item.herd  # the one the handler found, read or typed
+    if rabbit is None:
+        raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
+    if document.individual_id is not None and rabbit.id != document.individual_id:  # the certificate and its copy
+        raise SaleRequestError(409, SAVED_ON.format(number=document.individual.number), field="number")
+    sent = _waiting_from(item, document)  # one request per certificate: its answer closes the document
+    if sent is not None and (sent.individual_id, sent.to_herd_id) != (rabbit.id, herd.id):
+        raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
+    _seller_for(rabbit, item)
     try:
-        _seller(rabbit, herd)
         request = _create(
             user, herd, rabbit, _date(sale_date), seller_code, requested_by=item.sender_user_id, item_id=item.id
         )
@@ -728,29 +794,89 @@ def escalation_json(item, user):
     }
 
 
+def _askable(item, document):
+    """
+    Whether the handler may ask for a sale from `document`: a certificate of an item in a genebank, not dismissed or
+    answered, and not of another feature (ref_type: a purchase notice, a change of sex, a report photo) or an item with
+    a yearly report form, whose waiting the report reads.
+    """
+    if item.ref_type is not None or item.genebank_id is None or document.doc_type != "intyg":
+        return False
+    if document.done_at is not None and not (document.public_path or document.herd_tracking_id):
+        return False  # dismissed, or its request answered
+    return not item.documents.where(InboxDocument.doc_type == "arsblankett").exists()
+
+
+def _read(document, key):
+    """What the reading has for `key`: its value, or what it saw where it was unsure."""
+    fields = (document.proposal or {}).get("fields") if isinstance(document.proposal, dict) else None
+    field = (fields or {}).get(key) if isinstance(fields, dict) else None
+    return (field.get("value") or field.get("read")) if isinstance(field, dict) else None
+
+
 def _held(item, document):
     """
     (the rabbit `document`'s certificate is of, the herd holding it) when that is not the item's herd; None otherwise,
-    and for an item of another feature (ref_type: a purchase notice, a change of sex, a report photo) or one with a
-    yearly report form, whose waiting the report reads. The rabbit is the document's own, or the one its reading
-    found in Stamboken (läst or härlett), looked up now: the stored reading may be old.
+    and when _askable says no. The rabbit is the document's own, or the one its reading names, by number or else by
+    certificate number, looked up now in the item's genebank: the stored reading may be old.
     """
-    if item.ref_type is not None or item.genebank_id is None or document.doc_type != "intyg":
-        return None
-    if document.done_at is not None and not (document.public_path or document.herd_tracking_id):
-        return None  # dismissed, or its request answered
-    if item.documents.where(InboxDocument.doc_type == "arsblankett").exists():
+    if not _askable(item, document):
         return None
     if document.individual_id is not None:
         number = Individual.select(Individual.number).where(Individual.id == document.individual_id).scalar()
+        rabbit = _in_genebank(number, item.genebank_id)
     else:
-        fields = (document.proposal or {}).get("fields") if isinstance(document.proposal, dict) else None
-        number = ((fields or {}).get("individual") or {}).get("value") if isinstance(fields, dict) else None
-    rabbit = _in_genebank(number, item.genebank_id) if isinstance(number, str) else None  # only the item's genebank
+        rabbit = _rabbit_by(_read(document, "individual"), item.genebank_id) or _rabbit_by(
+            _read(document, "paper_certificate"), item.genebank_id
+        )
     holder = rabbit.current_herd if rabbit is not None else None
     if holder is None or holder.id == item.herd_id:
         return None
     return rabbit, holder
+
+
+def _waiting_from(item, document):
+    """The latest request the handler sent from `document`, while it waits; None otherwise."""
+    for event in item.events.where(InboxEvent.kind == SENT).order_by(InboxEvent.id.desc()):
+        if (event.detail or {}).get("document") == document.id:
+            request = SaleRequest.get_or_none(SaleRequest.id == event.detail.get("request"))
+            return request if request is not None and request.state == "vantar" else None
+    return None
+
+
+def _sent_for(item, document):
+    """
+    The rabbit and seller of _waiting_from's request, to the item's herd from the herd that still holds the rabbit;
+    None otherwise, and the document shows the rabbit where it is now: a new request to its holder replaces it.
+    """
+    request = _waiting_from(item, document)
+    if request is None or request.to_herd_id != item.herd_id:
+        return None
+    rabbit = request.individual
+    holder = rabbit.current_herd
+    return (rabbit, holder) if holder is not None and holder.id == request.from_herd_id else None
+
+
+def _held_json(item, rabbit, holder):
+    """The rabbit, the herd holding it and the request waiting for it to the item's herd, as the item shows them."""
+    waiting = (
+        SaleRequest.select()
+        .where(  # one to a former holder gives way to a new request
+            SaleRequest.individual == rabbit.id,
+            SaleRequest.from_herd == holder.id,
+            SaleRequest.to_herd == item.herd_id,
+            SaleRequest.state == "vantar",
+        )
+        .first()
+        if item.herd_id is not None
+        else None
+    )
+    return {
+        "number": rabbit.number,
+        "name": rabbit.name,
+        "herd": holder.herd,
+        "waiting": {"id": waiting.id, "herd": waiting.from_herd.herd} if waiting else None,
+    }
 
 
 def held_elsewhere(item, documents):
@@ -760,27 +886,8 @@ def held_elsewhere(item, documents):
     """
     found = {}
     for document in documents:
-        if (held := _held(item, document)) is None:
-            continue
-        rabbit, holder = held
-        waiting = (
-            SaleRequest.select()
-            .where(  # one to a former holder gives way to a new request
-                SaleRequest.individual == rabbit.id,
-                SaleRequest.from_herd == holder.id,
-                SaleRequest.to_herd == item.herd_id,
-                SaleRequest.state == "vantar",
-            )
-            .first()
-            if item.herd_id is not None
-            else None
-        )
-        found[document.id] = {
-            "number": rabbit.number,
-            "name": rabbit.name,
-            "herd": holder.herd,
-            "waiting": {"id": waiting.id, "herd": waiting.from_herd.herd} if waiting else None,
-        }
+        if (held := _sent_for(item, document) or _held(item, document)) is not None:
+            found[document.id] = _held_json(item, *held)
     return found
 
 

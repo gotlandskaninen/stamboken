@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 
 const createSaleRequest = vi.hoisted(() => vi.fn());
+const findSaleRabbit = vi.hoisted(() => vi.fn());
 const approveSaleRequest = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   approveSaleRequest,
@@ -18,6 +19,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/forsaljning", () => ({
   createSaleRequest,
+  findSaleRabbit,
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 const refresh = vi.hoisted(() => vi.fn());
@@ -46,39 +48,45 @@ const held = (over: Partial<HeldElsewhere> = {}): HeldElsewhere => ({
 });
 
 const show = (
-  h: HeldElsewhere,
+  h: HeldElsewhere | null,
   canAsk = true,
   buyer: string | null = "G9001",
+  read = "",
 ) =>
   render(
     <SaleRequestFromItem
       itemId={12}
       documentId={31}
       held={h}
+      read={read}
       buyer={buyer}
       canAsk={canAsk}
     />,
   );
 
-describe("SaleRequestFromItem (#374)", () => {
-  it("says where the rabbit is, and the handler sends the request", async () => {
+const dateAndSend = () => {
+  const send = screen.getByRole("button", {
+    name: "Skicka försäljningsbegäran",
+  });
+  expect(send).toBeDisabled(); // no date yet
+  fireEvent.change(screen.getByLabelText("Säljdatum"), {
+    target: { value: "2026-06-01" },
+  });
+  fireEvent.click(send);
+};
+
+describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
+  it("shows the rabbit the reading found at once, and the handler sends the request", async () => {
     createSaleRequest.mockResolvedValue({ ok: true, data: { id: 5 } });
     show(held());
     expect(
-      screen.getByText(
-        "G2-2501 Kanel finns redan i Stamboken hos besättning G9002.",
-      ),
+      screen.getByLabelText("Individnummer eller intygsnummer"),
+    ).toHaveValue("G2-2501");
+    expect(
+      screen.getByText("G2-2501 Kanel står i besättning G9002."),
     ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Skapa försäljningsbegäran" }),
-    );
-    const send = screen.getByRole("button", { name: "Skicka begäran" });
-    expect(send).toBeDisabled(); // no date yet
     expect(screen.getByText(/försäljningen till G9001/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Säljdatum"), {
-      target: { value: "2026-06-01" },
-    });
-    fireEvent.click(send);
+    dateAndSend();
     await waitFor(() =>
       expect(createSaleRequest).toHaveBeenCalledWith(
         12,
@@ -90,45 +98,95 @@ describe("SaleRequestFromItem (#374)", () => {
         "prod",
       ),
     );
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(
+      await screen.findByText(/begäran till G9002 väntar på svar/),
+    ).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalled();
   });
 
-  it("shows the API's refusal", async () => {
-    createSaleRequest.mockResolvedValue({
+  it("finds a rabbit the reading did not, by the number the handler types", async () => {
+    findSaleRabbit.mockResolvedValue({ ok: true, data: held() });
+    createSaleRequest.mockResolvedValue({ ok: true, data: { id: 5 } });
+    show(null, true, "G9001", "G2 2501");
+    const query = screen.getByLabelText("Individnummer eller intygsnummer");
+    expect(query).toHaveValue("G2 2501"); // what the reading saw
+    expect(screen.queryByLabelText("Säljdatum")).not.toBeInTheDocument();
+    fireEvent.change(query, { target: { value: "100533" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+    await waitFor(() =>
+      expect(findSaleRabbit).toHaveBeenCalledWith(12, "100533", "prod"),
+    );
+    expect(
+      await screen.findByText("G2-2501 Kanel står i besättning G9002."),
+    ).toBeInTheDocument();
+    dateAndSend();
+    await waitFor(() => expect(createSaleRequest).toHaveBeenCalled());
+  });
+
+  it("shows the API's refusal, and a new number drops the rabbit found", async () => {
+    findSaleRabbit.mockResolvedValue({
       ok: false,
-      problem: {
-        status: 409,
-        title: "Conflict",
-        detail: "Kaninen har bytt besättning. Ladda om posten.",
-      },
+      problem: { status: 404, title: "Not Found", detail: "Ingen kanin." },
     });
     show(held());
-    fireEvent.click(
-      screen.getByRole("button", { name: "Skapa försäljningsbegäran" }),
+    fireEvent.change(
+      screen.getByLabelText("Individnummer eller intygsnummer"),
+      {
+        target: { value: "G2-9999" },
+      },
     );
-    fireEvent.change(screen.getByLabelText("Säljdatum"), {
-      target: { value: "2026-06-01" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Skicka begäran" }));
-    expect(
-      await screen.findByText("Kaninen har bytt besättning. Ladda om posten."),
-    ).toBeInTheDocument();
-    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.queryByText(/står i besättning/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+    expect(await screen.findByText("Ingen kanin.")).toBeInTheDocument();
+    expect(createSaleRequest).not.toHaveBeenCalled();
   });
 
-  it("asks for a rabbit sold outside the genebank too: genbanksansvarig answers (step 3)", () => {
-    show(held({ herd: "GX1" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Skapa försäljningsbegäran" }),
-    );
+  it("keeps the form when the send is refused", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, title: "Conflict", detail: "Redan skickad." },
+    });
+    show(held());
+    dateAndSend();
+    expect(await screen.findByText("Redan skickad.")).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
     expect(
-      screen.getByText(/begäran går till genbanksansvarig, som godkänner/),
+      screen.queryByText(/begäran till G9002 väntar/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("searches once, for the number in the box, and Enter on an empty box asks nothing", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    findSaleRabbit.mockReturnValue(new Promise((r) => (answer = r)));
+    show(null);
+    const query = screen.getByLabelText("Individnummer eller intygsnummer");
+    fireEvent.submit(query.closest("form")!);
+    expect(findSaleRabbit).not.toHaveBeenCalled();
+    fireEvent.change(query, { target: { value: "100533" } });
+    fireEvent.submit(query.closest("form")!);
+    await waitFor(() => expect(query).toHaveAttribute("readonly"));
+    fireEvent.submit(query.closest("form")!);
+    expect(findSaleRabbit).toHaveBeenCalledTimes(1);
+    answer({ ok: true, data: held() });
+    expect(
+      await screen.findByText("G2-2501 Kanel står i besättning G9002."),
+    ).toBeInTheDocument();
+    expect(query).not.toHaveAttribute("readonly");
+  });
+
+  it("asks for a rabbit sold outside the genebank too: genbanksansvarig answers", () => {
+    show(held({ herd: "GX1" }));
+    expect(
+      screen.getByText("G2-2501 Kanel är såld utanför genbanken."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Begäran går till genbanksansvarig, som godkänner/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/GX1 får en notis/)).not.toBeInTheDocument();
   });
 
   it("offers no request when one waits, without a herd or to others", () => {
-    const cases: [HeldElsewhere, boolean, string | null, RegExp | null][] = [
+    const cases: [HeldElsewhere, boolean, string | null, RegExp][] = [
       [
         held({ waiting: { id: 5, herd: "G9002" } }),
         true,
@@ -136,14 +194,17 @@ describe("SaleRequestFromItem (#374)", () => {
         /begäran till G9002 väntar på svar/,
       ],
       [held(), true, null, /Välj postens besättning/],
-      [held(), false, "G9001", null],
+      [held(), false, "G9001", /G2-2501 Kanel står i besättning G9002/],
     ];
+    show(null, false);
+    expect(screen.getByText(/hittade ingen kanin/)).toBeInTheDocument();
+    cleanup();
     for (const [h, canAsk, buyer, text] of cases) {
       show(h, canAsk, buyer);
       expect(
-        screen.queryByRole("button", { name: "Skapa försäljningsbegäran" }),
+        screen.queryByRole("button", { name: "Skicka försäljningsbegäran" }),
       ).not.toBeInTheDocument();
-      if (text) expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.getByText(text)).toBeInTheDocument();
       cleanup();
     }
   });

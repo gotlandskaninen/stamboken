@@ -27,7 +27,12 @@ import {
   type TrialSave,
 } from "../lib";
 import { missingRows, ReconcileTable } from "./ReconcileTable";
+import { SaleRequestFromItem } from "./SaleRequestFromItem";
+
 import styles from "../inkorg.module.css";
+
+/** A digital certificate, on screen or printed: the rabbit is registered, so most likely bought. */
+const DIGITAL_FORMATS = ["digitalt_v2", "v1_pdf"];
 
 const RECOMPUTE_MS = 250; // after the last keystroke
 // The table looks the registry up through …/avstamning, not number by number.
@@ -58,6 +63,8 @@ export function CertificateForm({
   colors: itemColors,
   colorsByLetter,
   canSave,
+  buyer = null,
+  canBuy = true,
   onSaved,
   onSkip,
 }: {
@@ -71,6 +78,10 @@ export function CertificateForm({
    */
   colorsByLetter?: Record<string, string[]> | null;
   canSave: boolean;
+  /** The item's herd: a bought rabbit's buyer. */
+  buyer?: string | null;
+  /** Whether the item may ask for a sale at all (sale_request._askable): no Köpt kanin otherwise. */
+  canBuy?: boolean;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
 }) {
@@ -89,6 +100,17 @@ export function CertificateForm({
     initialGrandparents(latest),
   );
   const [rex, setRex] = useState(false);
+  // "Köpt kanin" (#374): first when the rabbit is in another herd, or the photo is of a digital certificate
+  // (as PR #446 reads the formats), until the handler chooses or types; a reading that comes later counts too.
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const buying =
+    canBuy &&
+    (choice ??
+      (!touched &&
+        (doc.held_elsewhere != null ||
+          DIGITAL_FORMATS.includes(doc.cert_format ?? ""))));
+  const readOf = (key: string) =>
+    latest?.fields[key]?.value ?? latest?.fields[key]?.read;
   // Bumped at once on every change: an answer is shown only beside the values it was asked for.
   const [version, setVersion] = useState(0);
   const setMode = (value: SaveMode) => {
@@ -200,6 +222,117 @@ export function CertificateForm({
   const shown = answer?.version === version ? answer.result : null;
   const trial = answer?.version === version ? answer.trial : undefined;
 
+  const header = (
+    <>
+      <h2 className={styles.cardTitle}>Det intyget visar</h2>
+      {doc.interpretation_status === "vantar" && (
+        <p className={styles.muted}>
+          Fotot tolkas. Det inlästa kommer om några minuter; ladda om sidan då.
+        </p>
+      )}
+      {doc.interpretation_status === "misslyckad" && (
+        <p className={styles.muted}>
+          Fotot gick inte att tolka. Skriv av fälten, eller vrid fotot rätt och
+          klicka Tolka igen.
+        </p>
+      )}
+      {doc.interpretation_status === "for_litet" && (
+        <p className={styles.muted}>
+          Fotot är för litet för att tolkas av sig självt.
+          {canSave &&
+            " Be uppfödaren om ett större foto, skriv av fälten, eller klicka Tolka igen för att tolka det ändå."}
+        </p>
+      )}
+      {latest && !applied && !buying && (
+        <p className={styles.note}>
+          Bildtolkningen har läst fotot.{" "}
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            onClick={() => fill(latest)}
+          >
+            Fyll i det inlästa
+          </button>
+        </p>
+      )}
+      {latest && applied && !buying && (
+        <p className={styles.note}>
+          Jämför varje rad med fotot innan du sparar. Rader där tolkningen var
+          osäker eller där pappret avviker från registret är tomma: skriv av dem
+          från fotot.
+        </p>
+      )}
+      <div
+        className={`${styles.segment}`}
+        role="group"
+        aria-label="Vad ska sparas"
+      >
+        {(
+          [
+            ["ny_kanin", "Ny kanin"],
+            ["pappersintyg", "Pappersintyg på en kanin som finns"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            aria-pressed={!buying && mode === value}
+            onClick={() => {
+              setChoice(false);
+              setMode(value);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        {canBuy && (
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            aria-pressed={buying}
+            onClick={() => setChoice(true)}
+          >
+            Köpt kanin
+          </button>
+        )}
+      </div>
+    </>
+  );
+  const saleRead = String(
+    readOf("individual") ?? readOf("paper_certificate") ?? "",
+  );
+  if (buying)
+    return (
+      <section className={styles.card} aria-label="Det intyget visar">
+        {header}
+        {/* what the paper does not share with the registry: another rabbit's certificate, or misread */}
+        {latest && (
+          <ProposalChecks
+            checks={latest.checks.filter((c) => c.ok === false)}
+          />
+        )}
+        <SaleRequestFromItem
+          key={JSON.stringify([buyer, doc.held_elsewhere, saleRead])} // a refresh or a later reading starts over
+          itemId={itemId}
+          documentId={doc.id}
+          held={doc.held_elsewhere ?? null}
+          read={saleRead}
+          buyer={buyer}
+          canAsk={canSave}
+        />
+        <div className={styles.row}>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={onSkip}
+          >
+            Hoppa över
+          </button>
+        </div>
+      </section>
+    );
+
   return (
     <RegisterFromCertificate
       mode={mode}
@@ -223,71 +356,7 @@ export function CertificateForm({
         else void ask(); // a refusal: the plan shown may be stale, so the trial is asked again
         return res;
       }}
-      header={
-        <>
-          <h2 className={styles.cardTitle}>Det intyget visar</h2>
-          {doc.interpretation_status === "vantar" && (
-            <p className={styles.muted}>
-              Fotot tolkas. Det inlästa kommer om några minuter; ladda om sidan
-              då.
-            </p>
-          )}
-          {doc.interpretation_status === "misslyckad" && (
-            <p className={styles.muted}>
-              Fotot gick inte att tolka. Skriv av fälten, eller vrid fotot rätt
-              och klicka Tolka igen.
-            </p>
-          )}
-          {doc.interpretation_status === "for_litet" && (
-            <p className={styles.muted}>
-              Fotot är för litet för att tolkas av sig självt.
-              {canSave &&
-                " Be uppfödaren om ett större foto, skriv av fälten, eller klicka Tolka igen för att tolka det ändå."}
-            </p>
-          )}
-          {latest && !applied && (
-            <p className={styles.note}>
-              Bildtolkningen har läst fotot.{" "}
-              <button
-                type="button"
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-                onClick={() => fill(latest)}
-              >
-                Fyll i det inlästa
-              </button>
-            </p>
-          )}
-          {latest && applied && (
-            <p className={styles.note}>
-              Jämför varje rad med fotot innan du sparar. Rader där tolkningen
-              var osäker eller där pappret avviker från registret är tomma:
-              skriv av dem från fotot.
-            </p>
-          )}
-          <div
-            className={`${styles.segment}`}
-            role="group"
-            aria-label="Vad ska sparas"
-          >
-            {(
-              [
-                ["ny_kanin", "Ny kanin"],
-                ["pappersintyg", "Pappersintyg på en kanin som finns"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-                aria-pressed={mode === value}
-                onClick={() => setMode(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </>
-      }
+      header={header}
       table={(errors) => (
         <>
           <ReconcileTable

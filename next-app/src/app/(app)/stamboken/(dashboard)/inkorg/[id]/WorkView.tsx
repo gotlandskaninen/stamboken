@@ -647,21 +647,6 @@ export function WorkView({
             </div>
           )}
 
-          {doc?.held_elsewhere && (
-            <SaleRequestFromItem
-              key={doc.id}
-              itemId={item.id}
-              documentId={doc.id}
-              held={doc.held_elsewhere}
-              buyer={item.herd ?? null}
-              canAsk={
-                !noRole &&
-                item.state === "tagen" &&
-                item.assigned_to?.id === user.id
-              }
-            />
-          )}
-
           {!noRole &&
             item.ref_type !== "kon" &&
             item.state === "tagen" &&
@@ -1259,6 +1244,12 @@ export function WorkView({
               colors={colors}
               colorsByLetter={colorsByLetter}
               canSave={saving}
+              buyer={item.herd ?? null}
+              canBuy={
+                item.genebank_id != null &&
+                !item.ref_type &&
+                !item.documents.some((d) => d.doc_type === "arsblankett")
+              }
               onSaved={(d) => advance(d)}
               onSkip={() => advance(doc, true)}
             />
@@ -1310,6 +1301,25 @@ export function WorkView({
               </button>
             </div>
           )}
+          {/* A saved certificate of a rabbit in another herd still asks for the sale (#374). */}
+          {doc?.doc_type === "intyg" &&
+            !purchase &&
+            doc.held_elsewhere &&
+            (doc.status === "sparad" || doc.status === "klar") && (
+              <div className={styles.card}>
+                <h2 className={styles.cardTitle}>Köpt kanin</h2>
+                <SaleRequestFromItem
+                  key={JSON.stringify([doc.id, item.herd, doc.held_elsewhere])}
+                  itemId={item.id}
+                  documentId={doc.id}
+                  held={doc.held_elsewhere}
+                  read={doc.individual ?? ""}
+                  buyer={item.herd ?? null}
+                  canAsk={saving}
+                  search={false}
+                />
+              </div>
+            )}
         </section>
       </div>
     </div>

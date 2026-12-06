@@ -503,6 +503,23 @@
   display: flex;
   gap: 8px;
 }
+/* "Köpt kanin" (#374): the rabbit found, read or typed, and the request to its herd. */
+.saleRequest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sb-s-3);
+}
+.saleRequest p {
+  margin: 0;
+}
+.saleSearch {
+  display: flex;
+  gap: var(--sb-s-2);
+}
+.saleSearch input {
+  flex: 1;
+  min-width: 0;
+}
 .submitRow > :first-child {
   flex: 1;
   justify-content: center;
