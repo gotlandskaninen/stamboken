@@ -61,7 +61,7 @@ def _test_environment():
     return settings.service.demo_instance or request.host.split(":")[0].lower() == test_host
 
 
-# [Next.js] The sale dialog and the rabbit's page link here: ?nummer=G1-2111&nummer=G1-2112.
+# [Next.js] The rabbit's page fetches it: ?besattning=G1&nummer=G1-2111&nummer=G1-2112, the herd it listed them in.
 @blanketter_bp.route("/forsaljningsbevis.pdf", methods=["GET"])
 @json_login_required
 def forsaljningsbevis_pdf():
@@ -76,7 +76,7 @@ def forsaljningsbevis_pdf():
     # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
     # another's seller.
     with snapshot_read():
-        refused, (rabbits, seller, herd) = _sellable(numbers)
+        refused, (rabbits, seller, herd) = _sellable(numbers, request.args.get("besattning"))
     if refused:
         return refused
     body = forsaljningsbevis.pdf([{"number": r.number, "name": r.name or ""} for r in rabbits], seller, herd)
@@ -90,9 +90,9 @@ def forsaljningsbevis_pdf():
     return response
 
 
-def _sellable(numbers):
+def _sellable(numbers, listed_in):
     """(problem, (rabbits, the seller's name, the herd code)): only rabbits the user may sell, alive and in one herd
-    that can be a seller."""
+    that can be a seller, the herd `listed_in` that the seller chose them from."""
     nothing = (None, None, None)
     found = Individual.select().where(Individual.number.in_(numbers), not_voided())  # a voided litter slot is none
     rabbits = {i.number: i for i in found}
@@ -110,7 +110,9 @@ def _sellable(numbers):
     if len(herds) > 1:
         return problem(400, "Ogiltig begäran", "Kaninerna på ett bevis ska stå i samma besättning."), nothing
     herd = herds.pop()
-    if herd is None or herd.herd in OUTSIDE_GENEBANK_HERDS:
+    if herd is None or herd.herd != listed_in:  # moved since the list was read: another herd would be the seller
+        return problem(409, "Kaninen har flyttats", "Stäng beviset och öppna det igen från kaninens sida."), nothing
+    if herd.herd in OUTSIDE_GENEBANK_HERDS:
         return problem(400, "Ogiltig begäran", "Kaninen står inte i en besättning som kan vara säljare."), nothing
     seller = herd_contact(herd).rows["name"].value or ""  # the herd's contact; an empty line is written by hand
     return None, (rabbits, seller, herd.herd)

@@ -89,7 +89,7 @@ describe("SalesCertificateDialog", () => {
     expect(screen.queryByLabelText("G1-2010 Borta")).toBeNull();
     expect(screen.queryByText(/Unge/)).toBeNull();
     expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?nummer=G1-2112",
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112",
     );
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(saved).toHaveBeenCalledOnce();
@@ -99,7 +99,7 @@ describe("SalesCertificateDialog", () => {
     open();
     fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
     expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?nummer=G1-2111&nummer=G1-2112",
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&nummer=G1-2112",
     );
   });
 

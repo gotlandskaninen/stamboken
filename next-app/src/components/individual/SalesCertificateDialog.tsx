@@ -87,7 +87,11 @@ export function SalesCertificateDialog({
     setFailed(null);
     try {
       const res = await fetch(
-        `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams(ordered.map((n) => ["nummer", n]))}`,
+        // the herd the list came from: the server refuses a rabbit that has moved since (409)
+        `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams([
+          ["besattning", herd],
+          ...ordered.map((n) => ["nummer", n]),
+        ])}`,
         { credentials: "include" },
       );
       if (!res.ok) {

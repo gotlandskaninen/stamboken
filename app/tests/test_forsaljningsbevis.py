@@ -92,8 +92,9 @@ class ForsaljningsbevisTest(DatabaseTest):
     def logged(self):
         return [(row.changed_by, row.new_data) for row in db.AuditLog.select().where(db.AuditLog.operation == "READ")]
 
-    def get(self, *numbers, **kwargs):
-        return self.client.get(URL, query_string=[("nummer", n) for n in numbers], **kwargs)
+    def get(self, *numbers, herd="G1", **kwargs):
+        query = ([("besattning", herd)] if herd else []) + [("nummer", n) for n in numbers]
+        return self.client.get(URL, query_string=query, **kwargs)
 
     def test_anonymous(self):
         self.assertEqual(self.get("G1-2111").status_code, 401)
@@ -125,7 +126,16 @@ class ForsaljningsbevisTest(DatabaseTest):
     def test_one_herd_per_certificate(self):
         self.login("man")  # may sell both, from two herds
         self.assertEqual(self.get("G1-2111", "G2-2011").status_code, 400)
-        self.assertEqual(self.get("G2-2011").status_code, 200)
+        self.assertEqual(self.get("G2-2011", herd="G2").status_code, 200)
+
+    def test_a_rabbit_moved_since_the_list_was_read(self):
+        ht_row("TRANSFER", from_herd=self.herds[0], herd=self.herds[1], individual=self.individuals[3],
+               signature=self.manager, herd_tracking_date=datetime.now())  # fmt: skip
+        self.login("man")  # may sell in both herds: the list said G1, the rabbit is now in G2
+        self.assertEqual(self.get("G1-2112").status_code, 409)
+        self.assertEqual(self.get("G1-2112", herd=None).status_code, 409)
+        self.assertEqual(self.logged(), [])
+        self.pdf.assert_not_called()
 
     def test_a_dead_rabbit(self):
         db.Individual.update(death_date=date(2026, 1, 1)).where(db.Individual.number == "G1-2112").execute()
@@ -137,7 +147,7 @@ class ForsaljningsbevisTest(DatabaseTest):
         ht_row("TRANSFER", from_herd=self.herds[0], herd=outside, individual=self.individuals[3],
                signature=self.manager, herd_tracking_date=datetime.now())  # fmt: skip
         self.login("man")
-        self.assertEqual(self.get("G1-2112").status_code, 400)
+        self.assertEqual(self.get("G1-2112", herd="GX1").status_code, 400)
 
     def test_a_voided_litter_slot_is_no_rabbit(self):
         db.Individual.update(voided=True).where(db.Individual.number == "G1-2112").execute()
