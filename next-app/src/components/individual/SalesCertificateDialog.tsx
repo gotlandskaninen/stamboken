@@ -1,0 +1,248 @@
+"use client";
+
+import React from "react";
+import {
+  Alert,
+  Box,
+  Checkbox,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  FormControlLabel,
+  useMediaQuery,
+} from "@mui/material";
+import { useTheme } from "@mui/material/styles";
+import { useTranslation } from "react-i18next";
+import { useMode } from "@/lib/mode-context";
+import { useFetchHerdQuery } from "@/redux/api/apiSlice";
+
+interface SalesCertificateDialogProps {
+  open: boolean;
+  onClose: () => void;
+  /** The seller's herd: every rabbit on one certificate stands in it. */
+  herd: string;
+  /** The rabbit the dialog was opened from, chosen from the start. */
+  individualNumber: string;
+}
+
+type HerdRabbit = {
+  number: string | null;
+  name?: string | null;
+  alive?: boolean;
+};
+
+/** As many as the API takes in one download (MAX_RABBITS in app/blueprints/blanketter.py). */
+export const MAX_RABBITS = 30;
+
+/**
+ * The pre-filled sales certificate (#340): the seller picks the rabbits one buyer takes, and downloads a PDF with
+ * them and the seller filled in. Printed before the sale; the buyer fills in the rest by hand.
+ */
+export function SalesCertificateDialog({
+  open,
+  onClose,
+  herd: herdProp,
+  individualNumber,
+}: SalesCertificateDialogProps) {
+  // The herd at opening, for the list and the download alike: a refreshed page that moved the rabbit meanwhile
+  // must not send an earlier choice with the new herd, which the server would then accept.
+  const [herd] = React.useState(herdProp);
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
+  // The PDF is production's: the test environment writes no audit row that lasts (as the blank forms).
+  const demo = useMode() === "demo";
+  const { data, isLoading, isError, refetch } = useFetchHerdQuery(
+    { herd, mode: "prod" },
+    // a sale or a death since the last opening goes through a server action, which leaves this cache as it was
+    { skip: !open || demo, refetchOnMountOrArgChange: true },
+  );
+  // Living rabbits with a number: a kit on the litter list has none yet, and the certificate names each by it.
+  const rabbits = React.useMemo(
+    () =>
+      ((data?.individuals ?? []) as HerdRabbit[])
+        .filter(
+          (r): r is HerdRabbit & { number: string } => !!r.alive && !!r.number,
+        )
+        .sort((a, b) =>
+          a.number.localeCompare(b.number, "sv", { numeric: true }),
+        ),
+    [data],
+  );
+  // The caller mounts the dialog per opening, so each starts from the rabbit it was opened from.
+  const [chosen, setChosen] = React.useState<string[]>([individualNumber]);
+
+  const toggle = (number: string) => {
+    setFailed(null); // the refusal was about the earlier choice
+    setChosen((now) =>
+      now.includes(number) ? now.filter((n) => n !== number) : [...now, number],
+    );
+  };
+  // In the list's order, so the sheet lists them as the dialog does. A chosen rabbit that a reloaded list no
+  // longer shows is still sent: the server then names it, rather than the sheet leaving it out unsaid.
+  const listed = rabbits.map((r) => r.number);
+  const missing = chosen.filter((n) => !listed.includes(n));
+  const ordered = [...listed.filter((n) => chosen.includes(n)), ...missing];
+  // ...and shown last, still chosen, so that it can be unticked
+  const shown = [
+    ...rabbits,
+    ...missing.map((number) => ({
+      number,
+      name: t("individual.bevis.notListed"),
+    })),
+  ];
+  const full = ordered.length >= MAX_RABBITS;
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState<string | null>(null);
+
+  // Fetched rather than linked: a refusal (a rabbit sold in another tab, a lapsed login) shows here as the
+  // server's words, not as a broken PDF file.
+  const download = async () => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      const res = await fetch(
+        // the herd the list came from: the server refuses a rabbit that has moved since (409)
+        `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams([
+          ["besattning", herd],
+          ...ordered.map((n) => ["nummer", n]),
+        ])}`,
+        { credentials: "include" },
+      );
+      if (!res.ok) {
+        const problem = await res.json().catch(() => null);
+        setFailed(problem?.detail || t("individual.bevis.downloadError"));
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `forsaljningsbevis-${herd}.pdf`; // as the server names it: two herds, two names
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000); // some browsers read the file after click() returns
+    } catch {
+      setFailed(t("individual.bevis.downloadError"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      fullScreen={fullScreen}
+      aria-labelledby="sales-certificate-title"
+    >
+      <DialogContent sx={{ pt: 3 }}>
+        <Box
+          component="h2"
+          id="sales-certificate-title"
+          sx={{
+            fontFamily: "var(--sb-display)",
+            fontWeight: 400,
+            fontSize: 27,
+            lineHeight: 1.12,
+            m: "0 0 8px",
+          }}
+        >
+          {t("individual.bevis.title")}
+        </Box>
+        <Box
+          component="p"
+          sx={{ fontSize: 14.5, lineHeight: 1.5, color: "var(--sb-ink-2)" }}
+        >
+          {t("individual.bevis.intro")}
+        </Box>
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {t("individual.bevis.buyerInStamboken")}
+        </Alert>
+        {demo ? (
+          <Box component="p" sx={{ fontSize: 14.5 }}>
+            {t("individual.bevis.notInDemo")}
+          </Box>
+        ) : isError ? (
+          <Alert
+            severity="error"
+            action={
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                onClick={() => refetch()}
+              >
+                {t("common.retry")}
+              </button>
+            }
+          >
+            {t("individual.bevis.loadError")}
+          </Alert>
+        ) : isLoading ? (
+          <Box component="p">{t("common.loading")}</Box>
+        ) : (
+          <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+            <Box
+              component="legend"
+              sx={{ fontSize: 14.5, fontWeight: 600, mb: 0.5 }}
+            >
+              {t("individual.bevis.choose")}
+            </Box>
+            <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)", mb: 1 }}>
+              {t("individual.bevis.perSheet", { max: MAX_RABBITS })}
+            </Box>
+            {shown.map((r) => (
+              <FormControlLabel
+                key={r.number}
+                sx={{ display: "flex", ml: 0 }}
+                control={
+                  <Checkbox
+                    checked={chosen.includes(r.number)}
+                    disabled={full && !chosen.includes(r.number)}
+                    onChange={() => toggle(r.number)}
+                  />
+                }
+                label={r.name ? `${r.number} ${r.name}` : r.number}
+              />
+            ))}
+          </fieldset>
+        )}
+        {failed && (
+          <Alert severity="error" sx={{ mt: 2 }} data-testid="bevis-error">
+            {failed}
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions
+        sx={{
+          px: 3,
+          pb: 2.5,
+          flexDirection: { xs: "column-reverse", sm: "row" },
+          alignItems: "stretch",
+          gap: 1.25,
+          "& > :not(style) ~ :not(style)": { ml: 0 },
+        }}
+      >
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary"
+          style={{ justifyContent: "center" }}
+          onClick={onClose}
+        >
+          {t("common.close")}
+        </button>
+        {!demo && (
+          <button
+            type="button"
+            className="sb-btn"
+            style={{ justifyContent: "center" }}
+            onClick={download}
+            disabled={!ordered.length || busy}
+          >
+            {busy ? t("common.loading") : t("individual.bevis.download")}
+          </button>
+        )}
+      </DialogActions>
+    </Dialog>
+  );
+}

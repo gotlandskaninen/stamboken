@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Försäljningsbevis – Föreningen Gotlandskaninen</title>
+<style>
+/* The pre-filled sales certificate (#340). The CSS is the design's, verbatim: stamboken-drift blanketter/bevis/make.py
+   (FONT_CSS + SLIP_CSS + A4_CSS, variant bevis-a4-fortryckt). Change it there first, then copy it here. */
+@font-face { font-family:'Source Serif 4'; font-weight:400; font-style:normal; src:url('fonts/SourceSerif4-Regular.ttf') format('truetype'); }
+@font-face { font-family:'Source Serif 4'; font-weight:600; font-style:normal; src:url('fonts/SourceSerif4-Semibold.ttf') format('truetype'); }
+@font-face { font-family:'IBM Plex Sans'; font-weight:400; font-style:normal; src:url('fonts/IBMPlexSans-Regular.ttf') format('truetype'); }
+@font-face { font-family:'IBM Plex Sans'; font-weight:500; font-style:normal; src:url('fonts/IBMPlexSans-Medium.ttf') format('truetype'); }
+@font-face { font-family:'IBM Plex Sans'; font-weight:600; font-style:normal; src:url('fonts/IBMPlexSans-SemiBold.ttf') format('truetype'); }
+@font-face { font-family:'IBM Plex Mono'; font-weight:400; font-style:normal; src:url('fonts/IBMPlexMono-Regular.ttf') format('truetype'); }
+@font-face { font-family:'IBM Plex Mono'; font-weight:500; font-style:normal; src:url('fonts/IBMPlexMono-Medium.ttf') format('truetype'); }
+
+:root { --paper:#F4F1EA; --card:#FBF9F3; --ink:#1F1B16; --ink-2:#3D362C; --ink-3:#6F6A5F; --ink-4:#9D978A; --skog:#2F4A32; --lera:#B85C38;
+  --line:#D7CFBE; --line-strong:#B8AE99; --serif:"Source Serif 4", Georgia, serif; --sans:"IBM Plex Sans", "DejaVu Sans", sans-serif; --mono:"IBM Plex Mono", monospace; }
+html, body { margin:0; background:var(--paper); }
+.slip { width:148mm; height:210mm; box-sizing:border-box; padding:9mm 10mm 8mm 10mm; font-family:var(--sans); color:var(--ink); font-size:9pt; position:relative; background:var(--paper); }
+.head { display:flex; align-items:center; }
+.head img { width:15mm; height:15mm; border:.5pt solid transparent; margin-right:4mm; }  /* no ring, but the old ring's room kept so nothing moves: see gemensam/formmall.py */
+.eyebrow { font-family:var(--mono); font-size:6.5pt; letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3); margin:0 0 .8mm 0; }
+h1 { font-family:var(--serif); font-size:21pt; font-weight:600; margin:0; line-height:1; }
+.sec { display:flex; align-items:center; margin:4mm 0 1.5mm 0; font-family:var(--mono); font-size:6.8pt; letter-spacing:.16em; text-transform:uppercase; color:var(--ink-2); }
+.sec .no { color:var(--skog); margin-right:2.5mm; } .sec .fill { flex:1; border-top:.4pt solid var(--line); margin-left:3mm; }
+table.f { width:100%; border-collapse:collapse; } table.f td { border-bottom:.4pt solid #E5DECB; padding:1.3mm 2mm .8mm 0; vertical-align:bottom; }
+.l { font-family:var(--mono); font-size:6pt; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); width:22%; }
+.v { font-size:9.5pt; font-weight:600; width:28%; }
+.line { display:flex; align-items:flex-end; margin:3.2mm 0 0 0; }
+.line .l { width:30mm; flex:none; padding-bottom:.6mm; } .line .w { flex:1; border-bottom:.6pt solid var(--line-strong); height:7mm; }
+.signs { display:flex; gap:8mm; margin-top:5mm; } .signs > div { flex:1; } .signs .w { border-bottom:.6pt solid var(--line-strong); height:9mm; }
+.signs .l { width:auto; display:block; margin-top:1mm; }
+.box { display:flex; align-items:flex-start; margin-top:2.6mm; font-size:9pt; }
+.box i { flex:none; width:3.6mm; height:3.6mm; border:.8pt solid var(--ink); border-radius:.6mm; margin:.2mm 2.4mm 0 0; background:#fff; }
+.box small { display:block; color:var(--ink-3); font-size:7pt; }
+.foot { position:absolute; left:10mm; right:10mm; bottom:8mm; border-top:.4pt solid var(--line); padding-top:2mm; font-size:7pt; color:var(--ink-4); text-align:center; line-height:1.45; }
+.qrrow { display:flex; align-items:center; gap:5mm; margin-top:1mm; } .qrrow svg { width:24mm; height:24mm; }
+.code { font-family:var(--mono); font-size:15pt; letter-spacing:.06em; } .url { font-family:var(--mono); font-size:7pt; color:var(--ink-3); margin-top:1mm; }
+.valid { font-family:var(--mono); font-size:6.8pt; color:var(--lera); margin-top:.8mm; }
+.roomy .line { margin-top:5.6mm; } .roomy .signs { margin-top:8mm; } .roomy .box { margin-top:4.5mm; font-size:10pt; } .roomy .signs + .box { margin-top:9mm; }
+
+@page { size: A4 portrait; margin: 0; }
+html, body { background:#E6E3DC; } @media print { html, body { background:#fff; } }
+.a4slip { width:210mm; height:297mm; box-sizing:border-box; padding:12mm 16mm 10mm 16mm; font-family:var(--sans); color:var(--ink); font-size:9.5pt; position:relative; background:#fff; margin:0 auto; }
+.a4slip .head img { width:18mm; height:18mm; background:#fff; } .a4slip h1 { font-size:24pt; text-transform:uppercase; letter-spacing:.04em; color:var(--skog); }
+.rule { border-top:.4pt solid var(--line-strong); margin-top:.8mm; } .rule.top { margin-top:3mm; }  /* two equally thin lines round the microline */
+.a4slip .microline { font-family:var(--mono); font-size:3.2pt; letter-spacing:.08em; color:var(--ink-3); white-space:nowrap; overflow:hidden; margin-top:.7mm; text-transform:uppercase; }
+.a4slip .line.hl, .a4slip .signs .w.hl { background:#EEF3EC; border-color:var(--skog); } .a4slip .line.hl .l { color:var(--skog); }
+.a4slip .sec { margin-top:3mm; font-size:7.5pt; color:var(--skog); } .a4slip .sec .fill { border-top:1pt solid var(--ink); opacity:1; }
+.a4slip .two { display:flex; gap:4mm; } .a4slip .two > div { flex:1; }
+.a4slip .line { display:block; position:relative; margin-top:2.5mm; height:10.5mm; border:.8pt solid var(--ink-2); border-radius:1mm; padding:1.4mm 2mm 0 2mm; box-sizing:border-box; }
+.a4slip .line .l { position:absolute; top:1.3mm; left:2mm; width:auto; font-size:6pt; color:var(--ink-2); }
+.a4slip .line .w { position:absolute; left:2mm; right:2mm; bottom:1.4mm; height:auto; border:0; font-size:10.5pt; font-weight:600; line-height:1; }
+.a4slip table.k { width:100%; border-collapse:collapse; margin-top:1mm; }
+.a4slip table.k th { font-family:var(--mono); font-size:6pt; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); text-align:left; font-weight:400; padding:0 2mm .8mm 2mm; }
+.a4slip table.k td { border:.8pt solid var(--ink-2); height:9mm; padding:0 2mm; font-size:10.5pt; font-weight:600; vertical-align:middle; }
+.a4slip .signs { margin-top:5mm; gap:4mm; } .a4slip .signs .w { height:14mm; border:.8pt solid var(--ink-2); border-radius:1mm; } .a4slip .signs .l { color:var(--ink-2); }
+.a4slip .box { margin-top:2.5mm; font-size:10pt; align-items:center; } .a4slip .box i { width:5mm; height:5mm; border:1pt solid var(--ink); border-radius:.8mm; margin:0 3mm 0 0; }
+.a4slip .note { margin-top:2mm; font-size:9pt; color:var(--ink); line-height:1.45; border-left:1.6pt solid var(--skog); padding-left:3mm; }
+.a4slip .info { position:absolute; left:16mm; right:16mm; bottom:5mm; border-top:1pt solid var(--skog); padding-top:2.2mm; font-size:7.5pt; color:var(--ink-2); line-height:1.4; text-align:left; }
+.a4slip .info b { color:var(--ink); font-weight:600; } .a4slip .info p { margin:0 0 1.2mm 0; }
+.a4slip .stamp { top:120mm; width:210mm; font-size:28pt; }
+.a4slip .fid { position:absolute; width:8mm; height:8mm; border:0 solid #1F3322; z-index:2; }
+.a4slip .info { bottom:8mm; }  /* level with the bottom corner brackets, which sit outside it at the sides (6-14 mm in) */
+.a4slip .line { height:11mm; }  /* more room to write under the label inside the box */ .a4slip .signs .w { height:12.8mm; }
+.a4slip { z-index:0; } .a4slip .wm { position:absolute; top:62mm; left:7.5mm; width:195mm; height:195mm; opacity:.04; z-index:-1; }  /* behind everything, above the paper */
+.a4slip .head img.eu { width:auto; height:12.5mm; margin:0 0 0 auto; border:0; border-radius:0; }  /* EU lockup, official file; 38 mm wide, the flag wider than the 18 mm logo is tall */
+.a4slip .comb { display:inline-flex; vertical-align:middle; }
+.a4slip .bx { width:6mm; height:7.2mm; border:.8pt solid var(--ink-2); margin-right:-.8pt; box-sizing:border-box; text-align:center; font-size:11pt; font-weight:600; line-height:6.8mm; background:#fff; } /* the same corners as the text fields: only a group's outer corners round, the dividers stay straight */
+.a4slip .comb .bx:first-child { border-radius:.8mm 0 0 .8mm; } .a4slip .comb .bx:last-child { border-radius:0 .8mm .8mm 0; } .a4slip .comb .bx:only-child { border-radius:.8mm; }
+.a4slip .bx.lt { background:#F2E4C2; }
+.a4slip .dash { display:inline-block; vertical-align:middle; margin:0 1.2mm; color:var(--ink-2); font-weight:600; } .a4slip .cg { display:inline-block; width:1.6mm; }
+.a4slip .lc { margin-top:2.2mm; } .a4slip .lc .l { display:block; width:auto; font-size:6pt; color:var(--ink-2); margin-bottom:.6mm; }
+.a4slip .lc.hl .l { color:var(--skog); } .a4slip .lc.hl .bx { border-color:var(--skog); background:#EEF3EC; } .a4slip .lc.hl .bx.lt { background:#F2E4C2; }
+.a4slip table.k td.n { padding:.4mm 2mm; white-space:nowrap; height:auto; }
+/* the step-two certificate's look (variant B): light green fields, dark green labels in sentence case */
+.a4slip { --drop:#8C8778; --droplab:#6F6A5F; }
+.a4slip .line { border:.8pt solid var(--drop); border-radius:.8mm; background:#fff; } .a4slip .line.hl { background:#fff; border-color:var(--skog); border-width:1.1pt; }  /* white to write on; the buyer's fields marked by a green frame */
+.a4slip .line .l, .a4slip .line.hl .l, .a4slip .lc .l, .a4slip .signs .l, .a4slip .kh { font-family:var(--sans); font-size:7.5pt; letter-spacing:0; text-transform:none; color:var(--droplab); }
+.a4slip .bx { border:.8pt solid var(--drop); } .a4slip .lc.hl .bx { border-color:var(--skog); background:#fff; } .a4slip .dash { color:var(--droplab); }
+.a4slip .signs .w, .a4slip .signs .w.hl { background:#F3F1EC; border:.6pt solid var(--drop); border-radius:1.5mm; }  /* as Intygas on the digital certificate */
+.a4slip .signs .w { position:relative; } .a4slip .signs .w .l { position:absolute; top:1mm; left:2mm; margin:0; }  /* the text inside the box, as on pappersintyget */
+.a4slip .kh { display:flex; gap:3mm; margin-top:1mm; } .a4slip .kh .kn { width:46%; flex:none; }
+.a4slip .krow { display:flex; align-items:flex-start; gap:3mm; margin-top:1.2mm; } .a4slip .krow .kn { width:46%; flex:none; }
+.a4slip .three { display:flex; gap:4mm; align-items:flex-end; } .a4slip .three.contact > div:nth-last-child(2) { flex:1.7; }  /* the e-mail gets the room, a phone number is short */  /* a two-line label over the boxes keeps every box on one line */ .a4slip .three > div { flex:1; } .a4slip .three > .lc:last-child:has(.comb) { flex:none; }
+.a4slip .hint2 { font-size:7.5pt; color:var(--droplab); margin-top:1.4mm; } .a4slip .bx { width:6.4mm; height:8.6mm; line-height:8.2mm; } .a4slip .bx .hw { line-height:8.4mm; } .a4slip .ltbox { height:8.6mm; } .a4slip .hint3 { font-size:8.5pt; color:var(--ink); margin:.6mm 0 1mm; } .a4slip .cgrp { display:inline-block; vertical-align:top; text-align:center; } .a4slip .cap { display:block; font-size:7.5pt; color:var(--droplab); margin-top:.4mm; line-height:1.1; }
+.a4slip .ltbox { height:8.6mm; border:.8pt solid var(--drop); border-radius:.8mm; padding:0 2mm; font-size:10.5pt; font-weight:600; line-height:8.2mm; box-sizing:border-box; background:#fff; }
+.a4slip .lc.hl .ltbox { background:#fff; border-color:var(--skog); border-width:1.1pt; }
+.a4slip .three.wide1 > div:first-child, .a4slip .three.addr > div:first-child { flex:none; width:92mm; }  /* one column edge: name, address and e-mail end at the same line */
+.a4slip .signs { align-items:flex-end; } .a4slip .signs > .lc { flex:none; margin-bottom:0; }  /* a postal address by hand needs about 90 mm (test print 2026-12-02) */
+.a4slip .secrow { display:flex; align-items:flex-end; gap:4mm; } .a4slip .secrow { margin-top:3mm; } .a4slip .sec small { font-family:var(--sans); font-size:8.5pt; letter-spacing:0; text-transform:none; color:var(--ink); margin-left:3mm; }  /* the minor rule in the heading, not on a line of its own */ .a4slip .secrow .sec { flex:1; margin:0 0 4.3mm 0; } .a4slip .lc[data-a="k_nr"] .l { display:flex; justify-content:flex-end; width:30.9mm; }  /* as wide as the boxes, the longer label runs out to the left over the empty end of the name label row */ .a4slip .secrow > .lc { flex:none; margin:0; white-space:nowrap; } .a4slip .secrow > .line { flex:none; width:62mm; margin:0; } .a4slip .secrow > .lc .l { display:inline-block; vertical-align:middle; margin:0 2.5mm 0 0; text-align:right; line-height:1.25; }  /* the date at the end of the section's rule: it dates the whole sale */
+.a4slip .three.contact > div:last-child { flex:none; width:47mm; }  /* the buyer's phone as wide as the seller's, the e-mail gets the rest */
+.a4slip .kname { flex:1; height:8.6mm; background:#fff; border:.8pt solid var(--drop); border-radius:.8mm; padding:0 2mm; font-size:10.5pt; font-weight:600; line-height:8.2mm; box-sizing:border-box; }
+
+/* Stamboken only: one sheet per page when the rabbits need more than one. */
+.a4slip + .a4slip { break-before: page; }
+/* A name may be 50 characters; the box holds about 40, so a longer one ends in an ellipsis inside it. */
+.a4slip .kname { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* WeasyPrint (65 to 70) lays out a few things unlike Chrome, which the design was measured in; these give Chrome's geometry.
+   It does not blockify inline-flex items or an <i> in a flex row. It sizes an inline-block as if a negative margin
+   were positive, so neighbouring boxes share one border by dropping the left one instead of overlapping (6.12 mm is
+   6.4 mm less the .8pt border). It counts a flex item's margin twice, so the room after a heading's number is content.
+   It stretches an empty flex item that should be centred. */
+.a4slip .comb { display:inline-block; white-space:nowrap; margin-right:-.8pt; } .a4slip .bx { display:inline-block; vertical-align:top; margin-right:0; }
+.a4slip .bx + .bx { border-left:0; width:6.12mm; }
+.a4slip .box i { display:block; }
+.a4slip .lc[data-a="k_nr"] { width:30.9mm; }
+.a4slip .sec .no { margin-right:0; } .a4slip .sec .no::after { content:""; display:inline-block; width:2.5mm; }
+.a4slip .sec small { margin-left:0; } .a4slip .sec small::before { content:""; display:inline-block; width:3mm; }
+.a4slip .sec .fill { align-self:center; height:0; }
+</style>
+</head>
+<body>
+{% set micro = 'Föreningen Gotlandskaninen · Försäljningsbevis · Köparens bevis · dataskydd@gotlandskaninen.se · ' %}
+{# The width is given: WeasyPrint sizes an inline-block of boxes too wide. The first box is 6.4 mm, the rest 6.12 mm. #}
+{% macro comb(n, first_lt=false) %}<span class="comb" style="width:{{ '%.2f' % (6.4 + (n - 1) * 6.12) }}mm">{% for i in range(n) %}<span class="bx{{ ' lt' if first_lt and loop.first }}"></span>{% endfor %}</span>{% endmacro %}
+{% for sheet in sheets %}
+<div class="a4slip" data-a="slip"><img class="wm" src="logo.svg" alt="">
+<div class="fid" style="top:6mm;left:6mm;border-top-width:3pt;border-left-width:3pt"></div><div class="fid" style="top:6mm;right:6mm;border-top-width:3pt;border-right-width:3pt"></div><div class="fid" style="bottom:6mm;left:6mm;border-bottom-width:3pt;border-left-width:3pt"></div><div class="fid" style="bottom:6mm;right:6mm;border-bottom-width:3pt;border-right-width:3pt"></div>
+<div class="head"><img data-a="logo" src="logo.svg"><div><p class="eyebrow">Föreningen Gotlandskaninen · Stamboken</p><h1 data-a="title">Försäljningsbevis</h1></div><img class="eu" src="medfinansieras-av-eu-horizontal.svg" alt="Medfinansieras av Europeiska unionen"></div>
+<div class="rule top"></div><div class="microline">{{ micro * 14 }}</div><div class="rule"></div>
+<div class="sec"><span class="no">01</span>Kanin<span class="fill"></span></div>
+<div data-a="kanin"><div class="kh"><span class="kn">Individnummer</span><span>Namn</span></div>
+{% for rabbit in sheet %}<div class="krow"><div class="kn"><div class="kname">{{ rabbit.number }}</div></div><div class="kname">{{ rabbit.name }}</div></div>{% endfor %}
+</div>
+<div class="sec"><span class="no">02</span>Säljare<span class="fill"></span></div>
+<div class="three wide1" data-a="saljare"><div class="line"><span class="l">Säljarens namn</span><span class="w" data-a="s_namn">{{ seller }}</span></div><div class="lc" data-a="s_tel"><span class="l">Telefon, frivilligt</span><div class="ltbox"></div></div><div class="line"><span class="l">Besättningsnummer</span><span class="w" data-a="s_nr">{{ herd }}</span></div></div>
+<div class="three addr" data-a="saljare_kontakt"><div class="line"><span class="l">Postadress (gata, postnummer och ort), frivilligt</span><span class="w" data-a="s_addr"></span></div><div class="line"><span class="l">E-post, frivilligt</span><span class="w" data-a="s_mail"></span></div></div>
+<div class="sec"><span class="no">03</span>Köpare<small>Är köparen under 18 år skrivs vårdnadshavaren in som köpare.</small><span class="fill"></span></div>
+<div class="three" data-a="kopare"><div class="lc hl" data-a="k_namn"><span class="l">Köparens namn</span><div class="ltbox"></div></div><div class="lc hl" data-a="k_nr"><span class="l" style="white-space:nowrap;text-align:right">Medl./bes.nr, om sådant finns</span>{{ comb(5, true) }}</div></div>
+<div class="line hl"><span class="l">Postadress (gata, postnummer och ort)</span><span class="w" data-a="k_addr"></span></div>
+<div class="box" data-a="c_kontakt"><i></i><span>Ja, föreningen får spara min e-post och telefon så länge jag har kvar någon av kaninerna.</span></div>
+<div class="box" data-a="c_medlem"><i></i><span>Ja, föreningen får kontakta mig om medlemskap. Startar du en besättning följer kaninerna med. Ansök: gotlandskaninen.se/ansok</span></div>
+<div class="three contact"><div class="line hl"><span class="l">E-post, om du kryssat ja ovan</span><span class="w" data-a="k_mail"></span></div><div class="line hl"><span class="l">Telefon, om du kryssat ja ovan</span><span class="w" data-a="k_tel"></span></div></div>
+<div class="secrow"><div class="sec"><span class="no">04</span>Försäljning<span class="fill"></span></div><div class="lc" data-a="f_datum"><span class="l">Säljdatum<br>t.ex. 2027-03-17</span>{{ comb(4) }}<span class="dash">–</span>{{ comb(2) }}<span class="dash">–</span>{{ comb(2) }}</div></div>
+<div class="signs"><div><div class="w hl" data-a="s_saljare"><span class="l">Säljarens underskrift</span></div></div><div><div class="w hl" data-a="s_kopare"><span class="l">Köparens underskrift</span></div></div></div>
+<div class="note" data-a="note">Säljaren registrerar ägarbytet i Stamboken. Ingenting behöver skickas in.</div>
+<div class="info" data-a="info">
+{# A sheet with a rabbit that has no intyg does not say it follows the rabbit (Jonas 2026-12-06, #442) #}
+<p>{% if sheet|selectattr("intyg")|list|length == sheet|length %}<b>Intyget följer kaninen, beviset visar ditt köp.</b> {% endif %}Säljs den vidare eller dör den, mejla stamboken@gotlandskaninen.se (dödsmånad, slaktad eller ej).</p>
+<p><b>Så sparar föreningen köparens uppgifter.</b> Föreningen registrerar ägarbytet i Stamboken. Namn och postadress, från dig eller säljaren, sparas tills kaninen är åtta år och minst fem år från köpet, för att spåra genbanksdjur, till exempel vid smittskydd, kunna söka upp en kanin vars gener behövs, och så att kaninerna följer med om du startar en egen besättning (berättigat intresse); vet vi att kaninen dött tar vi bort dem tidigare. E-post och telefon sparas bara om du kryssat en ruta: med den första tills ingen av kaninerna finns kvar hos dig, med den andra för kontakt om medlemskap i högst 12 månader, även om kaninen säljs vidare. Ditt ja kan du ta tillbaka när som helst. De ses av genbanksansvarig och genbankshjälpare för rasen, föreningens systemansvarig och Stambokens leverantörer, och kan lämnas till myndighet vid smittskydd. Du kan få se, rätta, radera eller begränsa uppgifterna och klaga hos Integritetsskyddsmyndigheten.</p>
+<p><b>Rätt att invända:</b> du kan när som helst invända mot att vi sparar ditt namn och din postadress. Skriv till dataskydd@gotlandskaninen.se. Hela policyn: gotlandskaninen.se/dataskydd, eller på papper från genbanksansvarig.</p>
+</div>
+</div>
+{% endfor %}
+</body>
+</html>

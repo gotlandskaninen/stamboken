@@ -2,20 +2,25 @@
 The association's forms (stamboken #339): PDFs for logged-in users with a herd, every download logged.
 
 Ops put the files under PRIVATE_UPLOAD_FOLDER/blanketter/ (docs/blanketter.md): a new version replaces the file
-and keeps the address.
+and keeps the address. The pre-filled sales certificate (#340) is made here from the register.
 """
 
 import os
 
+import utils.forsaljningsbevis as forsaljningsbevis
 import utils.inbox as inbox
 import utils.settings as settings
-from flask import Blueprint, request, send_file
+from flask import Blueprint, make_response, request, send_file
 from flask_login import current_user
-from utils.database import Herd
+from utils.database import OUTSIDE_GENEBANK_HERDS, Herd, Individual, not_voided, snapshot_read
+from utils.herd_contact import herd_contact
 
 from .common import json_login_required, log_export, problem
 
 blanketter_bp = Blueprint("blanketter", __name__, url_prefix="/api/v2")
+
+# Rabbits in one download: a market day's sales to one buyer, not the whole register.
+MAX_RABBITS = 30
 
 # The address -> the file's name, on disk and as downloaded. Nothing else is served.
 BLANKETTER = {
@@ -31,10 +36,7 @@ def blankett_pdf(blankett):
     # A herd of one's own or by access (is_owner); managers and admins too, who answer for the forms.
     if not (current_user.is_owner or current_user.is_manager or current_user.is_admin):
         return problem(403, "Åtkomst nekad", "Blanketterna är för dig som har en besättning.")
-    # The demo's audit rows go at the nightly sync, and nginx sends /api/ on the test host to production, so that
-    # host is refused too (the same TEST_HOST as next-app/src/lib/mode.ts).
-    test_host = (os.environ.get("TEST_HOST") or "sb.gotlandskaninen.se").lower()
-    if settings.service.demo_instance or request.host.split(":")[0].lower() == test_host:
+    if _test_environment():
         return problem(403, "Inte i testmiljön", "Hämta blanketterna i den riktiga Stamboken.")
     filename = BLANKETTER.get(blankett)
     path = inbox.private_path(f"blanketter/{filename}") if filename else None
@@ -50,3 +52,78 @@ def blankett_pdf(blankett):
         # The id too: changed_by is a name or an e-mail, which two accounts can share.
         log_export(Herd, f"blankett-{blankett}", actor_id=current_user.id)  # raises: no log, no file
     return response
+
+
+def _test_environment():
+    """The demo's audit rows go at the nightly sync, and nginx sends /api/ on the test host to production, so that
+    host is refused too (the same TEST_HOST as next-app/src/lib/mode.ts)."""
+    test_host = (os.environ.get("TEST_HOST") or "sb.gotlandskaninen.se").lower()
+    return settings.service.demo_instance or request.host.split(":")[0].lower() == test_host
+
+
+# [Next.js] The rabbit's page fetches it: ?besattning=G1&nummer=G1-2111&nummer=G1-2112, the herd it listed them in.
+@blanketter_bp.route("/forsaljningsbevis.pdf", methods=["GET"])
+@json_login_required
+def forsaljningsbevis_pdf():
+    """The sales certificate with the rabbits and the seller filled in, for whoever may sell them (#340)."""
+    if request.method == "HEAD":  # Flask sends HEAD to GET views; a HEAD must not log a read it never sends
+        return problem(405, "Metoden stöds inte", "Hämta med GET.")
+    if _test_environment():
+        return problem(403, "Inte i testmiljön", "Skriv ut försäljningsbeviset i den riktiga Stamboken.")
+    numbers = list(dict.fromkeys(request.args.getlist("nummer")))  # each rabbit once, in the order asked
+    if not numbers or len(numbers) > MAX_RABBITS:
+        return problem(400, "Ogiltig begäran", f"Välj mellan 1 och {MAX_RABBITS} kaniner.")
+    if not request.args.get("besattning"):
+        return problem(400, "Ogiltig begäran", "Ange besättningen som kaninerna valdes i.")
+    # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
+    # another's seller.
+    with snapshot_read():
+        refused, (rabbits, seller, herd) = _sellable(numbers, request.args.get("besattning"))
+    if refused:
+        return refused
+    sheet = [
+        {
+            "number": r.number,
+            "name": r.name or "",
+            "intyg": bool(r.certificate or r.digital_certificate),
+        }  # as is_registered
+        for r in rabbits
+    ]
+    body = forsaljningsbevis.pdf(sheet, seller, herd)
+    # The id too: changed_by is a name or an e-mail, which two accounts can share.
+    log_export(Individual, "forsaljningsbevis", individuals=[r.id for r in rabbits], actor_id=current_user.id)
+    # nosemgrep: python.flask.security.audit.xss.make-response-with-unknown-content.make-response-with-unknown-content
+    response = make_response(body)
+    response.headers["Content-Type"] = "application/pdf"
+    response.headers["Content-Disposition"] = f"attachment; filename=forsaljningsbevis-{herd}.pdf"
+    response.headers["Cache-Control"] = "no-store, private"
+    return response
+
+
+def _sellable(numbers, listed_in):
+    """(problem, (rabbits, the seller's name, the herd code)): only rabbits the user may sell, alive and in one herd
+    that can be a seller, the herd `listed_in` that the seller chose them from."""
+    nothing = (None, None, None)
+    found = Individual.select().where(Individual.number.in_(numbers), not_voided())  # a voided litter slot is none
+    rabbits = {i.number: i for i in found}
+    # The same right as the sale itself (User.can_transfer); an unknown number gets the same answer, so that the
+    # address tells no one which numbers exist.
+    if any(n not in rabbits or not current_user.can_transfer(rabbits[n].id) for n in numbers):
+        return problem(
+            403, "Åtkomst nekad", "Du kan bara skriva ut försäljningsbevis för kaniner du kan sälja."
+        ), nothing
+    rabbits = [rabbits[n] for n in numbers]
+    dead = next((r for r in rabbits if not r.alive), None)
+    if dead:
+        return problem(400, "Ogiltig begäran", f"{dead.number} är rapporterad som död."), nothing
+    # Each in the herd they were chosen from: one moved since would make another herd the seller.
+    herds = [r.current_herd for r in rabbits]
+    moved = next((r for r, h in zip(rabbits, herds, strict=True) if h.herd != listed_in), None)
+    if moved:
+        detail = f"{moved.number} står inte längre i {listed_in}. Ladda om sidan och välj kaninerna igen."
+        return problem(409, "Kaninen har flyttats", detail), nothing
+    herd = herds[0]
+    if herd.herd in OUTSIDE_GENEBANK_HERDS:
+        return problem(400, "Ogiltig begäran", "Kaninen står inte i en besättning som kan vara säljare."), nothing
+    seller = herd_contact(herd).rows["name"].value or ""  # the herd's contact; an empty line is written by hand
+    return None, (rabbits, seller, herd.herd)

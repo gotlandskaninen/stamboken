@@ -59,6 +59,21 @@ async function openHerdOptions() {
 }
 
 describe("SellRabbitDialog", () => {
+  it("opens the sales certificate from the sale, and says when none is needed (#340)", () => {
+    const onPrintCertificate = vi.fn();
+    render(dialog({ onPrintCertificate }));
+    screen.getByText(/Använder köparen Stamboken behövs inget bevis/);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skriv ut försäljningsbevis" }),
+    );
+    expect(onPrintCertificate).toHaveBeenCalledOnce();
+  });
+
+  it("does not mention the certificate where none can be printed", () => {
+    render(dialog());
+    expect(screen.queryByTestId("sell-certificate")).toBeNull();
+  });
+
   it("shows the title and offers other herds, not the current one", async () => {
     renderDialog(true);
     expect(screen.getByText("Sälj Majken")).toBeTruthy();
