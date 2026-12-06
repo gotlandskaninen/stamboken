@@ -25,7 +25,14 @@ interface SalesCertificateDialogProps {
   individualNumber: string;
 }
 
-type HerdRabbit = { number: string; name?: string | null; alive?: boolean };
+type HerdRabbit = {
+  number: string | null;
+  name?: string | null;
+  alive?: boolean;
+};
+
+/** As many as the API takes in one download (MAX_RABBITS in app/blueprints/blanketter.py). */
+export const MAX_RABBITS = 30;
 
 /**
  * The pre-filled sales certificate (#340): the seller picks the rabbits one buyer takes, and downloads a PDF with
@@ -42,13 +49,17 @@ export function SalesCertificateDialog({
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
   // The PDF is production's: the test environment writes no audit row that lasts (as the blank forms).
   const demo = useMode() === "demo";
-  const { data, isLoading, isError, refetch } = useFetchHerdQuery(herd, {
-    skip: !open || demo,
-  });
-  const rabbits: HerdRabbit[] = React.useMemo(
+  const { data, isLoading, isError, refetch } = useFetchHerdQuery(
+    { herd, mode: "prod" },
+    { skip: !open || demo },
+  );
+  // Living rabbits with a number: a kit on the litter list has none yet, and the certificate names each by it.
+  const rabbits = React.useMemo(
     () =>
       ((data?.individuals ?? []) as HerdRabbit[])
-        .filter((r) => r.alive)
+        .filter(
+          (r): r is HerdRabbit & { number: string } => !!r.alive && !!r.number,
+        )
         .sort((a, b) =>
           a.number.localeCompare(b.number, "sv", { numeric: true }),
         ),
@@ -65,9 +76,37 @@ export function SalesCertificateDialog({
   const ordered = rabbits
     .map((r) => r.number)
     .filter((n) => chosen.includes(n));
-  const href = `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams(
-    ordered.map((n) => ["nummer", n]),
-  )}`;
+  const full = ordered.length >= MAX_RABBITS;
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState<string | null>(null);
+
+  // Fetched rather than linked: a refusal (a rabbit sold in another tab, a lapsed login) shows here as the
+  // server's words, not as a broken PDF file.
+  const download = async () => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      const res = await fetch(
+        `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams(ordered.map((n) => ["nummer", n]))}`,
+        { credentials: "include" },
+      );
+      if (!res.ok) {
+        const problem = await res.json().catch(() => null);
+        setFailed(problem?.detail || t("individual.bevis.downloadError"));
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "forsaljningsbevis.pdf";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000); // some browsers read the file after click() returns
+    } catch {
+      setFailed(t("individual.bevis.downloadError"));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Dialog
@@ -131,7 +170,7 @@ export function SalesCertificateDialog({
               {t("individual.bevis.choose")}
             </Box>
             <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)", mb: 1 }}>
-              {t("individual.bevis.perSheet")}
+              {t("individual.bevis.perSheet", { max: MAX_RABBITS })}
             </Box>
             {rabbits.map((r) => (
               <FormControlLabel
@@ -140,6 +179,7 @@ export function SalesCertificateDialog({
                 control={
                   <Checkbox
                     checked={chosen.includes(r.number)}
+                    disabled={full && !chosen.includes(r.number)}
                     onChange={() => toggle(r.number)}
                   />
                 }
@@ -147,6 +187,11 @@ export function SalesCertificateDialog({
               />
             ))}
           </fieldset>
+        )}
+        {failed && (
+          <Alert severity="error" sx={{ mt: 2 }} data-testid="bevis-error">
+            {failed}
+          </Alert>
         )}
       </DialogContent>
       <DialogActions
@@ -167,26 +212,17 @@ export function SalesCertificateDialog({
         >
           {t("common.close")}
         </button>
-        {!demo &&
-          (ordered.length ? (
-            <a
-              className="sb-btn"
-              style={{ justifyContent: "center" }}
-              href={href}
-              download
-            >
-              {t("individual.bevis.download")}
-            </a>
-          ) : (
-            <button
-              type="button"
-              className="sb-btn"
-              style={{ justifyContent: "center" }}
-              disabled
-            >
-              {t("individual.bevis.download")}
-            </button>
-          ))}
+        {!demo && (
+          <button
+            type="button"
+            className="sb-btn"
+            style={{ justifyContent: "center" }}
+            onClick={download}
+            disabled={!ordered.length || busy}
+          >
+            {busy ? t("common.loading") : t("individual.bevis.download")}
+          </button>
+        )}
       </DialogActions>
     </Dialog>
   );

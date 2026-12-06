@@ -1,6 +1,15 @@
 import { describe, it, expect, afterEach, vi, beforeAll } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
-import { SalesCertificateDialog } from "@/components/individual/SalesCertificateDialog";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
+import {
+  MAX_RABBITS,
+  SalesCertificateDialog,
+} from "@/components/individual/SalesCertificateDialog";
 
 const mode = vi.hoisted(() => ({ value: "prod" }));
 const herdQuery = vi.hoisted(() => vi.fn());
@@ -11,21 +20,33 @@ beforeAll(async () => {
   await import("@/i18n");
 });
 
+const fetchMock = vi.fn();
+vi.stubGlobal("fetch", fetchMock);
+URL.createObjectURL = vi.fn(() => "blob:bevis");
+URL.revokeObjectURL = vi.fn();
+const saved = vi
+  .spyOn(HTMLAnchorElement.prototype, "click")
+  .mockImplementation(() => {}); // jsdom does not download
+
 afterEach(() => {
   cleanup();
   mode.value = "prod";
   herdQuery.mockReset();
+  fetchMock.mockReset();
+  vi.mocked(URL.createObjectURL).mockClear();
+  saved.mockClear();
 });
 
 const RABBITS = [
   { number: "G1-2112", name: "Saga", alive: true },
   { number: "G1-2111", name: "Majken", alive: true },
   { number: "G1-2010", name: "Borta", alive: false },
+  { number: null, name: "Unge", alive: true }, // a kit on the litter list, not numbered yet
 ];
 
-function open() {
+function open(individuals: unknown[] = RABBITS) {
   herdQuery.mockReturnValue({
-    data: { individuals: RABBITS },
+    data: { individuals },
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
@@ -40,39 +61,85 @@ function open() {
   );
 }
 
-const href = () =>
-  screen
-    .getByRole("link", { name: "Ladda ner försäljningsbevis (PDF)" })
-    .getAttribute("href");
+const downloadButton = () =>
+  screen.getByRole("button", {
+    name: "Ladda ner försäljningsbevis (PDF)",
+  }) as HTMLButtonElement;
+/** The address the download fetches, after a click. */
+async function fetched() {
+  fetchMock.mockResolvedValue(
+    new Response(new Blob(["%PDF"]), { status: 200 }),
+  );
+  fireEvent.click(downloadButton());
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+  return fetchMock.mock.calls[0][0] as string;
+}
 const checked = (label: string) =>
   (screen.getByLabelText(label) as HTMLInputElement).checked;
 
 describe("SalesCertificateDialog", () => {
-  it("lists the herd's living rabbits and starts from the one it was opened from", () => {
+  it("lists the herd's living rabbits and starts from the one it was opened from", async () => {
     open();
-    expect(herdQuery).toHaveBeenCalledWith("G1", { skip: false });
+    expect(herdQuery).toHaveBeenCalledWith(
+      { herd: "G1", mode: "prod" },
+      { skip: false },
+    );
     expect(checked("G1-2111 Majken")).toBe(false);
     expect(checked("G1-2112 Saga")).toBe(true);
     expect(screen.queryByLabelText("G1-2010 Borta")).toBeNull();
-    expect(href()).toBe("/api/v2/forsaljningsbevis.pdf?nummer=G1-2112");
+    expect(screen.queryByText(/Unge/)).toBeNull();
+    expect(await fetched()).toBe(
+      "/api/v2/forsaljningsbevis.pdf?nummer=G1-2112",
+    );
+    expect(URL.createObjectURL).toHaveBeenCalled();
+    expect(saved).toHaveBeenCalledOnce();
   });
 
-  it("puts several rabbits for one buyer on one download, in the list's order", () => {
+  it("puts several rabbits for one buyer on one download, in the list's order", async () => {
     open();
     fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
-    expect(href()).toBe(
+    expect(await fetched()).toBe(
       "/api/v2/forsaljningsbevis.pdf?nummer=G1-2111&nummer=G1-2112",
     );
+  });
+
+  it("shows the server's refusal instead of a broken file", async () => {
+    open();
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({ detail: "G1-2112 är rapporterad som död." }),
+        { status: 400 },
+      ),
+    );
+    fireEvent.click(downloadButton());
+    expect((await screen.findByTestId("bevis-error")).textContent).toBe(
+      "G1-2112 är rapporterad som död.",
+    );
+    expect(saved).not.toHaveBeenCalled();
   });
 
   it("offers no download when no rabbit is chosen", () => {
     open();
     fireEvent.click(screen.getByLabelText("G1-2112 Saga"));
-    expect(screen.queryByRole("link")).toBeNull();
-    const button = screen.getByRole("button", {
-      name: "Ladda ner försäljningsbevis (PDF)",
-    }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    expect(downloadButton().disabled).toBe(true);
+  });
+
+  it("stops at as many rabbits as one download takes", async () => {
+    const many = Array.from({ length: MAX_RABBITS + 1 }, (_, i) => ({
+      number: `G1-${3000 + i}`,
+      name: null,
+      alive: true,
+    }));
+    many[0].number = "G1-2112"; // the one the dialog opens with
+    open(many);
+    for (const r of many.slice(1, MAX_RABBITS))
+      fireEvent.click(screen.getByLabelText(r.number));
+    const last = screen.getByLabelText(many[MAX_RABBITS].number);
+    expect((last as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("G1-3001")); // one fewer frees the rest again
+    expect((last as HTMLInputElement).disabled).toBe(false);
+    fireEvent.click(screen.getByLabelText("G1-3001"));
+    expect((await fetched()).match(/nummer=/g)).toHaveLength(MAX_RABBITS);
   });
 
   it("says that a buyer who uses Stamboken needs no certificate", () => {
@@ -83,8 +150,11 @@ describe("SalesCertificateDialog", () => {
   it("sends the test environment to the real Stamboken", () => {
     mode.value = "demo";
     open();
-    expect(herdQuery).toHaveBeenCalledWith("G1", { skip: true });
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(herdQuery).toHaveBeenCalledWith(
+      { herd: "G1", mode: "prod" },
+      { skip: true },
+    );
+    expect(screen.queryByRole("button", { name: /Ladda ner/ })).toBeNull();
     screen.getByText(/i den riktiga Stamboken, inte i testmiljön/);
   });
 });
