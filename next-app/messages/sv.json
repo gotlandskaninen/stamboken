@@ -356,7 +356,7 @@
       "intro": "Skriv ut beviset innan du säljer. Kaninerna och säljaren står redan på det. Köparen fyller i sina uppgifter, och ni skriver båda under.",
       "buyerInStamboken": "Använder köparen Stamboken behövs inget bevis. Då registrerar du bara försäljningen.",
       "choose": "Kaniner på beviset",
-      "perSheet": "Välj kaninerna som köparen tar, högst {{max}}. Fem kaniner får plats på ett blad. Väljer du fler blir det fler blad.",
+      "perSheet": "Välj kaninerna som köparen tar, högst {{max}}.",
       "download": "Ladda ner försäljningsbevis (PDF)",
       "downloadError": "Beviset gick inte att hämta. Försök igen om en stund.",
       "loadError": "Kunde inte hämta kaninerna i besättningen.",

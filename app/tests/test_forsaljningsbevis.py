@@ -91,6 +91,25 @@ class LayoutTest(unittest.TestCase):
                 if "v" in _classes(box):  # every printed value ends before the right margin (16 mm)
                     self.assertLessEqual((box.border_box_x() + box.border_width()) * MM, A4[0] - 16 + 0.01)
 
+    def test_a_long_e_mail_on_the_spot_leaves_the_answers_on_the_sheet(self):
+        on_the_spot = {**ON_SCREEN, "email": "a" * 69 + "@example.com"}  # 81 characters, nowhere to break
+        document = forsaljningsbevis.render(_rabbits(2), **sheet(**{**VARIANTS["pa-plats"], "buyer": on_the_spot}))
+        for page in document.pages:
+            for box in _boxes(page._page_box):  # pylint: disable=protected-access
+                if {"l", "v"} & set(_classes(box)):  # the phone and both answers too end before the right margin
+                    self.assertLessEqual((box.border_box_x() + box.border_width()) * MM, A4[0] - 16 + 0.01)
+
+    def test_a_long_name_in_a_box_grows_its_row(self):
+        """A box to write in holds a known value too: the buyer's name, when the number is unknown."""
+        buyer = {**BUYER, "name": "Olle Provberg " * 10}  # three lines in its box
+        document = forsaljningsbevis.render(_rabbits(2), **sheet(**{**VARIANTS["i-forvag"], "buyer": buyer}))
+        for page in document.pages:
+            for box in _boxes(page._page_box):  # pylint: disable=protected-access
+                if "w" in _classes(box):
+                    bottom = box.border_box_y() + box.border_height()
+                    for inner in _boxes(box):  # no line runs out of its box onto the row below
+                        self.assertLessEqual(inner.position_y + getattr(inner, "height", 0), bottom + 0.01)
+
     def test_what_stamboken_does_not_know_is_a_box_with_its_label_inside(self):
         page = forsaljningsbevis.html(_rabbits(1), **sheet(**VARIANTS["i-forvag-okand"]))
         buyer, seller = _sec(page, "03"), _sec(page, "02")
@@ -458,22 +477,16 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertEqual(response.status_code, 400)
         self.assertNotIn("Hemlig", response.get_data(as_text=True))
 
-    def test_the_buyers_ticks_e_mail_and_phone_only_when_the_buyer_answered_on_the_spot(self):
-        """A consent counts only when the buyer ticked it: printed ahead, the ticks stay for the buyer's own hand."""
+    def test_the_print_never_takes_the_buyers_answers(self):
+        """A consent counts only when the buyer gave it: the seller's print call cannot add the ticks, e-mail or phone,
+        even when it says the buyer is there. The sheet is printed ahead, and the buyer fills them in by hand."""
         self.login("owner")
         buyer = {"namn": "Olle", "adress": "Byvägen 5", "epost": "olle@example.com", "telefon": "070", "spara": True,
                  "medlem": True}  # fmt: skip
-        self.assertEqual(self.post("G1-2111", kopare=buyer).status_code, 200)  # ahead: sent, but not taken
-        self.assertEqual(
-            self.pdf.call_args.kwargs["buyer"],
-            {"name": "Olle", "nr": "", "address": "Byvägen 5", "keep": False, "member": False},  # fmt: skip
-        )
-        self.assertFalse(self.pdf.call_args.kwargs["pa_plats"])
-        self.assertEqual(self.post("G1-2111", kopare=buyer, pa_plats=True).status_code, 200)
-        printed = self.pdf.call_args.kwargs["buyer"]
-        self.assertEqual((printed["email"], printed["phone"], printed["keep"], printed["member"]),
-                         ("olle@example.com", "070", True, True))  # fmt: skip
-        self.assertEqual(self.post("G1-2111", kopare={**buyer, "spara": "ja"}, pa_plats=True).status_code, 400)
+        for body in ({}, {"pa_plats": True}):
+            self.assertEqual(self.post("G1-2111", kopare=buyer, **body).status_code, 200)
+            self.assertEqual(self.pdf.call_args.kwargs["buyer"], {"name": "Olle", "nr": "", "address": "Byvägen 5"})
+            self.assertFalse(self.pdf.call_args.kwargs["pa_plats"])
 
     def test_the_day_of_the_sale(self):
         self.login("owner")

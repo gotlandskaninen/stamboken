@@ -99,8 +99,7 @@ def forsaljningsbevis_pdf():
         return problem(400, "Ogiltig begäran", "Ladda om sidan och försök igen.")
     if body["saljare"] != current_user.id:
         return _another_account()
-    pa_plats = body.get("pa_plats") is True
-    refused, buyer, day = _buyer_and_day(body, pa_plats)
+    refused, buyer, day = _buyer_and_day(body)
     if refused:
         return refused
     # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
@@ -126,7 +125,9 @@ def forsaljningsbevis_pdf():
         herd=herd,
         buyer=buyer,
         date=day,
-        pa_plats=pa_plats,
+        # Printed ahead only: what the buyer decides is never taken from the seller's print call. shortcut: the sheet
+        # on the spot waits for the sale dialog, which takes the buyer's answers with the sale (#340, PR B).
+        pa_plats=False,
         breed=breed,
         org=found["kalla"] == "organisation",  # the person who signs writes their name by the signature
     )
@@ -143,28 +144,21 @@ def forsaljningsbevis_pdf():
 SEX = {"female": "Hona", "male": "Hane", "eunuch": "Kastrat"}
 # The longest a value of the buyer may be: enough for any name and address, not for a document.
 BUYER_FIELDS = {"namn": ("name", 200), "nr": ("nr", 20), "adress": ("address", 300)}
-BUYER_ON_SCREEN = {"epost": ("email", 255), "telefon": ("phone", 50)}
 
 
-def _buyer_and_day(body, pa_plats):
-    """(problem, buyer, day) from the body. What the buyer decides (the ticks, e-mail and phone) is taken only when
-    the buyer answered on the screen (på plats): printed ahead, it stays for the buyer's own hand. No problem text
-    repeats a value."""
+def _buyer_and_day(body):
+    """(problem, buyer, day) from the body: what the seller knows of the buyer and the day. What the buyer decides
+    (the ticks, e-mail and phone) stays for the buyer's own hand. No problem text repeats a value."""
     nothing = (None, None)
     given = body.get("kopare") or {}
     if not isinstance(given, dict):
         return problem(400, "Ogiltig begäran", "Köparens uppgifter ska vara ett objekt."), *nothing
-    fields = {**BUYER_FIELDS, **(BUYER_ON_SCREEN if pa_plats else {})}
     buyer = {}
-    for key, (name, longest) in fields.items():
+    for key, (name, longest) in BUYER_FIELDS.items():
         value = given.get(key) or ""
         if not isinstance(value, str) or len(value) > longest:
             return problem(400, "Ogiltig begäran", f"Köparens {key} är för långt eller inte text."), *nothing
         buyer[name] = value.strip()
-    for key, name in (("spara", "keep"), ("medlem", "member")):
-        if pa_plats and not isinstance(given.get(key, False), bool):
-            return problem(400, "Ogiltig begäran", f"Köparens svar {key} ska vara ja eller nej."), *nothing
-        buyer[name] = pa_plats and given.get(key) is True
     day = body.get("datum") or ""
     try:
         day = date.fromisoformat(day).isoformat() if day else ""  # ahead of the sale, a day may lie in the future
