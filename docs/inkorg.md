@@ -1178,7 +1178,9 @@ dokumentet inte är ett osparat intyg, och när dokumentet redan gäller en anna
 400 för okänd `action`.
 
 **Ett dokument, en kanin.** Det första som sparas genom ett dokument (en ny kanin, ett
-pappersintyg eller en försäljning) binder dokumentet till den kaninen. Allt som sparas genom det
+pappersintyg eller en försäljning) binder dokumentet till den kaninen, och det gör också en
+försäljningsbegäran från dokumentet som väntar eller är godkänd. Ett avslag eller en återtagen begäran
+släpper bindningen. Allt som sparas genom det
 sedan måste gälla samma kanin (409 `Dokumentet gäller G1-2111. …`), och ett dokument bär högst en
 registrering och en försäljning. Är en kanin såld genom dokumentet kan en ny kanin inte sparas från
 det. Efter sparandet har dokumentet

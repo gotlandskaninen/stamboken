@@ -818,10 +818,10 @@ def sales_waiting(item):
 SOLD_THROUGH = "En försäljning är redan registrerad genom dokumentet."
 
 
-def sold_through_request(document):
+def _requests_from(document, *states):
     """
-    A sale request from the document was approved: its sale stays, and so does it. By the request its event names, as
-    an approval's own event named no document it was dismissed before (v2.32.0).
+    The sale requests made from the document in `states`: by the request its event names, as an approval's own event
+    named no document it was dismissed before (v2.32.0).
     """
     sent = InboxEvent.select(InboxEvent.detail).where(
         InboxEvent.item == document.item_id,
@@ -829,7 +829,12 @@ def sold_through_request(document):
         InboxEvent.detail.contains({"document": document.id}),
     )
     requests = [detail["request"] for (detail,) in sent.tuples()]
-    return SaleRequest.select().where(SaleRequest.id.in_(requests), SaleRequest.state == "godkand").exists()
+    return SaleRequest.select(SaleRequest.individual).where(SaleRequest.id.in_(requests), SaleRequest.state.in_(states))
+
+
+def sold_through_request(document):
+    """A sale request from the document was approved: its sale stays, and so does it."""
+    return _requests_from(document, "godkand").exists()
 
 
 def close_if_done(item, user):
@@ -2047,12 +2052,15 @@ def bind_report_photo(item, document, user, individual):
 
 
 def bound_rabbit(document):
-    """The rabbit a document is bound to by its first save: the one registered or certified from it, or sold."""
+    """
+    The rabbit a document is bound to by its first save: the one registered or certified from it, or sold, also by a
+    sale request from it that waits or was approved (#450); an answer no, or the request taken back, lets it go.
+    """
     if document.individual_id is not None:
         return document.individual_id
     if document.herd_tracking_id is not None:
         return HerdTracking.get_by_id(document.herd_tracking_id).individual_id
-    return None
+    return _requests_from(document, "vantar", "godkand").scalar()
 
 
 def require_same_rabbit(document, individual=None):

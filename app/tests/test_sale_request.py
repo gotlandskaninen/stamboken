@@ -1038,6 +1038,29 @@ class TestSaleRequestFromItem(SaleRequestCase):
         response = self.from_item()
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.NOT_HELD))
 
+    def test_a_waiting_request_binds_its_certificate(self):
+        # Codex 2026-12-07, round 5: while it waited, Överlåt sold another rabbit through the same certificate.
+        other, _ = self.second_document()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
+        self.as_(self.helper)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/overlat"
+        body = {"individual": other.number, "herd": self.buyer_herd.herd, "date": "2026-06-02"}
+        response = self.client.post(url, json=body)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertIn(self.rabbit.number, response.get_json()["detail"])
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertIsNone(inbox.bound_rabbit(db.InboxDocument.get_by_id(self.document_id)))  # the no lets it go
+
+    def test_an_approved_certificate_saves_no_other_rabbit(self):
+        # Codex 2026-12-07, round 5: opened again by v2.32.0, it could register a new rabbit.
+        self.direct_with_another_left()
+        db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == self.document_id).execute()
+        with self.assertRaises(inbox.InboxError) as raised:
+            inbox.require_same_rabbit(db.InboxDocument.get_by_id(self.document_id))  # a new rabbit (ny_kanin)
+        self.assertEqual(raised.exception.status, 409)
+
     def test_an_approved_certificate_names_the_seller_and_the_buyer(self):
         # Codex 2026-12-06, round 2: erasing either finds the photo (inbox_purge), as for a sale saved on it.
         self.take()
