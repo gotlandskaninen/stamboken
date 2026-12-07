@@ -365,7 +365,9 @@ def correct_certificate(i_number):
     except DoesNotExist:
         return problem(404, "Not Found", f"Individual {i_number} not found")
     if not user.can_correct_certificate(individual):
-        return problem(403, "Forbidden", "Bara genbanksansvarig för kaninens genbank och admin kan rätta intyget")
+        return problem(
+            403, "Forbidden", "Bara genbanksansvarig för kaninens genbank och administratören kan rätta intyget"
+        )
 
     try:
         with db.DATABASE.atomic():
