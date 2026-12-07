@@ -99,7 +99,7 @@ class LayoutTest(unittest.TestCase):
         self.assertIn("signs", on_page[0])
         self.assertNotIn("info", on_page[0])  # no stray paragraph: the information to the buyer stays in one piece
         text = "".join(getattr(b, "text", "") for b in _boxes(document.pages[1]._page_box))  # noqa: SLF001
-        for part in ("Säljs den vidare", "Så sparar föreningen", "Rätt att invända"):
+        for part in ("Säljer du en kanin vidare", "Så sparar föreningen", "Rätt att invända"):
             self.assertIn(part, text)
 
     def test_a_long_value_wraps_inside_the_page(self):
@@ -196,7 +196,12 @@ class LayoutTest(unittest.TestCase):
         mixed = _rabbits(1) + _rabbits(1, intyg=False)
         page = forsaljningsbevis.html(mixed, **sheet(**VARIANTS["i-forvag"]))
         self.assertNotIn(INTYG, page)
-        for text in ("Säljs den vidare eller dör den, mejla stamboken@gotlandskaninen.se", "Rätt att invända:"):
+        for text in (
+            "Säljer du en kanin vidare fyller du i ett nytt bevis. Dör den, mejla stamboken@gotlandskaninen.se med "
+            "individnumret, dödsmånaden och om den slaktades.",
+            "och kan lämnas till en myndighet om det behövs för att spåra smitta.",
+            "Rätt att invända:",
+        ):
             self.assertIn(text, page)  # the rest of the information to the buyer stays word for word
 
 
