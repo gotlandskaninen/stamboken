@@ -1278,6 +1278,20 @@ export function ReportForm({
       view.rabbits.map((r) => r.id),
       view.sales.map((s) => s.individual_id),
     );
+    // toBody omits a half-filled death or sale, an impossible day too, and a report that ends the herd needs no
+    // answer for its row: the server would take it without the death or sale. Show what the row still needs.
+    const incomplete = view.rabbits.filter((r) => {
+      const val = state.rabbits[r.id]?.val;
+      return (val === "dod" || val === "sald") && !body.rabbits[r.id];
+    });
+    if (incomplete.length)
+      return showRefusals(
+        incomplete.map((r) => ({
+          individual_id: r.id,
+          code: "inte_klar",
+          message: "",
+        })),
+      );
     if (!ownMembership)
       body = {
         ...body,

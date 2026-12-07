@@ -3140,16 +3140,8 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     return field;
   };
 
-  it("says so at the day, holds the row back from Skicka and names the rabbit in the box", async () => {
+  it("says so at the day, and Skicka names the rabbit in the box without asking the server", async () => {
     const a = actions();
-    // the server's answer to a row Skicka holds back (test_unchosen_rabbit_is_not_done)
-    a.dryRun.mockImplementation(() =>
-      ok({
-        ok: false,
-        refusals: [{ individual_id: 2, code: "inte_klar", message: "x" }],
-        warnings: [],
-      }),
-    );
     render(<ReportForm env="demo" view={view()} actions={a} />);
     const day = dayOfDeath("30");
     expect(day.getAttribute("aria-invalid")).toBe("true");
@@ -3160,8 +3152,12 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     )!;
     expect(within(box).getByRole("link", { name: /G9001-2/ })).toBeTruthy();
     expect(box.textContent).toContain("Skriv en dag från 1 till 28.");
-    const body = a.dryRun.mock.calls[0][2] as Submission;
-    expect(body.rabbits["2"]).toBeUndefined(); // the server never sees 30 February
+    expect(a.dryRun).not.toHaveBeenCalled(); // the server never sees 30 February
+    // said once in the row: the row's error, which the day field now points at (Opus on #472)
+    expect(
+      within(row(2)).getAllByText("Skriv en dag från 1 till 28."),
+    ).toHaveLength(1);
+    expect(described(day)).toBe("Skriv en dag från 1 till 28.");
   });
 
   it("takes the day once the month has it", () => {
@@ -3197,6 +3193,45 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
       target: { value: "2,9" },
     });
     expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
+  });
+
+  it("stops Skicka at the day also when the herd ends, where the server takes a row without an answer", async () => {
+    const a = actions();
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Jag avslutar min besättning" }),
+    );
+    const day = dayOfDeath("30");
+    send();
+    const box = (await screen.findByText("1 kanin är inte klar")).closest(
+      "div",
+    )!;
+    expect(box.textContent).toContain("Skriv en dag från 1 till 28.");
+    expect(a.dryRun).not.toHaveBeenCalled();
+    expect(a.submitReport).not.toHaveBeenCalled();
+    fireEvent.change(day, { target: { value: "28" } });
+    send();
+    await waitFor(() => expect(a.dryRun).toHaveBeenCalled());
+    const body = a.dryRun.mock.calls[0][2] as Submission;
+    expect(body.rabbits["2"]).toMatchObject({
+      val: "dod",
+      dod: { ar: 2026, manad: 2, dag: 28 },
+    });
+  });
+
+  it("stops Skicka at a death without its year when the herd ends (#167: a Död it chose needs its year)", async () => {
+    const a = actions();
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Jag avslutar min besättning" }),
+    );
+    choose(2, "Död");
+    send();
+    const box = (await screen.findByText("1 kanin är inte klar")).closest(
+      "div",
+    )!;
+    expect(box.textContent).toContain("Välj år.");
+    expect(a.dryRun).not.toHaveBeenCalled();
   });
 
   it("says what the disease boxes take, as the paper form does", () => {

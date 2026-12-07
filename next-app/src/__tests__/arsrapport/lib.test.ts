@@ -614,5 +614,14 @@ describe("dayError", () => {
     };
     expect(isDone(rabbit(1), e, false)).toBe(false);
     expect(incompleteText(e)).toBe("Skriv en dag från 1 till 30.");
+    // a sale from a copy saved before the dialog checked the day
+    const sold: Entry = {
+      ...e,
+      val: "sald",
+      dod: null,
+      sald: { till: "G9002", ar: 2026, manad: 2, dag: 29, kopare: null },
+    };
+    expect(isDone(rabbit(1), sold, false)).toBe(false);
+    expect(incompleteText(sold)).toBe("Skriv en dag från 1 till 28.");
   });
 });

@@ -440,7 +440,13 @@ function RabbitRowImpl({
                   // a day goes with its month; an older draft's day without one stays editable (Opus #167)
                   disabled={e.dod.manad === null && e.dod.dag === null}
                   aria-invalid={!!badDay}
-                  aria-describedby={badDay ? `dag-${r.id}-fel` : undefined}
+                  aria-describedby={
+                    badDay
+                      ? badDay === error
+                        ? errId
+                        : `dag-${r.id}-fel`
+                      : undefined
+                  }
                   value={e.dod.dag ?? ""}
                   onChange={(ev) => {
                     const d = ev.target.value.replace(/\D/g, "");
@@ -448,8 +454,13 @@ function RabbitRowImpl({
                   }}
                 />
               </label>
-              {badDay && (
-                <p id={`dag-${r.id}-fel`} className={styles.errorText}>
+              {/* said as it is typed; once Skicka says it as the row's error, only there */}
+              {badDay && badDay !== error && (
+                <p
+                  id={`dag-${r.id}-fel`}
+                  className={styles.errorText}
+                  role="alert"
+                >
                   {badDay}
                 </p>
               )}
