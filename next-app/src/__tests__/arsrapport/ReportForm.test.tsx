@@ -3236,6 +3236,31 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     expect(a.dryRun).not.toHaveBeenCalled();
   });
 
+  it("keeps a note's 400 when Slaktad changes, and lets go when the note does", async () => {
+    const a = actions();
+    a.dryRun.mockImplementation(() =>
+      fail(
+        400,
+        { field: "anteckning", individual_id: 2 },
+        "Skriv inga kontaktuppgifter i anteckningen.",
+      ),
+    );
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    dayOfDeath("28");
+    send();
+    await screen.findByText("1 kanin är inte klar");
+    fireEvent.click(
+      within(
+        within(row(2)).getByRole("group", { name: "Slaktad" }),
+      ).getByLabelText("Ja"),
+    );
+    expect(screen.getByText("1 kanin är inte klar")).toBeTruthy();
+    fireEvent.change(within(row(2)).getByLabelText("Anteckning"), {
+      target: { value: "Gammal" },
+    });
+    expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
+  });
+
   it("says what the disease boxes take, as the paper form does", () => {
     render(<ReportForm env="demo" view={view()} actions={actions()} />);
     fireEvent.click(screen.getByLabelText("Ja, fyll i"));

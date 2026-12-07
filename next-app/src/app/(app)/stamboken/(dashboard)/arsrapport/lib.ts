@@ -664,7 +664,6 @@ const FIELD_KEYS: Record<string, (keyof Entry)[]> = {
   ej_vagd: ["vikt", "ej_vagd"],
   hull: ["hull"],
   dod: ["dod"],
-  anteckning: ["dod"],
   sald: ["sald"],
   kopare: ["sald"],
   kopare_id: ["sald"],
@@ -712,12 +711,15 @@ export function editClears(
       );
     case "fel": {
       // an answer the server could not read (a 400 for the row): its field changed, or the choice did
+      if ("val" in patch && patch.val !== before.val) return true;
+      // a note's error stays when Slaktad changes, which writes the whole death (Codex on #472)
+      if (field === "anteckning")
+        return (
+          "dod" in patch && patch.dod?.anteckning !== before.dod?.anteckning
+        );
       const keys =
         FIELD_KEYS[field ?? ""] ?? (Object.keys(patch) as (keyof Entry)[]);
-      return (
-        ("val" in patch && patch.val !== before.val) ||
-        keys.some((k) => k in patch && patch[k] !== before[k])
-      );
+      return keys.some((k) => k in patch && patch[k] !== before[k]);
     }
     default:
       return false;
