@@ -340,8 +340,10 @@ CORRECTOR_NAME_MISSING = (
     "Ditt konto saknar namn, och den som rättar ett intyg står med namn på det. "
     "Mejla stamboken@gotlandskaninen.se så lägger vi in det, och försök sedan igen."
 )
-ONLY_V2_CORRECTED = "Bara ett digitalt intyg i den nya utformningen kan rättas här. Kontakta admin."
-ATTESTER_GONE = "Uppfödarens namn finns inte längre i Stamboken, så intyget kan inte rättas här. Kontakta admin."
+ONLY_V2_CORRECTED = "Bara ett digitalt intyg i den nya utformningen kan rättas här. Kontakta administratören."
+ATTESTER_GONE = (
+    "Uppfödarens namn finns inte längre i Stamboken, så intyget kan inte rättas här. Kontakta administratören."
+)
 CERTIFICATE_CHANGED = "Intyget har ändrats sedan sidan visades. Ladda om sidan och försök igen."
 
 
@@ -389,6 +391,10 @@ def correct_certificate(i_number):
                     {"message": CERTIFICATE_CHANGED, "problem_status": 409, "title": "Conflict"}
                 )
             ind_dict = da.get_individual(individual.number, user_id)
+            if ind_dict is None:
+                raise _IndividualUpdateError(
+                    {"message": "Individual not found", "problem_status": 404, "title": "Not Found"}
+                )
             cert_row, _ = generate_and_store(individual, user, ind_dict, user_id, correction=True)
             db.AuditLog.create(
                 table_name=db.DigitalCertificateV2._meta.table_name,

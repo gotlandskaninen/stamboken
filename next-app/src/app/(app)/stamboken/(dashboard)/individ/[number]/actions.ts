@@ -238,11 +238,14 @@ export async function correctCertificate(
 ): Promise<SexActionResult> {
   const url = `/v2/certificates/correct/${encodeURIComponent(number)}`;
   const body = { verification_token: token };
-  return sexAction(number, "", body, "correctCertificate", {
+  const result = await sexAction(number, "", body, "correctCertificate", {
     url,
     expectedMode,
     timeout: 50000, // the PDF is rendered and signed, as in updateCertificate
   });
+  // A timed-out correction may still finish: show the page as it is now, as issueCertificate does.
+  if (!result.success) revalidatePath(`/stamboken/individ/${number}`);
+  return result;
 }
 
 /** The breeder issues the first digital certificate of a registered rabbit (#391). */
