@@ -277,6 +277,11 @@ export interface BreedingSuggestion {
   reasons: string[];
 }
 
+export interface BevisContact {
+  show: boolean | null;
+  kontakt: { phone: string; email: string; address: string };
+}
+
 // The cached genetics queries take the dataset's mode with the genebank: they
 // are kept an hour, and demo and production rows must never share an entry.
 export interface GeneticsArg {
@@ -438,6 +443,11 @@ export const apiSlice = createApi({
     fetchHerd: builder.query<any, { herd: string; mode: Mode }>({
       query: ({ herd, mode }) => ({ url: `/herd/${herd}`, dataset: mode }),
       providesTags: ["Herd"],
+    }),
+    // The seller's choice to print their contact on a sales certificate (null = not chosen) and what it prints.
+    // Always production's, as the certificate is.
+    fetchBevisContact: builder.query<BevisContact, void>({
+      query: () => ({ url: "/v2/forsaljningsbevis/kontakt", dataset: "prod" }),
     }),
     fetchActiveUsers: builder.query<any, void>({
       query: () => "/active_users",
@@ -606,6 +616,7 @@ export const {
   useLogoutMutation,
   useFetchActiveUsersQuery,
   useFetchHerdQuery,
+  useFetchBevisContactQuery,
   useFetchIndividualQuery,
   useGetIndividualPedigreeQuery,
   useUpdateIndividualMutation,

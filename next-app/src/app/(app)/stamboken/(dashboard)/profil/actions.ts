@@ -287,3 +287,19 @@ export async function setNameOnCheckPage(
     throw e;
   }
 }
+
+export async function setContactOnBevis(
+  show: boolean,
+): Promise<{ ok: true; show: boolean | null } | { ok: false; error: string }> {
+  try {
+    const res = await fetchApi<{ show: boolean | null }>(
+      "/v2/forsaljningsbevis/kontakt",
+      // The certificate is printed from production: the choice is saved there, also from the demo.
+      { method: "PUT", body: JSON.stringify({ show }), forceProd: true },
+    );
+    return { ok: true, show: res.show };
+  } catch (e) {
+    if (e instanceof ApiError) return { ok: false, error: e.detail };
+    throw e;
+  }
+}

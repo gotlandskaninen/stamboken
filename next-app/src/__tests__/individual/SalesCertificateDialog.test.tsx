@@ -1,4 +1,13 @@
-import { describe, it, expect, afterEach, vi, beforeAll } from "vitest";
+import type React from "react";
+import {
+  describe,
+  it,
+  expect,
+  afterEach,
+  vi,
+  beforeAll,
+  beforeEach,
+} from "vitest";
 import {
   render,
   screen,
@@ -13,8 +22,29 @@ import {
 
 const mode = vi.hoisted(() => ({ value: "prod" }));
 const herdQuery = vi.hoisted(() => vi.fn());
+const contactQuery = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/mode-context", () => ({ useMode: () => mode.value }));
-vi.mock("@/redux/api/apiSlice", () => ({ useFetchHerdQuery: herdQuery }));
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchHerdQuery: herdQuery,
+  useFetchBevisContactQuery: contactQuery,
+}));
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+  }: {
+    href: string;
+    children: React.ReactNode;
+  }) => <a href={href}>{children}</a>,
+}));
+
+const KONTAKT = {
+  phone: "070-000 00 00",
+  email: "kim@example.com",
+  address: "",
+};
+const contact = (show: boolean | null, kontakt = KONTAKT) =>
+  contactQuery.mockReturnValue({ data: { show, kontakt }, isLoading: false });
 
 beforeAll(async () => {
   await import("@/i18n");
@@ -27,6 +57,8 @@ URL.revokeObjectURL = vi.fn();
 const saved = vi
   .spyOn(HTMLAnchorElement.prototype, "click")
   .mockImplementation(() => {}); // jsdom does not download
+
+beforeEach(() => contact(true)); // chosen in Min profil: no question
 
 afterEach(() => {
   cleanup();
@@ -199,6 +231,35 @@ describe("SalesCertificateDialog", () => {
     expect((last as HTMLInputElement).disabled).toBe(false);
     fireEvent.click(screen.getByLabelText("G1-3001"));
     expect((await fetched()).match(/nummer=/g)).toHaveLength(MAX_RABBITS);
+  });
+
+  it("asks about the seller's contact while no choice is made in Min profil", async () => {
+    contact(null);
+    open();
+    screen.getByText("070-000 00 00, kim@example.com");
+    expect(downloadButton().disabled).toBe(true); // an answer first
+    expect(
+      screen.getByRole("link", { name: "Min profil" }).getAttribute("href"),
+    ).toBe("/stamboken/profil");
+    fireEvent.click(screen.getByLabelText("Ja"));
+    expect(await fetched()).toBe(
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&kontakt=ja",
+    );
+  });
+
+  it("says what the choice in Min profil does, and asks nothing", () => {
+    contact(false);
+    open();
+    screen.getByText(/Dina kontaktuppgifter står inte med på beviset/);
+    expect(screen.queryByLabelText("Ja")).toBeNull();
+    expect(downloadButton().disabled).toBe(false);
+  });
+
+  it("asks nothing when there is no contact to print", () => {
+    contact(null, { phone: "", email: "", address: "" });
+    open();
+    expect(screen.queryByTestId("bevis-contact")).toBeNull();
+    expect(downloadButton().disabled).toBe(false);
   });
 
   it("says that a buyer who uses Stamboken needs no certificate", () => {

@@ -9,12 +9,18 @@ import {
   DialogActions,
   DialogContent,
   FormControlLabel,
+  Radio,
+  RadioGroup,
   useMediaQuery,
 } from "@mui/material";
+import NextLink from "next/link";
 import { useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
-import { useFetchHerdQuery } from "@/redux/api/apiSlice";
+import {
+  useFetchBevisContactQuery,
+  useFetchHerdQuery,
+} from "@/redux/api/apiSlice";
 
 interface SalesCertificateDialogProps {
   open: boolean;
@@ -69,6 +75,21 @@ export function SalesCertificateDialog({
         ),
     [data],
   );
+  // The seller's contact: their choice in Min profil, or else asked here for this certificate (Jonas 2026-12-07)
+  const contactQuery = useFetchBevisContactQuery(undefined, {
+    skip: !open || demo,
+    refetchOnMountOrArgChange: true,
+  });
+  const contact = contactQuery.data;
+  const contactLines = contact
+    ? [
+        contact.kontakt.phone,
+        contact.kontakt.email,
+        contact.kontakt.address,
+      ].filter(Boolean)
+    : [];
+  const ask = contact?.show === null && contactLines.length > 0; // nothing to ask about without any contact
+  const [answer, setAnswer] = React.useState<"ja" | "nej" | null>(null);
   // The caller mounts the dialog per opening, so each starts from the rabbit it was opened from.
   const [chosen, setChosen] = React.useState<string[]>([individualNumber]);
 
@@ -106,6 +127,7 @@ export function SalesCertificateDialog({
         `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams([
           ["besattning", herd],
           ...ordered.map((n) => ["nummer", n]),
+          ...(ask && answer ? [["kontakt", answer]] : []),
         ])}`,
         { credentials: "include" },
       );
@@ -207,6 +229,57 @@ export function SalesCertificateDialog({
             ))}
           </fieldset>
         )}
+        {!demo && contact && contactLines.length > 0 && (
+          <Box sx={{ mt: 2.5 }} data-testid="bevis-contact">
+            {ask ? (
+              <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+                <Box
+                  component="legend"
+                  sx={{ fontSize: 14.5, fontWeight: 600, mb: 0.5 }}
+                >
+                  {t("individual.bevis.contactQuestion")}
+                </Box>
+                <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
+                  {contactLines.join(", ")}
+                </Box>
+                <RadioGroup
+                  row
+                  value={answer ?? ""}
+                  onChange={(e) => setAnswer(e.target.value as "ja" | "nej")}
+                >
+                  <FormControlLabel
+                    value="ja"
+                    control={<Radio />}
+                    label={t("individual.bevis.contactYes")}
+                  />
+                  <FormControlLabel
+                    value="nej"
+                    control={<Radio />}
+                    label={t("individual.bevis.contactNo")}
+                  />
+                </RadioGroup>
+                <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
+                  {t("individual.bevis.contactEveryTime")}{" "}
+                  <NextLink href="/stamboken/profil">
+                    {t("individual.bevis.profile")}
+                  </NextLink>
+                  .
+                </Box>
+              </fieldset>
+            ) : (
+              <Box sx={{ fontSize: 13.5, color: "var(--sb-ink-2)" }}>
+                {t(
+                  contact.show
+                    ? "individual.bevis.contactOn"
+                    : "individual.bevis.contactOff",
+                )}{" "}
+                <NextLink href="/stamboken/profil">
+                  {t("individual.bevis.changeInProfile")}
+                </NextLink>
+              </Box>
+            )}
+          </Box>
+        )}
         {failed && (
           <Alert severity="error" sx={{ mt: 2 }} data-testid="bevis-error">
             {failed}
@@ -237,7 +310,12 @@ export function SalesCertificateDialog({
             className="sb-btn"
             style={{ justifyContent: "center" }}
             onClick={download}
-            disabled={!ordered.length || busy}
+            disabled={
+              !ordered.length ||
+              busy ||
+              contactQuery.isLoading ||
+              (ask && !answer)
+            }
           >
             {busy ? t("common.loading") : t("individual.bevis.download")}
           </button>
