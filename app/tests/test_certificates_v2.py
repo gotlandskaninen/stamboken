@@ -288,9 +288,12 @@ class TestBuildCertData(unittest.TestCase):
         # The short address printed on the certificate; nginx sends it on to /stamboken/individ/<number>
         self.assertEqual(data["public_url"], "gotlandskaninen.se/G1-1")
         # A number nginx does not redirect keeps the long address
-        ind.number = "G1-259A"
-        with patch("utils.cert_service_v2.get_certificate_data", return_value=current):
-            self.assertEqual(build_cert_data(ind, {}, 1)["public_url"], "gotlandskaninen.se/stamboken/individ/G1-259A")
+        for odd in ("G1-259A", "g1274-2512", "G1274-２５１２"):  # lower case and full-width digits too
+            ind.number = odd
+            with patch("utils.cert_service_v2.get_certificate_data", return_value=current):
+                self.assertEqual(
+                    build_cert_data(ind, {}, 1)["public_url"], f"gotlandskaninen.se/stamboken/individ/{odd}"
+                )
         ind.number = "G1-1"
         ind.microchip = None
         with patch("utils.cert_service_v2.get_certificate_data", return_value={}):

@@ -99,7 +99,7 @@ def build_cert_data(individual, ind_data, user_id):
     cert_data["color_code"] = str(color.id) if atlas else ""
     cert_data["issue_date"] = date.today().isoformat()
     # The short address is only for the form nginx redirects (G or M, digits, hyphen, digits).
-    short = re.fullmatch(r"[GM]\d+-\d+", individual.number, re.IGNORECASE)
+    short = re.fullmatch(r"[GM][0-9]+-[0-9]+", individual.number)  # nginx upper-cases, so no lower case here
     cert_data["public_url"] = (
         f"gotlandskaninen.se/{individual.number}"
         if short
