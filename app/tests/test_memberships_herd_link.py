@@ -464,6 +464,7 @@ class TestMembershipNewHerd(LinkApiBase):
                 "is_active": True,
                 "genebank_id": self.genebanks[0].id,
                 "genebank_name": "Gotland",
+                "start_date": "2026-12-01",
             },
         )
         self.assertEqual(preview["new_access"]["id"], self.account.id)
@@ -471,7 +472,10 @@ class TestMembershipNewHerd(LinkApiBase):
         # the token binds what the preview showed: another name needs a new confirmation
         renamed = self.post(start_date="2026-12-01", herd_name="Annan", confirm_token=body["confirm_token"])
         self.assertEqual(renamed.get_json()["type"], "confirm-required")
+        redated = self.post(start_date="2026-12-02", confirm_token=body["confirm_token"])
+        self.assertEqual(redated.get_json()["type"], "confirm-required")
         self.assertNoNewHerd()
+        self.assertLess(db.MemberNumberCounter.get().value, 40)  # the rolled-back preview leaves the counter
 
         response = self.post(start_date="2026-12-01", confirm_token=body["confirm_token"])
         self.assertEqual(response.status_code, 201, response.data)
@@ -489,6 +493,7 @@ class TestMembershipNewHerd(LinkApiBase):
             audit.payload, {"herd_id": herd.id, "main_member_id": self.main.id, "source": "matrikel", "created": True}
         )
         self.invalidate.assert_called_with([self.genebanks[0].id])
+        self.assertEqual(db.MemberNumberCounter.get().value, 40)
 
     def test_refusals_leave_no_herd(self):
         for fields in ({"herd_number": "G40"}, {"herd_number": ""}, {"herd_number": "1234567890"}, {"herd_number": 40}):

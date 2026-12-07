@@ -1983,7 +1983,8 @@ def link_membership_herd(
             )
 
         preview, changes = _herd_link_preview(herd, membership, accounts.get(main_member.user_id), accounts)
-        shown = {**preview, "herd": {**preview["herd"], "id": None}} if new_herd else preview
+        start = herd.start_date.isoformat() if herd.start_date else None
+        shown = {**preview, "herd": {**preview["herd"], "id": None, "start_date": start}} if new_herd else preview
         confirmation = (shown, changes, main_member.id, main_member.user_id)
         token = hashlib.sha256(json.dumps(confirmation, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         if confirm_token != token:
@@ -2027,6 +2028,8 @@ def create_membership_herd(
     the insert back, so a refused or unconfirmed link leaves no herd. The contact comes from the matrikel."""
     code = f"{genebank.name[:1].upper()}{number}"
     with DB_PROXY.atomic():
+        # Two confirmations of the same code wait here, so the second sees the first's herd.
+        DB_PROXY.execute_sql("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"herd_code:{code}",))
         if Herd.select().where(Herd.herd == code).exists():  # any genebank, as add_herd
             raise LinkError(
                 "Besättningsnumret finns redan",
@@ -2034,6 +2037,7 @@ def create_membership_herd(
                 type="herd-exists",
             )
         herd = Herd.create(genebank=genebank, herd=code, herd_name=herd_name, start_date=start_date, is_active=True)
+        raise_counter_to(int(number))  # a new member number never takes a herd's digits; counter before membership
         linked = link_membership_herd(membership_id, herd.id, confirm_token, actor, new_herd=True)
     _invalidate_genebanks([genebank.id])  # again after the commit: the link's own call ran inside this transaction
     return linked

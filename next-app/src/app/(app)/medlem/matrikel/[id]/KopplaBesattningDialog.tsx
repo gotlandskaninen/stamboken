@@ -61,6 +61,7 @@ function Preview({ preview }: { preview: HerdLinkPreview }) {
       </h3>
       <p>
         {herd.genebank_name} · {herdState(herd)}
+        {herd.start_date && ` · startdatum ${herd.start_date}`}
       </p>
       <p>
         Kopplas till {membershipLabel(membership.member_number)} ·{" "}
