@@ -1180,7 +1180,9 @@ dokumentet inte är ett osparat intyg, och när dokumentet redan gäller en anna
 **Ett dokument, en kanin.** Det första som sparas genom ett dokument (en ny kanin, ett
 pappersintyg eller en försäljning) binder dokumentet till den kaninen, och det gör också en
 försäljningsbegäran från dokumentet som väntar eller är godkänd. Ett avslag eller en återtagen begäran
-släpper bindningen. Allt som sparas genom det
+släpper bindningen; bara säljaren (eller genbanksansvarig efter eskaleringen) avslår, och bara köparen tar
+tillbaka. Medan begäran väntar går en försäljning genom dokumentet (`…/overlat`) bara till begärans köpare,
+och den godkänner begäran när Min besättning listar den (eller posten öppnas medan den väntar). Allt som sparas genom det
 sedan måste gälla samma kanin (409 `Dokumentet gäller G1-2111. …`), och ett dokument bär högst en
 registrering och en försäljning. Är en kanin såld genom dokumentet kan en ny kanin inte sparas från
 det. Efter sparandet har dokumentet
@@ -1399,7 +1401,8 @@ Frågan sparas som händelsen `fraga`, och mejlet `inlasning.fraga` köas:
 - **`…/fraga-besattning`:** till innehavaren av `herd` enligt matrikeln (medlemskapets huvudmedlem). API:t
   väljer aldrig själv: postens besättning är avsändarens, ofta en köpares, och inte uppfödarens.
   Gränssnittet fyller i dokumentets `breeder_herd`, som handläggaren kan ändra. Det är besättningen
-  som kaninen kommer från: den sparade kaninens ursprungsbesättning, annars besättningen i numret som
+  som kaninen kommer från: ursprungsbesättningen för kaninen som dokumentet är bundet till (den sparade,
+den sålda eller den i en försäljningsbegäran som väntar eller är godkänd), annars besättningen i numret som
   förslaget hittade, annars besättningen som lästs i numret eller som säljarens på ett tolkat intyg
   (inte på ett dokument vars typ har ändrats sedan tolkningen), och bara när `…/fraga-besattning`
   hittar samma besättning på koden. Ett nummer som lästs utan bokstav söks bara bland postens genbanks

@@ -1050,8 +1050,25 @@ class TestSaleRequestFromItem(SaleRequestCase):
         response = self.client.post(url, json=body)
         self.assertEqual(response.status_code, 409, response.get_json())
         self.assertIn(self.rabbit.number, response.get_json()["detail"])
+        db.Herd.create(genebank=self.gotland, herd="G3", herd_name="Tredje")  # nor another buyer (final round)
+        response = self.client.post(url, json={**body, "individual": self.rabbit.number, "herd": "G3"})
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.WAITING_ELSEWHERE))
         self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
         self.assertIsNone(inbox.bound_rabbit(db.InboxDocument.get_by_id(self.document_id)))  # the no lets it go
+
+    def test_a_sale_to_the_requests_buyer_settles_it(self):
+        # Opus 2026-12-07, final round: Överlåt to the request's own buyer still works, and the listing approves it.
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
+        self.as_(self.helper)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/overlat"
+        body = {"individual": self.rabbit.number, "herd": self.buyer_herd.herd, "date": "2026-06-02"}
+        response = self.client.post(url, json=body)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.as_(self.owner)
+        self.assertEqual(self.client.get(URL, query_string={"herd": "G1"}).status_code, 200)  # Min besättning
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "godkand")
 
     def test_an_approved_certificate_saves_no_other_rabbit(self):
         # Codex 2026-12-07, round 5: opened again by v2.32.0, it could register a new rabbit.

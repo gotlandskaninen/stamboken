@@ -832,6 +832,14 @@ def _requests_from(document, *states):
     return SaleRequest.select(SaleRequest.individual).where(SaleRequest.id.in_(requests), SaleRequest.state.in_(states))
 
 
+WAITING_ELSEWHERE = "Försäljningsbegäran från dokumentet väntar på svar. En försäljning genom det går bara till begärans köpare."
+
+
+def waiting_buyer(document):
+    """The buyer herd's id of a sale request from the document that waits, or None: a sale through it goes there."""
+    return _requests_from(document, "vantar").select(SaleRequest.to_herd).scalar()
+
+
 def sold_through_request(document):
     """A sale request from the document was approved: its sale stays, and so does it."""
     return _requests_from(document, "godkand").exists()

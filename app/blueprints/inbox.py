@@ -1172,6 +1172,8 @@ def transfer(item_id, document_id):
             inbox.require_same_rabbit(document, individual)
             if document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
                 raise inbox.InboxError(409, inbox.SOLD_THROUGH)
+            if inbox.waiting_buyer(document) not in (None, Herd.get(Herd.herd == herd).id):  # its own: it settles
+                raise inbox.InboxError(409, inbox.WAITING_ELSEWHERE)
             grant = inbox.InboxGrant(item, user, document)
             lock_individual_for_edit(individual.id)
             latest = current_holder_row(individual.id)
