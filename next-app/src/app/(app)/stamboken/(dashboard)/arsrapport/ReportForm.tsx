@@ -1034,6 +1034,7 @@ export function ReportForm({
                 patch,
                 doneAfter,
                 rabbit?.birth_date,
+                r.field,
               )),
         );
         if (!rs || left!.length === rs.length) return rs;
@@ -1192,7 +1193,12 @@ export function ReportForm({
     // one rabbit's answer the server cannot read: shown at its row
     else if (p.status === 400 && typeof ext.individual_id === "number")
       showRefusals([
-        { individual_id: ext.individual_id, code: "fel", message: p.detail },
+        {
+          individual_id: ext.individual_id,
+          code: "fel",
+          message: p.detail,
+          ...(typeof ext.field === "string" ? { field: ext.field } : {}),
+        },
       ]);
     else if (
       p.status === 409 &&

@@ -139,6 +139,7 @@ export interface Refusal {
   individual_id: number | null;
   code: string;
   message: string;
+  field?: string; // a 400's field, for a refusal the form made of it
 }
 
 export interface Villkor {
@@ -657,12 +658,25 @@ export function eventDate(
   return d.dag === null && iso > today ? today : iso;
 }
 
+// The answer fields behind a 400's field (_entry in app/utils/arsrapport.py); another field means any edit.
+const FIELD_KEYS: Record<string, (keyof Entry)[]> = {
+  vikt: ["vikt", "ej_vagd"],
+  ej_vagd: ["vikt", "ej_vagd"],
+  hull: ["hull"],
+  dod: ["dod"],
+  anteckning: ["dod"],
+  sald: ["sald"],
+  kopare: ["sald"],
+  kopare_id: ["sald"],
+};
+
 export function editClears(
   code: string,
   before: Entry,
   patch: Partial<Entry>,
   doneAfter: boolean,
   birth?: string | null,
+  field?: string,
 ): boolean {
   const date = (
     a?: { ar: number | null; manad: number | null; dag: number | null } | null,
@@ -696,8 +710,15 @@ export function editClears(
       return (
         ("val" in patch && patch.val !== before.val) || dateChanged || doneAfter
       );
-    case "fel": // an answer the server could not read (a 400 for the row): any edit may be the fix
-      return true;
+    case "fel": {
+      // an answer the server could not read (a 400 for the row): its field changed, or the choice did
+      const keys =
+        FIELD_KEYS[field ?? ""] ?? (Object.keys(patch) as (keyof Entry)[]);
+      return (
+        ("val" in patch && patch.val !== before.val) ||
+        keys.some((k) => k in patch && patch[k] !== before[k])
+      );
+    }
     default:
       return false;
   }

@@ -1951,9 +1951,20 @@ def _month(value, field_, extra, year_only=False):
 
 
 def _entry(key, raw):
-    """One rabbit's answer, or None without a choice: the body's and a stored submission's alike (P39a)."""
+    """
+    One rabbit's answer, or None without a choice: the body's and a stored submission's alike (P39a). A refusal
+    carries the rabbit's id, so the form can point at its row.
+    """
     if not (isinstance(key, str) and key.isdecimal()):
         raise _bad("rabbits", "Ange kaninerna med sitt id.")
+    try:
+        return _answer(key, raw)
+    except ArsrapportError as exc:
+        exc.extra.setdefault("individual_id", int(key))
+        raise
+
+
+def _answer(key, raw):
     raw = _keys(raw, ENTRY_KEYS, "rabbits")
     val, hull = raw.get("val"), raw.get("hull")
     if val is None:
@@ -1988,17 +1999,8 @@ def _entry(key, raw):
 def _entries(rabbits):
     if not isinstance(rabbits, dict):
         raise _bad("rabbits", "Fältet ska vara ett objekt.")
-    entries = {}
-    for key, raw in rabbits.items():
-        try:
-            entry = _entry(key, raw)
-        except ArsrapportError as exc:
-            if isinstance(key, str) and key.isdecimal():
-                exc.extra.setdefault("individual_id", int(key))  # so the form can point at the rabbit's row
-            raise
-        if entry is not None:
-            entries[entry.individual_id] = entry
-    return entries
+    entries = (_entry(key, raw) for key, raw in rabbits.items())
+    return {entry.individual_id: entry for entry in entries if entry is not None}
 
 
 def _diseases(value):

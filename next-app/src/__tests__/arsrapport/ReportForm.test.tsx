@@ -3167,13 +3167,13 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     expect(within(row(2)).queryByText(/Skriv en dag/)).toBeNull();
   });
 
-  it("shows a 400 about one rabbit at its row, with a link from the box", async () => {
+  it("shows a 400 about one rabbit at its row, until its own field changes", async () => {
     const a = actions();
     a.dryRun.mockImplementation(() =>
       fail(
         400,
-        { field: "dod", individual_id: 2 },
-        "Ange året, och månaden och dagen om de är kända.",
+        { field: "vikt", individual_id: 2 },
+        "Ange vikten i kilo, till exempel 2,8.",
       ),
     );
     render(<ReportForm env="demo" view={view()} actions={a} />);
@@ -3184,11 +3184,13 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     )!;
     expect(within(box).getByRole("link", { name: /G9001-2/ })).toBeTruthy();
     expect(
-      within(row(2)).getByText(
-        "Ange året, och månaden och dagen om de är kända.",
-      ),
+      within(row(2)).getByText("Ange vikten i kilo, till exempel 2,8."),
     ).toBeTruthy();
-    // an edit to the row lets go of it
+    // the hull is not what the server could not read (Codex on #472)
+    fireEvent.change(within(row(2)).getByLabelText(/^Hull/), {
+      target: { value: "high" },
+    });
+    expect(screen.getByText("1 kanin är inte klar")).toBeTruthy();
     fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
       target: { value: "2,9" },
     });
