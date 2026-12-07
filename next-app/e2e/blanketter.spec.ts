@@ -29,6 +29,15 @@ test.describe("Blanketter", () => {
       storageState: { cookies: [], origins: [] },
     });
     expect((await anonym.get(url)).status()).toBe(401);
+
+    // The public blank bevis the page links to: no session, still the PDF.
+    const publik = await page
+      .getByRole("link", { name: "ladda ner det här" })
+      .getAttribute("href");
+    expect(publik).toBe("/api/v2/blanketter/publik/forsaljningsbevis.pdf");
+    const oppen = await anonym.get(publik!);
+    expect(oppen.status()).toBe(200);
+    expect(oppen.headers()["content-type"]).toBe("application/pdf");
     await anonym.dispose();
   });
 });
