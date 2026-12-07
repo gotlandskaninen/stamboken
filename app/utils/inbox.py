@@ -832,7 +832,9 @@ def _requests_from(document, *states):
     return SaleRequest.select(SaleRequest.individual).where(SaleRequest.id.in_(requests), SaleRequest.state.in_(states))
 
 
-WAITING_ELSEWHERE = "Försäljningsbegäran från dokumentet väntar på svar. En försäljning genom det går bara till begärans köpare."
+WAITING_ELSEWHERE = (
+    "Försäljningsbegäran från dokumentet väntar på svar. En försäljning genom det går bara till begärans köpare."
+)
 
 
 def waiting_buyer(document):
