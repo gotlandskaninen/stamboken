@@ -23,18 +23,26 @@ export function BevisKontaktClient({ profile }: { profile: BevisProfile }) {
             försäljningsbevis för organisationens besättningar.
           </p>
         ) : profile.roll === "familjemedlem" ? (
-          <p className={styles.note}>
-            Huvudmedlemmen bestämmer om besättningens kontaktuppgifter står med
-            när du skriver ut ett försäljningsbevis.{" "}
-            {profile.familj ? (
-              <strong>Huvudmedlemmen har tillåtit det.</strong>
-            ) : (
-              <>
-                <strong>Tills huvudmedlemmen har tillåtit det</strong> fyller du
-                i dem för hand. Fråga huvudmedlemmen om du vill att de står med.
-              </>
-            )}
-          </p>
+          <>
+            <p className={styles.note}>
+              Huvudmedlemmen bestämmer om besättningens kontaktuppgifter står
+              med när du skriver ut ett försäljningsbevis.{" "}
+              {profile.familj ? (
+                <strong>Huvudmedlemmen har tillåtit det.</strong>
+              ) : (
+                <>
+                  <strong>Tills huvudmedlemmen har tillåtit det</strong> fyller
+                  du i dem för hand. Fråga huvudmedlemmen om du vill att de står
+                  med.
+                </>
+              )}
+            </p>
+            <p className={styles.note}>
+              Säljer du från en besättning utanför hushållet gäller ditt eget
+              val:
+            </p>
+            <OwnChoice profile={profile} />
+          </>
         ) : (
           <>
             <OwnChoice profile={profile} />
@@ -60,9 +68,10 @@ function Choice({
   initial: boolean | null;
   save: (next: boolean) => Promise<{ ok: true } | { ok: false; error: string }>;
   label: string;
-  undecided: React.ReactNode;
-  no: string;
-  yes: string;
+  /** For a choice that can be unmade (null): what the two buttons say until it is made. */
+  undecided?: React.ReactNode;
+  no?: string;
+  yes?: string;
 }) {
   const [value, setValue] = useState(initial);
   const [pending, start] = useTransition();
@@ -164,9 +173,6 @@ function FamilyChoice({ profile }: { profile: BevisProfile }) {
         initial={profile.familj}
         save={(next) => setFamilyContactOnBevis(next, profile.saljare)}
         label="Familjemedlemmar får skriva ut besättningens kontaktuppgifter"
-        undecided={null}
-        no=""
-        yes=""
       />
     </>
   );

@@ -305,14 +305,16 @@ def forsaljningsbevis_kontakt():
             family = body["familj"]
             if not isinstance(family, bool):
                 return problem(400, "Ogiltig begäran", "familj måste vara true eller false.")
-            with DB_PROXY.atomic():  # still the main member when the choice is written: a swap waits for the lock
-                me = (
-                    Member.select()
-                    .where(Member.user == current_user.id, Member.end_date.is_null(True))
-                    .for_update()
-                    .first()
+            with DB_PROXY.atomic():
+                # The membership first, then the person, as matrikel.swap_main_member locks them: a swap of main
+                # member waits, and the person is read again under the lock.
+                found = _person()
+                if found:
+                    Membership.select().where(Membership.id == found.membership_id).for_update().get()
+                me = found and Member.get_or_none(
+                    Member.id == found.id, Member.role == "huvudmedlem", Member.end_date.is_null(True)
                 )
-                if not me or me.role != "huvudmedlem":
+                if not me:
                     return problem(403, "Åtkomst nekad", "Bara huvudmedlemmen bestämmer för familjemedlemmarna.")
                 allowed_by = me.id if family else None
                 Membership.update(bevis_family_allowed_by=allowed_by).where(Membership.id == me.membership_id).execute()
