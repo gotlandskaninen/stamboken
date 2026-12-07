@@ -34,7 +34,7 @@ const PROFILE: BevisProfile = {
   saljare: 7,
   roll: "huvudmedlem",
   organisation: false,
-  familj: null,
+  familj: false,
   har_familj: false,
 };
 
@@ -69,12 +69,14 @@ describe("BevisKontaktClient", () => {
         profile={{ ...PROFILE, show: true, har_familj: true }}
       />,
     );
-    screen.getByText(/Tills du väljer fyller familjemedlemmarna i/);
-    fireEvent.click(screen.getByRole("button", { name: "Ja, de får" }));
-    expect(setFamilyContactOnBevis).toHaveBeenCalledWith(true, 7);
-    await screen.findByLabelText(
+    screen.getByText(/Utan ditt ja fyller de i dem för hand/);
+    const family = screen.getByLabelText(
       "Familjemedlemmar får skriva ut besättningens kontaktuppgifter",
-    );
+    ) as HTMLInputElement;
+    expect(family.checked).toBe(false);
+    fireEvent.click(family);
+    expect(setFamilyContactOnBevis).toHaveBeenCalledWith(true, 7);
+    await vi.waitFor(() => expect(family.checked).toBe(true));
   });
 
   it("tells a family member that the main member decides, and asks nothing", () => {

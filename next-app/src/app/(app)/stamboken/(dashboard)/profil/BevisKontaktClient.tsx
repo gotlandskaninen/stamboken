@@ -157,20 +157,16 @@ function FamilyChoice({ profile }: { profile: BevisProfile }) {
       <p className={styles.note}>
         Familjemedlemmar som skriver ut ett försäljningsbevis kan få
         besättningens kontaktuppgifter med: hushållets adress och din telefon
-        och e-post.
+        och e-post. Utan ditt ja fyller de i dem för hand.
       </p>
+      {/* No undecided state: without a yes the family writes by hand, which is what a no prints too */}
       <Choice
         initial={profile.familj}
         save={(next) => setFamilyContactOnBevis(next, profile.saljare)}
         label="Familjemedlemmar får skriva ut besättningens kontaktuppgifter"
-        undecided={
-          <>
-            <strong>Du har inte valt än.</strong> Tills du väljer fyller
-            familjemedlemmarna i kontaktuppgifterna för hand.
-          </>
-        }
-        no="Nej"
-        yes="Ja, de får"
+        undecided={null}
+        no=""
+        yes=""
       />
     </>
   );

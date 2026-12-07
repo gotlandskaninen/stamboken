@@ -295,7 +295,8 @@ export interface BevisProfile {
   saljare: number;
   roll: "huvudmedlem" | "familjemedlem" | "skotare" | null;
   organisation: boolean;
-  familj: boolean | null;
+  /** The main member's yes for the family, held while they are the main member. */
+  familj: boolean;
   har_familj: boolean;
 }
 
