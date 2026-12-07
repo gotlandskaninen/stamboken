@@ -24,7 +24,7 @@ const mode = vi.hoisted(() => ({ value: "prod" }));
 const herdQuery = vi.hoisted(() => vi.fn());
 const contactQuery = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/mode-context", () => ({ useMode: () => mode.value }));
-vi.mock("@/lib/user-context", () => ({ useOptionalUser: () => ({ id: 7 }) }));
+vi.mock("@/lib/user-context", () => ({ useUser: () => ({ id: 7 }) }));
 vi.mock("@/redux/api/apiSlice", () => ({
   useFetchHerdQuery: herdQuery,
   useFetchBevisContactQuery: contactQuery,

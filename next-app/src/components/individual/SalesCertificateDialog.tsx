@@ -17,7 +17,7 @@ import NextLink from "next/link";
 import { useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
-import { useOptionalUser } from "@/lib/user-context";
+import { useUser } from "@/lib/user-context";
 import {
   useFetchBevisContactQuery,
   useFetchHerdQuery,
@@ -83,10 +83,9 @@ export function SalesCertificateDialog({
   });
   // The account the page was opened for: a fetch that answers for another (a login changed in another tab, then
   // a retry or refetch) blocks printing until the page is reloaded.
-  const pageAccount = useOptionalUser()?.id;
+  const pageAccount = useUser().id; // the dialog lives in the dashboard, under its UserProvider
   const contact = contactQuery.data;
-  const otherAccount =
-    !!contact && pageAccount !== undefined && contact.saljare !== pageAccount;
+  const otherAccount = !!contact && contact.saljare !== pageAccount;
   const contactLines = contact
     ? [
         contact.kontakt.phone,
@@ -140,7 +139,7 @@ export function SalesCertificateDialog({
           ["besattning", herd],
           ...ordered.map((n) => ["nummer", n]),
           // the account the dialog showed: the server refuses after a change of login (409)
-          ["saljare", String(pageAccount ?? contact?.saljare)],
+          ["saljare", String(pageAccount)],
           ...(ask && answer ? [["kontakt", answer]] : []),
         ])}`,
         { credentials: "include" },
