@@ -97,8 +97,9 @@ html, body { background:#E6E3DC; } @media print { html, body { background:#fff; 
 .a4slip + .a4slip { break-before: page; }
 /* A name may be 50 characters; the box holds about 40, so a longer one ends in an ellipsis inside it. */
 .a4slip .kname { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-/* The seller's printed contact the same way: one line inside its box, an ellipsis where it is longer. */
-.a4slip .line .w { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* The seller's printed contact the same way: one line inside its box, an ellipsis where it is longer. The clip needs
+   room for Å's ring and g's tail: 1.4 lines high, moved down by the added half-leading so the baseline stays put. */
+.a4slip .line .w { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.4; bottom:.66mm; }
 /* WeasyPrint (65 to 70) lays out a few things unlike Chrome, which the design was measured in; these give Chrome's geometry.
    It does not blockify inline-flex items or an <i> in a flex row. It sizes an inline-block as if a negative margin
    were positive, so neighbouring boxes share one border by dropping the left one instead of overlapping (6.12 mm is

@@ -108,6 +108,8 @@ class LayoutTest(unittest.TestCase):
                 (box.style["white_space"], box.style["overflow"], box.style["text_overflow"]),
                 ("nowrap", "hidden", "ellipsis"),
             )
+            # tall enough that the clip keeps Å's ring and g's tail: 1.3 of the font size at least
+            self.assertGreaterEqual(box.border_height(), 1.3 * box.style["font_size"])
 
     def test_more_rabbits_go_on_more_sheets(self):
         rabbits = _rabbits(2 * forsaljningsbevis.PER_SHEET + 1)
