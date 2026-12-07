@@ -24,7 +24,8 @@ const mode = vi.hoisted(() => ({ value: "prod" }));
 const herdQuery = vi.hoisted(() => vi.fn());
 const contactQuery = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/mode-context", () => ({ useMode: () => mode.value }));
-vi.mock("@/lib/user-context", () => ({ useUser: () => ({ id: 7 }) }));
+const account = vi.hoisted(() => ({ id: 7 }));
+vi.mock("@/lib/user-context", () => ({ useUser: () => account }));
 vi.mock("@/redux/api/apiSlice", () => ({
   useFetchHerdQuery: herdQuery,
   useFetchBevisContactQuery: contactQuery,
@@ -67,6 +68,7 @@ beforeEach(() => contact(true)); // chosen in Min profil: no question
 afterEach(() => {
   cleanup();
   mode.value = "prod";
+  account.id = 7;
   herdQuery.mockReset();
   fetchMock.mockReset();
   vi.mocked(URL.createObjectURL).mockClear();
@@ -294,6 +296,33 @@ describe("SalesCertificateDialog", () => {
       isLoading: false,
     });
     open();
+    expect(downloadButton().disabled).toBe(true);
+    screen.getByText(/Ladda om sidan/);
+  });
+
+  it("keeps the account it was opened for when a refresh changes the page's user", () => {
+    herdQuery.mockReturnValue({
+      data: { individuals: RABBITS },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    const dialog = () => (
+      <SalesCertificateDialog
+        open
+        onClose={vi.fn()}
+        herd="G1"
+        individualNumber="G1-2112"
+      />
+    );
+    const { rerender } = render(dialog());
+    expect(downloadButton().disabled).toBe(false);
+    account.id = 8; // the page's user and the fetch both become another account
+    contactQuery.mockReturnValue({
+      data: { show: true, kontakt: KONTAKT, saljare: 8 },
+      isLoading: false,
+    });
+    rerender(dialog());
     expect(downloadButton().disabled).toBe(true);
     screen.getByText(/Ladda om sidan/);
   });

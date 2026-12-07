@@ -83,7 +83,9 @@ export function SalesCertificateDialog({
   });
   // The account the page was opened for: a fetch that answers for another (a login changed in another tab, then
   // a retry or refetch) blocks printing until the page is reloaded.
-  const pageAccount = useUser().id; // the dialog lives in the dashboard, under its UserProvider
+  // As the herd: the account at opening, kept if a refresh changes the page's user while the dialog stays open
+  const user = useUser(); // the dialog lives in the dashboard, under its UserProvider
+  const [pageAccount] = React.useState(user.id);
   const contact = contactQuery.data;
   const otherAccount = !!contact && contact.saljare !== pageAccount;
   const contactLines = contact
