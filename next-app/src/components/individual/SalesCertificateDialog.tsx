@@ -127,7 +127,12 @@ export function SalesCertificateDialog({
         `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams([
           ["besattning", herd],
           ...ordered.map((n) => ["nummer", n]),
-          ...(ask && answer ? [["kontakt", answer]] : []),
+          ...(ask && answer && contact
+            ? [
+                ["kontakt", answer],
+                ["saljare", String(contact.saljare)],
+              ]
+            : []),
         ])}`,
         { credentials: "include" },
       );

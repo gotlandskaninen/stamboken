@@ -46,7 +46,9 @@ export function BevisKontaktClient({
             <strong>{lines.join(", ")}</strong>
           ) : (
             "du har inga kontaktuppgifter ifyllda än."
-          )}
+          )}{" "}
+          Valet gäller dina riktiga bevis, också när du provar Stamboken i
+          testläget.
         </p>
         {show === null ? (
           <>

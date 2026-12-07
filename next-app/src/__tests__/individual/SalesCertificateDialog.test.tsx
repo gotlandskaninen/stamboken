@@ -44,7 +44,10 @@ const KONTAKT = {
   address: "",
 };
 const contact = (show: boolean | null, kontakt = KONTAKT) =>
-  contactQuery.mockReturnValue({ data: { show, kontakt }, isLoading: false });
+  contactQuery.mockReturnValue({
+    data: { show, kontakt, saljare: 7 },
+    isLoading: false,
+  });
 
 beforeAll(async () => {
   await import("@/i18n");
@@ -243,7 +246,7 @@ describe("SalesCertificateDialog", () => {
     ).toBe("/stamboken/profil");
     fireEvent.click(screen.getByLabelText("Ja"));
     expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&kontakt=ja",
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&kontakt=ja&saljare=7",
     );
   });
 

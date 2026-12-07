@@ -280,6 +280,8 @@ export interface BreedingSuggestion {
 export interface BevisContact {
   show: boolean | null;
   kontakt: { phone: string; email: string; address: string };
+  /** The account the answer is asked of: the server takes it only from that account. */
+  saljare: number;
 }
 
 // The cached genetics queries take the dataset's mode with the genebank: they
