@@ -125,16 +125,20 @@ function PhotoField({
     <>
       {/* a button, as in Lägg till kanin: the browser's own field says no file is chosen once it is cleared */}
       <div className={styles.label}>
-        <span style={{ display: "block" }}>{label}</span>
+        <span id={`${name}-falt`} style={{ display: "block" }}>
+          {label}
+        </span>
         <label
           className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.photoPick}`}
         >
-          {photo.status === "klar" ? "Byt foto" : "Välj foto"}
+          <span id={`${name}-knapp`}>
+            {photo.status === "klar" ? "Byt foto" : "Välj foto"}
+          </span>
           <input
             type="file"
             accept="image/*,.heic,.pdf"
             className={styles.srOnly}
-            aria-label={label}
+            aria-labelledby={`${name}-knapp ${name}-falt`}
             disabled={disabled}
             onChange={(e) => {
               pick(e.target.files?.[0]);
@@ -157,7 +161,7 @@ function PhotoField({
             Fotot är uppladdat.
           </p>
           {photo.file && (
-            <PhotoThumb file={photo.file} alt="Fotot du laddade upp" />
+            <PhotoThumb file={photo.file} alt={`Uppladdat: ${label}`} />
           )}
           {typeLabel && (
             <div

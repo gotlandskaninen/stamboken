@@ -471,11 +471,20 @@ describe("PurchaseDialog, the uploaded photo", () => {
       },
     );
     const thumb = await screen.findByRole("img", {
-      name: "Fotot du laddade upp",
+      name: "Uppladdat: Foto av försäljningsbeviset eller intyget (om du har)",
     });
     expect(thumb.getAttribute("src")).toBe("blob:thumb");
-    // a button that says what it does, not the browser's "no file chosen" beside the photo
-    expect(screen.getByText("Byt foto")).toBeTruthy();
+    // a button that says what it does, not the browser's "no file chosen" beside the photo; its text is in the
+    // field's name, with the photo it is for
+    const field = screen.getByLabelText("Byt foto");
+    expect(field.getAttribute("type")).toBe("file");
+    expect(
+      field
+        .getAttribute("aria-labelledby")!
+        .split(" ")
+        .map((id) => document.getElementById(id)!.textContent)
+        .join(" "),
+    ).toBe("Byt foto Foto av försäljningsbeviset eller intyget (om du har)");
   });
 
   it("names a PDF, which has no picture", async () => {
