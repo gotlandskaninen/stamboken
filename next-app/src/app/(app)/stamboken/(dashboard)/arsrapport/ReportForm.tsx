@@ -1286,9 +1286,14 @@ export function ReportForm({
     );
     // toBody omits a half-filled death or sale, an impossible day too, and a report that ends the herd needs no
     // answer for its row: the server would take it without the death or sale. Show what the row still needs.
+    // Only a row still to answer: a moved one counts by its move, and may not be on the paper form's page.
     const incomplete = view.rabbits.filter((r) => {
       const val = state.rabbits[r.id]?.val;
-      return (val === "dod" || val === "sald") && !body.rabbits[r.id];
+      return (
+        r.state === "att_valja" &&
+        (val === "dod" || val === "sald") &&
+        !body.rabbits[r.id]
+      );
     });
     if (incomplete.length)
       return showRefusals(

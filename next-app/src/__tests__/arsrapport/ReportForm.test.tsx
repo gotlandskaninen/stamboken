@@ -3261,6 +3261,29 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
   });
 
+  it("sends a report past a moved rabbit's half answer: the move counts it, and its row may not show", async () => {
+    const a = actions();
+    const { rerender } = render(
+      <ReportForm env="demo" view={view()} actions={a} />,
+    );
+    choose(2, "Död");
+    const moved = view({
+      rabbits: [
+        rabbit(1),
+        rabbit(2, {
+          state: "via_flytt",
+          later: { kind: "TRANSFER", date: "2027-01-05" },
+        }),
+      ],
+    });
+    rerender(<ReportForm env="demo" view={moved} actions={a} />);
+    send();
+    await waitFor(() => expect(a.dryRun).toHaveBeenCalled());
+    expect(
+      (a.dryRun.mock.calls[0][2] as Submission).rabbits["2"],
+    ).toBeUndefined();
+  });
+
   it("says what the disease boxes take, as the paper form does", () => {
     render(<ReportForm env="demo" view={view()} actions={actions()} />);
     fireEvent.click(screen.getByLabelText("Ja, fyll i"));
