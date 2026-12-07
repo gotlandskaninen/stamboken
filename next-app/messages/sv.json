@@ -353,7 +353,7 @@
     },
     "bevis": {
       "title": "Försäljningsbevis",
-      "intro": "Skriv ut beviset innan du säljer. Kaninerna och säljaren står redan på det. Köparen fyller i sina uppgifter, och ni skriver båda under.",
+      "intro": "Skriv ut beviset innan du säljer. Kaninerna och säljaren står redan på det, och det du vet om köparen kan du skriva in här. Resten fyller ni i för hand, och ni skriver båda under.",
       "buyerInStamboken": "Använder köparen Stamboken behövs inget bevis. Då registrerar du bara försäljningen.",
       "choose": "Kaniner på beviset",
       "perSheet": "Välj kaninerna som köparen tar, högst {{max}}.",

@@ -353,7 +353,7 @@
     },
     "bevis": {
       "title": "Sales certificate",
-      "intro": "Print the certificate before you sell. The rabbits and the seller are already on it. The buyer fills in their details, and you both sign.",
+      "intro": "Print the certificate before you sell. The rabbits and the seller are already on it, and you can enter here what you know of the buyer. You fill in the rest by hand, and you both sign.",
       "buyerInStamboken": "If the buyer uses Stamboken, no certificate is needed. Then you only register the sale.",
       "choose": "Rabbits on the certificate",
       "perSheet": "Choose the rabbits the buyer takes, at most {{max}}.",

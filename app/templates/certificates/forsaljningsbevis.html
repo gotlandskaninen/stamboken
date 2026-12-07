@@ -65,7 +65,7 @@ td, th { border-bottom:.5pt solid var(--line); vertical-align:bottom; text-align
 /* Stamboken only: a sheet whose rabbits do not leave room grows onto a second page instead of clipping the buyer's
    information; what is signed stays together. */
 .page { height:auto; min-height:297mm; overflow:visible; box-decoration-break:clone; }  /* page 2 keeps the margins */
-.signs, .note { break-inside:avoid; }
+.signs, .note, .sale { break-inside:avoid; } .sec { break-after:avoid; }  /* no heading alone at a page's foot */
 .w { height:auto; min-height:9.6mm; }  /* a long value grows its row instead of running over the next */
 td.v:not(:last-child), td.v[colspan="3"], .w b { overflow-wrap:anywhere; }  /* a long e-mail or address breaks, not the phone */
 </style>
@@ -101,8 +101,8 @@ td.v:not(:last-child), td.v[colspan="3"], .w b { overflow-wrap:anywhere; }  /* a
 <div class="box"><i></i><span>Ja, föreningen får kontakta mig om medlemskap. Startar du en besättning följer kaninerna med. Ansök: gotlandskaninen.se/ansok</span></div>
 <div class="row"><div class="w">E-post, om du kryssat ja ovan</div><div class="w tel">Telefon, om du kryssat ja ovan</div></div></div>{% endif %}
 <div class="sec"><span class="no">04</span><span class="t">Försäljning</span><span class="fill"></span></div>
-{% if date %}{{ blocks(date_fields) }}{% endif %}
-<div class="signs">{% if not date %}<div class="w sd">Säljdatum</div>{% endif %}<div class="w">{{ 'Underskrift för säljaren och namnförtydligande' if org else 'Säljarens underskrift' }}</div><div class="w">Köparens underskrift</div></div>
+<div class="sale">{% if date %}{{ blocks(date_fields) }}{% endif %}
+<div class="signs">{% if not date %}<div class="w sd">Säljdatum</div>{% endif %}<div class="w">{{ 'Underskrift för säljaren och namnförtydligande' if org else 'Säljarens underskrift' }}</div><div class="w">Köparens underskrift</div></div></div>
 <div class="note">Köparen behåller beviset. Säljaren registrerar försäljningen i Stamboken Online, och då behöver ingenting skickas in. Har försäljningen inte registrerats inom två veckor kan köparen fota beviset och mejla det till stamboken@gotlandskaninen.se.</div>
 <div class="info" data-a="info">
 {# A sheet with a rabbit that has no intyg does not say it follows the rabbit (Jonas 2026-12-06, #442) #}

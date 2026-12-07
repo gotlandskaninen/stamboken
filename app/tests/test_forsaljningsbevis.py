@@ -83,6 +83,17 @@ class LayoutTest(unittest.TestCase):
         tops = [b.border_box_y() for b in _boxes(document.pages[1]._page_box) if "info" in _classes(b)]  # noqa: SLF001
         self.assertGreaterEqual(min(tops) * MM, 11 - 0.01)  # page 2 keeps the sheet's top margin, for the printer
 
+    def test_a_page_break_leaves_no_heading_alone_and_the_day_with_the_signatures(self):
+        for name, n in (("i-forvag", 13), ("i-forvag", 14), ("i-forvag-okand", 12), ("i-forvag-okand", 26)):
+            document = forsaljningsbevis.render(_rabbits(n), **sheet(**VARIANTS[name]))
+            self.assertEqual(len(document.pages), 2, (name, n))
+            first = document.pages[0]._page_box  # pylint: disable=protected-access
+            sheet_box = next(b for b in _boxes(first) if "page" in _classes(b))
+            self.assertNotIn("sec", _classes(sheet_box.children[-1]), (name, n))  # a heading goes with its section
+            on_first = {c for b in _boxes(first) for c in _classes(b)}
+            day = "Säljdatum" in "".join(getattr(b, "text", "") for b in _boxes(first))
+            self.assertEqual(day, "signs" in on_first, (name, n))  # the day of the sale is signed with the rest
+
     def test_a_long_value_wraps_inside_the_page(self):
         long = {**SELLER, "name": "Exempelgårdens naturbruksskola " * 6, "address": "En lång gatuadress 1, " * 8}
         unbroken = "\u00a0".join(["Gatan", "1,", "123", "45", "Ort"] * 6)  # hard spaces, nowhere to break a line
