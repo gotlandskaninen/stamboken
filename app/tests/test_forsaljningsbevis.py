@@ -178,7 +178,8 @@ class LayoutTest(unittest.TestCase):
         box = next(b for b in _boxes(page) if "w" in _classes(b) and any("nf" in _classes(c) for c in _boxes(b)))
         name = next(c for c in _boxes(box) if "nf" in _classes(c))
         self.assertLessEqual(name.border_box_y() + name.border_height(), box.border_box_y() + box.border_height())
-        long = sheet(**VARIANTS["organisation"], date="", signer="Alexandra von Exempellund Alexandersdotter af Exempelgården")
+        signer = "Alexandra von Exempellund Alexandersdotter af Exempelgården"  # three lines beside an empty date
+        long = sheet(**VARIANTS["organisation"], date="", signer=signer)
         page = forsaljningsbevis.render(_rabbits(2), **long).pages[0]._page_box  # pylint: disable=protected-access
         box = next(b for b in _boxes(page) if "w" in _classes(b) and any("nf" in _classes(c) for c in _boxes(b)))
         name = next(c for c in _boxes(box) if "nf" in _classes(c))
