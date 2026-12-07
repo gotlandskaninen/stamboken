@@ -297,6 +297,7 @@ export async function setContactOnBevis(
       // The certificate is printed from production: the choice is saved there, also from the demo.
       { method: "PUT", body: JSON.stringify({ show }), forceProd: true },
     );
+    revalidatePath("/stamboken/profil");
     return { ok: true, show: res.show };
   } catch (e) {
     if (e instanceof ApiError) return { ok: false, error: e.detail };

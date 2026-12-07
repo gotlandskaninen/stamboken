@@ -318,7 +318,7 @@ export function SalesCertificateDialog({
             disabled={
               !ordered.length ||
               busy ||
-              contactQuery.isLoading ||
+              contactQuery.isFetching || // a choice changed in Min profil since the last opening
               (ask && !answer)
             }
           >
