@@ -7,12 +7,14 @@ and keeps the address. The pre-filled sales certificate (#340) is made here from
 
 import logging
 import os
+from datetime import date
 
 import utils.forsaljningsbevis as forsaljningsbevis
 import utils.inbox as inbox
 import utils.settings as settings
 from flask import Blueprint, jsonify, make_response, request, send_file
 from flask_login import current_user
+from utils.cert_service_v2 import _breed_for  # pylint: disable=protected-access  # the certificate's breed line
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
@@ -72,56 +74,108 @@ def _test_environment():
     return settings.service.demo_instance or request.host.split(":")[0].lower() == test_host
 
 
-# [Next.js] The rabbit's page fetches it: ?besattning=G1&nummer=G1-2111&nummer=G1-2112, the herd it listed them in.
-@blanketter_bp.route("/forsaljningsbevis.pdf", methods=["GET"])
+# [Next.js] The print dialog and the sale dialog post the rabbits, the herd they were listed in, the account it
+# showed and what is known of the buyer and the day: in the body, so a buyer's details never sit in an address or a log.
+@blanketter_bp.route("/forsaljningsbevis.pdf", methods=["POST"])
 @json_login_required
 def forsaljningsbevis_pdf():
     """The sales certificate with the rabbits and the seller filled in, for whoever may sell them (#340)."""
-    if request.method == "HEAD":  # Flask sends HEAD to GET views; a HEAD must not log a read it never sends
-        return problem(405, "Metoden stöds inte", "Hämta med GET.")
     if _test_environment():
         return problem(403, "Inte i testmiljön", "Skriv ut försäljningsbeviset i den riktiga Stamboken.")
-    numbers = list(dict.fromkeys(request.args.getlist("nummer")))  # each rabbit once, in the order asked
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return problem(400, "Ogiltig begäran", "Begäran måste vara ett JSON-objekt.")
+    numbers = body.get("nummer")
+    if not isinstance(numbers, list) or not all(isinstance(n, str) for n in numbers):
+        return problem(400, "Ogiltig begäran", "Ange kaninerna som en lista med nummer.")
+    numbers = list(dict.fromkeys(numbers))  # each rabbit once, in the order asked
     if not numbers or len(numbers) > MAX_RABBITS:
         return problem(400, "Ogiltig begäran", f"Välj mellan 1 och {MAX_RABBITS} kaniner.")
-    if not request.args.get("besattning"):
+    if not isinstance(body.get("besattning"), str) or not body["besattning"]:
         return problem(400, "Ogiltig begäran", "Ange besättningen som kaninerna valdes i.")
-    # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
-    # another's seller.
     # The dialog names the account it showed: after a change of login in the same browser, nothing is printed for
     # another account, neither by its saved choice nor by an answer given for the first.
-    if not request.args.get("saljare"):
+    if not isinstance(body.get("saljare"), int):
         return problem(400, "Ogiltig begäran", "Ladda om sidan och försök igen.")
-    if request.args.get("saljare") != str(current_user.id):
+    if body["saljare"] != current_user.id:
         return _another_account()
+    pa_plats = body.get("pa_plats") is True
+    refused, buyer, day = _buyer_and_day(body, pa_plats)
+    if refused:
+        return refused
+    # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
+    # another's seller.
     with snapshot_read():
-        refused, (rabbits, seller, herd) = _sellable(
-            numbers, request.args.get("besattning"), request.args.get("kontakt")
-        )
+        refused, (rabbits, found, herd) = _sellable(numbers, body["besattning"], body.get("kontakt"))
+        breed = _breed_for(rabbits[0]) if rabbits else ""
     if refused:
         return refused
     sheet = [
         {
             "number": r.number,
             "name": r.name or "",
-            "intyg": bool(r.certificate or r.digital_certificate),
-        }  # as is_registered
+            "sex": SEX.get(r.sex, ""),
+            "born": r.breeding.birth_date.isoformat() if r.breeding.birth_date else "",
+            "intyg": bool(r.certificate or r.digital_certificate),  # as is_registered
+        }
         for r in rabbits
     ]
-    body = forsaljningsbevis.pdf(sheet, seller, herd)
-    # The id too: changed_by is a name or an e-mail, which two accounts can share.
+    pdf = forsaljningsbevis.pdf(
+        sheet,
+        seller=found["seller"],
+        herd=herd,
+        buyer=buyer,
+        date=day,
+        pa_plats=pa_plats,
+        breed=breed,
+        org=found["kalla"] == "organisation",  # the person who signs writes their name by the signature
+    )
+    # The rabbits and who, never the buyer: the id too, as changed_by is a name or an e-mail two accounts can share.
     log_export(Individual, "forsaljningsbevis", individuals=[r.id for r in rabbits], actor_id=current_user.id)
     # nosemgrep: python.flask.security.audit.xss.make-response-with-unknown-content.make-response-with-unknown-content
-    response = make_response(body)
+    response = make_response(pdf)
     response.headers["Content-Type"] = "application/pdf"
     response.headers["Content-Disposition"] = f"attachment; filename=forsaljningsbevis-{herd}.pdf"
     response.headers["Cache-Control"] = "no-store, private"
     return response
 
 
+SEX = {"female": "Hona", "male": "Hane", "eunuch": "Kastrat"}
+# The longest a value of the buyer may be: enough for any name and address, not for a document.
+BUYER_FIELDS = {"namn": ("name", 200), "nr": ("nr", 20), "adress": ("address", 300)}
+BUYER_ON_SCREEN = {"epost": ("email", 255), "telefon": ("phone", 50)}
+
+
+def _buyer_and_day(body, pa_plats):
+    """(problem, buyer, day) from the body. What the buyer decides (the ticks, e-mail and phone) is taken only when
+    the buyer answered on the screen (på plats): printed ahead, it stays for the buyer's own hand. No problem text
+    repeats a value."""
+    nothing = (None, None)
+    given = body.get("kopare") or {}
+    if not isinstance(given, dict):
+        return problem(400, "Ogiltig begäran", "Köparens uppgifter ska vara ett objekt."), *nothing
+    fields = {**BUYER_FIELDS, **(BUYER_ON_SCREEN if pa_plats else {})}
+    buyer = {}
+    for key, (name, longest) in fields.items():
+        value = given.get(key) or ""
+        if not isinstance(value, str) or len(value) > longest:
+            return problem(400, "Ogiltig begäran", f"Köparens {key} är för långt eller inte text."), *nothing
+        buyer[name] = value.strip()
+    for key, name in (("spara", "keep"), ("medlem", "member")):
+        if pa_plats and not isinstance(given.get(key, False), bool):
+            return problem(400, "Ogiltig begäran", f"Köparens svar {key} ska vara ja eller nej."), *nothing
+        buyer[name] = pa_plats and given.get(key) is True
+    day = body.get("datum") or ""
+    try:
+        day = date.fromisoformat(day).isoformat() if day else ""  # ahead of the sale, a day may lie in the future
+    except (TypeError, ValueError):
+        return problem(400, "Ogiltig begäran", "Säljdatum ska skrivas ÅÅÅÅ-MM-DD."), *nothing
+    return None, buyer, day
+
+
 def _sellable(numbers, listed_in, answer):
-    """(problem, (rabbits, the seller, the herd code)): only rabbits the user may sell, alive and in one herd that
-    can be a seller, the herd `listed_in` that the seller chose them from."""
+    """(problem, (rabbits, _seller's answer, the herd code)): only rabbits the user may sell, alive and in one herd
+    that can be a seller, the herd `listed_in` that the seller chose them from."""
     nothing = (None, None, None)
     found = Individual.select().where(Individual.number.in_(numbers), not_voided())  # a voided litter slot is none
     rabbits = {i.number: i for i in found}
@@ -145,7 +199,7 @@ def _sellable(numbers, listed_in, answer):
     herd = herds[0]
     if herd.herd in OUTSIDE_GENEBANK_HERDS:
         return problem(400, "Ogiltig begäran", "Kaninen står inte i en besättning som kan vara säljare."), nothing
-    return None, (rabbits, _seller(herd, answer)["seller"], herd.herd)
+    return None, (rabbits, _seller(herd, answer), herd.herd)
 
 
 def _another_account():
