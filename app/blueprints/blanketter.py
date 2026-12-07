@@ -5,6 +5,7 @@ Ops put the files under PRIVATE_UPLOAD_FOLDER/blanketter/ (docs/blanketter.md): 
 and keeps the address. The pre-filled sales certificate (#340) is made here from the register.
 """
 
+import logging
 import os
 
 import utils.forsaljningsbevis as forsaljningsbevis
@@ -17,7 +18,6 @@ from utils.database import (
     Herd,
     Individual,
     Member,
-    Membership,
     User,
     not_voided,
     snapshot_read,
@@ -26,6 +26,7 @@ from utils.database import (
 from .common import json_login_required, log_export, problem
 
 blanketter_bp = Blueprint("blanketter", __name__, url_prefix="/api/v2")
+logger = logging.getLogger("herdbook.blanketter")
 
 # Rabbits in one download: a market day's sales to one buyer, not the whole register.
 MAX_RABBITS = 30
@@ -138,28 +139,22 @@ def _sellable(numbers, listed_in, contact):
     herd = herds[0]
     if herd.herd in OUTSIDE_GENEBANK_HERDS:
         return problem(400, "Ogiltig begäran", "Kaninen står inte i en besättning som kan vara säljare."), nothing
-    person = _person(herd)
-    name = (current_user.fullname or "").strip() or (f"{person.first_name} {person.last_name}" if person else "")
+    person = _person()
+    name = (current_user.fullname or "").strip() or (person.display_name if person else "")
     seller = {"name": name, **(_contact(person) if contact else dict.fromkeys(("phone", "email", "address"), ""))}
     return None, (rabbits, seller, herd.herd)
 
 
-def _person(herd=None):
+def _person():
     """The person who prints is the seller (Jonas 2026-12-07), a family member or keeper with access too, not the
-    main member: their person row, the one in the herd's membership if they have one there."""
-    persons = list(
-        Member.select(Member, Membership)
-        .join(Membership)
-        .where(Member.user == current_user.id, Member.end_date.is_null(True))
-        .order_by(Member.id)
-    )
-    in_herd = (p for p in persons if herd is not None and p.membership_id == herd.membership_id)
-    return next(in_herd, persons[0] if persons else None)
+    main member: their own person row (an account has at most one, idx_member_user_unique)."""
+    return Member.get_or_none(Member.user == current_user.id, Member.end_date.is_null(True))
 
 
 def _contact(person):
-    """The phone, e-mail and postal address a certificate prints for `person`; what is missing is an empty line."""
-    household = person.membership if person else None
+    """The phone, e-mail and postal address a certificate prints for `person`; what is missing is an empty line.
+    A keeper's row sits in the main member's membership, whose address is the main member's home, not theirs."""
+    household = person.membership if person and person.role != "skotare" else None
     town = " ".join(filter(None, (household.postal_code, household.city))) if household else ""
     return {
         "phone": (person.phone if person else None) or "",
@@ -179,4 +174,5 @@ def forsaljningsbevis_kontakt():
         if not isinstance(show, bool):
             return problem(400, "Ogiltig begäran", "show måste vara true eller false.")
         User.update(contact_on_bevis=show).where(User.id == current_user.id).execute()
+        logger.info(f"User:{current_user.id} set contact_on_bevis={show}")  # the audit log leaves the choice out
     return jsonify({"show": show, "kontakt": _contact(_person()), "saljare": current_user.id})

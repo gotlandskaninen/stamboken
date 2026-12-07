@@ -92,6 +92,23 @@ class LayoutTest(unittest.TestCase):
         for value in SELLER.values():
             self.assertIn(f">{value}</span>", row)
 
+    def test_a_long_contact_is_clipped_to_its_box(self):
+        # The line's box is fixed in place, so only the text inside could run out of it: it keeps to one line and is
+        # cut with an ellipsis at the box's edge.
+        email = "ett.mycket.langt.namn.utan.mellanslag@en-lang-doman.example.com"
+        page = forsaljningsbevis.render([_rabbits(1)], {**SELLER, "email": email}, "G1").pages[0]
+        lines = {}  # the outermost box of each printed contact
+        for box in _boxes(page._page_box):  # pylint: disable=protected-access
+            element = getattr(box, "element", None)
+            if element is not None and element.get("data-a") in ("s_mail", "s_addr", "s_tel"):
+                lines.setdefault(id(element), box)
+        self.assertEqual(len(lines), 3)
+        for box in lines.values():
+            self.assertEqual(
+                (box.style["white_space"], box.style["overflow"], box.style["text_overflow"]),
+                ("nowrap", "hidden", "ellipsis"),
+            )
+
     def test_more_rabbits_go_on_more_sheets(self):
         rabbits = _rabbits(2 * forsaljningsbevis.PER_SHEET + 1)
         sheets = [rabbits[:5], rabbits[5:10], rabbits[10:]]
@@ -176,6 +193,20 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertEqual(self.get("G1-2111", kontakt="ja", saljare=keeper.id).status_code, 200)
         seller = {"name": "Kim Skötare", "phone": "070-222 22 22", "email": "kim@example.com",
                   "address": "Skötarvägen 2, 222 22 Skötarby"}  # fmt: skip
+        self.assertEqual(self.seller(), seller)
+
+    def test_a_keeper_in_the_owners_membership_prints_no_owners_address(self):
+        """A keeper added under Min profil is a person row in the main member's membership: its address is the main
+        member's home, so a keeper prints their own phone and e-mail and no address."""
+        main = db.Membership.create(address="Gården 1", postal_code="111 11", city="Huvudby")
+        db.Herd.update(membership=main).where(db.Herd.id == self.herds[0].id).execute()
+        keeper = da.register_user("keeper", "pass")
+        person = db.Member.create(membership=main, user=keeper, role="skotare", first_name="Kim", last_name="Skötare",
+                                  phone="070-222 22 22", email="kim@example.com")  # fmt: skip
+        db.HerdAccessGrant.create(member=person, herd=self.herds[0], granted_by=self.owner)
+        self.login("keeper")
+        self.assertEqual(self.get("G1-2111", kontakt="ja", saljare=keeper.id).status_code, 200)
+        seller = {"name": "Kim Skötare", "phone": "070-222 22 22", "email": "kim@example.com", "address": ""}
         self.assertEqual(self.seller(), seller)
 
     def test_the_contact_follows_the_choice_in_the_profile_or_else_the_answer(self):

@@ -3584,8 +3584,8 @@ AUDITED_TABLES = {
     # password_hash was dropped in schema v6 but stays snapshot-excluded as
     # belt-and-suspenders for any pre-v6 audit rows.
     # name_on_check_page (stamboken #6) and contact_on_bevis: a change of only such a choice writes no audit row,
-    # which would copy the account's name and e-mail, also when anonymisation switches it off. The app log records
-    # her own choices.
+    # which would copy the account's name and e-mail, also when anonymisation switches name_on_check_page off. The
+    # app log records her own choices. contact_on_bevis is left out of the row copies too.
     "hbuser": (
         "user_id",
         ["password_hash", "contact_on_bevis"],
