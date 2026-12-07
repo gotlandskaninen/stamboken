@@ -11,7 +11,7 @@ test.describe("Blanketter", () => {
     const lankar = page.getByRole("main").getByRole("link", {
       name: /^Ladda ner/,
     });
-    await expect(lankar).toHaveCount(2);
+    await expect(lankar).toHaveCount(1);
 
     const [nedladdning] = await Promise.all([
       page.waitForEvent("download"),

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cookies, headers } from "next/headers";
 import { Masthead } from "@/components/shell/Masthead";
 import { mayFetchForms } from "@/components/shell/nav-items";
@@ -14,12 +15,7 @@ const BLANKETTER = [
   {
     namn: "datormall",
     rubrik: "Datormallen för genbanksintyg",
-    text: "För dig som skriver pappersintyg på datorn. Fyll i fälten och skriv ut sida 1 på föreningens numrerade intygspapper i verklig storlek (100 %). Sida 2 är försäljningsbeviset och skrivs ut på vanligt papper.",
-  },
-  {
-    namn: "forsaljningsbevis",
-    rubrik: "Tomt försäljningsbevis",
-    text: "Fylls i för hand när en kanin får ny ägare. Skriv ut i A4.",
+    text: "För dig som skriver pappersintyg på datorn. Fyll i fälten och skriv ut sida 1 på föreningens numrerade intygspapper i verklig storlek (100 %).",
   },
 ];
 
@@ -96,6 +92,10 @@ export default async function BlanketterPage() {
                 </p>
               </section>
             ))}
+            <p className={styles.intro}>
+              Försäljningsbeviset hittar du på sidan{" "}
+              <Link href="/kopa-och-salja">Köpa och sälja en kanin</Link>.
+            </p>
             <p className={styles.intro}>
               Skickar du något på papper med posten går det till
               genbanksansvarig för rasen.
