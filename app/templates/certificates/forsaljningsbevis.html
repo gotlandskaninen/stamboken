@@ -69,7 +69,10 @@ td, th { border-bottom:.5pt solid var(--line); vertical-align:bottom; text-align
 .w { height:auto; min-height:9.6mm; }  /* a long value grows its row instead of running over the next */
 td.v:not(:last-child), td.v[colspan="3"], .w b { overflow-wrap:anywhere; }  /* a long e-mail or address breaks, not the phone */
 .page + .page { break-before:page; }  /* two rabbits to a sheet, each sheet a bevis of its own */
-.signs .w { position:relative; } .signs .nf { position:absolute; left:1.8mm; bottom:1mm; font-size:9.5pt; font-weight:600; color:var(--ink); }
+.signs .w { height:auto; min-height:15mm; } .signs .nf { display:block; margin-top:5.5mm; font-size:9.5pt; font-weight:600; color:var(--ink); }  /* room to sign above the name */
+/* room for a value on two lines on a sheet of two rabbits (the design leaves under 1 mm); what still does not fit
+   moves the information to the buyer whole to the next page */
+.sec { margin-top:2.8mm; } .info { margin-top:3.5mm; break-inside:avoid; } .signs { margin-top:2.6mm; }
 </style>
 </head>
 <body>

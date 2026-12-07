@@ -85,6 +85,23 @@ class LayoutTest(unittest.TestCase):
             rabbits.append(len([b for b in boxes if getattr(b, "text", "").startswith("G1-24")]))
         self.assertEqual(rabbits, [2, 2, 1])
 
+    def test_a_wrapped_name_or_address_still_fits_a_sheet_of_two(self):
+        address = "Lilla Exempelvägen 123 B lgh 1102, c/o Provberg Andersson, 622 54 Romakloster, Gotland, Sverige"
+        for name in ("i-forvag", "i-forvag-okand", "organisation"):  # the address on two lines
+            variant = {**VARIANTS[name], "buyer": {**VARIANTS[name]["buyer"], "address": address}}
+            self.assertEqual(len(forsaljningsbevis.render(_rabbits(2), **sheet(**variant)).pages), 1, name)
+
+    def test_what_does_not_fit_moves_the_buyers_information_whole_to_the_next_page(self):
+        buyer = {**BUYER, "address": "Exempelvägen 1, " * 18}  # 288 characters, the most the dialog takes is 300
+        document = forsaljningsbevis.render(_rabbits(2), **sheet(**{**VARIANTS["i-forvag"], "buyer": buyer}))
+        self.assertEqual(len(document.pages), 2)
+        on_page = [{c for b in _boxes(page._page_box) for c in _classes(b)} for page in document.pages]  # noqa: SLF001
+        self.assertIn("signs", on_page[0])
+        self.assertNotIn("info", on_page[0])  # no stray paragraph: the information to the buyer stays in one piece
+        text = "".join(getattr(b, "text", "") for b in _boxes(document.pages[1]._page_box))  # noqa: SLF001
+        for part in ("Säljs den vidare", "Så sparar föreningen", "Rätt att invända"):
+            self.assertIn(part, text)
+
     def test_a_long_value_wraps_inside_the_page(self):
         long = {**SELLER, "name": "Exempelgårdens naturbruksskola " * 6, "address": "En lång gatuadress 1, " * 8}
         unbroken = "\u00a0".join(["Gatan", "1,", "123", "45", "Ort"] * 6)  # hard spaces, nowhere to break a line
@@ -160,6 +177,14 @@ class LayoutTest(unittest.TestCase):
         page = document.pages[0]._page_box  # pylint: disable=protected-access
         box = next(b for b in _boxes(page) if "w" in _classes(b) and any("nf" in _classes(c) for c in _boxes(b)))
         name = next(c for c in _boxes(box) if "nf" in _classes(c))
+        self.assertLessEqual(name.border_box_y() + name.border_height(), box.border_box_y() + box.border_height())
+        long = sheet(**VARIANTS["organisation"], date="", signer="Alexandra von Exempellund Alexandersdotter af Exempelgården")
+        page = forsaljningsbevis.render(_rabbits(2), **long).pages[0]._page_box  # pylint: disable=protected-access
+        box = next(b for b in _boxes(page) if "w" in _classes(b) and any("nf" in _classes(c) for c in _boxes(b)))
+        name = next(c for c in _boxes(box) if "nf" in _classes(c))
+        label = next(c for c in _boxes(box) if type(c).__name__ == "LineBox")  # "Underskrift för säljaren"
+        room = name.border_box_y() - (label.position_y + label.height)
+        self.assertGreaterEqual(room * MM, 5, "room to sign between the label and the name")
         self.assertLessEqual(name.border_box_y() + name.border_height(), box.border_box_y() + box.border_height())
         unknown = forsaljningsbevis.html(_rabbits(1), **sheet(**VARIANTS["organisation"]))
         self.assertIn("Underskrift för säljaren och namnförtydligande", unknown)  # no name known: by hand
