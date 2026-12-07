@@ -205,7 +205,7 @@ function Body({
     existing?.manad ?? null,
   );
   const [dag, setDag] = React.useState(
-    existing?.dag ? String(existing.dag) : "",
+    existing?.dag != null ? String(existing.dag) : "",
   );
   const [buyer, setBuyer] = React.useState<BuyerDraft>(() =>
     buyerDraft(existing?.kopare),

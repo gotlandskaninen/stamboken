@@ -397,4 +397,19 @@ describe("SoldDialog, a day the month lacks", () => {
       expect.objectContaining({ till: "G9002", ar: 2025, manad: 4, dag: 30 }),
     );
   });
+
+  it("keeps a stored day 0 in the field, to be corrected, not dropped", () => {
+    const onSave = dialog({
+      till: "G9002",
+      ar: 2025,
+      manad: 4,
+      dag: 0,
+      kopare: null,
+    });
+    const day = screen.getByLabelText("Dag (frivillig)") as HTMLInputElement;
+    expect(day.value).toBe("0");
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(day.getAttribute("aria-invalid")).toBe("true");
+  });
 });
