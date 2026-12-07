@@ -64,7 +64,7 @@ td, th { border-bottom:.5pt solid var(--line); vertical-align:bottom; text-align
 
 /* Stamboken only: a sheet whose rabbits do not leave room grows onto a second page instead of clipping the buyer's
    information; what is signed stays together. */
-.page { height:auto; min-height:297mm; overflow:visible; }
+.page { height:auto; min-height:297mm; overflow:visible; box-decoration-break:clone; }  /* page 2 keeps the margins */
 .signs, .note { break-inside:avoid; }
 </style>
 </head>

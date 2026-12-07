@@ -75,11 +75,13 @@ class LayoutTest(unittest.TestCase):
 
     def test_many_rabbits_move_the_buyers_information_to_a_second_page_and_clip_nothing(self):
         """One sheet per sale (Jonas's open question 6): the sheet grows onto page 2 rather than cut the information."""
-        document = forsaljningsbevis.render(_rabbits(12), **sheet(**VARIANTS["i-forvag-okand"]))
+        document = forsaljningsbevis.render(_rabbits(6), **sheet(**VARIANTS["i-forvag-okand"]))
         self.assertEqual(len(document.pages), 2)
         on_page = [{c for b in _boxes(page._page_box) for c in _classes(b)} for page in document.pages]  # noqa: SLF001
         self.assertIn("signs", on_page[0])  # what is signed stays on the first page
         self.assertIn("info", on_page[1])
+        tops = [b.border_box_y() for b in _boxes(document.pages[1]._page_box) if "info" in _classes(b)]  # noqa: SLF001
+        self.assertGreaterEqual(min(tops) * MM, 11 - 0.01)  # page 2 keeps the sheet's top margin, for the printer
 
     def test_a_long_value_wraps_inside_the_page(self):
         long = {**SELLER, "name": "Exempelgårdens naturbruksskola " * 6, "address": "En lång gatuadress 1, " * 8}
