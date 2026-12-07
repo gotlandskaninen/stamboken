@@ -14,6 +14,7 @@ import {
   cleanup,
   fireEvent,
   waitFor,
+  within,
 } from "@testing-library/react";
 import {
   MAX_RABBITS,
@@ -82,7 +83,22 @@ const RABBITS = [
   { number: null, name: "Unge", alive: true }, // a kit on the litter list, not numbered yet
 ];
 
-function open(individuals: unknown[] = RABBITS) {
+/** Answer one of the dialog's questions, by its wording. */
+function choose(question: RegExp, answer: "Ja" | "Nej") {
+  fireEvent.click(
+    within(screen.getByRole("group", { name: question })).getByLabelText(
+      answer,
+    ),
+  );
+}
+/** Printed ahead knowing neither the buyer nor the day: both questions answered Nej. */
+function answerAhead() {
+  choose(/köparens namn och adress/, "Nej");
+  choose(/säljdagen/, "Nej");
+}
+const AHEAD = { besattning: "G1", saljare: 7, pa_plats: false };
+
+function open(individuals: unknown[] = RABBITS, answered = true) {
   herdQuery.mockReturnValue({
     data: { individuals },
     isLoading: false,
@@ -97,20 +113,23 @@ function open(individuals: unknown[] = RABBITS) {
       individualNumber="G1-2112"
     />,
   );
+  if (answered) answerAhead();
 }
 
 const downloadButton = () =>
   screen.getByRole("button", {
     name: "Ladda ner försäljningsbevis (PDF)",
   }) as HTMLButtonElement;
-/** The address the download fetches, after a click. */
+/** What the download posts, after a click: always to the one address, the rest in the body. */
 async function fetched() {
   fetchMock.mockResolvedValue(
     new Response(new Blob(["%PDF"]), { status: 200 }),
   );
   fireEvent.click(downloadButton());
   await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-  return fetchMock.mock.calls[0][0] as string;
+  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect([url, init.method]).toEqual(["/api/v2/forsaljningsbevis.pdf", "POST"]);
+  return JSON.parse(init.body as string);
 }
 const checked = (label: string) =>
   (screen.getByLabelText(label) as HTMLInputElement).checked;
@@ -126,9 +145,7 @@ describe("SalesCertificateDialog", () => {
     expect(checked("G1-2112 Saga")).toBe(true);
     expect(screen.queryByLabelText("G1-2010 Borta")).toBeNull();
     expect(screen.queryByText(/Unge/)).toBeNull();
-    expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&saljare=7",
-    );
+    expect(await fetched()).toEqual({ ...AHEAD, nummer: ["G1-2112"] });
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(saved).toHaveBeenCalledOnce();
     expect((saved.mock.contexts[0] as HTMLAnchorElement).download).toBe(
@@ -139,9 +156,10 @@ describe("SalesCertificateDialog", () => {
   it("puts several rabbits for one buyer on one download, in the list's order", async () => {
     open();
     fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
-    expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&nummer=G1-2112&saljare=7",
-    );
+    expect(await fetched()).toEqual({
+      ...AHEAD,
+      nummer: ["G1-2111", "G1-2112"],
+    });
   });
 
   it("keeps the herd it listed the rabbits in if the page moves the rabbit meanwhile", async () => {
@@ -160,10 +178,9 @@ describe("SalesCertificateDialog", () => {
       />
     );
     const { rerender } = render(dialog("G1"));
+    answerAhead();
     rerender(dialog("G2")); // the page refreshed: the rabbit now stands in G2
-    expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&saljare=7",
-    );
+    expect(await fetched()).toEqual({ ...AHEAD, nummer: ["G1-2112"] });
     expect(herdQuery).not.toHaveBeenCalledWith(
       { herd: "G2", mode: "prod" },
       expect.anything(),
@@ -184,18 +201,45 @@ describe("SalesCertificateDialog", () => {
     fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
     fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
     expect(screen.queryByLabelText("G1-2112 Saga")).toBeNull();
-    expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&nummer=G1-2112&saljare=7",
-    );
+    expect(await fetched()).toEqual({
+      ...AHEAD,
+      nummer: ["G1-2111", "G1-2112"],
+    });
     // still shown, so that the seller can take it off after the server's refusal
     fetchMock.mockReset();
     fireEvent.click(
       screen.getByLabelText("G1-2112 (finns inte längre i listan)"),
     );
     expect(screen.queryByLabelText(/^G1-2112/)).toBeNull();
-    expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&saljare=7",
+    expect(await fetched()).toEqual({ ...AHEAD, nummer: ["G1-2111"] });
+  });
+
+  it("prints what the seller knows of the buyer and the day, after both questions", async () => {
+    open(RABBITS, false);
+    expect(downloadButton().disabled).toBe(true); // the questions first
+    choose(/köparens namn och adress/, "Ja");
+    fireEvent.change(screen.getByLabelText("Köparens namn"), {
+      target: { value: "Olle Provberg" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("Postadress (gata, postnummer och ort)"),
+      { target: { value: "Byvägen 5, 622 54 Roma" } },
     );
+    expect(downloadButton().disabled).toBe(true);
+    choose(/säljdagen/, "Ja");
+    fireEvent.change(screen.getByLabelText("Säljdatum"), {
+      target: { value: "2027-03-17" },
+    });
+    expect(await fetched()).toEqual({
+      ...AHEAD,
+      nummer: ["G1-2112"],
+      kopare: {
+        namn: "Olle Provberg",
+        adress: "Byvägen 5, 622 54 Roma",
+        nr: "",
+      },
+      datum: "2027-03-17",
+    });
   });
 
   it("shows the server's refusal instead of a broken file", async () => {
@@ -236,7 +280,7 @@ describe("SalesCertificateDialog", () => {
     fireEvent.click(screen.getByLabelText("G1-3001")); // one fewer frees the rest again
     expect((last as HTMLInputElement).disabled).toBe(false);
     fireEvent.click(screen.getByLabelText("G1-3001"));
-    expect((await fetched()).match(/nummer=/g)).toHaveLength(MAX_RABBITS);
+    expect((await fetched()).nummer).toHaveLength(MAX_RABBITS);
   });
 
   it("asks about the seller's contact while no choice is made in Min profil", async () => {
@@ -247,10 +291,12 @@ describe("SalesCertificateDialog", () => {
     expect(
       screen.getByRole("link", { name: "Min profil" }).getAttribute("href"),
     ).toBe("/stamboken/profil");
-    fireEvent.click(screen.getByLabelText("Ja"));
-    expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&saljare=7&kontakt=ja",
-    );
+    choose(/kontaktuppgifter/, "Ja");
+    expect(await fetched()).toEqual({
+      ...AHEAD,
+      nummer: ["G1-2112"],
+      kontakt: "ja",
+    });
   });
 
   it("asks again when a refetch shows another account", () => {
@@ -269,7 +315,8 @@ describe("SalesCertificateDialog", () => {
         individualNumber="G1-2112"
       />,
     );
-    fireEvent.click(screen.getByLabelText("Ja"));
+    answerAhead();
+    choose(/kontaktuppgifter/, "Ja");
     expect(downloadButton().disabled).toBe(false);
     // another login in the same browser: the contact now is another account's
     contactQuery.mockReturnValue({
@@ -285,9 +332,13 @@ describe("SalesCertificateDialog", () => {
       />,
     );
     expect(downloadButton().disabled).toBe(true);
-    expect((screen.getByLabelText("Ja") as HTMLInputElement).checked).toBe(
-      false,
-    );
+    expect(
+      (
+        within(
+          screen.getByRole("group", { name: /kontaktuppgifter/ }),
+        ).getByLabelText("Ja") as HTMLInputElement
+      ).checked,
+    ).toBe(false);
   });
 
   it("blocks printing when a fetch answers for another account than the page's", () => {
@@ -316,6 +367,7 @@ describe("SalesCertificateDialog", () => {
       />
     );
     const { rerender } = render(dialog());
+    answerAhead();
     expect(downloadButton().disabled).toBe(false);
     account.id = 8; // the page's user and the fetch both become another account
     contactQuery.mockReturnValue({
@@ -345,7 +397,9 @@ describe("SalesCertificateDialog", () => {
     contact(false);
     open();
     screen.getByText(/Dina kontaktuppgifter står inte med på beviset/);
-    expect(screen.queryByLabelText("Ja")).toBeNull();
+    expect(
+      screen.queryByRole("group", { name: /kontaktuppgifter/ }),
+    ).toBeNull();
     expect(downloadButton().disabled).toBe(false);
   });
 
@@ -359,13 +413,17 @@ describe("SalesCertificateDialog", () => {
     open();
     expect(contactQuery).toHaveBeenCalledWith("G1", expect.anything());
     screen.getByText("Organisationens kontaktuppgifter står med på beviset.");
-    expect(screen.queryByLabelText("Ja")).toBeNull();
+    expect(
+      screen.queryByRole("group", { name: /kontaktuppgifter/ }),
+    ).toBeNull();
     expect(downloadButton().disabled).toBe(false);
     cleanup();
     shown("hushall", null, { phone: "", email: "", address: "" });
     open();
     screen.getByText(/be huvudmedlemmen tillåta det under sin profil/);
-    expect(screen.queryByLabelText("Ja")).toBeNull();
+    expect(
+      screen.queryByRole("group", { name: /kontaktuppgifter/ }),
+    ).toBeNull();
     expect(downloadButton().disabled).toBe(false);
     cleanup();
     shown("hushall", true);
@@ -387,7 +445,7 @@ describe("SalesCertificateDialog", () => {
 
   it("sends the test environment to the real Stamboken", () => {
     mode.value = "demo";
-    open();
+    open(RABBITS, false);
     expect(herdQuery).toHaveBeenCalledWith(
       { herd: "G1", mode: "prod" },
       { skip: true, refetchOnMountOrArgChange: true },
