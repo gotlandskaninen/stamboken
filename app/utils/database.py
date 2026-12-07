@@ -5444,7 +5444,8 @@ def migrate_64_to_65():
 def migrate_65_to_66():
     """hbuser.contact_on_bevis: the seller's choice to print their contact on sales certificates, NULL until chosen."""
     with DATABASE.atomic():
-        DATABASE.execute_sql("ALTER TABLE hbuser ADD COLUMN IF NOT EXISTS contact_on_bevis BOOLEAN")
+        if "contact_on_bevis" not in {c.name for c in DATABASE.get_columns("hbuser")}:  # SQLite has no IF NOT EXISTS
+            DATABASE.execute_sql("ALTER TABLE hbuser ADD COLUMN contact_on_bevis BOOLEAN")
         # Re-attach the audit triggers with the column left out of the row copy and of change detection
         # (AUDITED_TABLES), also when a replay finds the column already there. Idempotent.
         _create_audit_table_and_triggers()

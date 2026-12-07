@@ -225,10 +225,21 @@ class ForsaljningsbevisTest(DatabaseTest):
             db.User.update(contact_on_bevis=choice).where(db.User.id == self.owner.id).execute()
             self.assertEqual(self.get("G1-2111", kontakt=answer).status_code, 200)
             self.assertEqual(self.seller(), printed, (choice, answer))
-        # a yes asked of another account, before a change of login in the same browser, prints nothing
-        db.User.update(contact_on_bevis=None).where(db.User.id == self.owner.id).execute()
-        self.assertEqual(self.get("G1-2111", kontakt="ja", saljare=self.manager.id).status_code, 200)
-        self.assertEqual(self.seller(), blank)
+
+    def test_a_change_of_login_since_the_dialog_opened_prints_nothing(self):
+        """The dialog names the account it showed: neither another account's saved choice nor an answer given for
+        the first is used for the account now logged in."""
+        db.User.update(contact_on_bevis=True).where(db.User.id == self.owner.id).execute()
+        self.login("owner")
+        response = self.get("G1-2111", kontakt="ja", saljare=self.manager.id)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("Ladda om sidan", response.get_json()["detail"])
+        self.pdf.assert_not_called()
+        self.assertEqual(self.logged(), [])
+        url = "/api/v2/forsaljningsbevis/kontakt"
+        self.assertEqual(self.client.put(url, json={"show": False, "saljare": self.manager.id}).status_code, 409)
+        self.assertIs(db.User.get_by_id(self.owner.id).contact_on_bevis, True)  # unchanged
+        self.assertEqual(self.client.put(url, json={"show": False, "saljare": self.owner.id}).status_code, 200)
 
     def test_a_seller_without_a_person_row(self):
         db.User.update(fullname="Gun Ansvarig", contact_on_bevis=True).where(db.User.id == self.manager.id).execute()

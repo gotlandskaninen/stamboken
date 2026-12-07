@@ -86,11 +86,14 @@ def forsaljningsbevis_pdf():
         return problem(400, "Ogiltig begäran", "Ange besättningen som kaninerna valdes i.")
     # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
     # another's seller.
-    # The seller's choice in Min profil; until they have made one, the dialog's answer for this certificate, and no
-    # contact without an answer.
+    # The dialog names the account it showed: after a change of login in the same browser, nothing is printed for
+    # another account, neither by its saved choice nor by an answer given for the first.
+    if request.args.get("saljare", str(current_user.id)) != str(current_user.id):
+        return _another_account()
+    # The seller's choice in Min profil; until they have made one, the dialog's answer, and no contact without one.
     contact = current_user.contact_on_bevis
-    if contact is None:  # the answer counts only for the account it was asked of: not after a change of login
-        contact = request.args.get("kontakt") == "ja" and request.args.get("saljare") == str(current_user.id)
+    if contact is None:
+        contact = request.args.get("kontakt") == "ja"
     with snapshot_read():
         refused, (rabbits, seller, herd) = _sellable(numbers, request.args.get("besattning"), contact)
     if refused:
@@ -145,6 +148,10 @@ def _sellable(numbers, listed_in, contact):
     return None, (rabbits, seller, herd.herd)
 
 
+def _another_account():
+    return problem(409, "Annan inloggning", "Du är inloggad som någon annan än när sidan öppnades. Ladda om sidan.")
+
+
 def _person():
     """The person who prints is the seller (Jonas 2026-12-07), a family member or keeper with access too, not the
     main member: their own person row (an account has at most one, idx_member_user_unique)."""
@@ -170,9 +177,12 @@ def forsaljningsbevis_kontakt():
     """`show` is null until the seller has chosen; the print dialog then asks each time (Jonas 2026-12-07)."""
     show = current_user.contact_on_bevis
     if request.method == "PUT":
-        show = (request.get_json(silent=True) or {}).get("show")
+        body = request.get_json(silent=True) or {}
+        show = body.get("show")
         if not isinstance(show, bool):
             return problem(400, "Ogiltig begäran", "show måste vara true eller false.")
+        if body.get("saljare", current_user.id) != current_user.id:  # a page left from before a change of login
+            return _another_account()
         User.update(contact_on_bevis=show).where(User.id == current_user.id).execute()
         logger.info(f"User:{current_user.id} set contact_on_bevis={show}")  # the audit log leaves the choice out
     return jsonify({"show": show, "kontakt": _contact(_person()), "saljare": current_user.id})
