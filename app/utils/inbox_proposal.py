@@ -146,42 +146,12 @@ def _count(text):
     return int(match[1]) if match else None
 
 
-def _letters(name):
-    return re.sub(r"[^A-Z]", "", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().upper())
-
-
 def _same_name(a, b):
-    a, b = _letters(a), _letters(b)
+    a, b = (
+        re.sub(r"[^A-Z]", "", unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().upper())
+        for s in (a, b)
+    )
     return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
-
-
-_PARTICLES = {"", "AV", "V", "VON", "VAN", "FRAN", "I"}
-
-
-def _told_apart(read, own, other):
-    """
-    `read` names `own` and not `other` by the words the two do not share: a kennel name, whole or cut short, tells
-    nothing, and nor does an initial both names begin with.
-    """
-    # A particle tells nothing, however spelled: "von" in one name and "v." in its littermate's (Opus, round 3).
-    read, own, other = ([w for w in map(_letters, name.split()) if w not in _PARTICLES] for name in (read, own, other))
-
-    def alike(a, b):
-        return a == b or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
-
-    # Shared also when the register spells it two ways ("EKUDDEN", "EKUDEN"; Codex, round 4).
-    shared = {w for w in own if any(alike(w, o) for o in other)} | {o for o in other if any(alike(o, w) for w in own)}
-    own, other = ([w for w in words if w not in shared] for words in (own, other))
-    # A word cut from or misread for a shared one goes, never one that merely holds it ("AV" is in "GUSTAV"), nor the
-    # rabbit's own ("BO" is in "BODA").
-    read = [w for w in read if w in own or not any(w in s or alike(w, s) for s in shared)]
-    # The read is the rabbit's name: cut from it, nearly it, or each of its words whole ("Max av Berga" for a "Max"
-    # registered bare; Opus, round 4); never its name inside a word: "LO" in "LOKI", a littermate's misread, and "BO"
-    # in "STORABODA", the kennel name (Codex, round 3).
-    whole = bool(own) and all(any(alike(o, r) for r in read) for o in own)
-    read, own, other = ("".join(words) for words in (read, own, other))
-    near = bool(read) and (whole or read in own or alike(read, own))
-    return near and not _same_name(read, other)
 
 
 def _has_certificate(rabbit):
@@ -196,9 +166,7 @@ def _littermate_doubt(rabbit, name):
     """
     Littermates share their parents and their birth date, so nothing in the pedigree tells them apart, and a
     misread individual digit lands exactly on one. A rabbit with a littermate of its sex (or of an unknown sex)
-    is therefore only told apart by its name: the doubt, unless the name read is its own and nearer it than any
-    such littermate's by what their names do not share. A litter often shares a kennel name ("… von Ekudden"):
-    every name in it is alike, and the kennel name alone is anyone's.
+    is therefore only told apart by its name: the doubt, unless the name read is its own and no such littermate's.
     """
     if rabbit.breeding_id is None:
         return None
@@ -208,9 +176,13 @@ def _littermate_doubt(rabbit, name):
     alike = [m for m in mates if not (rabbit.sex and m.sex) or _sex(m.sex) == _sex(rabbit.sex)]
     if not alike:
         return None
-    if name and rabbit.name and _same_name(name, rabbit.name):
-        if all(_told_apart(name, rabbit.name, m.name or "") for m in alike):
-            return None
+    if (
+        name
+        and rabbit.name
+        and _same_name(name, rabbit.name)
+        and not any(_same_name(name, m.name or "") for m in alike)
+    ):
+        return None
     return f"{rabbit.number} har ett kullsyskon av samma kön, och namnet på intyget skiljer dem inte åt"
 
 

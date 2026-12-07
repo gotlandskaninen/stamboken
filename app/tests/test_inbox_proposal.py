@@ -296,47 +296,6 @@ class TestPedigree(ProposalTest):
         proposal = self.propose(reading(far=ancestor("G9003", "2311")))
         self.assertIn("Far: G9003-2311 har ett kullsyskon av samma kön", " ".join(self.texts(proposal, False)))
 
-    def test_a_kennel_name_shared_by_the_litter_still_tells_it_apart(self):
-        # "Max von Ekudden" and "Mats von Ekudden" are alike by their shared kennel name; the name read is Max's
-        # when it is nearer his than his brother's, and the kennel name alone is either's (Codex 2026-12-06).
-        for number, name in (("G9003-2311", "Max von Ekudden"), ("G9003-2312", "Mats von Ekudden")):
-            db.Individual.update(name=name).where(db.Individual.number == number).execute()
-        for name, source in (
-            ("Max von Ekudden", "läst"),
-            ("Max v. Ekuden", "läst"),
-            ("Mats von Ekudden", "osäker"),
-            ("von Ekudden", "osäker"),
-            ("von Ekudd", "osäker"),  # Codex 2026-12-06, round 2: cut short, the kennel name is still anyone's
-            ("M von Ekudden", "osäker"),  # the initial both names begin with
-            ("", "osäker"),
-        ):
-            with self.subTest(name=name):
-                proposal = self.propose(reading(far=ancestor("G9003", "2311", name)))
-                self.assertEqual(self.source(proposal, "father")[0], source)
-
-    def test_a_name_inside_a_littermates_is_no_name_of_its_own(self):
-        # Opus 2026-12-06, round 2: what the names do not share is compared as before the kennel names (_same_name).
-        for read, own, other, apart in (
-            ("Bella", "Bella", "Bellan", False),
-            ("Kanel", "Kanel", "Kanela", False),
-            ("Anna", "Anna", "Annabella", False),
-            ("Bella", "Bella von Ekudden", "Stella", True),
-            ("Gustav av Berga", "Gustav av Berga", "Greta av Berga", True),  # "AV" in "GUSTAV" (advisor, round 2)
-            ("Yvonne von Ekudden", "Yvonne von Ekudden", "Max von Ekudden", True),
-            ("Loki av Berga", "Lo av Berga", "Loke av Berga", False),  # nearer the brother (Codex, round 3)
-            ("Stora-Boda", "Bo av Stora Boda", "Max av Stora Boda", False),  # the kennel name, read as one word
-            ("A. v. Ekudden", "Ida von Ekudden", "Annie v. Ekudden", False),  # a particle spelled two ways (Opus)
-            ("von Ekudden", "Max von Ekudden", "Mats v. Ekudden", False),
-            ("Max v. Ekudden", "Max von Ekudden", "Mats v. Ekudden", True),
-            ("av Ekudden", "Max av Ekudden", "Mats v. Ekuden", False),  # the register spells it two ways (Codex)
-            ("Bo av Stora Boda", "Bo av Stora Boda", "Max von Stora Boda", True),  # "BO" in "BODA", but its own
-            ("Ida av Idala", "Ida av Idala", "Eva av Idala", True),
-            ("Max av Berga", "Max", "Mats", True),  # the register without the kennel name (Opus, round 4)
-            ("Max hane", "Max", "Mats", True),
-        ):
-            with self.subTest(read=read, other=other):
-                self.assertEqual(inbox_proposal._told_apart(read, own, other), apart)
-
     def test_a_littermate_of_the_other_sex_or_name_is_caught(self):
         for number, name in (("2312", "Max"), ("2313", "Max")):  # Mats is a brother, Maja a sister of Max
             with self.subTest(number):
