@@ -38,7 +38,10 @@ describe("Blanketter", () => {
     expect(mocks.getUser).toHaveBeenCalledWith(true);
     expect(
       screen.getAllByRole("link").map((a) => a.getAttribute("href")),
-    ).toEqual(["/api/v2/blanketter/datormall.pdf", "/kopa-och-salja"]);
+    ).toEqual([
+      "/api/v2/blanketter/datormall.pdf",
+      "/api/v2/blanketter/publik/forsaljningsbevis.pdf",
+    ]);
     expect(screen.queryByText(/Tomt försäljningsbevis/)).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "HEAD" });
