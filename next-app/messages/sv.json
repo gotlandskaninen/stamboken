@@ -370,6 +370,7 @@
       "contactOff": "Dina kontaktuppgifter står inte med på beviset.",
       "changeInProfile": "Ändra under Min profil.",
       "contactLoadError": "Kunde inte hämta dina uppgifter för beviset.",
+      "otherAccount": "Du är inloggad som någon annan än när sidan öppnades. Ladda om sidan.",
       "notInDemo": "Skriv ut försäljningsbeviset i den riktiga Stamboken, inte i testmiljön.",
       "print": "Skriv ut försäljningsbevis",
       "sellNote": "Försäljningsbeviset skrivs ut före försäljningen och fylls i medan köparen är hos dig. Använder köparen Stamboken behövs inget bevis."

@@ -24,6 +24,7 @@ const mode = vi.hoisted(() => ({ value: "prod" }));
 const herdQuery = vi.hoisted(() => vi.fn());
 const contactQuery = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/mode-context", () => ({ useMode: () => mode.value }));
+vi.mock("@/lib/user-context", () => ({ useOptionalUser: () => ({ id: 7 }) }));
 vi.mock("@/redux/api/apiSlice", () => ({
   useFetchHerdQuery: herdQuery,
   useFetchBevisContactQuery: contactQuery,
@@ -285,6 +286,16 @@ describe("SalesCertificateDialog", () => {
     expect((screen.getByLabelText("Ja") as HTMLInputElement).checked).toBe(
       false,
     );
+  });
+
+  it("blocks printing when a fetch answers for another account than the page's", () => {
+    contactQuery.mockReturnValue({
+      data: { show: true, kontakt: KONTAKT, saljare: 8 }, // another login, then a retry
+      isLoading: false,
+    });
+    open();
+    expect(downloadButton().disabled).toBe(true);
+    screen.getByText(/Ladda om sidan/);
   });
 
   it("does not print without knowing whose certificate it is, and offers a retry", () => {

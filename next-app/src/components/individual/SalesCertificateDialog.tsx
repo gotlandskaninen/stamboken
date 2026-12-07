@@ -17,6 +17,7 @@ import NextLink from "next/link";
 import { useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { useOptionalUser } from "@/lib/user-context";
 import {
   useFetchBevisContactQuery,
   useFetchHerdQuery,
@@ -80,7 +81,12 @@ export function SalesCertificateDialog({
     skip: !open || demo,
     refetchOnMountOrArgChange: true,
   });
+  // The account the page was opened for: a fetch that answers for another (a login changed in another tab, then
+  // a retry or refetch) blocks printing until the page is reloaded.
+  const pageAccount = useOptionalUser()?.id;
   const contact = contactQuery.data;
+  const otherAccount =
+    !!contact && pageAccount !== undefined && contact.saljare !== pageAccount;
   const contactLines = contact
     ? [
         contact.kontakt.phone,
@@ -134,7 +140,7 @@ export function SalesCertificateDialog({
           ["besattning", herd],
           ...ordered.map((n) => ["nummer", n]),
           // the account the dialog showed: the server refuses after a change of login (409)
-          ["saljare", String(contact?.saljare)],
+          ["saljare", String(pageAccount ?? contact?.saljare)],
           ...(ask && answer ? [["kontakt", answer]] : []),
         ])}`,
         { credentials: "include" },
@@ -294,6 +300,15 @@ export function SalesCertificateDialog({
             )}
           </Box>
         )}
+        {!demo && otherAccount && (
+          <Alert
+            severity="error"
+            sx={{ mt: 2 }}
+            data-testid="bevis-other-account"
+          >
+            {t("individual.bevis.otherAccount")}
+          </Alert>
+        )}
         {!demo && contactQuery.isError && (
           <Alert
             severity="error"
@@ -345,6 +360,7 @@ export function SalesCertificateDialog({
               !ordered.length ||
               busy ||
               !contact || // the account the dialog shows: the server prints for no other
+              otherAccount ||
               contactQuery.isFetching || // a choice changed in Min profil since the last opening
               (ask && !answer)
             }
