@@ -79,13 +79,18 @@ describe("BevisKontaktClient", () => {
     await vi.waitFor(() => expect(family.checked).toBe(true));
   });
 
-  it("tells a family member that the main member decides, and asks nothing", () => {
+  it("tells a family member that the main member decides, and keeps their own choice for other herds", () => {
     render(
       <BevisKontaktClient profile={{ ...PROFILE, roll: "familjemedlem" }} />,
     );
     screen.getByText(/Fråga huvudmedlemmen om du vill att de står med/);
-    expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("switch")).toBeNull();
+    screen.getByText(/Säljer du från en besättning utanför hushållet/);
+    screen.getByRole("button", { name: "Alltid med" });
+    expect(
+      screen.queryByLabelText(
+        "Familjemedlemmar får skriva ut besättningens kontaktuppgifter",
+      ),
+    ).toBeNull();
   });
 
   it("says that an organisation's contact is always on its certificates", () => {
