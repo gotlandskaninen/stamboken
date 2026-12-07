@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   emptyState,
   fromBody,
+  dayError,
   deathDateOk,
   editClears,
   incompleteText,
@@ -585,5 +586,33 @@ describe("saleIsProposal (#329, the server's _keeps)", () => {
     expect(saleIsProposal(false, false, sale, undefined)).toBe(true);
     expect(saleIsProposal(false, true, { ...sale, dag: 15 }, sent)).toBe(true);
     expect(saleIsProposal(false, false, sale, sent)).toBe(false); // the report holds it (FB5)
+  });
+});
+
+describe("dayError", () => {
+  it("takes a day the month has, by the real calendar", () => {
+    const d = (ar: number, manad: number | null, dag: number | null) =>
+      dayError({ ar, manad, dag });
+    expect(d(2026, 2, 28)).toBeNull();
+    expect(d(2026, 2, 29)).toBe("Skriv en dag från 1 till 28.");
+    expect(d(2028, 2, 29)).toBeNull(); // a leap year
+    expect(d(2026, 4, 31)).toBe("Skriv en dag från 1 till 30.");
+    expect(d(2026, 3, 45)).toBe("Skriv en dag från 1 till 31.");
+    expect(d(2026, 3, 0)).toBe("Skriv en dag från 1 till 31.");
+    expect(d(2026, 3, null)).toBeNull(); // the day is optional
+    expect(d(2026, null, 5)).toBeNull(); // "Välj månad." says what is missing
+  });
+
+  it("keeps a row with an impossible day from being done", () => {
+    const e: Entry = {
+      val: "dod",
+      vikt: "",
+      ej_vagd: null,
+      hull: null,
+      dod: { ar: 2026, manad: 4, dag: 31, slaktad: false, anteckning: "" },
+      sald: null,
+    };
+    expect(isDone(rabbit(1), e, false)).toBe(false);
+    expect(incompleteText(e)).toBe("Skriv en dag från 1 till 30.");
   });
 });

@@ -3122,3 +3122,52 @@ describe("ReportForm", () => {
     expect(screen.queryByRole("button", { name: "Lägg till kull" })).toBeNull();
   });
 });
+
+describe("a day the month lacks, and an answer the server cannot read", () => {
+  const described = (el: HTMLElement) =>
+    document.getElementById(el.getAttribute("aria-describedby") ?? "")
+      ?.textContent;
+  const dayOfDeath = (day: string) => {
+    choose(2, "Död");
+    fireEvent.change(within(row(2)).getByLabelText("År"), {
+      target: { value: "2026" },
+    });
+    fireEvent.change(within(row(2)).getByLabelText("Månad (frivillig)"), {
+      target: { value: "2" },
+    });
+    const field = within(row(2)).getByLabelText("Dag (frivillig)");
+    fireEvent.change(field, { target: { value: day } });
+    return field;
+  };
+
+  it("says so at the day, holds the row back from Skicka and names the rabbit in the box", async () => {
+    const a = actions();
+    // the server's answer to a row Skicka holds back (test_unchosen_rabbit_is_not_done)
+    a.dryRun.mockImplementation(() =>
+      ok({
+        ok: false,
+        refusals: [{ individual_id: 2, code: "inte_klar", message: "x" }],
+        warnings: [],
+      }),
+    );
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    const day = dayOfDeath("30");
+    expect(day.getAttribute("aria-invalid")).toBe("true");
+    expect(described(day)).toBe("Skriv en dag från 1 till 28.");
+    send();
+    const box = (await screen.findByText("1 kanin är inte klar")).closest(
+      "div",
+    )!;
+    expect(within(box).getByRole("link", { name: /G9001-2/ })).toBeTruthy();
+    expect(box.textContent).toContain("Skriv en dag från 1 till 28.");
+    const body = a.dryRun.mock.calls[0][2] as Submission;
+    expect(body.rabbits["2"]).toBeUndefined(); // the server never sees 30 February
+  });
+
+  it("takes the day once the month has it", () => {
+    render(<ReportForm env="demo" view={view()} actions={actions()} />);
+    const day = dayOfDeath("28");
+    expect(day.getAttribute("aria-invalid")).toBe("false");
+    expect(within(row(2)).queryByText(/Skriv en dag/)).toBeNull();
+  });
+});
