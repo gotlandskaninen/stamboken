@@ -16,6 +16,11 @@ const BLANKETTER = [
     rubrik: "Datormallen för genbanksintyg",
     text: "För dig som skriver pappersintyg på datorn. Fyll i fälten och skriv ut sida 1 på föreningens numrerade intygspapper i verklig storlek (100 %). Sida 2 är försäljningsbeviset och skrivs ut på vanligt papper.",
   },
+  {
+    namn: "forsaljningsbevis",
+    rubrik: "Tomt försäljningsbevis",
+    text: "Fylls i för hand när en kanin får ny ägare. Skriv ut i A4.",
+  },
 ];
 
 /**
@@ -91,13 +96,6 @@ export default async function BlanketterPage() {
                 </p>
               </section>
             ))}
-            <p className={styles.intro}>
-              Det tomma försäljningsbeviset är öppet för alla:{" "}
-              <a href="/api/v2/blanketter/publik/forsaljningsbevis.pdf">
-                ladda ner det här
-              </a>
-              .
-            </p>
             <p className={styles.intro}>
               Skickar du något på papper med posten går det till
               genbanksansvarig för rasen.
