@@ -1444,9 +1444,14 @@ Genbanksansvariga i genbanken får notisen `ny_post`, inte hjälparna.
 arkiveras originalet först, som i `flask certificates reissue-v1`. Saknas originalet, eller är det ett annat intygs
 fil, ger den 409 och skriver ingenting; går S3 inte att nå ger den 503.
 
+Efter ett godkänt ärende rättar genbanksansvarig för kaninens genbank, eller admin, intyget med **Rätta intyget**
+(`POST /api/v2/certificates/correct/{nummer}`, #375). Det nya intyget har uppfödaren kvar som intygare och raden
+"Rättat av", och auditloggen får en rad om vem som rättade. Ett v1-intyg rättas inte så (409).
+
 Kaninen (`GET /api/v2/individual/{nummer}`) har `sex_editor` (`true` för den som avgör ärenden),
 `sex_by_request` (`true` för den som har kaninen men bara får ändra könet genom ett ärende),
-`can_issue_certificate` (`true` för uppfödaren, som uppdaterar intyget) och `sex_request`, det öppna ärendet
+`can_issue_certificate` (`true` för uppfödaren, som uppdaterar intyget), `can_correct_certificate` (`true` för
+genbanksansvarig och admin, som rättar det) och `sex_request`, det öppna ärendet
 eller `null`:
 `{"item_id": 12, "before": "female", "after": "male", "received_at": "…", "sender": "Testa Testsson"}`. Det visas för den som
 får ändra kaninen; `sender` bara för en `sex_editor`.

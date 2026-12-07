@@ -66,8 +66,9 @@ EVENTS = {
         _ISSUERS,
     ),
     Event.ISSUE_PDF: (
-        "`generate_and_store` (POST /api/v2/certificates/issue, PATCH .../update)",
-        _ISSUERS,
+        "`generate_and_store` (POST /api/v2/certificates/issue, PATCH .../update, POST .../correct)",
+        f"{_ISSUERS}; en rättelse (POST .../correct, #375): genbanksansvarig för genbanken och admin, med uppfödaren"
+        " kvar som intygare",
     ),
 }
 

@@ -24,4 +24,4 @@ stateDiagram-v2
 | `assign_paper` | `AssignPaperCertificate` (PATCH /api/individual, PATCH /api/individual/{number}) | manager, admin; ägare bara utan intyg |
 | `clear_paper` | `AssignPaperCertificate` med tomt nummer (samma anrop) | manager, admin; ägare bara utan intyg |
 | `issue_number` | `IssueDigitalCertificate`, `assign_certificate_number` | den som har tillgång till uppfödarbesättningen (ägare, huvudmedlem, familj, skötare); inte manager eller admin |
-| `issue_pdf` | `generate_and_store` (POST /api/v2/certificates/issue, PATCH .../update) | den som har tillgång till uppfödarbesättningen (ägare, huvudmedlem, familj, skötare); inte manager eller admin |
+| `issue_pdf` | `generate_and_store` (POST /api/v2/certificates/issue, PATCH .../update, POST .../correct) | den som har tillgång till uppfödarbesättningen (ägare, huvudmedlem, familj, skötare); inte manager eller admin; en rättelse (POST .../correct, #375): genbanksansvarig för genbanken och admin, med uppfödaren kvar som intygare |

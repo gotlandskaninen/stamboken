@@ -620,6 +620,14 @@ genbanksansvarig har godkänt eller avslagit ändringen får du en notis och ett
 kaninens sida. Där klickar du **Godkänn**, eller **Avslå** och skriver varför.
 Ärendet finns också i inkorgen, med en länk till kaninen.
 
+Kan eller får uppfödaren inte uppdatera intyget, till exempel för att kaninen
+är såld eller uppfödaren har slutat, klickar du som genbanksansvarig
+**Rätta intyget** under intyget. Kaninen får ett nytt intyg med uppgifterna som
+de är nu. Uppfödaren står kvar under **Intygas av**, och under det står
+"Rättat av" med ditt namn och datum och vilket intyg det ersätter. Det gamla
+intyget slutar gälla. Knappen finns bara för ett digitalt intyg som har
+kontrollsidan.
+
 Vill du ångra: klicka **Avsluta** och sedan **Kasta bort** i frågan "Kasta bort
 ändringar?". Utkast sparas i webbläsaren, så en påbörjad redigering öppnas igen
 nästa gång du besöker sidan.
