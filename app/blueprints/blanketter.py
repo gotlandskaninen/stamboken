@@ -14,6 +14,7 @@ import utils.settings as settings
 from flask import Blueprint, jsonify, make_response, request, send_file
 from flask_login import current_user
 from utils.database import (
+    DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
     Herd,
     Individual,
@@ -126,7 +127,8 @@ def _sellable(numbers, listed_in, answer):
     rabbits = {i.number: i for i in found}
     # The same right as the sale itself (User.can_transfer); an unknown number gets the same answer, so that the
     # address tells no one which numbers exist.
-    if any(n not in rabbits or not current_user.can_transfer(rabbits[n].id) for n in numbers):
+    user = User.get_by_id(current_user.id)  # the rights as they stand in this snapshot, not at the request's start
+    if any(n not in rabbits or not user.can_transfer(rabbits[n].id) for n in numbers):
         return problem(
             403, "Åtkomst nekad", "Du kan bara skriva ut försäljningsbevis för kaniner du kan sälja."
         ), nothing
@@ -227,11 +229,11 @@ def _address(household):
     return ", ".join(filter(None, (household.address, town)))
 
 
-def _may_print_for(herd):
+def _may_print_for(herd, user):
     """The right to sell in a herd, as User.can_transfer has it for a rabbit in it."""
-    if current_user.is_admin or herd.genebank_id in (current_user.is_manager or []):
+    if user.is_admin or herd.genebank_id in (user.is_manager or []):
         return True
-    return herd.herd not in OUTSIDE_GENEBANK_HERDS and herd.id in current_user.effective_herd_ids()
+    return herd.herd not in OUTSIDE_GENEBANK_HERDS and herd.id in user.effective_herd_ids()
 
 
 # [Next.js] The print dialog (?besattning=G1) and Min profil (no herd): whose contact a certificate prints, the
@@ -249,11 +251,18 @@ def forsaljningsbevis_kontakt():
             family = body["familj"]
             if not isinstance(family, bool):
                 return problem(400, "Ogiltig begäran", "familj måste vara true eller false.")
-            if not person or person.role != "huvudmedlem":
-                return problem(403, "Åtkomst nekad", "Bara huvudmedlemmen bestämmer för familjemedlemmarna.")
-            allowed_by = person.id if family else None
-            Membership.update(bevis_family_allowed_by=allowed_by).where(Membership.id == person.membership_id).execute()
-            logger.info(f"User:{current_user.id} set the family's bevis contact {family} for {person.membership_id}")
+            with DB_PROXY.atomic():  # still the main member when the choice is written: a swap waits for the lock
+                me = (
+                    Member.select()
+                    .where(Member.user == current_user.id, Member.end_date.is_null(True))
+                    .for_update()
+                    .first()
+                )
+                if not me or me.role != "huvudmedlem":
+                    return problem(403, "Åtkomst nekad", "Bara huvudmedlemmen bestämmer för familjemedlemmarna.")
+                allowed_by = me.id if family else None
+                Membership.update(bevis_family_allowed_by=allowed_by).where(Membership.id == me.membership_id).execute()
+            logger.info(f"User:{current_user.id} set the family's bevis contact {family} for {me.membership_id}")
         else:
             show = body.get("show")
             if not isinstance(show, bool):
@@ -264,16 +273,14 @@ def forsaljningsbevis_kontakt():
         person = _person()
     code = request.args.get("besattning")
     if code:  # the dialog: what a certificate for this herd prints
-        with snapshot_read():  # the right and the contact from one snapshot, as for the PDF
+        with snapshot_read():  # the right, the person and the contact from one snapshot, as for the PDF
             herd = Herd.get_or_none(Herd.herd == code)
-            if herd is None or not _may_print_for(herd):
+            if herd is None or not _may_print_for(herd, User.get_by_id(current_user.id)):
                 return problem(403, "Åtkomst nekad", "Du kan bara skriva ut försäljningsbevis för dina besättningar.")
             found = _seller(herd)
-        return jsonify(
-            {"kalla": found["kalla"], "show": found["show"], "saljare": current_user.id,
-             # what would be printed: the household's only when allowed, one's own always (to answer the question)
-             "kontakt": _contact(person) if found["kalla"] == "egen" else {k: found["seller"][k] for k in NO_CONTACT}}
-        )  # fmt: skip
+            # what would be printed: the household's only when allowed, one's own always (to answer the question)
+            kontakt = _contact(_person()) if found["kalla"] == "egen" else {k: found["seller"][k] for k in NO_CONTACT}
+        return jsonify({"kalla": found["kalla"], "show": found["show"], "saljare": current_user.id, "kontakt": kontakt})
     household = person.membership if person else None
     return jsonify(
         {
