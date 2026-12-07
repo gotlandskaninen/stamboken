@@ -97,7 +97,7 @@ def build_cert_data(individual, ind_data, user_id):
     atlas = color is not None and (color.id, color.genebank.name[0], color.name) in _ATLAS
     cert_data["color_code"] = str(color.id) if atlas else ""
     cert_data["issue_date"] = date.today().isoformat()
-    cert_data["public_url"] = f"gotlandskaninen.se/stamboken/individ/{individual.number}"
+    cert_data["public_url"] = f"gotlandskaninen.se/{individual.number}"
     cert_data["digital_certificate"] = individual.digital_certificate
     cert_data["demo_watermark"] = cert_settings.demo_watermark
     return cert_data

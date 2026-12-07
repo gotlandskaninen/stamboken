@@ -38,7 +38,15 @@ const RESERVED_SLUGS = new Set([
   "preview",
 ]);
 
+// nginx sends gotlandskaninen.se/<individnummer> (G1274-2512) to the rabbit's page.
+const INDIVIDUAL_NUMBER = /^[gm]\d+-\d+$/i;
+
 export const validateSlug: CollectionBeforeValidateHook = ({ data }) => {
+  if (data?.slug && INDIVIDUAL_NUMBER.test(data.slug)) {
+    throw new Error(
+      `Slug "${data.slug}" has the form of an individual number and cannot be used.`,
+    );
+  }
   if (data?.slug && RESERVED_SLUGS.has(data.slug)) {
     throw new Error(
       `Slug "${data.slug}" is reserved and cannot be used. Reserved: ${[...RESERVED_SLUGS].join(", ")}`,

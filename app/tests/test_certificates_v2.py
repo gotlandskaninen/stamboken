@@ -58,7 +58,7 @@ def _sample_data():
         "foot_ring": "",
         "color_code": "",
         "color_note": "",
-        "public_url": "gotlandskaninen.se/stamboken/individ/G1274-2301",
+        "public_url": "gotlandskaninen.se/G1274-2301",
         "replaces_date": "",
         "doc_hash_stub": "ABCD1234",
     }
@@ -132,7 +132,7 @@ class TestGeneratePedigree(unittest.TestCase):
             "foot_ring": "",
             "color_code": "",
             "color_note": "",
-            "public_url": "gotlandskaninen.se/stamboken/individ/G1274-2301",
+            "public_url": "gotlandskaninen.se/G1274-2301",
             "replaces_date": "",
             "doc_hash_stub": "ABCD1234",
         }
@@ -285,6 +285,8 @@ class TestBuildCertData(unittest.TestCase):
         self.assertEqual(data["fullname"], "Den som utfärdar")
         self.assertEqual(data["herd"], "M12")
         self.assertEqual(data["microchip"], "752098100012345")
+        # The short address printed on the certificate; nginx sends it on to /stamboken/individ/<number>
+        self.assertEqual(data["public_url"], "gotlandskaninen.se/G1-1")
         ind.microchip = None
         with patch("utils.cert_service_v2.get_certificate_data", return_value={}):
             self.assertEqual(build_cert_data(ind, {}, 1)["microchip"], "")

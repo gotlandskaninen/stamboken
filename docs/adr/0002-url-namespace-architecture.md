@@ -111,6 +111,15 @@ delas sällan externt, och mer nginx-konfiguration kostar mer än den ger.
 `herdbook_demo`). nginx skickar `/api/` till `api` och `/api-test/` till
 `api-test`.
 
+### Kort adress till kaninens sida
+
+Adressen gotlandskaninen.se plus individnumret (till exempel G1274-2512) skickas av
+nginx med 301 till `/stamboken/individ/<NUMMER>`. Bara individnumrets form
+matchar (G eller M, siffror, bindestreck, siffror), och små bokstäver blir
+stora. Därför spärrar `validateSlug.ts` CMS-sluggar med den formen. Regeln
+finns i alla fyra konfar som serverar hemsidan, och intyget trycker den
+korta adressen.
+
 ### Checklista: lägga till ett nytt topp-nivå-namespace
 
 Gör **allt** detta i samma PR:

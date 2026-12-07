@@ -16,6 +16,7 @@ gotlandskaninen.se/              → Landing page (Next.js)
 gotlandskaninen.se/[slug]        → CMS-sidor (Payload)
 gotlandskaninen.se/stamboken/    → Stamboken (inloggning krävs)
 gotlandskaninen.se/stamboken/verifiera/<uuid> → Publik verifiering av digitalt intyg (QR)
+gotlandskaninen.se/G1274-2512    → Kort adress till kaninens sida, 301 till /stamboken/individ/<NUMMER> (nginx; tryckt på intyget)
 gotlandskaninen.se/medlem/       → Medlemsregister (inloggning krävs)
 gotlandskaninen.se/ansok         → Publik medlemsansökan
 gotlandskaninen.se/integritetspolicy → Hur föreningen behandlar personuppgifter (kort adress: /dataskydd)

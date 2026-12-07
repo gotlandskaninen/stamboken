@@ -666,3 +666,39 @@ class TestCourseRequirement(DatabaseTest):
                 resp = redirect_login(client, self.as_viewer)
                 self.assertIn("bli validerad", resp.get_data(as_text=True))
                 self.assertEqual(client.get("/api/user").status_code, 401)
+
+
+class TestShortRabbitAddress(unittest.TestCase):
+    """gotlandskaninen.se/G1274-2512 (printed on the certificate) goes on to the rabbit's page."""
+
+    CONFS = [
+        NGINX / "gotlandskaninen.conf",
+        NGINX / "herdbook-production.conf",
+        NGINX.parent / "herdbook-local-production.conf",
+        NGINX.parent / "herdbook.conf",
+    ]
+
+    def rules(self, conf):
+        found = re.findall(r"location ~ (\^/[^\s]+\$) \{\s*return 301 (/stamboken/individ/\S+);", conf.read_text())
+        self.assertEqual(len(found), 3, f"{conf.name} must hold the three short-address rules")
+        return found
+
+    def target(self, conf, path):
+        for pattern, target in self.rules(conf):
+            if match := re.match(pattern, path):
+                return re.sub(r"\$1", match[1], target)
+
+    def test_every_conf_serving_the_site_redirects_the_number_in_capitals(self):
+        for conf in self.CONFS:
+            for path, want in (
+                ("/G1274-2512", "/stamboken/individ/G1274-2512"),
+                ("/g1274-2512/", "/stamboken/individ/G1274-2512"),
+                ("/m12-2301", "/stamboken/individ/M12-2301"),
+                ("/M12-2301", "/stamboken/individ/M12-2301"),
+            ):
+                self.assertEqual(self.target(conf, path), want, f"{conf.name} {path}")
+
+    def test_nothing_else_matches(self):
+        for conf in self.CONFS:
+            for path in ("/om-foreningen", "/G1274", "/G1274-2512-ny", "/x1-2", "/stamboken/individ/G1274-2512", "/"):
+                self.assertIsNone(self.target(conf, path), f"{conf.name} {path}")
