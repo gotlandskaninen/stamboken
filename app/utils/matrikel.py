@@ -2037,6 +2037,7 @@ def create_membership_herd(
         if existing is not None:
             if existing.membership_id == membership_id:  # a retry after a lost answer: no second herd
                 taken.detail = f"{code} finns redan och är kopplad till detta medlemskap."
+                taken.extensions["linked_here"] = True
             raise taken
         try:
             with DB_PROXY.atomic():
@@ -2045,7 +2046,8 @@ def create_membership_herd(
                 )
         except IntegrityError as err:  # another path (add_herd) took the code meanwhile
             raise taken from err
-        raise_counter_to(int(number))  # a new member number never takes a herd's digits; counter before membership
+        if confirm_token:  # a preview rolls back: it must not hold the counter while it waits for the membership
+            raise_counter_to(int(number))  # a new member number never takes a herd's digits; counter before membership
         linked = link_membership_herd(membership_id, herd.id, confirm_token, actor, new_herd=True)
     _invalidate_genebanks([genebank.id])  # again after the commit: the link's own call ran inside this transaction
     return linked

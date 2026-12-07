@@ -253,6 +253,20 @@ it("creates a new herd in the tab's environment through the same preview", async
     body: JSON.stringify({ ...herd, confirm_token: "ny" }),
   });
   expect(revalidatePathMock).toHaveBeenCalledWith("/medlem/matrikel/5");
+  revalidatePathMock.mockReset();
+  // a retry after a lost answer: the herd is already linked here
+  fetchApiMock.mockRejectedValueOnce({
+    status: 409,
+    type: "herd-exists",
+    detail: "M40 finns redan och är kopplad till detta medlemskap.",
+    extensions: { linked_here: true },
+  });
+  expect(await createMembershipHerd(5, herd, "demo", "ny")).toEqual({
+    ok: false,
+    error: "M40 finns redan och är kopplad till detta medlemskap.",
+    resetSelection: false,
+  });
+  expect(revalidatePathMock).toHaveBeenCalledWith("/medlem/matrikel/5");
 });
 
 describe("kontokoppling server actions", () => {

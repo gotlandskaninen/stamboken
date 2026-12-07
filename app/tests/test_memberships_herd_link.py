@@ -537,6 +537,7 @@ class TestMembershipNewHerd(LinkApiBase):
         response = self.post(confirm_token=token)
         self.assertEqual((response.status_code, response.get_json()["type"]), (409, "herd-exists"))
         self.assertIn("G40 finns redan och är kopplad till detta medlemskap", response.get_json()["detail"])
+        self.assertTrue(response.get_json()["linked_here"])
         self.assertEqual(db.Herd.select().where(db.Herd.herd == "G40").count(), 1)
 
     def test_code_taken_by_another_path_between_check_and_insert_is_409(self):

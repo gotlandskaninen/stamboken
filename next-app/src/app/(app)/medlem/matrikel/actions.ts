@@ -427,6 +427,10 @@ export async function createMembershipHerd(
     revalidateMatrikel(membershipId);
     return { ok: true };
   } catch (err) {
+    // A retry after a lost answer: the herd is already here, so the page must show it.
+    const linkedHere = (err as { extensions?: { linked_here?: boolean } })
+      ?.extensions?.linked_here;
+    if (linkedHere) revalidateMatrikel(membershipId);
     return herdLinkProblem(err);
   }
 }
