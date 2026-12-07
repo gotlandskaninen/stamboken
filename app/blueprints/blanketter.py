@@ -1,5 +1,6 @@
 """
-The association's forms (stamboken #339): PDFs for logged-in users with a herd, every download logged.
+The association's forms (stamboken #339): PDFs for logged-in users with a herd, every download logged;
+only the blank forsaljningsbevis is public (no personal data) and not logged per user.
 
 Ops put the files under PRIVATE_UPLOAD_FOLDER/blanketter/ (docs/blanketter.md): a new version replaces the file
 and keeps the address. The pre-filled sales certificate (#340) is made here from the register.

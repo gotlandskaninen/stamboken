@@ -1,4 +1,5 @@
-"""The forms under Resurser (stamboken #339): only for users with a herd, and every download logged."""
+"""The forms under Resurser (stamboken #339): for users with a herd and every download logged; the blank
+forsaljningsbevis alone is public and not logged."""
 
 import os
 import shutil
@@ -45,11 +46,14 @@ class BlanketterTest(DatabaseTest):
         self.assertEqual(self.logged(), [])
 
     def test_public_blank_bevis_without_login_but_not_the_datormall(self):
+        with open(os.path.join(self.folder, "blanketter", "genbanksintyg-datormall.pdf"), "wb") as handle:
+            handle.write(b"%PDF-1.4 datormall")
         response = self.client.get("/api/v2/blanketter/publik/forsaljningsbevis.pdf")
         self.assertEqual((response.status_code, response.mimetype, response.data), (200, "application/pdf", PDF))
         self.assertEqual(self.client.get("/api/v2/blanketter/publik/datormall.pdf").status_code, 404)
         self.assertEqual(self.client.get("/api/v2/blanketter/datormall.pdf").status_code, 401)
         self.assertEqual(self.client.get(URL).status_code, 401)  # the logged-in route is unchanged
+        self.assertEqual(self.logged(), [])
 
     def test_without_herd(self):
         self.login("spec", "pass")
