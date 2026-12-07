@@ -3198,4 +3198,15 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     });
     expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
   });
+
+  it("says what the disease boxes take, as the paper form does", () => {
+    render(<ReportForm env="demo" view={view()} actions={actions()} />);
+    fireEvent.click(screen.getByLabelText("Ja, fyll i"));
+    const hint =
+      "Antal: hur många kaniner som fick sjukdomen. Ålder: hur gamla de var, till exempel 8 veckor eller 2 år.";
+    expect(described(screen.getByLabelText("Myxomatos, antal kaniner"))).toBe(
+      hint,
+    );
+    expect(described(screen.getByLabelText("Myxomatos, ålder"))).toBe(hint);
+  });
 });

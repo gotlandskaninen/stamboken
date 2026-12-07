@@ -2638,6 +2638,11 @@ export function ReportForm({
                 </div>
                 {state.health === "ja" && (
                   <>
+                    {/* what the paper form says in its column heads */}
+                    <p id="sjukdom-rutor" className={styles.meta}>
+                      Antal: hur många kaniner som fick sjukdomen. Ålder: hur
+                      gamla de var, till exempel 8 veckor eller 2 år.
+                    </p>
                     {DISEASES.map(({ key, label }) => (
                       <div key={key} className={styles.line}>
                         <span
@@ -2669,9 +2674,10 @@ export function ReportForm({
                         )}
                         <input
                           className={styles.field}
-                          style={{ width: "6ch" }}
+                          style={{ width: "10ch" }}
                           inputMode="numeric"
                           aria-label={`${label}, antal kaniner`}
+                          aria-describedby="sjukdom-rutor"
                           placeholder="Antal"
                           value={state.diseases[key].antal}
                           onChange={(e) =>
@@ -2690,6 +2696,7 @@ export function ReportForm({
                         <input
                           className={styles.field}
                           aria-label={`${label}, ålder`}
+                          aria-describedby="sjukdom-rutor"
                           placeholder="Ålder"
                           maxLength={50}
                           value={state.diseases[key].alder}
