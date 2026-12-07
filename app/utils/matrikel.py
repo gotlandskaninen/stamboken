@@ -2030,13 +2030,21 @@ def create_membership_herd(
     with DB_PROXY.atomic():
         # Two confirmations of the same code wait here, so the second sees the first's herd.
         DB_PROXY.execute_sql("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"herd_code:{code}",))
-        if Herd.select().where(Herd.herd == code).exists():  # any genebank, as add_herd
-            raise LinkError(
-                "Besättningsnumret finns redan",
-                "Besättningsnumret finns redan. Välj ett annat nummer.",
-                type="herd-exists",
-            )
-        herd = Herd.create(genebank=genebank, herd=code, herd_name=herd_name, start_date=start_date, is_active=True)
+        taken = LinkError(
+            "Besättningsnumret finns redan", "Besättningsnumret finns redan. Välj ett annat nummer.", type="herd-exists"
+        )
+        existing = Herd.select(Herd.membership).where(Herd.herd == code).first()  # any genebank, as add_herd
+        if existing is not None:
+            if existing.membership_id == membership_id:  # a retry after a lost answer: no second herd
+                taken.detail = f"{code} finns redan och är kopplad till detta medlemskap."
+            raise taken
+        try:
+            with DB_PROXY.atomic():
+                herd = Herd.create(
+                    genebank=genebank, herd=code, herd_name=herd_name, start_date=start_date, is_active=True
+                )
+        except IntegrityError as err:  # another path (add_herd) took the code meanwhile
+            raise taken from err
         raise_counter_to(int(number))  # a new member number never takes a herd's digits; counter before membership
         linked = link_membership_herd(membership_id, herd.id, confirm_token, actor, new_herd=True)
     _invalidate_genebanks([genebank.id])  # again after the commit: the link's own call ran inside this transaction

@@ -738,6 +738,11 @@ def link_herd_endpoint(membership_id: int):
     token = body.get("confirm_token")
     if "confirm_token" in body and not isinstance(token, str):
         return problem(400, "Ogiltigt fält", "confirm_token måste vara en sträng")
+    # ADR-0014: a manager is refused before anything else; link_membership_herd checks again under the lock.
+    genebank_id = Herd.select(Herd.genebank).where(Herd.id == herd_id).scalar()
+    if genebank_id is not None and not current_user.is_matrikel_admin:
+        if denied := check_genebank_access(genebank_id):
+            return denied
     try:
         herd = link_membership_herd(membership_id, herd_id, token, current_user)
     except LinkError as err:
@@ -759,8 +764,8 @@ def create_herd_endpoint(membership_id: int):
     if isinstance(genebank_id, bool) or not isinstance(genebank_id, int):
         return problem(400, "Ogiltig genbank", "genebank_id måste vara ett heltal")
     number = body.get("herd_number")
-    # Herd.herd is CharField(10): the genebank's letter and at most nine digits.
-    if not isinstance(number, str) or not re.fullmatch(r"[0-9]{1,9}", number):
+    # Herd.herd is CharField(10): the genebank's letter and at most nine digits, no leading zero (040 beside 40).
+    if not isinstance(number, str) or not re.fullmatch(r"[1-9][0-9]{0,8}", number):
         return problem(400, "Ogiltigt besättningsnummer", "Ange besättningsnumret med bara siffror.")
     herd_name = body.get("herd_name")
     if herd_name is not None and not isinstance(herd_name, str):

@@ -189,7 +189,7 @@ export function KopplaBesattningButton({
   );
 }
 
-const HERD_NUMBER = /^[0-9]{1,9}$/;
+const HERD_NUMBER = /^[1-9][0-9]{0,8}$/; // as the server: no leading zero
 
 export function KopplaBesattningDialog({
   membershipId,
