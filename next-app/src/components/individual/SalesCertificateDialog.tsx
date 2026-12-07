@@ -134,7 +134,7 @@ export function SalesCertificateDialog({
           ["besattning", herd],
           ...ordered.map((n) => ["nummer", n]),
           // the account the dialog showed: the server refuses after a change of login (409)
-          ...(contact ? [["saljare", String(contact.saljare)]] : []),
+          ["saljare", String(contact?.saljare)],
           ...(ask && answer ? [["kontakt", answer]] : []),
         ])}`,
         { credentials: "include" },
@@ -294,6 +294,23 @@ export function SalesCertificateDialog({
             )}
           </Box>
         )}
+        {!demo && contactQuery.isError && (
+          <Alert
+            severity="error"
+            sx={{ mt: 2 }}
+            action={
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                onClick={() => contactQuery.refetch()}
+              >
+                {t("common.retry")}
+              </button>
+            }
+          >
+            {t("individual.bevis.contactLoadError")}
+          </Alert>
+        )}
         {failed && (
           <Alert severity="error" sx={{ mt: 2 }} data-testid="bevis-error">
             {failed}
@@ -327,6 +344,7 @@ export function SalesCertificateDialog({
             disabled={
               !ordered.length ||
               busy ||
+              !contact || // the account the dialog shows: the server prints for no other
               contactQuery.isFetching || // a choice changed in Min profil since the last opening
               (ask && !answer)
             }

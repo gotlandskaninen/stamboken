@@ -88,7 +88,9 @@ def forsaljningsbevis_pdf():
     # another's seller.
     # The dialog names the account it showed: after a change of login in the same browser, nothing is printed for
     # another account, neither by its saved choice nor by an answer given for the first.
-    if request.args.get("saljare", str(current_user.id)) != str(current_user.id):
+    if not request.args.get("saljare"):
+        return problem(400, "Ogiltig begäran", "Ladda om sidan och försök igen.")
+    if request.args.get("saljare") != str(current_user.id):
         return _another_account()
     # The seller's choice in Min profil; until they have made one, the dialog's answer, and no contact without one.
     contact = current_user.contact_on_bevis

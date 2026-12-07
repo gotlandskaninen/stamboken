@@ -287,6 +287,20 @@ describe("SalesCertificateDialog", () => {
     );
   });
 
+  it("does not print without knowing whose certificate it is, and offers a retry", () => {
+    const refetch = vi.fn();
+    contactQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch,
+    });
+    open();
+    expect(downloadButton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
   it("says what the choice in Min profil does, and asks nothing", () => {
     contact(false);
     open();

@@ -133,15 +133,16 @@ class ForsaljningsbevisTest(DatabaseTest):
 
     def login(self, email):
         self.client.post("/api/login", json={"username": email, "password": "pass"})
+        self.me = db.User.get((db.User.username == email) | (db.User.email == email))
 
     def logged(self):
         return [(row.changed_by, row.new_data) for row in db.AuditLog.select().where(db.AuditLog.operation == "READ")]
 
     def get(self, *numbers, herd="G1", kontakt=None, saljare=None, **kwargs):
         query = ([("besattning", herd)] if herd else []) + [("nummer", n) for n in numbers]
-        query += (
-            [("kontakt", kontakt), ("saljare", str(self.owner.id if saljare is None else saljare))] if kontakt else []
-        )
+        # the account the dialog showed: the one logged in here, unless a test names another
+        query += [("saljare", str(getattr(self, "me", self.owner).id if saljare is None else saljare))]
+        query += [("kontakt", kontakt)] if kontakt else []
         return self.client.get(URL, query_string=query, **kwargs)
 
     def seller(self):
@@ -225,6 +226,12 @@ class ForsaljningsbevisTest(DatabaseTest):
             db.User.update(contact_on_bevis=choice).where(db.User.id == self.owner.id).execute()
             self.assertEqual(self.get("G1-2111", kontakt=answer).status_code, 200)
             self.assertEqual(self.seller(), printed, (choice, answer))
+
+    def test_the_account_must_be_named(self):
+        self.login("owner")
+        query = [("besattning", "G1"), ("nummer", "G1-2111"), ("kontakt", "ja")]
+        self.assertEqual(self.client.get(URL, query_string=query).status_code, 400)
+        self.pdf.assert_not_called()
 
     def test_a_change_of_login_since_the_dialog_opened_prints_nothing(self):
         """The dialog names the account it showed: neither another account's saved choice nor an answer given for

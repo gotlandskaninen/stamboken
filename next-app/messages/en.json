@@ -369,6 +369,7 @@
       "contactOn": "Your contact details are on the certificate.",
       "contactOff": "Your contact details are not on the certificate.",
       "changeInProfile": "Change in My profile.",
+      "contactLoadError": "Could not load your details for the certificate.",
       "notInDemo": "Print the sales certificate in the real Stamboken, not in the test environment.",
       "print": "Print sales certificate",
       "sellNote": "The sales certificate is printed before the sale and filled in while the buyer is with you. If the buyer uses Stamboken, no certificate is needed."
