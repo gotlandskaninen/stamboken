@@ -47,7 +47,7 @@ const KONTAKT = {
 };
 const contact = (show: boolean | null, kontakt = KONTAKT) =>
   contactQuery.mockReturnValue({
-    data: { show, kontakt, saljare: 7 },
+    data: { kalla: "egen", show, kontakt, saljare: 7 },
     isLoading: false,
   });
 
@@ -273,7 +273,7 @@ describe("SalesCertificateDialog", () => {
     expect(downloadButton().disabled).toBe(false);
     // another login in the same browser: the contact now is another account's
     contactQuery.mockReturnValue({
-      data: { show: null, kontakt: KONTAKT, saljare: 8 },
+      data: { kalla: "egen", show: null, kontakt: KONTAKT, saljare: 8 },
       isLoading: false,
     });
     rerender(
@@ -292,7 +292,7 @@ describe("SalesCertificateDialog", () => {
 
   it("blocks printing when a fetch answers for another account than the page's", () => {
     contactQuery.mockReturnValue({
-      data: { show: true, kontakt: KONTAKT, saljare: 8 }, // another login, then a retry
+      data: { kalla: "egen", show: true, kontakt: KONTAKT, saljare: 8 }, // another login, then a retry
       isLoading: false,
     });
     open();
@@ -319,7 +319,7 @@ describe("SalesCertificateDialog", () => {
     expect(downloadButton().disabled).toBe(false);
     account.id = 8; // the page's user and the fetch both become another account
     contactQuery.mockReturnValue({
-      data: { show: true, kontakt: KONTAKT, saljare: 8 },
+      data: { kalla: "egen", show: true, kontakt: KONTAKT, saljare: 8 },
       isLoading: false,
     });
     rerender(dialog());
@@ -347,6 +347,30 @@ describe("SalesCertificateDialog", () => {
     screen.getByText(/Dina kontaktuppgifter står inte med på beviset/);
     expect(screen.queryByLabelText("Ja")).toBeNull();
     expect(downloadButton().disabled).toBe(false);
+  });
+
+  it("asks nothing for an organisation's or a household's contact, and says whose it is", () => {
+    const shown = (kalla: string, show: boolean | null, kontakt = KONTAKT) =>
+      contactQuery.mockReturnValue({
+        data: { kalla, show, kontakt, saljare: 7 },
+        isLoading: false,
+      });
+    shown("organisation", true);
+    open();
+    expect(contactQuery).toHaveBeenCalledWith("G1", expect.anything());
+    screen.getByText("Organisationens kontaktuppgifter står med på beviset.");
+    expect(screen.queryByLabelText("Ja")).toBeNull();
+    expect(downloadButton().disabled).toBe(false);
+    cleanup();
+    shown("hushall", null, { phone: "", email: "", address: "" });
+    open();
+    screen.getByText(/be huvudmedlemmen tillåta det under sin profil/);
+    expect(screen.queryByLabelText("Ja")).toBeNull();
+    expect(downloadButton().disabled).toBe(false);
+    cleanup();
+    shown("hushall", true);
+    open();
+    screen.getByText(/Huvudmedlemmen har tillåtit det/);
   });
 
   it("asks nothing when there is no contact to print", () => {

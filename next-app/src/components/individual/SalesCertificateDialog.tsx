@@ -77,7 +77,7 @@ export function SalesCertificateDialog({
     [data],
   );
   // The seller's contact: their choice in Min profil, or else asked here for this certificate (Jonas 2026-12-07)
-  const contactQuery = useFetchBevisContactQuery(undefined, {
+  const contactQuery = useFetchBevisContactQuery(herd, {
     skip: !open || demo,
     refetchOnMountOrArgChange: true,
   });
@@ -95,7 +95,12 @@ export function SalesCertificateDialog({
         contact.kontakt.address,
       ].filter(Boolean)
     : [];
-  const ask = contact?.show === null && contactLines.length > 0; // nothing to ask about without any contact
+  // Asked only for the seller's own contact, and only when there is some: an organisation's is printed always, a
+  // household's by the main member's choice
+  const ask =
+    contact?.kalla === "egen" &&
+    contact.show === null &&
+    contactLines.length > 0;
   // An answer belongs to the account it was given for: a refetch that shows another account asks again
   const [given, setGiven] = React.useState<{
     value: "ja" | "nej";
@@ -244,63 +249,75 @@ export function SalesCertificateDialog({
             ))}
           </fieldset>
         )}
-        {!demo && contact && contactLines.length > 0 && (
-          <Box sx={{ mt: 2.5 }} data-testid="bevis-contact">
-            {ask ? (
-              <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
-                <Box
-                  component="legend"
-                  sx={{ fontSize: 14.5, fontWeight: 600, mb: 0.5 }}
-                >
-                  {t("individual.bevis.contactQuestion")}
-                </Box>
-                <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
-                  {contactLines.join(", ")}
-                </Box>
-                <RadioGroup
-                  row
-                  value={answer ?? ""}
-                  onChange={(e) =>
-                    contact &&
-                    setGiven({
-                      value: e.target.value as "ja" | "nej",
-                      saljare: contact.saljare,
-                    })
-                  }
-                >
-                  <FormControlLabel
-                    value="ja"
-                    control={<Radio />}
-                    label={t("individual.bevis.contactYes")}
-                  />
-                  <FormControlLabel
-                    value="nej"
-                    control={<Radio />}
-                    label={t("individual.bevis.contactNo")}
-                  />
-                </RadioGroup>
-                <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
-                  {t("individual.bevis.contactEveryTime")}{" "}
+        {!demo &&
+          contact &&
+          (contact.kalla !== "egen" || contactLines.length > 0) && (
+            <Box sx={{ mt: 2.5 }} data-testid="bevis-contact">
+              {ask ? (
+                <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+                  <Box
+                    component="legend"
+                    sx={{ fontSize: 14.5, fontWeight: 600, mb: 0.5 }}
+                  >
+                    {t("individual.bevis.contactQuestion")}
+                  </Box>
+                  <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
+                    {contactLines.join(", ")}
+                  </Box>
+                  <RadioGroup
+                    row
+                    value={answer ?? ""}
+                    onChange={(e) =>
+                      contact &&
+                      setGiven({
+                        value: e.target.value as "ja" | "nej",
+                        saljare: contact.saljare,
+                      })
+                    }
+                  >
+                    <FormControlLabel
+                      value="ja"
+                      control={<Radio />}
+                      label={t("individual.bevis.contactYes")}
+                    />
+                    <FormControlLabel
+                      value="nej"
+                      control={<Radio />}
+                      label={t("individual.bevis.contactNo")}
+                    />
+                  </RadioGroup>
+                  <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
+                    {t("individual.bevis.contactEveryTime")}{" "}
+                    <NextLink href="/stamboken/profil">
+                      {t("individual.bevis.profile")}
+                    </NextLink>
+                    .
+                  </Box>
+                </fieldset>
+              ) : contact.kalla === "egen" ? (
+                <Box sx={{ fontSize: 13.5, color: "var(--sb-ink-2)" }}>
+                  {t(
+                    contact.show
+                      ? "individual.bevis.contactOn"
+                      : "individual.bevis.contactOff",
+                  )}{" "}
                   <NextLink href="/stamboken/profil">
-                    {t("individual.bevis.profile")}
+                    {t("individual.bevis.changeInProfile")}
                   </NextLink>
-                  .
                 </Box>
-              </fieldset>
-            ) : (
-              <Box sx={{ fontSize: 13.5, color: "var(--sb-ink-2)" }}>
-                {t(
-                  contact.show
-                    ? "individual.bevis.contactOn"
-                    : "individual.bevis.contactOff",
-                )}{" "}
-                <NextLink href="/stamboken/profil">
-                  {t("individual.bevis.changeInProfile")}
-                </NextLink>
-              </Box>
-            )}
-          </Box>
-        )}
+              ) : (
+                <Box sx={{ fontSize: 13.5, color: "var(--sb-ink-2)" }}>
+                  {t(
+                    contact.kalla === "organisation"
+                      ? "individual.bevis.contactOrganisation"
+                      : contact.show
+                        ? "individual.bevis.contactHouseholdOn"
+                        : "individual.bevis.contactHouseholdOff",
+                  )}
+                </Box>
+              )}
+            </Box>
+          )}
         {!demo && otherAccount && (
           <Alert
             severity="error"

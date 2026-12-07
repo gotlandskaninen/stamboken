@@ -9,7 +9,7 @@ import { PersonerClient } from "./PersonerClient";
 import { NotisClient } from "./NotisClient";
 import { IntygareClient } from "./IntygareClient";
 import { BevisKontaktClient } from "./BevisKontaktClient";
-import type { BevisContact } from "@/redux/api/apiSlice";
+import type { BevisProfile } from "@/redux/api/apiSlice";
 import type { Me, MyMembership } from "./types";
 import styles from "./profil.module.css";
 
@@ -52,7 +52,7 @@ export default async function ProfilPage() {
       forceProd: true,
     }).catch(() => null),
     // Everyone who can sell has the choice; a failure just hides the card.
-    fetchApi<BevisContact>("/v2/forsaljningsbevis/kontakt", {
+    fetchApi<BevisProfile>("/v2/forsaljningsbevis/kontakt", {
       forceProd: true,
     }).catch(() => null),
   ]);
@@ -117,11 +117,7 @@ export default async function ProfilPage() {
                 user.is_manager ||
                 user.is_owner) && <IntygareClient initial={checkPage.show} />}
             {bevis && (user.is_admin || user.is_manager || user.is_owner) && (
-              <BevisKontaktClient
-                initial={bevis.show}
-                kontakt={bevis.kontakt}
-                saljare={bevis.saljare}
-              />
+              <BevisKontaktClient profile={bevis} />
             )}
           </div>
         </div>

@@ -310,3 +310,22 @@ export async function setContactOnBevis(
     throw e;
   }
 }
+
+/** The main member's choice to let the household's family members print its contact on sales certificates. */
+export async function setFamilyContactOnBevis(
+  familj: boolean,
+  saljare: number,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await fetchApi("/v2/forsaljningsbevis/kontakt", {
+      method: "PUT",
+      body: JSON.stringify({ familj, saljare }),
+      forceProd: true,
+    });
+    revalidatePath("/stamboken/profil");
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof ApiError) return { ok: false, error: e.detail };
+    throw e;
+  }
+}

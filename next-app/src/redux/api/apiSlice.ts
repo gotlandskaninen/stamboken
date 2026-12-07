@@ -277,11 +277,26 @@ export interface BreedingSuggestion {
   reasons: string[];
 }
 
+/** What a sales certificate for one herd prints as the seller's contact, and the choice that decides it. */
 export interface BevisContact {
+  /** egen: the seller's own, by their choice; organisation: a legal person's, always; hushall: the household's, by
+   * the main member's choice. */
+  kalla: "egen" | "organisation" | "hushall";
   show: boolean | null;
   kontakt: { phone: string; email: string; address: string };
   /** The account the answer is asked of: the server takes it only from that account. */
   saljare: number;
+}
+
+/** The choices in Min profil: the seller's own, and the main member's for the household's family members. */
+export interface BevisProfile {
+  show: boolean | null;
+  kontakt: BevisContact["kontakt"];
+  saljare: number;
+  roll: "huvudmedlem" | "familjemedlem" | "skotare" | null;
+  organisation: boolean;
+  familj: boolean | null;
+  har_familj: boolean;
 }
 
 // The cached genetics queries take the dataset's mode with the genebank: they
@@ -448,8 +463,11 @@ export const apiSlice = createApi({
     }),
     // The seller's choice to print their contact on a sales certificate (null = not chosen) and what it prints.
     // Always production's, as the certificate is.
-    fetchBevisContact: builder.query<BevisContact, void>({
-      query: () => ({ url: "/v2/forsaljningsbevis/kontakt", dataset: "prod" }),
+    fetchBevisContact: builder.query<BevisContact, string>({
+      query: (herd) => ({
+        url: `/v2/forsaljningsbevis/kontakt?besattning=${encodeURIComponent(herd)}`,
+        dataset: "prod",
+      }),
     }),
     fetchActiveUsers: builder.query<any, void>({
       query: () => "/active_users",

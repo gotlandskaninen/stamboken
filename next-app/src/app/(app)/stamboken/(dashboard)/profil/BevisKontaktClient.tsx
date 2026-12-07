@@ -3,97 +3,175 @@
 import { useState, useTransition } from "react";
 import { FormControlLabel, Switch } from "@mui/material";
 import { useSnackbar } from "@/components/SnackbarProvider";
-import type { BevisContact } from "@/redux/api/apiSlice";
-import { setContactOnBevis } from "./actions";
+import type { BevisProfile } from "@/redux/api/apiSlice";
+import { setContactOnBevis, setFamilyContactOnBevis } from "./actions";
 import styles from "./profil.module.css";
 
-/* The seller's own choice to have their contact printed on the sales certificates they print (Jonas
-   2026-12-07). null = not chosen yet: the print dialog then asks each time. */
-export function BevisKontaktClient({
-  initial,
-  kontakt,
-  saljare,
-}: {
-  initial: boolean | null;
-  kontakt: BevisContact["kontakt"];
-  saljare: number;
-}) {
-  const [show, setShow] = useState(initial);
-  const [pending, start] = useTransition();
-  const { showSnackbar } = useSnackbar();
-  const lines = [kontakt.phone, kontakt.email, kontakt.address].filter(Boolean);
-
-  const change = (next: boolean) =>
-    start(async () => {
-      const res = await setContactOnBevis(next, saljare);
-      if (res.ok) {
-        setShow(res.show);
-        showSnackbar("Valet är sparat", "success");
-      } else {
-        showSnackbar(res.error, "error");
-      }
-    });
-
+/* Whose contact the sales certificates a person prints carry (Jonas 2026-12-07): an organisation's always; a family
+   member's household's by the main member's choice, else by hand; anyone else's own by their own choice, which the
+   print dialog asks for until it is made (null). */
+export function BevisKontaktClient({ profile }: { profile: BevisProfile }) {
   return (
     <section className="sb-card">
       <div className={styles.cardHead}>
         <h3 className={`sb-h6 ${styles.cardTitle}`}>Försäljningsbevis</h3>
       </div>
       <div className={styles.cardBody}>
-        <p className={styles.note}>
-          På ett försäljningsbevis som du skriver ut i Stamboken står ditt namn
-          och besättningsnumret alltid. Dina kontaktuppgifter kan också stå med,
-          så att köparen kan nå dig:{" "}
-          {lines.length ? (
-            <strong>{lines.join(", ")}</strong>
-          ) : (
-            "du har inga kontaktuppgifter ifyllda än."
-          )}{" "}
-          Valet gäller dina riktiga bevis, också när du provar Stamboken i
-          testläget.
-        </p>
-        {show === null ? (
-          <>
-            <p className={styles.note}>
-              <strong>Du har inte valt än.</strong> Då frågar Stamboken varje
-              gång du skriver ut ett bevis.
-            </p>
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className="sb-btn sb-btn-ghost"
-                disabled={pending}
-                onClick={() => change(false)}
-              >
-                Aldrig med
-              </button>
-              <button
-                type="button"
-                className="sb-btn"
-                disabled={pending}
-                onClick={() => change(true)}
-              >
-                Alltid med
-              </button>
-            </div>
-          </>
+        {profile.organisation ? (
+          <p className={styles.note}>
+            Organisationens kontaktuppgifter står alltid med på
+            försäljningsbevis för organisationens besättningar.
+          </p>
+        ) : profile.roll === "familjemedlem" ? (
+          <p className={styles.note}>
+            Huvudmedlemmen bestämmer om besättningens kontaktuppgifter står med
+            när du skriver ut ett försäljningsbevis.{" "}
+            {profile.familj ? (
+              <strong>Huvudmedlemmen har tillåtit det.</strong>
+            ) : (
+              <>
+                <strong>Tills huvudmedlemmen har tillåtit det</strong> fyller du
+                i dem för hand. Fråga huvudmedlemmen om du vill att de står med.
+              </>
+            )}
+          </p>
         ) : (
-          <FormControlLabel
-            className={styles.switchRow}
-            /* ADR-0010 touch target */
-            sx={{ minHeight: 44 }}
-            labelPlacement="start"
-            label="Mina kontaktuppgifter står med på försäljningsbevis"
-            control={
-              <Switch
-                checked={show}
-                disabled={pending}
-                onChange={(e) => change(e.target.checked)}
-              />
-            }
-          />
+          <>
+            <OwnChoice profile={profile} />
+            {profile.roll === "huvudmedlem" && profile.har_familj && (
+              <FamilyChoice profile={profile} />
+            )}
+          </>
         )}
       </div>
     </section>
+  );
+}
+
+/** A yes/no choice: two buttons while it is not made, then a switch. */
+function Choice({
+  initial,
+  save,
+  label,
+  undecided,
+  no,
+  yes,
+}: {
+  initial: boolean | null;
+  save: (next: boolean) => Promise<{ ok: true } | { ok: false; error: string }>;
+  label: string;
+  undecided: React.ReactNode;
+  no: string;
+  yes: string;
+}) {
+  const [value, setValue] = useState(initial);
+  const [pending, start] = useTransition();
+  const { showSnackbar } = useSnackbar();
+  const change = (next: boolean) =>
+    start(async () => {
+      const res = await save(next);
+      if (res.ok) {
+        setValue(next);
+        showSnackbar("Valet är sparat", "success");
+      } else {
+        showSnackbar(res.error, "error");
+      }
+    });
+  return value === null ? (
+    <>
+      <p className={styles.note}>{undecided}</p>
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className="sb-btn sb-btn-ghost"
+          disabled={pending}
+          onClick={() => change(false)}
+        >
+          {no}
+        </button>
+        <button
+          type="button"
+          className="sb-btn"
+          disabled={pending}
+          onClick={() => change(true)}
+        >
+          {yes}
+        </button>
+      </div>
+    </>
+  ) : (
+    <FormControlLabel
+      className={styles.switchRow}
+      /* ADR-0010 touch target */
+      sx={{ minHeight: 44 }}
+      labelPlacement="start"
+      label={label}
+      control={
+        <Switch
+          checked={value}
+          disabled={pending}
+          onChange={(e) => change(e.target.checked)}
+        />
+      }
+    />
+  );
+}
+
+function OwnChoice({ profile }: { profile: BevisProfile }) {
+  const { kontakt } = profile;
+  const lines = [kontakt.phone, kontakt.email, kontakt.address].filter(Boolean);
+  return (
+    <>
+      <p className={styles.note}>
+        På ett försäljningsbevis som du skriver ut i Stamboken står ditt namn
+        och besättningsnumret alltid. Dina kontaktuppgifter kan också stå med,
+        så att köparen kan nå dig:{" "}
+        {lines.length ? (
+          <strong>{lines.join(", ")}</strong>
+        ) : (
+          "du har inga kontaktuppgifter ifyllda än."
+        )}{" "}
+        Valet gäller dina riktiga bevis, också när du provar Stamboken i
+        testläget.
+      </p>
+      <Choice
+        initial={profile.show}
+        save={async (next) => setContactOnBevis(next, profile.saljare)}
+        label="Mina kontaktuppgifter står med på försäljningsbevis"
+        undecided={
+          <>
+            <strong>Du har inte valt än.</strong> Då frågar Stamboken varje gång
+            du skriver ut ett bevis.
+          </>
+        }
+        no="Aldrig med"
+        yes="Alltid med"
+      />
+    </>
+  );
+}
+
+function FamilyChoice({ profile }: { profile: BevisProfile }) {
+  return (
+    <>
+      <p className={styles.note}>
+        Familjemedlemmar som skriver ut ett försäljningsbevis kan få
+        besättningens kontaktuppgifter med: hushållets adress och din telefon
+        och e-post.
+      </p>
+      <Choice
+        initial={profile.familj}
+        save={(next) => setFamilyContactOnBevis(next, profile.saljare)}
+        label="Familjemedlemmar får skriva ut besättningens kontaktuppgifter"
+        undecided={
+          <>
+            <strong>Du har inte valt än.</strong> Tills du väljer fyller
+            familjemedlemmarna i kontaktuppgifterna för hand.
+          </>
+        }
+        no="Nej"
+        yes="Ja, de får"
+      />
+    </>
   );
 }

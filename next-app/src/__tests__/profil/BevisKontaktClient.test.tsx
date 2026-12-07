@@ -1,12 +1,17 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { BevisProfile } from "@/redux/api/apiSlice";
 
-const { setContactOnBevis, showSnackbar } = vi.hoisted(() => ({
-  setContactOnBevis: vi.fn(),
-  showSnackbar: vi.fn(),
-}));
+const { setContactOnBevis, setFamilyContactOnBevis, showSnackbar } = vi.hoisted(
+  () => ({
+    setContactOnBevis: vi.fn(),
+    setFamilyContactOnBevis: vi.fn(),
+    showSnackbar: vi.fn(),
+  }),
+);
 vi.mock("@/app/(app)/stamboken/(dashboard)/profil/actions", () => ({
   setContactOnBevis,
+  setFamilyContactOnBevis,
 }));
 vi.mock("@/components/SnackbarProvider", () => ({
   useSnackbar: () => ({ showSnackbar }),
@@ -14,24 +19,29 @@ vi.mock("@/components/SnackbarProvider", () => ({
 
 import { BevisKontaktClient } from "@/app/(app)/stamboken/(dashboard)/profil/BevisKontaktClient";
 
-beforeAll(async () => {
-  await import("@/i18n");
-});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
 
-const KONTAKT = {
-  phone: "070-000 00 00",
-  email: "kim@example.com",
-  address: "Byvägen 1, 123 45 Ort",
+const PROFILE: BevisProfile = {
+  show: null,
+  kontakt: {
+    phone: "070-000 00 00",
+    email: "kim@example.com",
+    address: "Byvägen 1, 123 45 Ort",
+  },
+  saljare: 7,
+  roll: "huvudmedlem",
+  organisation: false,
+  familj: null,
+  har_familj: false,
 };
 
 describe("BevisKontaktClient", () => {
   it("shows what is printed, and that the dialog asks until a choice is made", async () => {
     setContactOnBevis.mockResolvedValue({ ok: true, show: true });
-    render(<BevisKontaktClient initial={null} kontakt={KONTAKT} saljare={7} />);
+    render(<BevisKontaktClient profile={PROFILE} />);
     screen.getByText("070-000 00 00, kim@example.com, Byvägen 1, 123 45 Ort");
     screen.getByText(/Då frågar Stamboken varje gång/);
     fireEvent.click(screen.getByRole("button", { name: "Alltid med" }));
@@ -42,7 +52,7 @@ describe("BevisKontaktClient", () => {
 
   it("switches a made choice off", async () => {
     setContactOnBevis.mockResolvedValue({ ok: true, show: false });
-    render(<BevisKontaktClient initial={true} kontakt={KONTAKT} saljare={7} />);
+    render(<BevisKontaktClient profile={{ ...PROFILE, show: true }} />);
     fireEvent.click(screen.getByRole("switch"));
     expect(setContactOnBevis).toHaveBeenCalledWith(false, 7);
     await vi.waitFor(() =>
@@ -50,5 +60,39 @@ describe("BevisKontaktClient", () => {
         false,
       ),
     );
+  });
+
+  it("lets the main member decide for the family members", async () => {
+    setFamilyContactOnBevis.mockResolvedValue({ ok: true });
+    render(
+      <BevisKontaktClient
+        profile={{ ...PROFILE, show: true, har_familj: true }}
+      />,
+    );
+    screen.getByText(/Tills du väljer fyller familjemedlemmarna i/);
+    fireEvent.click(screen.getByRole("button", { name: "Ja, de får" }));
+    expect(setFamilyContactOnBevis).toHaveBeenCalledWith(true, 7);
+    await screen.findByLabelText(
+      "Familjemedlemmar får skriva ut besättningens kontaktuppgifter",
+    );
+  });
+
+  it("tells a family member that the main member decides, and asks nothing", () => {
+    render(
+      <BevisKontaktClient profile={{ ...PROFILE, roll: "familjemedlem" }} />,
+    );
+    screen.getByText(/Fråga huvudmedlemmen om du vill att de står med/);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("says that an organisation's contact is always on its certificates", () => {
+    render(
+      <BevisKontaktClient
+        profile={{ ...PROFILE, roll: "skotare", organisation: true }}
+      />,
+    );
+    screen.getByText(/Organisationens kontaktuppgifter står alltid med/);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
