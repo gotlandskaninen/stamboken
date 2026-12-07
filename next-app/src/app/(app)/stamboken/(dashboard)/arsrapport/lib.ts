@@ -696,6 +696,8 @@ export function editClears(
       return (
         ("val" in patch && patch.val !== before.val) || dateChanged || doneAfter
       );
+    case "fel": // an answer the server could not read (a 400 for the row): any edit may be the fix
+      return true;
     default:
       return false;
   }

@@ -1988,8 +1988,17 @@ def _entry(key, raw):
 def _entries(rabbits):
     if not isinstance(rabbits, dict):
         raise _bad("rabbits", "Fältet ska vara ett objekt.")
-    entries = (_entry(key, raw) for key, raw in rabbits.items())
-    return {entry.individual_id: entry for entry in entries if entry is not None}
+    entries = {}
+    for key, raw in rabbits.items():
+        try:
+            entry = _entry(key, raw)
+        except ArsrapportError as exc:
+            if isinstance(key, str) and key.isdecimal():
+                exc.extra.setdefault("individual_id", int(key))  # so the form can point at the rabbit's row
+            raise
+        if entry is not None:
+            entries[entry.individual_id] = entry
+    return entries
 
 
 def _diseases(value):

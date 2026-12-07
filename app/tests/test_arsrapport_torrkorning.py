@@ -625,6 +625,14 @@ class TorrkorningTest(ArsrapportTest):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["field"], "message")
 
+    def test_a_rabbits_unreadable_answer_names_the_rabbit(self):  # 30 February: the form shows it at the row
+        (a,) = self.rabbits(self.h, 1)
+        self.login("owner")
+        response = self.post(self.body(self.dod(a, 2025, 2, 30)))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["field"], "dod")
+        self.assertEqual(response.get_json()["individual_id"], a.id)
+
     def test_free_text_with_contact_details_is_400(self):
         (a,) = self.rabbits(self.h, 1)
         self.login("owner")

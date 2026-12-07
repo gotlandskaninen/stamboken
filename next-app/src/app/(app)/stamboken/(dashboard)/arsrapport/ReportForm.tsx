@@ -1189,6 +1189,11 @@ export function ReportForm({
     else if (p.status === 401) setSaveState("loggedout");
     else if (p.status === 422 && Array.isArray(ext.refusals))
       showRefusals(ext.refusals as Refusal[]);
+    // one rabbit's answer the server cannot read: shown at its row
+    else if (p.status === 400 && typeof ext.individual_id === "number")
+      showRefusals([
+        { individual_id: ext.individual_id, code: "fel", message: p.detail },
+      ]);
     else if (
       p.status === 409 &&
       !missing &&

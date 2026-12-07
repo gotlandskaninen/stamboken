@@ -3170,4 +3170,32 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     expect(day.getAttribute("aria-invalid")).toBe("false");
     expect(within(row(2)).queryByText(/Skriv en dag/)).toBeNull();
   });
+
+  it("shows a 400 about one rabbit at its row, with a link from the box", async () => {
+    const a = actions();
+    a.dryRun.mockImplementation(() =>
+      fail(
+        400,
+        { field: "dod", individual_id: 2 },
+        "Ange året, och månaden och dagen om de är kända.",
+      ),
+    );
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    fillAll();
+    send();
+    const box = (await screen.findByText("1 kanin är inte klar")).closest(
+      "div",
+    )!;
+    expect(within(box).getByRole("link", { name: /G9001-2/ })).toBeTruthy();
+    expect(
+      within(row(2)).getByText(
+        "Ange året, och månaden och dagen om de är kända.",
+      ),
+    ).toBeTruthy();
+    // an edit to the row lets go of it
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "2,9" },
+    });
+    expect(screen.queryByText("1 kanin är inte klar")).toBeNull();
+  });
 });
