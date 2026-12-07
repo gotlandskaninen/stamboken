@@ -12,7 +12,7 @@ _TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "certific
 # nosemgrep: python.flask.security.xss.audit.direct-use-of-jinja2.direct-use-of-jinja2
 _ENV = Environment(loader=FileSystemLoader(str(_TEMPLATE_DIR)), autoescape=True)
 
-# Rabbits on one sheet: five leave 6 mm above the buyer information, a sixth runs into it (test_forsaljningsbevis).
+# Rabbits on one sheet: five leave 3 mm above the buyer information, a sixth runs into it (test_forsaljningsbevis).
 PER_SHEET = 5
 
 

@@ -139,7 +139,7 @@ html, body { background:#E6E3DC; } @media print { html, body { background:#fff; 
 <div class="three contact"><div class="line hl"><span class="l">E-post, om du kryssat ja ovan</span><span class="w" data-a="k_mail"></span></div><div class="line hl"><span class="l">Telefon, om du kryssat ja ovan</span><span class="w" data-a="k_tel"></span></div></div>
 <div class="secrow"><div class="sec"><span class="no">04</span>Försäljning<span class="fill"></span></div><div class="lc" data-a="f_datum"><span class="l">Säljdatum<br>t.ex. 2027-03-17</span>{{ comb(4) }}<span class="dash">–</span>{{ comb(2) }}<span class="dash">–</span>{{ comb(2) }}</div></div>
 <div class="signs"><div><div class="w hl" data-a="s_saljare"><span class="l">Säljarens underskrift</span></div></div><div><div class="w hl" data-a="s_kopare"><span class="l">Köparens underskrift</span></div></div></div>
-<div class="note" data-a="note">Säljaren registrerar ägarbytet i Stamboken. Ingenting behöver skickas in.</div>
+<div class="note" data-a="note">Köparen behåller beviset. Säljaren registrerar försäljningen i Stamboken Online, och då behöver ingenting skickas in. Har försäljningen inte registrerats inom två veckor kan köparen fota beviset och mejla det till stamboken@gotlandskaninen.se.</div>
 <div class="info" data-a="info">
 {# A sheet with a rabbit that has no intyg does not say it follows the rabbit (Jonas 2026-12-06, #442) #}
 <p>{% if sheet|selectattr("intyg")|list|length == sheet|length %}<b>Intyget följer kaninen, beviset visar ditt köp.</b> {% endif %}Säljs den vidare eller dör den, mejla stamboken@gotlandskaninen.se (dödsmånad, slaktad eller ej).</p>
