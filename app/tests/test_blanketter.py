@@ -44,6 +44,13 @@ class BlanketterTest(DatabaseTest):
         self.assertEqual(self.client.get(URL).status_code, 401)
         self.assertEqual(self.logged(), [])
 
+    def test_public_blank_bevis_without_login_but_not_the_datormall(self):
+        response = self.client.get("/api/v2/blanketter/publik/forsaljningsbevis.pdf")
+        self.assertEqual((response.status_code, response.mimetype, response.data), (200, "application/pdf", PDF))
+        self.assertEqual(self.client.get("/api/v2/blanketter/publik/datormall.pdf").status_code, 404)
+        self.assertEqual(self.client.get("/api/v2/blanketter/datormall.pdf").status_code, 401)
+        self.assertEqual(self.client.get(URL).status_code, 401)  # the logged-in route is unchanged
+
     def test_without_herd(self):
         self.login("spec", "pass")
         self.assertEqual(self.client.get(URL).status_code, 403)
