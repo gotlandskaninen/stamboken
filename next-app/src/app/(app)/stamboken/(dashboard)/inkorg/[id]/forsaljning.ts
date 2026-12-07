@@ -80,3 +80,27 @@ export async function createSaleRequest(
     throw e;
   }
 }
+
+/**
+ * "Dra tillbaka begäran" (Jonas 2026-12-07): the item's handler takes back a
+ * request the item made while it waits, one sent by mistake. The item goes
+ * back to them, and the certificate can ask again.
+ */
+export async function retractSaleRequest(
+  id: number,
+  request: number,
+  env: Mode,
+): Promise<ActionResult<{ state: string }>> {
+  try {
+    const data = await fetchApi<{ state: string }>(
+      `/v2/inkorg/${id}/forsaljningsbegaran/${request}/dra-tillbaka`,
+      { method: "POST", expectedMode: env },
+    );
+    revalidatePath("/stamboken/inkorg");
+    revalidatePath(`/stamboken/inkorg/${id}`);
+    return { ok: true, data };
+  } catch (e) {
+    if (e instanceof ApiError) return refused(e);
+    throw e;
+  }
+}

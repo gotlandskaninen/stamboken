@@ -551,7 +551,7 @@ def _ended(request, state, user, told, note):
     item.save()
     inbox.log_event(item, user, "lage", **{"from": previous, "to": to})
     if to == "tagen":
-        if item.assigned_to_id is not None:
+        if item.assigned_to_id not in (None, user and user.id):  # not the handler who took it back
             inbox.notify(item.assigned_to_id, "svar", item)
         return
     if not told:
@@ -610,6 +610,10 @@ def _decided(request, user, state, manager=False, **fields):
     if manager and request.from_herd.herd not in OUTSIDE_GENEBANK_HERDS:  # sold outside: no seller to tell
         _mail("forsaljning.avgjord", inbox.herd_holder(request.from_herd_id), request, user)
     _end(request, state, user, told=told, manager=manager, **fields)
+    if manager and state == "godkand" and request.from_herd.herd not in OUTSIDE_GENEBANK_HERDS:
+        seller = inbox.herd_holder(request.from_herd_id)  # in Stamboken too, also without an address (Jonas 2026-12-07)
+        if seller is not None and seller.user_id not in (None, user.id):
+            inbox.notify(seller.user_id, "forsaljning_registrerad", None, individual=request.individual_id, mailed=True)
     if request.requested_by_id is not None:
         notice = "forsaljning_godkand" if state == "godkand" else "forsaljning_avvisad"
         inbox.notify(request.requested_by_id, notice, None, individual=request.individual_id, mailed=True)
@@ -711,6 +715,29 @@ def retract(user, request_id) -> None:
         if _sold_to_buyer(request):  # the list settles it as approved
             raise SaleRequestError(409, "Kaninen står redan i din besättning. Ladda om sidan.")
         _end(request, "atertagen", user)
+
+
+def retract_for_item(user, item, request_id) -> None:
+    """
+    The item's handler takes back a request made from it while it waits (Jonas 2026-12-07): one sent by mistake, for
+    the wrong rabbit or from an item that is junk. Nobody is told, as when the buyer takes it back; the item goes back
+    to its handler, who sends another or closes it, and the certificate is free again. The caller holds the item's
+    lock.
+    """
+    inbox.require_handler(item, user)
+    request = SaleRequest.get_or_none(SaleRequest.id == request_id, SaleRequest.inbox_item_id == item.id)
+    if request is None:
+        raise SaleRequestError(404, "Begäran finns inte.")
+    locked = _lock_items([request])  # its escalation's too, in the queue's order
+    lock_individual_for_edit(request.individual_id)
+    request = SaleRequest.select().where(SaleRequest.id == request.id).for_update().get()
+    if request.state != "vantar":
+        raise SaleRequestError(409, DECIDED)
+    if _escalated_meanwhile([request], locked):
+        raise SaleRequestError(409, ESCALATED_MEANWHILE)
+    if _sold_to_buyer(request):  # the list settles it as approved
+        raise SaleRequestError(409, "Kaninen står redan i köparens besättning. Ladda om sidan.")
+    _end(request, "atertagen", user)
 
 
 def _json(request, side, escalated_ids=frozenset()):
@@ -936,6 +963,7 @@ def _held_json(item, rabbit, holder, user):
             "id": waiting.id,
             "herd": waiting.from_herd.herd,
             "escalated": escalation is not None,
+            "from_item": own,  # its handler may take it back (retract_for_item)
             "request": {**_json(waiting, "seller", {waiting.id}), "seller": holder.herd} if answers and own else None,
             "item": escalation.id if answers and not own else None,
         }

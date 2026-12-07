@@ -117,6 +117,8 @@ export interface HeldElsewhere {
     id: number;
     herd: string;
     escalated?: boolean;
+    /** Made from this item: its handler may take it back (Jonas 2026-12-07). */
+    from_item?: boolean;
     request?: EscalatedSale | null;
     item?: number | null;
   } | null;

@@ -513,7 +513,15 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertIn("min-besattning?herd=G1", text)
         self.assertEqual(len(self.mails("forsaljning.begaran")), 1)
         waiting = self.detail()["documents"][0]["held_elsewhere"]["waiting"]
-        self.assertEqual(waiting, {"id": request.id, "herd": "G2", "escalated": False, "request": None, "item": None})
+        expected = {
+            "id": request.id,
+            "herd": "G2",
+            "escalated": False,
+            "from_item": True,
+            "request": None,
+            "item": None,
+        }
+        self.assertEqual(waiting, expected)
         [sent] = [e for e in self.detail()["events"] if e["kind"] == sale_request.SENT]
         self.assertEqual(sent["detail"]["document"], self.document_id)
 
@@ -868,6 +876,36 @@ class TestSaleRequestFromItem(SaleRequestCase):
         traced = db.InboxOperation.get(db.InboxOperation.document == self.document_id)  # "inlagd från foto av"
         self.assertEqual(traced.user_id, self.manager.id)
         self.assertTrue(inbox.saved_items().where(db.InboxDocument.item == self.queue_item.id).exists())  # kept
+
+    def test_a_direct_registration_tells_the_seller_in_stamboken(self):
+        # Jonas 2026-12-07 (2B): a seller with an account but no address hears it too.
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        response = self.from_item(user=self.manager, decide=True)
+        self.assertEqual((response.status_code, response.get_json()["state"]), (201, "godkand"), response.get_json())
+        self.assertEqual(self.notices("forsaljning_registrerad"), [(self.seller.id, self.rabbit.id)])
+        self.as_(self.seller)
+        notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
+        [notice] = [n for n in notices if n["kind"] == "forsaljning_registrerad"]
+        self.assertEqual(notice["individual_number"], self.rabbit.number)  # the seller sees which rabbit
+
+    def test_the_handler_takes_back_a_request_from_the_item(self):
+        # Jonas 2026-12-07 (1C): one sent by mistake goes, and the certificate may ask again.
+        other, _ = self.second_document()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertTrue(self.detail()["documents"][0]["held_elsewhere"]["waiting"]["from_item"])
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.as_(self.manager)  # not its handler
+        self.assertEqual(self.client.post(url).status_code, 409)
+        self.as_(self.helper)
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("atertagen", "tagen"))
+        self.assertEqual(self.notices("svar"), [])  # nobody is told, the handler least of all
+        self.assertIsNone(inbox.bound_rabbit(db.InboxDocument.get_by_id(self.document_id)))
+        self.assertEqual(self.client.post(url).get_json()["detail"], sale_request.DECIDED)
+        self.assertEqual(self.from_item(number=other.number).status_code, 201)  # the right rabbit now
 
     def test_only_genbanksansvarig_registers_and_only_when_nobody_can_be_asked(self):
         inbox.take(self.reload(self.queue_item), self.manager, over=False)

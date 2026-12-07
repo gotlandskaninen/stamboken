@@ -1642,7 +1642,10 @@ begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet vä
 Ett intyg vars begäran är besvarad har statusen **Försäljningen godkänd** eller **Försäljningen
 avvisad**, och ett godkänt intyg kan inte öppnas igen. Ligger en begäran som ärendet har skickat hos
 genbanksansvarig, och är du genbanksansvarig, svarar du direkt i ärendet med **Svara i säljarens
-ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Är alla
+ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Har ärendet
+skickat en begäran av misstag, till exempel om fel kanin, klickar du **Dra tillbaka begäran**. Sedan
+kan du skicka en ny eller stänga ärendet. Säljaren får en notis i Stamboken när genbanksansvarig har
+registrerat försäljningen. Är alla
 dokument klara men ärendet fortfarande öppet, klickar du **Klar**. Väntar en försäljningsbegäran
 från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när
 begäran är besvarad.

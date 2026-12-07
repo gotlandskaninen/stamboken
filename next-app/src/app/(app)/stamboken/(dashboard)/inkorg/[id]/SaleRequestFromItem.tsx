@@ -9,7 +9,11 @@ import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { fmtDate } from "../../arsrapport/lib";
 import { AnswerSaleDialog } from "../../min-besattning/SaleRequestDialogs";
 import type { EscalatedSale, HeldElsewhere } from "../lib";
-import { createSaleRequest, findSaleRabbit } from "./forsaljning";
+import {
+  createSaleRequest,
+  findSaleRabbit,
+  retractSaleRequest,
+} from "./forsaljning";
 import styles from "../inkorg.module.css";
 
 /**
@@ -60,7 +64,16 @@ export function SaleRequestFromItem({
     </p>
   );
   if (found?.waiting) {
-    const { herd, escalated, request, item } = found.waiting;
+    const { id, herd, escalated, request, item } = found.waiting;
+    const retractable = canAsk && found.waiting.from_item;
+    const retract = () =>
+      start(async () => {
+        setError(null);
+        const res = await retractSaleRequest(itemId, id, env);
+        if (!res.ok) return setError(res.problem.detail);
+        setFound({ ...found, waiting: null }); // the certificate may ask again
+        router.refresh();
+      });
     return (
       <section aria-label="Köpt kanin" className={styles.saleRequest}>
         {where}
@@ -68,6 +81,8 @@ export function SaleRequestFromItem({
           {escalated
             ? "Försäljningsbegäran ligger hos genbanksansvarig, som svarar i säljarens ställe."
             : `En försäljningsbegäran till ${herd} väntar på svar.`}
+          {retractable &&
+            " Har den skickats av misstag kan du dra tillbaka den och skicka en ny."}
         </p>
         {item && (
           <Link
@@ -86,6 +101,21 @@ export function SaleRequestFromItem({
           >
             Svara i säljarens ställe
           </button>
+        )}
+        {retractable && (
+          <button
+            type="button"
+            className="sb-btn sb-btn-sm"
+            disabled={pending}
+            onClick={retract}
+          >
+            Dra tillbaka begäran
+          </button>
+        )}
+        {error && (
+          <p className="sb-meta" role="alert">
+            {error}
+          </p>
         )}
         {answering && request && (
           <AnswerSaleDialog
@@ -154,7 +184,10 @@ export function SaleRequestFromItem({
       }
       // Registered: the document is done, and the refresh shows it so.
       if (res.data.state === "vantar")
-        setFound({ ...found, waiting: { id: res.data.id, herd: found.herd } });
+        setFound({
+          ...found,
+          waiting: { id: res.data.id, herd: found.herd, from_item: true },
+        });
       router.refresh();
     });
 

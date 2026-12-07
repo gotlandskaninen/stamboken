@@ -5,6 +5,7 @@ import { renderWithPickers as render } from "../withPickers";
 
 const createSaleRequest = vi.hoisted(() => vi.fn());
 const findSaleRabbit = vi.hoisted(() => vi.fn());
+const retractSaleRequest = vi.hoisted(() => vi.fn());
 const approveSaleRequest = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   approveSaleRequest,
@@ -15,6 +16,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/forsaljning", () => ({
   createSaleRequest,
   findSaleRabbit,
+  retractSaleRequest,
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 const refresh = vi.hoisted(() => vi.fn());
@@ -188,6 +190,51 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
       screen.getByText(/Begäran går till genbanksansvarig, som godkänner/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/GX1 får en notis/)).not.toBeInTheDocument();
+  });
+
+  it("takes back the item's own waiting request, and asks again (Jonas 2026-12-07)", async () => {
+    retractSaleRequest.mockResolvedValue({
+      ok: true,
+      data: { state: "atertagen" },
+    });
+    show(held({ waiting: { id: 5, herd: "G9002", from_item: true } }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dra tillbaka begäran" }),
+    );
+    await waitFor(() =>
+      expect(retractSaleRequest).toHaveBeenCalledWith(12, 5, "prod"),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Skicka försäljningsbegäran" }),
+    ).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("offers no taking back of another's request, nor to one who may not ask", () => {
+    for (const [waiting, canAsk] of [
+      [{ id: 5, herd: "G9002" }, true],
+      [{ id: 5, herd: "G9002", from_item: true }, false],
+    ] as const) {
+      show(held({ waiting }), canAsk);
+      expect(
+        screen.queryByRole("button", { name: "Dra tillbaka begäran" }),
+      ).not.toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("shows why a request could not be taken back", async () => {
+    retractSaleRequest.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: "Begäran är redan besvarad." },
+    });
+    show(held({ waiting: { id: 5, herd: "G9002", from_item: true } }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dra tillbaka begäran" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Begäran är redan besvarad.",
+    );
   });
 
   it("offers no request when one waits, without a herd or to others", () => {

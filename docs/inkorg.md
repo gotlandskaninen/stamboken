@@ -1180,8 +1180,8 @@ dokumentet inte är ett osparat intyg, och när dokumentet redan gäller en anna
 **Ett dokument, en kanin.** Det första som sparas genom ett dokument (en ny kanin, ett
 pappersintyg eller en försäljning) binder dokumentet till den kaninen, och det gör också en
 försäljningsbegäran från dokumentet som väntar eller är godkänd. Ett avslag eller en återtagen begäran
-släpper bindningen; bara säljaren (eller genbanksansvarig efter eskaleringen) avslår, och bara köparen tar
-tillbaka. Medan begäran väntar går en försäljning genom dokumentet (`…/overlat`) bara till begärans köpare,
+släpper bindningen. Säljaren (eller genbanksansvarig efter eskaleringen) avslår, och köparen eller postens
+handläggare tar tillbaka (`…/dra-tillbaka`, nedan). Medan begäran väntar går en försäljning genom dokumentet (`…/overlat`) bara till begärans köpare,
 och den godkänner begäran när Min besättning listar den (eller posten öppnas medan den väntar). Allt som sparas genom det
 sedan måste gälla samma kanin (409 `Dokumentet gäller G1-2111. …`), och ett dokument bär högst en
 registrering och en försäljning. Är en kanin såld genom dokumentet kan en ny kanin inte sparas från
@@ -1503,8 +1503,8 @@ individnumret, också där tolkningen var osäker och med mellanslag i stället 
 sedan intygsnumret, pappersintygets eller det digitala. Båda slås upp i postens genbank. Har handläggaren
 skickat en begäran från dokumentet visar `held_elsewhere` den så länge den väntar. `herd` kan vara GX1 eller MX1, och då går begäran direkt till
 genbanksansvarig. `waiting` är begäran som redan väntar från den besättningen till postens
-(`{"id": 5, "herd": "G2", "escalated": false, "request": null, "item": null}`). `escalated` säger att den ligger
-hos genbanksansvarig. För en genbanksansvarig är `request` begäran som i `sale_request` nedan när den skickades från
+(`{"id": 5, "herd": "G2", "escalated": false, "from_item": true, "request": null, "item": null}`). `escalated` säger
+att den ligger hos genbanksansvarig, och `from_item` att posten skickade den, så att handläggaren kan dra tillbaka den. För en genbanksansvarig är `request` begäran som i `sale_request` nedan när den skickades från
 posten, så att hen svarar i säljarens ställe direkt på posten (#450). En annan posts begäran, eller köparens egen
 från Min besättning, besvaras på sin egen post: `item` är id:t för dess öppna eskaleringspost. `decides` är sant när begäran skulle gå till genbanksansvarig och
 användaren är genbanksansvarig för postens besättning: då registreras försäljningen direkt (se nedan). En begäran till en
@@ -1573,6 +1573,14 @@ posten redan har lämnat väntan. En vanlig försäljning till postens besättni
 eller Min besättning listar begäran, med samma lås som säljarens svar. Den stänger posten med
 `inlasning.klar`. Medan begäran väntar räknas posten inte som att den väntar på avsändaren, även om en
 tidigare fråga gick dit.
+
+### `POST /api/v2/inkorg/{id}/forsaljningsbegaran/{begäran}/dra-tillbaka`
+
+Postens handläggare drar tillbaka en försäljningsbegäran som posten har skickat medan den väntar, till exempel
+en som skickades om fel kanin (Jonas 2026-12-07). Begäran blir `atertagen` som när köparen drar tillbaka den,
+och ingen får besked. En öppen eskaleringspost för den stängs. Posten blir `tagen` igen när den väntade, och
+intyget kan ge en ny begäran. **Svar 200** `{"state": "atertagen"}`. **404** när begäran inte är postens, **409**
+när anroparen inte är handläggare, begäran redan är besvarad eller kaninen redan står i köparens besättning.
 
 ### Hos genbanksansvarig
 
@@ -1733,6 +1741,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `forsaljning_godkand` | Försäljningen är godkänd | köparen som skickade begäran, med kaninens nummer, när säljaren eller genbanksansvarig har godkänt; länkar till kaninen |
 | `forsaljning_avvisad` | Försäljningen är inte godkänd | köparen som skickade begäran, med kaninens nummer; länkar till Min besättning, där skälet står |
 | `forsaljning_skickad` | Försäljningsbegäran är skickad | uppladdaren av ett ärende som handläggaren skapat en försäljningsbegäran från; länkar till Min besättning |
+| `forsaljning_registrerad` | Genbanksansvarig har registrerat att en kanin från din besättning är såld | kontot för säljarbesättningens huvudmedlem när genbanksansvarig har godkänt försäljningen, direkt från en post eller i säljarens ställe, också utan e-postadress (Jonas 2026-12-07); med kaninens nummer, länkar till kaninen |
 
 En notis blir läst när posten öppnas (`GET /api/v2/inkorg/{id}`), när Mina inskick öppnas
 (notiser av typen `klar`) eller genom `…/notiser/las`.
