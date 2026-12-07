@@ -640,6 +640,19 @@ class TorrkorningTest(ArsrapportTest):
             arsrapport.parse_completion(body)
         self.assertEqual((caught.exception.status, caught.exception.extra["individual_id"]), (400, a.id))
 
+    def test_the_completions_own_refusals_name_the_rabbit(self):  # Codex round 2 on #472
+        (a,) = self.rabbits(self.h, 1)
+        sold = {"val": "sald", "sald": {"till": "utanfor", "ar": 2025, "manad": 3, "kopare_id": 7}}  # past _answer
+        for field, answer in (("val", {"val": "ej_angiven"}), ("kopare_id", sold)):
+            with self.subTest(field):
+                with self.assertRaises(ArsrapportError) as caught:
+                    arsrapport.parse_completion(
+                        {"submission_key": str(uuid.uuid4()), "revision": 1, "rabbits": {str(a.id): answer}}
+                    )
+                self.assertEqual(
+                    (caught.exception.extra["field"], caught.exception.extra.get("individual_id")), (field, a.id)
+                )
+
     def test_free_text_with_contact_details_is_400(self):
         (a,) = self.rabbits(self.h, 1)
         self.login("owner")
