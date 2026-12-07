@@ -828,19 +828,24 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
         self.assertEqual(self._current().verification_token, corrected)
         self.assertEqual(self._corrections().count(), 1)
 
-    def test_a_role_withdrawn_before_the_lock(self):
-        """Her roles are read again under the rabbit's lock (Codex round 1)."""
+    def test_her_account_as_it_is_under_the_lock(self):
+        """Her role and name are read again under the rabbit's lock (Codex rounds 1 and 2)."""
         real = da.lock_individual_for_edit
+        withdraw_role = lambda: db.User.get_by_id(self.manager.id).remove_role("manager", self.genebanks[0].id)  # noqa: E731
+        clear_name = db.User.update(fullname="").where(db.User.id == self.manager.id).execute
+        for change, status in ((clear_name, 400), (withdraw_role, 403)):
+            with self.subTest(status=status):
 
-        def withdrawn(*args, **kwargs):
-            db.User.get_by_id(self.manager.id).remove_role("manager", self.genebanks[0].id)
-            return real(*args, **kwargs)
+                def changed_meanwhile(*args, change=change, **kwargs):
+                    change()
+                    return real(*args, **kwargs)
 
-        with patch.object(certificates.da, "lock_individual_for_edit", side_effect=withdrawn):
-            response, data = self._correct(self.manager)
-        self.assertEqual(response.status_code, 403, response.get_json())
-        self.assertIsNone(data)
-        self.assertEqual(str(self._current().verification_token), self.first)
+                with patch.object(certificates.da, "lock_individual_for_edit", side_effect=changed_meanwhile):
+                    response, data = self._correct(self.manager)
+                self.assertEqual(response.status_code, status, response.get_json())
+                self.assertIsNone(data)
+                self.assertEqual(str(self._current().verification_token), self.first)
+        self.assertFalse(self._corrections().exists())
 
     def test_the_corrector_needs_a_name(self):
         db.User.update(fullname=" ").where(db.User.id == self.manager.id).execute()

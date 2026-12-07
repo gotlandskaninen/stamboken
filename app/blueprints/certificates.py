@@ -366,8 +366,6 @@ def correct_certificate(i_number):
         return problem(404, "Not Found", f"Individual {i_number} not found")
     if not user.can_correct_certificate(individual):
         return problem(403, "Forbidden", "Bara genbanksansvarig för kaninens genbank och admin kan rätta intyget")
-    if not attester_name(user):
-        return problem(400, "Bad Request", CORRECTOR_NAME_MISSING)
 
     try:
         with db.DATABASE.atomic():
@@ -377,11 +375,13 @@ def correct_certificate(i_number):
                 raise _IndividualUpdateError(
                     {"message": "Individual not found", "problem_status": 404, "title": "Not Found"}
                 )
-            user = da.fetch_user_info(user_id)  # her roles as they are under the lock
+            user = da.fetch_user_info(user_id)  # her roles and name as they are under the lock, as signed
             if user is None or not user.can_correct_certificate(individual):
                 raise _IndividualUpdateError(
                     {"message": "Du har inte behörighet att rätta intyget", "problem_status": 403, "title": "Forbidden"}
                 )
+            if not attester_name(user):
+                raise _IndividualUpdateError({"message": CORRECTOR_NAME_MISSING})
             # A v1 certificate's attester is only in its PDF (stamboken-drift #161); paper is converted by the breeder.
             if individual.cert_state() != CertState.DIGITAL:
                 raise _IndividualUpdateError({"message": ONLY_V2_CORRECTED, "problem_status": 409, "title": "Conflict"})
