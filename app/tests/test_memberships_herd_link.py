@@ -552,3 +552,11 @@ class TestMembershipNewHerd(LinkApiBase):
             response = self.post(confirm_token=token)
         self.assertEqual((response.status_code, response.get_json()["type"]), (409, "herd-exists"))
         self.assertFalse(db.MatrikelAudit.select().where(db.MatrikelAudit.action == "herd_membership_linked").exists())
+
+    def test_older_spelling_of_the_code_counts_as_taken(self):
+        other = db.Membership.create(member_number=17)
+        for stored, number in (("g040", "40"), ("G0041", "41")):
+            db.Herd.create(herd=stored, genebank=self.genebanks[0], membership=other, is_active=True)
+            response = self.post(herd_number=number)
+            self.assertEqual((response.status_code, response.get_json()["type"]), (409, "herd-exists"), stored)
+        self.assertFalse(db.Herd.select().where(db.Herd.herd.in_(["G40", "G41"])).exists())

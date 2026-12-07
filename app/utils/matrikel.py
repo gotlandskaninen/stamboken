@@ -2033,7 +2033,9 @@ def create_membership_herd(
         taken = LinkError(
             "Besättningsnumret finns redan", "Besättningsnumret finns redan. Välj ett annat nummer.", type="herd-exists"
         )
-        existing = Herd.select(Herd.membership).where(Herd.herd == code).first()  # any genebank, as add_herd
+        # Any genebank, as add_herd, and older spellings of the same code too (m9002, G040).
+        normalized = fn.regexp_replace(fn.upper(Herd.herd), r"^([A-Z]+)0+", r"\1")
+        existing = Herd.select(Herd.membership).where(normalized == code).first()
         if existing is not None:
             if existing.membership_id == membership_id:  # a retry after a lost answer: no second herd
                 taken.detail = f"{code} finns redan och är kopplad till detta medlemskap."
