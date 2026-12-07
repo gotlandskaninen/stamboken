@@ -42,6 +42,7 @@ namespaces.
 |-----------|-------|------|-------------|--------|
 | `/stamboken/*` | Herdbook dashboard | Middleware `session` + `requireDashboardSession()` | `(app)/stamboken/(dashboard)` | Next.js |
 | `/stamboken/verifiera/<uuid>` | Publik verifiering av digitalt intyg (QR-kod) | Ingen — undantagen i matchern | `(app)/stamboken/verifiera` | Next.js |
+| `/<individnummer>` (G1274-2512) | 301 till kaninens sida | Ingen — nginx | nginx-regel | nginx |
 | `/medlem/*` | Medlemsregister | Middleware `session` + `requireUser()` | `(app)/medlem` | Next.js |
 | `/ansok` | Publik medlemsansökan | Ingen — publik POST | `(app)/(public)/ansok` | Next.js |
 | `/medlemsforum` | Publik sida | Ingen | `(app)/(public)/medlemsforum` | Next.js |

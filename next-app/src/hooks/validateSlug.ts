@@ -39,7 +39,7 @@ const RESERVED_SLUGS = new Set([
 ]);
 
 // nginx sends gotlandskaninen.se/<individnummer> (G1274-2512) to the rabbit's page.
-const INDIVIDUAL_NUMBER = /^[gm]\d+-\d+$/i;
+const INDIVIDUAL_NUMBER = /^[gm]\d+-\d+\/?$/i;
 
 export const validateSlug: CollectionBeforeValidateHook = ({ data }) => {
   if (data?.slug && INDIVIDUAL_NUMBER.test(data.slug)) {

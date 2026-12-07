@@ -6,7 +6,7 @@ const run = (slug: string) =>
   (validateSlug as any)({ data: { slug } });
 
 describe("validateSlug", () => {
-  it.each(["G1274-2512", "g1274-2512", "M12-2301"])(
+  it.each(["G1274-2512", "g1274-2512", "M12-2301", "g1274-2512/"])(
     "refuses %s, the form of an individual number",
     (slug) => {
       expect(() => run(slug)).toThrow(/individual number/);
