@@ -84,7 +84,8 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
 # unread mail in the mailbox's spam, gmail_sync.spam_unread (63) + a buyer's request to the seller, sale_request (64)
 # + the queue item a request was made from, sale_request.inbox_item_id (65) + the seller's choice to print their
-# contact on a sales certificate, hbuser.contact_on_bevis (66).
+# contact on a sales certificate, hbuser.contact_on_bevis, and the main member's for the family,
+# membership.bevis_contact_family (66).
 CURRENT_SCHEMA_VERSION = 66
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
@@ -312,6 +313,10 @@ class Membership(BaseModel):
     bank_account_type = CharField(max_length=10, null=True)
     bank_account_number = TextField(null=True)
     bank_name = TextField(null=True)
+    # The main member's choice to let the household's family members print its contact (the household's address,
+    # the main member's phone and e-mail) on the sales certificates they print (Jonas 2026-12-07). NULL = not
+    # chosen: a family member then writes it by hand.
+    bevis_contact_family = BooleanField(null=True)
     created_at = DateTimeField(default=datetime.now)
     updated_at = DateTimeField(default=datetime.now)
 
@@ -5442,15 +5447,19 @@ def migrate_64_to_65():
 
 
 def migrate_65_to_66():
-    """hbuser.contact_on_bevis: the seller's choice to print their contact on sales certificates, NULL until chosen."""
+    """hbuser.contact_on_bevis: the seller's choice to print their contact on sales certificates, and
+    membership.bevis_contact_family: the main member's choice to let family members print the household's. NULL
+    until chosen."""
     with DATABASE.atomic():
+        if "bevis_contact_family" not in {c.name for c in DATABASE.get_columns("membership")}:
+            DATABASE.execute_sql("ALTER TABLE membership ADD COLUMN bevis_contact_family BOOLEAN")
         if "contact_on_bevis" not in {c.name for c in DATABASE.get_columns("hbuser")}:  # SQLite has no IF NOT EXISTS
             DATABASE.execute_sql("ALTER TABLE hbuser ADD COLUMN contact_on_bevis BOOLEAN")
         # Re-attach the audit triggers with the column left out of the row copy and of change detection
         # (AUDITED_TABLES), also when a replay finds the column already there. Idempotent.
         _create_audit_table_and_triggers()
         SchemaHistory.insert(  # pylint: disable=E1120
-            version=66, comment="hbuser.contact_on_bevis", applied=datetime.now()
+            version=66, comment="hbuser.contact_on_bevis, membership.bevis_contact_family", applied=datetime.now()
         ).execute()
 
 

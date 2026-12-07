@@ -43,6 +43,7 @@ def _rabbits(n):
 
 
 INTYG = "Intyget följer kaninen, beviset visar ditt köp."
+NOTHING = {"phone": "", "email": "", "address": ""}
 SELLER = {
     "name": "Kim Exempel",
     "phone": "070-000 00 00",
@@ -262,11 +263,78 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertEqual(self.client.get(url).status_code, 401)
         self.login("owner")
         kontakt = {"phone": "", "email": "owner", "address": ""}
-        self.assertEqual(self.client.get(url).get_json(), {"show": None, "kontakt": kontakt, "saljare": self.owner.id})
+        profile = {"show": None, "kontakt": kontakt, "saljare": self.owner.id, "roll": None, "organisation": False,
+                   "familj": None, "har_familj": False}  # fmt: skip
+        self.assertEqual(self.client.get(url).get_json(), profile)
         self.assertEqual(self.client.put(url, json={"show": "ja"}).status_code, 400)
         self.assertEqual(self.client.put(url, json={"show": True}).get_json()["show"], True)
         self.assertIs(db.User.get_by_id(self.owner.id).contact_on_bevis, True)
         self.assertIsNone(db.User.get_by_id(self.manager.id).contact_on_bevis)  # nobody else's
+
+    def household(self, organisation=None):
+        """The herd G1 in a membership with a main member (an organisation's main row holds its own contact)."""
+        home = db.Membership.create(organization_name=organisation, address="Gården 1", postal_code="111 11",
+                                    city="Huvudby")  # fmt: skip
+        db.Herd.update(membership=home).where(db.Herd.id == self.herds[0].id).execute()
+        db.Member.create(membership=home, first_name="" if organisation else "Huvud", last_name="" if organisation
+                         else "Medlem", phone="070-111 11 11", email="hem@example.com")  # fmt: skip
+        return home
+
+    def person(self, home, role, username):
+        """A person of `role` in `home`, with an account and access to G1 by the main member's grant."""
+        user = da.register_user(username, "pass")
+        db.User.update(fullname=f"Kim {role}").where(db.User.id == user.id).execute()
+        person = db.Member.create(membership=home, user=user, role=role, first_name="Kim", last_name=role,
+                                  phone="070-222 22 22", email="kim@example.com")  # fmt: skip
+        db.HerdAccessGrant.create(member=person, herd=self.herds[0], granted_by=self.owner)
+        return user
+
+    HOME = {"phone": "070-111 11 11", "email": "hem@example.com", "address": "Gården 1, 111 11 Huvudby"}
+
+    def test_an_organisations_herd_is_sold_by_the_organisation_with_its_contact(self):
+        """A legal person's contact is no personal data: it is printed always, whoever prints (Jonas 2026-12-07)."""
+        home = self.household(organisation="Exempel AB")
+        keeper = self.person(home, "skotare", "keeper")
+        self.login("keeper")
+        self.assertEqual(self.get("G1-2111").status_code, 200)  # no answer needed
+        self.assertEqual(self.seller(), {"name": "Exempel AB", **self.HOME})
+        found = self.client.get("/api/v2/forsaljningsbevis/kontakt?besattning=G1").get_json()
+        self.assertEqual((found["kalla"], found["show"], found["kontakt"]), ("organisation", True, self.HOME))
+        self.assertEqual(found["saljare"], keeper.id)
+
+    def test_a_family_member_prints_the_households_contact_only_by_the_main_members_yes(self):
+        home = self.household()
+        family = self.person(home, "familjemedlem", "familj")
+        self.login("familj")
+        url = "/api/v2/forsaljningsbevis/kontakt"
+        # not chosen yet: by hand, and the family member's own yes does not count
+        self.assertEqual(self.get("G1-2111", kontakt="ja").status_code, 200)
+        self.assertEqual(self.seller(), {"name": "Kim familjemedlem", "phone": "", "email": "", "address": ""})
+        found = self.client.get(f"{url}?besattning=G1").get_json()
+        self.assertEqual((found["kalla"], found["show"], found["kontakt"]), ("hushall", None, NOTHING))
+        self.assertEqual(self.client.put(url, json={"familj": True, "saljare": family.id}).status_code, 403)
+        # the main member allows it
+        db.Member.update(user=self.owner).where(
+            db.Member.membership == home.id, db.Member.role == "huvudmedlem"
+        ).execute()
+        self.client.get("/api/logout")
+        self.login("owner")
+        self.assertEqual(self.client.put(url, json={"familj": "ja"}).status_code, 400)
+        self.assertEqual(self.client.put(url, json={"familj": True}).status_code, 200)
+        self.assertIs(db.Membership.get_by_id(home.id).bevis_contact_family, True)
+        self.client.get("/api/logout")
+        self.login("familj")
+        self.assertEqual(self.get("G1-2111").status_code, 200)
+        self.assertEqual(self.seller(), {"name": "Kim familjemedlem", **self.HOME})
+        found = self.client.get(f"{url}?besattning=G1").get_json()
+        self.assertEqual((found["kalla"], found["show"], found["kontakt"]), ("hushall", True, self.HOME))
+
+    def test_the_dialog_asks_only_for_herds_one_may_sell_in(self):
+        self.login("owner")
+        url = "/api/v2/forsaljningsbevis/kontakt?besattning="
+        self.assertEqual(self.client.get(url + "G2").status_code, 403)
+        self.assertEqual(self.client.get(url + "G99").status_code, 403)
+        self.assertEqual(self.client.get(url + "G1").get_json()["kalla"], "egen")
 
     def test_a_rabbit_the_user_cannot_sell(self):
         self.login("owner")
