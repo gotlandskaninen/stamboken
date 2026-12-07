@@ -85,7 +85,13 @@ class LayoutTest(unittest.TestCase):
 
     def test_a_long_value_wraps_inside_the_page(self):
         long = {**SELLER, "name": "Exempelgårdens naturbruksskola " * 6, "address": "En lång gatuadress 1, " * 8}
-        document = forsaljningsbevis.render(_rabbits(2), **sheet(**VARIANTS["organisation"], seller=long))
+        unbroken = "\u00a0".join(["Gatan", "1,", "123", "45", "Ort"] * 6)  # hard spaces, nowhere to break a line
+        variant = {**VARIANTS["organisation"], "buyer": {**BUYER, "address": unbroken}}
+        for seller in (long, {**SELLER, "address": unbroken}):
+            document = forsaljningsbevis.render(_rabbits(2), **sheet(**variant, seller=seller))
+            self._inside_the_margins(document)
+
+    def _inside_the_margins(self, document):
         for page in document.pages:
             for box in _boxes(page._page_box):  # pylint: disable=protected-access
                 if "v" in _classes(box):  # every printed value ends before the right margin (16 mm)

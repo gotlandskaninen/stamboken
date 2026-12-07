@@ -67,7 +67,7 @@ td, th { border-bottom:.5pt solid var(--line); vertical-align:bottom; text-align
 .page { height:auto; min-height:297mm; overflow:visible; box-decoration-break:clone; }  /* page 2 keeps the margins */
 .signs, .note { break-inside:avoid; }
 .w { height:auto; min-height:9.6mm; }  /* a long value grows its row instead of running over the next */
-td.v:not(:last-child), .w b { overflow-wrap:anywhere; }  /* a long e-mail breaks rather than push the phone and answers off */
+td.v:not(:last-child), td.v[colspan="3"], .w b { overflow-wrap:anywhere; }  /* a long e-mail or address breaks, not the phone */
 </style>
 </head>
 <body>
