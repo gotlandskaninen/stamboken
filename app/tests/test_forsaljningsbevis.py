@@ -4,6 +4,7 @@ import unittest
 from datetime import date, datetime
 from unittest import mock
 
+import utils.data_access as da
 import utils.database as db
 import utils.forsaljningsbevis as forsaljningsbevis
 import utils.settings as settings
@@ -42,22 +43,28 @@ def _rabbits(n):
 
 
 INTYG = "Intyget följer kaninen, beviset visar ditt köp."
+SELLER = {
+    "name": "Kim Exempel",
+    "phone": "070-000 00 00",
+    "email": "kim@example.com",
+    "address": "Byvägen 1, 123 45 Ort",
+}
 
 
 class LayoutTest(unittest.TestCase):
     def test_a_full_sheet_fits_on_one_a4_page(self):
-        document = forsaljningsbevis.render([_rabbits(forsaljningsbevis.PER_SHEET)], "Kim Exempel", "G1")
+        document = forsaljningsbevis.render([_rabbits(forsaljningsbevis.PER_SHEET)], SELLER, "G1")
         self.assertEqual(len(document.pages), 1)
         self.assertEqual(tuple(round(v * MM) for v in (document.pages[0].width, document.pages[0].height)), A4)
         self.assertGreater(_air(document.pages[0]), 2 * MM)  # drift's check: at least 2 px of air
 
     def test_one_more_rabbit_would_run_into_the_buyer_information(self):
-        document = forsaljningsbevis.render([_rabbits(forsaljningsbevis.PER_SHEET + 1)], "Kim Exempel", "G1")
+        document = forsaljningsbevis.render([_rabbits(forsaljningsbevis.PER_SHEET + 1)], SELLER, "G1")
         self.assertLess(_air(document.pages[0]), 2 * MM)
 
     def test_a_long_name_stays_in_its_box(self):
         rabbits = [{"number": "G1-2401", "name": "W" * 50}]  # Individual.name holds 50 characters
-        page = forsaljningsbevis.render([rabbits], "Kim Exempel", "G1").pages[0]
+        page = forsaljningsbevis.render([rabbits], SELLER, "G1").pages[0]
         names = {}  # the outermost box of each name element: the text inside it is clipped
         for box in _boxes(page._page_box):  # pylint: disable=protected-access
             if "kname" in _classes(box):
@@ -69,9 +76,7 @@ class LayoutTest(unittest.TestCase):
 
     def test_a_sheet_with_a_rabbit_without_intyg_does_not_promise_one(self):
         with_intyg, without = _rabbits(2)[0], {**_rabbits(2)[1], "intyg": False}
-        sheets = forsaljningsbevis.html([[with_intyg], [with_intyg, without]], "Kim Exempel", "G1").split(
-            'class="a4slip"'
-        )
+        sheets = forsaljningsbevis.html([[with_intyg], [with_intyg, without]], SELLER, "G1").split('class="a4slip"')
         self.assertEqual(len(sheets), 3)  # what comes before the first sheet, then the two sheets
         self.assertIn(INTYG, sheets[1])
         self.assertNotIn(INTYG, sheets[2])
@@ -80,14 +85,21 @@ class LayoutTest(unittest.TestCase):
             self.assertIn("Så sparar föreningen köparens uppgifter.", sheet)
             self.assertIn("Rätt att invända:", sheet)
 
+    def test_the_sellers_row_has_its_labels_inside_and_the_contact_printed(self):
+        page = forsaljningsbevis.html([_rabbits(1)], SELLER, "G1")
+        row = page.split('data-a="saljare"')[1].split('data-a="kopare"')[0]  # the seller's two rows
+        self.assertNotIn('class="lc', row)  # no boxes with the label above: one rule per row (2026-11-18)
+        for value in SELLER.values():
+            self.assertIn(f">{value}</span>", row)
+
     def test_more_rabbits_go_on_more_sheets(self):
         rabbits = _rabbits(2 * forsaljningsbevis.PER_SHEET + 1)
         sheets = [rabbits[:5], rabbits[5:10], rabbits[10:]]
         with mock.patch.object(forsaljningsbevis, "render", wraps=forsaljningsbevis.render) as render:
-            body = forsaljningsbevis.pdf(rabbits, "Kim Exempel", "G1")
-        render.assert_called_once_with(sheets, "Kim Exempel", "G1")
+            body = forsaljningsbevis.pdf(rabbits, SELLER, "G1")
+        render.assert_called_once_with(sheets, SELLER, "G1")
         self.assertTrue(body.startswith(b"%PDF"))
-        self.assertEqual(len(forsaljningsbevis.render(sheets, "Kim Exempel", "G1").pages), 3)
+        self.assertEqual(len(forsaljningsbevis.render(sheets, SELLER, "G1").pages), 3)
 
 
 class ForsaljningsbevisTest(DatabaseTest):
@@ -108,9 +120,13 @@ class ForsaljningsbevisTest(DatabaseTest):
     def logged(self):
         return [(row.changed_by, row.new_data) for row in db.AuditLog.select().where(db.AuditLog.operation == "READ")]
 
-    def get(self, *numbers, herd="G1", **kwargs):
+    def get(self, *numbers, herd="G1", kontakt=None, **kwargs):
         query = ([("besattning", herd)] if herd else []) + [("nummer", n) for n in numbers]
+        query += [("kontakt", kontakt)] if kontakt else []
         return self.client.get(URL, query_string=query, **kwargs)
+
+    def seller(self):
+        return self.pdf.call_args.args[1]
 
     def test_anonymous(self):
         self.assertEqual(self.get("G1-2111").status_code, 401)
@@ -128,16 +144,72 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertEqual(response.headers["Content-Type"], "application/pdf")
         self.assertIn("attachment; filename=forsaljningsbevis-G1.pdf", response.headers["Content-Disposition"])
         self.assertEqual(response.headers["Cache-Control"], "no-store, private")
-        # each rabbit once, in the order asked; the seller is the herd's contact, never the buyer
+        # each rabbit once, in the order asked
         rabbits = [
             {"number": i.number, "name": i.name or "", "intyg": intyg}
             for i, intyg in ((self.individuals[3], False), (self.individuals[0], True))
         ]
-        self.pdf.assert_called_once_with(rabbits, "owner1", "G1")
+        self.pdf.assert_called_once_with(rabbits, mock.ANY, "G1")
         ids = [self.individuals[3].id, self.individuals[0].id]
         self.assertEqual(
             self.logged(), [("owner", {"action": "forsaljningsbevis", "individuals": ids, "actor_id": self.owner.id})]
         )
+
+    def test_the_seller_is_whoever_prints_with_their_own_contact(self):
+        """A keeper with access sells in their own name, not the main member's (Jonas 2026-12-07)."""
+        main = db.Membership.create(address="Gården 1", postal_code="111 11", city="Huvudby")
+        db.Herd.update(membership=main).where(db.Herd.id == self.herds[0].id).execute()
+        db.Member.create(
+            membership=main, user=self.owner, first_name="Huvud", last_name="Medlem", phone="070-111 11 11"
+        )
+        keeper = da.register_user("keeper", "pass")
+        db.User.update(fullname="Kim Skötare").where(db.User.id == keeper.id).execute()
+        own = db.Membership.create(address="Skötarvägen 2", postal_code="222 22", city="Skötarby")
+        person = db.Member.create(
+            membership=own, user=keeper, first_name="Kim", last_name="Skötare", phone="070-222 22 22",
+            email="kim@example.com",
+        )  # fmt: skip
+        db.HerdAccessGrant.create(member=person, herd=self.herds[0], granted_by=self.owner)
+        self.login("keeper")
+        self.assertEqual(self.get("G1-2111", kontakt="ja").status_code, 200)
+        seller = {"name": "Kim Skötare", "phone": "070-222 22 22", "email": "kim@example.com",
+                  "address": "Skötarvägen 2, 222 22 Skötarby"}  # fmt: skip
+        self.assertEqual(self.seller(), seller)
+
+    def test_the_contact_follows_the_choice_in_the_profile_or_else_the_answer(self):
+        db.Member.create(membership=db.Membership.create(address="Byvägen 1", postal_code="123 45", city="Ort"),
+                         user=self.owner, first_name="Kim", last_name="Exempel", phone="070-000 00 00")  # fmt: skip
+        self.login("owner")
+        blank = {"name": "Kim Exempel", "phone": "", "email": "", "address": ""}
+        full = {"name": "Kim Exempel", "phone": "070-000 00 00", "email": "owner", "address": "Byvägen 1, 123 45 Ort"}
+        for choice, answer, printed in (
+            (None, None, blank),  # not chosen, no answer: nothing
+            (None, "nej", blank),
+            (None, "ja", full),
+            (False, "ja", blank),  # the profile's choice wins over a stale dialog
+            (True, None, full),
+        ):
+            db.User.update(contact_on_bevis=choice).where(db.User.id == self.owner.id).execute()
+            self.assertEqual(self.get("G1-2111", kontakt=answer).status_code, 200)
+            self.assertEqual(self.seller(), printed, (choice, answer))
+
+    def test_a_seller_without_a_person_row(self):
+        db.User.update(fullname="Gun Ansvarig", contact_on_bevis=True).where(db.User.id == self.manager.id).execute()
+        self.login("man")
+        self.assertEqual(self.get("G1-2111").status_code, 200)
+        seller = {"name": "Gun Ansvarig", "phone": "", "email": "man", "address": ""}  # the login's e-mail
+        self.assertEqual(self.seller(), seller)
+
+    def test_the_choice_is_the_sellers_own(self):
+        url = "/api/v2/forsaljningsbevis/kontakt"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.login("owner")
+        self.assertEqual(self.client.get(url).get_json(), {"show": None, "kontakt": {"phone": "", "email": "owner",
+                                                                                         "address": ""}})  # fmt: skip
+        self.assertEqual(self.client.put(url, json={"show": "ja"}).status_code, 400)
+        self.assertEqual(self.client.put(url, json={"show": True}).get_json()["show"], True)
+        self.assertIs(db.User.get_by_id(self.owner.id).contact_on_bevis, True)
+        self.assertIsNone(db.User.get_by_id(self.manager.id).contact_on_bevis)  # nobody else's
 
     def test_a_rabbit_the_user_cannot_sell(self):
         self.login("owner")

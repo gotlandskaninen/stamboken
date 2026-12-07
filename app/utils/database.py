@@ -83,8 +83,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # inbox_document.copy_frame (60) + the degrees a paper certificate's photo is straightened by,
 # inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
 # unread mail in the mailbox's spam, gmail_sync.spam_unread (63) + a buyer's request to the seller, sale_request (64)
-# + the queue item a request was made from, sale_request.inbox_item_id (65).
-CURRENT_SCHEMA_VERSION = 65
+# + the queue item a request was made from, sale_request.inbox_item_id (65) + the seller's choice to print their
+# contact on a sales certificate, hbuser.contact_on_bevis (66).
+CURRENT_SCHEMA_VERSION = 66
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -1336,6 +1337,9 @@ class User(BaseModel, UserMixin):
     # (stamboken #6). NULL = not chosen yet (every new account), shown as not chosen. Only she sets it, through its
     # own endpoint; anonymisation switches it off.
     name_on_check_page = BooleanField(null=True)
+    # The seller's own choice to have their phone, e-mail and postal address printed on the sales certificates they
+    # print (Jonas 2026-12-07). NULL = not chosen yet: the print dialog then asks each time.
+    contact_on_bevis = BooleanField(null=True)
 
     def update_last_active(self):
         self.last_active = datetime.now()
@@ -3579,9 +3583,10 @@ AUDITED_TABLES = {
     "color": ("color_id", [], []),
     # password_hash was dropped in schema v6 but stays snapshot-excluded as
     # belt-and-suspenders for any pre-v6 audit rows.
-    # name_on_check_page (stamboken #6): a change of only her check page choice writes no audit row, which would copy
-    # the account's name and e-mail, also when anonymisation switches it off. The app log records her own choices.
-    "hbuser": ("user_id", ["password_hash"], ["last_active", "name_on_check_page"]),
+    # name_on_check_page (stamboken #6) and contact_on_bevis: a change of only such a choice writes no audit row,
+    # which would copy the account's name and e-mail, also when anonymisation switches it off. The app log records
+    # her own choices.
+    "hbuser": ("user_id", ["password_hash"], ["last_active", "name_on_check_page", "contact_on_bevis"]),
     # New in Phase 17:
     "genebank": ("genebank_id", [], []),  # name edits need a trail
     "authenticators": ("auth_id", ["auth_data"], []),
@@ -5432,6 +5437,18 @@ def migrate_64_to_65():
         ).execute()
 
 
+def migrate_65_to_66():
+    """hbuser.contact_on_bevis: the seller's choice to print their contact on sales certificates, NULL until chosen."""
+    with DATABASE.atomic():
+        if "contact_on_bevis" not in {c.name for c in DATABASE.get_columns("hbuser")}:
+            DATABASE.execute_sql("ALTER TABLE hbuser ADD COLUMN contact_on_bevis BOOLEAN")
+            # Re-attach the audit triggers with the column excluded from change detection (AUDITED_TABLES). Idempotent.
+            _create_audit_table_and_triggers()
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=66, comment="hbuser.contact_on_bevis", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -5968,6 +5985,7 @@ MIGRATIONS = {
     (62, 63): migrate_62_to_63,  # gmail_sync.spam_unread
     (63, 64): migrate_63_to_64,  # sale_request
     (64, 65): migrate_64_to_65,  # sale_request.inbox_item_id
+    (65, 66): migrate_65_to_66,  # hbuser.contact_on_bevis
 }
 
 

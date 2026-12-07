@@ -10,10 +10,18 @@ import os
 import utils.forsaljningsbevis as forsaljningsbevis
 import utils.inbox as inbox
 import utils.settings as settings
-from flask import Blueprint, make_response, request, send_file
+from flask import Blueprint, jsonify, make_response, request, send_file
 from flask_login import current_user
-from utils.database import OUTSIDE_GENEBANK_HERDS, Herd, Individual, not_voided, snapshot_read
-from utils.herd_contact import herd_contact
+from utils.database import (
+    OUTSIDE_GENEBANK_HERDS,
+    Herd,
+    Individual,
+    Member,
+    Membership,
+    User,
+    not_voided,
+    snapshot_read,
+)
 
 from .common import json_login_required, log_export, problem
 
@@ -77,8 +85,13 @@ def forsaljningsbevis_pdf():
         return problem(400, "Ogiltig begäran", "Ange besättningen som kaninerna valdes i.")
     # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
     # another's seller.
+    # The seller's choice in Min profil; until they have made one, the dialog's answer for this certificate, and no
+    # contact without an answer.
+    contact = current_user.contact_on_bevis
+    if contact is None:
+        contact = request.args.get("kontakt") == "ja"
     with snapshot_read():
-        refused, (rabbits, seller, herd) = _sellable(numbers, request.args.get("besattning"))
+        refused, (rabbits, seller, herd) = _sellable(numbers, request.args.get("besattning"), contact)
     if refused:
         return refused
     sheet = [
@@ -100,9 +113,9 @@ def forsaljningsbevis_pdf():
     return response
 
 
-def _sellable(numbers, listed_in):
-    """(problem, (rabbits, the seller's name, the herd code)): only rabbits the user may sell, alive and in one herd
-    that can be a seller, the herd `listed_in` that the seller chose them from."""
+def _sellable(numbers, listed_in, contact):
+    """(problem, (rabbits, the seller, the herd code)): only rabbits the user may sell, alive and in one herd that
+    can be a seller, the herd `listed_in` that the seller chose them from."""
     nothing = (None, None, None)
     found = Individual.select().where(Individual.number.in_(numbers), not_voided())  # a voided litter slot is none
     rabbits = {i.number: i for i in found}
@@ -125,5 +138,45 @@ def _sellable(numbers, listed_in):
     herd = herds[0]
     if herd.herd in OUTSIDE_GENEBANK_HERDS:
         return problem(400, "Ogiltig begäran", "Kaninen står inte i en besättning som kan vara säljare."), nothing
-    seller = herd_contact(herd).rows["name"].value or ""  # the herd's contact; an empty line is written by hand
+    person = _person(herd)
+    name = (current_user.fullname or "").strip() or (f"{person.first_name} {person.last_name}" if person else "")
+    seller = {"name": name, **(_contact(person) if contact else dict.fromkeys(("phone", "email", "address"), ""))}
     return None, (rabbits, seller, herd.herd)
+
+
+def _person(herd=None):
+    """The person who prints is the seller (Jonas 2026-12-07), a family member or keeper with access too, not the
+    main member: their person row, the one in the herd's membership if they have one there."""
+    persons = list(
+        Member.select(Member, Membership)
+        .join(Membership)
+        .where(Member.user == current_user.id, Member.end_date.is_null(True))
+        .order_by(Member.id)
+    )
+    in_herd = (p for p in persons if herd is not None and p.membership_id == herd.membership_id)
+    return next(in_herd, persons[0] if persons else None)
+
+
+def _contact(person):
+    """The phone, e-mail and postal address a certificate prints for `person`; what is missing is an empty line."""
+    household = person.membership if person else None
+    town = " ".join(filter(None, (household.postal_code, household.city))) if household else ""
+    return {
+        "phone": (person.phone if person else None) or "",
+        "email": (person.email if person else None) or current_user.email or "",
+        "address": ", ".join(filter(None, (household.address if household else None, town))),
+    }
+
+
+# [Next.js] Min profil and the print dialog: the seller's choice to print their contact, and what it would print.
+@blanketter_bp.route("/forsaljningsbevis/kontakt", methods=["GET", "PUT"])
+@json_login_required
+def forsaljningsbevis_kontakt():
+    """`show` is null until the seller has chosen; the print dialog then asks each time (Jonas 2026-12-07)."""
+    show = current_user.contact_on_bevis
+    if request.method == "PUT":
+        show = (request.get_json(silent=True) or {}).get("show")
+        if not isinstance(show, bool):
+            return problem(400, "Ogiltig begäran", "show måste vara true eller false.")
+        User.update(contact_on_bevis=show).where(User.id == current_user.id).execute()
+    return jsonify({"show": show, "kontakt": _contact(_person())})
