@@ -3586,7 +3586,11 @@ AUDITED_TABLES = {
     # name_on_check_page (stamboken #6) and contact_on_bevis: a change of only such a choice writes no audit row,
     # which would copy the account's name and e-mail, also when anonymisation switches it off. The app log records
     # her own choices.
-    "hbuser": ("user_id", ["password_hash"], ["last_active", "name_on_check_page", "contact_on_bevis"]),
+    "hbuser": (
+        "user_id",
+        ["password_hash", "contact_on_bevis"],
+        ["last_active", "name_on_check_page", "contact_on_bevis"],
+    ),
     # New in Phase 17:
     "genebank": ("genebank_id", [], []),  # name edits need a trail
     "authenticators": ("auth_id", ["auth_data"], []),
@@ -5440,10 +5444,10 @@ def migrate_64_to_65():
 def migrate_65_to_66():
     """hbuser.contact_on_bevis: the seller's choice to print their contact on sales certificates, NULL until chosen."""
     with DATABASE.atomic():
-        if "contact_on_bevis" not in {c.name for c in DATABASE.get_columns("hbuser")}:
-            DATABASE.execute_sql("ALTER TABLE hbuser ADD COLUMN contact_on_bevis BOOLEAN")
-            # Re-attach the audit triggers with the column excluded from change detection (AUDITED_TABLES). Idempotent.
-            _create_audit_table_and_triggers()
+        DATABASE.execute_sql("ALTER TABLE hbuser ADD COLUMN IF NOT EXISTS contact_on_bevis BOOLEAN")
+        # Re-attach the audit triggers with the column left out of the row copy and of change detection
+        # (AUDITED_TABLES), also when a replay finds the column already there. Idempotent.
+        _create_audit_table_and_triggers()
         SchemaHistory.insert(  # pylint: disable=E1120
             version=66, comment="hbuser.contact_on_bevis", applied=datetime.now()
         ).execute()

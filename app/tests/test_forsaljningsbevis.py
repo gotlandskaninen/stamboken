@@ -120,9 +120,11 @@ class ForsaljningsbevisTest(DatabaseTest):
     def logged(self):
         return [(row.changed_by, row.new_data) for row in db.AuditLog.select().where(db.AuditLog.operation == "READ")]
 
-    def get(self, *numbers, herd="G1", kontakt=None, **kwargs):
+    def get(self, *numbers, herd="G1", kontakt=None, saljare=None, **kwargs):
         query = ([("besattning", herd)] if herd else []) + [("nummer", n) for n in numbers]
-        query += [("kontakt", kontakt)] if kontakt else []
+        query += (
+            [("kontakt", kontakt), ("saljare", str(self.owner.id if saljare is None else saljare))] if kontakt else []
+        )
         return self.client.get(URL, query_string=query, **kwargs)
 
     def seller(self):
@@ -171,7 +173,7 @@ class ForsaljningsbevisTest(DatabaseTest):
         )  # fmt: skip
         db.HerdAccessGrant.create(member=person, herd=self.herds[0], granted_by=self.owner)
         self.login("keeper")
-        self.assertEqual(self.get("G1-2111", kontakt="ja").status_code, 200)
+        self.assertEqual(self.get("G1-2111", kontakt="ja", saljare=keeper.id).status_code, 200)
         seller = {"name": "Kim Skötare", "phone": "070-222 22 22", "email": "kim@example.com",
                   "address": "Skötarvägen 2, 222 22 Skötarby"}  # fmt: skip
         self.assertEqual(self.seller(), seller)
@@ -192,6 +194,10 @@ class ForsaljningsbevisTest(DatabaseTest):
             db.User.update(contact_on_bevis=choice).where(db.User.id == self.owner.id).execute()
             self.assertEqual(self.get("G1-2111", kontakt=answer).status_code, 200)
             self.assertEqual(self.seller(), printed, (choice, answer))
+        # a yes asked of another account, before a change of login in the same browser, prints nothing
+        db.User.update(contact_on_bevis=None).where(db.User.id == self.owner.id).execute()
+        self.assertEqual(self.get("G1-2111", kontakt="ja", saljare=self.manager.id).status_code, 200)
+        self.assertEqual(self.seller(), blank)
 
     def test_a_seller_without_a_person_row(self):
         db.User.update(fullname="Gun Ansvarig", contact_on_bevis=True).where(db.User.id == self.manager.id).execute()
@@ -204,8 +210,8 @@ class ForsaljningsbevisTest(DatabaseTest):
         url = "/api/v2/forsaljningsbevis/kontakt"
         self.assertEqual(self.client.get(url).status_code, 401)
         self.login("owner")
-        self.assertEqual(self.client.get(url).get_json(), {"show": None, "kontakt": {"phone": "", "email": "owner",
-                                                                                         "address": ""}})  # fmt: skip
+        kontakt = {"phone": "", "email": "owner", "address": ""}
+        self.assertEqual(self.client.get(url).get_json(), {"show": None, "kontakt": kontakt, "saljare": self.owner.id})
         self.assertEqual(self.client.put(url, json={"show": "ja"}).status_code, 400)
         self.assertEqual(self.client.put(url, json={"show": True}).get_json()["show"], True)
         self.assertIs(db.User.get_by_id(self.owner.id).contact_on_bevis, True)

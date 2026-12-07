@@ -88,8 +88,8 @@ def forsaljningsbevis_pdf():
     # The seller's choice in Min profil; until they have made one, the dialog's answer for this certificate, and no
     # contact without an answer.
     contact = current_user.contact_on_bevis
-    if contact is None:
-        contact = request.args.get("kontakt") == "ja"
+    if contact is None:  # the answer counts only for the account it was asked of: not after a change of login
+        contact = request.args.get("kontakt") == "ja" and request.args.get("saljare") == str(current_user.id)
     with snapshot_read():
         refused, (rabbits, seller, herd) = _sellable(numbers, request.args.get("besattning"), contact)
     if refused:
@@ -179,4 +179,4 @@ def forsaljningsbevis_kontakt():
         if not isinstance(show, bool):
             return problem(400, "Ogiltig begäran", "show måste vara true eller false.")
         User.update(contact_on_bevis=show).where(User.id == current_user.id).execute()
-    return jsonify({"show": show, "kontakt": _contact(_person())})
+    return jsonify({"show": show, "kontakt": _contact(_person()), "saljare": current_user.id})
