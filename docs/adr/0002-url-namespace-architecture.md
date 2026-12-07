@@ -168,3 +168,4 @@ inloggning.
 | 2026-11-06 | Jonas | MADR-format, kortad |
 | 2026-11-06 | Jonas | `api-test` reserverad och tillagd i namnrymdstabellen |
 | 2026-11-14 | Jonas | `kopare` reserverad och tillagd i namnrymdstabellen |
+| 2026-12-07 | Jonas | Kort adress till kaninens sida (nginx) och spärr i `validateSlug` |
