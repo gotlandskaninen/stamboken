@@ -356,7 +356,7 @@
       "intro": "Print the certificate before you sell. The rabbits and the seller are already on it, and you can enter here what you know of the buyer. You fill in the rest by hand, and you both sign.",
       "buyerInStamboken": "If the buyer uses Stamboken, no certificate is needed. Then you only register the sale.",
       "choose": "Rabbits on the certificate",
-      "perSheet": "Choose the rabbits the buyer takes, at most {{max}}.",
+      "perSheet": "Choose the rabbits the buyer takes, at most {{max}}. Two rabbits fit on one sheet. If you choose more, there will be more sheets.",
       "download": "Download sales certificate (PDF)",
       "downloadError": "The certificate could not be fetched. Try again in a moment.",
       "loadError": "Could not load the rabbits in the herd.",

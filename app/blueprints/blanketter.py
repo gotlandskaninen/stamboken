@@ -129,7 +129,8 @@ def forsaljningsbevis_pdf():
         # on the spot waits for the sale dialog, which takes the buyer's answers with the sale (#340, PR B).
         pa_plats=False,
         breed=breed,
-        org=found["kalla"] == "organisation",  # the person who signs writes their name by the signature
+        org=found["kalla"] == "organisation",
+        signer=found.get("signer", ""),
     )
     # The rabbits and who, never the buyer: the id too, as changed_by is a name or an e-mail two accounts can share.
     log_export(Individual, "forsaljningsbevis", individuals=[r.id for r in rabbits], actor_id=current_user.id)
@@ -218,13 +219,16 @@ def _seller(herd, answer=None):
     - "egen": anyone else, the main member too. Their own name, and their own contact by their own choice in Min
       profil, or else by the dialog's `answer` ("ja").
 
-    Returns {"kalla", "show", "seller"}; `show` is the choice that decides, None while nobody has made it."""
+    Returns {"kalla", "show", "seller"}, and for an organisation "signer"; `show` is the choice that decides, None
+    while nobody has made it."""
     household = herd.membership if herd.membership_id else None
     person = _person()
     name = (current_user.fullname or "").strip() or (person.display_name if person else "")
     if household and household.organization_name:
         seller = {"name": household.organization_name, **_household_contact(household)}
-        return {"kalla": "organisation", "show": True, "seller": seller}
+        # the signer's name by the signature, as in the matrikel (Jonas 2026-12-07); none there: written by hand
+        signer = f"{person.first_name.strip()} {person.last_name.strip()}".strip() if person else ""
+        return {"kalla": "organisation", "show": True, "seller": seller, "signer": signer}
     if household and person and person.membership_id == household.id and person.role == "familjemedlem":
         show = _family_allowed(household)
         return {

@@ -73,26 +73,17 @@ class LayoutTest(unittest.TestCase):
             size = tuple(round(v * MM) for v in (document.pages[0].width, document.pages[0].height))
             self.assertEqual(size, A4, name)
 
-    def test_many_rabbits_move_the_buyers_information_to_a_second_page_and_clip_nothing(self):
-        """One sheet per sale (Jonas's open question 6): the sheet grows onto page 2 rather than cut the information."""
-        document = forsaljningsbevis.render(_rabbits(6), **sheet(**VARIANTS["i-forvag-okand"]))
-        self.assertEqual(len(document.pages), 2)
-        on_page = [{c for b in _boxes(page._page_box) for c in _classes(b)} for page in document.pages]  # noqa: SLF001
-        self.assertIn("signs", on_page[0])  # what is signed stays on the first page
-        self.assertIn("info", on_page[1])
-        tops = [b.border_box_y() for b in _boxes(document.pages[1]._page_box) if "info" in _classes(b)]  # noqa: SLF001
-        self.assertGreaterEqual(min(tops) * MM, 11 - 0.01)  # page 2 keeps the sheet's top margin, for the printer
-
-    def test_a_page_break_leaves_no_heading_alone_and_the_day_with_the_signatures(self):
-        for name, n in (("i-forvag", 13), ("i-forvag", 14), ("i-forvag-okand", 12), ("i-forvag-okand", 26)):
-            document = forsaljningsbevis.render(_rabbits(n), **sheet(**VARIANTS[name]))
-            self.assertEqual(len(document.pages), 2, (name, n))
-            first = document.pages[0]._page_box  # pylint: disable=protected-access
-            sheet_box = next(b for b in _boxes(first) if "page" in _classes(b))
-            self.assertNotIn("sec", _classes(sheet_box.children[-1]), (name, n))  # a heading goes with its section
-            on_first = {c for b in _boxes(first) for c in _classes(b)}
-            day = "Säljdatum" in "".join(getattr(b, "text", "") for b in _boxes(first))
-            self.assertEqual(day, "signs" in on_first, (name, n))  # the day of the sale is signed with the rest
+    def test_two_rabbits_to_a_sheet(self):
+        """Jonas 2026-12-07 (#340, question 6): two rabbits on a sheet; a sale of more prints more sheets, each a bevis
+        of its own on one page, signed on its own."""
+        document = forsaljningsbevis.render(_rabbits(5), **sheet(**VARIANTS["i-forvag-okand"]))
+        self.assertEqual(len(document.pages), 3)
+        rabbits = []
+        for page in document.pages:
+            boxes = list(_boxes(page._page_box))  # pylint: disable=protected-access
+            self.assertLessEqual({"rab", "signs", "info"}, {c for b in boxes for c in _classes(b)})
+            rabbits.append(len([b for b in boxes if getattr(b, "text", "").startswith("G1-24")]))
+        self.assertEqual(rabbits, [2, 2, 1])
 
     def test_a_long_value_wraps_inside_the_page(self):
         long = {**SELLER, "name": "Exempelgårdens naturbruksskola " * 6, "address": "En lång gatuadress 1, " * 8}
@@ -154,13 +145,25 @@ class LayoutTest(unittest.TestCase):
             _rabbits(1), **sheet(**{**VARIANTS["i-forvag"], "buyer": {**ON_SCREEN, "nr": "G2"}})
         )
         self.assertIn("Köparen fyller i", ahead)
+        self.assertIn("E-post och telefon sparas bara om du kryssat en ruta: med den första", ahead)
+        self.assertIn("E-post och telefon sparas bara om du svarat ja: med det första ja-svaret", on_the_spot)
+        self.assertNotIn("kryssat", on_the_spot)  # nothing was ticked on the screen (Art. 12(1): accurate)
         self.assertNotIn("olle@example.com", ahead)  # what the buyer decides is never printed ahead
         self.assertNotIn('<span class="yes">', ahead)
 
-    def test_an_organisation_signs_with_a_name(self):
-        page = forsaljningsbevis.html(_rabbits(1), **sheet(**VARIANTS["organisation"]))
-        self.assertIn("Underskrift för säljaren och namnförtydligande", page)
-        self.assertIn('<p class="breed">Mellerudskanin</p>', page)
+    def test_an_organisation_signs_with_the_signers_name_printed(self):
+        """The name by the signature is the signer's, as in the matrikel (Jonas 2026-12-07)."""
+        named = sheet(**VARIANTS["organisation"], signer="Kim Skötare")
+        signs = forsaljningsbevis.html(_rabbits(1), **named).split('class="signs"')[1]
+        self.assertIn('Underskrift för säljaren<span class="nf">Kim Skötare</span>', signs)
+        document = forsaljningsbevis.render(_rabbits(2), **named)
+        page = document.pages[0]._page_box  # pylint: disable=protected-access
+        box = next(b for b in _boxes(page) if "w" in _classes(b) and any("nf" in _classes(c) for c in _boxes(b)))
+        name = next(c for c in _boxes(box) if "nf" in _classes(c))
+        self.assertLessEqual(name.border_box_y() + name.border_height(), box.border_box_y() + box.border_height())
+        unknown = forsaljningsbevis.html(_rabbits(1), **sheet(**VARIANTS["organisation"]))
+        self.assertIn("Underskrift för säljaren och namnförtydligande", unknown)  # no name known: by hand
+        self.assertIn('<p class="breed">Mellerudskanin</p>', unknown)
 
     def test_a_sheet_with_a_rabbit_without_intyg_does_not_promise_one(self):
         self.assertIn(INTYG, forsaljningsbevis.html(_rabbits(2), **sheet(**VARIANTS["i-forvag"])))
@@ -228,7 +231,8 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertEqual([{k: r[k] for k in ("number", "name", "intyg")} for r in printed.args[0]], rabbits)
         self.assertEqual({k: printed.args[0][0][k] for k in ("sex", "born")}, {"sex": "Hona", "born": "2021-02-01"})
         self.assertEqual(
-            (printed.kwargs["herd"], printed.kwargs["breed"], printed.kwargs["org"]), ("G1", "Gotlandskanin", False)
+            (printed.kwargs["herd"], printed.kwargs["breed"], printed.kwargs["org"], printed.kwargs["signer"]),
+            ("G1", "Gotlandskanin", False, ""),
         )
         ids = [self.individuals[3].id, self.individuals[0].id]
         self.assertEqual(
@@ -352,10 +356,15 @@ class ForsaljningsbevisTest(DatabaseTest):
         """A legal person's contact is no personal data: it is printed always, whoever prints (Jonas 2026-12-07)."""
         home = self.household(organisation="Exempel AB")
         keeper = self.person(home, "skotare", "keeper")
+        db.User.update(fullname="Kontots namn").where(db.User.id == keeper.id).execute()
         self.login("keeper")
         self.assertEqual(self.post("G1-2111").status_code, 200)  # no answer needed
         self.assertEqual(self.seller(), {"name": "Exempel AB", **self.HOME})
-        self.assertTrue(self.pdf.call_args.kwargs["org"])  # the person who signs writes their name there
+        self.assertTrue(self.pdf.call_args.kwargs["org"])
+        self.assertEqual(self.pdf.call_args.kwargs["signer"], "Kim skotare")  # the matrikel's name, not the account's
+        db.Member.update(first_name="", last_name="").where(db.Member.user == keeper.id).execute()
+        self.assertEqual(self.post("G1-2111").status_code, 200)
+        self.assertEqual(self.pdf.call_args.kwargs["signer"], "")  # none in the matrikel: written by hand
         found = self.client.get("/api/v2/forsaljningsbevis/kontakt?besattning=G1").get_json()
         self.assertEqual((found["kalla"], found["show"], found["kontakt"]), ("organisation", True, self.HOME))
         self.assertEqual(found["saljare"], keeper.id)
