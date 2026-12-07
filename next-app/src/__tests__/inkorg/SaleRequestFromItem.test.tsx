@@ -197,6 +197,10 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
       ok: true,
       data: { state: "atertagen" },
     });
+    findSaleRabbit.mockResolvedValue({
+      ok: true,
+      data: held({ decides: true }),
+    });
     show(held({ waiting: { id: 5, herd: "G9002", from_item: true } }));
     fireEvent.click(
       screen.getByRole("button", { name: "Dra tillbaka begäran" }),
@@ -204,29 +208,46 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     await waitFor(() =>
       expect(retractSaleRequest).toHaveBeenCalledWith(12, 5, "prod"),
     );
+    // as it is now: here nobody can be asked, so genbanksansvarig registers (Opus 2026-12-07)
     expect(
-      await screen.findByRole("button", { name: "Skicka försäljningsbegäran" }),
+      await screen.findByRole("button", { name: "Registrera försäljningen" }),
     ).toBeInTheDocument();
+    expect(findSaleRabbit).toHaveBeenCalledWith(12, "G2-2501", "prod");
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("offers no taking back of another's request, nor to one who may not ask", () => {
-    for (const [waiting, canAsk] of [
-      [{ id: 5, herd: "G9002" }, true],
-      [{ id: 5, herd: "G9002", from_item: true }, false],
+  it("offers the taking back to the item's handler only, for the item's own request", () => {
+    for (const [waiting, canAsk, canRetract, shown] of [
+      [{ id: 5, herd: "G9002" }, true, true, false],
+      [{ id: 5, herd: "G9002", from_item: true }, false, undefined, false],
+      [{ id: 5, herd: "G9002", from_item: true }, false, true, true], // the item waits for a question too
     ] as const) {
-      show(held({ waiting }), canAsk);
+      render(
+        <SaleRequestFromItem
+          itemId={12}
+          documentId={31}
+          held={held({ waiting })}
+          read=""
+          buyer="G9001"
+          canAsk={canAsk}
+          canRetract={canRetract}
+        />,
+      );
       expect(
-        screen.queryByRole("button", { name: "Dra tillbaka begäran" }),
-      ).not.toBeInTheDocument();
+        !!screen.queryByRole("button", { name: "Dra tillbaka begäran" }),
+      ).toBe(shown);
       cleanup();
     }
   });
 
-  it("shows why a request could not be taken back", async () => {
+  it("shows why a request could not be taken back, and how it is now", async () => {
     retractSaleRequest.mockResolvedValue({
       ok: false,
       problem: { status: 409, detail: "Begäran är redan besvarad." },
+    });
+    findSaleRabbit.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: "G2-2501 står redan i G9001." },
     });
     show(held({ waiting: { id: 5, herd: "G9002", from_item: true } }));
     fireEvent.click(
@@ -235,6 +256,7 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Begäran är redan besvarad.",
     );
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
   it("offers no request when one waits, without a herd or to others", () => {

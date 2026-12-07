@@ -612,7 +612,7 @@ def _decided(request, user, state, manager=False, **fields):
     _end(request, state, user, told=told, manager=manager, **fields)
     if manager and state == "godkand" and request.from_herd.herd not in OUTSIDE_GENEBANK_HERDS:
         seller = inbox.herd_holder(request.from_herd_id)  # in Stamboken too, also without an address (Jonas 2026-12-07)
-        if seller is not None and seller.user_id not in (None, user.id):
+        if seller is not None and seller.user_id not in (None, user.id) and _active(request.from_herd):
             inbox.notify(seller.user_id, "forsaljning_registrerad", None, individual=request.individual_id, mailed=True)
     if request.requested_by_id is not None:
         notice = "forsaljning_godkand" if state == "godkand" else "forsaljning_avvisad"
@@ -728,6 +728,8 @@ def retract_for_item(user, item, request_id) -> None:
     request = SaleRequest.get_or_none(SaleRequest.id == request_id, SaleRequest.inbox_item_id == item.id)
     if request is None:
         raise SaleRequestError(404, "Begäran finns inte.")
+    if not inbox.can_handle(user, request.to_herd.genebank_id):  # the item may have moved to another genebank since
+        raise SaleRequestError(403, "Begäran gäller en annan genbank.")
     locked = _lock_items([request])  # its escalation's too, in the queue's order
     lock_individual_for_edit(request.individual_id)
     request = SaleRequest.select().where(SaleRequest.id == request.id).for_update().get()

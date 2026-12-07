@@ -33,6 +33,7 @@ export function SaleRequestFromItem({
   read,
   buyer,
   canAsk,
+  canRetract = canAsk,
   search: searchable = true,
 }: {
   itemId: number;
@@ -42,6 +43,8 @@ export function SaleRequestFromItem({
   read: string;
   buyer: string | null;
   canAsk: boolean;
+  /** The item's handler, who may take back its waiting request also while it waits for something else. */
+  canRetract?: boolean;
   /** False for a saved certificate: it asks for the rabbit it was saved on. */
   search?: boolean;
 }) {
@@ -65,13 +68,17 @@ export function SaleRequestFromItem({
   );
   if (found?.waiting) {
     const { id, herd, escalated, request, item } = found.waiting;
-    const retractable = canAsk && found.waiting.from_item;
+    const retractable = canRetract && found.waiting.from_item;
     const retract = () =>
       start(async () => {
         setError(null);
         const res = await retractSaleRequest(itemId, id, env);
-        if (!res.ok) return setError(res.problem.detail);
-        setFound({ ...found, waiting: null }); // the certificate may ask again
+        if (!res.ok) setError(res.problem.detail);
+        if (!res.ok && res.problem.status !== 409) return;
+        // As it is now: gone, or answered meanwhile; and whether genbanksansvarig registers at once (`decides`).
+        const again = await findSaleRabbit(itemId, found.number, env);
+        if (again.ok) setFound(again.data);
+        else if (res.ok) setFound({ ...found, waiting: null });
         router.refresh();
       });
     return (

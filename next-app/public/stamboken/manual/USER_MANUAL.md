@@ -1657,7 +1657,8 @@ inte som andra ärenden. Är du genbanksansvarig i köparens genbank klickar du 
 ställe**. Kontrollera **Säljdatum** och klicka **Godkänn försäljningen**, så registreras
 försäljningen från säljarens besättning till köparens. Stämmer det inte, klicka **Avvisa**, skriv
 ett **Skäl** (köparen får läsa det) och klicka **Avvisa begäran**. Ärendet stängs av sig självt
-när begäran är avgjord, också om säljaren svarar eller köparen drar tillbaka den först.
+när begäran är avgjord, också om säljaren svarar eller köparen eller ärendets handläggare drar
+tillbaka den först.
 
 Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går

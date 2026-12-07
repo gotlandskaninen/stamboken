@@ -137,7 +137,7 @@ bort.
 | `tagen` | ett svar från avsändaren läses in (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)) | `vantar_uppfodare`, `ofullstandig` | systemet |
 | `vantar_uppfodare` | `…/fraga-besattning`, `…/svara`, `…/fraga-genbanksansvarig`, `…/forsaljningsbegaran` | `tagen` | handläggaren |
 | `klar` | säljaren, eller genbanksansvarig i säljarens ställe, godkänner eller avvisar postens försäljningsbegäran och inget annat dokument återstår, eller en vanlig försäljning till postens besättning stäms av | `vantar_uppfodare` | systemet |
-| `tagen` | köparen drar tillbaka postens försäljningsbegäran, eller säljaren svarar och ett annat dokument återstår | `vantar_uppfodare` | systemet |
+| `tagen` | köparen eller postens handläggare drar tillbaka postens försäljningsbegäran, eller säljaren svarar och ett annat dokument återstår; inte medan en annan av postens begäranden väntar | `vantar_uppfodare` | systemet |
 | `klar` | försäljningsbegäran som posten gäller tar slut (en post med `ref_type` `forsaljningsbegaran`, se [Hos genbanksansvarig](#hos-genbanksansvarig)) | `ny` | systemet |
 | `vantar_foralder` | `…/lage`; något dokument måste ha `waiting_for` | `tagen` | handläggaren |
 | `hos_genbanksansvarig` | `…/lage`; handläggaren tas bort | `tagen` | handläggaren |
@@ -1553,7 +1553,8 @@ under låset (annars 409). Ingen ny post skapas i kön. Försäljningen registre
 godkänner i säljarens ställe, och svaret är 201 med `"state": "godkand"`. Händelsen `forsaljning` får
 `"direct": true`, och historiken säger att försäljningen registrerades direkt. Avsändaren får
 `forsaljning.svar` och inte `forsaljning.skickad`. Säljaren i genbanken får `forsaljning.avgjord` om
-huvudmedlemmen har e-post. En säljare med konto men utan e-post får ingen notis. Försäljningen spåras till
+huvudmedlemmen har e-post. Säljarens huvudmedlem får också notisen `forsaljning_registrerad` om hen har ett konto, med eller utan
+e-post, när medlemskapet är aktivt (Jonas 2026-12-07). Försäljningen spåras till
 intyget som andra skrivningar genom posten ("inlagd från foto av"), så posten gallras inte bort.
 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
@@ -1568,8 +1569,8 @@ klart på annat sätt (en bekräftad maskning, ett avfärdat foto). Ett godkänn
 huvudmedlem på dokumentet, också på ett avfärdat, som när en försäljning sparas från det, så att radering av någon av dem hittar fotot. Svarar säljaren stängs posten (`klar`), och svaret går till avsändaren med
 `forsaljning.svar`, inte `inlasning.klar`. Avsändaren får inget eget mejl när huvudmedlemmens mejl redan
 har nått hen, via samma konto, medlem eller adress. Har posten fler dokument som inte är klara, eller drar
-köparen tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen `svar`, också när
-posten redan har lämnat väntan. En vanlig försäljning till postens besättning stäms av när posten öppnas
+köparen eller handläggaren tillbaka begäran, blir posten i stället `tagen` igen. Handläggaren får notisen
+`svar`, också när posten redan har lämnat väntan, utom när hen själv drog tillbaka begäran. En vanlig försäljning till postens besättning stäms av när posten öppnas
 eller Min besättning listar begäran, med samma lås som säljarens svar. Den stänger posten med
 `inlasning.klar`. Medan begäran väntar räknas posten inte som att den väntar på avsändaren, även om en
 tidigare fråga gick dit.
@@ -1578,9 +1579,10 @@ tidigare fråga gick dit.
 
 Postens handläggare drar tillbaka en försäljningsbegäran som posten har skickat medan den väntar, till exempel
 en som skickades om fel kanin (Jonas 2026-12-07). Begäran blir `atertagen` som när köparen drar tillbaka den,
-och ingen får besked. En öppen eskaleringspost för den stängs. Posten blir `tagen` igen när den väntade, och
-intyget kan ge en ny begäran. **Svar 200** `{"state": "atertagen"}`. **404** när begäran inte är postens, **409**
-när anroparen inte är handläggare, begäran redan är besvarad eller kaninen redan står i köparens besättning.
+och ingen får besked. En öppen eskaleringspost för den stängs. Posten blir `tagen` igen när den väntade och ingen
+annan av dess begäranden väntar, och intyget kan ge en ny begäran. **Svar 200** `{"state": "atertagen"}`. **404** när begäran inte är postens, **403** när den gäller en genbank som anroparen inte arbetar i, **409**
+när anroparen inte är handläggare, posten är stängd, begäran redan är besvarad, kaninen redan står i köparens
+besättning eller begäran just har gått till genbanksansvarig (försök igen).
 
 ### Hos genbanksansvarig
 

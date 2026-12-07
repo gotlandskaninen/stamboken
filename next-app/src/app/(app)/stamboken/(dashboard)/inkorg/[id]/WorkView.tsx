@@ -1257,6 +1257,7 @@ export function WorkView({
               colorsByLetter={colorsByLetter}
               canSave={saving}
               canAsk={requesting}
+              canRetract={editable}
               buyer={item.herd ?? null}
               canBuy={
                 item.genebank_id != null &&
@@ -1329,6 +1330,7 @@ export function WorkView({
                   read={doc.individual ?? ""}
                   buyer={item.herd ?? null}
                   canAsk={requesting}
+                  canRetract={editable}
                   search={false}
                 />
               </div>

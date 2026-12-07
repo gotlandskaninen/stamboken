@@ -907,6 +907,39 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.client.post(url).get_json()["detail"], sale_request.DECIDED)
         self.assertEqual(self.from_item(number=other.number).status_code, 201)  # the right rabbit now
 
+    def test_taking_back_an_escalated_request_closes_its_escalation(self):
+        # Opus 2026-12-07: the request at genbanksansvarig goes too, and its item closes.
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        escalation = db.InboxItem.get(db.InboxItem.ref_type == sale_request.KIND)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.as_(self.helper)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.assertEqual(db.InboxItem.get_by_id(escalation.id).state, "klar")
+
+    def test_an_inactive_seller_is_not_told(self):
+        # Opus 2026-12-07: an inactive membership has no herd rights; the notice's link would not open.
+        db.Membership.update(membership_status="inactive").where(
+            db.Membership.id == self.seller_herd.membership_id
+        ).execute()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        self.assertEqual(self.from_item(user=self.manager, decide=True).status_code, 201)
+        self.assertEqual(self.notices("forsaljning_registrerad"), [])
+
+    def test_a_request_of_another_genebank_is_not_taken_back(self):
+        # Codex 2026-12-07: the item moved to Mellerud after its request; a Mellerud helper may not take it back.
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        mellerud = self.user("mhjalp", ("helper", self.genebanks[1].id))
+        db.InboxItem.update(genebank=self.genebanks[1].id, assigned_to=mellerud.id, state="tagen").where(
+            db.InboxItem.id == self.queue_item.id
+        ).execute()
+        self.as_(mellerud)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")
+
     def test_only_genbanksansvarig_registers_and_only_when_nobody_can_be_asked(self):
         inbox.take(self.reload(self.queue_item), self.manager, over=False)
         self.assertFalse(self.detail(self.manager)["documents"][0]["held_elsewhere"]["decides"])  # G2 can answer
