@@ -12,9 +12,11 @@ import styles from "./profil.module.css";
 export function BevisKontaktClient({
   initial,
   kontakt,
+  saljare,
 }: {
   initial: boolean | null;
   kontakt: BevisContact["kontakt"];
+  saljare: number;
 }) {
   const [show, setShow] = useState(initial);
   const [pending, start] = useTransition();
@@ -23,7 +25,7 @@ export function BevisKontaktClient({
 
   const change = (next: boolean) =>
     start(async () => {
-      const res = await setContactOnBevis(next);
+      const res = await setContactOnBevis(next, saljare);
       if (res.ok) {
         setShow(res.show);
         showSnackbar("Valet är sparat", "success");

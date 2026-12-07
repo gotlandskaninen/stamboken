@@ -89,7 +89,13 @@ export function SalesCertificateDialog({
       ].filter(Boolean)
     : [];
   const ask = contact?.show === null && contactLines.length > 0; // nothing to ask about without any contact
-  const [answer, setAnswer] = React.useState<"ja" | "nej" | null>(null);
+  // An answer belongs to the account it was given for: a refetch that shows another account asks again
+  const [given, setGiven] = React.useState<{
+    value: "ja" | "nej";
+    saljare: number;
+  } | null>(null);
+  const answer =
+    given && given.saljare === contact?.saljare ? given.value : null;
   // The caller mounts the dialog per opening, so each starts from the rabbit it was opened from.
   const [chosen, setChosen] = React.useState<string[]>([individualNumber]);
 
@@ -127,12 +133,9 @@ export function SalesCertificateDialog({
         `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams([
           ["besattning", herd],
           ...ordered.map((n) => ["nummer", n]),
-          ...(ask && answer && contact
-            ? [
-                ["kontakt", answer],
-                ["saljare", String(contact.saljare)],
-              ]
-            : []),
+          // the account the dialog showed: the server refuses after a change of login (409)
+          ...(contact ? [["saljare", String(contact.saljare)]] : []),
+          ...(ask && answer ? [["kontakt", answer]] : []),
         ])}`,
         { credentials: "include" },
       );
@@ -250,7 +253,13 @@ export function SalesCertificateDialog({
                 <RadioGroup
                   row
                   value={answer ?? ""}
-                  onChange={(e) => setAnswer(e.target.value as "ja" | "nej")}
+                  onChange={(e) =>
+                    contact &&
+                    setGiven({
+                      value: e.target.value as "ja" | "nej",
+                      saljare: contact.saljare,
+                    })
+                  }
                 >
                   <FormControlLabel
                     value="ja"

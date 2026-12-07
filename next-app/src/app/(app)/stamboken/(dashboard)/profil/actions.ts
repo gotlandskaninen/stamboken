@@ -290,12 +290,18 @@ export async function setNameOnCheckPage(
 
 export async function setContactOnBevis(
   show: boolean,
+  saljare: number,
 ): Promise<{ ok: true; show: boolean | null } | { ok: false; error: string }> {
   try {
     const res = await fetchApi<{ show: boolean | null }>(
       "/v2/forsaljningsbevis/kontakt",
       // The certificate is printed from production: the choice is saved there, also from the demo.
-      { method: "PUT", body: JSON.stringify({ show }), forceProd: true },
+      // saljare: the account the page showed; refused after a change of login in another tab
+      {
+        method: "PUT",
+        body: JSON.stringify({ show, saljare }),
+        forceProd: true,
+      },
     );
     revalidatePath("/stamboken/profil");
     return { ok: true, show: res.show };

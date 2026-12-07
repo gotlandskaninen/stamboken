@@ -124,7 +124,7 @@ describe("SalesCertificateDialog", () => {
     expect(screen.queryByLabelText("G1-2010 Borta")).toBeNull();
     expect(screen.queryByText(/Unge/)).toBeNull();
     expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112",
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&saljare=7",
     );
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(saved).toHaveBeenCalledOnce();
@@ -137,7 +137,7 @@ describe("SalesCertificateDialog", () => {
     open();
     fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
     expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&nummer=G1-2112",
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&nummer=G1-2112&saljare=7",
     );
   });
 
@@ -159,7 +159,7 @@ describe("SalesCertificateDialog", () => {
     const { rerender } = render(dialog("G1"));
     rerender(dialog("G2")); // the page refreshed: the rabbit now stands in G2
     expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112",
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&saljare=7",
     );
     expect(herdQuery).not.toHaveBeenCalledWith(
       { herd: "G2", mode: "prod" },
@@ -182,7 +182,7 @@ describe("SalesCertificateDialog", () => {
     fireEvent.click(screen.getByLabelText("G1-2111 Majken"));
     expect(screen.queryByLabelText("G1-2112 Saga")).toBeNull();
     expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&nummer=G1-2112",
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&nummer=G1-2112&saljare=7",
     );
     // still shown, so that the seller can take it off after the server's refusal
     fetchMock.mockReset();
@@ -191,7 +191,7 @@ describe("SalesCertificateDialog", () => {
     );
     expect(screen.queryByLabelText(/^G1-2112/)).toBeNull();
     expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111",
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2111&saljare=7",
     );
   });
 
@@ -246,7 +246,44 @@ describe("SalesCertificateDialog", () => {
     ).toBe("/stamboken/profil");
     fireEvent.click(screen.getByLabelText("Ja"));
     expect(await fetched()).toBe(
-      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&kontakt=ja&saljare=7",
+      "/api/v2/forsaljningsbevis.pdf?besattning=G1&nummer=G1-2112&saljare=7&kontakt=ja",
+    );
+  });
+
+  it("asks again when a refetch shows another account", () => {
+    contact(null);
+    herdQuery.mockReturnValue({
+      data: { individuals: RABBITS },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    const { rerender } = render(
+      <SalesCertificateDialog
+        open
+        onClose={vi.fn()}
+        herd="G1"
+        individualNumber="G1-2112"
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Ja"));
+    expect(downloadButton().disabled).toBe(false);
+    // another login in the same browser: the contact now is another account's
+    contactQuery.mockReturnValue({
+      data: { show: null, kontakt: KONTAKT, saljare: 8 },
+      isLoading: false,
+    });
+    rerender(
+      <SalesCertificateDialog
+        open
+        onClose={vi.fn()}
+        herd="G1"
+        individualNumber="G1-2112"
+      />,
+    );
+    expect(downloadButton().disabled).toBe(true);
+    expect((screen.getByLabelText("Ja") as HTMLInputElement).checked).toBe(
+      false,
     );
   });
 

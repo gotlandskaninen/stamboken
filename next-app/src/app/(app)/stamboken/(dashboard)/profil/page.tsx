@@ -120,6 +120,7 @@ export default async function ProfilPage() {
               <BevisKontaktClient
                 initial={bevis.show}
                 kontakt={bevis.kontakt}
+                saljare={bevis.saljare}
               />
             )}
           </div>
