@@ -450,8 +450,9 @@ Knappen **Registrera kanin** på kullens kort kan inte utfärda digitala intyg.
 
 Den som utfärdar ett digitalt intyg står som intygare med sitt eget namn, och intygar
 att uppgifterna stämmer med kaninen. Därför kan bara de som har tillgång till kaninens
-ursprungsbesättning utfärda och rätta digitala intyg. Genbanksansvarig kan inte göra
-det åt dig.
+ursprungsbesättning utfärda och uppdatera digitala intyg. Genbanksansvarig utfärdar
+inte intyg åt dig, men kan rätta ett intyg när du inte kan eller får göra det. Du
+står då kvar som intygare, se [Redigera en kanin](#redigera-en-kanin).
 
 Intyget går att verifiera av vem som helst genom QR-koden på PDF:en, se
 [Verifiera intyg](#verifiera-intyg).
@@ -620,8 +621,8 @@ genbanksansvarig har godkänt eller avslagit ändringen får du en notis och ett
 kaninens sida. Där klickar du **Godkänn**, eller **Avslå** och skriver varför.
 Ärendet finns också i inkorgen, med en länk till kaninen.
 
-Kan eller får uppfödaren inte uppdatera intyget, till exempel för att kaninen
-är såld eller uppfödaren har slutat, klickar du som genbanksansvarig
+Kan eller får uppfödaren inte uppdatera intyget, till exempel efter ett godkänt
+könsbyte på en såld kanin eller när uppfödaren har slutat, klickar du som genbanksansvarig
 **Rätta intyget** under intyget. Kaninen får ett nytt intyg med uppgifterna som
 de är nu. Uppfödaren står kvar under **Intygas av**, och under det står
 "Rättat av" med ditt namn och datum och vilket intyg det ersätter. Det gamla

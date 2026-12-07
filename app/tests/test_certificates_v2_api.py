@@ -729,11 +729,20 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
         self.assertEqual(issued.status_code, 201, issued.get_json())
         self.first = issued.get_json()["verification_token"]
 
-    def _correct(self, user, number=None):
-        """The response, and the template data the certificate was rendered from (None when none was)."""
+    def _correct(self, user, number=None, token=None):
+        """The response, and the template data the certificate was rendered from (None when none was). The page sends
+        the token of the certificate it shows: by default the rabbit's current one."""
+        rabbit = db.Individual.get(db.Individual.number == (number or self.rabbit.number))
+        if token is None:
+            current = db.DigitalCertificateV2.get_or_none(
+                (db.DigitalCertificateV2.individual == rabbit.id) & db.DigitalCertificateV2.is_current
+            )
+            token = str(current.verification_token) if current else ""
         generator = cert_service_v2._generator
         with patch.object(generator, "generate_pedigree", wraps=generator.generate_pedigree) as render:
-            response = self._request(user, "post", f"/api/v2/certificates/correct/{number or self.rabbit.number}")
+            response = self._request(
+                user, "post", f"/api/v2/certificates/correct/{rabbit.number}", {"verification_token": token}
+            )
         return response, render.call_args.args[0] if render.called else None
 
     def _current(self, rabbit=None):
@@ -805,6 +814,33 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
         db.Individual.update(digital_certificate=375375).where(db.Individual.id == rabbit.id).execute()
         refused(rabbit.number)  # a v1 certificate: a digital number without a current row
         self.assertFalse(self._corrections().exists())
+
+    def test_only_the_certificate_the_page_showed(self):
+        """A second click, or a tab whose number now names another rabbit, replaces nothing (Codex round 1)."""
+        self.assertEqual(self._correct(self.manager, token=self.first)[0].status_code, 200)
+        corrected = self._current().verification_token
+        for token in (self.first, str(uuid.uuid4())):
+            with self.subTest(token=token):
+                response, data = self._correct(self.manager, token=token)
+                self.assertEqual(response.status_code, 409, response.get_json())
+                self.assertEqual(response.get_json()["detail"], certificates.CERTIFICATE_CHANGED)
+                self.assertIsNone(data)
+        self.assertEqual(self._current().verification_token, corrected)
+        self.assertEqual(self._corrections().count(), 1)
+
+    def test_a_role_withdrawn_before_the_lock(self):
+        """Her roles are read again under the rabbit's lock (Codex round 1)."""
+        real = da.lock_individual_for_edit
+
+        def withdrawn(*args, **kwargs):
+            db.User.get_by_id(self.manager.id).remove_role("manager", self.genebanks[0].id)
+            return real(*args, **kwargs)
+
+        with patch.object(certificates.da, "lock_individual_for_edit", side_effect=withdrawn):
+            response, data = self._correct(self.manager)
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertIsNone(data)
+        self.assertEqual(str(self._current().verification_token), self.first)
 
     def test_the_corrector_needs_a_name(self):
         db.User.update(fullname=" ").where(db.User.id == self.manager.id).execute()

@@ -233,10 +233,12 @@ export async function updateCertificate(
 /** The genebank manager or admin corrects the digital certificate; the breeder stays the attester (#375). */
 export async function correctCertificate(
   number: string,
+  token: string, // the certificate the page showed: a renumber or a second click replaces nothing
   expectedMode: Mode,
 ): Promise<SexActionResult> {
   const url = `/v2/certificates/correct/${encodeURIComponent(number)}`;
-  return sexAction(number, "", {}, "correctCertificate", {
+  const body = { verification_token: token };
+  return sexAction(number, "", body, "correctCertificate", {
     url,
     expectedMode,
     timeout: 50000, // the PDF is rendered and signed, as in updateCertificate

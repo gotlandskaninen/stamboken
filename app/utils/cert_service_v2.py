@@ -176,6 +176,10 @@ def write_durably(path, data):
     sync_directories(os.path.dirname(path))
 
 
+class AttesterGone(Exception):
+    """A correction keeps the attester's name, and her account has none (erased): nothing is signed (#375)."""
+
+
 def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, blank=(), correction=False):
     """Generate, sign, and store a v2 certificate.
 
@@ -217,9 +221,11 @@ def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, b
     )
     cert_data["replaces_date"] = prev.issued_at.date().isoformat() if prev else ""
     attester, issued_as = user, issuer_role(user, individual)
-    if correction:  # the caller has checked under the lock that a current certificate and both names exist
+    if correction:  # the caller holds the rabbit's lock and has checked that a current certificate exists
         attester, issued_as = prev.issued_by, prev.issued_as
         cert_data["fullname"] = attester_name(attester)
+        if not cert_data["fullname"]:  # the name read here is the one printed
+            raise AttesterGone()
         corrector = f"{attester_name(user)}, {corrector_role(user, individual)}"
         cert_data["corrected_by"] = f"{corrector}, {cert_data['issue_date']}"
     # Reissue of a v1 certificate (a PDF without a v2 row): v1 kept no issue date, so the line names the number.

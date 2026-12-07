@@ -18,6 +18,7 @@ from utils.cert_acess import current_row
 from utils.cert_service_v2 import (
     ATTESTER_NAME_MISSING,
     CERTIFICATE_V2_FIELDS,
+    AttesterGone,
     attester_name,
     certificate_form,
     certificate_update,
@@ -341,6 +342,7 @@ CORRECTOR_NAME_MISSING = (
 )
 ONLY_V2_CORRECTED = "Bara ett digitalt intyg i den nya utformningen kan rättas här. Kontakta admin."
 ATTESTER_GONE = "Uppfödarens namn finns inte längre i Stamboken, så intyget kan inte rättas här. Kontakta admin."
+CERTIFICATE_CHANGED = "Intyget har ändrats sedan sidan visades. Ladda om sidan och försök igen."
 
 
 @certificates_bp.route("/v2/certificates/correct/<i_number>", methods=["POST"])  # [Next.js]
@@ -351,9 +353,11 @@ def correct_certificate(i_number):
     Jonas 2026-12-07): a new certificate with the rabbit's data as it is now, the breeder still the attester, a line
     naming the corrector, and the old one no longer current, as on any reissue. The data itself is corrected
     beforehand through the rabbit's own commands, so this takes no form. Logged in audit_log: who and when.
+    The body names the certificate the page showed, `verification_token`: a renumber or a second click replaces nothing.
     """
     user_id = session.get("user_id", None)
     user = da.fetch_user_info(user_id)
+    shown = (request.get_json(silent=True) or {}).get("verification_token")
     try:
         individual = db.Individual.get(db.Individual.number == i_number)
     except DoesNotExist:
@@ -371,7 +375,8 @@ def correct_certificate(i_number):
                 raise _IndividualUpdateError(
                     {"message": "Individual not found", "problem_status": 404, "title": "Not Found"}
                 )
-            if not user.can_correct_certificate(individual):  # the origin herd as it is under the lock
+            user = da.fetch_user_info(user_id)  # her roles as they are under the lock
+            if user is None or not user.can_correct_certificate(individual):
                 raise _IndividualUpdateError(
                     {"message": "Du har inte behörighet att rätta intyget", "problem_status": 403, "title": "Forbidden"}
                 )
@@ -379,8 +384,10 @@ def correct_certificate(i_number):
             if individual.cert_state() != CertState.DIGITAL:
                 raise _IndividualUpdateError({"message": ONLY_V2_CORRECTED, "problem_status": 409, "title": "Conflict"})
             replaced = current_row(individual)
-            if not attester_name(replaced.issued_by):  # an erased account: no name to keep on the certificate
-                raise _IndividualUpdateError({"message": ATTESTER_GONE, "problem_status": 409, "title": "Conflict"})
+            if str(replaced.verification_token) != shown:
+                raise _IndividualUpdateError(
+                    {"message": CERTIFICATE_CHANGED, "problem_status": 409, "title": "Conflict"}
+                )
             ind_dict = da.get_individual(individual.number, user_id)
             cert_row, _ = generate_and_store(individual, user, ind_dict, user_id, correction=True)
             db.AuditLog.create(
@@ -392,6 +399,8 @@ def correct_certificate(i_number):
             )
     except _IndividualUpdateError as exc:
         return problem(exc.status, exc.title, str(exc))
+    except AttesterGone:  # an erased account: no name to keep on the certificate
+        return problem(409, "Conflict", ATTESTER_GONE)
     except da.HerdTrackingError as exc:
         return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
     except SigningUnavailableError:

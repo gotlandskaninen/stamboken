@@ -209,7 +209,11 @@ describe("Rätta intyget (#375)", () => {
         "success",
       ),
     );
-    expect(correctCertificate).toHaveBeenCalledWith("G1274-2301", "prod");
+    expect(correctCertificate).toHaveBeenCalledWith(
+      "G1274-2301",
+      TOKEN,
+      "prod",
+    );
     expect(onUpdated).toHaveBeenCalled();
     expect(updateCertificate).not.toHaveBeenCalled();
   });
@@ -243,6 +247,12 @@ describe("Rätta intyget (#375)", () => {
     cleanup();
     renderFor({ can_correct_certificate: true }, "demo");
     expect(button()).toBeNull();
+  });
+
+  it("väntar medan sidan redigeras", () => {
+    renderFor({ can_correct_certificate: true }, "prod", undefined, true);
+    expect(button()).toHaveProperty("disabled", true);
+    screen.getByText("Spara eller avbryt ändringen först.");
   });
 });
 

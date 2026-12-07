@@ -306,16 +306,25 @@ export function DigitalCertificate({
               className="sb-btn sb-btn-secondary sb-btn-sm"
               onClick={() =>
                 run(
-                  () => correctCertificate(individual.number!, mode),
+                  () =>
+                    correctCertificate(
+                      individual.number!,
+                      current.verification_token,
+                      mode,
+                    ),
                   "individual.certificate.corrected",
                 )
               }
-              disabled={isPending}
+              disabled={isPending || isEditing}
             >
               {t("individual.certificate.correct")}
             </button>
             <p className={styles.note}>
-              {t("individual.certificate.correctNote")}
+              {t(
+                isEditing
+                  ? "individual.certificate.saveFirst"
+                  : "individual.certificate.correctNote",
+              )}
             </p>
           </>
         )}
