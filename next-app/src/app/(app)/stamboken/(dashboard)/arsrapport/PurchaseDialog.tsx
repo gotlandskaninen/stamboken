@@ -23,7 +23,7 @@ import {
   type PurchasePhotosBody,
 } from "./lib";
 import { HerdPicker } from "./SoldDialog";
-import { MAX_BYTES } from "./AddRabbit";
+import { MAX_BYTES, PhotoThumb } from "./AddRabbit";
 import { prepare } from "../inskick/ny/prepare";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
@@ -34,6 +34,7 @@ type Photo = {
   document_id?: number;
   error?: React.ReactNode;
   docType?: "bevis" | "intyg"; // what the photo shows, chosen once it is uploaded
+  file?: File; // the uploaded copy, shown to the member; in memory only
 };
 const EMPTY: Photo = { status: "tom" };
 const PHOTO_TYPE_TEXT =
@@ -107,6 +108,7 @@ function PhotoField({
               status: "klar",
               document_id: res.data.document_id,
               docType: typeLabel ? undefined : "intyg",
+              file: prepared,
             }
           : {
               status: "fel",
@@ -121,18 +123,26 @@ function PhotoField({
 
   return (
     <>
-      <label className={styles.label}>
-        {label}
-        <input
-          type="file"
-          accept="image/*,.heic,.pdf"
-          disabled={disabled}
-          onChange={(e) => {
-            pick(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-      </label>
+      {/* a button, as in Lägg till kanin: the browser's own field says no file is chosen once it is cleared */}
+      <div className={styles.label}>
+        <span style={{ display: "block" }}>{label}</span>
+        <label
+          className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.photoPick}`}
+        >
+          {photo.status === "klar" ? "Byt foto" : "Välj foto"}
+          <input
+            type="file"
+            accept="image/*,.heic,.pdf"
+            className={styles.srOnly}
+            aria-label={label}
+            disabled={disabled}
+            onChange={(e) => {
+              pick(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </div>
       {photo.status === "skickar" && (
         <LinearProgress aria-label="Fotot laddas upp" />
       )}
@@ -146,6 +156,9 @@ function PhotoField({
           <p className={styles.meta} role="status">
             Fotot är uppladdat.
           </p>
+          {photo.file && (
+            <PhotoThumb file={photo.file} alt="Fotot du laddade upp" />
+          )}
           {typeLabel && (
             <div
               className={styles.choices}
