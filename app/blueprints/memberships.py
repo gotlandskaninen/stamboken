@@ -7,6 +7,7 @@ write matrikel_audit rows, and answer RFC 9457 problem+json on errors.
 """
 
 import logging
+import re
 from datetime import date
 
 from flask import Blueprint, jsonify, request
@@ -25,6 +26,7 @@ from utils.matrikel import (
     anonymize_person,
     create_grant,
     create_membership,
+    create_membership_herd,
     grant_is_active,
     is_anonymized,
     limit_open_grants,
@@ -51,9 +53,11 @@ from utils.organization import OrganizationValidationError, parse_organization_f
 
 from blueprints.common import (
     EMAIL_RE,
+    check_genebank_access,
     field_too_long,
     json_login_required,
     matrikel_admin_required,
+    matrikel_read_required,
     membership_organization_fields,
     problem,
 )
@@ -692,13 +696,16 @@ def set_main_member(membership_id: int):
 
 @memberships_bp.route("/v2/memberships/<int:membership_id>/herd-candidates", methods=["GET"])
 @json_login_required
-@matrikel_admin_required
+@matrikel_read_required
 def list_herd_candidates(membership_id: int):
     if not Membership.select().where(Membership.id == membership_id).exists():
         return problem(404, "Hittades inte", f"Medlemskapet {membership_id} finns inte")
     genebank_id = request.args.get("genebank_id", type=int)
     if genebank_id is None or not Genebank.select().where(Genebank.id == genebank_id).exists():
         return problem(400, "Ogiltig genbank", "Ange en befintlig genbank med genebank_id.")
+    # A genebank manager links herds in their own genebank only (link_membership_herd checks the herd's).
+    if not current_user.is_matrikel_admin and (denied := check_genebank_access(genebank_id)):
+        return denied
     return jsonify({"herds": membership_herd_candidates(membership_id, genebank_id)})
 
 
@@ -722,7 +729,7 @@ def get_support_account(membership_id: int):
 
 @memberships_bp.route("/v2/memberships/<int:membership_id>/herds", methods=["POST"])
 @json_login_required
-@matrikel_admin_required
+@matrikel_read_required
 def link_herd_endpoint(membership_id: int):
     body = request.get_json(silent=True)
     herd_id = body.get("herd_id") if isinstance(body, dict) else None
@@ -736,6 +743,48 @@ def link_herd_endpoint(membership_id: int):
     except LinkError as err:
         return problem(err.status, err.title, err.detail, **err.extensions)
     auth_log.info("herd linked actor=%s membership=%s herd=%s", current_user.id, membership_id, herd_id)
+    return jsonify(herd), 201
+
+
+@memberships_bp.route("/v2/memberships/<int:membership_id>/new-herd", methods=["POST"])
+@json_login_required
+@matrikel_read_required
+def create_herd_endpoint(membership_id: int):
+    """A new herd for the membership, with the link's preview and confirmation. Creating a herd is a studbook right:
+    admin, or the manager of the genebank; matrikel_admin alone gets 403."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return problem(400, "Ogiltig begäran", "Begäran måste vara ett JSON-objekt")
+    genebank_id = body.get("genebank_id")
+    if isinstance(genebank_id, bool) or not isinstance(genebank_id, int):
+        return problem(400, "Ogiltig genbank", "genebank_id måste vara ett heltal")
+    number = body.get("herd_number")
+    # Herd.herd is CharField(10): the genebank's letter and at most nine digits.
+    if not isinstance(number, str) or not re.fullmatch(r"[0-9]{1,9}", number):
+        return problem(400, "Ogiltigt besättningsnummer", "Ange besättningsnumret med bara siffror.")
+    herd_name = body.get("herd_name")
+    if herd_name is not None and not isinstance(herd_name, str):
+        return problem(400, "Ogiltigt fält", "herd_name måste vara en sträng")
+    start_date = body.get("start_date")
+    try:
+        start_date = date.fromisoformat(start_date) if start_date else None
+    except (TypeError, ValueError):
+        return problem(400, "Ogiltigt datum", "start_date måste vara ett datum, ÅÅÅÅ-MM-DD")
+    token = body.get("confirm_token")
+    if "confirm_token" in body and not isinstance(token, str):
+        return problem(400, "Ogiltigt fält", "confirm_token måste vara en sträng")
+    if denied := check_genebank_access(genebank_id):
+        return denied
+    genebank = Genebank.get_or_none(Genebank.id == genebank_id)
+    if genebank is None:
+        return problem(400, "Ogiltig genbank", "Ange en befintlig genbank med genebank_id.")
+    try:
+        herd = create_membership_herd(
+            membership_id, genebank, number, (herd_name or "").strip() or None, start_date, token, current_user
+        )
+    except LinkError as err:
+        return problem(err.status, err.title, err.detail, **err.extensions)
+    auth_log.info("herd created and linked actor=%s membership=%s herd=%s", current_user.id, membership_id, herd["id"])
     return jsonify(herd), 201
 
 

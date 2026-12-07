@@ -11,14 +11,16 @@ import {
 import { KopplaBesattningButton } from "@/app/(app)/medlem/matrikel/[id]/KopplaBesattningDialog";
 import type { HerdLinkPreview } from "@/app/(app)/medlem/matrikel/types";
 
-const { link, snackbar, notify } = vi.hoisted(() => ({
+const { link, create, snackbar, notify } = vi.hoisted(() => ({
   link: vi.fn(),
+  create: vi.fn(),
   snackbar: vi.fn(),
   notify: vi.fn(),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/app/(app)/medlem/matrikel/actions", () => ({
   linkMembershipHerd: link,
+  createMembershipHerd: create,
 }));
 vi.mock("@/components/SnackbarProvider", () => ({
   useSnackbar: () => ({ showSnackbar: snackbar }),
@@ -388,5 +390,111 @@ describe("KopplaBesattningDialog", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Redan kopplad");
     expect(screen.getByLabelText("Genbank")).toHaveValue("");
     expect(button("Visa vad kopplingen ger")).toBeDisabled();
+  });
+});
+
+describe("Ny besättning", () => {
+  const newPreview: HerdLinkPreview = {
+    ...preview,
+    herd: {
+      id: null,
+      herd: "M40",
+      herd_name: "Nya gården",
+      is_active: true,
+      genebank_id: 2,
+      genebank_name: "Mellerud",
+    },
+    legacy_owners: [],
+    grant_holders: [],
+  };
+
+  async function openNew() {
+    render(
+      <KopplaBesattningButton
+        membershipId={3}
+        linkGenebanks={[2]}
+        createGenebanks={[2]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ny besättning" }));
+    return screen.findByLabelText("Besättningsnummer");
+  }
+
+  it("is offered only to those who may create a herd", () => {
+    render(<KopplaBesattningButton membershipId={3} />);
+    expect(
+      screen.getByRole("button", { name: "Koppla besättning" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Ny besättning" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("chooses the manager's only genebank, previews and creates the herd", async () => {
+    const number = await openNew();
+    expect(screen.getByLabelText("Genbank")).toHaveValue("2");
+    expect(
+      screen.queryByRole("option", { name: "Gotland" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/Bokstaven M läggs till/)).toBeInTheDocument();
+    expect(button("Visa vad kopplingen ger")).toBeDisabled();
+    fireEvent.change(number, { target: { value: "M40" } });
+    expect(button("Visa vad kopplingen ger")).toBeDisabled();
+    fireEvent.change(number, { target: { value: "40" } });
+    fireEvent.change(screen.getByLabelText("Besättningsnamn"), {
+      target: { value: " Nya gården " },
+    });
+    create.mockResolvedValueOnce({
+      ok: false,
+      confirmRequired: { preview: newPreview, confirm_token: "ny" },
+    });
+    await clickButton("Visa vad kopplingen ger");
+    expect(await screen.findByText(/Mellerud · Ny besättning/)).toBeVisible();
+    expect(create).toHaveBeenCalledWith(
+      3,
+      {
+        genebank_id: 2,
+        herd_number: "40",
+        herd_name: "Nya gården",
+        start_date: null,
+      },
+      "prod",
+      undefined,
+    );
+    create.mockResolvedValueOnce({ ok: true });
+    await clickButton("Skapa och koppla");
+    expect(create).toHaveBeenLastCalledWith(
+      3,
+      expect.objectContaining({ herd_number: "40" }),
+      "prod",
+      "ny",
+    );
+    expect(snackbar).toHaveBeenCalledWith("Besättning skapad", "success");
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "M40 har skapats och kopplats till medlemskapet.",
+      }),
+    );
+    expect(link).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the form with the error when the number is taken", async () => {
+    const number = await openNew();
+    fireEvent.change(number, { target: { value: "3" } });
+    create.mockResolvedValueOnce({
+      ok: false,
+      confirmRequired: { preview: newPreview, confirm_token: "ny" },
+    });
+    await clickButton("Visa vad kopplingen ger");
+    create.mockResolvedValueOnce({
+      ok: false,
+      error: "Besättningsnumret finns redan. Välj ett annat nummer.",
+      resetSelection: false,
+    });
+    await clickButton("Skapa och koppla");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Besättningsnumret finns redan",
+    );
+    expect(screen.getByLabelText("Besättningsnummer")).toHaveValue("3");
   });
 });

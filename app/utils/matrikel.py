@@ -40,6 +40,7 @@ from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
     SUPPORT_ACCOUNT_FIELDS,
+    Genebank,
     Herd,
     HerdAccessGrant,
     LoginCode,
@@ -1923,8 +1924,12 @@ def _herd_link_preview(
     }, contact_changes
 
 
-def link_membership_herd(membership_id: int, herd_id: int, confirm_token: str | None, actor: User) -> dict:
-    """Preview under link_herd's locks, or commit the exact preview the administrator confirmed."""
+def link_membership_herd(
+    membership_id: int, herd_id: int, confirm_token: str | None, actor: User, *, new_herd: bool = False
+) -> dict:
+    """Preview under link_herd's locks, or commit the exact preview the administrator confirmed. A genebank manager
+    links only herds of their own genebank. `new_herd`: the herd was inserted in the caller's transaction, so the
+    token leaves out its id, which differs between the preview and the confirmation."""
     with DB_PROXY.atomic():
         membership = Membership.select().where(Membership.id == membership_id).for_update().first()
         if membership is None:
@@ -1952,6 +1957,8 @@ def link_membership_herd(membership_id: int, herd_id: int, confirm_token: str | 
         herd = Herd.select().where(Herd.id == herd_id).for_update().first()
         if herd is None:
             raise LinkError("Hittades inte", f"Besättningen {herd_id} finns inte", status=404)
+        if not (actor.is_admin or actor.is_matrikel_admin or herd.genebank_id in (actor.is_manager or [])):
+            raise LinkError("Åtkomst nekad", "Du saknar behörighet för denna genbank.", status=403)
         if herd.herd in OUTSIDE_GENEBANK_HERDS:
             raise LinkError(
                 "Besättningen kan inte kopplas",
@@ -1976,14 +1983,15 @@ def link_membership_herd(membership_id: int, herd_id: int, confirm_token: str | 
             )
 
         preview, changes = _herd_link_preview(herd, membership, accounts.get(main_member.user_id), accounts)
-        confirmation = (preview, changes, main_member.id, main_member.user_id)
+        shown = {**preview, "herd": {**preview["herd"], "id": None}} if new_herd else preview
+        confirmation = (shown, changes, main_member.id, main_member.user_id)
         token = hashlib.sha256(json.dumps(confirmation, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         if confirm_token != token:
             raise LinkError(
                 "Bekräfta kopplingen",
                 "Granska vad kopplingen ger och bekräfta.",
                 type="confirm-required",
-                preview=preview,
+                preview=shown,
                 confirm_token=token,
             )
         cases = link_herd(herd.id, membership.id, herd_code=herd.herd, genebank_id=herd.genebank_id)
@@ -1995,7 +2003,37 @@ def link_membership_herd(membership_id: int, herd_id: int, confirm_token: str | 
             actor,
             "herd_membership_linked",
             membership,
-            {"herd_id": herd.id, "main_member_id": main_member.id, "source": "matrikel"},
+            {
+                "herd_id": herd.id,
+                "main_member_id": main_member.id,
+                "source": "matrikel",
+                **({"created": True} if new_herd else {}),
+            },
         )
     _invalidate_genebanks([herd.genebank_id])
     return {**preview["herd"], "membership_id": membership_id}
+
+
+def create_membership_herd(
+    membership_id: int,
+    genebank: Genebank,
+    number: str,
+    herd_name: str | None,
+    start_date: date | None,
+    confirm_token: str | None,
+    actor: User,
+) -> dict:
+    """A new active herd in `genebank`, linked to the membership in the same transaction: the preview step rolls
+    the insert back, so a refused or unconfirmed link leaves no herd. The contact comes from the matrikel."""
+    code = f"{genebank.name[:1].upper()}{number}"
+    with DB_PROXY.atomic():
+        if Herd.select().where(Herd.herd == code).exists():  # any genebank, as add_herd
+            raise LinkError(
+                "Besättningsnumret finns redan",
+                "Besättningsnumret finns redan. Välj ett annat nummer.",
+                type="herd-exists",
+            )
+        herd = Herd.create(genebank=genebank, herd=code, herd_name=herd_name, start_date=start_date, is_active=True)
+        linked = link_membership_herd(membership_id, herd.id, confirm_token, actor, new_herd=True)
+    _invalidate_genebanks([genebank.id])  # again after the commit: the link's own call ran inside this transaction
+    return linked

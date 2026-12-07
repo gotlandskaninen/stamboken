@@ -8,7 +8,7 @@ import { useNotifications } from "@/contexts/NotificationContext";
 import { statusLabel } from "@/lib/membershipStatus";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
-import { linkMembershipHerd } from "../actions";
+import { createMembershipHerd, linkMembershipHerd } from "../actions";
 import type {
   HerdAccount,
   HerdCandidate,
@@ -36,6 +36,11 @@ function ownerEffect(access: NonNullable<HerdLinkPreview["new_access"]>) {
   return `${rabbitRights} Som innehavare får kontot ge hushållet tillgång och utfärda intyg för kaniner med besättningen som ursprung. Kontot får också se och ändra besättningens utbetalningskonto.`;
 }
 
+function herdState(herd: HerdLinkPreview["herd"]) {
+  if (herd.id === null) return "Ny besättning";
+  return herd.is_active ? "Aktiv besättning" : "Inaktiv besättning";
+}
+
 function Preview({ preview }: { preview: HerdLinkPreview }) {
   const {
     herd,
@@ -55,8 +60,7 @@ function Preview({ preview }: { preview: HerdLinkPreview }) {
         {herd.herd_name && ` — ${herd.herd_name}`}
       </h3>
       <p>
-        {herd.genebank_name} ·{" "}
-        {herd.is_active ? "Aktiv besättning" : "Inaktiv besättning"}
+        {herd.genebank_name} · {herdState(herd)}
       </p>
       <p>
         Kopplas till {membershipLabel(membership.member_number)} ·{" "}
@@ -141,36 +145,61 @@ function Preview({ preview }: { preview: HerdLinkPreview }) {
   );
 }
 
+/** The genebanks the reader may use: null for every genebank. */
+type Genebanks = number[] | null;
+
 export function KopplaBesattningButton({
   membershipId,
+  linkGenebanks = null,
+  createGenebanks = [],
 }: {
   membershipId: number;
+  linkGenebanks?: Genebanks;
+  createGenebanks?: Genebanks;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"link" | "create" | null>(null);
   return (
-    <>
+    <span className={styles.badgeRow}>
       <button
         type="button"
         className="sb-btn sb-btn-secondary sb-btn-sm"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpen("link")}
       >
         Koppla besättning
       </button>
+      {(createGenebanks === null || createGenebanks.length > 0) && (
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          onClick={() => setOpen("create")}
+        >
+          Ny besättning
+        </button>
+      )}
       {open && (
         <KopplaBesattningDialog
           membershipId={membershipId}
-          onClose={() => setOpen(false)}
+          create={open === "create"}
+          genebanks={open === "create" ? createGenebanks : linkGenebanks}
+          onClose={() => setOpen(null)}
         />
       )}
-    </>
+    </span>
   );
 }
 
+const HERD_NUMBER = /^[0-9]{1,9}$/;
+
 export function KopplaBesattningDialog({
   membershipId,
+  create = false,
+  genebanks = null,
   onClose,
 }: {
   membershipId: number;
+  /** A new herd for the membership instead of an existing one. */
+  create?: boolean;
+  genebanks?: Genebanks;
   onClose: () => void;
 }) {
   const env = useMode();
@@ -178,9 +207,13 @@ export function KopplaBesattningDialog({
     null,
   );
   const [bank, setBank] = useState("");
+  const [round, setRound] = useState(0); // a new choice fetches again, also of the same genebank
   const [herds, setHerds] = useState<HerdCandidate[] | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<HerdCandidate | null>(null);
+  const [number, setNumber] = useState("");
+  const [herdName, setHerdName] = useState("");
+  const [startDate, setStartDate] = useState("");
   const [confirmation, setConfirmation] = useState<
     (HerdLinkConfirmation & { changed: boolean }) | null
   >(null);
@@ -194,14 +227,25 @@ export function KopplaBesattningDialog({
     if (confirmation) title.current?.focus();
   }, [confirmation]);
 
+  const shownBanks = banks?.filter(
+    (g) => genebanks === null || genebanks.includes(g.id),
+  );
+  // A manager of one genebank does not choose it.
+  const chosen =
+    bank || (shownBanks?.length === 1 ? String(shownBanks[0].id) : "");
+  const letter =
+    shownBanks?.find((g) => String(g.id) === chosen)?.name[0].toUpperCase() ??
+    "";
+
   useEffect(() => {
+    if (chosen && create) return; // a new herd needs no candidates
     const ctrl = new AbortController();
     const base =
       (env === "demo" && // the tab's environment, where the herd is linked
         process.env.NEXT_PUBLIC_API_TEST_URL) ||
       "/api";
-    const path = bank
-      ? `/v2/memberships/${membershipId}/herd-candidates?genebank_id=${bank}`
+    const path = chosen
+      ? `/v2/memberships/${membershipId}/herd-candidates?genebank_id=${chosen}`
       : "/v2/genebanks/public";
     async function load() {
       try {
@@ -213,12 +257,12 @@ export function KopplaBesattningDialog({
         if (!response.ok) throw new Error();
         const data = await response.json();
         if (ctrl.signal.aborted) return;
-        if (bank) setHerds(data.herds);
+        if (chosen) setHerds(data.herds);
         else setBanks(data.genebanks);
       } catch {
         if (!ctrl.signal.aborted)
           setError(
-            bank
+            chosen
               ? "Kunde inte hämta besättningarna."
               : "Kunde inte hämta genbankerna.",
           );
@@ -226,37 +270,56 @@ export function KopplaBesattningDialog({
     }
     void load();
     return () => ctrl.abort();
-  }, [membershipId, bank, env]);
+  }, [membershipId, chosen, create, env, round]);
 
   const chooseBank = (value: string) => {
     setBank(value);
+    setRound((r) => r + 1);
     setHerds(null);
     setQuery("");
     setSelected(null);
     setError("");
   };
 
+  const ready = create ? !!chosen && HERD_NUMBER.test(number) : !!selected;
+  const confirmLabel = create ? "Skapa och koppla" : "Koppla";
   const submit = () => {
-    if (!selected) return;
+    if (!ready) return;
     start(async () => {
       setError("");
       let result;
       try {
-        result = await linkMembershipHerd(
-          membershipId,
-          selected.id,
-          env,
-          confirmation?.confirm_token,
-        );
+        result = create
+          ? await createMembershipHerd(
+              membershipId,
+              {
+                genebank_id: Number(chosen),
+                herd_number: number,
+                herd_name: herdName.trim() || null,
+                start_date: startDate || null,
+              },
+              env,
+              confirmation?.confirm_token,
+            )
+          : await linkMembershipHerd(
+              membershipId,
+              selected!.id,
+              env,
+              confirmation?.confirm_token,
+            );
       } catch {
         setError("Kunde inte nå servern. Försök igen.");
         return;
       }
       if (result.ok) {
-        showSnackbar("Besättning kopplad", "success");
+        const done = create ? "Besättning skapad" : "Besättning kopplad";
+        const code = confirmation?.preview.herd.herd ?? selected?.herd;
+        showSnackbar(done, "success");
         addNotification({
-          title: "Besättning kopplad",
-          message: `${confirmation?.preview.herd.herd ?? selected.herd} har kopplats till medlemskapet.`,
+          title: done,
+          message: create
+            ? `${code} har skapats och kopplats till medlemskapet.`
+            : `${code} har kopplats till medlemskapet.`,
           type: "success",
         });
         onClose();
@@ -266,7 +329,9 @@ export function KopplaBesattningDialog({
           changed: confirmation !== null,
         });
       } else {
-        if (result.resetSelection) {
+        if (create) {
+          setConfirmation(null); // back to the form: nothing was saved
+        } else if (result.resetSelection) {
           chooseBank("");
           setConfirmation(null);
         }
@@ -288,7 +353,7 @@ export function KopplaBesattningDialog({
     >
       <div className={styles.herdLinkBody}>
         <h2 className="sb-h5" id="herd-link-title" tabIndex={-1} ref={title}>
-          Koppla besättning
+          {create ? "Ny besättning" : "Koppla besättning"}
         </h2>
         {error && (
           <p role="alert" className={ds["ad-field-error"]}>
@@ -317,23 +382,76 @@ export function KopplaBesattningDialog({
               <select
                 className="sb-input"
                 id="herd-link-bank"
-                value={bank}
-                disabled={pending || !banks?.length}
+                value={chosen}
+                disabled={pending || !shownBanks?.length}
                 onChange={(e) => chooseBank(e.target.value)}
               >
                 <option value="" disabled>
-                  {banks?.length === 0
+                  {shownBanks?.length === 0
                     ? "Inga genbanker hittades"
                     : "Välj genbank"}
                 </option>
-                {banks?.map((g) => (
+                {shownBanks?.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}
                   </option>
                 ))}
               </select>
             </div>
-            {bank && (
+            {chosen && create && (
+              <>
+                <div>
+                  <label className="sb-label" htmlFor="herd-new-number">
+                    Besättningsnummer
+                  </label>
+                  <div className={styles.herdNumber}>
+                    <span aria-hidden="true">{letter}</span>
+                    <input
+                      className="sb-input"
+                      id="herd-new-number"
+                      inputMode="numeric"
+                      aria-describedby="herd-new-number-hint"
+                      value={number}
+                      disabled={pending}
+                      onChange={(e) => setNumber(e.target.value.trim())}
+                    />
+                  </div>
+                  <p id="herd-new-number-hint" className={ds["ad-field-hint"]}>
+                    Bara siffrorna. Bokstaven {letter} läggs till automatiskt.
+                  </p>
+                </div>
+                <div>
+                  <label className="sb-label" htmlFor="herd-new-name">
+                    Besättningsnamn
+                  </label>
+                  <input
+                    className="sb-input"
+                    id="herd-new-name"
+                    value={herdName}
+                    disabled={pending}
+                    onChange={(e) => setHerdName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="sb-label" htmlFor="herd-new-start">
+                    Startdatum
+                  </label>
+                  <input
+                    className="sb-input"
+                    id="herd-new-start"
+                    type="date"
+                    value={startDate}
+                    disabled={pending}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </div>
+                <p>
+                  Besättningen blir aktiv. Kontaktuppgifterna hämtas från
+                  matrikeln.
+                </p>
+              </>
+            )}
+            {chosen && !create && (
               <>
                 <div>
                   <label className="sb-label" htmlFor="herd-link-filter">
@@ -408,9 +526,9 @@ export function KopplaBesattningDialog({
             type="button"
             className="sb-btn"
             onClick={submit}
-            disabled={pending || !selected}
+            disabled={pending || !ready}
           >
-            {confirmation ? "Koppla" : "Visa vad kopplingen ger"}
+            {confirmation ? confirmLabel : "Visa vad kopplingen ger"}
           </button>
         </div>
       </div>

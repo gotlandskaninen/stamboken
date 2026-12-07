@@ -347,16 +347,55 @@ export async function unlinkPersonUser(
   }
 }
 
+export type HerdLinkResult =
+  | { ok: true }
+  | { ok: false; error: string; resetSelection: boolean }
+  | { ok: false; confirmRequired: HerdLinkConfirmation };
+
+export type NewHerdInput = {
+  genebank_id: number;
+  herd_number: string;
+  herd_name: string | null;
+  start_date: string | null;
+};
+
+/** A 409 confirm-required carries the preview to confirm; anything else is an error. */
+function herdLinkProblem(err: unknown): HerdLinkResult {
+  const problem = err as {
+    status?: number;
+    type?: string;
+    extensions?: Partial<HerdLinkConfirmation>;
+  };
+  const data = problem?.extensions;
+  if (
+    problem?.status === 409 &&
+    problem.type === "confirm-required" &&
+    data?.preview &&
+    typeof data.confirm_token === "string"
+  ) {
+    return {
+      ok: false,
+      confirmRequired: {
+        preview: data.preview,
+        confirm_token: data.confirm_token,
+      },
+    };
+  }
+  return {
+    ok: false,
+    error: extractError(err),
+    resetSelection:
+      problem?.status === 404 ||
+      (problem?.status === 409 && problem.type === "herd-unavailable"),
+  };
+}
+
 export async function linkMembershipHerd(
   membershipId: number,
   herdId: number,
   env: Mode,
   confirmToken?: string,
-): Promise<
-  | { ok: true }
-  | { ok: false; error: string; resetSelection: boolean }
-  | { ok: false; confirmRequired: HerdLinkConfirmation }
-> {
+): Promise<HerdLinkResult> {
   try {
     await fetchApi(`/v2/memberships/${membershipId}/herds`, {
       method: "POST",
@@ -367,32 +406,27 @@ export async function linkMembershipHerd(
     revalidateMatrikel(membershipId);
     return { ok: true };
   } catch (err) {
-    const problem = err as {
-      status?: number;
-      type?: string;
-      extensions?: Partial<HerdLinkConfirmation>;
-    };
-    const data = problem?.extensions;
-    if (
-      problem?.status === 409 &&
-      problem.type === "confirm-required" &&
-      data?.preview &&
-      typeof data.confirm_token === "string"
-    ) {
-      return {
-        ok: false,
-        confirmRequired: {
-          preview: data.preview,
-          confirm_token: data.confirm_token,
-        },
-      };
-    }
-    return {
-      ok: false,
-      error: extractError(err),
-      resetSelection:
-        problem?.status === 404 ||
-        (problem?.status === 409 && problem.type === "herd-unavailable"),
-    };
+    return herdLinkProblem(err);
+  }
+}
+
+/** A new herd linked to the membership: the same preview and confirmation as a link, and nothing is saved before. */
+export async function createMembershipHerd(
+  membershipId: number,
+  herd: NewHerdInput,
+  env: Mode,
+  confirmToken?: string,
+): Promise<HerdLinkResult> {
+  try {
+    await fetchApi(`/v2/memberships/${membershipId}/new-herd`, {
+      method: "POST",
+      expectedMode: env,
+      body: JSON.stringify({ ...herd, confirm_token: confirmToken }),
+      headers: JSON_HEADERS,
+    });
+    revalidateMatrikel(membershipId);
+    return { ok: true };
+  } catch (err) {
+    return herdLinkProblem(err);
   }
 }

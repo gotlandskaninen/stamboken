@@ -13,6 +13,7 @@ import {
   anonymizePerson,
   createGrant,
   createMembership,
+  createMembershipHerd,
   removePerson,
   renewGrant,
   retireMembership,
@@ -220,6 +221,36 @@ it("forwards the herd preview and only revalidates after confirmation", async ()
   expect(fetchApiMock).toHaveBeenLastCalledWith("/v2/memberships/5/herds", {
     ...request,
     body: JSON.stringify({ herd_id: 3, confirm_token: "hash" }),
+  });
+  expect(revalidatePathMock).toHaveBeenCalledWith("/medlem/matrikel/5");
+});
+
+it("creates a new herd in the tab's environment through the same preview", async () => {
+  const herd = {
+    genebank_id: 2,
+    herd_number: "40",
+    herd_name: null,
+    start_date: "2026-12-01",
+  };
+  const confirmation = { preview: { herd: { id: null } }, confirm_token: "ny" };
+  fetchApiMock.mockRejectedValueOnce({
+    status: 409,
+    type: "confirm-required",
+    extensions: confirmation,
+  });
+  expect(await createMembershipHerd(5, herd, "demo")).toEqual({
+    ok: false,
+    confirmRequired: confirmation,
+  });
+  expect(revalidatePathMock).not.toHaveBeenCalled();
+  expect(await createMembershipHerd(5, herd, "demo", "ny")).toEqual({
+    ok: true,
+  });
+  expect(fetchApiMock).toHaveBeenLastCalledWith("/v2/memberships/5/new-herd", {
+    method: "POST",
+    expectedMode: "demo",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...herd, confirm_token: "ny" }),
   });
   expect(revalidatePathMock).toHaveBeenCalledWith("/medlem/matrikel/5");
 });

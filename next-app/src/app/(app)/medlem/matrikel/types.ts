@@ -79,7 +79,9 @@ export type HerdCandidate = MembershipHerd & {
 export type HerdAccount = { id: number; username: string | null };
 
 export type HerdLinkPreview = {
-  herd: MembershipHerd & {
+  // id null: a new herd, saved only when the link is confirmed
+  herd: Omit<MembershipHerd, "id"> & {
+    id: number | null;
     is_active: boolean;
     genebank_id: number;
     genebank_name: string;
