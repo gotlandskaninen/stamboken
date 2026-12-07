@@ -176,7 +176,7 @@ def _seller(herd, answer=None):
         seller = {"name": household.organization_name, **_household_contact(household)}
         return {"kalla": "organisation", "show": True, "seller": seller}
     if household and person and person.membership_id == household.id and person.role == "familjemedlem":
-        show = household.bevis_contact_family
+        show = _family_allowed(household)
         return {
             "kalla": "hushall",
             "show": show,
@@ -187,12 +187,23 @@ def _seller(herd, answer=None):
     return {"kalla": "egen", "show": show, "seller": {"name": name, **(_contact(person) if printed else NO_CONTACT)}}
 
 
+def _main_member(household):
+    return Member.get_or_none(
+        Member.membership == household.id, Member.role == "huvudmedlem", Member.end_date.is_null(True)
+    )
+
+
+def _family_allowed(household):
+    """The main member's yes for the family holds only while they are the main member: the phone and e-mail printed
+    are theirs, so a new main member starts from no."""
+    main = _main_member(household)
+    return bool(main and household.bevis_family_allowed_by == main.id)
+
+
 def _household_contact(household):
     """A household's or an organisation's contact: its postal address, and the main member's phone and e-mail (an
     organisation's main row holds its own)."""
-    main = Member.get_or_none(
-        Member.membership == household.id, Member.role == "huvudmedlem", Member.end_date.is_null(True)
-    )
+    main = _main_member(household)
     return {
         "phone": (main.phone if main else None) or "",
         "email": (main.email if main else None) or "",
@@ -201,12 +212,13 @@ def _household_contact(household):
 
 
 def _contact(person):
-    """A seller's own phone, e-mail and postal address; what is missing is an empty line. A keeper's row sits in the
-    main member's membership, whose address is the main member's home, not theirs."""
+    """A seller's own phone, e-mail and postal address; what is missing is an empty line. The postal address is the
+    household's, which only its main member gives out: a family member's goes by the main member's yes ("hushall"),
+    and a keeper's row sits in the main member's membership, whose address is the main member's home."""
     return {
         "phone": (person.phone if person else None) or "",
         "email": (person.email if person else None) or current_user.email or "",
-        "address": _address(person.membership) if person and person.role != "skotare" else "",
+        "address": _address(person.membership) if person and person.role == "huvudmedlem" else "",
     }
 
 
@@ -239,10 +251,9 @@ def forsaljningsbevis_kontakt():
                 return problem(400, "Ogiltig begäran", "familj måste vara true eller false.")
             if not person or person.role != "huvudmedlem":
                 return problem(403, "Åtkomst nekad", "Bara huvudmedlemmen bestämmer för familjemedlemmarna.")
-            Membership.update(bevis_contact_family=family).where(Membership.id == person.membership_id).execute()
-            logger.info(
-                f"User:{current_user.id} set bevis_contact_family={family} for membership {person.membership_id}"
-            )
+            allowed_by = person.id if family else None
+            Membership.update(bevis_family_allowed_by=allowed_by).where(Membership.id == person.membership_id).execute()
+            logger.info(f"User:{current_user.id} set the family's bevis contact {family} for {person.membership_id}")
         else:
             show = body.get("show")
             if not isinstance(show, bool):
@@ -253,10 +264,11 @@ def forsaljningsbevis_kontakt():
         person = _person()
     code = request.args.get("besattning")
     if code:  # the dialog: what a certificate for this herd prints
-        herd = Herd.get_or_none(Herd.herd == code)
-        if herd is None or not _may_print_for(herd):
-            return problem(403, "Åtkomst nekad", "Du kan bara skriva ut försäljningsbevis för dina besättningar.")
-        found = _seller(herd)
+        with snapshot_read():  # the right and the contact from one snapshot, as for the PDF
+            herd = Herd.get_or_none(Herd.herd == code)
+            if herd is None or not _may_print_for(herd):
+                return problem(403, "Åtkomst nekad", "Du kan bara skriva ut försäljningsbevis för dina besättningar.")
+            found = _seller(herd)
         return jsonify(
             {"kalla": found["kalla"], "show": found["show"], "saljare": current_user.id,
              # what would be printed: the household's only when allowed, one's own always (to answer the question)
@@ -270,7 +282,7 @@ def forsaljningsbevis_kontakt():
             "saljare": current_user.id,
             "roll": person.role if person else None,
             "organisation": bool(household and household.organization_name),
-            "familj": household.bevis_contact_family if household else None,
+            "familj": _family_allowed(household) if household else False,
             "har_familj": bool(household)
             and Member.select()
             .where(

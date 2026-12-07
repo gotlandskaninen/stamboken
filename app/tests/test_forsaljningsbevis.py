@@ -264,7 +264,7 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.login("owner")
         kontakt = {"phone": "", "email": "owner", "address": ""}
         profile = {"show": None, "kontakt": kontakt, "saljare": self.owner.id, "roll": None, "organisation": False,
-                   "familj": None, "har_familj": False}  # fmt: skip
+                   "familj": False, "har_familj": False}  # fmt: skip
         self.assertEqual(self.client.get(url).get_json(), profile)
         self.assertEqual(self.client.put(url, json={"show": "ja"}).status_code, 400)
         self.assertEqual(self.client.put(url, json={"show": True}).get_json()["show"], True)
@@ -311,7 +311,7 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertEqual(self.get("G1-2111", kontakt="ja").status_code, 200)
         self.assertEqual(self.seller(), {"name": "Kim familjemedlem", "phone": "", "email": "", "address": ""})
         found = self.client.get(f"{url}?besattning=G1").get_json()
-        self.assertEqual((found["kalla"], found["show"], found["kontakt"]), ("hushall", None, NOTHING))
+        self.assertEqual((found["kalla"], found["show"], found["kontakt"]), ("hushall", False, NOTHING))
         self.assertEqual(self.client.put(url, json={"familj": True, "saljare": family.id}).status_code, 403)
         # the main member allows it
         db.Member.update(user=self.owner).where(
@@ -321,13 +321,36 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.login("owner")
         self.assertEqual(self.client.put(url, json={"familj": "ja"}).status_code, 400)
         self.assertEqual(self.client.put(url, json={"familj": True}).status_code, 200)
-        self.assertIs(db.Membership.get_by_id(home.id).bevis_contact_family, True)
+        main = db.Member.get(db.Member.membership == home.id, db.Member.role == "huvudmedlem")
+        self.assertEqual(db.Membership.get_by_id(home.id).bevis_family_allowed_by, main.id)
         self.client.get("/api/logout")
         self.login("familj")
         self.assertEqual(self.get("G1-2111").status_code, 200)
         self.assertEqual(self.seller(), {"name": "Kim familjemedlem", **self.HOME})
         found = self.client.get(f"{url}?besattning=G1").get_json()
         self.assertEqual((found["kalla"], found["show"], found["kontakt"]), ("hushall", True, self.HOME))
+
+    def test_a_new_main_member_is_not_bound_by_the_old_ones_yes(self):
+        """The phone and e-mail printed are the main member's: a yes holds only while its giver is the main member."""
+        home = self.household()
+        self.person(home, "familjemedlem", "familj")
+        old = db.Member.get(db.Member.membership == home.id, db.Member.role == "huvudmedlem")
+        db.Membership.update(bevis_family_allowed_by=old.id).where(db.Membership.id == home.id).execute()
+        db.Member.update(role="familjemedlem").where(db.Member.id == old.id).execute()
+        db.Member.create(membership=home, first_name="Ny", last_name="Huvud", phone="070-333 33 33")  # the new one
+        self.login("familj")
+        self.assertEqual(self.get("G1-2111").status_code, 200)
+        self.assertEqual(self.seller(), {"name": "Kim familjemedlem", **NOTHING})
+
+    def test_a_family_member_selling_outside_the_household_gives_no_household_address(self):
+        """Selling by their own choice (a herd outside their household), a family member prints their own phone and
+        e-mail, never the household's address: that is the main member's to give."""
+        home = db.Membership.create(address="Gården 1", postal_code="111 11", city="Huvudby")
+        family = self.person(home, "familjemedlem", "familj")  # G1 has no membership: their own choice decides
+        self.login("familj")
+        self.assertEqual(self.get("G1-2111", kontakt="ja", saljare=family.id).status_code, 200)
+        self.assertEqual(self.seller(), {"name": "Kim familjemedlem", "phone": "070-222 22 22",
+                                         "email": "kim@example.com", "address": ""})  # fmt: skip
 
     def test_the_dialog_asks_only_for_herds_one_may_sell_in(self):
         self.login("owner")
