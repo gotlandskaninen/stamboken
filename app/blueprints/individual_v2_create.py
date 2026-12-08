@@ -108,6 +108,10 @@ def registration_args(form):
                 args[name] = int(form[name])
             except (TypeError, ValueError):
                 raise RosterActionError(400, "Bad Request", f"{name} måste vara ett heltal.", field=name) from None
+    if form.get("expected_number") is not None:  # the number the dialog showed (#454)
+        if not isinstance(form["expected_number"], str):
+            raise RosterActionError(400, "Bad Request", "expected_number måste vara text.", field="expected_number")
+        args["expected_number"] = form["expected_number"]
     if "rex" in form and not isinstance(form["rex"], bool):
         raise RosterActionError(400, "Bad Request", REX_MUST_BE_BOOLEAN, field="rex")
     keys = ("sex", "color", "name", "color_note", "eye_color", "claw_color", "belly_color", "hair_notes", "rex")

@@ -287,6 +287,13 @@ class _Scope:
             return LITTER_ORDER_CONFLICT
         return f"{LITTER_ORDER_CONFLICT} Kontakta genbanksansvarig."
 
+    def revived(self, exc):
+        """A dead kullista row the certificate's number would take, past the litter's alive at 6 weeks: the report's
+        user cannot mark kits in the kullista (#454)."""
+        if self.genebank is None:
+            return exc
+        return RosterActionError(exc.status, exc.title, REVIVED_DEAD_ROW_REPORT)
+
     def unusable(self, certificate_type):
         """A taken certificate number: on the report's path the same answer whichever genebank holds it."""
         field = {"field": "paper_certificate"} if certificate_type == "paper" else {}
@@ -506,6 +513,10 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
 
 
 NOT_OPEN = "Ungen är redan registrerad eller har fått ett öde i kullistan. Öppna kullistan igen."
+REVIVED_DEAD_ROW_REPORT = (
+    "Intygets nummer hör till en unge som är markerad som död i kullistan, och kullen har inte fler levande vid "
+    "6 veckor. Kontakta genbanksansvarig."
+)
 ROW_CHANGED = "Kullistan har ändrats sedan du öppnade registreringen. Kontrollera numret och försök igen."
 NUMBER_CHANGED = (
     "Ungens nummer har ändrats sedan du öppnade registreringen. Det är nu {number}. Kontrollera och försök igen."
@@ -644,7 +655,8 @@ def register_rabbit(
     litter). `bunny_id` names the litter's roster row the rabbit takes. `genebank`: the yearly report's scope.
     `registration_key`: a UUID per registration, reused on a retry; a known key answers with its rabbit
     (Registered.replayed) and writes nothing. `expected_number`: the number the dialog showed for the named row; a
-    row whose number has moved since is a 409 number_changed (#454). `expected_row`: without a named row, the
+    row whose number has moved since is a 409 number_changed (#454); without a named row, the number the dialog
+    showed for a digital certificate. `expected_row`: without a named row, the
     kullista row the dialog showed for the number (0: none); another is a 409 row_changed.
 
     Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
@@ -918,8 +930,14 @@ def register_rabbit(
                 # the dialog asked about the row it saw (0: none); another row now holds the number
                 if expected_row is not None and (row.id if row is not None else 0) != expected_row:
                     raise RosterActionError(409, "row_changed", ROW_CHANGED)
+                shown = f"{herd.herd}-{breeding.birth_date:%y}{breeding.litter_number}{position}"
+                if expected_number is not None and position is not None and expected_number != shown:
+                    raise RosterActionError(409, "number_changed", NUMBER_CHANGED.format(number=shown), number=shown)
             if row is not None and row.fate in DEAD_FATES:  # a dead row the rabbit takes is alive from now on
-                _first_certificate(breeding, reviving=1)
+                try:
+                    _first_certificate(breeding, reviving=1)
+                except RosterActionError as exc:
+                    raise scope.revived(exc) from exc
 
             # 11. The rabbit is created and linked
             individual = _create_individual_record(

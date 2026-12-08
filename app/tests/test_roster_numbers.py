@@ -253,3 +253,77 @@ class TestReviewFindings(RosterNumbersTest):
         self.assertEqual(self.client.post(f"/api/v2/bunny/{rows[0].id}/unpromote").status_code, 200)
         shown = self._shown(litter)
         self.assertEqual((shown[rows[1].id], shown[rows[2].id], shown[rows[0].id]), (number(2), number(3), number(4)))
+
+
+class TestReviewRound2(RosterNumbersTest):
+    """Round 2 of the review (Codex and Opus, 2026-12-08)."""
+
+    def _digital(self, body):
+        with (
+            mock.patch("utils.registration._apply_certificate", return_value=(None, None)),
+            mock.patch("utils.registration.digital_certificate_refusal", return_value=None),
+        ):
+            return self.client.post(URL, json=body)
+
+    def _digital_body(self, litter, **fields):
+        body = {**self._body(litter, certificate_type="digital"), **fields}
+        for key in ("paper_certificate", "paper_number"):
+            body.pop(key)
+        return body
+
+    def test_a_registration_without_a_row_checks_the_number_the_dialog_showed(self):
+        """The same first open row, but the dead row above it moved last: the number is no longer the one shown."""
+        litter = self._litter(litter_size=3, litter_size6w=2)
+        dead, first, _ = self._rows(litter, ["died", "undecided", "undecided"])
+        self._login()
+        db.Bunny.update(slot_order=9).where(db.Bunny.id == dead.id).execute()  # moved last meanwhile
+        response = self._digital(self._digital_body(litter, expected_row=first.id, expected_number=number(2)))
+        self.assertEqual((response.status_code, response.get_json()["number"]), (409, number(1)))
+        response = self._digital(self._digital_body(litter, expected_row=first.id, expected_number=number(1)))
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_expected_number_must_be_text(self):
+        litter = self._litter(litter_size=2, litter_size6w=2)
+        rows = self._rows(litter, ["undecided"] * 2)
+        self._login()
+        response = self._promote(rows[0], paper_number=number(1), expected_number=1)
+        self.assertEqual(response.status_code, 400)
+        self._refused({**self._body(litter), "expected_number": 1}, 400, "Bad Request", "expected_number")
+
+    def test_an_undone_delete_goes_back_in_front_of_a_registered_row(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        first, registered, last = self._rows(litter, ["undecided"] * 3)
+        self._login()
+        self.assertEqual(self._promote(registered, paper_number=number(2)).status_code, 201)
+        url = f"/api/v2/breeding/{litter.id}/roster/reorder"
+        order = [first.id, registered.id, last.id]
+        response = self.client.post(url, json={"order": order, "restore": True, "seen_registered": [registered.id]})
+        self.assertEqual([row["id"] for row in response.get_json()["roster"]], order)
+
+    def test_the_roster_says_when_the_litter_is_full(self):
+        litter = self._litter(litter_size=1, litter_size6w=1)
+        rows = self._rows(litter, ["undecided", "died"])
+        self._login()
+        self.assertFalse(self.client.get(f"/api/v2/breeding/{litter.id}/roster").get_json()["full"])
+        self.assertEqual(self._promote(rows[0], paper_number=number(1)).status_code, 201)
+        self.assertTrue(self.client.get(f"/api/v2/breeding/{litter.id}/roster").get_json()["full"])
+
+    def test_the_report_asks_for_genbanksansvarig_when_its_number_is_a_dead_kits(self):
+        from utils.individual_number_v2 import RosterActionError
+        from utils.registration import REVIVED_DEAD_ROW_REPORT, register_rabbit
+
+        litter = self._litter(litter_size=2, litter_size6w=1)
+        self._rows(litter, ["undecided", "died"])
+        with self.assertRaises(RosterActionError) as refused:
+            register_rabbit(
+                self.admin,
+                lambda herd: True,
+                breeding_id=litter.id,
+                sex="female",
+                color="bleighe",
+                certificate_type="paper",
+                paper_certificate="REP-454",
+                paper_number=number(2),
+                genebank=litter.breeding_herd_id.genebank_id,
+            )
+        self.assertEqual((refused.exception.status, refused.exception.detail), (422, REVIVED_DEAD_ROW_REPORT))

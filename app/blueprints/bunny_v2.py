@@ -24,6 +24,7 @@ from utils.herd_tracking import HerdTrackingError, lock_buyer_items, void_all_fo
 from utils.inbox_purge import remove_originals
 from utils.individual_number_v2 import (
     RosterActionError,
+    litter_full,
     row_numbers,
 )
 from utils.registration import (
@@ -124,13 +125,14 @@ def get_litter_roster(breeding) -> list:
     return result
 
 
-def reorder_roster(breeding, ordered_ids, seen_registered=None) -> None:
+def reorder_roster(breeding, ordered_ids, seen_registered=None, restore=False) -> None:
     """Reassign slot_order 1..N in the order given by ``ordered_ids``. A registered row keeps its place, as its
     number is its rabbit's (#454); the others fill the remaining places in the order given.
 
     Raises ValueError if ``ordered_ids`` doesn't match this breeding's bunny set exactly, and RosterActionError 409
     when ``seen_registered`` (the registered rows the caller saw) is not the set now: a kit registered meanwhile
-    would stay put and move another kit's number.
+    would stay put and move another kit's number. ``restore``: an undone delete puts its row back where it was, in
+    front of a registered row too; no number depends on a registered row's place.
     """
     with DATABASE.atomic():
         Breeding.select().where(Breeding.id == breeding.id).for_update().get()
@@ -147,8 +149,9 @@ def reorder_roster(breeding, ordered_ids, seen_registered=None) -> None:
         registered = {b.id for b in locked if b.individual_id is not None}
         if seen_registered is not None and set(seen_registered) != registered:
             raise RosterActionError(409, "roster_changed", ROSTER_CHANGED)
-        rest = iter(i for i in ordered_ids if i not in registered)
-        ordered_ids = [b.id if b.id in registered else next(rest) for b in locked]
+        if not restore:
+            rest = iter(i for i in ordered_ids if i not in registered)
+            ordered_ids = [b.id if b.id in registered else next(rest) for b in locked]
         for slot, bunny_id in enumerate(ordered_ids, start=1):
             Bunny.update(slot_order=slot).where(Bunny.id == bunny_id).execute()
 
@@ -395,7 +398,8 @@ def get_roster(bid):
 
     roster = get_litter_roster(breeding)
     unlisted = [{"id": i.id, "number": i.number, "name": i.name} for i in unlisted_individuals(breeding)]
-    return jsonify({"roster": roster, "unlisted": unlisted}), 200
+    # full: the litter takes no more registrations, so the open kits show no number and a move changes none (#454)
+    return jsonify({"roster": roster, "unlisted": unlisted, "full": litter_full(breeding)}), 200
 
 
 @bunny_v2_bp.route("/v2/breeding/<int:bid>/bunnies", methods=["POST"])
@@ -494,7 +498,7 @@ def reorder_roster_route(bid):
         return problem(400, "Bad Request", "seen_registered must be a list of bunny ids")
 
     try:
-        reorder_roster(breeding, ordered_ids, seen)
+        reorder_roster(breeding, ordered_ids, seen, restore=body.get("restore") is True)
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail)
     except ValueError as exc:
@@ -557,6 +561,9 @@ def promote_bunny_route(id):
             litter_size = int(litter_size)
         except (TypeError, ValueError):
             return problem(400, "Bad Request", "litter_size must be an integer")
+    expected_number = body.get("expected_number")  # the number the dialog showed (#454)
+    if expected_number is not None and not isinstance(expected_number, str):
+        return problem(400, "Bad Request", "expected_number must be a string")
 
     try:
         registered, certificate_filename, certificate_error = promote_registered(
@@ -579,7 +586,7 @@ def promote_bunny_route(id):
             hair_notes=body.get("hair_notes"),
             rex=body.get("rex", False),
             registration_key=body.get("registration_key"),
-            expected_number=body.get("expected_number"),
+            expected_number=expected_number,
         )
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)

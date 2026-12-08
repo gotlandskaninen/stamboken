@@ -545,6 +545,14 @@ def row_numbers(breeding: Breeding) -> dict:
     return numbers
 
 
+def litter_full(breeding: Breeding) -> bool:
+    """The litter takes no more registrations (litter size or nine, retired slots counted), as row_numbers shows it."""
+    if breeding.litter_number is None or breeding.birth_date is None:
+        return False
+    state = _get_litter_state(breeding.breeding_herd_id.herd, breeding)
+    return state["blocked_count"] >= state["max_count"]
+
+
 def provisional_number(breeding: Breeding, bunny: Bunny) -> str | None:
     """The number the kullista shows for one row without a rabbit, or None."""
     return row_numbers(breeding).get(bunny.id)
