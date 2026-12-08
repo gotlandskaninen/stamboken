@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // drift #165: on a phone, Back while registering a rabbit lost everything typed. Back now steps back inside the
 // dialog: from the number conflict to the form as it was, from the form out, and never past Min besättning.
@@ -72,6 +73,7 @@ test("Tillbaka backar ett steg när numret på pappret är fel", async ({
     await page.getByRole("option", { name: "Papper" }).click();
     await certificate.fill("E2E-BACKA");
     await paperNumber.fill("G1274-2311"); // born 2024: the paper's 23 is the typo
+    await attachCertificatePhoto(page, dialog);
     await dialog
       .getByRole("button", { name: "Registrera", exact: true })
       .click();

@@ -70,7 +70,7 @@ export function ReportPhotoCheck({
         <Link href={`/stamboken/individ/${encodeURIComponent(number)}`}>
           {number}
         </Link>{" "}
-        från fotot i årsrapporten. Jämför fotot och tolkningen med det som
+        från fotot av intyget. Jämför fotot och tolkningen med det som
         registrerades.
       </p>
       {doc.interpretation_status === "vantar" && (

@@ -105,6 +105,10 @@ export function warningText(code: string): string {
   return WARNING_TEXT[code] ?? "Bilden kan vara svår att läsa. Ta om den?";
 }
 
+// The server's limit for one certificate photo, checked before it is sent. nginx lets 26 MB through only on the
+// report's pages (/stamboken/arsrapport/…, /rapport) and on Min besättning (the registration dialog): a new page
+// with a photo upload needs a location there.
+export const MAX_BYTES = 25 * 1024 * 1024;
 export const MAX_SIDE = 3000;
 
 export type ImagePlan =

@@ -447,6 +447,11 @@ sådan unge registreras kaninen direkt i kullen.
      individnumret som står på pappret i **Individnummer på pappret**. Först då visar
      rubriken Stambokens individnummer. Är de olika, se
      [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
+     Fotografera också pappersintyget med **Ta foto av intyget** (eller **Välj en fil**)
+     och bocka i **Uppgifterna jag har fyllt i stämmer med pappersintyget**; utan
+     foto och bock kan du inte registrera. Genbanksansvarig kontrollerar intyget mot
+     fotot, och kopian visas på kaninen när kontrollen är gjord. Kan du inte
+     fotografera intyget skickar du det med post.
 5. Saknar kullen uppgift om antal levande vid sex veckor visas fältet **Levande i
    kullen efter 6 veckor**, och saknas antal födda visas **Antal födda**. Fyll i dem;
    uppgifterna sparas på kullen först när registreringen lyckas.
@@ -498,6 +503,9 @@ utfärdas det direkt.
 5. Välj **Intyg**. **Digitalt** är förvalt och utfärdas direkt. Väljer du **Papper**
    skriver du numret från det tryckta intyget i **Intygsnummer** och individnumret som
    står på pappret i **Individnummer på pappret**.
+   Fotografera pappersintyget med **Ta foto av intyget** och bocka i **Uppgifterna jag
+   har fyllt i stämmer med pappersintyget**. Genbanksansvarig kontrollerar intyget mot
+   fotot, och kopian visas på kaninen när kontrollen är gjord.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
 7. Klicka **Visa intyg** för att öppna PDF:en, **Visa kanin** för kaninens sida eller
    **Lägg till en till i kullen** för ett syskon.

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // Pappersintygets individnummer mot Stambokens (spec 2026-10-30), mot den seedade
 // e2e-stacken som gk-owner (äger G1274). Lägg till kanin med Papper och en
@@ -69,6 +70,7 @@ async function fillWrongPaper(page: Page) {
     .getByRole("textbox", { name: /^Intygsnummer/ })
     .fill(`E2E-PN-${Date.now() % 1e10}`);
   await dialog.getByLabel(/Individnummer på pappret/).fill(paper);
+  await attachCertificatePhoto(page, dialog);
   await expect(
     page.getByRole("dialog", { name: `Registrera kanin — ${stamboken}` }),
   ).toBeVisible({ timeout: 15000 });

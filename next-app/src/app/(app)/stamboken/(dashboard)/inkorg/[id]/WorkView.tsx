@@ -105,7 +105,8 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "lage")
     return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.note ? ` (${d.note})` : ""}`;
   if (e.kind === "sparad")
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}`;
+    // attested (#463): the breeder ticked in the registration dialog that the data matches the paper
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${d.attested ? ". Uppfödaren intygade att uppgifterna stämmer med intyget" : ""}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "forsaljning") return `${label} till ${d.seller}: ${d.number}`;

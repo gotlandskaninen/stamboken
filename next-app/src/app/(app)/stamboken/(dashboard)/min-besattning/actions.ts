@@ -271,6 +271,28 @@ export async function checkIndividualNumber(
   }
 }
 
+/** The photo of a paper certificate (POST /v2/individual/intygsfoto, field `file`): it goes to the genebank
+ *  manager's queue, and the registration names it by `photo_item_id`. */
+export async function uploadCertificatePhoto(
+  herd: string,
+  data: FormData,
+  env: Mode,
+): Promise<ActionResult<{ item_id: number; document_id: number }>> {
+  try {
+    const result = await fetchApi<{ item_id: number; document_id: number }>(
+      `/v2/individual/intygsfoto?herd=${encodeURIComponent(herd)}`,
+      { method: "POST", body: data, timeout: 60000, expectedMode: env },
+    );
+    return { success: true, data: result };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      return { success: false, error: e.detail, status: e.status };
+    }
+    console.error("uploadCertificatePhoto failed:", e);
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
 export async function registerIndividual(
   data: RegisterLitter & {
     sex: string | null;
@@ -289,6 +311,9 @@ export async function registerIndividual(
     litter_size6w?: number | null;
     position?: number | null;
     without_photo_reason?: string;
+    /** Papper (#463): the uploaded photo of the certificate, and that the member has checked the entries against it */
+    photo_item_id?: number;
+    attested?: true;
     /** Lägg till kanin: the open mating the dialog named, null for none (#352) */
     open_mating_id?: number | null;
     /** One per registration: a retry after a lost answer finds its rabbit instead of making another */
@@ -315,6 +340,8 @@ export async function registerIndividual(
       errorStatus?: number;
       /** registration_key_reused: the number of the rabbit the key already made */
       errorNumber?: string;
+      /** The field a refusal is about ("photo", "attested", "without_photo_reason") */
+      errorField?: string;
     }
 > {
   try {
@@ -350,6 +377,10 @@ export async function registerIndividual(
         errorNumber:
           typeof e.extensions.number === "string"
             ? e.extensions.number
+            : undefined,
+        errorField:
+          typeof e.extensions.field === "string"
+            ? e.extensions.field
             : undefined,
       };
     }
@@ -673,6 +704,8 @@ export interface PromotePayload {
   litter_size?: number;
   litter_size6w?: number;
   registration_key?: string;
+  photo_item_id?: number;
+  attested?: true;
   sex?: string;
   name?: string;
   color?: string;
@@ -699,6 +732,7 @@ export type PromoteActionResult =
       numberCheck?: NumberCheck;
       errorStatus?: number;
       errorNumber?: string;
+      errorField?: string;
     };
 
 export async function promoteBunny(
@@ -740,6 +774,10 @@ export async function promoteBunny(
         errorNumber:
           typeof e.extensions.number === "string"
             ? e.extensions.number
+            : undefined,
+        errorField:
+          typeof e.extensions.field === "string"
+            ? e.extensions.field
             : undefined,
       };
     }

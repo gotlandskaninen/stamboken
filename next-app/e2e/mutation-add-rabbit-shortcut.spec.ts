@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // Manualens "Lägga till en kanin utan registrerad kull" (next-app/public/stamboken/manual/USER_MANUAL.md, del 1)
 // mot den seedade e2e-stacken. Filnamnet matchar inget mutation-/public-mönster, så
@@ -91,6 +92,7 @@ test("Lägga till en kanin utan registrerad kull", async ({ page }) => {
       .fill(`E2E-${Date.now() % 1e10}`);
     // A paper that agrees with Stamboken: no number conflict
     await dialog.getByLabel(/Individnummer på pappret/).fill(suggested);
+    await attachCertificatePhoto(page, dialog);
   });
   await test.step('6. Klicka "Registrera"', async () => {
     await dialog
