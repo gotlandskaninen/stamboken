@@ -252,7 +252,12 @@ export async function checkIndividualNumber(
   data: (
     | { breeding_id: number }
     | { mother: string; father: string; birth_date: string }
-  ) & { paper_number: string; paper_certificate?: string },
+  ) & {
+    paper_number: string;
+    paper_certificate?: string;
+    /** A row of the litter list: Stamboken's number is that row's */
+    bunny_id?: number;
+  },
   env: Mode,
 ): Promise<ActionResult<NumberCheck>> {
   try {
@@ -293,6 +298,8 @@ export async function registerIndividual(
     open_mating_id?: number | null;
     /** One per registration: a retry after a lost answer finds its rabbit instead of making another */
     registration_key?: string;
+    /** The kullista row (bunny id, 0 for none) the dialog thinks holds the number: another one is a 409 row_changed */
+    expected_row?: number;
   },
   env: Mode,
 ): Promise<
@@ -382,6 +389,8 @@ export interface IndividualNumberSuggestion {
   open_mating?: { id: number; breed_date: string };
   /** The kullista's open rows that hold a number; `row` is the row's Nr */
   rows?: {
+    /** The bunny id of the row */
+    id: number;
     position: number;
     row: number;
     label: string | null;
@@ -616,13 +625,15 @@ export async function reorderRoster(
   breedingId: number,
   order: number[],
   env: Mode,
-): Promise<ActionResult<RosterBunny[] | null>> {
+  /** The ids of the registered rows the client shows: another set is a 409 roster_changed */
+  seenRegistered?: number[],
+): Promise<ActionResult<RosterBunny[] | null> & { errorTitle?: string }> {
   try {
     const result = await fetchApi<{ roster: RosterBunny[] }>(
       `/v2/breeding/${breedingId}/roster/reorder`,
       {
         method: "POST",
-        body: JSON.stringify({ order }),
+        body: JSON.stringify({ order, seen_registered: seenRegistered }),
         expectedMode: env,
       },
     );
@@ -632,7 +643,7 @@ export async function reorderRoster(
     };
   } catch (e) {
     if (e instanceof ApiError) {
-      return { success: false, error: e.detail };
+      return { success: false, error: e.detail, errorTitle: e.title };
     }
     return { success: false, error: "unexpected_error" };
   }

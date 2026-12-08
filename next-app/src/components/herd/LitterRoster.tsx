@@ -271,8 +271,14 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           breeding.id,
           order.map((b) => b.id),
           env,
+          roster.filter((b) => b.individual).map((b) => b.id),
         );
-        if (!res.success) setReorderError(t("litterRoster.errorReorder"));
+        if (!res.success)
+          setReorderError(
+            res.errorTitle === "roster_changed"
+              ? res.error
+              : t("litterRoster.errorReorder"),
+          );
       } catch {
         setReorderError(t("litterRoster.errorReorder"));
       } finally {
@@ -285,6 +291,16 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   // The Nr a row stands on in the ledger
   const nrOf = (b: RosterBunny) =>
     unlisted.length + roster.findIndex((r) => r.id === b.id) + 1;
+
+  // The help line promises "ends with the row's Nr": show it only where that holds
+  const numbered = rosterRows.filter(
+    (b) => !b.individual && b.provisional_number != null,
+  );
+  const numbersFollowRows =
+    numbered.length > 0 &&
+    numbered.every(
+      (b) => b.provisional_number!.slice(-1) === String(nrOf(b)).slice(-1),
+    );
 
   // Rows got a fate other than Obestämd: ask, every time, whether the open rows below move up
   const offerMoveUp = (ids: number[], fate: RosterBunny["fate"]) => {
@@ -832,7 +848,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         </div>
       )}
 
-      {rosterRows.some((b) => !b.individual) && (
+      {numbersFollowRows && (
         <p className="sb-meta" style={{ margin: "8px 0 0" }}>
           {t("litterRoster.numbersHelp")}
         </p>
@@ -917,6 +933,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
             // A manager may have reverted changes from the history section
             fetchRoster();
           }}
+          onRosterChanged={fetchRoster}
           onSaved={(fate) => {
             setEditBunnyId(null);
             if (activeEditBunny.fate === "undecided")
@@ -943,11 +960,21 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
             {ask.intro && <DialogContentText>{ask.intro}</DialogContentText>}
             {ask.changes.map((c) => (
               <DialogContentText key={c.bunny.id}>
-                {t("litterRoster.changeLine", {
-                  name: kitName(c.bunny, nrOf(c.bunny), t),
-                  to: c.to,
-                  from: c.from,
-                })}
+                {c.to == null
+                  ? t("litterRoster.changeLost", {
+                      name: kitName(c.bunny, nrOf(c.bunny), t),
+                      from: c.from,
+                    })
+                  : c.from == null
+                    ? t("litterRoster.changeGained", {
+                        name: kitName(c.bunny, nrOf(c.bunny), t),
+                        to: c.to,
+                      })
+                    : t("litterRoster.changeLine", {
+                        name: kitName(c.bunny, nrOf(c.bunny), t),
+                        to: c.to,
+                        from: c.from,
+                      })}
               </DialogContentText>
             ))}
             <DialogContentText sx={{ mt: 1 }}>{ask.outro}</DialogContentText>

@@ -43,23 +43,23 @@ export function numbersAfter(
 
 export interface NumberChange {
   bunny: RosterBunny;
-  from: string;
-  to: string;
+  /** null: the kit had no number */
+  from: string | null;
+  /** null: the kit gets no number */
+  to: string | null;
 }
 
-/** The open kits whose number differs in `order` (already pinned) */
+/** The open kits whose number differs in `order` (already pinned), also one that gains or loses its number */
 export function numberChanges(
   roster: RosterBunny[],
   order: RosterBunny[],
 ): NumberChange[] {
   const after = numbersAfter(roster, order);
   return roster.flatMap((bunny) => {
-    const to = after.get(bunny.id);
-    return isUndecided(bunny) &&
-      bunny.provisional_number != null &&
-      to != null &&
-      to !== bunny.provisional_number
-      ? [{ bunny, from: bunny.provisional_number, to }]
+    const to = after.get(bunny.id) ?? null;
+    const from = bunny.provisional_number ?? null;
+    return isUndecided(bunny) && after.has(bunny.id) && to !== from
+      ? [{ bunny, from, to }]
       : [];
   });
 }

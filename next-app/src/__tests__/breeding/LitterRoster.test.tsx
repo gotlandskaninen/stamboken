@@ -529,7 +529,7 @@ describe("LitterRoster Registrera", () => {
   });
 
   it("explains under the ledger that the number belongs to the row", async () => {
-    getLitterRoster.mockResolvedValue({ success: true, data: [kit(2)] });
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
     render(
       <LitterRoster
         breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 9 }}
@@ -537,6 +537,48 @@ describe("LitterRoster Registrera", () => {
       />,
     );
     await screen.findByText(/Individnumret hör till raden/);
+  });
+
+  it("says nothing about row numbers where a number does not end with its row's Nr", async () => {
+    getLitterRoster.mockResolvedValue({ success: true, data: [kit(2)] });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 9 }}
+        herdId="G1"
+      />,
+    );
+    await screen.findAllByTestId("kit-row");
+    expect(screen.queryByText(/Individnumret hör till raden/)).toBeNull();
+  });
+
+  it("shows the server's text when the registered rows changed, and reads the roster again", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), kit(2), kit(3, "registered", { number: "G1-2513" })],
+    });
+    reorderRoster.mockResolvedValue({
+      success: false,
+      error: "Kullistan har ändrats av någon annan.",
+      errorTitle: "roster_changed",
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    await screen.findAllByTestId("kit-row");
+    act(() => {
+      dnd.onBeforeDragStart({});
+      dnd.onDragEnd({
+        draggableId: "1",
+        source: { index: 0, droppableId: "litter-roster-1" },
+        destination: { index: 1, droppableId: "litter-roster-1" },
+      });
+    });
+    await screen.findByText("Kullistan har ändrats av någon annan.");
+    expect(reorderRoster).toHaveBeenCalledWith(1, [2, 1, 3], "prod", [3]);
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
   });
 });
 
@@ -1374,7 +1416,7 @@ describe("LitterRoster numbers follow the row", () => {
     await screen.findAllByTestId("kit-row");
     drop(0, 1);
     await waitFor(() =>
-      expect(reorderRoster).toHaveBeenCalledWith(1, [2, 1, 3], "prod"),
+      expect(reorderRoster).toHaveBeenCalledWith(1, [2, 1, 3], "prod", []),
     );
     expect(screen.queryByText("Individnumret ändras")).toBeNull();
   });
@@ -1399,7 +1441,7 @@ describe("LitterRoster numbers follow the row", () => {
     expect(reorderRoster).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Ja, flytta" }));
     await waitFor(() =>
-      expect(reorderRoster).toHaveBeenCalledWith(1, [2, 1, 3], "prod"),
+      expect(reorderRoster).toHaveBeenCalledWith(1, [2, 1, 3], "prod", []),
     );
   });
 
@@ -1443,7 +1485,7 @@ describe("LitterRoster numbers follow the row", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ja, flytta upp" }));
     await waitFor(() =>
-      expect(reorderRoster).toHaveBeenCalledWith(1, [2, 3, 1], "prod"),
+      expect(reorderRoster).toHaveBeenCalledWith(1, [2, 3, 1], "prod", []),
     );
   });
 

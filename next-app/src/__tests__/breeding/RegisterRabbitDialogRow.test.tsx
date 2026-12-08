@@ -174,6 +174,13 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     await screen.findByRole("dialog", {
       name: "Individnumret på pappret stämmer inte med Stamboken",
     });
+    // the dry run asks for the row's number
+    await waitFor(() =>
+      expect(checkIndividualNumber).toHaveBeenCalledWith(
+        expect.objectContaining({ bunny_id: 9 }),
+        "prod",
+      ),
+    );
     expect(promoteBunny).toHaveBeenCalledWith(
       9,
       expect.objectContaining({ paper_number: "G1-2512", litter_size6w: 2 }),
@@ -504,6 +511,19 @@ describe("RegisterRabbitDialog after a registration", () => {
       expect.objectContaining({ expected_number: "G1-2511" }),
       "prod",
     );
+    // the retry sends the row's current number, not the stale one
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Registrera",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(promoteBunny.mock.calls[1][1].expected_number).toBe("G1-2512");
     const cancel = screen.getAllByRole("button", {
       name: "Avbryt",
     })[0] as HTMLButtonElement;

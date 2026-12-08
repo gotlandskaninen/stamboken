@@ -536,6 +536,8 @@
     "kitFemale": "Häsin",
     "kitMale": "Rammler",
     "changeLine": "{{name}} erhält {{to}} statt {{from}}.",
+    "changeLost": "{{name}} erhält keine Nummer statt {{from}}.",
+    "changeGained": "{{name}} erhält {{to}}.",
     "dragTitle": "Die Individualnummer ändert sich",
     "dragQuestion": "Möchten Sie die Zeile trotzdem verschieben?",
     "dragYes": "Ja, verschieben",

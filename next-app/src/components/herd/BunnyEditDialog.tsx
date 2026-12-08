@@ -38,6 +38,8 @@ interface BunnyEditDialogProps {
   onClose: () => void;
   /** The fate the row was saved with, so the roster can ask about moving the rows below up */
   onSaved: (fate: RosterBunny["fate"]) => void;
+  /** The server's registered rows differ from the ones shown: read the roster again */
+  onRosterChanged?: () => void;
   /** Called after a successful delete (instead of onSaved) so the roster can offer undo. */
   onDeleted: (bunny: RosterBunny) => void;
   /** The litter's rows and the Nr of the first one, for "Byt nummer med" */
@@ -59,6 +61,7 @@ export function BunnyEditDialog({
   bunny,
   onClose,
   onSaved,
+  onRosterChanged,
   onDeleted,
   roster = [],
   firstPosition = 1,
@@ -124,9 +127,13 @@ export function BunnyEditDialog({
           bunny.breeding_id,
           swapped.map((b) => b.id),
           env,
+          roster.filter((b) => b.individual).map((b) => b.id),
         );
         if (res.success) onSaved(bunny.fate);
-        else setError(t("litterRoster.errorReorder"));
+        else if (res.errorTitle === "roster_changed") {
+          setError(res.error);
+          onRosterChanged?.();
+        } else setError(t("litterRoster.errorReorder"));
       } else {
         onSaved(fate as RosterBunny["fate"]);
       }

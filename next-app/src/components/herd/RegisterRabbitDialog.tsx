@@ -263,6 +263,8 @@ export function RegisterRabbitDialog({
   // What the paper says, typed by the breeder before Stamboken's number is shown; never prefilled
   const [paperNumber, setPaperNumber] = useState("");
   const [numberCheck, setNumberCheck] = useState<NumberCheck | null>(null);
+  // Row mode: the number the dialog shows and sends; a number_changed refusal brings the row's current one
+  const [rowNumber, setRowNumber] = useState(bunny?.provisional_number ?? null);
   const [conflict, setConflict] = useState<NumberCheck | null>(null);
   const [litterSize6w, setLitterSize6w] = useState("");
   const paper = certificateType === "paper";
@@ -399,6 +401,7 @@ export function RegisterRabbitDialog({
         {
           ...litter,
           paper_number: paperNumber.trim(),
+          ...(bunny ? { bunny_id: bunny.id } : {}),
         },
         mode,
       );
@@ -417,6 +420,7 @@ export function RegisterRabbitDialog({
     motherNumber,
     fatherNumber,
     birthDateIso,
+    bunny,
     mode,
   ]);
 
@@ -528,7 +532,7 @@ export function RegisterRabbitDialog({
             bunny.id,
             {
               ...fields,
-              expected_number: bunny.provisional_number,
+              expected_number: rowNumber,
               sex: sex || undefined,
               litter_size: needsBorn ? Number(litterSize) : undefined,
             },
@@ -553,6 +557,9 @@ export function RegisterRabbitDialog({
               sex: sex || null,
               // A paper certificate takes the paper's position (the API decides)
               position: unlocked && !paper ? selectedPosition : undefined,
+              ...(suggestion?.rows
+                ? { expected_row: targetRow()?.id ?? 0 }
+                : {}),
               without_photo_reason: withoutPhotoReason,
             },
             mode,
@@ -595,6 +602,9 @@ export function RegisterRabbitDialog({
     setConflict(null);
     // the mating changed since it was named: show the current one before the user saves again
     if (result.errorTitle === "mating_changed") await fetchSuggestion();
+    if (result.errorTitle === "row_changed") await fetchSuggestion();
+    if (rowMode && result.errorTitle === "number_changed" && result.errorNumber)
+      setRowNumber(result.errorNumber);
     if (result.errorTitle === "litter_order_conflict" && breeding?.birth_date) {
       const year = Number(String(breeding.birth_date).substring(0, 4));
       // The server answers the renumber's own list for this litter, in the litter's own year (#397)
@@ -642,15 +652,25 @@ export function RegisterRabbitDialog({
   };
 
   // Without a named row: the row that holds the number the rabbit will get, if its details differ
-  const rowMismatch = (): RowAsk | null => {
+  // The kullista row (if any) that holds the position the rabbit will get
+  const targetRow = () => {
     const stamboken = numberCheck?.stamboken_number;
+    const paperPos = Number(paperNumber.trim().slice(-1));
     const pos =
       showUnlocked && selectedPosition != null
         ? selectedPosition
-        : paper && stamboken
-          ? Number(stamboken.slice(-1))
+        : paper
+          ? stamboken
+            ? Number(stamboken.slice(-1))
+            : suggestion?.available_positions.includes(paperPos)
+              ? paperPos
+              : suggestion?.suggested_position
           : suggestion?.suggested_position;
-    const entry = suggestion?.rows?.find((r) => r.position === pos);
+    return suggestion?.rows?.find((r) => r.position === pos);
+  };
+
+  const rowMismatch = (): RowAsk | null => {
+    const entry = targetRow();
     if (!entry) return null;
     const sexDiff = !!entry.observed_sex && entry.observed_sex !== sex;
     const colorDiff =
@@ -794,9 +814,7 @@ export function RegisterRabbitDialog({
   const showUnlocked = unlocked && !paper;
   const previewNumber = (() => {
     if (bunny)
-      return paper
-        ? (numberCheck?.stamboken_number ?? null)
-        : bunny.provisional_number;
+      return paper ? (numberCheck?.stamboken_number ?? null) : rowNumber;
     if (!suggestion) return null;
     if (paper) return numberCheck?.stamboken_number ?? null;
     if (showUnlocked && selectedPosition != null) {

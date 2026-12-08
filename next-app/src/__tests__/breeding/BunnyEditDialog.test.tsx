@@ -55,7 +55,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function open(onSaved = vi.fn()) {
+function open(onSaved = vi.fn(), onRosterChanged = vi.fn()) {
   getAuditHistory.mockResolvedValue([]);
   patchBunny.mockResolvedValue({ success: true, data: {} });
   reorderRoster.mockResolvedValue({ success: true, data: null });
@@ -67,6 +67,7 @@ function open(onSaved = vi.fn()) {
       firstPosition={1}
       onClose={() => {}}
       onSaved={onSaved}
+      onRosterChanged={onRosterChanged}
       onDeleted={() => {}}
     />,
   );
@@ -93,9 +94,27 @@ describe("BunnyEditDialog Byt nummer med", () => {
     fireEvent.click(screen.getByRole("option", { name: /Stina/ }));
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() =>
-      expect(reorderRoster).toHaveBeenCalledWith(1, [3, 2, 1], "prod"),
+      expect(reorderRoster).toHaveBeenCalledWith(1, [3, 2, 1], "prod", [2]),
     );
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  });
+
+  it("shows the server's text and asks for a new read when the registered rows changed", async () => {
+    const onRosterChanged = vi.fn();
+    const onSaved = open(vi.fn(), onRosterChanged);
+    reorderRoster.mockResolvedValue({
+      success: false,
+      error: "Kullistan har ändrats av någon annan.",
+      errorTitle: "roster_changed",
+    });
+    fireEvent.mouseDown(
+      screen.getByRole("combobox", { name: "Byt nummer med" }),
+    );
+    fireEvent.click(screen.getByRole("option", { name: /Stina/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await screen.findByText("Kullistan har ändrats av någon annan.");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onRosterChanged).toHaveBeenCalled();
   });
 
   it("sends no order without a choice", async () => {

@@ -516,6 +516,8 @@
     "kitFemale": "doe",
     "kitMale": "buck",
     "changeLine": "{{name}} gets {{to}} instead of {{from}}.",
+    "changeLost": "{{name}} gets no number instead of {{from}}.",
+    "changeGained": "{{name}} gets {{to}}.",
     "dragTitle": "The individual number changes",
     "dragQuestion": "Do you still want to move the row?",
     "dragYes": "Yes, move",

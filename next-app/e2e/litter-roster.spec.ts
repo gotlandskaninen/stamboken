@@ -134,10 +134,12 @@ test.describe.skip("Litter Roster — bulk-add, reorder and promote", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible({ timeout: 10000 });
 
-    // The dialog shows the provisional number under "Preliminärt nummer".
+    // The dialog shows the provisional number under "Individnummer".
     // Assert that the same number visible pre-click is shown in the dialog.
     if (provisionalNumber) {
-      await expect(dialog.getByText("Preliminärt nummer")).toBeVisible();
+      await expect(
+        dialog.getByText("Individnummer", { exact: true }),
+      ).toBeVisible();
       await expect(
         dialog.getByText(provisionalNumber, { exact: true }),
       ).toBeVisible();

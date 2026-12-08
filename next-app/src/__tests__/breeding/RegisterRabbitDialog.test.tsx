@@ -206,6 +206,91 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     );
   }, 20000); // the full MUI dialog renders slowly under the parallel suite
 
+  async function fillLitterAndSave() {
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+      />,
+    );
+    pick(/^Mor/, /Saga/);
+    pick(/^Far/, /Storm/);
+    const birth = screen
+      .getByRole("group", { name: /Födelsedatum/ })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(birth, { target: { value: "2025-05-10" } });
+    await screen.findByRole("dialog", { name: "Registrera kanin — G1-2511" });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Antal födda/ }), {
+      target: { value: "5" },
+    });
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: /Levande i kullen/ }),
+      { target: { value: "4" } },
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+  }
+  const kitRow = (id: number, position: number) => ({
+    id,
+    position,
+    row: position,
+    label: null,
+    observed_sex: null,
+    observed_color: null,
+    fate: "undecided",
+  });
+
+  it("sends the id of the row that holds the number as expected_row", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, rows: [kitRow(55, 1), kitRow(56, 2)] },
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    await fillLitterAndSave();
+    expect(registerIndividual.mock.calls[0][0].expected_row).toBe(55);
+  }, 20000);
+
+  it("sends expected_row 0 when no row holds the number, and nothing without rows", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, rows: [kitRow(56, 2)] },
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    await fillLitterAndSave();
+    expect(registerIndividual.mock.calls[0][0].expected_row).toBe(0);
+    cleanup();
+    vi.clearAllMocks();
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: suggestion,
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    await fillLitterAndSave();
+    expect(registerIndividual.mock.calls[0][0]).not.toHaveProperty(
+      "expected_row",
+    );
+  }, 30000);
+
+  it("shows the server's text on row_changed and reads the rows again", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, rows: [kitRow(55, 1)] },
+    });
+    registerIndividual.mockResolvedValue({
+      success: false,
+      error: "Kullistan har ändrats sedan formuläret öppnades.",
+      errorTitle: "row_changed",
+    });
+    await fillLitterAndSave();
+    await screen.findByText(/Kullistan har ändrats/);
+    expect(suggestIndividualNumber).toHaveBeenCalledTimes(2);
+  }, 20000);
+
   it("says before saving that an open mating gets the birth (#352)", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,

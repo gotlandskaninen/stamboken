@@ -74,6 +74,20 @@ describe("numbersAfter and numberChanges", () => {
     expect(numberChanges(roster, roster)).toEqual([]);
   });
 
+  it("reports a kit that gains or loses its number", () => {
+    const rows = [row(1, "G1-2511"), row(2, null)];
+    expect(
+      numberChanges(rows, [rows[1], rows[0]]).map((c) => [
+        c.bunny.id,
+        c.from,
+        c.to,
+      ]),
+    ).toEqual([
+      [1, "G1-2511", null],
+      [2, null, "G1-2511"],
+    ]);
+  });
+
   it("does not report a row with another fate", () => {
     const withDead = [row(1, "G1-2511"), row(2, "G1-2512", { fate: "died" })];
     const order = [withDead[1], withDead[0]];

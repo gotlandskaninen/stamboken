@@ -562,6 +562,8 @@
     "kitFemale": "hona",
     "kitMale": "hane",
     "changeLine": "{{name}} får {{to}} i stället för {{from}}.",
+    "changeLost": "{{name}} får inget nummer i stället för {{from}}.",
+    "changeGained": "{{name}} får {{to}}.",
     "dragTitle": "Individnumret ändras",
     "dragQuestion": "Vill du flytta raden ändå?",
     "dragYes": "Ja, flytta",
