@@ -332,8 +332,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
-      true,
-      undefined,
+      { stored: "intyg_b", chosen: undefined },
     );
     unmount();
     for (const cert_format of [
@@ -388,8 +387,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
-      true,
-      undefined,
+      { stored: "intyg_b", chosen: undefined },
     );
   });
 
@@ -426,16 +424,17 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
-      false,
-      "handskrivet",
+      { stored: "intyg_b", chosen: "handskrivet" },
     );
   });
 
-  it("lets a manager redoing a closed item's copy name its format in the card", async () => {
+  it("lets a manager redoing a closed item's copy name its format in the card, from the usual frame", async () => {
+    // A whole copy is stored with no boxes and no frame
     const done = doc({
       status: "klar",
       has_copy: true,
       cert_format: "intyg_b",
+      mask_rects: [],
     });
     render(
       view(
@@ -449,7 +448,9 @@ describe("WorkView: masking", () => {
       target: { value: "" },
     });
     expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Lägg till ruta" }));
+    expect(
+      screen.getByRole("button", { name: "Ta bort ramen" }),
+    ).toBeInTheDocument();
     const confirm = screen.getByRole("button", {
       name: "Bekräfta maskningen och nästa",
     });
@@ -460,14 +461,45 @@ describe("WorkView: masking", () => {
       31,
       0,
       0,
-      [expect.any(Object)],
-      expect.anything(),
+      [],
+      UPPER_TWO_THIRDS,
       "prod",
       false,
       false,
-      false,
-      null,
+      { stored: "intyg_b", chosen: null },
     );
+  });
+
+  it("starts each redo without the tick a cancelled one left", () => {
+    const done = doc({ status: "klar", has_copy: true, mask_rects: [] });
+    render(
+      view(
+        item({ state: "klar", assigned_to: other, documents: [done] }),
+        boss,
+      ),
+    );
+    const tick = () =>
+      screen.getByLabelText("Fotot visar inga säljar- eller köparuppgifter");
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+    fireEvent.click(tick());
+    expect(tick()).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+    expect(tick()).not.toBeChecked();
+  });
+
+  it("drops the card's format when another is stored meanwhile", () => {
+    const fresh = doc({ cert_format: "handskrivet" });
+    const { rerender } = render(view(item({ documents: [fresh] })));
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "intyg_b" },
+    });
+    expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
+    rerender(
+      view(item({ documents: [{ ...fresh, cert_format: "datorskrivet" }] })),
+    );
+    expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+    expect(screen.getByLabelText("Format")).toHaveValue("datorskrivet");
   });
 
   it("sends the rotation of the turned view with its frame and rectangles in one call", async () => {
@@ -497,8 +529,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
-      false,
-      undefined,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -548,8 +579,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
-      false,
-      undefined,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -585,8 +615,7 @@ describe("WorkView: masking", () => {
       "prod",
       true,
       false,
-      false,
-      undefined,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -619,8 +648,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
-      false,
-      undefined,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -664,8 +692,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       true,
-      false,
-      undefined,
+      expect.objectContaining({ chosen: undefined }),
     );
     unmount();
     // No proposal when the reading names another rabbit, only derives it, or a check failed.
@@ -808,8 +835,7 @@ describe("WorkView: straightening the photo", () => {
       "prod",
       false,
       false,
-      false,
-      undefined,
+      expect.objectContaining({ chosen: undefined }),
     );
     rerender(view(item({ assigned_to: other, documents: [doc()] })));
     expect(screen.getByTestId("straighten")).toHaveTextContent("0"); // another handler: the stored angle
@@ -855,8 +881,7 @@ describe("WorkView: straightening the photo", () => {
       "prod",
       false,
       false,
-      false,
-      undefined,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -894,8 +919,7 @@ describe("WorkView: straightening the photo", () => {
       "prod",
       false,
       false,
-      false,
-      undefined,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -967,8 +991,7 @@ describe("WorkView: straightening the photo", () => {
         "prod",
         false,
         false,
-        false,
-        undefined,
+        expect.objectContaining({ chosen: undefined }),
       );
     });
 
@@ -1005,8 +1028,7 @@ describe("WorkView: straightening the photo", () => {
         "prod",
         false,
         false,
-        false,
-        undefined,
+        expect.objectContaining({ chosen: undefined }),
       );
     });
   });

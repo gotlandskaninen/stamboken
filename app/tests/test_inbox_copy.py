@@ -334,6 +334,8 @@ class TestCopy(CopyTest):
             {"rotation": 0, "mask_rects": rects, "straighten": 15.1},
             {"rotation": 0, "mask_rects": rects, "straighten": True},
             {"rotation": 0, "mask_rects": rects, "straighten": "2"},
+            {"rotation": 0, "mask_rects": [{"x": 1, "y": 0, "w": 0.0001, "h": 1}]},  # at the edge: no pixel
+            {"rotation": 0, "mask_rects": [{"x": 0, "y": 1, "w": 1, "h": 0.0001}]},
         ):
             with self.subTest(body=body):
                 resp = self.post(f"/{item.id}/dokument/{document.id}/maskning", **body)
@@ -525,16 +527,38 @@ class TestNewAndOldFormats(CopyTest):
         self.patch(item, document, cert_format="intyg_b")
         self.assertEqual(self.mask(item, document, mask_rects=[]).status_code, 200)
         self.post(f"/{item.id}/lage", state="tagen")  # reopened: its handler again
-        self.assertEqual(self.patch(item, document, cert_format="handskrivet").status_code, 409)
-        self.assertEqual(self.patch(item, document, cert_format=None).status_code, 409)
+
+        def refused(fmt):
+            resp = self.patch(item, document, cert_format=fmt)
+            self.assertEqual(resp.status_code, 409, resp.get_json())
+            self.assertIn("Gör om maskningen", resp.get_json()["detail"])
+
+        refused("handskrivet")
+        refused(None)
         self.assertEqual(db.InboxDocument.get_by_id(document.id).cert_format, "intyg_b")
         self.assertTrue(close(self.served(), BLUE))
         resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format="handskrivet")
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertTrue(close(self.served(), (0, 0, 0)))
         self.post(f"/{item.id}/lage", state="tagen")
-        self.assertEqual(self.patch(item, document, cert_format="datorskrivet").status_code, 200)  # both old
-        self.assertEqual(self.patch(item, document, cert_format="intyg_b").status_code, 409)
+        refused("intyg_b")
+        resp = self.patch(item, document, cert_format="nytt")
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        resp = self.patch(item, document, cert_format="datorskrivet")  # both old; the done item closes again
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+
+    def test_a_view_showing_another_format_than_the_stored_one_masks_nothing(self):
+        item, document = self.saved_document()
+        self.patch(item, document, cert_format="intyg_b")
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.login("man")  # a tab loaded while it was Intyg B, with a box over something else
+        envelope = [{"x": 0, "y": 0, "w": 0.1, "h": 0.1}]
+        resp = self.mask(item, document, mask_rects=envelope, seen_cert_format="intyg_b")
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertTrue(close(self.served(), (0, 0, 0)))  # the corrected copy stays
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, seen_cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
 
     def test_a_manager_redoing_a_closed_copy_names_the_old_format_with_it(self):
         item, document = self.saved_document()

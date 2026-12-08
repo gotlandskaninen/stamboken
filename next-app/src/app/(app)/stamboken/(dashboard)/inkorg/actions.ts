@@ -5,7 +5,7 @@ import type { Mode } from "@/lib/mode";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { fetchApi, ApiError } from "@/lib/api";
 import { crops, toApiFrame } from "./image";
-import { CERT_FORMAT_LABEL } from "./lib";
+import { CERT_FORMAT_LABEL, UNMASKED_FORMATS } from "./lib";
 import type {
   InboxDocument,
   InboxItem,
@@ -401,10 +401,9 @@ export async function confirmMask(
   env: Mode,
   noPersonalData = false,
   matchesRegistry = false,
-  // A new certificate, copied whole: the API checks it against the stored format, or certFormat when given
-  whole = false,
-  // The format the masking card names, stored with the copy; undefined keeps the stored one
-  certFormat?: string | null,
+  // The format the view showed as stored, and the one the masking card names if it changed it: the API
+  // refuses a stale view, stores the named format with the copy, and copies a new certificate whole
+  format?: { stored: string | null; chosen?: string | null },
 ) {
   if (!isId(id) || !isId(doc) || !Array.isArray(rects))
     return refused("Ogiltig maskning.");
@@ -412,10 +411,12 @@ export async function confirmMask(
     return refused("Ogiltig vridning.");
   if (!Number.isFinite(straighten) || Math.abs(straighten) > 15)
     return refused("Ogiltig vinkel.");
-  if (certFormat != null && !(certFormat in CERT_FORMAT_LABEL))
+  const named = format?.chosen !== undefined ? format.chosen : format?.stored;
+  if (named != null && !Object.hasOwn(CERT_FORMAT_LABEL, named))
     return refused("Ogiltigt format.");
   const empty = rects.length === 0 && !crops(frame);
-  if (empty && noPersonalData !== true && whole !== true)
+  const whole = UNMASKED_FORMATS.includes(named ?? "");
+  if (empty && noPersonalData !== true && !whole)
     return refused("Bekräfta att fotot inte visar några uppgifter.");
   return call<DocResult>(id, `/${id}/dokument/${doc}/maskning`, "POST", env, {
     rotation,
@@ -423,7 +424,8 @@ export async function confirmMask(
     mask_rects: rects,
     copy_frame: frame && toApiFrame(frame),
     ...(empty && noPersonalData === true ? { no_personal_data: true } : {}),
-    ...(certFormat !== undefined ? { cert_format: certFormat } : {}),
+    ...(format ? { seen_cert_format: format.stored } : {}),
+    ...(format?.chosen !== undefined ? { cert_format: format.chosen } : {}),
     matches_registry: matchesRegistry === true,
   });
 }

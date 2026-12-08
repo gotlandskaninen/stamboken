@@ -290,6 +290,12 @@ export function WorkView({
   const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
     undefined,
   );
+  // A format stored meanwhile (the details' select, "Kontrollera igen") replaces the card's choice
+  const [shownFormat, setShownFormat] = useState(doc?.cert_format);
+  if (doc?.cert_format !== shownFormat) {
+    setShownFormat(doc?.cert_format);
+    setFormatChoice(undefined);
+  }
   const format =
     formatChoice === undefined ? (doc?.cert_format ?? null) : formatChoice;
   // A new certificate is copied whole: no frame, and a black box only for what is not the certificate
@@ -1110,6 +1116,7 @@ export function WorkView({
                       setCopyFrame(initialFrame(doc));
                       setSelectedRect(null);
                       setMatches(false);
+                      setNoPersonalData(false);
                       setFormatChoice(undefined);
                       setRedo(true);
                     }}
@@ -1167,9 +1174,19 @@ export function WorkView({
                         className="sb-input"
                         value={format ?? ""}
                         disabled={pending}
-                        onChange={(e) =>
-                          setFormatChoice(e.target.value || null)
-                        }
+                        onChange={(e) => {
+                          const next = e.target.value || null;
+                          setFormatChoice(next);
+                          // A whole copy kept no frame: an old certificate starts from the usual one
+                          if (
+                            !UNMASKED_FORMATS.includes(next ?? "") &&
+                            !copyFrame &&
+                            rects.length === 0
+                          )
+                            setCopyFrame(
+                              doc.frame_suggestion ?? UPPER_TWO_THIRDS,
+                            );
+                        }}
                       >
                         <option value="">Inte angivet</option>
                         {Object.entries(CERT_FORMAT_LABEL).map(([v, l]) => (
@@ -1274,8 +1291,10 @@ export function WorkView({
                                 mode,
                                 !unmasked && noPersonalData,
                                 matches,
-                                unmasked,
-                                formatChoice,
+                                {
+                                  stored: doc.cert_format,
+                                  chosen: formatChoice,
+                                },
                               ),
                             (d) => {
                               setRedo(false);

@@ -916,7 +916,7 @@ def _rects(value):
         if len(numbers) != 4 or any(isinstance(n, bool) or not isinstance(n, (int, float)) for n in numbers):
             raise InboxError(400, "En rektangel är {x, y, w, h}, bråkdelar av bilden mellan 0 och 1.")
         x, y, w, h = (float(n) for n in numbers)
-        if min(x, y) < 0 or min(w, h) <= 0 or x + w > 1.0001 or y + h > 1.0001:
+        if min(x, y) < 0 or max(x, y) >= 1 or min(w, h) <= 0 or x + w > 1.0001 or y + h > 1.0001:
             raise InboxError(400, "En rektangel måste ligga inom bilden (bråkdelar mellan 0 och 1).")
         rects.append({"x": x, "y": y, "w": w, "h": h})
     return rects
@@ -959,8 +959,6 @@ def update_document(item, document, user, changes):
         raise InboxError(400, f"Ändra något av {', '.join(DOCUMENT_FIELDS)}.")
     if document.public_path and COPY_FIELDS & set(changes):
         raise InboxError(409, "Kopian är gjord. Vridning och maskning ändras med …/maskning, och typen inte alls.")
-    if document.public_path and "cert_format" in changes and _whole(changes["cert_format"]) != _whole(document):
-        raise InboxError(409, "Kopian är gjord. Byt formatet med Gör om maskningen, så görs kopian om.")
     if changes.get("doc_type", document.doc_type) != document.doc_type and (
         document.individual_id or document.herd_tracking_id
     ):
@@ -969,6 +967,8 @@ def update_document(item, document, user, changes):
         raise InboxError(400, f"doc_type är en av {', '.join(DOC_TYPES)}.")
     if "cert_format" in changes and changes["cert_format"] not in (None, *CERT_FORMATS):
         raise InboxError(400, f"cert_format är null eller en av {', '.join(CERT_FORMATS)}.")
+    if document.public_path and "cert_format" in changes and _whole(changes["cert_format"]) != _whole(document):
+        raise InboxError(409, "Kopian är gjord. Byt formatet med Gör om maskningen, så görs kopian om.")
     if "rotation" in changes:
         _rotation(changes["rotation"])
     if "straighten" in changes:
@@ -1084,6 +1084,7 @@ def confirm_mask(
     frame=None,
     straighten=None,
     cert_format=...,
+    seen_cert_format=...,
 ):
     """
     POST …/maskning: the rotation and the straighten (None: the document's), and the rectangles covering the seller
@@ -1093,7 +1094,8 @@ def confirm_mask(
     the caller must be allowed to put a copy on the rabbit (may_publish). With matches_registry true the caller
     found the certificate and the registry in agreement: the rabbit's badge. Each call sets it anew, as it does the
     pair. A cert_format given is stored with the copy (none given: the stored one): a new certificate's copy may be the
-    whole photo, any other needs a frame, a box or no_personal_data. Returns the copy it replaced, for the caller to
+    whole photo, any other needs a frame, a box or no_personal_data. seen_cert_format is the format the caller's
+    view showed as stored: changed since, the masking is refused. Returns the copy it replaced, for the caller to
     remove after the commit.
     """
     if document.doc_type != "intyg" or document.individual_id is None:
@@ -1112,6 +1114,8 @@ def confirm_mask(
         raise InboxError(403, f"Du får inte lägga kopian på {rabbit.number}.")
     if report_photo(item) and report_checks([item.id]).get(document.id) is None:
         raise InboxError(409, "Kontrollera fotot mot kaninen först: Stämmer eller Rättat.")
+    if seen_cert_format is not ... and seen_cert_format != document.cert_format:
+        raise InboxError(409, "Intygets format har ändrats sedan sidan laddades. Ladda om sidan och maska igen.")
     rotation, rects = _rotation(rotation), _rects(rects)
     if straighten is None and document.straighten:  # the boxes may have been drawn at another angle
         raise InboxError(400, "Ange straighten: vinkeln som rutorna och ramen ritades i.")

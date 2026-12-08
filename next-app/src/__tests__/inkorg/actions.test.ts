@@ -207,6 +207,57 @@ describe("the queue's server actions", () => {
     });
   });
 
+  it("copy a new certificate whole without the tick, and send the format the view saw and the one it names", async () => {
+    await confirmMask(12, 31, 0, 0, [], null, "prod", false, false, {
+      stored: "intyg_b",
+    });
+    expect(body(0)).toEqual({
+      rotation: 0,
+      straighten: 0,
+      mask_rects: [],
+      copy_frame: null,
+      seen_cert_format: "intyg_b",
+      matches_registry: false,
+    });
+    // Named old in the card: the empty mask needs the tick again
+    const old = { stored: "intyg_b", chosen: "handskrivet" };
+    const refusedOld = await confirmMask(
+      12,
+      31,
+      0,
+      0,
+      [],
+      null,
+      "prod",
+      false,
+      false,
+      old,
+    );
+    expect(refusedOld.ok).toBe(false);
+    for (const chosen of ["toString", "nytt"]) {
+      const res = await confirmMask(
+        12,
+        31,
+        0,
+        0,
+        [],
+        null,
+        "prod",
+        true,
+        false,
+        { stored: null, chosen },
+      );
+      expect(res.ok).toBe(false);
+    }
+    expect(api).toHaveBeenCalledTimes(1);
+    await confirmMask(12, 31, 0, 0, [], null, "prod", true, false, old);
+    expect(body(1)).toMatchObject({
+      no_personal_data: true,
+      seen_cert_format: "intyg_b",
+      cert_format: "handskrivet",
+    });
+  });
+
   it("send the view's turn to 'Hitta pappret', and the masking's fixed angle when there is one", async () => {
     await findPaper(12, 31, 90, "prod");
     expect(api.mock.calls[0][0]).toBe(
