@@ -125,6 +125,8 @@ class TestPhoto(AddRabbitTest):
         item_id = self.photo_item()
         self.assertFalse(db.Notice.select().where(db.Notice.item == item_id).exists())
         self.assertEqual(self.kit(item_id).status_code, 201)
+        # what the paper shows, so the handler can give "Intyget kontrollerat" (…/maskning matches_registry)
+        self.assertEqual(db.InboxDocument.get(db.InboxDocument.item == item_id).saved_number, "G9001-2511")
         noticed = [
             row.user_id for row in db.Notice.select().where(db.Notice.item == item_id, db.Notice.kind == "ny_post")
         ]

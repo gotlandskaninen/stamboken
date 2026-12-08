@@ -41,6 +41,7 @@ from utils.individual_number_v2 import (
     _create_individual_record,
     birth_litter_number,
     check_litter_order,
+    digital_holder,
     lock_herd_year,
     lock_litter,
     number_check,
@@ -229,6 +230,7 @@ LITTER_REGISTERED_MEANWHILE = (
 )
 MATING_CHANGED = "Parningen har ändrats sedan formuläret öppnades. Kontrollera uppgifterna och registrera igen."
 CERTIFICATE_UNUSABLE = "Intygsnumret kan inte användas. Kontakta genbanksansvarig."
+DIGITAL_AS_PAPER = "Numret är ett digitalt intygs nummer. Ett digitalt intyg registreras inte som pappersintyg."
 # The report's member never reads NO_LITTER_NUMBER: an older litter without a number that has rabbits (option 1).
 NO_LITTER_NUMBER_REPORT = (
     "Kullen har inget kullnummer än och redan registrerade kaniner. Välj Annan kull, eller kontakta genbanksansvarig."
@@ -639,6 +641,10 @@ def register_rabbit(
     certificate_choice_problem(certificate_type, paper_certificate, paper_number, resolution)
     if certificate_type == "paper":
         scope.paper_outside(paper_number)
+        if digital_holder(paper_certificate) is not None:  # a digital certificate is never a paper one (IR-20)
+            if genebank is not None:
+                raise scope.unusable("paper")
+            raise RosterActionError(409, "Conflict", DIGITAL_AS_PAPER, field="paper_certificate")
         # The report's path skips number_check's lookup: the same trimmed match here, before anything is written
         if (
             genebank is not None

@@ -34,6 +34,7 @@ from utils.registration import (
     register_rabbit,
     unlisted_individuals,
 )
+from utils.registration_photo import registration_photo
 from utils.sex_request import open_request
 
 from .common import check_genebank_access, json_login_required, problem, rex_problem
@@ -215,35 +216,40 @@ def promote_registered(
     hair_notes=None,
     rex=False,
     registration_key=None,
+    photo_body=None,
 ):
     """Register a roster row's rabbit: register_rabbit with the row named (the owner of the herd, or the genebank's
     manager or admin, may). The certificate follows after the commit, in its own transaction, so a cert failure
     can never roll back the registration itself.
 
     Returns ``(registered, certificate_filename, certificate_error)``, `registered.replayed` for a retry that
-    found its rabbit by `registration_key`. Raises ``RosterActionError`` for any gate failure.
+    found its rabbit by `registration_key`. Raises ``RosterActionError`` for any gate failure. `photo_body`: the
+    request body of the dialog, whose paper certificate photo registration_photo checks and binds with the rabbit.
     """
-    registered = register_rabbit(
-        user,
-        lambda herd: may_register(user, herd),
-        bunny_id=bunny_id,
-        litter_size=litter_size,
-        litter_size6w=litter_size6w,
-        sex=sex,
-        color=color,
-        name=name,
-        color_note=color_note,
-        eye_color=eye_color,
-        claw_color=claw_color,
-        belly_color=belly_color,
-        hair_notes=hair_notes,
-        rex=rex,
-        certificate_type=certificate_type,
-        paper_certificate=paper_certificate,
-        paper_number=paper_number,
-        resolution=resolution,
-        registration_key=registration_key,
-    )
+    with DATABASE.atomic():  # the photo's item locked before the litter's rows
+        created = registration_photo(user, photo_body) if photo_body is not None else None
+        registered = register_rabbit(
+            user,
+            lambda herd: may_register(user, herd),
+            bunny_id=bunny_id,
+            litter_size=litter_size,
+            litter_size6w=litter_size6w,
+            sex=sex,
+            color=color,
+            name=name,
+            color_note=color_note,
+            eye_color=eye_color,
+            claw_color=claw_color,
+            belly_color=belly_color,
+            hair_notes=hair_notes,
+            rex=rex,
+            certificate_type=certificate_type,
+            paper_certificate=paper_certificate,
+            paper_number=paper_number,
+            resolution=resolution,
+            registration_key=registration_key,
+            created=created,
+        )
     certificate_filename, certificate_error = finish_registration(
         registered.individual, certificate_type, user_id, registered.replayed
     )
@@ -553,6 +559,7 @@ def promote_bunny_route(id):
             hair_notes=body.get("hair_notes"),
             rex=body.get("rex", False),
             registration_key=body.get("registration_key"),
+            photo_body=dict(body),  # a copy: the helper pops the photo's fields
         )
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)

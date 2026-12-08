@@ -1304,7 +1304,7 @@ def check_report_photo(item, document, user, outcome):
     item's history, and the item closes as "klar" the way an ordinary item does once its documents are done.
     """
     if not report_photo(item):
-        raise InboxError(409, "Bara ett foto från årsrapporten kontrolleras så.")
+        raise InboxError(409, "Bara ett foto som en kanin registrerades från kontrolleras så.")
     require_handler(item, user)
     if item.state != "tagen":
         raise InboxError(409, "Posten väntar. Gör den till tagen igen för att spara.")
@@ -1925,7 +1925,7 @@ def choose_herd(item, user, number):
         document.save(only=[InboxDocument.proposal])
 
 
-def saved(item, document, user, individual, action, paper_number=None):
+def saved(item, document, user, individual, action, paper_number=None, attested=False):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and
     the individual number the paper shows (`paper_number`: a paper Stamboken's number overrode is not this
@@ -1943,18 +1943,20 @@ def saved(item, document, user, individual, action, paper_number=None):
         if now_in.id != individual.origin_herd_id and now_in.herd not in OUTSIDE_GENEBANK_HERDS:
             document.buyer_member = herd_holder(now_in.id) or document.buyer_member
     document.save()
-    log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number)
+    extra = {"attested": True} if attested else {}  # the dialog's tick: the data matches the paper
+    log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
 
 
-def bind_report_photo(item, document, user, individual):
+def bind_report_photo(item, document, user, individual, paper_number=None, attested=False):
     """
-    A report photo bound to the rabbit registered from it (4b, G5), under the item's lock and in the registration's
+    A report photo (or the registration dialog's, with `attested`: the member ticked that the data matches the paper)
+    bound to the rabbit registered from it (4b, G5), under the item's lock and in the registration's
     transaction: a reading already made is set beside the rabbit again from what was read (no new reading), and only
     now do the queue's workers hear of it; a photo never bound may be scrapped, which asks for a new upload.
     """
     InboxItem.update(ref_id=individual.id, ref_data=None).where(InboxItem.id == item.id).execute()
     item.ref_id, item.ref_data = individual.id, None  # held for a purchase no longer: a rabbit's photo is read
-    saved(item, document, user, individual, "ny_kanin")
+    saved(item, document, user, individual, "ny_kanin", paper_number, attested)
     if document.interpretation_status == "av":  # uploaded for a purchase notice (unread): a rabbit's photo is read (G5)
         document.interpretation_status = interpreter.initial_status(document.quality)
         document.save()

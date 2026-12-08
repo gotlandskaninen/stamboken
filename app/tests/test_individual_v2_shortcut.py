@@ -13,6 +13,7 @@ from herdbook import APP, limiter  # noqa: E402
 from utils.individual_commands import purge_command_free_text  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
+from tests.paper_photo import use_photo_client  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
 
 limiter.enabled = False
@@ -22,9 +23,13 @@ BIRTH = "2025-05-10"
 
 
 class ShortcutMixin:
+    photo_client = True  # a member's paper registration brings the photo the dialog requires (#463)
+
     def setUp(self):
         # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
         APP.config["TESTING"] = True
+        if self.photo_client:
+            use_photo_client(self)
         self.client = APP.test_client(use_cookies=True)
         super().setUp()
 
@@ -465,7 +470,8 @@ class TestShortcutCreate(ShortcutMixin, DatabaseTest):
             (409, "litter_registered_meanwhile"),
             response.get_json(),
         )
-        self.assertEqual(self._written(), (before[0] + 1, before[1]))  # only the other writer's litter
+        # the other writer's litter is made on this connection, so the request's outer transaction takes it back too
+        self.assertEqual(self._written(), before)
 
     def test_a_litter_changed_before_the_lock_is_refused(self):
         litter = self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.parents[1])

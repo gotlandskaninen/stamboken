@@ -64,6 +64,7 @@ from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
     PAPER_NUMBER_REQUIRED,
     RosterActionError,
+    digital_holder,
     parse_number,
 )
 from utils.legacy_compat import NOT_PROMOTED
@@ -197,6 +198,41 @@ def _each_image(file, room, handle, too_many=None):
     finally:
         image.close()
     return 1
+
+
+def hold_photo(file, herd, sender, member, held, too_many, recheck=None, **named):
+    """
+    One certificate photo (an image, or a PDF of one page) stored as a held `kontroll` item of `herd`, for the report's
+    …/foto and the registration dialog's …/intygsfoto; `recheck()` runs in the transaction, before the item is made.
+    Returns (item, documents); a refusal (_Refused, or the problem of `too_many`) removes what was stored.
+    """
+    encoded, stored = [], []
+
+    def keep(image):
+        encoded.append((inbox.jpeg_bytes(image), inbox.measure(image)))
+
+    try:
+        # shortcut: one certificate per photo, a PDF of one page; several pages wait for a flow of several documents
+        _each_image(file, 1, keep, too_many)  # refused before page 2
+        for data, quality in encoded:
+            stored.append((*inbox.write_jpeg(data, "original"), quality))
+        with DB_PROXY.atomic():
+            if recheck is not None:
+                recheck()
+            return inbox.create_upload(
+                sender,
+                herd,
+                None,
+                stored,
+                kind="kontroll",
+                ref_type="individual",
+                held=held,
+                member=member,  # the person, so an erasure finds a held photo at once
+                **named,
+            )
+    except BaseException:
+        inbox.remove_files(path for path, _, _ in stored)
+        raise
 
 
 @inbox_bp.errorhandler(413)
@@ -1010,7 +1046,7 @@ def _save(item_id, document_id, body, user):
     if (marked := inbox_reconcile.digital_format(document)) is not None:
         raise inbox.InboxError(409, marked)
     certificate = body.get("paper_certificate")
-    if (holder := inbox_reconcile.digital_holder(certificate)) is not None:
+    if (holder := digital_holder(certificate)) is not None:
         # A printed digital certificate is never a paper one: AssignPaperCertificate would replace it (IR-20).
         raise inbox.InboxError(409, inbox_reconcile.digital_photo(inbox_reconcile.View(user), certificate, holder))
     if action == "ny_kanin":

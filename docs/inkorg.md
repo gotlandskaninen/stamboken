@@ -223,7 +223,7 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 
 - `kind`: `upload`, `mail` (ett mejl med bilagor) eller `meddelande` (ett mejl utan bilagor);
   `kontroll` för det som avgörs någon annanstans (`ref_type`: ett försäljningsförslag, en köpanmälan,
-  ett foto från årsrapporten, ett [byte av kön](#byte-av-kön-på-en-kanin-med-intyg) eller en
+  ett foto från årsrapporten eller från registreringsdialogen, ett [byte av kön](#byte-av-kön-på-en-kanin-med-intyg) eller en
   [försäljningsbegäran hos genbanksansvarig](#hos-genbanksansvarig)).
 - `herd`: besättningsnumret uppladdaren valde. För ett mejl gissningen från avsändarens adress i
   matrikeln, och `null` (okänd) när adressen inte finns där eller medlemskapet har flera
@@ -382,7 +382,8 @@ se [Hos genbanksansvarig](#hos-genbanksansvarig), bara för den som arbetar post
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
   sparar också intygsnumret och individnumret det sparades med (`saved_certificate`, `saved_number`,
   inte i svaret); märkningen gäller bara så länge kaninen har kvar båda. Ett intyg som sparades före version 56 har inget sådant nummer
-  och kan inte märkas.
+  och kan inte märkas. Ett foto som en kanin registrerades från (årsrapportens eller dialogens) sparar det individnummer
+  pappret visar (`paper_number` i registreringen), så att det kan märkas.
 - `individual_genebank_id`: genbanken för kaninen dokumentet är sparat på, där kopian görs om och tas
   bort (se [Maskning](#maskning-och-kopian-på-kaninen)); `null` när dokumentet inte är sparat.
 
@@ -410,7 +411,7 @@ avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret)
 | `tilldelad` | `{"to_user": 7, "from_user": null}` |
 | `lage` | `{"from": "tagen", "to": "ofullstandig", "note": "Pappersintyget saknas"}`; `note` bara när den gavs, `duplicate_of` vid `dubblett` |
 | `dokument` | `{"document": 31, "fields": ["mask_rects", "rotation"]}` |
-| `sparad` | `{"document": 31, "action": "ny_kanin" \| "pappersintyg", "individual": "G1-2511"}`, eller vid en försäljning `{"document": 31, "action": "overlatelse", "individual": "G1-2111", "herd": "G2", "missing_proof": true}`; `"action": "bevis"` när ett bevis kopplas till en försäljning som redan är registrerad |
+| `sparad` | `{"document": 31, "action": "ny_kanin" \| "pappersintyg", "individual": "G1-2511"}` (`"attested": true` när medlemmen kryssade i registreringsdialogen att uppgifterna stämmer med pappersintyget), eller vid en försäljning `{"document": 31, "action": "overlatelse", "individual": "G1-2111", "herd": "G2", "missing_proof": true}`; `"action": "bevis"` när ett bevis kopplas till en försäljning som redan är registrerad |
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
@@ -497,7 +498,7 @@ inskick efter den.
 `warnings` har en rad per bild, i samma form som `documents` i svaret 201 men utan `id`.
 
 Genbanksansvarig och hjälpare i besättningens genbank får notisen `ny_post`, utom uppladdaren
-själv. Ett foto från årsrapporten ger notisen först när kaninen registrerats från det; ett foto som
+själv. Ett foto från årsrapporten eller registreringsdialogen ger notisen först när kaninen registrerats från det; ett foto som
 aldrig kopplas kan skrotas, och uppfödaren får då ladda upp det igen.
 
 **Fel:**
@@ -513,6 +514,28 @@ aldrig kopplas kan skrotas, och uppfödaren får då ladda upp det igen.
 
 Ett fel på en fil stoppar hela inskicket: ingenting sparas.
 
+### `POST /api/v2/individual/intygsfoto?herd=<besättning>`
+
+Registreringsdialogens foto av pappersintyget (#463). En medlem som registrerar en kanin från ett pappersintyg
+måste bifoga ett foto och kryssa i att uppgifterna stämmer med pappersintyget; fotot är en andra källa till samma
+`kontroll`-post som årsrapportens foto (`kind: "kontroll"`, `ref_type: "individual"`, hållen med `ref_data`
+`syfte: "kanin"`), och kön, rensningen (en dag om det aldrig kopplas) och tolkningen är desamma. Genbanksansvarig
+och admin registrerar som förut utan foto (`without_photo_reason`); en medlem som skickar den får 403.
+
+Multipart med fältet `file`, en bild eller en PDF med en sida. Samma kontroller som uppladdningen
+(`certificate_upload_refusal`: demo eller produktion), högst 60 anrop i timmen per konto, och medlemmen ska få
+registrera i besättningen (`may_register`). Svar **201** `{"item_id": 12, "document_id": 31}`; **400** ingen fil eller
+fler än en sida, **403** inte din besättning, **404** besättningen finns inte, **413**, **415**, **422** som för
+uppladdningen, **429**.
+
+Registreringen (`POST /api/v2/individual` och `POST /api/v2/bunny/{id}/promote`) tar sedan `photo_item_id` och
+`attested: true` och kopplar fotot till kaninen i samma transaktion (`bind_report_photo`): posten får `ref_id`, den
+hålls inte längre, dokumentet sparas med kaninen och individnumret pappret visar, händelsen `sparad` får
+`attested: true` och först då får kön notisen. Utan foto på pappersintyg: **400** `field: "photo"`; foto utan kryss:
+**400** `field: "attested"`; foto på digitalt intyg: **400** `field: "photo"`; någon annans, redan kopplat eller
+förbrukat foto: **403** respektive **409** `field: "photo"`. Reglerna gäller bara när en kanin skapas: ett nytt
+anrop med samma `registration_key` ger den redan registrerade kaninen (200) utan att fotot prövas igen.
+
 ## Kön
 
 Alla endpoints från och med det här avsnittet till och med originalet under [Bilderna](#bilderna)
@@ -520,7 +543,7 @@ kräver att anroparen arbetar i kön (annars 403).
 
 ### `GET /api/v2/inkorg`
 
-Kölistan, äldst först (`received_at`). Ett foto från årsrapporten som hålls (`ref_data` `syfte`)
+Kölistan, äldst först (`received_at`). Ett foto från årsrapporten eller dialogen som hålls (`ref_data` `syfte`)
 är inget arbete än och listas inte, och räknas inte i `counts`.
 
 | Parameter | |

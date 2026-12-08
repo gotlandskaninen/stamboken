@@ -934,6 +934,16 @@ ONLY_PAPER_IS_RIGHT = {
 }  # facts the breeder must correct, not the paper
 
 
+def digital_holder(value):
+    """The rabbit whose digital certificate `value` is, or None. An integer column: 0100533 and 100 533 are 100533."""
+    value = re.sub(r"\s", "", value).lstrip("0") if isinstance(value, str) else ""  # 0000100533 too
+    return (
+        Individual.get_or_none(Individual.digital_certificate == int(value))
+        if re.fullmatch(r"[0-9]{1,9}", value)
+        else None
+    )
+
+
 def parse_number(number):
     """(herd, year digits, litter number, position) of an individual number, or None when it has another form."""
     if not isinstance(number, str) or len(number.strip()) > Individual.number.max_length:

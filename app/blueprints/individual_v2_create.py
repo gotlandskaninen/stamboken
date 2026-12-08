@@ -8,15 +8,12 @@ See ADR-0007 for blueprint conventions.
 import logging
 from functools import wraps
 
+import utils.inbox as inbox
+from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
-from utils.database import Breeding, Individual, not_voided
-from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
-from utils.individual_commands import (
-    mating_elsewhere,
-    open_mating,
-    record_without_photo,
-)
+from utils.database import DATABASE, Breeding, Herd, Individual, not_voided
+from utils.individual_commands import mating_elsewhere, open_mating
 from utils.individual_number_v2 import (
     EXISTING_LITTER_BEFORE_NUMBERED,
     HARD_CEILING,
@@ -31,6 +28,7 @@ from utils.individual_number_v2 import (
     parse_number,
     suggest_individual_number,
 )
+from utils.matrikel import resolve_own_membership
 from utils.registration import (
     NO_LITTER_NUMBER_REPORT,
     _as_int,
@@ -43,8 +41,10 @@ from utils.registration import (
     paper_outside,
     register_rabbit,
 )
+from utils.registration_photo import registration_photo
 
 from .common import REX_MUST_BE_BOOLEAN, json_login_required, problem
+from .uploads import MAX_FILE_REQUEST
 
 logger = logging.getLogger(__name__)
 
@@ -59,25 +59,40 @@ def create_individual():
     form = request.get_json(silent=True)
     if not form or not isinstance(form, dict):
         return problem(400, "Bad Request", "Request body must be a JSON object")
-    if "without_photo_reason" not in form:
-        return register_individual(form)
-    # Registrera utan foto (#334): why the certificate is not photographed, kept with the registration.
-    reason = form.pop("without_photo_reason")
-    reason = reason.strip() if isinstance(reason, str) else ""
-    if not reason or len(reason) > MAX_WITHOUT_PHOTO_REASON:
-        detail = f"Skriv varför det inte finns något foto av intyget, högst {MAX_WITHOUT_PHOTO_REASON} tecken."
-        return problem(400, "Bad Request", detail, field="without_photo_reason")
-    try:  # the change history shows it to the genebank's managers: no one's e-mail or phone number
-        reject_contact_details(reason, links=True)
-    except HerdTrackingInvalid:
-        detail = "Skriv inte e-postadresser, telefonnummer eller länkar i anledningen."
-        return problem(400, "Bad Request", detail, field="without_photo_reason")
-    return register_individual(
-        form, created=lambda individual: record_without_photo(individual, current_user.id, reason)
-    )
+    return register_individual(form)
 
 
-MAX_WITHOUT_PHOTO_REASON = 500
+@individual_v2_create_bp.route("/v2/individual/intygsfoto", methods=["POST"])
+@json_login_required
+# Every request counts, refused or not: a refused upload is decoded all the same.
+@limiter.limit("60 per hour", key_func=lambda: str(current_user.id))
+def upload_certificate_photo():
+    """The dialog's photo of the paper certificate (#463): a held `kontroll` item the registration binds."""
+    from .inbox import _Refused, certificate_upload_refusal, hold_photo  # inbox imports this module
+
+    if (refusal := certificate_upload_refusal()) is not None:
+        return refusal
+    request.max_content_length = MAX_FILE_REQUEST  # before the body is read: one photo
+    herd = Herd.get_or_none(Herd.herd == request.args.get("herd"))
+    if herd is None:
+        return problem(404, "Not Found", "Besättningen finns inte.")
+    if not may_register(current_user, herd):
+        return problem(403, "Forbidden", "Du får inte registrera kaniner i den här besättningen.")
+    file = request.files.get("file")
+    if file is None or not file.filename:
+        return problem(400, "Bad Request", "Ingen fil bifogad.")
+    try:
+        item, documents = hold_photo(
+            file,
+            herd,
+            current_user,
+            resolve_own_membership(current_user),
+            inbox.HELD_RABBIT,
+            lambda: problem(400, "Bad Request", "Ett foto av ett intyg i taget: en bild, eller en PDF med en sida."),
+        )
+    except _Refused as refused:
+        return refused.response
+    return jsonify({"item_id": item.id, "document_id": documents[0].id}), 201
 
 
 def _no_litter_number(genebank):
@@ -145,17 +160,19 @@ def _as_problem(answer):
     return wrapper
 
 
-def register_individual(form, created=None):
+def register_individual(form):
     """POST /v2/individual's registration; returns its response."""
     try:
-        registered = register_rabbit(
-            current_user,
-            lambda herd: may_register(current_user, herd),
-            created=created,
-            # only the app's dialog sends a key (the queue and the report are guarded by their document)
-            registration_key=form.get("registration_key"),
-            **registration_args(form),
-        )
+        with DATABASE.atomic():  # the photo's item locked before the litter's rows
+            created = registration_photo(current_user, form)
+            registered = register_rabbit(
+                current_user,
+                lambda herd: may_register(current_user, herd),
+                created=created,
+                # only the app's dialog sends a key (the queue and the report are guarded by their document)
+                registration_key=form.get("registration_key"),
+                **registration_args(form),
+            )
     except RosterActionError as exc:
         return _problem(exc)
     # The certificate after the commit: a failed digital issuance keeps the rabbit and comes back as certificate_error.
