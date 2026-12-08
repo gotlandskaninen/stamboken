@@ -25,6 +25,7 @@ from utils.individual_number_v2 import (
     PAPER_NUMBER_REQUIRED,
     RosterActionError,
     birth_litter_number,
+    default_position,
     new_litter_number,
     number_check,
     numbered_by_certificate,
@@ -101,7 +102,7 @@ def registration_args(form):
             args["breeding_id"] = int(form["breeding_id"])
         except (TypeError, ValueError):
             raise RosterActionError(400, "Bad Request", "breeding_id måste vara ett heltal.") from None
-    for name in ("position", "litter_size6w"):
+    for name in ("position", "litter_size6w", "expected_row"):
         if form.get(name) is not None:
             try:
                 args[name] = int(form[name])
@@ -234,7 +235,10 @@ def number_suggestion(args, may, genebank=None):
         litter_number = new_litter_number(herd, breeding.birth_date, lock=False, exclude=breeding.id)
         if litter_number is None:
             return problem(409, "litter_order_conflict", EXISTING_LITTER_BEFORE_NUMBERED)
-        return jsonify(_first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)), 200
+        suggestion = _first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)
+        position = default_position(breeding)  # the first open row's, as the registration takes (#454)
+        suggestion.update(suggested=suggestion["suggested"][:-1] + str(position), suggested_position=position)
+        return jsonify({**suggestion, "rows": _rows_by_position(breeding)}), 200
 
     try:
         result = suggest_individual_number(herd.herd, breeding)
@@ -254,6 +258,7 @@ def _rows_by_position(breeding):
     held = row_positions(breeding)
     return [
         {
+            "id": row.id,
             "position": held[row.id],
             "row": first + n,
             "label": row.label,
@@ -299,6 +304,8 @@ def paper_number_check(form, actor, may, genebank=None):
         if breeding is None:
             return problem(404, "Not Found", f"Breeding {form['breeding_id']} not found")
         litter, herd = {"breeding": breeding}, breeding.breeding_herd_id
+        if form.get("bunny_id") is not None:  # a kullista row's registration: Stamboken's number is the row's (#454)
+            litter["position"] = row_positions(breeding).get(_as_int(form["bunny_id"]))
     else:
         mother, father, birth_date = litter_key(form, genebank)
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)

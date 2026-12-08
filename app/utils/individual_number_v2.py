@@ -347,7 +347,7 @@ class RosterAliveExceeds6w(ValueError):
         )
 
 
-def validate_first_certificate(breeding: Breeding) -> None:
+def validate_first_certificate(breeding: Breeding, reviving: int = 0) -> None:
     """The rules for a rabbit's FIRST certificate, on every route that issues one.
 
     Call under the Breeding lock, with the litter read after any litter-size update, before the
@@ -362,7 +362,8 @@ def validate_first_certificate(breeding: Breeding) -> None:
     if breeding.litter_size6w is None:
         raise ValueError("litter_size6w_required")
     # Which kits died only the breeder knows: refuse until the roster agrees, never mark one here.
-    alive = Bunny.select().where((Bunny.breeding == breeding) & Bunny.fate.not_in(DEAD_FATES)).count()
+    # `reviving`: a dead row the registration takes (#454) is alive from now on
+    alive = Bunny.select().where((Bunny.breeding == breeding) & Bunny.fate.not_in(DEAD_FATES)).count() + reviving
     if alive > breeding.litter_size6w:
         raise RosterAliveExceeds6w(alive, breeding.litter_size6w)
     validate_certificate_allowed(breeding.breeding_herd_id.herd, breeding)
@@ -497,11 +498,15 @@ def _create_individual_record(
 def row_positions(breeding: Breeding, state: dict | None = None) -> dict:
     """The position each kullista row without a rabbit holds (#454): the litter's free positions dealt out in the
     list's order to every such row, whatever its fate. A kit that dies or is not registered leaves its number unused,
-    and the rows below keep theirs; a row past the free positions holds None. {bunny id: position}"""
-    if breeding.litter_number is None or breeding.birth_date is None:
+    and the rows below keep theirs; a row past the free positions holds None. {bunny id: position}. A litter added
+    without a certificate has no rabbit yet (numbered_by_certificate): every position is free."""
+    if breeding.birth_date is None:
         return {}
-    state = state or _get_litter_state(breeding.breeding_herd_id.herd, breeding)
-    free = iter(state["available_positions"])
+    if breeding.litter_number is None:
+        free = iter(range(1, HARD_CEILING + 1))
+    else:
+        state = state or _get_litter_state(breeding.breeding_herd_id.herd, breeding)
+        free = iter(state["available_positions"])
     rows = (
         Bunny.select(Bunny.id)
         .where((Bunny.breeding == breeding) & Bunny.individual.is_null())
@@ -513,6 +518,8 @@ def row_positions(breeding: Breeding, state: dict | None = None) -> dict:
 def default_position(breeding: Breeding, state: dict | None = None) -> int | None:
     """The position a registration that names no position takes: the first open row's (#454), else the lowest free
     one no row holds, else the lowest free one (a row with a fate then takes the rabbit)."""
+    if breeding.litter_number is None:  # added without a certificate: no rabbit, every position free
+        state = {"available_positions": list(range(1, HARD_CEILING + 1))}
     state = state or _get_litter_state(breeding.breeding_herd_id.herd, breeding)
     held = row_positions(breeding, state)
     open_rows = Bunny.select(Bunny.id).where(Bunny.id.in_(list(held)) & (Bunny.fate == "undecided"))
@@ -524,18 +531,16 @@ def default_position(breeding: Breeding, state: dict | None = None) -> int | Non
 
 def row_numbers(breeding: Breeding) -> dict:
     """The number the kullista shows on each row without a rabbit (row_positions): {bunny id: number or None}. An open
-    kit past what the litter may still register (litter size, retired slots) shows none, as generate refuses it."""
+    kit shows none once the litter may take no more registrations (litter size, retired slots), as generate refuses
+    them; while it may, every open kit can be the one registered."""
     if breeding.litter_number is None or breeding.birth_date is None:
         return {}
     state = _get_litter_state(breeding.breeding_herd_id.herd, breeding)
     positions = row_positions(breeding, state)
-    left = state["max_count"] - state["blocked_count"]  # the registrations the litter may still take
+    full = state["blocked_count"] >= state["max_count"]
     numbers = {}
-    rows = Bunny.select(Bunny.id, Bunny.fate).where(Bunny.id.in_(list(positions)))
-    for row in rows.order_by(Bunny.slot_order, Bunny.id):
-        position = positions[row.id]
-        if row.fate == "undecided":
-            position, left = (position if left > 0 else None), left - 1
+    for row in Bunny.select(Bunny.id, Bunny.fate).where(Bunny.id.in_(list(positions))):
+        position = None if full and row.fate == "undecided" else positions[row.id]
         numbers[row.id] = None if position is None else f"{state['prefix']}{position}"
     return numbers
 
@@ -1131,7 +1136,9 @@ EXISTING_LITTER_BEFORE_NUMBERED = (
 )
 
 
-def number_unnumbered_litter(user, breeding, certificate_type, paper_number, paper_certificate, resolution):
+def number_unnumbered_litter(
+    user, breeding, certificate_type, paper_number, paper_certificate, resolution, row_position=None
+):
     """
     The first certificate of a litter added without one numbers it (spec 5.8, L4), under lock_litter and in the
     caller's transaction: a paper one from the paper's individual number (number_check, then number_to_register:
@@ -1143,7 +1150,9 @@ def number_unnumbered_litter(user, breeding, certificate_type, paper_number, pap
         raise RosterActionError(400, "Bad Request", NO_LITTER_NUMBER)
     check = position = None
     if certificate_type == "paper":
-        check = number_check(user, paper_number, breeding=breeding, paper_certificate=paper_certificate)
+        check = number_check(
+            user, paper_number, breeding=breeding, paper_certificate=paper_certificate, position=row_position
+        )
         _, number, position = parse_number(number_to_register(check, resolution))[1:]
     else:
         # the litter's own row, ordered among same-day litters by id as check_litter_order
@@ -1218,7 +1227,8 @@ def number_check(
                     .first()
                 )
         if litter_number is not None:
-            position = paper[3] if 1 <= paper[3] <= HARD_CEILING else 1
+            if position is None:
+                position = paper[3] if 1 <= paper[3] <= HARD_CEILING else 1
             stamboken = f"{herd.herd}-{birth_date:%y}{litter_number}{position}"
         elif unnumbered:
             unusable = True

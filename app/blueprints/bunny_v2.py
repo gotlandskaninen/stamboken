@@ -42,6 +42,8 @@ logger = logging.getLogger(__name__)
 
 bunny_v2_bp = Blueprint("bunny_v2", __name__, url_prefix="/api")
 
+ROSTER_CHANGED = "Kullistan har ändrats sedan du öppnade den. Kontrollera ordningen och försök igen."
+
 _VALID_FATES = {"undecided", "kept_unregistered", "sold_unregistered", "culled", "died"}
 _PATCHABLE_FIELDS = {"observed_sex", "observed_color", "label", "notes", "fate"}
 _ADD_FIELDS = {"observed_sex", "observed_color", "label", "notes"}
@@ -122,11 +124,13 @@ def get_litter_roster(breeding) -> list:
     return result
 
 
-def reorder_roster(breeding, ordered_ids) -> None:
+def reorder_roster(breeding, ordered_ids, seen_registered=None) -> None:
     """Reassign slot_order 1..N in the order given by ``ordered_ids``. A registered row keeps its place, as its
     number is its rabbit's (#454); the others fill the remaining places in the order given.
 
-    Raises ValueError if ``ordered_ids`` doesn't match this breeding's bunny set exactly.
+    Raises ValueError if ``ordered_ids`` doesn't match this breeding's bunny set exactly, and RosterActionError 409
+    when ``seen_registered`` (the registered rows the caller saw) is not the set now: a kit registered meanwhile
+    would stay put and move another kit's number.
     """
     with DATABASE.atomic():
         Breeding.select().where(Breeding.id == breeding.id).for_update().get()
@@ -141,6 +145,8 @@ def reorder_roster(breeding, ordered_ids) -> None:
         ):
             raise ValueError("ordered_ids must be exactly the set of this breeding's bunny ids with no duplicates")
         registered = {b.id for b in locked if b.individual_id is not None}
+        if seen_registered is not None and set(seen_registered) != registered:
+            raise RosterActionError(409, "roster_changed", ROSTER_CHANGED)
         rest = iter(i for i in ordered_ids if i not in registered)
         ordered_ids = [b.id if b.id in registered else next(rest) for b in locked]
         for slot, bunny_id in enumerate(ordered_ids, start=1):
@@ -336,6 +342,9 @@ def unpromote_bunny(bunny_id):
 
         bunny.individual = None
         bunny.fate = "undecided"
+        # Its number stays retired: last in the list, so the rows below keep theirs (#454)
+        last = Bunny.select(fn.MAX(Bunny.slot_order)).where(Bunny.breeding == bunny.breeding_id).scalar() or 0
+        bunny.slot_order = last + 1
         bunny.save()
 
     remove_originals(files)
@@ -478,8 +487,16 @@ def reorder_roster_route(bid):
     ):
         return problem(400, "Bad Request", "order must be a list of bunny ids")
 
+    seen = body.get("seen_registered")  # the registered rows the caller saw (#454); absent: not checked
+    if seen is not None and (
+        not isinstance(seen, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in seen)
+    ):
+        return problem(400, "Bad Request", "seen_registered must be a list of bunny ids")
+
     try:
-        reorder_roster(breeding, ordered_ids)
+        reorder_roster(breeding, ordered_ids, seen)
+    except RosterActionError as exc:
+        return problem(exc.status, exc.title, exc.detail)
     except ValueError as exc:
         return problem(400, "Bad Request", str(exc))
 

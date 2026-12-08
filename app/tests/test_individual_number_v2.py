@@ -725,11 +725,11 @@ class TestProvisionalNumber(DatabaseTest):
         self.assertEqual(str(ctx.exception), "litter_size")
         self.assertIsNone(provisional_number(b, third))
 
-    def test_provisional_none_for_a_kit_past_litter_size(self):
-        """Born 2, nothing registered yet: the first two kits get a number, a third row none."""
+    def test_every_open_kit_shows_its_number_while_the_litter_may_register(self):
+        """Born 2, nothing registered yet: any of the three kits may be one of the two registered (#454)."""
         herd, b = self._litter(litter_size=2)
         kits = [db.Bunny.create(breeding=b, slot_order=slot) for slot in (1, 2, 3)]
-        self.assertEqual([provisional_number(b, kit) for kit in kits], ["G1-3011", "G1-3012", None])
+        self.assertEqual([provisional_number(b, kit) for kit in kits], ["G1-3011", "G1-3012", "G1-3013"])
 
 
 class TestNumberHeldElsewhere(DatabaseTest):

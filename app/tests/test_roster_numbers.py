@@ -170,3 +170,86 @@ class TestSuggestion(RosterNumbersTest):
             [(row["position"], row["row"], row["label"], row["fate"]) for row in data["rows"]],
             [(1, 1, None, "died"), (2, 2, "Cia", "undecided"), (3, 3, None, "undecided")],
         )
+
+
+class TestReviewFindings(RosterNumbersTest):
+    """Round 1 of the review (Codex and Opus, 2026-12-08)."""
+
+    def test_a_dead_row_taken_by_a_registration_counts_as_alive_at_six_weeks(self):
+        """Born 2, alive at 6 weeks 1, rows open and dead: the dead row's number on paper would make two alive."""
+        litter = self._litter(litter_size=2, litter_size6w=1)
+        self._rows(litter, ["undecided", "died"])
+        self._login()
+        self._refused(self._body(litter, position=2), 422, "roster_alive_exceeds_6w")
+
+    def test_every_open_row_shows_its_number_while_a_registration_remains(self):
+        """Born 2, position 1 retired: one registration remains, and either open row may take it."""
+        litter = self._litter(litter_size=2, litter_size6w=2)
+        db.Individual.create(number=number(1), origin_herd=self.herds[0], breeding=litter, voided=True)
+        rows = self._rows(litter, ["undecided", "undecided"])
+        self._login()
+        self.assertEqual(self._shown(litter), {rows[0].id: number(2), rows[1].id: number(3)})
+        response = self._promote(rows[1], paper_number=number(3))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(self._shown(litter)[rows[0].id], None)  # the litter is full now
+
+    def test_the_papers_dry_run_for_a_row_compares_with_the_rows_number(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        _, second, _ = self._rows(litter, ["undecided"] * 3)
+        self._login()
+        body = {"breeding_id": litter.id, "paper_number": number(3), "bunny_id": second.id}
+        check = self.client.post("/api/v2/individual/number-check", json=body).get_json()
+        self.assertEqual((check["status"], check["stamboken_number"]), ("conflict", number(2)))
+
+    def test_an_unnumbered_litters_named_row_and_paper_are_checked_once(self):
+        """A litter added without a certificate: the paper numbers it and is compared with the row's position."""
+        litter = self._litter(litter_size=3, litter_size6w=3, litter_number=None)
+        _, second, _ = self._rows(litter, ["died", "undecided", "undecided"])
+        self._login()
+        paper = {"paper_number": "G1-2513"}  # kull 1, position 3: the row holds 2
+        response = self._promote(second, **paper)
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "number_conflict"))
+        self.assertEqual(response.get_json()["stamboken_number"], "G1-2512")
+        resolution = {"expected_number": "G1-2512", "choice": "use_stamboken_number"}
+        response = self._promote(second, **paper, resolution=resolution)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["individual"]["number"], "G1-2512")
+
+    def test_an_unnumbered_litters_suggestion_is_the_first_open_rows(self):
+        litter = self._litter(litter_size=3, litter_size6w=2, litter_number=None)
+        self._rows(litter, ["died", "undecided", "undecided"])
+        self._login()
+        data = self.client.get(f"/api/v2/individual/suggest-number?breeding_id={litter.id}").get_json()
+        self.assertEqual((data["suggested_position"], [row["position"] for row in data["rows"]]), (2, [1, 2, 3]))
+
+    def test_a_registration_without_a_row_is_refused_when_another_row_now_holds_the_number(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        first, second, _ = self._rows(litter, ["undecided"] * 3)
+        self._login()
+        self._refused({**self._body(litter, position=1), "expected_row": second.id}, 409, "row_changed")
+        response = self.client.post(URL, json={**self._body(litter, position=1), "expected_row": first.id})
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def test_a_reorder_is_refused_when_a_kit_was_registered_meanwhile(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        rows = self._rows(litter, ["undecided"] * 3)
+        self._login()
+        self.assertEqual(self._promote(rows[2], paper_number=number(3)).status_code, 201)
+        swap = [rows[2].id, rows[1].id, rows[0].id]  # a swap of the first and third, seen before the registration
+        url = f"/api/v2/breeding/{litter.id}/roster/reorder"
+        response = self.client.post(url, json={"order": swap, "seen_registered": []})
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "roster_changed"))
+        self.assertEqual(self._shown(litter)[rows[1].id], number(2))
+
+    def test_an_unpromoted_row_goes_last_and_the_others_keep_their_numbers(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        rows = self._rows(litter, ["undecided"] * 3)
+        self._login()
+        with (
+            mock.patch("utils.registration._apply_certificate", return_value=(None, None)),
+            mock.patch("utils.registration.digital_certificate_refusal", return_value=None),
+        ):
+            self.assertEqual(self._promote(rows[0], digital=True).status_code, 201)
+        self.assertEqual(self.client.post(f"/api/v2/bunny/{rows[0].id}/unpromote").status_code, 200)
+        shown = self._shown(litter)
+        self.assertEqual((shown[rows[1].id], shown[rows[2].id], shown[rows[0].id]), (number(2), number(3), number(4)))
