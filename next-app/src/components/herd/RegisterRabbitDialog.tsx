@@ -190,6 +190,8 @@ interface RowAsk {
   fateDiff: boolean;
   /** The answer to a number conflict that the question interrupts */
   resolution?: NumberResolution;
+  /** The individual number the registration will send, shown in the question */
+  number: string;
 }
 
 const isSex = (s: string | null | undefined): s is "male" | "female" =>
@@ -288,6 +290,8 @@ export function RegisterRabbitDialog({
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
   // The kullista row that holds the number has other details: asked before it is replaced
   const [rowAsk, setRowAsk] = useState<RowAsk | null>(null);
+  // The row and number the user already said yes to: not asked again after a number conflict
+  const confirmedRow = useRef<string | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
   const [renumber, setRenumber] = useState<RenumberFlow<ConflictState>>({
     phase: "closed",
@@ -703,15 +707,29 @@ export function RegisterRabbitDialog({
       !!entry.observed_color &&
       entry.observed_color.trim().toLowerCase() !== color.trim().toLowerCase();
     const fateDiff = entry.fate !== "undecided";
+    // The number the registration sends: the accepted one, the paper check's, or the row's in this litter
+    const number =
+      (resolution?.choice === "use_stamboken_number"
+        ? resolution.expected_number
+        : resolution
+          ? paperNumber.trim()
+          : paper
+            ? numberCheck?.stamboken_number
+            : null) ??
+      (suggestion?.suggested ?? previewNumber ?? "").slice(0, -1) +
+        entry.position;
     return sexDiff || colorDiff || fateDiff
-      ? { entry, sexDiff, colorDiff, fateDiff, resolution }
+      ? { entry, sexDiff, colorDiff, fateDiff, resolution, number }
       : null;
   };
 
   const handleSubmit = (resolution?: NumberResolution, rowChecked = false) => {
     if (!rowMode && !rowChecked) {
       const mismatch = rowMismatch(resolution);
-      if (mismatch) {
+      if (
+        mismatch &&
+        confirmedRow.current !== `${mismatch.entry.id}:${mismatch.number}`
+      ) {
         setRowAsk(mismatch);
         return;
       }
@@ -1599,10 +1617,7 @@ export function RegisterRabbitDialog({
           <DialogContent>
             <DialogContentText>
               {t("addRabbit.rowHolds", {
-                // the number of the row asked about, also after a number conflict was answered
-                number:
-                  (suggestion?.suggested ?? previewNumber ?? "").slice(0, -1) +
-                  rowAsk.entry.position,
+                number: rowAsk.number,
                 row: rowAsk.entry.row,
                 kit: rowAsk.entry.label || t("addRabbit.rowKit"),
                 sex: rowAsk.entry.observed_sex
@@ -1644,6 +1659,7 @@ export function RegisterRabbitDialog({
               variant="contained"
               onClick={() => {
                 const { resolution } = rowAsk;
+                confirmedRow.current = `${rowAsk.entry.id}:${rowAsk.number}`;
                 setRowAsk(null);
                 handleSubmit(resolution, true);
               }}

@@ -348,6 +348,6 @@ class TestPaperConflictNamesTheRow(RosterNumbersTest):
         self.assertEqual([c["holder"] for c in free["conflicts"] if c["kind"] == "position"], [{"free": True}])
         # not Lägg till kanin, which would leave the kit's own row open and count it twice
         (advice,) = [a for a in free["actions"] if a["kind"] == "position"]
-        self.assertIn("Pappret rättas", advice["text"])
+        self.assertIn("skicka meddelandet till genbanksansvarig", advice["text"])
         self.assertNotIn("Lägg till kanin", advice["text"])
         self.assertIsNotNone(advice["manager_message"])

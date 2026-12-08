@@ -371,29 +371,36 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
       if (bunny.fate !== "undecided") {
         await patchBunny(created.id, { fate: bunny.fate }, env);
       }
-      // Put the recreated kit back at its original position
-      const fresh = await getLitterRoster(breeding.id);
-      if (fresh.success) {
-        const ids = fresh.data
-          .map((b) => b.id)
-          .filter((id) => id !== created.id);
-        ids.splice(Math.min(index, ids.length), 0, created.id);
-        const res = await reorderRoster(
-          breeding.id,
-          ids,
-          env,
-          registeredIds(fresh.data),
-          true,
-        );
-        // the kit is back, but not at its place: say so (a kit registered meanwhile)
-        if (!res.success)
+      // Put the recreated kit back at its original position; the kit is back
+      // either way, so a failed placement is said and the list read again
+      try {
+        const fresh = await getLitterRoster(breeding.id);
+        const res = fresh.success
+          ? await reorderRoster(
+              breeding.id,
+              (() => {
+                const ids = fresh.data
+                  .map((b) => b.id)
+                  .filter((id) => id !== created.id);
+                ids.splice(Math.min(index, ids.length), 0, created.id);
+                return ids;
+              })(),
+              env,
+              registeredIds(fresh.data),
+              true,
+            )
+          : null;
+        if (!res?.success)
           setReorderError(
-            res.errorTitle === "roster_changed"
+            res?.errorTitle === "roster_changed"
               ? res.error
               : t("litterRoster.errorReorder"),
           );
+      } catch {
+        setReorderError(t("litterRoster.errorReorder"));
+      } finally {
+        await fetchRoster();
       }
-      await fetchRoster();
     });
   };
 
