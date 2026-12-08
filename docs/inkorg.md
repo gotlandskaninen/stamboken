@@ -318,6 +318,11 @@ dokumentet. Andra poster har inte nyckeln.
 - `cert_format`: `null` eller `handskrivet` (det gröna, format 1), `datorskrivet` (format 2),
   `v1_pdf` (utskriven v1-PDF), `intyg_b` (det nya tomma intyget B), `digitalt_v2` (digitalt intyg
   med QR-kod).
+  Formatet skiljer gamla och nya intyg åt vid maskningen (Jonas 2026-12-08). Ett nytt intyg
+  (`intyg_b`, `digitalt_v2`) har inga rutor för säljare och köpare: arbetsvyn maskar det inte, och kopian
+  blir hela fotot (`no_personal_data`). Ett gammalt intyg (`handskrivet`, `datorskrivet`, `v1_pdf`), eller
+  ett vars format inte är angivet, maskas innan kopian syns. Det gäller också foton från årsrapporten
+  och registreringsdialogen. En årsblankett blir aldrig en kopia på en kanin: bara `intyg` maskas.
 - `rotation`: 0, 90, 180 eller 270 grader medurs, så att intyget står rätt.
 - `straighten`: grader medurs som fotot rätas upp med efter `rotation`, från −15 till 15 med en
   decimal; 0 för ett foto som inte rätats upp. Kopian, tolkningen och utsnittet till uppfödaren

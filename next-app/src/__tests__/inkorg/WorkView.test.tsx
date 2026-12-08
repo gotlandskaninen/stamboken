@@ -309,6 +309,45 @@ describe("WorkView: mail", () => {
 });
 
 describe("WorkView: masking", () => {
+  it("copies a new certificate whole, and masks one whose format is old or not set (Jonas 2026-12-08)", async () => {
+    for (const cert_format of ["intyg_b", "digitalt_v2"]) {
+      const { unmount } = render(
+        view(item({ documents: [doc({ cert_format })] })),
+      );
+      expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Lägg till ruta" }),
+      ).toBeNull();
+      const confirm = screen.getByRole("button", {
+        name: "Bekräfta kopian och nästa",
+      });
+      await waitFor(() => expect(confirm).toBeEnabled());
+      fireEvent.click(confirm);
+      expect(actions.confirmMask).toHaveBeenLastCalledWith(
+        12,
+        31,
+        0,
+        0,
+        [],
+        null,
+        "prod",
+        true,
+        false,
+      );
+      unmount();
+    }
+    for (const cert_format of ["handskrivet", "datorskrivet", "v1_pdf", null]) {
+      const { unmount } = render(
+        view(item({ documents: [doc({ cert_format })] })),
+      );
+      expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Lägg till ruta" }),
+      ).toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it("sends the rotation of the turned view with its frame and rectangles in one call", async () => {
     const handwritten = doc({
       cert_format: "handskrivet",

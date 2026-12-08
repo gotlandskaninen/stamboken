@@ -34,6 +34,7 @@ import {
   canEditDocuments,
   canSave,
   CERT_FORMAT_LABEL,
+  UNMASKED_FORMATS,
   checksPass,
   CLOSED_STATES,
   DOC_STATUS_LABEL,
@@ -286,6 +287,8 @@ export function WorkView({
       ? item.registered
       : null;
   const maskStep = masking && !toCompare;
+  // A new certificate (by the format the handler set) is copied whole: nothing on it to hide
+  const unmasked = UNMASKED_FORMATS.includes(doc?.cert_format ?? "");
   // What a "Hitta pappret" answer is for, and what is shown now (after the render that showed it).
   // A frame moved, resized or removed meanwhile is the handler's: the answer is dropped too.
   const paperFor = `${doc?.id}:${maskStep}:${rotation}:${straighten}:${JSON.stringify(copyFrame)}`;
@@ -727,7 +730,7 @@ export function WorkView({
                 busy={pending}
                 onReady={(shown) => setDrawn(shown ? doc.id : null)}
                 mask={
-                  masking && mayMask
+                  masking && mayMask && !unmasked
                     ? {
                         rects: copyFrame ? [copyFrame, ...rects] : rects,
                         frameAt: copyFrame ? 0 : undefined,
@@ -1104,17 +1107,30 @@ export function WorkView({
           ) : masking ? (
             <>
               <div className={styles.card}>
-                <h2 className={styles.cardTitle}>Dölj säljare och köpare</h2>
-                <p className={styles.muted}>
-                  {doc.individual} är sparad.
-                  {redo && " Kopian på kaninen ersätts när du bekräftar."}{" "}
-                  Kopian på kaninen är det som syns innanför ramen; utan ram är
-                  den hela fotot. Dra ramen och dess hörn så att säljarens och
-                  köparens uppgifter hamnar utanför. Täck det som ändå syns
-                  innanför ramen med svarta rutor. Du kan också välja ramen
-                  eller en ruta och använda piltangenterna (Skift ändrar
-                  storleken).
-                </p>
+                <h2 className={styles.cardTitle}>
+                  {unmasked ? "Kopian på kaninen" : "Dölj säljare och köpare"}
+                </h2>
+                {unmasked ? (
+                  <p className={styles.muted}>
+                    {doc.individual} är sparad.
+                    {redo && " Kopian på kaninen ersätts när du bekräftar."} Ett
+                    nytt intyg har inga rutor för säljare och köpare, så fotot
+                    maskas inte: kopian blir hela fotot. Är det ett äldre intyg,
+                    ändra formatet först.
+                  </p>
+                ) : (
+                  <p className={styles.muted}>
+                    {doc.individual} är sparad.
+                    {redo &&
+                      " Kopian på kaninen ersätts när du bekräftar."}{" "}
+                    Kopian på kaninen är det som syns innanför ramen; utan ram
+                    är den hela fotot. Dra ramen och dess hörn så att säljarens
+                    och köparens uppgifter hamnar utanför. Täck det som ändå
+                    syns innanför ramen med svarta rutor. Du kan också välja
+                    ramen eller en ruta och använda piltangenterna (Skift ändrar
+                    storleken).
+                  </p>
+                )}
                 {checking && doc.checked && doc.status === "sparad" && (
                   <p className={styles.muted}>
                     Kontrollerat:{" "}
@@ -1130,61 +1146,67 @@ export function WorkView({
                 )}
                 {mayMask ? (
                   <>
-                    <div className={styles.row}>
-                      {copyFrame ? (
-                        <button
-                          type="button"
-                          className="sb-btn sb-btn-secondary sb-btn-sm"
-                          onClick={() => setCopyFrame(null)}
-                        >
-                          Ta bort ramen
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="sb-btn sb-btn-secondary sb-btn-sm"
-                          onClick={() => setCopyFrame(UPPER_TWO_THIRDS)}
-                        >
-                          Lägg till ram
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        disabled={rects.length >= MAX_RECTS}
-                        onClick={() => {
-                          setRects((rs) => [
-                            ...rs,
-                            { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
-                          ]);
-                          setSelectedRect(rects.length);
-                        }}
-                      >
-                        Lägg till ruta
-                      </button>
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        disabled={selectedRect === null}
-                        onClick={() => {
-                          setRects((rs) =>
-                            rs.filter((_, j) => j !== selectedRect),
-                          );
-                          setSelectedRect(null);
-                        }}
-                      >
-                        Ta bort vald ruta
-                      </button>
-                    </div>
-                    {rects.length === 0 && !crops(copyFrame) && (
-                      <label className={styles.row}>
-                        <input
-                          type="checkbox"
-                          checked={noPersonalData}
-                          onChange={(e) => setNoPersonalData(e.target.checked)}
-                        />
-                        Fotot visar inga säljar- eller köparuppgifter
-                      </label>
+                    {unmasked ? null : (
+                      <>
+                        <div className={styles.row}>
+                          {copyFrame ? (
+                            <button
+                              type="button"
+                              className="sb-btn sb-btn-secondary sb-btn-sm"
+                              onClick={() => setCopyFrame(null)}
+                            >
+                              Ta bort ramen
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="sb-btn sb-btn-secondary sb-btn-sm"
+                              onClick={() => setCopyFrame(UPPER_TWO_THIRDS)}
+                            >
+                              Lägg till ram
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            disabled={rects.length >= MAX_RECTS}
+                            onClick={() => {
+                              setRects((rs) => [
+                                ...rs,
+                                { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
+                              ]);
+                              setSelectedRect(rects.length);
+                            }}
+                          >
+                            Lägg till ruta
+                          </button>
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            disabled={selectedRect === null}
+                            onClick={() => {
+                              setRects((rs) =>
+                                rs.filter((_, j) => j !== selectedRect),
+                              );
+                              setSelectedRect(null);
+                            }}
+                          >
+                            Ta bort vald ruta
+                          </button>
+                        </div>
+                        {rects.length === 0 && !crops(copyFrame) && (
+                          <label className={styles.row}>
+                            <input
+                              type="checkbox"
+                              checked={noPersonalData}
+                              onChange={(e) =>
+                                setNoPersonalData(e.target.checked)
+                              }
+                            />
+                            Fotot visar inga säljar- eller köparuppgifter
+                          </label>
+                        )}
+                      </>
                     )}
                     <label className={styles.row}>
                       <input
@@ -1207,7 +1229,8 @@ export function WorkView({
                         disabled={
                           pending ||
                           drawn !== doc.id ||
-                          (rects.length === 0 &&
+                          (!unmasked &&
+                            rects.length === 0 &&
                             !crops(copyFrame) &&
                             !noPersonalData)
                         }
@@ -1219,10 +1242,10 @@ export function WorkView({
                                 doc.id,
                                 rotation,
                                 straighten,
-                                toApiRects(rects),
-                                copyFrame,
+                                unmasked ? [] : toApiRects(rects),
+                                unmasked ? null : copyFrame,
                                 mode,
-                                noPersonalData,
+                                unmasked || noPersonalData,
                                 matches,
                               ),
                             (d) => {
@@ -1232,7 +1255,9 @@ export function WorkView({
                           )
                         }
                       >
-                        Bekräfta maskningen och nästa
+                        {unmasked
+                          ? "Bekräfta kopian och nästa"
+                          : "Bekräfta maskningen och nästa"}
                       </button>
                       {redo && (
                         <button

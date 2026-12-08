@@ -334,6 +334,12 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
   annat: "Annat",
 };
 
+/**
+ * The new certificates have no boxes for the seller and the buyer: their copy is the whole photo, never masked
+ * (Jonas 2026-12-08). An old one, or one whose format is not set, is masked.
+ */
+export const UNMASKED_FORMATS = ["intyg_b", "digitalt_v2"];
+
 export const CERT_FORMAT_LABEL: Record<string, string> = {
   handskrivet: "Handskrivet (grönt)",
   datorskrivet: "Datorskrivet",
