@@ -427,7 +427,10 @@
       "toLitters": "Open Litters in My herd",
       "onlyFor": "Only the rabbit's owner, the breeder and the genebank manager can download the certificate.",
       "notInDemo": "The certificate is not shown in the test environment.",
-      "issued": "Issued {{date}}"
+      "issued": "Issued {{date}}",
+      "correct": "Correct the certificate",
+      "corrected": "The certificate has been corrected.",
+      "correctNote": "Correct the certificate when the breeder cannot or may not do it. The breeder remains the attester, and the new certificate gets a Corrected by line with your name."
     },
     "sexRequest": {
       "asks": "{{sender}} asks to change the sex from {{before}} to {{after}} (case {{item}}, {{date}}).",

@@ -1775,6 +1775,17 @@ class User(BaseModel, UserMixin):
         """
         return self.owns_herd_of(individual.origin_herd)
 
+    def can_correct_certificate(self, individual):
+        """
+        May correct the rabbit's digital certificate when the breeder cannot or may not (#375, Jonas 2026-12-07): the
+        genebank manager of its origin genebank, or admin. The breeder stays the attester and the corrector gets a line
+        of her own. Someone with access to the origin herd is the breeder and updates the certificate instead.
+        """
+        herd = individual.origin_herd
+        if herd is None or self.can_issue_certificate(individual):
+            return False
+        return self.is_admin or herd.genebank_id in (self.is_manager or [])
+
     def can_view_certificate(self, individual):
         """Who may download or preview the certificate (ADR-0016): the
         current owner, the breeder (origin herd), the genebank's manager
