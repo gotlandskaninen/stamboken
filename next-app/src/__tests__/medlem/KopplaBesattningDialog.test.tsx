@@ -438,8 +438,12 @@ describe("Ny besättning", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText(/Bokstaven M läggs till/)).toBeInTheDocument();
     expect(button("Visa vad kopplingen ger")).toBeDisabled();
-    fireEvent.change(number, { target: { value: "M40" } });
-    expect(button("Visa vad kopplingen ger")).toBeDisabled();
+    for (const bad of ["M40", "040"]) {
+      fireEvent.change(number, { target: { value: bad } });
+      expect(button("Visa vad kopplingen ger")).toBeDisabled();
+      expect(number).toHaveAttribute("aria-invalid", "true");
+      expect(number).toHaveAccessibleDescription(/utan nolla först/);
+    }
     fireEvent.change(number, { target: { value: "40" } });
     fireEvent.change(screen.getByLabelText("Besättningsnamn"), {
       target: { value: " Nya gården " },

@@ -283,6 +283,7 @@ export function KopplaBesattningDialog({
   };
 
   const ready = create ? !!chosen && HERD_NUMBER.test(number) : !!selected;
+  const badNumber = number !== "" && !HERD_NUMBER.test(number); // say why the button stays grey
   const confirmLabel = create ? "Skapa och koppla" : "Koppla";
   const submit = () => {
     if (!ready) return;
@@ -408,17 +409,25 @@ export function KopplaBesattningDialog({
                   <div className={styles.herdNumber}>
                     <span aria-hidden="true">{letter}</span>
                     <input
-                      className="sb-input"
+                      className={`sb-input ${badNumber ? ds["ad-input-error"] : ""}`}
                       id="herd-new-number"
                       inputMode="numeric"
+                      aria-invalid={badNumber}
                       aria-describedby="herd-new-number-hint"
                       value={number}
                       disabled={pending}
                       onChange={(e) => setNumber(e.target.value.trim())}
                     />
                   </div>
-                  <p id="herd-new-number-hint" className={ds["ad-field-hint"]}>
-                    Bara siffrorna. Bokstaven {letter} läggs till automatiskt.
+                  <p
+                    id="herd-new-number-hint"
+                    className={
+                      badNumber ? ds["ad-field-error"] : ds["ad-field-hint"]
+                    }
+                  >
+                    {badNumber
+                      ? `Skriv bara siffror, högst nio och utan nolla först. Bokstaven ${letter} läggs till automatiskt.`
+                      : `Bara siffrorna. Bokstaven ${letter} läggs till automatiskt.`}
                   </p>
                 </div>
                 <div>
