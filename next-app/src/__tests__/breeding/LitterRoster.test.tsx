@@ -399,13 +399,36 @@ describe("LitterRoster kits without a suggested number", () => {
     });
     render(
       <LitterRoster
-        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 9 }}
+        breeding={{
+          id: 1,
+          birth_date: "2025-01-10",
+          litter_size: 9,
+          litter_number: 1,
+        }}
         herdId="G1"
       />,
     );
     const rows = await screen.findAllByTestId("kit-row");
     const full = rows.map((r) => r.textContent?.includes("Kullen är full"));
     expect(full).toEqual([false, false, true]);
+  });
+
+  it("gives an open row of a litter without a number Registrera and a dash", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [{ ...kit(1), provisional_number: null }],
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 1 }}
+        herdId="G1"
+      />,
+    );
+    const [row] = await screen.findAllByTestId("kit-row");
+    expect(row.textContent).not.toContain("Kullen är full");
+    expect(
+      within(row).getByRole("button", { name: /Registrera/ }),
+    ).toBeTruthy();
   });
 });
 
@@ -778,6 +801,62 @@ describe("LitterRoster as a ledger", () => {
       screen.getByRole("button", { name: "+ Lägg till ungar" }),
     ).toBeTruthy();
     expect(screen.queryByText("Inte tillagd i kullistan")).toBeNull();
+  });
+});
+
+describe("LitterRoster questions, full litters and undo", () => {
+  const litter = { id: 1, birth_date: "2025-01-10", litter_size: 3 };
+  const drag = () =>
+    act(() => {
+      dnd.onBeforeDragStart({});
+      dnd.onDragEnd({
+        draggableId: "1",
+        source: { index: 0, droppableId: "litter-roster-1" },
+        destination: { index: 1, droppableId: "litter-roster-1" },
+      });
+    });
+  const named = (id: number) => ({ ...kit(id), label: `Unge ${id}` });
+
+  it("sends the registered rows of the roster the question was asked on", async () => {
+    getLitterRoster.mockResolvedValueOnce({
+      success: true,
+      data: [named(1), named(2), kit(3, "registered", { number: "G1-2513" })],
+    });
+    // Someone registers another kit before Ja is clicked
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [named(1), kit(2, "registered", { number: "G1-2512" }), named(3)],
+    });
+    reorderRoster.mockResolvedValue({ success: true, data: null });
+    const { rerender } = render(<LitterRoster breeding={litter} herdId="G1" />);
+    await screen.findAllByTestId("kit-row");
+    drag();
+    const dialog = await screen.findByRole("dialog");
+    // A read between the question and Ja: kit 2 is registered now, kit 3 open
+    rerender(
+      <LitterRoster
+        breeding={{ ...litter, individuals: [{ number: "G1-2512" }] }}
+        herdId="G1"
+      />,
+    );
+    await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ja, flytta" }));
+    await waitFor(() => expect(reorderRoster).toHaveBeenCalled());
+    expect(reorderRoster.mock.calls[0][3]).toEqual([3]);
+  });
+
+  it("asks nothing and reorders at once when the litter is full", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      full: true,
+      data: [named(1), named(2), named(3)],
+    });
+    reorderRoster.mockResolvedValue({ success: true, data: null });
+    render(<LitterRoster breeding={litter} herdId="G1" />);
+    await screen.findAllByTestId("kit-row");
+    drag();
+    await waitFor(() => expect(reorderRoster).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
@@ -1337,7 +1416,9 @@ describe("LitterRoster promote dialog", () => {
   it("offers no next kit when the litter has no number left for it", async () => {
     const full = { ...kit(2), provisional_number: null };
     getLitterRoster.mockResolvedValue({ success: true, data: [kit(1), full] });
-    render(<LitterRoster breeding={litter} herdId="G1" />);
+    render(
+      <LitterRoster breeding={{ ...litter, litter_number: 1 }} herdId="G1" />,
+    );
     fireEvent.click(
       (await screen.findAllByRole("button", { name: "Registrera" }))[0],
     );
@@ -1357,7 +1438,9 @@ describe("LitterRoster promote dialog", () => {
         { ...kit(2), provisional_number: null },
       ],
     });
-    render(<LitterRoster breeding={litter} herdId="G1" />);
+    render(
+      <LitterRoster breeding={{ ...litter, litter_number: 1 }} herdId="G1" />,
+    );
     fireEvent.click(
       (await screen.findAllByRole("button", { name: "Registrera" }))[0],
     );
@@ -1391,6 +1474,40 @@ describe("LitterRoster undo of a deleted kit", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
     await screen.findByText("Kunde inte återskapa ungen");
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
+  });
+});
+
+describe("LitterRoster undo restores the order", () => {
+  it("sends restore with the registered rows when a deleted kit comes back", async () => {
+    const registered = kit(9, "registered", { number: "G1-2519" });
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), registered],
+    });
+    addBunnies.mockResolvedValue({ success: true, data: [kit(5)] });
+    reorderRoster.mockResolvedValue({ success: true, data: null });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Redigera unge \d+$/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ta bort ungen" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
+    await waitFor(() =>
+      expect(reorderRoster).toHaveBeenCalledWith(
+        1,
+        expect.any(Array),
+        "prod",
+        [9],
+        true,
+      ),
+    );
   });
 });
 

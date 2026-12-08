@@ -131,6 +131,7 @@ export function BunnyEditDialog({
         );
         if (res.success) onSaved(bunny.fate);
         else if (res.errorTitle === "roster_changed") {
+          setSwapWith(""); // the kit meant may be registered by now
           setError(res.error);
           onRosterChanged?.();
         } else setError(t("litterRoster.errorReorder"));

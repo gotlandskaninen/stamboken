@@ -188,6 +188,8 @@ interface RowAsk {
   sexDiff: boolean;
   colorDiff: boolean;
   fateDiff: boolean;
+  /** The answer to a number conflict that the question interrupts */
+  resolution?: NumberResolution;
 }
 
 const isSex = (s: string | null | undefined): s is "male" | "female" =>
@@ -384,7 +386,8 @@ export function RegisterRabbitDialog({
   }, [open, herdId]);
 
   // Paper: Stamboken's number for what the paper says (the dry run), shown once it is typed
-  useEffect(() => {
+  const checkReq = useRef(0);
+  const runNumberCheck = useCallback(async () => {
     const litter = breedingId
       ? { breeding_id: breedingId }
       : motherNumber && fatherNumber && birthDateIso
@@ -394,25 +397,19 @@ export function RegisterRabbitDialog({
             birth_date: birthDateIso,
           }
         : null;
-    if (!open || !paper || !paperNumberReady || litter === null) return;
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      const result = await checkIndividualNumber(
-        {
-          ...litter,
-          paper_number: paperNumber.trim(),
-          ...(bunny ? { bunny_id: bunny.id } : {}),
-        },
-        mode,
-      );
-      if (!cancelled) setNumberCheck(result.success ? result.data : null);
-    }, 400);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    if (!paper || !paperNumberReady || litter === null) return;
+    const req = ++checkReq.current;
+    const result = await checkIndividualNumber(
+      {
+        ...litter,
+        paper_number: paperNumber.trim(),
+        ...(bunny ? { bunny_id: bunny.id } : {}),
+      },
+      mode,
+    );
+    if (req === checkReq.current)
+      setNumberCheck(result.success ? result.data : null);
   }, [
-    open,
     paper,
     paperNumber,
     paperNumberReady,
@@ -423,6 +420,14 @@ export function RegisterRabbitDialog({
     bunny,
     mode,
   ]);
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(runNumberCheck, 400);
+    return () => {
+      clearTimeout(timer);
+      checkReq.current++; // an answer still on its way is for an older paper number
+    };
+  }, [open, runNumberCheck]);
 
   // A litter's count alive at 6 weeks is asked for when missing or only preliminary: the certificate's replaces it
   const needsCount =
@@ -465,6 +470,9 @@ export function RegisterRabbitDialog({
     setSelectedPosition(null);
   };
 
+  // Captured once at mount, as the litter list does: the age in a refusal needs no clock tick
+  const [nowMs] = useState(Date.now);
+
   // What the server's refusal says: its Swedish sentence where nothing here words it better
   const translateError = (raw: string, title?: string): string => {
     switch (title || raw) {
@@ -479,7 +487,7 @@ export function RegisterRabbitDialog({
         if (!Number.isNaN(birthMs)) {
           const days = Math.max(
             0,
-            42 - Math.floor((Date.now() - birthMs) / 86400000),
+            42 - Math.floor((nowMs - birthMs) / 86400000),
           );
           return t("litterRoster.registerDisabledAge", { days });
         }
@@ -557,8 +565,12 @@ export function RegisterRabbitDialog({
               sex: sex || null,
               // A paper certificate takes the paper's position (the API decides)
               position: unlocked && !paper ? selectedPosition : undefined,
-              ...(suggestion?.rows
-                ? { expected_row: targetRow()?.id ?? 0 }
+              // the row and, for a digital certificate, the number the dialog showed
+              ...(suggestion
+                ? { expected_row: targetRow(resolution)?.id ?? 0 }
+                : {}),
+              ...(suggestion && !paper && previewNumber
+                ? { expected_number: previewNumber }
                 : {}),
               without_photo_reason: withoutPhotoReason,
             },
@@ -602,9 +614,16 @@ export function RegisterRabbitDialog({
     setConflict(null);
     // the mating changed since it was named: show the current one before the user saves again
     if (result.errorTitle === "mating_changed") await fetchSuggestion();
-    if (result.errorTitle === "row_changed") await fetchSuggestion();
-    if (rowMode && result.errorTitle === "number_changed" && result.errorNumber)
-      setRowNumber(result.errorNumber);
+    if (result.errorTitle === "row_changed") {
+      await fetchSuggestion();
+      await runNumberCheck(); // the paper's answer may have named the row that moved
+    }
+    if (!rowMode && result.errorTitle === "number_changed")
+      await fetchSuggestion();
+    if (rowMode && result.errorTitle === "number_changed") {
+      if (result.errorNumber) setRowNumber(result.errorNumber);
+      await runNumberCheck();
+    }
     if (result.errorTitle === "litter_order_conflict" && breeding?.birth_date) {
       const year = Number(String(breeding.birth_date).substring(0, 4));
       // The server answers the renumber's own list for this litter, in the litter's own year (#397)
@@ -653,11 +672,18 @@ export function RegisterRabbitDialog({
 
   // Without a named row: the row that holds the number the rabbit will get, if its details differ
   // The kullista row (if any) that holds the position the rabbit will get
-  const targetRow = () => {
+  const targetRow = (resolution?: NumberResolution) => {
     const stamboken = numberCheck?.stamboken_number;
     const paperPos = Number(paperNumber.trim().slice(-1));
-    const pos =
-      showUnlocked && selectedPosition != null
+    // A number conflict was answered: the row is the one that number stands on
+    const accepted = resolution
+      ? resolution.choice === "use_stamboken_number"
+        ? resolution.expected_number
+        : paperNumber.trim()
+      : null;
+    const pos = accepted
+      ? Number(accepted.slice(-1))
+      : showUnlocked && selectedPosition != null
         ? selectedPosition
         : paper
           ? stamboken
@@ -669,8 +695,8 @@ export function RegisterRabbitDialog({
     return suggestion?.rows?.find((r) => r.position === pos);
   };
 
-  const rowMismatch = (): RowAsk | null => {
-    const entry = targetRow();
+  const rowMismatch = (resolution?: NumberResolution): RowAsk | null => {
+    const entry = targetRow(resolution);
     if (!entry) return null;
     const sexDiff = !!entry.observed_sex && entry.observed_sex !== sex;
     const colorDiff =
@@ -678,13 +704,13 @@ export function RegisterRabbitDialog({
       entry.observed_color.trim().toLowerCase() !== color.trim().toLowerCase();
     const fateDiff = entry.fate !== "undecided";
     return sexDiff || colorDiff || fateDiff
-      ? { entry, sexDiff, colorDiff, fateDiff }
+      ? { entry, sexDiff, colorDiff, fateDiff, resolution }
       : null;
   };
 
   const handleSubmit = (resolution?: NumberResolution, rowChecked = false) => {
-    if (!rowMode && !resolution && !rowChecked) {
-      const mismatch = rowMismatch();
+    if (!rowMode && !rowChecked) {
+      const mismatch = rowMismatch(resolution);
       if (mismatch) {
         setRowAsk(mismatch);
         return;
@@ -1614,8 +1640,9 @@ export function RegisterRabbitDialog({
             <Button
               variant="contained"
               onClick={() => {
+                const { resolution } = rowAsk;
                 setRowAsk(null);
-                handleSubmit(undefined, true);
+                handleSubmit(resolution, true);
               }}
             >
               {t("addRabbit.rowYes")}

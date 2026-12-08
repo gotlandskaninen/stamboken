@@ -300,6 +300,8 @@ export async function registerIndividual(
     registration_key?: string;
     /** The kullista row (bunny id, 0 for none) the dialog thinks holds the number: another one is a 409 row_changed */
     expected_row?: number;
+    /** A digital certificate: the number the dialog showed; another one is a 409 number_changed */
+    expected_number?: string;
   },
   env: Mode,
 ): Promise<
@@ -538,17 +540,24 @@ export interface RosterBunny {
 }
 
 // unlisted: the litter's rabbits without a roster row (migrated, or added with "Lägg till kanin")
-export async function getLitterRoster(
-  breedingId: number,
-): Promise<
-  ActionResult<RosterBunny[]> & { unlisted?: Record<string, unknown>[] }
+export async function getLitterRoster(breedingId: number): Promise<
+  ActionResult<RosterBunny[]> & {
+    unlisted?: Record<string, unknown>[];
+    full?: boolean;
+  }
 > {
   try {
     const result = await fetchApi<{
       roster: RosterBunny[];
       unlisted: Record<string, unknown>[];
+      full?: boolean;
     }>(`/v2/breeding/${breedingId}/roster`);
-    return { success: true, data: result.roster, unlisted: result.unlisted };
+    return {
+      success: true,
+      data: result.roster,
+      unlisted: result.unlisted,
+      full: !!result.full,
+    };
   } catch (e) {
     if (e instanceof ApiError) {
       return { success: false, error: e.detail };
@@ -627,13 +636,19 @@ export async function reorderRoster(
   env: Mode,
   /** The ids of the registered rows the client shows: another set is a 409 roster_changed */
   seenRegistered?: number[],
+  /** Apply the order as sent: registered rows are not pinned (undo of a delete) */
+  restore?: boolean,
 ): Promise<ActionResult<RosterBunny[] | null> & { errorTitle?: string }> {
   try {
     const result = await fetchApi<{ roster: RosterBunny[] }>(
       `/v2/breeding/${breedingId}/roster/reorder`,
       {
         method: "POST",
-        body: JSON.stringify({ order, seen_registered: seenRegistered }),
+        body: JSON.stringify({
+          order,
+          seen_registered: seenRegistered,
+          ...(restore ? { restore: true } : {}),
+        }),
         expectedMode: env,
       },
     );

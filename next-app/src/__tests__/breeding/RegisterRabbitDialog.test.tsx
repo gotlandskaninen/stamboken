@@ -255,7 +255,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     expect(registerIndividual.mock.calls[0][0].expected_row).toBe(55);
   }, 20000);
 
-  it("sends expected_row 0 when no row holds the number, and nothing without rows", async () => {
+  it("sends expected_row 0 when no row holds the number, and also when there are no rows", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,
       data: { ...suggestion, rows: [kitRow(56, 2)] },
@@ -271,10 +271,25 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     });
     registerIndividual.mockResolvedValue({ success: false, error: "x" });
     await fillLitterAndSave();
-    expect(registerIndividual.mock.calls[0][0]).not.toHaveProperty(
-      "expected_row",
-    );
+    expect(registerIndividual.mock.calls[0][0].expected_row).toBe(0);
   }, 30000);
+
+  it("sends the number it showed for a digital certificate, and reloads on number_changed", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: suggestion,
+    });
+    registerIndividual.mockResolvedValue({
+      success: false,
+      error: "Numret har ändrats, det är nu G1-2512.",
+      errorTitle: "number_changed",
+      errorNumber: "G1-2512",
+    });
+    await fillLitterAndSave();
+    expect(registerIndividual.mock.calls[0][0].expected_number).toBe("G1-2511");
+    await screen.findByText(/Numret har ändrats/);
+    expect(suggestIndividualNumber).toHaveBeenCalledTimes(2);
+  }, 20000);
 
   it("shows the server's text on row_changed and reads the rows again", async () => {
     suggestIndividualNumber.mockResolvedValue({

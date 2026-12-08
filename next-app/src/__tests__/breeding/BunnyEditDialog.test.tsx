@@ -117,6 +117,24 @@ describe("BunnyEditDialog Byt nummer med", () => {
     expect(onRosterChanged).toHaveBeenCalled();
   });
 
+  it("clears the choice after roster_changed so a second Spara swaps nothing", async () => {
+    open();
+    reorderRoster.mockResolvedValueOnce({
+      success: false,
+      error: "Kullistan har ändrats av någon annan.",
+      errorTitle: "roster_changed",
+    });
+    fireEvent.mouseDown(
+      screen.getByRole("combobox", { name: "Byt nummer med" }),
+    );
+    fireEvent.click(screen.getByRole("option", { name: /Stina/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await screen.findByText("Kullistan har ändrats av någon annan.");
+    fireEvent.click(await screen.findByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(patchBunny).toHaveBeenCalledTimes(2));
+    expect(reorderRoster).toHaveBeenCalledTimes(1);
+  });
+
   it("sends no order without a choice", async () => {
     const onSaved = open();
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
