@@ -641,10 +641,6 @@ def register_rabbit(
     certificate_choice_problem(certificate_type, paper_certificate, paper_number, resolution)
     if certificate_type == "paper":
         scope.paper_outside(paper_number)
-        if digital_holder(paper_certificate) is not None:  # a digital certificate is never a paper one (IR-20)
-            if genebank is not None:
-                raise scope.unusable("paper")
-            raise RosterActionError(409, "Conflict", DIGITAL_AS_PAPER, field="paper_certificate")
         # The report's path skips number_check's lookup: the same trimmed match here, before anything is written
         if (
             genebank is not None
@@ -770,7 +766,12 @@ def register_rabbit(
                 if known is not None:
                     return Registered(known, breeding, False, None, True)
 
-            # 5. Digital: again on the locked litter, and not on a litter count that is still preliminary
+            # 5. Digital: again on the locked litter, and not on a litter count that is still preliminary. A paper
+            # number is never a digital certificate's (IR-20): told only after the right and a retry are decided
+            if certificate_type == "paper" and digital_holder(paper_certificate) is not None:
+                if genebank is not None:
+                    raise scope.unusable("paper")
+                raise RosterActionError(409, "Conflict", DIGITAL_AS_PAPER, field="paper_certificate")
             if certificate_type == "digital":
                 if refusal := digital_certificate_refusal(actor, herd):
                     raise RosterActionError(*refusal)

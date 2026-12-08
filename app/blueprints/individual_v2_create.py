@@ -62,6 +62,12 @@ def create_individual():
     return register_individual(form)
 
 
+@individual_v2_create_bp.errorhandler(413)
+def too_large(_exc):
+    """A photo over MAX_FILE_REQUEST (werkzeug's 413 is HTML) as problem+json, as the queue's upload."""
+    return problem(413, "Payload Too Large", "Filen är för stor. Max 25 MB.")
+
+
 @individual_v2_create_bp.route("/v2/individual/intygsfoto", methods=["POST"])
 @json_login_required
 # Every request counts, refused or not: a refused upload is decoded all the same.

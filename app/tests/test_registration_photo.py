@@ -149,9 +149,12 @@ class PhotoTest(ShortcutMixin, InboxTest):
         self.login("owner")
         before = self._written()
         response = self.client.post(URL, json=self._body(photo_item_id=theirs, attested=True))
-        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertEqual(response.status_code, 409, response.get_json())
         self.assertEqual(response.get_json()["field"], "photo")
         self.assertNotIn("rapport", response.get_json()["detail"])
+        # another's item is never locked, and answers as one that does not exist: nothing tells it exists
+        missing = self.client.post(URL, json=self._body(photo_item_id=theirs + 1000, attested=True))
+        self.assertEqual((missing.status_code, missing.get_json()["detail"]), (409, response.get_json()["detail"]))
         body = self.held()
         self.assertEqual(self.client.post(URL, json=body).status_code, 201)
         other = {"registration_key": str(uuid.uuid4()), "paper_certificate": "SC-2", "paper_number": "G1-2512"}

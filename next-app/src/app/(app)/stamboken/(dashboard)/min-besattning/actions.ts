@@ -313,7 +313,7 @@ export async function registerIndividual(
     without_photo_reason?: string;
     /** Papper (#463): the uploaded photo of the certificate, and that the member has checked the entries against it */
     photo_item_id?: number;
-    attested?: true;
+    attested?: boolean;
     /** Lägg till kanin: the open mating the dialog named, null for none (#352) */
     open_mating_id?: number | null;
     /** One per registration: a retry after a lost answer finds its rabbit instead of making another */
@@ -705,7 +705,7 @@ export interface PromotePayload {
   litter_size6w?: number;
   registration_key?: string;
   photo_item_id?: number;
-  attested?: true;
+  attested?: boolean;
   sex?: string;
   name?: string;
   color?: string;

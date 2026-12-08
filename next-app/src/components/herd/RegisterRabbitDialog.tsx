@@ -507,7 +507,8 @@ export function RegisterRabbitDialog({
   }, [askFocus]);
   // Registrera: the photo is uploaded and the tick is set, or the first missing one says so
   const photoAndTickReady = () => {
-    if (!needsPhoto) return true;
+    // A retry after a lost answer: the server answers with the rabbit it made, or asks for the photo at the field
+    if (!needsPhoto || (pendingKey && photo.status === "tom")) return true;
     const missing = {
       photo: photo.status !== "klar",
       attested: !attested,
@@ -607,7 +608,9 @@ export function RegisterRabbitDialog({
       litter_size6w: litterSize6w ? parseInt(litterSize6w, 10) : undefined,
       registration_key,
       photo_item_id: needsPhoto ? photo.item_id : undefined,
-      attested: needsPhoto ? (true as const) : undefined,
+      // the box as it is now: the conflict dialogs send again without asking (the server refuses an unticked one)
+      attested:
+        needsPhoto && photo.item_id !== undefined ? attested : undefined,
     };
     let result;
     try {
@@ -895,7 +898,7 @@ export function RegisterRabbitDialog({
   const photoAsk =
     photo.status === "fel"
       ? photo.error
-      : asked.photo
+      : asked.photo && photo.status !== "klar"
         ? photo.status === "skickar"
           ? t("addRabbit.photoSending")
           : t("addRabbit.photoFirst")

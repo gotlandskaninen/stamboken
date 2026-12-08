@@ -619,6 +619,28 @@ describe("RegisterRabbitDialog with a pending registration key", () => {
     expect(registerIndividual.mock.calls[0][0].registration_key).toBe(KEY);
   }, 20000);
 
+  it("resends a paper registration without asking for the photo again: the server answers with the rabbit it made", async () => {
+    sessionStorage.setItem("registration-key:prod:G1:G1-1911:2025-05-10", KEY);
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    renderFull();
+    await typeColour();
+    choosePaper();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2521" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    const sent = registerIndividual.mock.calls[0][0];
+    expect(sent.registration_key).toBe(KEY);
+    expect(sent.certificate_type).toBe("paper");
+    expect(sent.photo_item_id).toBeUndefined();
+    expect(sent.attested).toBeUndefined();
+  }, 20000);
+
   it("keeps both certificate choices and Registrera when no certificate is left, so the original can be sent again", async () => {
     sessionStorage.setItem("registration-key:prod:G1:G1-1911:2025-05-10", KEY);
     suggestIndividualNumber.mockResolvedValue({

@@ -2,7 +2,7 @@
 The registration dialog's photo of the paper certificate (#463): one enforcement point for POST /v2/individual and
 POST /v2/bunny/<id>/promote. A member registering from paper attaches a photo (…/intygsfoto, a held `kontroll` item)
 and ticks that the data matches the paper; the registration binds it. Staff (admin, the genebank's manager) may
-register without one, with a reason (#334).
+register without one, as before; only they may give a reason for it (#334), which is then recorded.
 """
 
 from types import SimpleNamespace
@@ -56,11 +56,11 @@ def registration_photo(user, body):
     paper = body.get("certificate_type") == "paper"
     item = None
     if type(photo_item_id) is int:  # True is an int too
-        item = InboxItem.select().where(InboxItem.id == photo_item_id).for_update().first()
+        # Only the caller's own photo item is locked: another's is never held up, and reads as one that is gone
+        own = (InboxItem.sender_user == user.id) & (InboxItem.kind == "kontroll") & (InboxItem.ref_type == "individual")
+        item = InboxItem.select().where((InboxItem.id == photo_item_id) & own).for_update().first()
 
     def bind(individual):
-        if not (item.sender_user_id == user.id and (item.kind, item.ref_type) == ("kontroll", "individual")):
-            raise _photo_error(403, PHOTO_NOT_YOURS)
         if (item.ref_data or {}).get(inbox.PURPOSE) != inbox.HELD_RABBIT and item.ref_id is None:
             raise _photo_error(403, PHOTO_NOT_YOURS)  # held for a purchase notice, not for a rabbit
         try:
