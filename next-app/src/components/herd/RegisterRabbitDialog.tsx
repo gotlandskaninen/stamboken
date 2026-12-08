@@ -183,6 +183,13 @@ const storage = {
   },
 };
 
+interface RowAsk {
+  entry: NonNullable<IndividualNumberSuggestion["rows"]>[number];
+  sexDiff: boolean;
+  colorDiff: boolean;
+  fateDiff: boolean;
+}
+
 const isSex = (s: string | null | undefined): s is "male" | "female" =>
   s === "male" || s === "female";
 
@@ -275,6 +282,8 @@ export function RegisterRabbitDialog({
   const [isLoadingSuggestion, setIsLoadingSuggestion] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
+  // The kullista row that holds the number has other details: asked before it is replaced
+  const [rowAsk, setRowAsk] = useState<RowAsk | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
   const [renumber, setRenumber] = useState<RenumberFlow<ConflictState>>({
     phase: "closed",
@@ -472,8 +481,6 @@ export function RegisterRabbitDialog({
         }
         return t("litterRoster.registerTooYoung");
       }
-      case "out_of_order":
-        return t("litterRoster.registerOutOfOrder");
       case "sex_required":
         return t("addRabbit.errorSexRequired");
       case "color_required":
@@ -521,6 +528,7 @@ export function RegisterRabbitDialog({
             bunny.id,
             {
               ...fields,
+              expected_number: bunny.provisional_number,
               sex: sex || undefined,
               litter_size: needsBorn ? Number(litterSize) : undefined,
             },
@@ -633,7 +641,35 @@ export function RegisterRabbitDialog({
     return false;
   };
 
-  const handleSubmit = (resolution?: NumberResolution) => {
+  // Without a named row: the row that holds the number the rabbit will get, if its details differ
+  const rowMismatch = (): RowAsk | null => {
+    const stamboken = numberCheck?.stamboken_number;
+    const pos =
+      showUnlocked && selectedPosition != null
+        ? selectedPosition
+        : paper && stamboken
+          ? Number(stamboken.slice(-1))
+          : suggestion?.suggested_position;
+    const entry = suggestion?.rows?.find((r) => r.position === pos);
+    if (!entry) return null;
+    const sexDiff = !!entry.observed_sex && entry.observed_sex !== sex;
+    const colorDiff =
+      !!entry.observed_color &&
+      entry.observed_color.trim().toLowerCase() !== color.trim().toLowerCase();
+    const fateDiff = entry.fate !== "undecided";
+    return sexDiff || colorDiff || fateDiff
+      ? { entry, sexDiff, colorDiff, fateDiff }
+      : null;
+  };
+
+  const handleSubmit = (resolution?: NumberResolution, rowChecked = false) => {
+    if (!rowMode && !resolution && !rowChecked) {
+      const mismatch = rowMismatch();
+      if (mismatch) {
+        setRowAsk(mismatch);
+        return;
+      }
+    }
     startTransition(async () => {
       await doRegister(resolution);
     });
@@ -665,7 +701,7 @@ export function RegisterRabbitDialog({
         : null;
     if (result?.success || (fresh?.success && fresh.data.consistent)) {
       setRenumber({ phase: "closed" });
-      handleSubmit();
+      handleSubmit(undefined, true);
     } else if (fresh?.success) {
       // The new list, renumbered on the next confirm
       setRenumber({
@@ -733,6 +769,7 @@ export function RegisterRabbitDialog({
     if (isPending || renumber.phase === "renumbering") return true;
     if (conflict) setConflict(null);
     else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
+    else if (rowAsk) setRowAsk(null);
     else if (unlockDialogOpen) setUnlockDialogOpen(false);
     else if (infoAnchor) setInfoAnchor(null);
     else if (colorOpen.current) colorOpen.current();
@@ -1064,9 +1101,7 @@ export function RegisterRabbitDialog({
                     letterSpacing: 0.5,
                   }}
                 >
-                  {rowMode && !paper
-                    ? t("litterRoster.provisionalNumber")
-                    : t("addRabbit.individualNumber")}
+                  {t("addRabbit.individualNumber")}
                 </Typography>
                 <Typography
                   variant="body1"
@@ -1506,6 +1541,70 @@ export function RegisterRabbitDialog({
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Another row's details: Registrera ändå replaces its sex and colour */}
+      {rowAsk && (
+        <Dialog
+          open
+          onClose={() => setRowAsk(null)}
+          aria-labelledby="row-ask-title"
+        >
+          <DialogTitle id="row-ask-title">
+            {t("addRabbit.rowTitle")}
+          </DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              {t("addRabbit.rowHolds", {
+                number: previewNumber ?? "",
+                row: rowAsk.entry.row,
+                kit: rowAsk.entry.label || t("addRabbit.rowKit"),
+                sex: rowAsk.entry.observed_sex
+                  ? ` (${t(rowAsk.entry.observed_sex === "male" ? "litterRoster.kitMale" : "litterRoster.kitFemale")})`
+                  : "",
+              })}
+            </DialogContentText>
+            {rowAsk.sexDiff && (
+              <DialogContentText>
+                {t(
+                  sex === "male"
+                    ? "addRabbit.rowSexMale"
+                    : "addRabbit.rowSexFemale",
+                )}
+              </DialogContentText>
+            )}
+            {rowAsk.colorDiff && (
+              <DialogContentText>
+                {t("addRabbit.rowColor", { color })}
+              </DialogContentText>
+            )}
+            {rowAsk.fateDiff && (
+              <DialogContentText>
+                {t("addRabbit.rowFate", {
+                  row: rowAsk.entry.row,
+                  fate: t(`bunny.fate.${rowAsk.entry.fate}`).toLowerCase(),
+                })}
+              </DialogContentText>
+            )}
+            <DialogContentText>
+              {t("addRabbit.rowReplace", { row: rowAsk.entry.row })}
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setRowAsk(null)} variant="outlined">
+              {t("addRabbit.cancel")}
+            </Button>
+            <Button
+              variant="contained"
+              onClick={() => {
+                setRowAsk(null);
+                handleSubmit(undefined, true);
+              }}
+            >
+              {t("addRabbit.rowYes")}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
 
       {/* Global info-popover for per-field help texts */}
       <Popover

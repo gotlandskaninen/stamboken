@@ -21,12 +21,14 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import HistoryIcon from "@mui/icons-material/History";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { kitName, swapRows } from "@/components/herd/rosterRows";
 import AuditTimeline from "@/components/audit/AuditTimeline";
 import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 import {
   patchBunny,
   deleteBunny,
   getAuditHistory,
+  reorderRoster,
   type RosterBunny,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
@@ -34,9 +36,13 @@ interface BunnyEditDialogProps {
   open: boolean;
   bunny: RosterBunny;
   onClose: () => void;
-  onSaved: () => void;
+  /** The fate the row was saved with, so the roster can ask about moving the rows below up */
+  onSaved: (fate: RosterBunny["fate"]) => void;
   /** Called after a successful delete (instead of onSaved) so the roster can offer undo. */
   onDeleted: (bunny: RosterBunny) => void;
+  /** The litter's rows and the Nr of the first one, for "Byt nummer med" */
+  roster?: RosterBunny[];
+  firstPosition?: number;
 }
 
 const FATES = [
@@ -54,6 +60,8 @@ export function BunnyEditDialog({
   onClose,
   onSaved,
   onDeleted,
+  roster = [],
+  firstPosition = 1,
 }: BunnyEditDialogProps) {
   const { t } = useTranslation();
   const env = useMode();
@@ -66,6 +74,8 @@ export function BunnyEditDialog({
   );
   const [notes, setNotes] = useState(bunny.notes || "");
   const [fate, setFate] = useState<string>(bunny.fate);
+  // The id of the row to swap numbers with ("" none)
+  const [swapWith, setSwapWith] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Destructive action gets its own confirmation dialog — never a morphing
   // button next to Spara (confuses non-technical users about what happens).
@@ -82,6 +92,7 @@ export function BunnyEditDialog({
     setObservedColor(bunny.observed_color || "");
     setNotes(bunny.notes || "");
     setFate(bunny.fate);
+    setSwapWith("");
     setError(null);
     setConfirmOpen(false);
     setShowHistory(false);
@@ -104,13 +115,31 @@ export function BunnyEditDialog({
         },
         env,
       );
-      if (result.success) {
-        onSaved();
-      } else {
+      if (!result.success) {
         setError(t("bunnyEdit.errorSave"));
+      } else if (swapWith) {
+        // Registered rows stay where they are: the server pins them
+        const swapped = swapRows(roster, bunny.id, Number(swapWith));
+        const res = await reorderRoster(
+          bunny.breeding_id,
+          swapped.map((b) => b.id),
+          env,
+        );
+        if (res.success) onSaved(bunny.fate);
+        else setError(t("litterRoster.errorReorder"));
+      } else {
+        onSaved(fate as RosterBunny["fate"]);
       }
     });
   };
+
+  const swapOptions = bunny.individual
+    ? []
+    : roster.flatMap((b, i) =>
+        b.individual || b.id === bunny.id
+          ? []
+          : [{ b, name: kitName(b, firstPosition + i, t) }],
+      );
 
   const handleDelete = () => {
     setError(null);
@@ -188,6 +217,23 @@ export function BunnyEditDialog({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
+          {swapOptions.length > 0 && (
+            <TextField
+              label={t("bunnyEdit.swapWith")}
+              size="small"
+              select
+              fullWidth
+              value={swapWith}
+              onChange={(e) => setSwapWith(e.target.value)}
+            >
+              <MenuItem value="">{t("bunnyEdit.swapNone")}</MenuItem>
+              {swapOptions.map(({ b, name }) => (
+                <MenuItem key={b.id} value={String(b.id)}>
+                  {name}, {b.provisional_number ?? "–"}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
           <TextField
             label={t("bunnyEdit.fate")}
             size="small"

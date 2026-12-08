@@ -1177,3 +1177,131 @@ describe("RegisterRabbitDialog Registrera en till", () => {
     expect(second).not.toBe(first);
   }, 20000);
 });
+
+describe("RegisterRabbitDialog on a litter row that holds the number (no named row)", () => {
+  const open = async (rows: Record<string, unknown>[]) => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+        rows,
+      },
+    });
+    checkIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        stamboken_number: "G1-2511",
+        paper_number: "G1-2511",
+        status: "match",
+        conflicts: [],
+        choices: [],
+        actions: [],
+      },
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={{
+          id: 4,
+          birth_date: "2025-05-10",
+          litter_number: 1,
+          litter_size: 5,
+          litter_size6w: 3,
+        }}
+      />,
+    );
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    choosePaper();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2511" } },
+    );
+    await waitFor(() => expect(checkIndividualNumber).toHaveBeenCalled());
+    const save = screen.getByRole("button", { name: "Registrera" });
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    return save;
+  };
+
+  it("asks before replacing another sex, and registers on Registrera ändå", async () => {
+    const save = await open([
+      {
+        position: 1,
+        row: 3,
+        label: "Stina",
+        observed_sex: "male",
+        observed_color: "Viltgrå",
+        fate: "undecided",
+      },
+    ]);
+    fireEvent.click(save);
+    await screen.findByText("Raden i kullistan har andra uppgifter");
+    expect(
+      screen.getByText("G1-2511 hör till rad 3, Stina (hane)."),
+    ).toBeTruthy();
+    expect(screen.getByText("Kaninen du registrerar är en hona.")).toBeTruthy();
+    expect(
+      screen.getByText("Registrerar du den ersätts kön och färg på rad 3."),
+    ).toBeTruthy();
+    expect(registerIndividual).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Registrera ändå" }));
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledTimes(1));
+  }, 20000);
+
+  it("goes back to the form on Avbryt, and says the row's fate", async () => {
+    const save = await open([
+      {
+        position: 1,
+        row: 2,
+        label: null,
+        observed_sex: null,
+        observed_color: null,
+        fate: "died",
+      },
+    ]);
+    fireEvent.click(save);
+    await screen.findByText("G1-2511 hör till rad 2, en unge.");
+    expect(screen.getByText("Rad 2 är markerad som död.")).toBeTruthy();
+    const dialog = screen.getByRole("dialog", {
+      name: "Raden i kullistan har andra uppgifter",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Avbryt" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Raden i kullistan har andra uppgifter"),
+      ).toBeNull(),
+    );
+    expect(registerIndividual).not.toHaveBeenCalled();
+  }, 20000);
+
+  it("asks nothing for an empty open row", async () => {
+    const save = await open([
+      {
+        position: 1,
+        row: 1,
+        label: null,
+        observed_sex: null,
+        observed_color: null,
+        fate: "undecided",
+      },
+    ]);
+    fireEvent.click(save);
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByText("Raden i kullistan har andra uppgifter"),
+    ).toBeNull();
+  }, 20000);
+});

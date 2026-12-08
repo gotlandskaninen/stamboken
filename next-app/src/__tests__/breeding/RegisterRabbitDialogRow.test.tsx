@@ -480,11 +480,12 @@ describe("RegisterRabbitDialog after a registration", () => {
     }
   }, 20000);
 
-  it("closes on Avbryt after an out-of-order refusal", async () => {
+  it("sends the number it showed, and a number_changed refusal leaves the dialog open", async () => {
     promoteBunny.mockResolvedValue({
       success: false,
-      error: "Promote bunnies in slot order (lowest keeper first)",
-      errorTitle: "out_of_order",
+      error: "Radens nummer har ändrats, det är nu G1-2512.",
+      errorTitle: "number_changed",
+      errorNumber: "G1-2512",
     });
     const onClose = vi.fn();
     render(
@@ -497,7 +498,12 @@ describe("RegisterRabbitDialog after a registration", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
-    await screen.findByText("Måste registreras i ordning");
+    await screen.findByText("Radens nummer har ändrats, det är nu G1-2512.");
+    expect(promoteBunny).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ expected_number: "G1-2511" }),
+      "prod",
+    );
     const cancel = screen.getAllByRole("button", {
       name: "Avbryt",
     })[0] as HTMLButtonElement;

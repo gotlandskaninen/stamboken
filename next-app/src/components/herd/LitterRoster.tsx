@@ -12,6 +12,11 @@ import {
   Box,
   Button,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   IconButton,
   Snackbar,
   Tooltip,
@@ -35,7 +40,15 @@ import {
   reorderRoster,
   type RosterBunny,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
-import { isUndecided } from "@/components/herd/rosterRows";
+import {
+  hasData,
+  isUndecided,
+  kitName,
+  moveLast,
+  numberChanges,
+  pinRegistered,
+  type NumberChange,
+} from "@/components/herd/rosterRows";
 import { MbSex } from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning-ui";
 import styles from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning.module.css";
 
@@ -47,6 +60,17 @@ const BunnyEditDialog = dynamic(
   () => import("./BunnyEditDialog").then((m) => m.BunnyEditDialog),
   { ssr: false },
 );
+
+/** A question before the list is reordered: the rows that change number, then the answer Ja performs */
+interface RosterAsk {
+  title: string;
+  intro?: string;
+  changes: NumberChange[];
+  outro: string;
+  yes: string;
+  no: string;
+  order: RosterBunny[];
+}
 
 interface LitterRosterProps {
   breeding: {
@@ -90,6 +114,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   } | null>(null);
   // Kits picked to be marked Död (null: not choosing)
   const [markDeadIds, setMarkDeadIds] = useState<number[] | null>(null);
+  const [ask, setAsk] = useState<RosterAsk | null>(null);
   // Captured once at mount — stable for age-gate checks (no re-render on clock tick needed)
   const [nowMs] = useState(Date.now);
 
@@ -213,17 +238,38 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     if (result.destination.index === result.source.index) return;
     if (roster.map((b) => b.id).join() !== dragOrder.current) return;
     if (String(roster[result.source.index]?.id) !== result.draggableId) return;
-    const newRoster = Array.from(roster);
-    const [moved] = newRoster.splice(result.source.index, 1);
-    newRoster.splice(result.destination.index, 0, moved);
+    const dropped = Array.from(roster);
+    const [moved] = dropped.splice(result.source.index, 1);
+    dropped.splice(result.destination.index, 0, moved);
+    // The order the server applies: registered rows keep their place
+    const order = pinRegistered(roster, dropped);
+    // Only a kit with something typed in is asked about; the question leaves the list as it was until Ja
+    const changes = numberChanges(roster, order).filter((c) =>
+      hasData(c.bunny),
+    );
+    if (changes.length > 0) {
+      setAsk({
+        title: t("litterRoster.dragTitle"),
+        changes,
+        outro: t("litterRoster.dragQuestion"),
+        yes: t("litterRoster.dragYes"),
+        no: t("litterRoster.dragNo"),
+        order,
+      });
+      return;
+    }
+    doReorder(order);
+  };
+
+  const doReorder = (order: RosterBunny[]) => {
     // A read already running would put the old order back
     readSeq.current++;
-    setRoster(newRoster);
+    setRoster(order);
     startTransition(async () => {
       try {
         const res = await reorderRoster(
           breeding.id,
-          newRoster.map((b) => b.id),
+          order.map((b) => b.id),
           env,
         );
         if (!res.success) setReorderError(t("litterRoster.errorReorder"));
@@ -233,6 +279,36 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         // Read again either way: the roster as the server has it
         await fetchRoster();
       }
+    });
+  };
+
+  // The Nr a row stands on in the ledger
+  const nrOf = (b: RosterBunny) =>
+    unlisted.length + roster.findIndex((r) => r.id === b.id) + 1;
+
+  // Rows got a fate other than Obestämd: ask, every time, whether the open rows below move up
+  const offerMoveUp = (ids: number[], fate: RosterBunny["fate"]) => {
+    if (fate === "undecided" || ids.length === 0) return;
+    const marked = roster.map((b) => (ids.includes(b.id) ? { ...b, fate } : b));
+    const order = moveLast(marked, ids);
+    const changes = numberChanges(marked, order);
+    if (changes.length === 0) return;
+    const rows = roster.filter((b) => ids.includes(b.id));
+    const names = rows.map((b) => kitName(b, nrOf(b), t, false));
+    setAsk({
+      title: t("litterRoster.moveUpTitle"),
+      intro:
+        rows.length === 1
+          ? t("litterRoster.moveUpOne", {
+              name: names[0],
+              fate: t(`bunny.fate.${fate}`).toLowerCase(),
+            })
+          : t("litterRoster.moveUpMany", { names: names.join(", ") }),
+      changes,
+      outro: t("litterRoster.moveUpHint"),
+      yes: t("litterRoster.moveUpYes"),
+      no: t("litterRoster.moveUpNo"),
+      order,
     });
   };
 
@@ -293,20 +369,22 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
 
   const handleMarkDead = () => {
     startTransition(async () => {
+      const done: number[] = [];
       for (const id of deadChoice) {
         const res = await patchBunny(id, { fate: "died" }, env);
         if (!res.success) {
           setAddError(t("litterRoster.errorFate"));
           break;
         }
+        done.push(id);
       }
       setMarkDeadIds(null);
+      offerMoveUp(done, "died");
       await fetchRoster();
     });
   };
 
   const activeBunny = roster.find((b) => b.id === promoteBunnyId) ?? null;
-  const firstUndecided = roster.find(isUndecided);
   // The next kit after the one in the dialog, if the litter has a number for it
   const hasNextKit = roster.some(
     (b) =>
@@ -362,15 +440,20 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     );
   };
 
-  // The suggested number, "Kullen är full" for a kit still to be decided, or a dash
+  // The kit's number, "Kullen är full" for a kit still to be decided, or a dash
   const kitNumber = (bunny: RosterBunny) =>
-    bunny.provisional_number ? (
-      <Tooltip title={t("litterRoster.provisionalTooltip")} arrow>
-        <span
-          className={`${styles["mb-ledger-num"]} ${styles["is-provisional"]}`}
-        >
-          {bunny.provisional_number}{" "}
-          <em>{t("litterRoster.suggestionSuffix")}</em>
+    bunny.provisional_number && bunny.fate === "undecided" ? (
+      <span className={styles["mb-ledger-num"]}>
+        {bunny.provisional_number}
+      </span>
+    ) : bunny.provisional_number ? (
+      // A kit that is not registered uses no number: struck through, a hole in the numbering
+      <Tooltip title={t("litterRoster.unusedTooltip")} arrow>
+        <span>
+          <span className={`${styles["mb-ledger-num"]} ${styles["is-unused"]}`}>
+            {bunny.provisional_number}
+          </span>{" "}
+          <span className="sb-meta">{t("litterRoster.unusedNote")}</span>
         </span>
       </Tooltip>
     ) : bunny.fate === "undecided" ? (
@@ -384,7 +467,6 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     );
 
   const kitActions = (bunny: RosterBunny, position: number) => {
-    const atCap = bunny.provisional_number === null;
     return (
       <>
         {/* Choosing kits to mark Död (roster sync) */}
@@ -415,17 +497,15 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
             <EditIcon fontSize="small" />
           </IconButton>
         </Tooltip>
-        {/* The API registers only the first Obestämd kit in roster order */}
-        {bunny.id === firstUndecided?.id && (
+        {/* Any open kit that holds a number can be registered, in any order */}
+        {isUndecided(bunny) && bunny.provisional_number != null && (
           <Tooltip
             title={
               isTooYoung
                 ? t("litterRoster.registerDisabledAge", {
                     days: daysUntilRegister,
                   })
-                : atCap
-                  ? t("litterRoster.registerDisabledCap")
-                  : t("litterRoster.registerTooltip")
+                : t("litterRoster.registerTooltip")
             }
             arrow
           >
@@ -433,7 +513,7 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
               <button
                 type="button"
                 className="sb-btn sb-btn-sm"
-                disabled={isTooYoung || atCap}
+                disabled={isTooYoung}
                 onClick={() => {
                   openNext.current = false;
                   setPromoteBunnyId(bunny.id);
@@ -752,6 +832,12 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         </div>
       )}
 
+      {rosterRows.some((b) => !b.individual) && (
+        <p className="sb-meta" style={{ margin: "8px 0 0" }}>
+          {t("litterRoster.numbersHelp")}
+        </p>
+      )}
+
       {/* Litters without a born count (old data) add kits by number; the
           others get a line per kit not added yet in the ledger above */}
       {!upToDate ? null : litterSize == null ? (
@@ -824,13 +910,17 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
         <BunnyEditDialog
           open
           bunny={activeEditBunny}
+          roster={roster}
+          firstPosition={unlistedRows.length + 1}
           onClose={() => {
             setEditBunnyId(null);
             // A manager may have reverted changes from the history section
             fetchRoster();
           }}
-          onSaved={() => {
+          onSaved={(fate) => {
             setEditBunnyId(null);
+            if (activeEditBunny.fate === "undecided")
+              offerMoveUp([activeEditBunny.id], fate);
             fetchRoster();
           }}
           onDeleted={(deleted) => {
@@ -843,6 +933,46 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
             fetchRoster();
           }}
         />
+      )}
+
+      {/* Number change: asked before the rows move */}
+      {ask && (
+        <Dialog open onClose={() => setAsk(null)} maxWidth="xs" fullWidth>
+          <DialogTitle>{ask.title}</DialogTitle>
+          <DialogContent>
+            {ask.intro && <DialogContentText>{ask.intro}</DialogContentText>}
+            {ask.changes.map((c) => (
+              <DialogContentText key={c.bunny.id}>
+                {t("litterRoster.changeLine", {
+                  name: kitName(c.bunny, nrOf(c.bunny), t),
+                  to: c.to,
+                  from: c.from,
+                })}
+              </DialogContentText>
+            ))}
+            <DialogContentText sx={{ mt: 1 }}>{ask.outro}</DialogContentText>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2 }}>
+            <Button
+              variant="outlined"
+              onClick={() => setAsk(null)}
+              sx={{ minHeight: 44 }}
+            >
+              {ask.no}
+            </Button>
+            <Button
+              variant="contained"
+              onClick={() => {
+                const { order } = ask;
+                setAsk(null);
+                doReorder(order);
+              }}
+              sx={{ minHeight: 44 }}
+            >
+              {ask.yes}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
 
       {/* Undo-delete toast */}

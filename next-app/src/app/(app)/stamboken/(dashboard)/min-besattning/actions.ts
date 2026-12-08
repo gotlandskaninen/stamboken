@@ -380,6 +380,15 @@ export interface IndividualNumberSuggestion {
   litter_number: number | null;
   /** Lägg till kanin: the parents' open mating that will get the birth (#352). */
   open_mating?: { id: number; breed_date: string };
+  /** The kullista's open rows that hold a number; `row` is the row's Nr */
+  rows?: {
+    position: number;
+    row: number;
+    label: string | null;
+    observed_sex: string | null;
+    observed_color: string | null;
+    fate: RosterBunny["fate"];
+  }[];
 }
 
 export async function suggestIndividualNumber(
@@ -666,6 +675,8 @@ export async function patchBunny(
 }
 
 export interface PromotePayload {
+  /** The number the dialog showed: the server refuses (number_changed) if the row's number moved */
+  expected_number?: string | null;
   certificate_type: "paper" | "digital";
   paper_certificate?: string;
   paper_number?: string;

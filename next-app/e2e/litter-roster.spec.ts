@@ -261,12 +261,12 @@ test.describe.skip("Litter Roster — age gate", () => {
 // Flow 3: cap block (skipped — needs specific DB state)
 // ═══════════════════════════════════════════════════════════════════════════
 
-test("cap block — Registrera disabled when provisional_number is null", async () => {
-  // SKIP: Triggering the cap condition (atCap = provisional_number === null &&
-  // !isLinked) requires a litter whose litter_size6w slots are all occupied.
+test("cap block — no Registrera button when provisional_number is null", async () => {
+  // SKIP: Triggering the cap condition (provisional_number === null on an open
+  // kit: "Kullen är full", no Registrera button) requires a litter whose litter_size6w slots are all occupied.
   // The slot count varies across runs (bunnies accumulate); setting this up
   // deterministically via UI alone is not feasible without knowing the exact
-  // current count. The atCap rendering path is covered by unit tests in
+  // current count. The cap rendering path is covered by unit tests in
   // __tests__/breeding/.
   test.skip(
     true,
