@@ -1,16 +1,20 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import { useMode } from "@/lib/mode-context";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { fmtDate } from "../../arsrapport/lib";
 import { AnswerSaleDialog } from "../../min-besattning/SaleRequestDialogs";
 import type { EscalatedSale, HeldElsewhere } from "../lib";
-import { createSaleRequest, findSaleRabbit } from "./forsaljning";
+import {
+  createSaleRequest,
+  findSaleRabbit,
+  retractSaleRequest,
+} from "./forsaljning";
 import styles from "../inkorg.module.css";
-
-const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in the browser's day
 
 /**
  * #374 "Köpt kanin": the certificate is of a rabbit already in Stamboken in
@@ -18,6 +22,9 @@ const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD in the
  * found (`held`), or the one the handler finds by its number or its
  * certificate's; the item's handler (`canAsk`) asks the herd holding it to
  * approve the sale to `buyer`, the item's herd. The item waits for the answer.
+ * When nobody can be asked and the handler is genbanksansvarig (`decides`), the
+ * sale is registered at once, and a request waiting at genbanksansvarig is
+ * answered here (#450).
  */
 export function SaleRequestFromItem({
   itemId,
@@ -26,6 +33,7 @@ export function SaleRequestFromItem({
   read,
   buyer,
   canAsk,
+  canRetract = canAsk,
   search: searchable = true,
 }: {
   itemId: number;
@@ -35,6 +43,8 @@ export function SaleRequestFromItem({
   read: string;
   buyer: string | null;
   canAsk: boolean;
+  /** The item's handler, who may take back its waiting request also while it waits for something else. */
+  canRetract?: boolean;
   /** False for a saved certificate: it asks for the rabbit it was saved on. */
   search?: boolean;
 }) {
@@ -45,6 +55,7 @@ export function SaleRequestFromItem({
   const [found, setFound] = useState<HeldElsewhere | null>(held);
   const [date, setDate] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [answering, setAnswering] = useState(false);
   const [pending, start] = useTransition();
 
   const where = found && (
@@ -55,15 +66,74 @@ export function SaleRequestFromItem({
         : `står i besättning ${found.herd}.`}
     </p>
   );
-  if (found?.waiting)
+  if (found?.waiting) {
+    const { id, herd, escalated, request, item } = found.waiting;
+    const retractable = canRetract && found.waiting.from_item;
+    const retract = () =>
+      start(async () => {
+        setError(null);
+        const res = await retractSaleRequest(itemId, id, env);
+        if (!res.ok) setError(res.problem.detail);
+        if (!res.ok && res.problem.status !== 409) return;
+        // As it is now: gone, or answered meanwhile; and whether genbanksansvarig registers at once (`decides`).
+        const again = await findSaleRabbit(itemId, found.number, env);
+        if (again.ok) setFound(again.data);
+        else if (res.ok) setFound({ ...found, waiting: null });
+        router.refresh();
+      });
     return (
       <section aria-label="Köpt kanin" className={styles.saleRequest}>
         {where}
         <p className={styles.muted}>
-          En försäljningsbegäran till {found.waiting.herd} väntar på svar.
+          {escalated
+            ? "Försäljningsbegäran ligger hos genbanksansvarig, som svarar i säljarens ställe."
+            : `En försäljningsbegäran till ${herd} väntar på svar.`}
+          {retractable &&
+            " Har den skickats av misstag kan du dra tillbaka den och skicka en ny."}
         </p>
+        {item && (
+          <Link
+            className="sb-btn sb-btn-sm"
+            prefetch={false}
+            href={`/stamboken/inkorg/${item}`}
+          >
+            Öppna begäran
+          </Link>
+        )}
+        {request && (
+          <button
+            type="button"
+            className="sb-btn sb-btn-sm"
+            onClick={() => setAnswering(true)}
+          >
+            Svara i säljarens ställe
+          </button>
+        )}
+        {retractable && (
+          <button
+            type="button"
+            className="sb-btn sb-btn-sm"
+            disabled={pending}
+            onClick={retract}
+          >
+            Dra tillbaka begäran
+          </button>
+        )}
+        {error && (
+          <p className="sb-meta" role="alert">
+            {error}
+          </p>
+        )}
+        {answering && request && (
+          <AnswerSaleDialog
+            request={request}
+            seller={request.seller}
+            onClose={() => setAnswering(false)}
+          />
+        )}
       </section>
     );
+  }
   if (!buyer)
     return (
       <section aria-label="Köpt kanin" className={styles.saleRequest}>
@@ -105,9 +175,26 @@ export function SaleRequestFromItem({
         buyer,
         date,
         env,
+        !!found.decides,
       );
-      if (!res.ok) return setError(res.problem.detail);
-      setFound({ ...found, waiting: { id: res.data.id, herd: found.herd } });
+      if (!res.ok) {
+        setError(res.problem.detail);
+        // The register changed meanwhile (the seller can be asked now, the rabbit moved): show it as it is.
+        if (res.problem.status !== 409) return;
+        const again = await findSaleRabbit(itemId, found.number, env);
+        if (again.ok) return setFound(again.data);
+        if (![404, 409].includes(again.problem.status)) return; // the lookup failed: the form and its reason stay
+        setFound(null); // no longer to be asked for: its reason instead
+        setError(again.problem.detail);
+        router.refresh();
+        return;
+      }
+      // Registered: the document is done, and the refresh shows it so.
+      if (res.data.state === "vantar")
+        setFound({
+          ...found,
+          waiting: { id: res.data.id, herd: found.herd, from_item: true },
+        });
       router.refresh();
     });
 
@@ -155,26 +242,29 @@ export function SaleRequestFromItem({
       {where}
       {found && (
         <>
-          <label className="sb-label">
-            Säljdatum
-            <input
-              className="sb-input"
-              type="date"
-              value={date}
-              max={today()}
-              onChange={(e) => setDate(e.target.value)}
-              required
-            />
-          </label>
-          <p className={styles.muted}>
-            {isOutsideGenebankHerd(found.herd)
-              ? `Begäran går till genbanksansvarig, som godkänner eller avvisar försäljningen till ${buyer}.`
-              : `${found.herd} får en notis och ett mejl och godkänner eller avvisar försäljningen till ${buyer}. Kan ${found.herd} inte få frågan går den till genbanksansvarig.`}{" "}
-            Avsändaren får veta att begäran är skickad. Ärendet väntar på
-            svaret.
-          </p>
+          <SaleDatePicker value={date} onChange={setDate} />
+          {found.decides ? (
+            <p className={styles.muted}>
+              {isOutsideGenebankHerd(found.herd)
+                ? "Ingen säljare kan få frågan"
+                : `${found.herd} kan inte få frågan`}
+              , så du registrerar försäljningen till {buyer} direkt som
+              genbanksansvarig. Avsändaren får ett mejl om att kaninen är
+              registrerad.
+            </p>
+          ) : (
+            <p className={styles.muted}>
+              {isOutsideGenebankHerd(found.herd)
+                ? `Begäran går till genbanksansvarig, som godkänner eller avvisar försäljningen till ${buyer}.`
+                : `${found.herd} får en notis och ett mejl och godkänner eller avvisar försäljningen till ${buyer}. Kan ${found.herd} inte få frågan går den till genbanksansvarig.`}{" "}
+              Avsändaren får veta att begäran är skickad. Ärendet väntar på
+              svaret.
+            </p>
+          )}
           <button type="submit" className="sb-btn" disabled={pending || !date}>
-            Skicka försäljningsbegäran
+            {found.decides
+              ? "Registrera försäljningen"
+              : "Skicka försäljningsbegäran"}
           </button>
         </>
       )}

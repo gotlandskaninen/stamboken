@@ -1,12 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithPickers as render } from "../withPickers";
 
 const registerSale = vi.fn();
 const rabbitSales = vi.fn();
@@ -86,7 +81,7 @@ function panel(
       addressRequired={addressRequired}
     />,
   );
-  fireEvent.change(screen.getByLabelText(/Säljdatum/), {
+  fireEvent.change(screen.getByLabelText(/Säljdatum/, { selector: "input" }), {
     target: { value: date },
   });
 }
@@ -229,9 +224,12 @@ describe("SalePanel with a buyer outside the association", () => {
     render(
       <SalePanel itemId={12} doc={doc} herds={[]} canSave onDone={vi.fn()} />,
     );
-    fireEvent.change(screen.getByLabelText(/Säljdatum/), {
-      target: { value: "2026-10-03" },
-    });
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      {
+        target: { value: "2026-10-03" },
+      },
+    );
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
     );
@@ -347,7 +345,8 @@ function readPanel(sale: object = {}, changes: object = {}) {
 const fillButton = () =>
   screen.getByRole("button", { name: "Fyll i från fotot" });
 const value = (label: RegExp) =>
-  (screen.getByLabelText(label) as HTMLInputElement).value;
+  (screen.getByLabelText(label, { selector: "input" }) as HTMLInputElement)
+    .value;
 
 describe("SalePanel with the seller and buyer read off the photo", () => {
   it("lists what was read and fills nothing by itself", () => {
@@ -430,15 +429,20 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
   it("shows only that the sale is saved when the document already has it", () => {
     readPanel({}, { herd_tracking_id: 7 });
     expect(screen.getByText("Försäljningen är sparad.")).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Säljdatum/)).toBeNull();
+    expect(
+      screen.queryByLabelText(/Säljdatum/, { selector: "input" }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: /Spara|Fyll i/ })).toBeNull();
   });
 
   it("starts from an empty buyer: nothing typed before stays, no yes and no phone", () => {
     readPanel({ date: BEVIS_DATE });
-    fireEvent.change(screen.getByLabelText(/Säljdatum/), {
-      target: { value: BEVIS_DATE },
-    });
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      {
+        target: { value: BEVIS_DATE },
+      },
+    );
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
     );
@@ -468,9 +472,12 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     readPanel();
     fireEvent.click(fillButton());
     expect(value(/^E-post/)).toBe("kopa@example.com");
-    fireEvent.change(screen.getByLabelText(/Säljdatum/), {
-      target: { value: BEVIS_DATE },
-    });
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      {
+        target: { value: BEVIS_DATE },
+      },
+    );
     fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));
     expect(value(/^E-post/)).toBe("");
   });
@@ -514,9 +521,12 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
 
   it("leaves nothing of a buyer typed before when the herd read is not the genebank's", () => {
     readPanel({ buyer_herd: { herd: "G9999", found: false } });
-    fireEvent.change(screen.getByLabelText(/Säljdatum/), {
-      target: { value: "2026-10-03" },
-    });
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      {
+        target: { value: "2026-10-03" },
+      },
+    );
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
     );

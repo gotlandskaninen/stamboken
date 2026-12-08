@@ -5,11 +5,11 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import { renderWithPickers as render } from "../withPickers";
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
