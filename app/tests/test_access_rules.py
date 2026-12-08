@@ -4,6 +4,8 @@ import base64
 import io
 import os
 import re
+import shutil
+import tempfile
 import threading
 import unittest
 import uuid
@@ -137,6 +139,19 @@ class TestAccessRules(DatabaseTest):
                 self.assertEqual(client.get("/api/user", base_url=base).status_code, 200)
                 self.assertEqual(client.get("/api/logout", base_url=base).status_code, 200)
                 self.assertEqual(client.get("/api/user", base_url=base).status_code, 401)
+
+    def test_the_public_blank_bevis_works_with_an_unpromoted_session(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        os.mkdir(os.path.join(folder, "blanketter"))
+        with open(os.path.join(folder, "blanketter", "forsaljningsbevis.pdf"), "wb") as handle:
+            handle.write(b"%PDF-1.4 test")
+        patcher = mock.patch.object(settings.service, "private_upload_folder", folder)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        client = self.login(self.viewer)
+        resp = client.get("/api/v2/blanketter/publik/forsaljningsbevis.pdf", base_url=NEW)
+        self.assertEqual((resp.status_code, resp.mimetype), (200, "application/pdf"), resp.data)
 
     def test_public_functions_work_with_an_unpromoted_session(self):
         client = self.login(self.viewer)
@@ -380,6 +395,7 @@ class TestLegacyList(unittest.TestCase):
                 ("certificates_v2.check_page_name", "PUT"),
                 ("tyck_till.send", "POST"),
                 ("blanketter.blankett_pdf", "GET"),
+                ("blanketter.forsaljningsbevis_blank_pdf", "GET"),
                 ("health_check", "GET"),
                 ("main", "GET"),
                 ("static", "GET"),

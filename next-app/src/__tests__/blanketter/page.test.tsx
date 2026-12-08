@@ -40,9 +40,12 @@ describe("Blanketter", () => {
       screen.getAllByRole("link").map((a) => a.getAttribute("href")),
     ).toEqual([
       "/api/v2/blanketter/datormall.pdf",
-      "/api/v2/blanketter/forsaljningsbevis.pdf",
+      "/api/v2/blanketter/publik/forsaljningsbevis.pdf",
     ]);
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "HEAD" });
+    expect(fetchMock.mock.calls[1][0]).toMatch(
+      /\/api\/v2\/blanketter\/publik\/forsaljningsbevis\.pdf$/,
+    );
   });
 
   it("says so for a file that is missing, and links the other", async () => {
