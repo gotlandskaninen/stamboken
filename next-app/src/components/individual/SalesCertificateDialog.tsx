@@ -137,12 +137,21 @@ export function SalesCertificateDialog({
   const [buyer, setBuyer] = React.useState({ namn: "", adress: "", nr: "" });
   const [dayKnown, setDayKnown] = React.useState<"ja" | "nej" | null>(null);
   const [day, setDay] = React.useState("");
+  // A Ja promises the sheet carries them (Jonas 2026-12-08): left empty, nothing is printed and the fields say why
+  const buyerMissing =
+    buyerKnown === "ja" && (!buyer.namn.trim() || !buyer.adress.trim());
+  const dayMissing = dayKnown === "ja" && !day;
+  const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [failed, setFailed] = React.useState<string | null>(null);
 
   // Fetched rather than linked: a refusal (a rabbit sold in another tab, a lapsed login) shows here as the
   // server's words, not as a broken PDF file.
   const download = async () => {
+    if (buyerMissing || dayMissing) {
+      setTried(true);
+      return;
+    }
     setBusy(true);
     setFailed(null);
     try {
@@ -369,6 +378,7 @@ export function SalesCertificateDialog({
                   label={t("individual.bevis.buyerName")}
                   value={buyer.namn}
                   onChange={(e) => setBuyer({ ...buyer, namn: e.target.value })}
+                  error={tried && !buyer.namn.trim()}
                   slotProps={{ htmlInput: { maxLength: 200 } }}
                 />
                 <TextField
@@ -376,6 +386,12 @@ export function SalesCertificateDialog({
                   value={buyer.adress}
                   onChange={(e) =>
                     setBuyer({ ...buyer, adress: e.target.value })
+                  }
+                  error={tried && !buyer.adress.trim()}
+                  helperText={
+                    tried && buyerMissing
+                      ? t("individual.bevis.buyerMissing")
+                      : undefined
                   }
                   slotProps={{ htmlInput: { maxLength: 300 } }}
                 />
@@ -398,6 +414,12 @@ export function SalesCertificateDialog({
                 label={t("individual.bevis.day")}
                 value={day}
                 onChange={(e) => setDay(e.target.value)}
+                error={tried && dayMissing}
+                helperText={
+                  tried && dayMissing
+                    ? t("individual.bevis.dayMissing")
+                    : undefined
+                }
                 slotProps={{ inputLabel: { shrink: true } }}
               />
             )}

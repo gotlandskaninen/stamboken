@@ -242,6 +242,43 @@ describe("SalesCertificateDialog", () => {
     });
   });
 
+  it("prints nothing on a Ja with the buyer or the day left empty, and says what to do", async () => {
+    // Jonas 2026-12-08: a Ja is a promise that the sheet carries them; else Nej, and they are written by hand
+    open(RABBITS, false);
+    choose(/köparens namn och adress/, "Ja");
+    choose(/säljdagen/, "Ja");
+    fireEvent.change(screen.getByLabelText("Köparens namn"), {
+      target: { value: "  " },
+    });
+    fireEvent.click(downloadButton());
+    expect(
+      await screen.findByText(
+        "Fyll i köparens namn och postadress, eller välj Nej så fyller ni i dem för hand.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Fyll i säljdatumet, eller välj Nej så fyller ni i det för hand.",
+      ),
+    ).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Köparens namn"), {
+      target: { value: "Olle Provberg" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("Postadress (gata, postnummer och ort)"),
+      { target: { value: "Byvägen 5, 622 54 Roma" } },
+    );
+    fireEvent.change(screen.getByLabelText("Säljdatum"), {
+      target: { value: "2027-03-17" },
+    });
+    expect(screen.queryByText(/eller välj Nej så fyller ni i/)).toBeNull(); // filled in: the errors go
+    expect(await fetched()).toMatchObject({
+      kopare: { namn: "Olle Provberg", adress: "Byvägen 5, 622 54 Roma" },
+      datum: "2027-03-17",
+    });
+  });
+
   it("shows the server's refusal instead of a broken file", async () => {
     open();
     fetchMock.mockResolvedValue(

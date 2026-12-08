@@ -375,6 +375,8 @@
       "buyerNr": "Member or herd number, if any",
       "dayKnownQuestion": "Do you know the day of the sale?",
       "day": "Date of sale",
+      "buyerMissing": "Fill in the buyer's name and postal address, or choose No and you fill them in by hand.",
+      "dayMissing": "Fill in the date of the sale, or choose No and you fill it in by hand.",
       "unknownHint": "What you do not know becomes a box to write in on the certificate. The buyer ticks the boxes and writes their e-mail and phone themselves.",
       "contactOrganisation": "The organisation's contact details are on the certificate.",
       "contactHouseholdOn": "The herd's contact details are on the certificate. The main member has allowed it.",
