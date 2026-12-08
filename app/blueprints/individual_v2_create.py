@@ -10,7 +10,7 @@ from functools import wraps
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
-from utils.database import Breeding, Individual, not_voided
+from utils.database import Breeding, Bunny, Individual, not_voided
 from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
 from utils.individual_commands import (
     mating_elsewhere,
@@ -29,6 +29,7 @@ from utils.individual_number_v2 import (
     number_check,
     numbered_by_certificate,
     parse_number,
+    row_positions,
     suggest_individual_number,
 )
 from utils.registration import (
@@ -42,6 +43,7 @@ from utils.registration import (
     new_litter_refusal,
     paper_outside,
     register_rabbit,
+    unlisted_individuals,
 )
 
 from .common import REX_MUST_BE_BOOLEAN, json_login_required, problem
@@ -239,7 +241,29 @@ def number_suggestion(args, may, genebank=None):
     except ValueError as e:
         return problem(400, "Bad Request", str(e))
 
-    return jsonify({**result, "breeding_id": breeding.id, "litter_number": breeding.litter_number}), 200
+    rows = _rows_by_position(breeding)
+    return jsonify({**result, "rows": rows, "breeding_id": breeding.id, "litter_number": breeding.litter_number}), 200
+
+
+def _rows_by_position(breeding):
+    """The kullista rows without a rabbit, with the position each holds (#454): a registration with that number takes
+    the row, so the dialog asks first when the row's details differ. Each: position, its Nr in the list, name,
+    observed sex and colour, fate."""
+    rows = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
+    first = unlisted_individuals(breeding).count() + 1  # the list shows the rabbits without a row first
+    held = row_positions(breeding)
+    return [
+        {
+            "position": held[row.id],
+            "row": first + n,
+            "label": row.label,
+            "observed_sex": row.observed_sex,
+            "observed_color": row.observed_color,
+            "fate": row.fate,
+        }
+        for n, row in enumerate(rows)
+        if held.get(row.id) is not None
+    ]
 
 
 @individual_v2_create_bp.route("/v2/individual/number-check", methods=["POST"])

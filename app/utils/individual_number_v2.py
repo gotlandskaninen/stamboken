@@ -278,7 +278,7 @@ def suggest_individual_number(herd_identifier: str, breeding: Breeding) -> dict:
 
     # The cap counts (used ∪ retired): retired slots are gone for good.
     can_register = state["blocked_count"] < state["max_count"] and len(state["available_positions"]) > 0
-    suggested_position = state["available_positions"][0] if can_register else None
+    suggested_position = default_position(breeding, state) if can_register else None
     suggested = f"{state['prefix']}{suggested_position}" if suggested_position is not None else None
 
     # Certificate eligibility: requires litter_size6w set, and quota not exceeded
@@ -413,8 +413,7 @@ def generate_individual_number(
             raise ValueError("position_taken")
         return f"{state['prefix']}{position}"
 
-    # Auto: lowest available (1..9 minus used ∪ retired)
-    return f"{state['prefix']}{state['available_positions'][0]}"
+    return f"{state['prefix']}{default_position(breeding, state)}"
 
 
 def _create_individual_record(
@@ -495,53 +494,55 @@ def _create_individual_record(
     return individual
 
 
-def provisional_number(breeding: Breeding, bunny: Bunny) -> str | None:
-    """Preview ("blir prel. …") number for an unpromoted Bunny.
-
-    Simulates promoting, in ``slot_order``, the unpromoted non-``died``/``culled``
-    Bunnies ahead of this one over ``available_positions`` (1..9 minus used ∪
-    retired), then takes the next free slot. This equals the number
-    ``generate_individual_number`` would mint, because promotion is order-
-    constrained (the lowest-``slot_order`` keeper is promoted first).
-
-    A ``count + rank`` shortcut is deliberately avoided: it breaks once an
-    unpromote retires an early slot while the live ``used`` set starts higher.
-
-    Returns ``None`` when no provisional number can be formed: the litter has no
-    confirmed ``litter_number``/``birth_date``, the Bunny is already promoted or
-    ``died``/``culled``, or the litter is full.
-    """
+def row_positions(breeding: Breeding, state: dict | None = None) -> dict:
+    """The position each kullista row without a rabbit holds (#454): the litter's free positions dealt out in the
+    list's order to every such row, whatever its fate. A kit that dies or is not registered leaves its number unused,
+    and the rows below keep theirs; a row past the free positions holds None. {bunny id: position}"""
     if breeding.litter_number is None or breeding.birth_date is None:
-        return None
-    # kept_/sold_unregistered will never be promoted — no provisional number (mirrors order gate).
-    if bunny.individual_id is not None or bunny.fate in (
-        "registered",
-        "died",
-        "culled",
-        "kept_unregistered",
-        "sold_unregistered",
-    ):
-        return None
-
-    herd_identifier = breeding.breeding_herd_id.herd
-    state = _get_litter_state(herd_identifier, breeding)
-    available = state["available_positions"]
-
-    ahead_count = (
-        Bunny.select()
-        .where(
-            (Bunny.breeding == breeding)
-            & (Bunny.individual.is_null())
-            & (Bunny.fate.not_in(["registered", "died", "culled", "kept_unregistered", "sold_unregistered"]))
-            & (Bunny.slot_order < bunny.slot_order)
-        )
-        .count()
+        return {}
+    state = state or _get_litter_state(breeding.breeding_herd_id.herd, breeding)
+    free = iter(state["available_positions"])
+    rows = (
+        Bunny.select(Bunny.id)
+        .where((Bunny.breeding == breeding) & Bunny.individual.is_null())
+        .order_by(Bunny.slot_order, Bunny.id)
     )
+    return {row.id: next(free, None) for row in rows}
 
-    # Full as generate_individual_number refuses: no free position, or the cap counts (used ∪ retired) and ahead
-    if ahead_count >= len(available) or state["blocked_count"] + ahead_count >= state["max_count"]:
-        return None
-    return f"{state['prefix']}{available[ahead_count]}"
+
+def default_position(breeding: Breeding, state: dict | None = None) -> int | None:
+    """The position a registration that names no position takes: the first open row's (#454), else the lowest free
+    one no row holds, else the lowest free one (a row with a fate then takes the rabbit)."""
+    state = state or _get_litter_state(breeding.breeding_herd_id.herd, breeding)
+    held = row_positions(breeding, state)
+    open_rows = Bunny.select(Bunny.id).where(Bunny.id.in_(list(held)) & (Bunny.fate == "undecided"))
+    first_open = [held[row.id] for row in open_rows if held[row.id] is not None]
+    unheld = [p for p in state["available_positions"] if p not in held.values()]
+    candidates = first_open or unheld or state["available_positions"]
+    return min(candidates) if candidates else None
+
+
+def row_numbers(breeding: Breeding) -> dict:
+    """The number the kullista shows on each row without a rabbit (row_positions): {bunny id: number or None}. An open
+    kit past what the litter may still register (litter size, retired slots) shows none, as generate refuses it."""
+    if breeding.litter_number is None or breeding.birth_date is None:
+        return {}
+    state = _get_litter_state(breeding.breeding_herd_id.herd, breeding)
+    positions = row_positions(breeding, state)
+    left = state["max_count"] - state["blocked_count"]  # the registrations the litter may still take
+    numbers = {}
+    rows = Bunny.select(Bunny.id, Bunny.fate).where(Bunny.id.in_(list(positions)))
+    for row in rows.order_by(Bunny.slot_order, Bunny.id):
+        position = positions[row.id]
+        if row.fate == "undecided":
+            position, left = (position if left > 0 else None), left - 1
+        numbers[row.id] = None if position is None else f"{state['prefix']}{position}"
+    return numbers
+
+
+def provisional_number(breeding: Breeding, bunny: Bunny) -> str | None:
+    """The number the kullista shows for one row without a rabbit, or None."""
+    return row_numbers(breeding).get(bunny.id)
 
 
 def _renumbered():
@@ -1177,6 +1178,7 @@ def number_check(
     father=None,
     paper_certificate=None,
     mating=None,
+    position=None,
 ):
     """Compare the individual number a paper certificate says with the one Stamboken gives (the dry run).
 
@@ -1185,7 +1187,8 @@ def number_check(
     `birth_date`, `mother`, `father`) the litter new_litter_number creates, at the paper's position; for an
     existing `individual` (the write commands) its own number under its litter's prefix. A pure read: callers
     that write lock the herd/year rows first. `paper_number` must parse (parse_number). `mating`: the open mating
-    a new litter is written on (#352).
+    a new litter is written on (#352). `position`: the kullista row the registration names holds it, and Stamboken's
+    number is that row's (#454).
 
     Returns {stamboken_number, paper_number, status (match | conflict | uncomputable), conflicts, choices,
     actions}, plus reason (generate_individual_number's error key) when the litter has no slot to give.
@@ -1226,11 +1229,10 @@ def number_check(
                 stamboken = f"{herd.herd}-{birth_date:%y}{breeding.litter_number}{own[3]}"
         else:
             state = _get_litter_state(herd.herd, breeding)
-            free = paper[3] in state["available_positions"]
+            if position is None and paper[3] in state["available_positions"]:
+                position = paper[3]
             try:
-                stamboken = generate_individual_number(
-                    herd.herd, breeding, position=paper[3] if free else None, state=state
-                )
+                stamboken = generate_individual_number(herd.herd, breeding, position=position, state=state)
             except ValueError as exc:
                 reason = str(exc)
 

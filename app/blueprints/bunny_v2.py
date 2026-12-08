@@ -24,7 +24,7 @@ from utils.herd_tracking import HerdTrackingError, lock_buyer_items, void_all_fo
 from utils.inbox_purge import remove_originals
 from utils.individual_number_v2 import (
     RosterActionError,
-    provisional_number,
+    row_numbers,
 )
 from utils.registration import (
     certificate_choice_problem,
@@ -108,27 +108,31 @@ def add_bunnies(breeding, count=1, **fields) -> list:
 def get_litter_roster(breeding) -> list:
     """Return the litter roster ordered by slot_order.
 
-    Injects ``provisional_number`` into each unlinked bunny's dict so that
-    database.py stays import-free of individual_number_v2.
+    Injects ``provisional_number``, the number the row holds (row_numbers, #454), into each unlinked bunny's dict
+    so that database.py stays import-free of individual_number_v2.
     """
-    bunnies = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order))
+    bunnies = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
+    numbers = row_numbers(breeding)
     result = []
     for bunny in bunnies:
         d = bunny.as_dict()
         if bunny.individual_id is None:
-            d["provisional_number"] = provisional_number(breeding, bunny)
+            d["provisional_number"] = numbers.get(bunny.id)
         result.append(d)
     return result
 
 
 def reorder_roster(breeding, ordered_ids) -> None:
-    """Reassign slot_order 1..N in the order given by ``ordered_ids``.
+    """Reassign slot_order 1..N in the order given by ``ordered_ids``. A registered row keeps its place, as its
+    number is its rabbit's (#454); the others fill the remaining places in the order given.
 
     Raises ValueError if ``ordered_ids`` doesn't match this breeding's bunny set exactly.
     """
     with DATABASE.atomic():
         Breeding.select().where(Breeding.id == breeding.id).for_update().get()
-        locked = list(Bunny.select().where(Bunny.breeding == breeding).for_update())
+        locked = list(
+            Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id).for_update()
+        )
         existing_ids = {b.id for b in locked}
         if (
             len(ordered_ids) != len(existing_ids)
@@ -136,6 +140,9 @@ def reorder_roster(breeding, ordered_ids) -> None:
             or set(ordered_ids) != existing_ids
         ):
             raise ValueError("ordered_ids must be exactly the set of this breeding's bunny ids with no duplicates")
+        registered = {b.id for b in locked if b.individual_id is not None}
+        rest = iter(i for i in ordered_ids if i not in registered)
+        ordered_ids = [b.id if b.id in registered else next(rest) for b in locked]
         for slot, bunny_id in enumerate(ordered_ids, start=1):
             Bunny.update(slot_order=slot).where(Bunny.id == bunny_id).execute()
 
@@ -215,6 +222,7 @@ def promote_registered(
     hair_notes=None,
     rex=False,
     registration_key=None,
+    expected_number=None,
 ):
     """Register a roster row's rabbit: register_rabbit with the row named (the owner of the herd, or the genebank's
     manager or admin, may). The certificate follows after the commit, in its own transaction, so a cert failure
@@ -243,6 +251,7 @@ def promote_registered(
         paper_number=paper_number,
         resolution=resolution,
         registration_key=registration_key,
+        expected_number=expected_number,
     )
     certificate_filename, certificate_error = finish_registration(
         registered.individual, certificate_type, user_id, registered.replayed
@@ -553,6 +562,7 @@ def promote_bunny_route(id):
             hair_notes=body.get("hair_notes"),
             rex=body.get("rex", False),
             registration_key=body.get("registration_key"),
+            expected_number=body.get("expected_number"),
         )
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)

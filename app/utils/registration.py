@@ -41,6 +41,7 @@ from utils.individual_number_v2 import (
     _create_individual_record,
     birth_litter_number,
     check_litter_order,
+    default_position,
     lock_herd_year,
     lock_litter,
     number_check,
@@ -48,6 +49,7 @@ from utils.individual_number_v2 import (
     number_unnumbered_litter,
     parse_number,
     record_number_choice,
+    row_positions,
     validate_first_certificate,
 )
 
@@ -217,9 +219,6 @@ def _apply_certificate(individual, certificate_type, user_id):
 # ---------------------------------------------------------------------------
 # register_rabbit: the one way a registered rabbit is created
 # ---------------------------------------------------------------------------
-
-# Fate values that count as "not a keeper": excluded from the promotion order, so they never block the order gate.
-_NON_KEEPER_FATES = ["registered", "died", "culled", "kept_unregistered", "sold_unregistered"]
 
 KEY_REUSED = (
     "Registreringen hör till en annan kanin eller kull. Öppna kullen och kontrollera den innan du registrerar igen."
@@ -505,23 +504,27 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     return mating
 
 
-def _roster_row(breeding, bunny_id):
-    """The litter's row the rabbit takes, or None. A named row must be the first open keeper; unnamed, the first
-    open row is taken only when every open row is empty (no label, notes, observed sex or colour), else none."""
-    open_rows = list(
-        Bunny.select()
-        .where((Bunny.breeding == breeding) & Bunny.individual.is_null() & Bunny.fate.not_in(_NON_KEEPER_FATES))
-        .order_by(Bunny.slot_order, Bunny.id)
-    )
-    if bunny_id is not None:
-        if not open_rows or open_rows[0].id != bunny_id:
-            raise RosterActionError(
-                409, "out_of_order", "Kaninerna registreras i kullistans ordning: den första öppna ungen först."
-            )
-        return open_rows[0]
-    if open_rows and not any(row.label or row.notes or row.observed_sex or row.observed_color for row in open_rows):
-        return open_rows[0]
-    return None
+NOT_OPEN = "Ungen är redan registrerad eller har fått ett öde i kullistan. Öppna kullistan igen."
+NUMBER_CHANGED = (
+    "Ungens nummer har ändrats sedan du öppnade registreringen. Det är nu {number}. Kontrollera och försök igen."
+)
+
+
+def _named_row(breeding, bunny_id):
+    """The open kullista row the caller named, or None when it named none. Any open row may be registered (#454)."""
+    if bunny_id is None:
+        return None
+    row = Bunny.get_or_none((Bunny.id == bunny_id) & (Bunny.breeding == breeding))
+    if row is None or row.individual_id is not None or row.fate != "undecided":
+        raise RosterActionError(409, "not_open", NOT_OPEN)
+    return row
+
+
+def _row_holding(breeding, position):
+    """The kullista row without a rabbit that holds `position`, open or with a fate: a registration that names no
+    row takes it, as the certificate's number trumps the kullista (#454). None when no row holds it."""
+    held = {p: row for row, p in row_positions(breeding).items() if p is not None}
+    return Bunny.get_by_id(held[position]) if position in held else None
 
 
 def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
@@ -611,6 +614,7 @@ def register_rabbit(
     genebank=None,
     created=None,
     registration_key=None,
+    expected_number=None,
 ) -> Registered:
     """
     The one way a registered rabbit is created (every way in calls it), with `actor` as the signer and `may(herd)`
@@ -618,7 +622,8 @@ def register_rabbit(
     optionally breed_date, open_mating_id: an existing litter of them, an open mating that gets the birth, or a new
     litter). `bunny_id` names the litter's roster row the rabbit takes. `genebank`: the yearly report's scope.
     `registration_key`: a UUID per registration, reused on a retry; a known key answers with its rabbit
-    (Registered.replayed) and writes nothing.
+    (Registered.replayed) and writes nothing. `expected_number`: the number the dialog showed for the named row; a
+    row whose number has moved since is a 409 number_changed (#454).
 
     Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
     It never commits the outer transaction, touches the cache or issues the certificate: the caller does, after its
@@ -824,8 +829,8 @@ def register_rabbit(
                         conflicts=order["conflicts"],
                     )
 
-            # 7. The roster row
-            row = _roster_row(breeding, bunny_id)
+            # 7. The roster row the caller named
+            row = _named_row(breeding, bunny_id)
 
             # 8. The rabbit: the values come from the call, inherited only from a row the caller named
             if bunny_id is not None:
@@ -877,14 +882,28 @@ def register_rabbit(
                     else "Kullen har inga fler intyg kvar",
                     **({"field": "litter_size6w"} if missing else {}),
                 ) from exc
+            if row is not None:  # a named row's number is its own (#454)
+                position = row_positions(breeding).get(row.id)
+                if position is None:
+                    raise ValueError("max_reached")
+                shown = f"{herd.herd}-{breeding.birth_date:%y}{breeding.litter_number}{position}"
+                if expected_number is not None and expected_number != shown:
+                    raise RosterActionError(409, "number_changed", NUMBER_CHANGED.format(number=shown), number=shown)
+                if certificate_type == "paper":
+                    check = None  # the paper against the row's number, also once an unnumbered litter got its number
             if certificate_type == "paper" and check is None:
                 check = number_check(
                     actor,
                     paper_number,
                     breeding=breeding,
                     paper_certificate=scope.certificate_to_check(paper_certificate),
+                    position=position if row is not None else None,
                 )
                 position = parse_number(number_to_register(check, resolution))[3]
+            if row is None:  # no row named: the row that holds the number takes the rabbit
+                if position is None:
+                    position = default_position(breeding)
+                row = _row_holding(breeding, position)
 
             # 11. The rabbit is created and linked
             individual = _create_individual_record(
