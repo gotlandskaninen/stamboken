@@ -1065,10 +1065,9 @@ export function WorkView({
                   () => checkReportPhoto(item.id, doc.id, outcome, mode),
                   () => {
                     setRecheck(null);
+                    // the card's format can still change, so the notice names no step
                     setNotice(
-                      unmasked
-                        ? "Kontrollerat. Bekräfta kopian, så hamnar den på kaninen."
-                        : "Kontrollerat. Maska fotot, så hamnar kopian på kaninen.",
+                      "Kontrollerat. Gör kopian, så hamnar den på kaninen.",
                     );
                   },
                 )
