@@ -262,13 +262,19 @@ describe("SalesCertificateDialog", () => {
       ),
     ).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("Köparens namn"), {
-      target: { value: "Olle Provberg" },
-    });
-    fireEvent.change(
-      screen.getByLabelText("Postadress (gata, postnummer och ort)"),
-      { target: { value: "Byvägen 5, 622 54 Roma" } },
+    const name = screen.getByLabelText("Köparens namn");
+    const address = screen.getByLabelText(
+      "Postadress (gata, postnummer och ort)",
     );
+    fireEvent.change(address, { target: { value: "Byvägen 5, 622 54 Roma" } });
+    // the address filled first: the message moves to the name, the one field still empty
+    expect(address.getAttribute("aria-invalid")).toBe("false");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    const message = screen.getByText(
+      "Fyll i köparens namn och postadress, eller välj Nej så fyller ni i dem för hand.",
+    );
+    expect(name.getAttribute("aria-describedby")).toBe(message.id);
+    fireEvent.change(name, { target: { value: "Olle Provberg" } });
     fireEvent.change(screen.getByLabelText("Säljdatum"), {
       target: { value: "2027-03-17" },
     });

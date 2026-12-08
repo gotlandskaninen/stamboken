@@ -379,6 +379,11 @@ export function SalesCertificateDialog({
                   value={buyer.namn}
                   onChange={(e) => setBuyer({ ...buyer, namn: e.target.value })}
                   error={tried && !buyer.namn.trim()}
+                  helperText={
+                    tried && !buyer.namn.trim()
+                      ? t("individual.bevis.buyerMissing")
+                      : undefined
+                  }
                   slotProps={{ htmlInput: { maxLength: 200 } }}
                 />
                 <TextField
@@ -389,7 +394,8 @@ export function SalesCertificateDialog({
                   }
                   error={tried && !buyer.adress.trim()}
                   helperText={
-                    tried && buyerMissing
+                    // the one message, at the first field still empty
+                    tried && buyer.namn.trim() && !buyer.adress.trim()
                       ? t("individual.bevis.buyerMissing")
                       : undefined
                   }
