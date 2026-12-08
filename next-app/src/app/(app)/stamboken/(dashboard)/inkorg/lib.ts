@@ -83,6 +83,8 @@ export interface InboxDocument {
   has_copy: boolean;
   /** The copy was checked against the registry (the rabbit's badge), or null. */
   verified_at?: string | null;
+  /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
+  checked?: "stammer" | "rattat" | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */
   individual_genebank_id?: number | null;
   /** "Fråga uppfödaren": the herd of the rabbit's breeder, as the item detail tells it (docs/inkorg.md). */

@@ -729,7 +729,7 @@ def find_paper(item_id, document_id):
     return jsonify(found)
 
 
-# [Next.js] A report photo compared with its rabbit (4b): "Stämmer" or "Rättat" closes it.
+# [Next.js] A report photo compared with its rabbit (4b): "Stämmer" or "Rättat" is logged, the masking closes it.
 @inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>/kontrollerad", methods=["POST"])
 @json_login_required
 @_queue_worker

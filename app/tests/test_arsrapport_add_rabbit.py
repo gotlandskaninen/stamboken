@@ -1013,7 +1013,7 @@ class TestHeldPhoto(TestReportPhotoReading):
 
 
 class TestReportPhotoCheck(AddRabbitTest):
-    """A report photo is closed in the queue: a worker of its genebank takes it, compares and closes it."""
+    """A report photo is closed in the queue: a worker of its genebank takes it, compares it and masks it."""
 
     def setUp(self):
         super().setUp()
@@ -1029,21 +1029,37 @@ class TestReportPhotoCheck(AddRabbitTest):
     def check(self, outcome):
         return self.queue(f"/dokument/{self.document.id}/kontrollerad", outcome=outcome)
 
-    def test_a_helper_takes_it_and_closes_it_as_stammer(self):
+    def mask(self):
+        return self.queue(f"/dokument/{self.document.id}/maskning", rotation=0, mask_rects=[], no_personal_data=True)
+
+    def test_a_helper_checks_it_and_the_masking_makes_the_copy_and_closes_it(self):
         self.login("hjalp")
         self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertIsNone(inbox.item_detail(self.reload(self.item_id), self.helper)["documents"][0]["checked"])
         response = self.check("stammer")
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         item = self.reload(self.item_id)
-        self.assertEqual((item.state, item.ref_id is not None), ("klar", True))
-        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document.id).done_at)
-        self.assertEqual(response.get_json()["document"]["status"], "klar")  # checked, not dismissed
-        self.assertEqual(inbox.item_detail(item, self.helper)["documents"][0]["status"], "klar")
+        self.assertEqual((item.state, item.ref_id is not None), ("tagen", True))  # not closed by the check
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertEqual((document.done_at, document.public_path), (None, None))
+        shown = response.get_json()["document"]
+        self.assertEqual((shown["status"], shown["checked"]), ("sparad", "stammer"))
+        self.assertEqual(inbox.item_detail(item, self.helper)["documents"][0]["checked"], "stammer")
         checked = item.events.where(db.InboxEvent.kind == "kontrollerad").get()
         self.assertEqual((checked.user_id, checked.detail["outcome"]), (self.helper.id, "stammer"))
+        self.assertEqual(self.check("rattat").get_json()["document"]["checked"], "rattat")  # the latest counts
+        masked = self.mask()
+        self.assertEqual(masked.status_code, 200, masked.get_data(as_text=True))
+        item = self.reload(self.item_id)
+        self.assertEqual(item.state, "klar")
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertIsNotNone(document.done_at)
+        self.assertIsNotNone(document.public_path)
+        shown = inbox.item_detail(item, self.helper)["documents"][0]
+        self.assertEqual((shown["status"], shown["checked"]), ("klar", "rattat"))
         closed = item.events.where(db.InboxEvent.kind == "lage").order_by(db.InboxEvent.id.desc()).first()
         self.assertEqual((closed.detail["from"], closed.detail["to"]), ("tagen", "klar"))
-        self.assertEqual(self.check("stammer").status_code, 409)  # closed: once
+        self.assertEqual(self.check("stammer").status_code, 409)  # done: no more checks
 
     def test_rattat_and_nothing_else(self):
         self.login("man")
@@ -1074,16 +1090,18 @@ class TestReportPhotoCheck(AddRabbitTest):
         self.login("man")
         self.assertEqual(self.queue("/ta").status_code, 200)
         self.assertEqual(self.check("stammer").status_code, 200)
+        self.assertEqual(self.mask().status_code, 200)
         self.assertEqual(self.reload(self.item_id).state, "klar")
         self.assertEqual(self.queue("/lage", state="tagen").status_code, 200)
         shown = inbox.item_detail(self.reload(self.item_id), self.manager)["documents"][0]
-        self.assertEqual((shown["status"], shown["done_at"]), ("sparad", None))  # Stämmer and Rättat are back
-        turned = self.client.patch(f"/api/v2/inkorg/{self.item_id}/dokument/{self.document.id}", json={"rotation": 90})
-        self.assertEqual(turned.status_code, 200, turned.get_data(as_text=True))
+        # the masking is back, with the check kept
+        self.assertEqual((shown["status"], shown["done_at"], shown["checked"]), ("sparad", None, "stammer"))
         self.assertEqual(self.reload(self.item_id).state, "tagen")
         with mock.patch.object(settings.interpretation, "interpreter", "gemma"):
             self.assertEqual(self.queue(f"/dokument/{self.document.id}/tolka-igen").status_code, 200)
         self.assertEqual(self.check("rattat").status_code, 200)
+        self.assertEqual(self.reload(self.item_id).state, "tagen")
+        self.assertEqual(self.mask().status_code, 200)
         item = self.reload(self.item_id)
         self.assertEqual(item.state, "klar")
         outcomes = [e.detail["outcome"] for e in item.events.where(db.InboxEvent.kind == "kontrollerad")]

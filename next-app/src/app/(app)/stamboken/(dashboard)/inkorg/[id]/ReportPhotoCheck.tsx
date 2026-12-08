@@ -38,7 +38,7 @@ const shown = (key: keyof CertForm, value: unknown) =>
  * registered, field by field, and marks where they differ: the reading's own
  * avviker against the rabbit, or a value read before the rabbit was saved
  * that is not the registered one. What was unsure says so, and the reading's
- * checks follow. The item's handler closes it with "Stämmer" or "Rättat", and
+ * checks follow. The item's handler logs "Stämmer" or "Rättat" (the masking follows), and
  * can have the photo read again.
  */
 export function ReportPhotoCheck({
@@ -168,7 +168,7 @@ export function ReportPhotoCheck({
           </div>
           <p className={styles.muted}>
             Rättat: du har ändrat kaninen i Stamboken så att den stämmer med
-            intyget. Båda stänger ärendet.
+            intyget. Därefter maskar du fotot.
           </p>
         </>
       )}

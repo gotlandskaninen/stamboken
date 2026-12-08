@@ -1037,9 +1037,46 @@ describe("WorkView on a report photo", () => {
       screen.queryByRole("table", { name: "Tolkningen och registreringen" }),
     ).toBeNull();
   });
+
+  it("once checked it is masked like any certificate, with the check's outcome kept", () => {
+    const checked = photoItem({ fields: {}, checks: [] });
+    checked.documents[0] = { ...checked.documents[0], checked: "stammer" };
+    render(view({ ...checked, state: "tagen", assigned_to: me }));
+    expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", { name: "Tolkningen och registreringen" }),
+    ).toBeNull();
+  });
+
+  it("while not checked it shows the comparison, not the masking", () => {
+    render(view(photoItem({ fields: {}, checks: [] })));
+    expect(
+      screen.getByRole("table", { name: "Tolkningen och registreringen" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Dölj säljare och köpare")).toBeNull();
+  });
+
+  it("says that whoever registered the rabbit attested the data, a manager too", () => {
+    const attested = photoItem({ fields: {}, checks: [] });
+    attested.events = [
+      {
+        id: 3,
+        kind: "sparad",
+        at: "2026-12-07T10:00:00Z",
+        user: null,
+        detail: { individual: "G9001-2511", attested: true },
+      },
+    ];
+    render(view(attested));
+    expect(
+      screen.getByText(
+        /Den som registrerade kaninen intygade att uppgifterna stämmer med intyget/,
+      ),
+    ).toBeInTheDocument();
+  });
 });
 
-// Closing a report photo: its handler compares and closes it, or has it read again (4b).
+// Checking a report photo: its handler compares it (the masking closes it), or has it read again (4b).
 describe("ReportPhotoCheck's buttons", () => {
   const photoItem = (changes: Partial<InboxDetail> = {}) =>
     item({
@@ -1055,7 +1092,7 @@ describe("ReportPhotoCheck's buttons", () => {
     actions.reinterpretDocument.mockResolvedValue({ ok: true, data: {} });
   });
 
-  it("for the handler: Stämmer and Rättat close it, Tolka igen reads it again", async () => {
+  it("for the handler: Stämmer and Rättat log the check and bring the masking, Tolka igen reads it again", async () => {
     const checkReportPhoto = vi.mocked(actions.checkReportPhoto);
     checkReportPhoto.mockResolvedValue({ ok: true, data: {} });
     render(view(photoItem()));

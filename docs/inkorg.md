@@ -305,6 +305,10 @@ se [Hos genbanksansvarig](#hos-genbanksansvarig), bara för den som arbetar post
 }
 ```
 
+Ett foto från årsrapporten eller registreringsdialogen (`kind` `kontroll`, `ref_type` `individual`) har
+också `checked`: `"stammer"`, `"rattat"` eller `null`, från den senaste händelsen `kontrollerad` för
+dokumentet. Andra poster har inte nyckeln.
+
 - `status`: `ny`, `vantar_foralder` (har `waiting_for`), `sparad` (kaninen är sparad men kopian är
   inte gjord), `klar` (kopian är gjord, eller beviset hör till en försäljning) eller `avfardad`
   (klart utan att något sparades).
@@ -853,11 +857,13 @@ handläggare, när `rotation` inte är dokumentets eller när originalet är rad
 
 Ett foto från årsrapporten är jämfört med kaninen som registrerades från det. Kroppen är
 `{"outcome": "stammer"}` eller `{"outcome": "rattat"}` (handläggaren har rättat kaninen efter
-intyget). Dokumentet blir klart, händelsen `kontrollerad` loggas och posten blir `klar` som när
-en vanlig posts sista dokument är klart. Postens detalj har då `registered`: kaninen som den
-registrerades, med samma nycklar som intygsformuläret. "Öppna igen" (`…/lage` till `tagen`) på ett
-sådant foto gör dokumentet oklart igen, så att det kontrolleras på nytt; att vrida det stänger inte
-posten.
+intyget). Händelsen `kontrollerad` loggas, men dokumentet blir inte klart och posten stängs inte:
+kopian på kaninen visas först när kön har maskat fotot (Jonas 2026-12-07), och `…/maskning` gör
+kopian, gör dokumentet klart och stänger posten som när en vanlig posts sista dokument är klart.
+Kontrollen kan göras om innan dess; den senaste gäller (`checked` på dokumentet). Postens detalj
+har `registered`: kaninen som den registrerades, med samma nycklar som intygsformuläret. "Öppna
+igen" (`…/lage` till `tagen`) på ett sådant foto gör dokumentet oklart igen; `checked` finns kvar,
+så arbetsvyn visar maskningen.
 
 **Vem:** handläggaren (posten tagen). Admin, genbanksansvarig och genbankshjälpare i postens
 genbank kan ta posten, som andra poster.
@@ -1284,6 +1290,8 @@ fotot utanför ramen.
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/maskning`
 
 Bekräftar vridningen, upprätningen, rektanglarna och ramen tillsammans och gör kopian av just dem.
+För ett foto från årsrapporten eller registreringsdialogen kommer maskningen efter `…/kontrollerad`:
+arbetsvyn visar den när `checked` är satt, och den stänger posten.
 
 ```json
 {"rotation": 90, "straighten": 2.5, "mask_rects": [], "copy_frame": {"x": 0, "y": 0, "w": 1, "h": 0.6667}}

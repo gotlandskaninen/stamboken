@@ -106,7 +106,7 @@ function eventText(e: InboxEvent): string {
     return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.note ? ` (${d.note})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${d.attested ? ". Uppfödaren intygade att uppgifterna stämmer med intyget" : ""}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${d.attested ? ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget" : ""}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "forsaljning") return `${label} till ${d.seller}: ${d.number}`;
@@ -276,8 +276,10 @@ export function WorkView({
     setAngleNote(null);
   }
   const unsavedAngle = !!doc && straighten !== doc.straighten;
-  // The masking card: a registered report photo is compared with its rabbit instead, and has no masking.
-  const maskStep = masking && !(item.registered && doc?.doc_type === "intyg");
+  // A registered report photo is compared with its rabbit first; once checked it is masked like any certificate.
+  const toCompare =
+    doc?.doc_type === "intyg" && doc.checked == null ? item.registered : null;
+  const maskStep = masking && !toCompare;
   // What a "Hitta pappret" answer is for, and what is shown now (after the render that showed it).
   // A frame moved, resized or removed meanwhile is the handler's: the answer is dropped too.
   const paperFor = `${doc?.id}:${maskStep}:${rotation}:${straighten}:${JSON.stringify(copyFrame)}`;
@@ -1023,18 +1025,20 @@ export function WorkView({
             )}
 
           {/* a purchase notice's photo is looked at; the purchase is registered on the rabbit's page */}
-          {!doc || purchase ? null : item.registered &&
-            doc.doc_type === "intyg" ? (
+          {!doc || purchase ? null : toCompare ? (
             <ReportPhotoCheck
               doc={doc}
-              registered={item.registered}
+              registered={toCompare}
               canCheck={checking && doc.status === "sparad"}
               pending={pending}
               angleUnsaved={unsavedAngle}
               onCheck={(outcome) =>
                 run(
                   () => checkReportPhoto(item.id, doc.id, outcome, mode),
-                  () => setNotice("Ärendet är stängt."),
+                  () =>
+                    setNotice(
+                      "Kontrollerat. Maska fotot, så hamnar kopian på kaninen.",
+                    ),
                 )
               }
               onReinterpret={() =>

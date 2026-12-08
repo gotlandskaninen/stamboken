@@ -1233,6 +1233,13 @@ def documents_json(documents, report=False, user=None):
         query = InboxDocument.select(InboxDocument.id, InboxDocument.item, InboxDocument.sha256)
         for other in query.where(InboxDocument.sha256.in_(shas)).order_by(InboxDocument.id):
             same.setdefault(other.sha256, []).append({"item_id": other.item_id, "document_id": other.id})
+    checked = {}  # a report photo's latest check (check_report_photo): one query for the item
+    if report and documents:
+        events = InboxEvent.select().where(
+            InboxEvent.item.in_({d.item_id for d in documents}), InboxEvent.kind == "kontrollerad"
+        )
+        for event in events.order_by(InboxEvent.id):
+            checked[event.detail["document"]] = event.detail["outcome"]
     return [
         {
             "id": d.id,
@@ -1263,6 +1270,7 @@ def documents_json(documents, report=False, user=None):
             "has_copy": d.public_path is not None,
             "verified_at": _iso(d.verified_at),
             "done_at": _iso(d.done_at),
+            **({"checked": checked.get(d.id)} if report else {}),
         }
         for d in documents
     ]
@@ -1300,8 +1308,9 @@ CHECK_OUTCOMES = ("stammer", "rattat")  # "Stämmer", or "Rättat": the handler 
 
 def check_report_photo(item, document, user, outcome):
     """
-    A report photo compared with its rabbit by the item's handler (4b): the document is done, with the outcome in the
-    item's history, and the item closes as "klar" the way an ordinary item does once its documents are done.
+    A report photo compared with its rabbit by the item's handler (4b): the outcome goes in the item's history and
+    the document waits for its masking (confirm_mask), which makes the copy and closes it. A second check before
+    that is allowed; the latest outcome counts (documents_json).
     """
     if not report_photo(item):
         raise InboxError(409, "Bara ett foto som en kanin registrerades från kontrolleras så.")
@@ -1314,10 +1323,7 @@ def check_report_photo(item, document, user, outcome):
         raise InboxError(409, "Fotot är inte kopplat till någon registrerad kanin. Det kan inte kontrolleras.")
     if document.done_at is not None:
         raise InboxError(409, "Dokumentet är redan klart.")
-    document.done_at = now()
-    document.save()
     log_event(item, user, "kontrollerad", document=document.id, outcome=outcome)
-    close_if_done(item, user)
 
 
 def registered_rabbit(item):
