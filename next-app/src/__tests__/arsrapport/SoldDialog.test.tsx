@@ -372,3 +372,44 @@ describe("SoldDialog", () => {
     expectBuyerAsked();
   });
 });
+
+describe("SoldDialog, a day the month lacks", () => {
+  it("refuses 31 April at the day field, and saves 30 April", () => {
+    const onSave = dialog({
+      till: "G9002",
+      ar: 2025,
+      manad: 4,
+      dag: null,
+      kopare: null,
+    });
+    const day = screen.getByLabelText("Dag (frivillig)");
+    fireEvent.change(day, { target: { value: "31" } });
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(day.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      document.getElementById(day.getAttribute("aria-describedby") ?? "")
+        ?.textContent,
+    ).toBe("Skriv en dag från 1 till 30.");
+    fireEvent.change(day, { target: { value: "30" } });
+    save();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ till: "G9002", ar: 2025, manad: 4, dag: 30 }),
+    );
+  });
+
+  it("keeps a stored day 0 in the field, to be corrected, not dropped", () => {
+    const onSave = dialog({
+      till: "G9002",
+      ar: 2025,
+      manad: 4,
+      dag: 0,
+      kopare: null,
+    });
+    const day = screen.getByLabelText("Dag (frivillig)") as HTMLInputElement;
+    expect(day.value).toBe("0");
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(day.getAttribute("aria-invalid")).toBe("true");
+  });
+});

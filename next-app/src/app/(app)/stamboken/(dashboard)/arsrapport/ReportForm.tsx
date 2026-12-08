@@ -1034,6 +1034,7 @@ export function ReportForm({
                 patch,
                 doneAfter,
                 rabbit?.birth_date,
+                r.field,
               )),
         );
         if (!rs || left!.length === rs.length) return rs;
@@ -1189,6 +1190,16 @@ export function ReportForm({
     else if (p.status === 401) setSaveState("loggedout");
     else if (p.status === 422 && Array.isArray(ext.refusals))
       showRefusals(ext.refusals as Refusal[]);
+    // one rabbit's answer the server cannot read: shown at its row
+    else if (p.status === 400 && typeof ext.individual_id === "number")
+      showRefusals([
+        {
+          individual_id: ext.individual_id,
+          code: "fel",
+          message: p.detail,
+          ...(typeof ext.field === "string" ? { field: ext.field } : {}),
+        },
+      ]);
     else if (
       p.status === 409 &&
       !missing &&
@@ -1273,6 +1284,25 @@ export function ReportForm({
       view.rabbits.map((r) => r.id),
       view.sales.map((s) => s.individual_id),
     );
+    // toBody omits a half-filled death or sale, an impossible day too, and a report that ends the herd needs no
+    // answer for its row: the server would take it without the death or sale. Show what the row still needs.
+    // Only a row still to answer: a moved one counts by its move, and may not be on the paper form's page.
+    const incomplete = view.rabbits.filter((r) => {
+      const val = state.rabbits[r.id]?.val;
+      return (
+        r.state === "att_valja" &&
+        (val === "dod" || val === "sald") &&
+        !body.rabbits[r.id]
+      );
+    });
+    if (incomplete.length)
+      return showRefusals(
+        incomplete.map((r) => ({
+          individual_id: r.id,
+          code: "inte_klar",
+          message: "",
+        })),
+      );
     if (!ownMembership)
       body = {
         ...body,
@@ -2633,6 +2663,11 @@ export function ReportForm({
                 </div>
                 {state.health === "ja" && (
                   <>
+                    {/* what the paper form says in its column heads */}
+                    <p id="sjukdom-rutor" className={styles.meta}>
+                      Antal: hur många kaniner som fick sjukdomen. Ålder: hur
+                      gamla de var, till exempel 8 veckor eller 2 år.
+                    </p>
                     {DISEASES.map(({ key, label }) => (
                       <div key={key} className={styles.line}>
                         <span
@@ -2664,9 +2699,10 @@ export function ReportForm({
                         )}
                         <input
                           className={styles.field}
-                          style={{ width: "6ch" }}
+                          style={{ width: "10ch" }}
                           inputMode="numeric"
                           aria-label={`${label}, antal kaniner`}
+                          aria-describedby="sjukdom-rutor"
                           placeholder="Antal"
                           value={state.diseases[key].antal}
                           onChange={(e) =>
@@ -2685,6 +2721,7 @@ export function ReportForm({
                         <input
                           className={styles.field}
                           aria-label={`${label}, ålder`}
+                          aria-describedby="sjukdom-rutor"
                           placeholder="Ålder"
                           maxLength={50}
                           value={state.diseases[key].alder}

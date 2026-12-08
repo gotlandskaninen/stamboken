@@ -29,6 +29,7 @@ import type { getGenebankHerds } from "../individ/[number]/actions";
 import { isOutsideGenebankHerd, type GenebankHerd } from "@/utils/saleRules";
 import {
   buyerRemoved,
+  dayError,
   eventDate,
   MONTHS,
   storedSale,
@@ -204,7 +205,7 @@ function Body({
     existing?.manad ?? null,
   );
   const [dag, setDag] = React.useState(
-    existing?.dag ? String(existing.dag) : "",
+    existing?.dag != null ? String(existing.dag) : "",
   );
   const [buyer, setBuyer] = React.useState<BuyerDraft>(() =>
     buyerDraft(existing?.kopare),
@@ -277,6 +278,7 @@ function Body({
         ? "Skriv köparens e-post."
         : null,
     month: manad === null ? "Välj månad." : null,
+    day: dayError(chosen),
     acknowledge:
       onRegister && !acknowledged
         ? "Kryssa i rutan för att registrera försäljningen."
@@ -465,17 +467,28 @@ function Body({
               </p>
             )}
           </div>
-          <label className={styles.label}>
-            Dag (frivillig)
-            <input
-              className={styles.field}
-              style={{ width: "100%", boxSizing: "border-box" }}
-              inputMode="numeric"
-              maxLength={2}
-              value={dag}
-              onChange={(e) => setDag(e.target.value.replace(/\D/g, ""))}
-            />
-          </label>
+          <div>
+            <label className={styles.label}>
+              Dag (frivillig)
+              <input
+                className={styles.field}
+                style={{ width: "100%", boxSizing: "border-box" }}
+                inputMode="numeric"
+                maxLength={2}
+                aria-invalid={!!shown(errors.day)}
+                aria-describedby={
+                  shown(errors.day) ? "sold-day-error" : undefined
+                }
+                value={dag}
+                onChange={(e) => setDag(e.target.value.replace(/\D/g, ""))}
+              />
+            </label>
+            {shown(errors.day) && (
+              <p id="sold-day-error" className={styles.errorText}>
+                {errors.day}
+              </p>
+            )}
+          </div>
         </div>
         {onRegister && (
           <>

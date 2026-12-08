@@ -9,6 +9,7 @@ import {
   MONTHS,
   PENDING_SALE_TEXT,
   ageText,
+  dayError,
   fmtDate,
   fmtDayOrMonth,
   fmtDay,
@@ -112,6 +113,7 @@ function RabbitRowImpl({
   const annat = custom || (e.ej_vagd !== null && ownText === e.ej_vagd);
   const [prevVikt, setPrevVikt] = React.useState(""); // the weight Ej vägd cleared: back when it is turned off
   const errId = `err-${r.id}`;
+  const badDay = dayError(e.dod);
   const set = (patch: Partial<Entry>) => onChange(r.id, patch);
 
   const choose = (val: Val) => {
@@ -425,24 +427,44 @@ function RabbitRowImpl({
                 ))}
               </select>
             </label>
-            <label className={styles.label}>
-              Dag (frivillig)
-              <input
-                id={`dag-${r.id}`}
-                data-paper-field="day"
-                className={styles.field}
-                style={{ width: "100%", boxSizing: "border-box" }}
-                inputMode="numeric"
-                maxLength={2}
-                // a day goes with its month; an older draft's day without one stays editable (Opus #167)
-                disabled={e.dod.manad === null && e.dod.dag === null}
-                value={e.dod.dag ?? ""}
-                onChange={(ev) => {
-                  const d = ev.target.value.replace(/\D/g, "");
-                  set({ dod: { ...e.dod!, dag: d ? Number(d) : null } });
-                }}
-              />
-            </label>
+            <div>
+              <label className={styles.label}>
+                Dag (frivillig)
+                <input
+                  id={`dag-${r.id}`}
+                  data-paper-field="day"
+                  className={styles.field}
+                  style={{ width: "100%", boxSizing: "border-box" }}
+                  inputMode="numeric"
+                  maxLength={2}
+                  // a day goes with its month; an older draft's day without one stays editable (Opus #167)
+                  disabled={e.dod.manad === null && e.dod.dag === null}
+                  aria-invalid={!!badDay}
+                  aria-describedby={
+                    badDay
+                      ? badDay === error
+                        ? errId
+                        : `dag-${r.id}-fel`
+                      : undefined
+                  }
+                  value={e.dod.dag ?? ""}
+                  onChange={(ev) => {
+                    const d = ev.target.value.replace(/\D/g, "");
+                    set({ dod: { ...e.dod!, dag: d ? Number(d) : null } });
+                  }}
+                />
+              </label>
+              {/* said as it is typed; once Skicka says it as the row's error, only there */}
+              {badDay && badDay !== error && (
+                <p
+                  id={`dag-${r.id}-fel`}
+                  className={styles.errorText}
+                  role="alert"
+                >
+                  {badDay}
+                </p>
+              )}
+            </div>
             <div role="group" aria-label="Slaktad">
               <span className={styles.label}>Slaktad</span>
               <div className={styles.choices}>

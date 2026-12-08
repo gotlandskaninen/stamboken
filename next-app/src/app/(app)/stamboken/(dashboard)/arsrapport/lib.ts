@@ -139,6 +139,7 @@ export interface Refusal {
   individual_id: number | null;
   code: string;
   message: string;
+  field?: string; // a 400's field, for a refusal the form made of it
 }
 
 export interface Villkor {
@@ -570,12 +571,29 @@ export const emptyState = (): FormState => ({
   reason: "",
 });
 
+// A day the month has, or what to write instead: a day field takes any two digits, and the server refuses the
+// report for a day that does not exist.
+export function dayError(
+  d:
+    | { ar: number | null; manad: number | null; dag: number | null }
+    | null
+    | undefined,
+): string | null {
+  if (d?.dag == null || d.ar == null || d.manad == null) return null;
+  const last = new Date(Date.UTC(d.ar, d.manad, 0)).getUTCDate();
+  return d.dag >= 1 && d.dag <= last
+    ? null
+    : `Skriv en dag från 1 till ${last}.`;
+}
+
 // A choice that still lacks what the API needs counts as no choice.
 const complete = (e: Entry) =>
   e.val === "dod"
-    ? e.dod?.ar != null && (e.dod.manad != null || e.dod.dag == null) // a year is enough, a day needs its month (#167)
+    ? e.dod?.ar != null &&
+      (e.dod.manad != null || e.dod.dag == null) && // a year is enough, a day needs its month (#167)
+      !dayError(e.dod)
     : e.val === "sald"
-      ? !!e.sald?.till && e.sald.manad != null
+      ? !!e.sald?.till && e.sald.manad != null && !dayError(e.sald)
       : e.val !== null;
 
 // K1, FB6: the server deletes a kept buyer once its row is no longer a sale
@@ -594,6 +612,13 @@ export function incompleteText(e: Entry | undefined): string | null {
   if (!e || complete(e)) return null;
   if (e.val === "sald" && !e.sald?.till) return "Ange köparen.";
   if (e.val === "dod" && e.dod?.ar == null) return "Välj år.";
+  const day =
+    e.val === "dod"
+      ? dayError(e.dod)
+      : e.val === "sald"
+        ? dayError(e.sald)
+        : null;
+  if (day) return day;
   if (e.val === "sald" || e.val === "dod") return "Välj månad.";
   return null;
 }
@@ -633,12 +658,24 @@ export function eventDate(
   return d.dag === null && iso > today ? today : iso;
 }
 
+// The answer fields behind a 400's field (_entry in app/utils/arsrapport.py); another field means any edit.
+const FIELD_KEYS: Record<string, (keyof Entry)[]> = {
+  vikt: ["vikt", "ej_vagd"],
+  ej_vagd: ["vikt", "ej_vagd"],
+  hull: ["hull"],
+  dod: ["dod"],
+  sald: ["sald"],
+  kopare: ["sald"],
+  kopare_id: ["sald"],
+};
+
 export function editClears(
   code: string,
   before: Entry,
   patch: Partial<Entry>,
   doneAfter: boolean,
   birth?: string | null,
+  field?: string,
 ): boolean {
   const date = (
     a?: { ar: number | null; manad: number | null; dag: number | null } | null,
@@ -672,6 +709,18 @@ export function editClears(
       return (
         ("val" in patch && patch.val !== before.val) || dateChanged || doneAfter
       );
+    case "fel": {
+      // an answer the server could not read (a 400 for the row): its field changed, or the choice did
+      if ("val" in patch && patch.val !== before.val) return true;
+      // a note's error stays when Slaktad changes, which writes the whole death (Codex on #472)
+      if (field === "anteckning")
+        return (
+          "dod" in patch && patch.dod?.anteckning !== before.dod?.anteckning
+        );
+      const keys =
+        FIELD_KEYS[field ?? ""] ?? (Object.keys(patch) as (keyof Entry)[]);
+      return keys.some((k) => k in patch && patch[k] !== before[k]);
+    }
     default:
       return false;
   }
