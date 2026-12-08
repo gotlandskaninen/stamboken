@@ -327,3 +327,22 @@ class TestReviewRound2(RosterNumbersTest):
                 genebank=litter.breeding_herd_id.genebank_id,
             )
         self.assertEqual((refused.exception.status, refused.exception.detail), (422, REVIVED_DEAD_ROW_REPORT))
+
+
+class TestPaperConflictNamesTheRow(RosterNumbersTest):
+    def test_a_position_no_rabbit_has_names_the_kullista_row_and_its_advice(self):
+        """Found in the click-through 2026-12-08: the conflict said "en kanin i en genbank du inte har åtkomst till"
+        for a position that only a kullista row holds."""
+        from utils.individual_number_v2 import number_check
+
+        litter = self._litter(litter_size=4, litter_size6w=4)
+        rows = self._rows(litter, ["undecided"] * 4)
+        db.Bunny.update(label="Bo").where(db.Bunny.id == rows[2].id).execute()
+        check = number_check(self.admin, number(3), breeding=litter, position=2)
+        self.assertEqual(
+            [c["holder"] for c in check["conflicts"] if c["kind"] == "position"], [{"row": 3, "label": "Bo"}]
+        )
+        advice = [a["text"] for a in check["actions"] if a["kind"] == "position"]
+        self.assertTrue(advice and advice[0].startswith("Plats 3 hör till Bo på rad 3 i kullistan."), advice)
+        free = number_check(self.admin, number(7), breeding=litter, position=2)
+        self.assertEqual([c["holder"] for c in free["conflicts"] if c["kind"] == "position"], [{"free": True}])

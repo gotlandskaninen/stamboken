@@ -1289,7 +1289,7 @@ def number_check(
                 found = holder(litter=other) if other is not None else None
             elif kind == "position":
                 sibling = Individual.get_or_none(Individual.number == f"{stamboken[:-1]}{paper[3]}")
-                found = holder(rabbit=sibling) if sibling is not None else None
+                found = holder(rabbit=sibling) if sibling is not None else _kullista_holder(breeding, paper[3])
             conflicts.append({"kind": kind, "paper": str(paper[i]), "stamboken": str(ours[i]), "holder": found})
     elif unusable:  # a litter that has no number takes the paper's, and cannot (L4)
         kind = "litter_number_taken" if later_litter is not None else "litter_number_invalid"
@@ -1432,6 +1432,20 @@ def _action(conflict, paper, stamboken, litter):
             "numrerar genbanksansvarig om året."
         )
         link, claim = litters, f"kullen är kull {conflict['paper']} år {born.year}; året behöver numreras om"
+    elif kind == "position" and held.get("row"):  # a kullista row holds it, no rabbit (#454)
+        kit = held.get("label") or f"unge {held['row']}"
+        text = (
+            f"Plats {conflict['paper']} hör till {kit} på rad {held['row']} i kullistan. Är pappret den ungens: "
+            "registrera på dess rad i stället. Annars byter du nummer mellan ungarna i kullistan, med pennan eller "
+            "genom att dra raderna."
+        )
+        link = litters
+    elif kind == "position" and held.get("free"):
+        text = (
+            f"Ingen unge i kullistan har plats {conflict['paper']}. Lägg till kaninen med Lägg till kanin och välj "
+            f"nummer {conflict['paper']} där, eller byt nummer i kullistan."
+        )
+        link = litters
     elif kind == "position":
         text = (
             f"Plats {conflict['paper']} är upptagen av {held.get('number') or 'en annan kanin'} (eller annullerad). "
@@ -1471,6 +1485,21 @@ def _action(conflict, paper, stamboken, litter):
             f"Kullen: {', '.join(fact for fact in facts if fact)}. Jag menar att pappret stämmer: {claim}. Varför: "
         )
     return {"kind": kind, "text": text, "self_service": link, "manager_message": message}
+
+
+def _kullista_holder(breeding, position):
+    """No rabbit has the paper's position: the kullista row that holds it (#454), as {row: its Nr, label}, or
+    {free: True}. The Nr counts the litter's rabbits without a row first, as the list shows them."""
+    if breeding is None:
+        return None
+    rows = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
+    held = row_positions(breeding)
+    listed = Bunny.select().where((Bunny.individual == Individual.id) & (Bunny.breeding == breeding))
+    first = Individual.select().where((Individual.breeding == breeding) & not_voided() & ~fn.EXISTS(listed)).count() + 1
+    for n, row in enumerate(rows):
+        if held.get(row.id) == position:
+            return {"row": first + n, "label": row.label}
+    return {"free": True}
 
 
 def conflict_extensions(check):

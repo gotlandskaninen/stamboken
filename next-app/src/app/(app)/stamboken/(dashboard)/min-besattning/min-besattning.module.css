@@ -452,7 +452,6 @@
   color: inherit;
 }
 .mb-ledger-num {
-  white-space: nowrap;
   font-family: var(--sb-mono);
   font-size: 13px;
   letter-spacing: 0.02em;

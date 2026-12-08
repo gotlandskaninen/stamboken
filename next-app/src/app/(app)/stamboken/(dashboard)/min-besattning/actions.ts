@@ -211,6 +211,10 @@ export interface NumberCheckHolder {
   litter_number: number | null;
   litter: string | null;
   contactable?: boolean;
+  /** A position no rabbit has: the kullista row that holds it (its Nr), or free */
+  row?: number;
+  label?: string | null;
+  free?: boolean;
 }
 
 export interface NumberCheck {
