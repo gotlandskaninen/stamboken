@@ -8,6 +8,7 @@ route handlers thin (ADR-0007). The blueprint handles HTTP/auth/error mapping.
 import json
 import logging
 import os
+import re
 import uuid
 from datetime import date
 
@@ -97,7 +98,13 @@ def build_cert_data(individual, ind_data, user_id):
     atlas = color is not None and (color.id, color.genebank.name[0], color.name) in _ATLAS
     cert_data["color_code"] = str(color.id) if atlas else ""
     cert_data["issue_date"] = date.today().isoformat()
-    cert_data["public_url"] = f"gotlandskaninen.se/stamboken/individ/{individual.number}"
+    # The short address is only for the form nginx redirects (G or M, digits, hyphen, digits).
+    short = re.fullmatch(r"[GM][0-9]+-[0-9]+", individual.number)  # nginx upper-cases, so no lower case here
+    cert_data["public_url"] = (
+        f"gotlandskaninen.se/{individual.number}"
+        if short
+        else f"gotlandskaninen.se/stamboken/individ/{individual.number}"
+    )
     cert_data["digital_certificate"] = individual.digital_certificate
     cert_data["demo_watermark"] = cert_settings.demo_watermark
     return cert_data
