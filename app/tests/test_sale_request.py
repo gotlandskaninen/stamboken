@@ -561,6 +561,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.as_(self.owner)
         self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
         self.assertEqual(self.state(), "tagen")
+        self.assertEqual(self.notices("forsaljning_begard"), [])  # the seller is asked no longer (Jonas 2026-12-08)
 
     def test_an_ordinary_sale_answers_when_the_item_is_opened(self):
         self.take()
@@ -873,6 +874,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.mails("forsaljning.skickad"), [])
         [document] = self.detail(self.manager)["documents"]
         self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", "godkand"))
+        ended = self.reload(self.queue_item).events.where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED).get()
+        self.assertEqual(ended.detail["note"], sale_request.DIRECT)  # what happened (Jonas 2026-12-08)
+        self.assertTrue(ended.detail["direct"])
         traced = db.InboxOperation.get(db.InboxOperation.document == self.document_id)  # "inlagd från foto av"
         self.assertEqual(traced.user_id, self.manager.id)
         self.assertTrue(inbox.saved_items().where(db.InboxDocument.item == self.queue_item.id).exists())  # kept
@@ -895,6 +899,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.take()
         request_id = self.from_item().get_json()["id"]
         self.assertTrue(self.detail()["documents"][0]["held_elsewhere"]["waiting"]["from_item"])
+        self.assertEqual(self.notices("forsaljning_begard"), [(self.seller.id, self.rabbit.id)])  # asked
         url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
         self.as_(self.manager)  # not its handler
         self.assertEqual(self.client.post(url).status_code, 409)
@@ -903,6 +908,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("atertagen", "tagen"))
         self.assertEqual(self.notices("svar"), [])  # nobody is told, the handler least of all
+        self.assertEqual(self.notices("forsaljning_begard"), [])  # nor asked any longer (Jonas 2026-12-08)
         self.assertIsNone(inbox.bound_rabbit(db.InboxDocument.get_by_id(self.document_id)))
         self.assertEqual(self.client.post(url).get_json()["detail"], sale_request.DECIDED)
         self.assertEqual(self.from_item(number=other.number).status_code, 201)  # the right rabbit now

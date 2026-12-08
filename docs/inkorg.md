@@ -1560,7 +1560,8 @@ intyget som andra skrivningar genom posten ("inlagd från foto av"), så posten 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
 dokumentet klart och tar bort försäljningen som lästes av fotot. Händelsen får `document`, också när
-dokumentet redan var avfärdat. Ett sparat
+dokumentet redan var avfärdat. Vid en direkt registrering har händelsen `"direct": true` och anteckningen
+"Genbanksansvarig registrerade försäljningen direkt.", eftersom ingen begäran skickades (Jonas 2026-12-08). Ett sparat
 intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så
 länge någon av dem väntar (#450). Annars flyttas posten bara medan den väntar på sina begäranden, alltså när
 ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Ingen av
@@ -1579,7 +1580,8 @@ tidigare fråga gick dit.
 
 Postens handläggare drar tillbaka en försäljningsbegäran som posten har skickat medan den väntar, till exempel
 en som skickades om fel kanin (Jonas 2026-12-07). Begäran blir `atertagen` som när köparen drar tillbaka den,
-och ingen får besked. En öppen eskaleringspost för den stängs. Posten blir `tagen` igen när den väntade och ingen
+och ingen får besked. Säljarens notis `forsaljning_begard` om begäran tas bort, som när köparen drar tillbaka
+den (Jonas 2026-12-08). En öppen eskaleringspost för den stängs. Posten blir `tagen` igen när den väntade och ingen
 annan av dess begäranden väntar, och intyget kan ge en ny begäran. **Svar 200** `{"state": "atertagen"}`. **404** när begäran inte är postens, **403** när den gäller en genbank som anroparen inte arbetar i, **409**
 när anroparen inte är handläggare, posten är stängd, begäran redan är besvarad, kaninen redan står i köparens
 besättning eller begäran just har gått till genbanksansvarig (försök igen).

@@ -34,6 +34,7 @@ from utils.database import (
     InboxItem,
     Individual,
     Member,
+    Notice,
     SaleProposal,
     SaleRequest,
     User,
@@ -469,6 +470,7 @@ ENDED = {
     "avvisad": "Säljaren har avvisat försäljningen.",
     "atertagen": "Begäran är tillbakadragen.",
 }
+DIRECT = "Genbanksansvarig registrerade försäljningen direkt."  # the item's history: no request was sent (#450)
 ENDED_BY_MANAGER = {
     "godkand": "Genbanksansvarig har godkänt försäljningen.",
     "avvisad": "Genbanksansvarig har avvisat försäljningen.",
@@ -485,6 +487,12 @@ def _end(request, state, user, *, told=False, manager=False, **fields) -> bool:
     ).where(SaleRequest.id == request.id, SaleRequest.state == "vantar")
     if not ended.execute():
         return False
+    if state == "atertagen":  # the seller's notice asks for an answer no longer wanted (Jonas 2026-12-08)
+        Notice.delete().where(
+            Notice.kind == "forsaljning_begard",
+            Notice.individual == request.individual_id,
+            Notice.created_at >= request.created_at,
+        ).execute()
     _ended(request, state, user, told, (ENDED_BY_MANAGER if manager else ENDED)[state])
     return True
 
@@ -515,7 +523,9 @@ def _ended(request, state, user, told, note):
         return
     sent = item.events.where(InboxEvent.kind == SENT, InboxEvent.detail.contains({"request": request.id})).first()
     document = item.documents.where(InboxDocument.id == (sent.detail or {}).get("document")).first() if sent else None
-    done = {}
+    direct = sent is not None and bool((sent.detail or {}).get("direct"))  # nothing was asked (Jonas 2026-12-08)
+    note = DIRECT if direct else note
+    done = {"direct": True} if direct else {}
     if state != "atertagen" and document:  # one dismissed meanwhile too: the answer is its (sold_through_request)
         if document.done_at is None and document.individual_id is None:
             document.done_at = inbox.now()
@@ -524,7 +534,7 @@ def _ended(request, state, user, told, note):
             document.seller_member = inbox.herd_holder(request.from_herd_id) or document.seller_member
             document.buyer_member = inbox.herd_holder(request.to_herd_id) or document.buyer_member
         document.save()
-        done = {"document": document.id}  # inbox.sale_ended_since: a reading made meanwhile is not stored
+        done["document"] = document.id  # inbox.sale_ended_since: a reading made meanwhile is not stored
     inbox.log_event(item, user, ENDED_EVENT, request=request.id, state=state, note=note, **done)
     waited = sent is not None and waits_for_sales(item)
     pending = _waiting_on(item).exists()

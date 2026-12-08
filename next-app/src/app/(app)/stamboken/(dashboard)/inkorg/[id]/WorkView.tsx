@@ -118,7 +118,9 @@ function eventText(e: InboxEvent): string {
       ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}`
       : `${label} till ${d.seller}: ${d.number}`;
   if (e.kind === "forsaljning_slut")
-    return `${label}${d.note ? `: ${d.note}` : ""}`; // a purged item's history has no note
+    return d.direct && d.note // registered at once: no request was sent to end (Jonas 2026-12-08)
+      ? d.note
+      : `${label}${d.note ? `: ${d.note}` : ""}`; // a purged item's history has no note
   if (e.kind === "fraga")
     return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
