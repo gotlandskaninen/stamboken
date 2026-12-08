@@ -1599,7 +1599,10 @@ export function RegisterRabbitDialog({
           <DialogContent>
             <DialogContentText>
               {t("addRabbit.rowHolds", {
-                number: previewNumber ?? "",
+                // the number of the row asked about, also after a number conflict was answered
+                number:
+                  (suggestion?.suggested ?? previewNumber ?? "").slice(0, -1) +
+                  rowAsk.entry.position,
                 row: rowAsk.entry.row,
                 kit: rowAsk.entry.label || t("addRabbit.rowKit"),
                 sex: rowAsk.entry.observed_sex

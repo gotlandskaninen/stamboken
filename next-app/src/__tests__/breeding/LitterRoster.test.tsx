@@ -1511,6 +1511,39 @@ describe("LitterRoster undo restores the order", () => {
   });
 });
 
+describe("LitterRoster undo whose place is refused", () => {
+  it("says so when a kit was registered meanwhile", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), kit(2)],
+    });
+    addBunnies.mockResolvedValue({ success: true, data: [kit(5)] });
+    reorderRoster.mockResolvedValue({
+      success: false,
+      error: "Kullistan har ändrats sedan du öppnade den.",
+      errorTitle: "roster_changed",
+    });
+    render(
+      <LitterRoster
+        breeding={{ id: 1, birth_date: "2025-01-10", litter_size: 3 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      (
+        await screen.findAllByRole("button", { name: /^Redigera unge \d+$/ })
+      )[0],
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ta bort ungen" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
+    expect(
+      await screen.findByText("Kullistan har ändrats sedan du öppnade den."),
+    ).toBeTruthy();
+  });
+});
+
 describe("LitterRoster numbers follow the row", () => {
   const litter = { id: 1, birth_date: "2025-01-10", litter_size: 3 };
   const drop = (from: number, to: number) =>

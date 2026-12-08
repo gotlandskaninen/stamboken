@@ -346,3 +346,8 @@ class TestPaperConflictNamesTheRow(RosterNumbersTest):
         self.assertTrue(advice and advice[0].startswith("Plats 3 hör till Bo på rad 3 i kullistan."), advice)
         free = number_check(self.admin, number(7), breeding=litter, position=2)
         self.assertEqual([c["holder"] for c in free["conflicts"] if c["kind"] == "position"], [{"free": True}])
+        # not Lägg till kanin, which would leave the kit's own row open and count it twice
+        (advice,) = [a for a in free["actions"] if a["kind"] == "position"]
+        self.assertIn("Pappret rättas", advice["text"])
+        self.assertNotIn("Lägg till kanin", advice["text"])
+        self.assertIsNotNone(advice["manager_message"])

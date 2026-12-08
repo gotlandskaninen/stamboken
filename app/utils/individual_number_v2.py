@@ -1441,11 +1441,12 @@ def _action(conflict, paper, stamboken, litter):
         )
         link = litters
     elif kind == "position" and held.get("free"):
+        # not Lägg till kanin: the kit's own row would stay open and the litter would count it twice
         text = (
-            f"Ingen unge i kullistan har plats {conflict['paper']}. Lägg till kaninen med Lägg till kanin och välj "
-            f"nummer {conflict['paper']} där, eller byt nummer i kullistan."
+            f"Ingen unge i kullistan har plats {conflict['paper']}. Välj Pappret rättas, eller skicka meddelandet "
+            "till genbanksansvarig om pappret är rätt."
         )
-        link = litters
+        link, claim = None, f"kaninen har plats {conflict['paper']} i kullen"
     elif kind == "position":
         text = (
             f"Plats {conflict['paper']} är upptagen av {held.get('number') or 'en annan kanin'} (eller annullerad). "

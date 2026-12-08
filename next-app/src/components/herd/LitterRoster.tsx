@@ -378,13 +378,20 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
           .map((b) => b.id)
           .filter((id) => id !== created.id);
         ids.splice(Math.min(index, ids.length), 0, created.id);
-        await reorderRoster(
+        const res = await reorderRoster(
           breeding.id,
           ids,
           env,
           registeredIds(fresh.data),
           true,
         );
+        // the kit is back, but not at its place: say so (a kit registered meanwhile)
+        if (!res.success)
+          setReorderError(
+            res.errorTitle === "roster_changed"
+              ? res.error
+              : t("litterRoster.errorReorder"),
+          );
       }
       await fetchRoster();
     });
