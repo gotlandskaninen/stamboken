@@ -82,6 +82,7 @@ const suggestion = {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -94,6 +95,12 @@ const back = () =>
 // The dialog's selects have no accessible name: find one by the value it shows
 const selectShowing = (text: string) =>
   screen.getAllByRole("combobox").find((c) => c.textContent === text);
+
+// Digitalt is the default everywhere; the paper tests switch to Papper first
+function choosePaper() {
+  fireEvent.mouseDown(selectShowing("Digitalt")!);
+  fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+}
 
 function pick(label: RegExp, option: RegExp) {
   const input = screen.getByRole("combobox", { name: label });
@@ -492,10 +499,15 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     ).toBeDefined();
   }, 20000);
 
-  it("keeps the litter-row mode on paper with digital disabled", async () => {
+  it("defaults to Digitalt from a litter, and Digitalt and Papper can both be chosen", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,
-      data: { ...suggestion, breeding_id: 4 },
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+      },
     });
     render(
       <RegisterRabbitDialog
@@ -509,14 +521,172 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       expect(suggestIndividualNumber).toHaveBeenCalledWith(4),
     );
     expect(screen.queryByRole("combobox", { name: /^Mor/ })).toBeNull();
-    const select = selectShowing("Papper");
-    expect(select).toBeDefined();
-    fireEvent.mouseDown(select!);
-    const digital = within(screen.getByRole("listbox")).getByRole("option", {
-      name: /Digitalt/,
-    });
-    expect(digital.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.mouseDown(selectShowing("Digitalt")!);
+    const options = within(screen.getByRole("listbox"));
+    for (const name of [/Digitalt/, /Papper/])
+      expect(
+        options.getByRole("option", { name }).getAttribute("aria-disabled"),
+      ).toBeNull();
+    expect(screen.queryByText(/Kommer när digitala intyg/)).toBeNull();
   });
+
+  it("sends a registration_key with the registration", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, breeding_id: 4, can_issue_certificate: true },
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={{ id: 4, litter_size: 5, litter_size6w: 4 }}
+      />,
+    );
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    const save = screen.getByRole("button", { name: "Registrera" });
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save);
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    expect(registerIndividual.mock.calls[0][0].registration_key).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-/,
+    );
+  }, 20000);
+});
+
+describe("RegisterRabbitDialog with a pending registration key", () => {
+  const litter = {
+    id: 4,
+    mother: "G1-1911",
+    birth_date: "2025-05-10",
+    litter_size: 5,
+    litter_size6w: 4,
+  };
+  const KEY = "11111111-1111-4111-8111-111111111111";
+  const renderFull = () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_register: false,
+        limited_by: "litter_size",
+        can_issue_certificate: true,
+      },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={litter}
+      />,
+    );
+  };
+  const typeColour = async () => {
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+  };
+
+  it("keeps Registrera enabled on a litter that looks full, and resends the key", async () => {
+    sessionStorage.setItem("registration-key:prod:G1:G1-1911:2025-05-10", KEY);
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    renderFull();
+    await typeColour();
+    const save = screen.getByRole("button", { name: "Registrera" });
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save);
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    expect(registerIndividual.mock.calls[0][0].registration_key).toBe(KEY);
+  }, 20000);
+
+  it("keeps both certificate choices and Registrera when no certificate is left, so the original can be sent again", async () => {
+    sessionStorage.setItem("registration-key:prod:G1:G1-1911:2025-05-10", KEY);
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_register: false,
+        limited_by: "litter_size",
+        can_issue_certificate: false,
+        certificate_blocked_reason: "certificate_quota_exceeded",
+      },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={litter}
+      />,
+    );
+    await typeColour();
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Registrera",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    fireEvent.mouseDown(selectShowing("Digitalt")!);
+    for (const name of [/Papper/, /Digitalt/])
+      expect(
+        screen.getByRole("option", { name }).getAttribute("aria-disabled"),
+      ).not.toBe("true");
+  }, 20000);
+
+  it("does not lift the other conditions: Lägg till kanin still needs the father and the loaded suggestion", async () => {
+    sessionStorage.setItem("registration-key:prod:G1:G1-1911:2025-05-10", KEY);
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, can_register: false, limited_by: "litter_size" },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+      />,
+    );
+    pick(/^Mor/, /Saga/);
+    const birth = screen
+      .getByRole("group", { name: /Födelsedatum/ })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(birth, { target: { value: "2025-05-10" } });
+    // no father: nothing is asked of the server and the form's save stays out of reach
+    await new Promise((r) => setTimeout(r, 50));
+    expect(suggestIndividualNumber).not.toHaveBeenCalled();
+    const save = screen.queryByRole("button", { name: "Registrera" });
+    expect(!save || (save as HTMLButtonElement).disabled).toBe(true);
+    pick(/^Far/, /Storm/);
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+  }, 20000);
+
+  it("keeps Registrera disabled on a full litter without a pending key", async () => {
+    renderFull();
+    await typeColour();
+    await waitFor(() =>
+      expect(screen.getByText(/matchar redan kullstorleken/)).toBeTruthy(),
+    );
+    expect(
+      (screen.getByRole("button", { name: "Registrera" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  }, 20000);
 });
 
 // The paper says kull 1, Stamboken kull 2 (spec 2026-10-30)
@@ -587,6 +757,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
       />,
     );
     await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    choosePaper();
     fireEvent.change(
       screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
       { target: { value: "G1-25012" } },
@@ -632,6 +803,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
       />,
     );
     await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    choosePaper();
     // The paper's number is typed before Stamboken's is shown
     expect(
       screen.getByRole("dialog", { name: "Registrera kanin" }),
@@ -823,6 +995,7 @@ describe("RegisterRabbitDialog on a litter with a preliminary count", () => {
       />,
     );
     await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    choosePaper();
     fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
       target: { value: "Viltgrå" },
     });
@@ -891,6 +1064,7 @@ describe("RegisterRabbitDialog on a litter without a count born", () => {
       />,
     );
     await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    choosePaper();
     fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
       target: { value: "Viltgrå" },
     });
@@ -950,5 +1124,56 @@ describe("RegisterRabbitDialog on a litter without a count born", () => {
     expect(registerIndividual.mock.calls[0][0]).not.toHaveProperty(
       "litter_size",
     );
+  }, 20000);
+});
+
+describe("RegisterRabbitDialog Registrera en till", () => {
+  it("registers the next rabbit with a new key", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, breeding_id: 4, can_issue_certificate: true },
+    });
+    registerIndividual.mockResolvedValue({
+      success: true,
+      data: {
+        individual: { number: "G1-2511", name: null },
+        certificate: "100500",
+        certificate_error: null,
+      },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={{ id: 4, litter_size: 5, litter_size6w: 4 }}
+      />,
+    );
+    const registerOne = async () => {
+      await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+      fireEvent.change(
+        screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }),
+        {
+          target: { value: "Viltgrå" },
+        },
+      );
+      const save = screen.getByRole("button", { name: "Registrera" });
+      await waitFor(() =>
+        expect((save as HTMLButtonElement).disabled).toBe(false),
+      );
+      fireEvent.click(save);
+      await screen.findByText("Kanin registrerad som G1-2511");
+    };
+    await registerOne();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera en till i kullen" }),
+    );
+    await registerOne();
+    const [first, second] = registerIndividual.mock.calls.map(
+      (c) => c[0].registration_key,
+    );
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
   }, 20000);
 });

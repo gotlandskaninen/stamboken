@@ -156,7 +156,7 @@ test.describe.skip("Litter Roster — bulk-add, reorder and promote", () => {
       await expect(successAlert).toContainText(provisionalNumber);
     }
 
-    // Close dialog ("Stäng" = t("common.close")).  onPromoted() refreshes
+    // Close dialog ("Stäng" = t("common.close")).  onClose() refreshes
     // the roster so the promoted slot switches to linked state — B5 renders
     // a "Registrerad" badge instead of the old "✓" button.
     await dialog.getByRole("button", { name: "Stäng" }).click();

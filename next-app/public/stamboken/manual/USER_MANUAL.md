@@ -419,15 +419,20 @@ kullens kort med kullistan.
 
 Från sex veckors ålder registrerar du ungen, det vill säga skriver in den i stamboken
 så att den får sitt individnummer. Samtidigt väljer du intyg; utan intyg går ungen inte
-att registrera. **Digitalt intyg utfärdas härifrån**, från ungens rad i kullistan, eller
-med **+ Lägg till kanin** för en kanin vars kull inte finns i Stamboken (se
+att registrera. Det finns en dialog för att registrera en kanin, och den öppnas från
+tre ställen: **Registrera** på ungens rad i kullistan, **Registrera kanin** på kullens
+kort och **+ Lägg till kanin** för en kanin vars kull inte finns i Stamboken (se
 [Lägga till en kanin utan registrerad kull](#lägga-till-en-kanin-utan-registrerad-kull)).
-Knappen **Registrera kanin** på kullens kort kan inte utfärda digitala intyg.
+Digitalt intyg kan utfärdas från alla tre. Knappen på kullens kort öppnar dialogen för
+kullens första unge som inte är registrerad och inte har fått något öde; finns ingen
+sådan unge registreras kaninen direkt i kullen.
 
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut kullens kort
    med **Detaljer**.
-2. I kullistan: klicka **Registrera** på ungens rad. Dialogen **Registrera kanin —
-   G1274-2531** öppnas med ungens föreslagna individnummer i rubriken.
+2. I kullistan: klicka **Registrera** på ungens rad, eller **Registrera kanin** på
+   kullens kort. Dialogen öppnas med ungens nummer i kullistan i rubriken, till
+   exempel **Registrera unge 2 – Lilla**, och ungens preliminära individnummer visas
+   i dialogen. Ungar registreras i kullistans ordning.
 3. Välj **Kön** (Hona eller Hane) och **Färg** ur genbankens färglista. I listan står
    färgens nummer före namnet, och under namnet ibland en kommentar, till exempel andra
    namn på färgen. Sökningen träffar också kommentaren. Saknas färgen i listan kontaktar du genbanksansvarig. Välj **Päls**:
@@ -443,8 +448,11 @@ Knappen **Registrera kanin** på kullens kort kan inte utfärda digitala intyg.
      rubriken Stambokens individnummer. Är de olika, se
      [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
 5. Saknar kullen uppgift om antal levande vid sex veckor visas fältet **Levande i
-   kullen efter 6 veckor**. Fyll i det; uppgiften sparas på kullen.
-6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
+   kullen efter 6 veckor**, och saknas antal födda visas **Antal födda**. Fyll i dem;
+   uppgifterna sparas på kullen först när registreringen lyckas.
+6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas. Tappas svaret
+   (till exempel vid ett nätfel) och du klickar **Registrera** igen, hittar Stamboken
+   kaninen som redan registrerades i stället för att skapa en till.
 7. Klicka **Visa intyg** för att öppna PDF:en i en ny flik, **Visa kanin** för kaninens
    sida eller **Registrera en till i kullen** för nästa unge.
 

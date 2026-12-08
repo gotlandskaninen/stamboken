@@ -1741,6 +1741,41 @@ class TestDatabaseMigration(DatabaseTest):
         # A certificate saved before 56: the number it was saved as is unknown, so it is never marked checked.
         self.assertIsNone(db.InboxDocument.get_by_id(saved.id).saved_certificate)
 
+    def test_replay_65_to_66_adds_registration_key(self):
+        """A database stamped at 65 gets individual.registration_key, unique, as a fresh bootstrap, twice over."""
+        if not isinstance(db.DATABASE, db.PostgresqlDatabase):
+            self.skipTest("column introspection requires PostgreSQL")
+        self.addCleanup(db.check_migrations)
+
+        def shape():
+            columns = {(c.name, c.data_type, c.null) for c in db.DATABASE.get_columns("individual")}
+            unique = {tuple(i.columns) for i in db.DATABASE.get_indexes("individual") if i.unique}
+            names = {i.name for i in db.DATABASE.get_indexes("individual") if tuple(i.columns) == ("registration_key",)}
+            return {c for c in columns if c[0] == "registration_key"}, ("registration_key",) in unique, names
+
+        fresh = shape()
+        self.assertTrue(fresh[1])
+        db.DATABASE.execute_sql("ALTER TABLE individual DROP COLUMN registration_key")
+        rewind_migrations(66)
+
+        db.check_migrations()
+
+        self.assertEqual(self._max_schema_version(), db.CURRENT_SCHEMA_VERSION)
+        self.assertEqual(shape(), fresh)
+        rewind_migrations(66)  # idempotent: the column is there already
+        db.check_migrations()
+        self.assertEqual(shape(), fresh)
+
+    def test_registration_key_is_never_in_as_dict(self):
+        """The key is stored, but Individual.as_dict (every API response) leaves it out."""
+        ind = self.individuals[0]
+        db.Individual.update(registration_key="3f2b8c1e-0000-4000-8000-000000000001").where(
+            db.Individual.id == ind.id
+        ).execute()
+        saved = db.Individual.get_by_id(ind.id)
+        self.assertEqual(saved.registration_key, "3f2b8c1e-0000-4000-8000-000000000001")
+        self.assertNotIn("registration_key", saved.as_dict())
+
     def _drop_rex_column(self):
         """The schema before 45 -> 46: no rex column, the audit trigger on, and the version row gone."""
         self.addCleanup(db.check_migrations)
