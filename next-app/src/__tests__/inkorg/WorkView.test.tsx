@@ -309,43 +309,165 @@ describe("WorkView: mail", () => {
 });
 
 describe("WorkView: masking", () => {
-  it("copies a new certificate whole, and masks one whose format is old or not set (Jonas 2026-12-08)", async () => {
-    for (const cert_format of ["intyg_b", "digitalt_v2"]) {
-      const { unmount } = render(
-        view(item({ documents: [doc({ cert_format })] })),
-      );
-      expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", { name: "Lägg till ruta" }),
-      ).toBeNull();
-      const confirm = screen.getByRole("button", {
-        name: "Bekräfta kopian och nästa",
-      });
-      await waitFor(() => expect(confirm).toBeEnabled());
-      fireEvent.click(confirm);
-      expect(actions.confirmMask).toHaveBeenLastCalledWith(
-        12,
-        31,
-        0,
-        0,
-        [],
-        null,
-        "prod",
-        true,
-        false,
-      );
-      unmount();
-    }
-    for (const cert_format of ["handskrivet", "datorskrivet", "v1_pdf", null]) {
+  it("copies a new certificate whole, and masks one whose format is old, digital or not set (Jonas 2026-12-08)", async () => {
+    const { unmount } = render(
+      view(item({ documents: [doc({ cert_format: "intyg_b" })] })),
+    );
+    expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Lägg till ram" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ta bort ramen" })).toBeNull();
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta kopian och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    // No tick on the handler's behalf: the API copies it whole only if the stored format is new
+    expect(actions.confirmMask).toHaveBeenLastCalledWith(
+      12,
+      31,
+      0,
+      0,
+      [],
+      null,
+      "prod",
+      false,
+      false,
+      true,
+      undefined,
+    );
+    unmount();
+    for (const cert_format of [
+      "handskrivet",
+      "datorskrivet",
+      "v1_pdf",
+      "digitalt_v2",
+      null,
+    ]) {
       const { unmount } = render(
         view(item({ documents: [doc({ cert_format })] })),
       );
       expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Lägg till ruta" }),
+        screen.getByRole("button", { name: "Bekräfta maskningen och nästa" }),
       ).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it("keeps the black boxes stored on a new certificate's copy, and draws no frame", async () => {
+    const box = { x: 0.1, y: 0.8, w: 0.3, h: 0.1 };
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              cert_format: "intyg_b",
+              mask_rects: [box],
+              copy_frame: null,
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "Lägg till ram" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Lägg till ruta" }),
+    ).toBeInTheDocument();
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta kopian och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(actions.confirmMask).toHaveBeenLastCalledWith(
+      12,
+      31,
+      0,
+      0,
+      [box],
+      null,
+      "prod",
+      false,
+      false,
+      true,
+      undefined,
+    );
+  });
+
+  it("masks a certificate the card says is old, and sends that format with the copy", async () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({ cert_format: "intyg_b", frame_suggestion: UPPER_TWO_THIRDS }),
+          ],
+        }),
+      ),
+    );
+    expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "handskrivet" },
+    });
+    expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ta bort ramen" }),
+    ).toBeInTheDocument();
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta maskningen och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(actions.confirmMask).toHaveBeenLastCalledWith(
+      12,
+      31,
+      0,
+      0,
+      [],
+      UPPER_TWO_THIRDS,
+      "prod",
+      false,
+      false,
+      false,
+      "handskrivet",
+    );
+  });
+
+  it("lets a manager redoing a closed item's copy name its format in the card", async () => {
+    const done = doc({
+      status: "klar",
+      has_copy: true,
+      cert_format: "intyg_b",
+    });
+    render(
+      view(
+        item({ state: "klar", assigned_to: other, documents: [done] }),
+        boss,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+    expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "" },
+    });
+    expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Lägg till ruta" }));
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta maskningen och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(actions.confirmMask).toHaveBeenLastCalledWith(
+      12,
+      31,
+      0,
+      0,
+      [expect.any(Object)],
+      expect.anything(),
+      "prod",
+      false,
+      false,
+      false,
+      null,
+    );
   });
 
   it("sends the rotation of the turned view with its frame and rectangles in one call", async () => {
@@ -375,6 +497,8 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
+      false,
+      undefined,
     );
   });
 
@@ -424,6 +548,8 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
+      false,
+      undefined,
     );
   });
 
@@ -459,6 +585,8 @@ describe("WorkView: masking", () => {
       "prod",
       true,
       false,
+      false,
+      undefined,
     );
   });
 
@@ -491,6 +619,8 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
+      false,
+      undefined,
     );
   });
 
@@ -534,6 +664,8 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       true,
+      false,
+      undefined,
     );
     unmount();
     // No proposal when the reading names another rabbit, only derives it, or a check failed.
@@ -676,6 +808,8 @@ describe("WorkView: straightening the photo", () => {
       "prod",
       false,
       false,
+      false,
+      undefined,
     );
     rerender(view(item({ assigned_to: other, documents: [doc()] })));
     expect(screen.getByTestId("straighten")).toHaveTextContent("0"); // another handler: the stored angle
@@ -721,6 +855,8 @@ describe("WorkView: straightening the photo", () => {
       "prod",
       false,
       false,
+      false,
+      undefined,
     );
   });
 
@@ -758,6 +894,8 @@ describe("WorkView: straightening the photo", () => {
       "prod",
       false,
       false,
+      false,
+      undefined,
     );
   });
 
@@ -829,6 +967,8 @@ describe("WorkView: straightening the photo", () => {
         "prod",
         false,
         false,
+        false,
+        undefined,
       );
     });
 
@@ -865,6 +1005,8 @@ describe("WorkView: straightening the photo", () => {
         "prod",
         false,
         false,
+        false,
+        undefined,
       );
     });
   });

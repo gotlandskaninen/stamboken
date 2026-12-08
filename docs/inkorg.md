@@ -318,11 +318,12 @@ dokumentet. Andra poster har inte nyckeln.
 - `cert_format`: `null` eller `handskrivet` (det gröna, format 1), `datorskrivet` (format 2),
   `v1_pdf` (utskriven v1-PDF), `intyg_b` (det nya tomma intyget B), `digitalt_v2` (digitalt intyg
   med QR-kod).
-  Formatet skiljer gamla och nya intyg åt vid maskningen (Jonas 2026-12-08). Ett nytt intyg
-  (`intyg_b`, `digitalt_v2`) har inga rutor för säljare och köpare: arbetsvyn maskar det inte, och kopian
-  blir hela fotot (`no_personal_data`). Ett gammalt intyg (`handskrivet`, `datorskrivet`, `v1_pdf`), eller
-  ett vars format inte är angivet, maskas innan kopian syns. Det gäller också foton från årsrapporten
-  och registreringsdialogen. En årsblankett blir aldrig en kopia på en kanin: bara `intyg` maskas.
+  Formatet skiljer gamla och nya intyg åt vid maskningen (Jonas 2026-12-08), och Flask avgör det
+  (`WHOLE_COPY_FORMATS`). Det nya intyget (`intyg_b`) har inga rutor för säljare och köpare: kopian får
+  vara hela fotot. Alla andra format, och ett som inte är angivet, maskas innan kopian syns.
+  Det digitala (`digitalt_v2`) maskas tills Jonas har svarat, eftersom det trycker namnet på den som
+  intygar. Det gäller också foton från årsrapporten och registreringsdialogen. En årsblankett blir
+  aldrig en kopia på en kanin: bara `intyg` maskas.
 - `rotation`: 0, 90, 180 eller 270 grader medurs, så att intyget står rätt.
 - `straighten`: grader medurs som fotot rätas upp med efter `rotation`, från −15 till 15 med en
   decimal; 0 för ett foto som inte rätats upp. Kopian, tolkningen och utsnittet till uppfödaren
@@ -782,7 +783,8 @@ Stamboken (numren tas då bort, se [Dokument](#dokument)).
 | `dismissed` | `true` avfärdar dokumentet (klart utan att något sparas, till exempel ett foto som inte är ett intyg); `false` ångrar det, om inget har sparats från dokumentet |
 
 När dokumentet har en kopia nekas `rotation`, `straighten`, `mask_rects` och `doc_type` (409): kopian görs bara om
-med `…/maskning`. `doc_type` nekas också när något har sparats från dokumentet (en kanin eller en
+med `…/maskning`. Detsamma gäller `cert_format` som byter mellan det nya intyget och ett annat format,
+eftersom kopian då ska maskas eller inte: formatet byts med `…/maskning`, som gör om kopian. `doc_type` nekas också när något har sparats från dokumentet (en kanin eller en
 försäljning). Blir det sista dokumentet avfärdat blir posten `klar`.
 
 **Svar 200:** `{"item": <post i listform>, "document": <dokument>}`.
@@ -790,7 +792,7 @@ försäljning). Blir det sista dokumentet avfärdat blir posten `klar`.
 **Fel:** 400 för ett okänt fält, ett ogiltigt värde, ett nummer som inte går att läsa eller som
 redan finns i Stamboken (`"G1-2111 finns redan i Stamboken."`); 404 när dokumentet inte hör till
 posten; 409 när anroparen inte är handläggare, när kopian är gjord och anropet ändrar `rotation`,
-`straighten`, `mask_rects` eller `doc_type`, eller när typen ändras på ett dokument som något har
+`straighten`, `mask_rects` eller `doc_type` eller byter `cert_format` mellan nytt och gammalt, eller när typen ändras på ett dokument som något har
 sparats från.
 
 **Väntar på förälder.** Saknas en förälder i Stamboken: ange förälderns nummer i `waiting_for`
@@ -1318,7 +1320,8 @@ maskas men inte märkas kontrollerat.
 | `straighten` | vinkeln som rektanglarna och ramen ritades i, från −15 till 15 som i `PATCH`. Krävs när dokumentets `straighten` inte är 0 (400 annars, innan någon kopia görs); utelämnad eller `null` är annars 0 |
 | `mask_rects` | krävs: rektanglarna i bråkdelar av bilden vriden `rotation` + `straighten` grader. Får inte vara `null` |
 | `copy_frame` | valfritt: ramen som kopian beskärs till, i bråkdelar av samma bild, minst 0,1 bred och hög. Utelämnad eller `null`: hela fotot |
-| `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %): intyget visar ingen säljare eller köpare |
+| `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %), utom för det nya intyget (`intyg_b`): intyget visar ingen säljare eller köpare |
+| `cert_format` | valfritt: intygets format, som sparas tillsammans med kopian. Utelämnat: formatet som står på dokumentet. Det är formatet som avgör om kopian får vara hela fotot utan `no_personal_data` |
 | `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde |
 
 Vridningen, vinkeln, rektanglarna och ramen sparas på dokumentet i samma transaktion som kopian görs, också
@@ -1341,13 +1344,13 @@ kaninens genbank lämnar posten till genbanksansvarig.
 Dokumentet blir klart (`status: "klar"`, `has_copy: true`). Är alla dokument i posten klara
 eller avfärdade blir posten `klar`, uppladdaren får notisen `klar` och mejlet `inlasning.klar`, en gång per post: en post som öppnas igen och
 stängs på nytt berättar inte igen.
-Varje anrop loggas som händelsen `kopia`, med `stammer` (`true` eller `false`).
+Varje anrop loggas som händelsen `kopia`, med `stammer` (`true` eller `false`) och `format`.
 
 **Svar 200:** `{"item": <post>, "document": <dokument>}`.
 
 **Fel:** 400 när `rotation` eller `mask_rects` saknas eller är ogiltiga, när `straighten` är ogiltig eller saknas på ett upprätat foto, när `copy_frame` inte ligger
-inom bilden eller är smalare eller lägre än 0,1, eller när `mask_rects` är tom utan `copy_frame` och
-utan `"no_personal_data": true`; 409 när dokumentet inte är ett sparat intyg, anroparen inte får göra
+inom bilden eller är smalare eller lägre än 0,1, när `cert_format` är ogiltigt, eller när `mask_rects` är
+tom utan `copy_frame` och utan `"no_personal_data": true` på något annat än det nya intyget; 409 när dokumentet inte är ett sparat intyg, anroparen inte får göra
 kopian eller originalet är raderat.
 
 ## Bilderna

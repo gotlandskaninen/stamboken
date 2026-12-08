@@ -261,7 +261,6 @@ export function WorkView({
   const [copyFrame, setCopyFrame] = useState<Rect | null>(() =>
     doc ? initialFrame(doc) : null,
   );
-  const shift = copyFrame ? 1 : 0;
   const [selectedRect, setSelectedRect] = useState<number | null>(null);
   // "Bifoga utsnitt": the frame on the photo, in the view's rotation.
   const [crop, setCrop] = useState<Rect | null>(null);
@@ -287,8 +286,16 @@ export function WorkView({
       ? item.registered
       : null;
   const maskStep = masking && !toCompare;
-  // A new certificate (by the format the handler set) is copied whole: nothing on it to hide
-  const unmasked = UNMASKED_FORMATS.includes(doc?.cert_format ?? "");
+  // The format the masking card names: the stored one until the card changes it, then sent with the copy
+  const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
+    undefined,
+  );
+  const format =
+    formatChoice === undefined ? (doc?.cert_format ?? null) : formatChoice;
+  // A new certificate is copied whole: no frame, and a black box only for what is not the certificate
+  const unmasked = UNMASKED_FORMATS.includes(format ?? "");
+  const frame = unmasked ? null : copyFrame;
+  const shift = frame ? 1 : 0;
   // What a "Hitta pappret" answer is for, and what is shown now (after the render that showed it).
   // A frame moved, resized or removed meanwhile is the handler's: the answer is dropped too.
   const paperFor = `${doc?.id}:${maskStep}:${rotation}:${straighten}:${JSON.stringify(copyFrame)}`;
@@ -306,6 +313,7 @@ export function WorkView({
     setRedo(false);
     setNoPersonalData(false);
     setMatches(false);
+    setFormatChoice(undefined);
   }
 
   const run = <T,>(
@@ -726,14 +734,18 @@ export function WorkView({
                 straighten={straighten}
                 onStraighten={straightenView}
                 straightenLocked={maskStep}
-                onFindPaper={editable ? findPaperOnPhoto : undefined}
+                onFindPaper={
+                  editable && !(maskStep && unmasked)
+                    ? findPaperOnPhoto
+                    : undefined
+                }
                 busy={pending}
                 onReady={(shown) => setDrawn(shown ? doc.id : null)}
                 mask={
-                  masking && mayMask && !unmasked
+                  masking && mayMask
                     ? {
-                        rects: copyFrame ? [copyFrame, ...rects] : rects,
-                        frameAt: copyFrame ? 0 : undefined,
+                        rects: frame ? [frame, ...rects] : rects,
+                        frameAt: frame ? 0 : undefined,
                         // selectedRect counts the black boxes only: the frame is never "Ta bort vald ruta"'s
                         selected:
                           selectedRect === null ? null : selectedRect + shift,
@@ -843,7 +855,7 @@ export function WorkView({
                       </select>
                     </label>
                   )}
-                  {!purchase && (
+                  {!purchase && !maskStep && (
                     <label>
                       Format
                       <select
@@ -1048,7 +1060,9 @@ export function WorkView({
                   () => {
                     setRecheck(null);
                     setNotice(
-                      "Kontrollerat. Maska fotot, så hamnar kopian på kaninen.",
+                      unmasked
+                        ? "Kontrollerat. Bekräfta kopian, så hamnar den på kaninen."
+                        : "Kontrollerat. Maska fotot, så hamnar kopian på kaninen.",
                     );
                   },
                 )
@@ -1096,6 +1110,7 @@ export function WorkView({
                       setCopyFrame(initialFrame(doc));
                       setSelectedRect(null);
                       setMatches(false);
+                      setFormatChoice(undefined);
                       setRedo(true);
                     }}
                   >
@@ -1114,9 +1129,9 @@ export function WorkView({
                   <p className={styles.muted}>
                     {doc.individual} är sparad.
                     {redo && " Kopian på kaninen ersätts när du bekräftar."} Ett
-                    nytt intyg har inga rutor för säljare och köpare, så fotot
-                    maskas inte: kopian blir hela fotot. Är det ett äldre intyg,
-                    ändra formatet först.
+                    nytt intyg har inga rutor för säljare och köpare, så kopian
+                    blir hela fotot. Täck med en svart ruta bara det som inte
+                    hör till intyget. Är det ett äldre intyg, välj dess format.
                   </p>
                 ) : (
                   <p className={styles.muted}>
@@ -1146,67 +1161,79 @@ export function WorkView({
                 )}
                 {mayMask ? (
                   <>
-                    {unmasked ? null : (
-                      <>
-                        <div className={styles.row}>
-                          {copyFrame ? (
-                            <button
-                              type="button"
-                              className="sb-btn sb-btn-secondary sb-btn-sm"
-                              onClick={() => setCopyFrame(null)}
-                            >
-                              Ta bort ramen
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="sb-btn sb-btn-secondary sb-btn-sm"
-                              onClick={() => setCopyFrame(UPPER_TWO_THIRDS)}
-                            >
-                              Lägg till ram
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="sb-btn sb-btn-secondary sb-btn-sm"
-                            disabled={rects.length >= MAX_RECTS}
-                            onClick={() => {
-                              setRects((rs) => [
-                                ...rs,
-                                { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
-                              ]);
-                              setSelectedRect(rects.length);
-                            }}
-                          >
-                            Lägg till ruta
-                          </button>
-                          <button
-                            type="button"
-                            className="sb-btn sb-btn-secondary sb-btn-sm"
-                            disabled={selectedRect === null}
-                            onClick={() => {
-                              setRects((rs) =>
-                                rs.filter((_, j) => j !== selectedRect),
-                              );
-                              setSelectedRect(null);
-                            }}
-                          >
-                            Ta bort vald ruta
-                          </button>
-                        </div>
-                        {rects.length === 0 && !crops(copyFrame) && (
-                          <label className={styles.row}>
-                            <input
-                              type="checkbox"
-                              checked={noPersonalData}
-                              onChange={(e) =>
-                                setNoPersonalData(e.target.checked)
-                              }
-                            />
-                            Fotot visar inga säljar- eller köparuppgifter
-                          </label>
-                        )}
-                      </>
+                    <label className={styles.row}>
+                      Format
+                      <select
+                        className="sb-input"
+                        value={format ?? ""}
+                        disabled={pending}
+                        onChange={(e) =>
+                          setFormatChoice(e.target.value || null)
+                        }
+                      >
+                        <option value="">Inte angivet</option>
+                        {Object.entries(CERT_FORMAT_LABEL).map(([v, l]) => (
+                          <option key={v} value={v}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className={styles.row}>
+                      {unmasked ? null : copyFrame ? (
+                        <button
+                          type="button"
+                          className="sb-btn sb-btn-secondary sb-btn-sm"
+                          onClick={() => setCopyFrame(null)}
+                        >
+                          Ta bort ramen
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="sb-btn sb-btn-secondary sb-btn-sm"
+                          onClick={() => setCopyFrame(UPPER_TWO_THIRDS)}
+                        >
+                          Lägg till ram
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="sb-btn sb-btn-secondary sb-btn-sm"
+                        disabled={rects.length >= MAX_RECTS}
+                        onClick={() => {
+                          setRects((rs) => [
+                            ...rs,
+                            { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
+                          ]);
+                          setSelectedRect(rects.length);
+                        }}
+                      >
+                        Lägg till ruta
+                      </button>
+                      <button
+                        type="button"
+                        className="sb-btn sb-btn-secondary sb-btn-sm"
+                        disabled={selectedRect === null}
+                        onClick={() => {
+                          setRects((rs) =>
+                            rs.filter((_, j) => j !== selectedRect),
+                          );
+                          setSelectedRect(null);
+                        }}
+                      >
+                        Ta bort vald ruta
+                      </button>
+                    </div>
+                    {!unmasked && rects.length === 0 && !crops(copyFrame) && (
+                      <label className={styles.row}>
+                        <input
+                          type="checkbox"
+                          checked={noPersonalData}
+                          onChange={(e) => setNoPersonalData(e.target.checked)}
+                        />
+                        Fotot visar inga säljar- eller köparuppgifter
+                      </label>
                     )}
                     <label className={styles.row}>
                       <input
@@ -1242,11 +1269,13 @@ export function WorkView({
                                 doc.id,
                                 rotation,
                                 straighten,
-                                unmasked ? [] : toApiRects(rects),
-                                unmasked ? null : copyFrame,
+                                toApiRects(rects),
+                                frame,
                                 mode,
-                                unmasked || noPersonalData,
+                                !unmasked && noPersonalData,
                                 matches,
+                                unmasked,
+                                formatChoice,
                               ),
                             (d) => {
                               setRedo(false);

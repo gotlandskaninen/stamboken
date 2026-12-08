@@ -479,6 +479,76 @@ class TestCopyIsFixed(CopyTest):
         self.assertEqual(self.reload(item).state, "klar")
 
 
+class TestNewAndOldFormats(CopyTest):
+    """A new certificate's copy is the whole photo; an old one, or one without a format, is masked (#463)."""
+
+    BOTTOM_HALF = [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}]
+
+    def patch(self, item, document, **body):
+        return self.client.patch(f"/api/v2/inkorg/{item.id}/dokument/{document.id}", json=body)
+
+    def served(self):
+        """The bottom of the copy the rabbit's page shows: BLUE when whole, black when masked."""
+        self.login("man")
+        resp = self.client.get("/api/v2/individual/G1-2112/paper-certificate")
+        self.assertEqual(resp.status_code, 200)
+        return Image.open(io.BytesIO(resp.data)).convert("RGB").getpixel((600, 1200))
+
+    def test_only_a_new_certificate_is_copied_whole_without_a_mask(self):
+        item, document = self.saved_document()
+        for fmt in (None, "handskrivet", "digitalt_v2"):
+            with self.subTest(fmt):
+                self.assertEqual(self.patch(item, document, cert_format=fmt).status_code, 200)
+                self.assertEqual(self.mask(item, document, mask_rects=[]).status_code, 400)
+        self.assertIsNone(db.InboxDocument.get_by_id(document.id).public_path)
+        self.assertEqual(self.patch(item, document, cert_format="intyg_b").status_code, 200)
+        resp = self.mask(item, document, mask_rects=[])
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertTrue(close(self.served(), BLUE))
+        event = self.reload(item).events.where(db.InboxEvent.kind == "kopia").get()
+        self.assertEqual(event.detail["format"], "intyg_b")
+
+    def test_the_format_the_masking_names_decides_and_is_stored_with_the_copy(self):
+        item, document = self.saved_document()
+        self.patch(item, document, cert_format="intyg_b")  # another tab sets it new; this one names it old
+        self.assertEqual(self.mask(item, document, mask_rects=[], cert_format="handskrivet").status_code, 400)
+        self.assertEqual(self.mask(item, document, mask_rects=[], cert_format="nytt").status_code, 400)
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(db.InboxDocument.get_by_id(document.id).cert_format, "handskrivet")
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+
+    def test_a_format_crossing_old_and_new_after_the_copy_is_refused_and_redone_by_the_masking(self):
+        item, document = self.saved_document()
+        self.login("man")
+        self.post(f"/{item.id}/ta-over")
+        self.patch(item, document, cert_format="intyg_b")
+        self.assertEqual(self.mask(item, document, mask_rects=[]).status_code, 200)
+        self.post(f"/{item.id}/lage", state="tagen")  # reopened: its handler again
+        self.assertEqual(self.patch(item, document, cert_format="handskrivet").status_code, 409)
+        self.assertEqual(self.patch(item, document, cert_format=None).status_code, 409)
+        self.assertEqual(db.InboxDocument.get_by_id(document.id).cert_format, "intyg_b")
+        self.assertTrue(close(self.served(), BLUE))
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+        self.post(f"/{item.id}/lage", state="tagen")
+        self.assertEqual(self.patch(item, document, cert_format="datorskrivet").status_code, 200)  # both old
+        self.assertEqual(self.patch(item, document, cert_format="intyg_b").status_code, 409)
+
+    def test_a_manager_redoing_a_closed_copy_names_the_old_format_with_it(self):
+        item, document = self.saved_document()
+        self.patch(item, document, cert_format="intyg_b")
+        self.assertEqual(self.mask(item, document, mask_rects=[]).status_code, 200)
+        self.assertEqual(self.reload(item).state, "klar")
+        self.login("man")
+        self.assertEqual(self.mask(item, document, mask_rects=[], cert_format=None).status_code, 400)
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNone(db.InboxDocument.get_by_id(document.id).cert_format)
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+
+
 def old_turn(image, rotation, straighten=0):
     """The quarter turn the copy, the reading and the cut-out were made with before the photo could be straightened."""
     return image.convert("RGB").rotate(-rotation, expand=True)

@@ -1307,6 +1307,7 @@ def confirm_mask(item_id, document_id):
                 body.get("matches_registry"),
                 body.get("copy_frame"),
                 body.get("straighten"),
+                body.get("cert_format", ...),
             )
         ]
         return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document])[0]})

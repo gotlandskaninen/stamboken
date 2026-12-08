@@ -1579,10 +1579,11 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    Det du har skrivit skrivs aldrig över: har du redan börjat fylla i när tolkningen blir klar
    står "Bildtolkningen har läst fotot", och först när du klickar **Fyll i det inlästa** läggs
    det in.
-4. Dölj säljaren och köparen. Ett nytt intyg (formatet **Intyg B (nytt, tomt)** eller **Digitalt med
-   QR-kod**) har inga rutor för säljare och köpare och maskas inte: kortet heter **Kopian på kaninen**, kopian blir
-   hela fotot och du klickar **Bekräfta kopian och nästa**. Ett äldre intyg, eller ett utan angivet
-   format, maskas så här. Kopian på kaninen är det som syns innanför ramen; fotot
+4. Dölj säljaren och köparen. Kortet har en egen väljare för **Format**, och formatet sparas med
+   kopian. Det nya intyget (formatet **Intyg B (nytt, tomt)**) har inga rutor för säljare och köpare
+   och maskas inte: kortet heter **Kopian på kaninen**, kopian blir hela fotot och du klickar
+   **Bekräfta kopian och nästa**. Syns något annat än intyget på fotot, till exempel ett kuvert,
+   täcker du det med en svart ruta. Alla andra intyg, och ett utan angivet format, maskas så här. Kopian på kaninen är det som syns innanför ramen; fotot
    utanför är dämpat. Ramen finns redan och behåller intygets övre två tredjedelar, ned till
    säljaren och köparen. Dra ramens kant eller hörn så att säljarens och köparens uppgifter
    hamnar utanför, eller välj den och använd piltangenterna (Skift ändrar storleken, Delete

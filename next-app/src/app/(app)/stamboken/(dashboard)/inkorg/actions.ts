@@ -5,6 +5,7 @@ import type { Mode } from "@/lib/mode";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { fetchApi, ApiError } from "@/lib/api";
 import { crops, toApiFrame } from "./image";
+import { CERT_FORMAT_LABEL } from "./lib";
 import type {
   InboxDocument,
   InboxItem,
@@ -400,6 +401,10 @@ export async function confirmMask(
   env: Mode,
   noPersonalData = false,
   matchesRegistry = false,
+  // A new certificate, copied whole: the API checks it against the stored format, or certFormat when given
+  whole = false,
+  // The format the masking card names, stored with the copy; undefined keeps the stored one
+  certFormat?: string | null,
 ) {
   if (!isId(id) || !isId(doc) || !Array.isArray(rects))
     return refused("Ogiltig maskning.");
@@ -407,14 +412,18 @@ export async function confirmMask(
     return refused("Ogiltig vridning.");
   if (!Number.isFinite(straighten) || Math.abs(straighten) > 15)
     return refused("Ogiltig vinkel.");
-  if (rects.length === 0 && !crops(frame) && noPersonalData !== true)
+  if (certFormat != null && !(certFormat in CERT_FORMAT_LABEL))
+    return refused("Ogiltigt format.");
+  const empty = rects.length === 0 && !crops(frame);
+  if (empty && noPersonalData !== true && whole !== true)
     return refused("Bekräfta att fotot inte visar några uppgifter.");
   return call<DocResult>(id, `/${id}/dokument/${doc}/maskning`, "POST", env, {
     rotation,
     straighten,
     mask_rects: rects,
     copy_frame: frame && toApiFrame(frame),
-    ...(rects.length === 0 && !crops(frame) ? { no_personal_data: true } : {}),
+    ...(empty && noPersonalData === true ? { no_personal_data: true } : {}),
+    ...(certFormat !== undefined ? { cert_format: certFormat } : {}),
     matches_registry: matchesRegistry === true,
   });
 }

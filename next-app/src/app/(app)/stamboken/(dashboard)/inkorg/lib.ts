@@ -335,10 +335,11 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
 };
 
 /**
- * The new certificates have no boxes for the seller and the buyer: their copy is the whole photo, never masked
- * (Jonas 2026-12-08). An old one, or one whose format is not set, is masked.
+ * The new certificate has no boxes for the seller and the buyer: its copy is the whole photo, never masked
+ * (Jonas 2026-12-08). An old one, or one whose format is not set, is masked. The API's WHOLE_COPY_FORMATS decides;
+ * the digital certificate waits for Jonas's answer, as it prints the name of whoever attests it.
  */
-export const UNMASKED_FORMATS = ["intyg_b", "digitalt_v2"];
+export const UNMASKED_FORMATS = ["intyg_b"];
 
 export const CERT_FORMAT_LABEL: Record<string, string> = {
   handskrivet: "Handskrivet (grönt)",

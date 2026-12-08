@@ -106,6 +106,9 @@ SALE_REQUEST_NOTICES = (  # utils/sale_request.py
 )
 DOC_TYPES = ("intyg", "bevis", "arsblankett", "annat")
 CERT_FORMATS = ("handskrivet", "datorskrivet", "v1_pdf", "intyg_b", "digitalt_v2")
+# A new certificate has no boxes for the seller and the buyer: its copy may be the whole photo (Jonas 2026-12-08).
+# Any other format, or none, needs a frame, a box or "no_personal_data". The digital one waits for Jonas's answer.
+WHOLE_COPY_FORMATS = ("intyg_b",)
 OPENED_EVERY = timedelta(hours=1)
 PURPOSE = "syfte"  # ref_data's key on a report photo held for a purchase: "kop" (a notice's) or "inskick" (S7, to send)
 PURPOSES = ("kop", "inskick")
@@ -956,6 +959,8 @@ def update_document(item, document, user, changes):
         raise InboxError(400, f"Ändra något av {', '.join(DOCUMENT_FIELDS)}.")
     if document.public_path and COPY_FIELDS & set(changes):
         raise InboxError(409, "Kopian är gjord. Vridning och maskning ändras med …/maskning, och typen inte alls.")
+    if document.public_path and "cert_format" in changes and _whole(changes["cert_format"]) != _whole(document):
+        raise InboxError(409, "Kopian är gjord. Byt formatet med Gör om maskningen, så görs kopian om.")
     if changes.get("doc_type", document.doc_type) != document.doc_type and (
         document.individual_id or document.herd_tracking_id
     ):
@@ -1062,8 +1067,23 @@ def make_copy(document):
     document.public_path, _ = store_jpeg(image, "kopia")
 
 
+def _whole(document_or_format):
+    """May the copy be the whole photo without "no_personal_data": a new certificate (WHOLE_COPY_FORMATS)."""
+    fmt = getattr(document_or_format, "cert_format", document_or_format)
+    return fmt in WHOLE_COPY_FORMATS
+
+
 def confirm_mask(
-    item, document, user, rotation, rects, no_personal_data=None, matches_registry=None, frame=None, straighten=None
+    item,
+    document,
+    user,
+    rotation,
+    rects,
+    no_personal_data=None,
+    matches_registry=None,
+    frame=None,
+    straighten=None,
+    cert_format=...,
 ):
     """
     POST …/maskning: the rotation and the straighten (None: the document's), and the rectangles covering the seller
@@ -1072,7 +1092,9 @@ def confirm_mask(
     already made can be made again by a manager of the item's genebank or an admin at any time. Either way
     the caller must be allowed to put a copy on the rabbit (may_publish). With matches_registry true the caller
     found the certificate and the registry in agreement: the rabbit's badge. Each call sets it anew, as it does the
-    pair. Returns the copy it replaced, for the caller to remove after the commit.
+    pair. A cert_format given is stored with the copy (none given: the stored one): a new certificate's copy may be the
+    whole photo, any other needs a frame, a box or no_personal_data. Returns the copy it replaced, for the caller to
+    remove after the commit.
     """
     if document.doc_type != "intyg" or document.individual_id is None:
         if not (document.public_path and manages(user, item.genebank_id)):
@@ -1100,9 +1122,14 @@ def confirm_mask(
     if frame and min(frame["w"], frame["h"]) < MIN_FRAME:
         raise InboxError(400, "Ramen runt kopian måste vara minst en tiondel av fotots bredd och höjd.")
     crops = frame is not None and frame["w"] * frame["h"] < FULL_FRAME
-    if not rects and not crops and no_personal_data is not True:
+    if cert_format is not ... and cert_format not in (None, *CERT_FORMATS):
+        raise InboxError(400, f"cert_format är null eller en av {', '.join(CERT_FORMATS)}.")
+    fmt = document.cert_format if cert_format is ... else cert_format
+    if not rects and not crops and no_personal_data is not True and not _whole(fmt):
         raise InboxError(
-            400, 'En tom mask_rects kräver en copy_frame som lämnar något utanför, eller "no_personal_data": true.'
+            400,
+            "Ett äldre intyg, eller ett utan format, maskas: dra en ram eller en ruta över säljare och köpare, eller "
+            "kryssa i att fotot inte visar några. Har formatet ändrats i en annan flik, ladda om sidan.",
         )
     if matches_registry is not None and not isinstance(matches_registry, bool):
         raise InboxError(400, "matches_registry är true eller false.")
@@ -1118,7 +1145,7 @@ def confirm_mask(
             f"{rabbit.number} har ett annat intyg eller individnummer i Stamboken än fotot sparades med "
             f"({document.saved_certificate}, {document.saved_number}). Kontrollera kaninen igen.",
         )
-    document.rotation, document.straighten = rotation, straighten
+    document.rotation, document.straighten, document.cert_format = rotation, straighten, fmt
     document.mask_rects, document.copy_frame = rects, frame
     document.verified_at, document.verified_by = (now(), user.id) if matches_registry else (None, None)
     document.done_at = document.done_at or now()
@@ -1135,6 +1162,7 @@ def confirm_mask(
         frame=bool(frame),
         rotation=rotation,
         straighten=straighten,
+        format=fmt,
         stammer=bool(matches_registry),
     )
     close_if_done(item, user)
