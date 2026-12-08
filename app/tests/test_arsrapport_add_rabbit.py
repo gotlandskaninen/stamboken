@@ -1107,6 +1107,66 @@ class TestReportPhotoCheck(AddRabbitTest):
         outcomes = [e.detail["outcome"] for e in item.events.where(db.InboxEvent.kind == "kontrollerad")]
         self.assertEqual(outcomes, ["stammer", "rattat"])
 
+    def test_the_masking_waits_for_a_check_that_still_counts(self):
+        """Codex r2 (#463): the server masks a report photo only once checked; #429's correction or undo resets that."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        refused = self.mask()
+        self.assertEqual(refused.status_code, 409, refused.get_data(as_text=True))
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).public_path)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        for kind in inbox.CHECK_UNDONE_BY:
+            with self.subTest(kind=kind):
+                inbox.log_event(self.reload(self.item_id), self.manager, kind)
+                shown = inbox.item_detail(self.reload(self.item_id), self.manager)["documents"][0]
+                self.assertIsNone(shown["checked"])
+                self.assertEqual(self.mask().status_code, 409)
+                self.assertEqual(self.check("rattat").status_code, 200)
+        self.assertEqual(self.mask().status_code, 200)
+        self.assertEqual(self.reload(self.item_id).state, "klar")
+
+    def test_a_photo_whose_original_is_gone_is_not_reopened(self):
+        """Codex r2 (#463): only the masking closes a report photo, and it needs the original: the item stays closed."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        self.assertEqual(self.mask().status_code, 200)
+        db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == self.document.id).execute()
+        refused = self.queue("/lage", state="tagen")
+        self.assertEqual(refused.status_code, 409, refused.get_data(as_text=True))
+        self.assertEqual(self.reload(self.item_id).state, "klar")
+        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document.id).done_at)
+
+    def test_a_reopened_older_copy_does_not_replace_the_newest_on_the_rabbit(self):
+        """Codex r2 (#463): "Öppna igen" clears done_at; the rabbit keeps showing its newest copy meanwhile."""
+        rabbit = db.Individual.get_by_id(self.reload(self.item_id).ref_id)
+        db.InboxDocument.update(public_path="inkorg/kopia/old.jpg", done_at=None).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        stored = [("inkorg/original/n.jpg", "4".rjust(64, "0"), QUALITY)]
+        _, (newer,) = inbox.create_upload(self.owner, self.h, None, stored)
+        db.InboxDocument.update(
+            individual=rabbit.id, doc_type="intyg", public_path="inkorg/kopia/new.jpg", done_at=datetime.now()
+        ).where(db.InboxDocument.id == newer.id).execute()
+        self.assertEqual(inbox.paper_certificate(rabbit).id, newer.id)
+
+    def test_a_photo_saved_without_its_number_is_masked_but_not_marked_checked(self):
+        """Codex r2 (#463): a report photo bound before #463 kept no paper number to hold "Intyget kontrollerat" to."""
+        db.InboxDocument.update(saved_number=None).where(db.InboxDocument.id == self.document.id).execute()
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        marked = self.queue(
+            f"/dokument/{self.document.id}/maskning",
+            rotation=0,
+            mask_rects=[],
+            no_personal_data=True,
+            matches_registry=True,
+        )
+        self.assertEqual(marked.status_code, 409)
+        self.assertIn("innan Stamboken sparade intygets nummer", marked.get_data(as_text=True))
+        self.assertEqual(self.mask().status_code, 200)
+
     def test_only_the_bound_rabbit_is_checked(self):
         """Codex r4: a photo that registered no rabbit, or another than the item's, cannot be checked."""
         stored = [("inkorg/original/u.jpg", "3".rjust(64, "0"), QUALITY)]

@@ -736,6 +736,9 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
     reopened = item.state in CLOSED_STATES
     if reopened and not manages(user, item.genebank_id):
         raise InboxError(403, "Bara genbanksansvarig och admin kan öppna en stängd post.")
+    if reopened and report_photo(item) and item.documents.where(InboxDocument.original_path.is_null(True)).exists():
+        # only its masking closes a report photo, and that needs the original (Codex r2, #463)
+        raise InboxError(409, "Originalet till fotot är raderat, så posten kan inte öppnas igen.")
     if not reopened:
         require_handler(item, user)
     if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
@@ -763,7 +766,7 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
     _set_state(item, state)
     if reopened:
         item.assigned_to, item.assigned_at = user, now()
-    if reopened and report_photo(item):  # "Öppna igen": the photo is checked again, so nothing else closes it
+    if reopened and report_photo(item):  # "Öppna igen": the photo is checked and masked again, which closes it
         InboxDocument.update(done_at=None).where(
             (InboxDocument.item == item.id) & InboxDocument.individual.is_null(False)
         ).execute()
@@ -1085,6 +1088,8 @@ def confirm_mask(
         require_handler(item, user)
     if not may_publish(user, rabbit):
         raise InboxError(403, f"Du får inte lägga kopian på {rabbit.number}.")
+    if report_photo(item) and report_checks([item.id]).get(document.id) is None:
+        raise InboxError(409, "Kontrollera fotot mot kaninen först: Stämmer eller Rättat.")
     rotation, rects = _rotation(rotation), _rects(rects)
     if straighten is None and document.straighten:  # the boxes may have been drawn at another angle
         raise InboxError(400, "Ange straighten: vinkeln som rutorna och ramen ritades i.")
@@ -1101,9 +1106,9 @@ def confirm_mask(
         )
     if matches_registry is not None and not isinstance(matches_registry, bool):
         raise InboxError(400, "matches_registry är true eller false.")
-    if matches_registry and document.saved_certificate is None:
+    if matches_registry and (document.saved_certificate is None or document.saved_number is None):
         raise InboxError(
-            409, "Fotot sparades innan Stamboken sparade intygsnumret, så det kan inte markeras kontrollerat."
+            409, "Fotot sparades innan Stamboken sparade intygets nummer, så det kan inte markeras kontrollerat."
         )
     stale = rabbit.certificate != document.saved_certificate or rabbit.number.upper() != document.saved_number
     if matches_registry and (stale or rabbit.digital_certificate):
@@ -1193,13 +1198,13 @@ def paper_certificate(individual):
             & (InboxDocument.doc_type == "intyg")
             & InboxDocument.public_path.is_null(False)
         )
-        .order_by(InboxDocument.done_at.desc(), InboxDocument.id.desc())
+        .order_by(InboxDocument.done_at.desc(nulls="LAST"), InboxDocument.id.desc())  # a reopened one last
         .first()
     )
 
 
 def _document_status(document, report=False):
-    if document.done_at:  # a report photo is done when it is checked against its rabbit (check_report_photo)
+    if document.done_at:  # a report photo is done once masked (confirm_mask); an old one was at its check
         return "klar" if document.public_path or document.herd_tracking_id or report else "avfardad"
     if document.individual_id:
         return "sparad"
@@ -1233,13 +1238,7 @@ def documents_json(documents, report=False, user=None):
         query = InboxDocument.select(InboxDocument.id, InboxDocument.item, InboxDocument.sha256)
         for other in query.where(InboxDocument.sha256.in_(shas)).order_by(InboxDocument.id):
             same.setdefault(other.sha256, []).append({"item_id": other.item_id, "document_id": other.id})
-    checked = {}  # a report photo's latest check (check_report_photo): one query for the item
-    if report and documents:
-        events = InboxEvent.select().where(
-            InboxEvent.item.in_({d.item_id for d in documents}), InboxEvent.kind == "kontrollerad"
-        )
-        for event in events.order_by(InboxEvent.id):
-            checked[event.detail["document"]] = event.detail["outcome"]
+    checked = report_checks({d.item_id for d in documents}) if report and documents else {}
     return [
         {
             "id": d.id,
@@ -1304,6 +1303,24 @@ def report_photo(item):
 
 
 CHECK_OUTCOMES = ("stammer", "rattat")  # "Stämmer", or "Rättat": the handler corrected the rabbit to the photo
+# #429: a correction of what the paper shows, or the registration undone, makes the photo unchecked again
+CHECK_UNDONE_BY = ("kanin_rattad", "registrering_angrad")
+
+
+def report_checks(item_ids):
+    """
+    A report photo's check by document id: the outcome of its latest "kontrollerad", unless one of CHECK_UNDONE_BY
+    came on its item after it. The masking needs one (confirm_mask), and documents_json shows it as `checked`.
+    """
+    checks = {}  # document id: (item id, outcome)
+    kinds = ("kontrollerad",) + CHECK_UNDONE_BY
+    events = InboxEvent.select().where(InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(kinds))
+    for event in events.order_by(InboxEvent.id):
+        if event.kind == "kontrollerad":
+            checks[event.detail["document"]] = (event.item_id, event.detail["outcome"])
+        else:
+            checks = {doc: check for doc, check in checks.items() if check[0] != event.item_id}
+    return {doc: outcome for doc, (_, outcome) in checks.items()}
 
 
 def check_report_photo(item, document, user, outcome):

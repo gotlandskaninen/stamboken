@@ -188,3 +188,12 @@ class PhotoTest(ShortcutMixin, InboxTest):
         self.assertEqual(response.get_json()["field"], "without_photo_reason")
         self.assertEqual(response.get_json()["detail"], "Bara genbanksansvarig och admin kan registrera utan foto.")
         self.assertEqual(self._written(), before)
+
+    def test_a_photo_and_a_reason_together_are_refused(self):
+        """Opus r2: the rabbit's history would say "without photo" beside the photo it binds."""
+        self.login("man")
+        before = self._written()
+        response = self.client.post(URL, json=self.held(without_photo_reason="Pappret finns inte kvar"))
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertEqual(response.get_json()["field"], "without_photo_reason")
+        self.assertEqual(self._written(), before)

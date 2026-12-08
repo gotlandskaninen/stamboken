@@ -20,6 +20,7 @@ PHOTO_NOT_YOURS = "Fotot hör inte till din registrering. Ladda upp det igen."
 NOT_ATTESTED = "Kryssa i att uppgifterna stämmer med pappersintyget."
 PHOTO_ONLY_PAPER = "Ett foto av pappersintyget hör bara till en registrering från pappersintyg."
 REASON_STAFF_ONLY = "Bara genbanksansvarig och admin kan registrera utan foto."
+PHOTO_OR_REASON = "Skicka antingen ett foto av intyget eller ett skäl till att det saknas, inte båda."
 
 
 def _reason(body):
@@ -75,6 +76,8 @@ def registration_photo(user, body):
 
     def created(individual):
         staff = user.is_admin or individual.origin_herd.genebank_id in (user.is_manager or [])
+        if reason is not None and photo_item_id is not None:  # the history would say "without photo" beside one
+            raise _photo_error(400, PHOTO_OR_REASON, "without_photo_reason")
         if reason is not None:
             if not staff:
                 raise _photo_error(403, REASON_STAFF_ONLY, "without_photo_reason")

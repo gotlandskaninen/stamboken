@@ -1804,8 +1804,8 @@ bredvid rapportformuläret, se [Årsrapport för en besättning](#årsrapport-f�
 - **Intyget mot registreringen** – uppfödaren har registrerat en kanin från ett foto i
   årsrapporten. Jämför fotot och tolkningen med det som registrerades och klicka
   **Stämmer**, eller **Rättat** när du har ändrat kaninen så att den stämmer med intyget.
-  Därefter visas maskningen av fotot. När du har bekräftat den hamnar kopian på kaninen och
-  ärendet stängs.
+  Därefter visas maskningen av fotot. Med **Kontrollera igen** ändrar du Stämmer eller Rättat
+  innan du maskar. När du har bekräftat maskningen hamnar kopian på kaninen och ärendet stängs.
 - En försäljning från länken i inbjudan – ärendet säger "Avgörs i
   årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller
   avvisar den, se [Status för årsrapporten](#status-för-årsrapporten).

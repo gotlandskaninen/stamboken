@@ -27,49 +27,64 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // The canvas needs a browser: a stub that shows the rotation and the angle and
 // can turn and straighten, and a button per rectangle on the photo that selects
 // it (Delete removes it).
-vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer", () => ({
-  PhotoViewer: ({
-    rotation,
-    onRotate,
-    straighten,
-    onStraighten,
-    straightenLocked,
-    onFindPaper,
-    mask,
-  }: {
-    rotation: number;
-    onRotate: (q: number) => void;
-    straighten: number;
-    onStraighten: (d: number) => void;
-    straightenLocked: boolean;
-    onFindPaper?: () => void;
-    mask?: MaskLayer;
-  }) => (
-    <div>
-      <span data-testid="rotation">{rotation}</span>
-      <span data-testid="straighten">{straighten}</span>
-      <button onClick={() => onRotate(1)}>Vrid</button>
-      <button disabled={straightenLocked} onClick={() => onStraighten(4)}>
-        Räta
-      </button>
-      {onFindPaper && <button onClick={onFindPaper}>Hitta pappret</button>}
-      {mask?.rects.map((_, i) => (
-        <button
-          key={i}
-          aria-pressed={mask.selected === i}
-          onClick={() => mask.onSelect(i)}
-          onKeyDown={(e) =>
-            e.key === "Delete"
-              ? mask.onRemove(i)
-              : e.key === "m" && mask.onChange(i, MOVED)
-          }
-        >
-          {i === mask.frameAt ? "Ramen" : `Ruta ${i}`}
-        </button>
-      ))}
-    </div>
-  ),
-}));
+// photo.drawn: what the viewer reports once it has fetched the original (onReady)
+const photo = vi.hoisted(() => ({ drawn: true }));
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer",
+  async () => {
+    const { useEffect } = await import("react");
+    return {
+      PhotoViewer: ({
+        rotation,
+        onRotate,
+        straighten,
+        onStraighten,
+        straightenLocked,
+        onFindPaper,
+        mask,
+        onReady,
+      }: {
+        rotation: number;
+        onRotate: (q: number) => void;
+        straighten: number;
+        onStraighten: (d: number) => void;
+        straightenLocked: boolean;
+        onFindPaper?: () => void;
+        mask?: MaskLayer;
+        onReady?: (drawn: boolean) => void;
+      }) => {
+        useEffect(() => onReady?.(photo.drawn), [onReady]);
+        return (
+          <div>
+            <span data-testid="rotation">{rotation}</span>
+            <span data-testid="straighten">{straighten}</span>
+            <button onClick={() => onRotate(1)}>Vrid</button>
+            <button disabled={straightenLocked} onClick={() => onStraighten(4)}>
+              Räta
+            </button>
+            {onFindPaper && (
+              <button onClick={onFindPaper}>Hitta pappret</button>
+            )}
+            {mask?.rects.map((_, i) => (
+              <button
+                key={i}
+                aria-pressed={mask.selected === i}
+                onClick={() => mask.onSelect(i)}
+                onKeyDown={(e) =>
+                  e.key === "Delete"
+                    ? mask.onRemove(i)
+                    : e.key === "m" && mask.onChange(i, MOVED)
+                }
+              >
+                {i === mask.frameAt ? "Ramen" : `Ruta ${i}`}
+              </button>
+            ))}
+          </div>
+        );
+      },
+    };
+  },
+);
 // "m" on a rectangle moves it here: the handler's own frame.
 const MOVED = { x: 0.2, y: 0.1, w: 0.6, h: 0.5 };
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
@@ -1030,6 +1045,18 @@ describe("WorkView on a report photo", () => {
     expect(screen.queryByRole("list", { name: "Kontroller" })).toBeNull();
   });
 
+  it("confirms a masking only on a photo the viewer has drawn", () => {
+    photo.drawn = false; // "Fotot kunde inte hämtas", or still loading
+    try {
+      render(view(item({ registered: null })));
+      expect(
+        screen.getByRole("button", { name: "Bekräfta maskningen och nästa" }),
+      ).toBeDisabled();
+    } finally {
+      photo.drawn = true;
+    }
+  });
+
   it("an ordinary saved certificate still opens the masking", () => {
     render(view(item({ registered: null })));
     expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
@@ -1090,6 +1117,26 @@ describe("ReportPhotoCheck's buttons", () => {
 
   beforeEach(() => {
     actions.reinterpretDocument.mockResolvedValue({ ok: true, data: {} });
+  });
+
+  it("Kontrollera igen in the masking brings the comparison back for a new outcome", async () => {
+    const checkReportPhoto = vi.mocked(actions.checkReportPhoto);
+    checkReportPhoto.mockResolvedValue({ ok: true, data: {} });
+    const checked = photoItem();
+    checked.documents[0] = { ...checked.documents[0], checked: "stammer" };
+    render(view(checked));
+    expect(screen.getByText(/Kontrollerat: Stämmer/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Kontrollera igen" }));
+    expect(
+      screen.getByRole("table", { name: "Tolkningen och registreringen" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Rättat" }));
+    await waitFor(() =>
+      expect(checkReportPhoto).toHaveBeenCalledWith(12, 31, "rattat", "prod"),
+    );
+    expect(
+      await screen.findByText("Dölj säljare och köpare"),
+    ).toBeInTheDocument();
   });
 
   it("for the handler: Stämmer and Rättat log the check and bring the masking, Tolka igen reads it again", async () => {

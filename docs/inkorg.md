@@ -537,8 +537,10 @@ Registreringen (`POST /api/v2/individual` och `POST /api/v2/bunny/{id}/promote`)
 hålls inte längre, dokumentet sparas med kaninen och individnumret pappret visar, händelsen `sparad` får
 `attested: true` och först då får kön notisen. Utan foto på pappersintyg: **400** `field: "photo"`; foto utan kryss:
 **400** `field: "attested"`; foto på digitalt intyg: **400** `field: "photo"`; någon annans, redan kopplat eller
-förbrukat foto: **403** respektive **409** `field: "photo"`. Reglerna gäller bara när en kanin skapas: ett nytt
-anrop med samma `registration_key` ger den redan registrerade kaninen (200) utan att fotot prövas igen.
+förbrukat foto: **409** `field: "photo"`, samma svar som för ett foto som inte finns; ett foto som hålls
+för ett köp: **403**. Foto och `without_photo_reason` i samma anrop: **400** `field: "without_photo_reason"`.
+Reglerna gäller bara när en kanin skapas: ett nytt anrop med samma `registration_key` ger den redan
+registrerade kaninen (200) utan att fotot prövas igen.
 
 ## Kön
 
@@ -860,10 +862,14 @@ Ett foto från årsrapporten är jämfört med kaninen som registrerades från d
 intyget). Händelsen `kontrollerad` loggas, men dokumentet blir inte klart och posten stängs inte:
 kopian på kaninen visas först när kön har maskat fotot (Jonas 2026-12-07), och `…/maskning` gör
 kopian, gör dokumentet klart och stänger posten som när en vanlig posts sista dokument är klart.
-Kontrollen kan göras om innan dess; den senaste gäller (`checked` på dokumentet). Postens detalj
-har `registered`: kaninen som den registrerades, med samma nycklar som intygsformuläret. "Öppna
-igen" (`…/lage` till `tagen`) på ett sådant foto gör dokumentet oklart igen; `checked` finns kvar,
-så arbetsvyn visar maskningen.
+Kontrollen kan göras om innan dess ("Kontrollera igen" i maskningen); den senaste gäller (`checked`
+på dokumentet). En händelse `kanin_rattad` eller `registrering_angrad` på posten efter kontrollen
+(#429: en rättelse av det pappret visar, eller en ångrad registrering) gör fotot okontrollerat igen
+(`CHECK_UNDONE_BY`, `report_checks`). Postens detalj har `registered`: kaninen som den
+registrerades, med samma nycklar som intygsformuläret. "Öppna igen" (`…/lage` till `tagen`) på ett
+sådant foto gör dokumentet oklart igen; `checked` finns kvar, så arbetsvyn visar maskningen. Är
+originalet raderat svarar "Öppna igen" 409: utan originalet går fotot inte att maska, och bara
+maskningen stänger posten.
 
 **Vem:** handläggaren (posten tagen). Admin, genbanksansvarig och genbankshjälpare i postens
 genbank kan ta posten, som andra poster.
@@ -1291,7 +1297,11 @@ fotot utanför ramen.
 
 Bekräftar vridningen, upprätningen, rektanglarna och ramen tillsammans och gör kopian av just dem.
 För ett foto från årsrapporten eller registreringsdialogen kommer maskningen efter `…/kontrollerad`:
-arbetsvyn visar den när `checked` är satt, och den stänger posten.
+arbetsvyn visar den när `checked` är satt, och den stänger posten. Utan en kontroll som gäller svarar
+maskningen 409, också när en genbanksansvarig gör om kopian. Arbetsvyn bekräftar maskningen först
+när fotot har visats. `matches_registry` kräver att dokumentet sparades med både intygsnummer och
+individnummer; ett foto från årsrapporten som sparades före #463 saknar individnumret och kan
+maskas men inte märkas kontrollerat.
 
 ```json
 {"rotation": 90, "straighten": 2.5, "mask_rects": [], "copy_frame": {"x": 0, "y": 0, "w": 1, "h": 0.6667}}

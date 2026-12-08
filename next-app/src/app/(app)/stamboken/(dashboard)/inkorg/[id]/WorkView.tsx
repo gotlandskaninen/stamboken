@@ -276,9 +276,15 @@ export function WorkView({
     setAngleNote(null);
   }
   const unsavedAngle = !!doc && straighten !== doc.straighten;
+  // "Kontrollera igen": the document whose check the handler is redoing from the masking step
+  const [recheck, setRecheck] = useState<number | null>(null);
+  // The document whose original the viewer has drawn: the masking is confirmed only on a photo the handler sees
+  const [drawn, setDrawn] = useState<number | null>(null);
   // A registered report photo is compared with its rabbit first; once checked it is masked like any certificate.
   const toCompare =
-    doc?.doc_type === "intyg" && doc.checked == null ? item.registered : null;
+    doc?.doc_type === "intyg" && (doc.checked == null || recheck === doc.id)
+      ? item.registered
+      : null;
   const maskStep = masking && !toCompare;
   // What a "Hitta pappret" answer is for, and what is shown now (after the render that showed it).
   // A frame moved, resized or removed meanwhile is the handler's: the answer is dropped too.
@@ -719,6 +725,7 @@ export function WorkView({
                 straightenLocked={maskStep}
                 onFindPaper={editable ? findPaperOnPhoto : undefined}
                 busy={pending}
+                onReady={(shown) => setDrawn(shown ? doc.id : null)}
                 mask={
                   masking && mayMask
                     ? {
@@ -1035,10 +1042,12 @@ export function WorkView({
               onCheck={(outcome) =>
                 run(
                   () => checkReportPhoto(item.id, doc.id, outcome, mode),
-                  () =>
+                  () => {
+                    setRecheck(null);
                     setNotice(
                       "Kontrollerat. Maska fotot, så hamnar kopian på kaninen.",
-                    ),
+                    );
+                  },
                 )
               }
               onReinterpret={() =>
@@ -1106,6 +1115,19 @@ export function WorkView({
                   eller en ruta och använda piltangenterna (Skift ändrar
                   storleken).
                 </p>
+                {checking && doc.checked && doc.status === "sparad" && (
+                  <p className={styles.muted}>
+                    Kontrollerat:{" "}
+                    {doc.checked === "stammer" ? "Stämmer" : "Rättat"}.{" "}
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn-secondary sb-btn-sm"
+                      onClick={() => setRecheck(doc.id)}
+                    >
+                      Kontrollera igen
+                    </button>
+                  </p>
+                )}
                 {mayMask ? (
                   <>
                     <div className={styles.row}>
@@ -1184,6 +1206,7 @@ export function WorkView({
                         className="sb-btn"
                         disabled={
                           pending ||
+                          drawn !== doc.id ||
                           (rects.length === 0 &&
                             !crops(copyFrame) &&
                             !noPersonalData)
