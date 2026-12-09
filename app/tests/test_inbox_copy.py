@@ -658,7 +658,8 @@ class TestDigitalCertificatePhoto(CopyTest):
             (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
             return shown["status"], shown["dismissed"], shown["individuals"]
 
-        dismissed = {"n": 2, "doc_type": "intyg", "digital": True}
+        digital = "Intyget finns redan digitalt i Stamboken, så fotot behövs inte."
+        dismissed = {"n": 2, "doc_type": "intyg", "digital": True, "text": f"Intyg 2: Avfärdat. {digital}"}
         self.assertEqual(mine(), ("delvis_avfardat", [dismissed], ["G1-2112"]))
 
         url = f"/api/v2/inkorg/{item.id}/dokument/{first.id}/kopia"
@@ -678,7 +679,8 @@ class TestDigitalCertificatePhoto(CopyTest):
         event = self.reload(item).events.where(db.InboxEvent.kind == "kopia_borttagen").get()
         self.assertEqual(event.detail, {"document": first.id, "format": "digitalt_v2"})
         self.assertEqual(self.client.get("/api/v2/individual/G1-2112/paper-certificate").status_code, 404)
-        self.assertEqual(mine(), ("avfardat", [{**dismissed, "n": 1}, dismissed], ["G1-2112"]))
+        first = {**dismissed, "n": 1, "text": f"Intyg 1: Avfärdat. {digital}"}
+        self.assertEqual(mine(), ("avfardat", [first, dismissed], ["G1-2112"]))
 
 
 def old_turn(image, rotation, straighten=0):

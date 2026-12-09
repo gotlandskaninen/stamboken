@@ -22,21 +22,8 @@ export interface Inskick {
   exchange?: InskickMessage[];
   /** We wait for the sender's answer: the item is incomplete, or the last question went to them. */
   waiting_for_you?: boolean;
-  /** The documents dismissed, numbered as they came in; digital: a photo of a certificate in Stamboken already. */
-  dismissed?: { n: number; doc_type: string; digital: boolean }[];
-}
-
-/** "Intyg 2: Avfärdat. …": which photo of the item was dismissed, and why when it was a digital certificate. */
-export function dismissedText(d: {
-  n: number;
-  doc_type: string;
-  digital: boolean;
-}) {
-  const what = d.doc_type === "intyg" ? "Intyg" : "Bild";
-  const why = d.digital
-    ? " Intyget finns redan digitalt i Stamboken, så fotot behövs inte."
-    : "";
-  return `${what} ${d.n}: Avfärdat.${why}`;
+  /** The sender's documents dismissed, numbered as they came in, with the API's words ("Intyg 2: Avfärdat. …"). */
+  dismissed?: { n: number; doc_type: string; digital: boolean; text: string }[];
 }
 
 /** One mail of ours to the sender (`fraga`) or one of the sender's answers (`svar`; null text: none, e.g. only photos). */
@@ -72,6 +59,8 @@ export interface Notice {
   item_id: number | null;
   individual_number: string | null;
   herd?: string | null; // #374: the herd a sale request's notice is about
+  /** "klar" when a photo of the sender's was dismissed: which one, as Mina inskick says it */
+  lines?: string[];
   created_at: string;
   read_at: string | null;
 }

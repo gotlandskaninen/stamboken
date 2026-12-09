@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  dismissedText,
   formatDate,
   formatTime,
   noticeHref,
@@ -26,20 +25,6 @@ describe("statusText", () => {
 
   it("passes an unknown status through", () => {
     expect(statusText("nytt_lage")).toBe("nytt_lage");
-  });
-});
-
-describe("dismissedText (Jonas 2026-12-09)", () => {
-  it("names the photo, and says why when it was a digital certificate", () => {
-    expect(dismissedText({ n: 1, doc_type: "intyg", digital: true })).toBe(
-      "Intyg 1: Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte.",
-    );
-    expect(dismissedText({ n: 2, doc_type: "intyg", digital: false })).toBe(
-      "Intyg 2: Avfärdat.",
-    );
-    expect(dismissedText({ n: 3, doc_type: "annat", digital: false })).toBe(
-      "Bild 3: Avfärdat.",
-    );
   });
 });
 

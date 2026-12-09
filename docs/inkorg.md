@@ -1691,7 +1691,8 @@ ska kunna kvittera någons notiser.
     {"id": 12, "status": "klart", "received_at": "2026-11-14T08:01:02+00:00", "herd": "G1", "documents": 2, "individuals": ["G1-2511"],
      "sex_change": null, "exchange": [{"kind": "fraga", "at": "2026-11-15T09:00:00+00:00", "text": "Vilket år?"},
                                       {"kind": "svar", "at": "2026-11-15T12:00:00+00:00", "text": "2025."}],
-     "waiting_for_you": false, "dismissed": [{"n": 2, "doc_type": "intyg", "digital": true}]}
+     "waiting_for_you": false, "dismissed": [{"n": 2, "doc_type": "intyg", "digital": true,
+                                              "text": "Intyg 2: Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte."}]}
   ]
 }
 ```
@@ -1733,7 +1734,8 @@ markerades ofullständig, och `svar` är uppladdarens svar.
   uppladdaren ser vilket det gäller: `n`, `doc_type` och `digital`. `digital` är `true` för ett foto
   av ett digitalt intyg (`cert_format` `digitalt_v2` eller `v1_pdf`). Sidan skriver "Intyg 2:
   Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte." och utan `digital` bara
-  "Intyg 2: Avfärdat.". Ett dokument räknas som avfärdat när det senaste beskedet om det var att det
+  "Intyg 2: Avfärdat." (för det som inte är ett intyg "Bild 2"); raden står i `text`, och notisen `klar`
+  och mejlet `inlasning.klar` säger detsamma. Ett dokument räknas som avfärdat när det senaste beskedet om det var att det
   avfärdades (`PATCH` `dismissed`) eller fick sin kopia borttagen (`…/kopia`), och det är klart utan
   kopia. En inmatad årsblankett och ett foto från årsrapporten som stängdes vid kontrollen före #463
   är klara men inte avfärdade. Bara uppladdarens egna dokument räknas och numreras: ett foto i någon
@@ -1758,7 +1760,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `lamnad` | En post har lämnats till genbanksansvarig | genbanksansvariga i postens genbank |
 | `foralder_inlagd` | Föräldern är inlagd, och posten väntar inte längre | handläggaren |
 | `svar` | Ett svar har kommit in | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare |
-| `klar` | Ditt inskick är klart | uppladdaren; länka till Mina inskick, inte till kön |
+| `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |
 | `kopare_borttagen` | En köpare har tagit bort sina uppgifter | genbanksansvariga i försäljningens genbank, med kaninens nummer i `individual_number` och utan `item_id`; se [Raderingslänken](mejl.md#raderingslänken) |
 | `forsaljning_begard` | En köpare ber dig godkänna en försäljning | kontot för huvudmedlemmen i besättningen som har kaninen (#374), med kaninens nummer och utan `item_id`; länkar till Min besättning |
@@ -1807,7 +1809,11 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
 - **`inlasning.klar`** till uppladdaren när posten blir `klar`. Ämnesraden är
   "G1-2511 är inlagd i Stamboken (ärende 12)", "Dina kaniner är inlagda i Stamboken
   (ärende 12)" eller "Ditt inskick är klart (ärende 12)", och mejlet listar kaninernas nummer
-  och länkar till `/stamboken/inskick`. Öppnas posten igen innan mejlet gått stoppas det; blir
+  och länkar till `/stamboken/inskick`. Är något av uppladdarens dokument avfärdat (Jonas
+  2026-12-09) är ämnesraden "Ditt inskick är behandlat (ärende 12)", och mejlet listar
+  kaninerna under "Inlagt i Stamboken:" och sedan samma rader som Mina inskick, till exempel
+  "Intyg 2: Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte." Mejlet
+  byggs när det skickas, så det säger hur posten står då. Öppnas posten igen innan mejlet gått stoppas det; blir
   en öppnad post klar igen går ett nytt mejl. En mejlad post har ingen uppladdare: mejlet går
   då till avsändarens adress, utan länken, men bara när Gmail har godkänt avsändaren
   (`sender_authenticated`). Det gäller också de två mejlen nedan.

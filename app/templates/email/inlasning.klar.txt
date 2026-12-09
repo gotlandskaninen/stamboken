@@ -1,9 +1,16 @@
-{% block subject %}{% if numbers|length == 1 %}{{ numbers[0] }} är inlagd i Stamboken{% elif numbers %}Dina kaniner är inlagda i Stamboken{% else %}Ditt inskick är klart{% endif %} (ärende {{ item_id }}){% endblock %}
+{% block subject %}{% if dismissed %}Ditt inskick är behandlat{% elif numbers|length == 1 %}{{ numbers[0] }} är inlagd i Stamboken{% elif numbers %}Dina kaniner är inlagda i Stamboken{% else %}Ditt inskick är klart{% endif %} (ärende {{ item_id }}){% endblock %}
 
 {% block body %}
 Hej!
 
-{% if numbers %}Det du skickade in är inlagt i Stamboken:
+{% if dismissed %}Vi har gått igenom det du skickade in.
+{% if numbers %}
+Inlagt i Stamboken:
+{% for number in numbers %}
+{{ number }}{% endfor %}
+{% endif %}{% for line in dismissed %}
+{{ line }}{% endfor %}
+{% elif numbers %}Det du skickade in är inlagt i Stamboken:
 {% for number in numbers %}
 {{ number }}{% endfor %}
 {% else %}Vi har gått igenom det du skickade in.

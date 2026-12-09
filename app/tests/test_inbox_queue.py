@@ -709,7 +709,9 @@ class TestUploaderAndNotices(InboxTest):
         self.login("owner")
         (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
         self.assertEqual(shown["status"], "delvis_avfardat")
-        self.assertEqual(shown["dismissed"], [{"n": 1, "doc_type": "intyg", "digital": False}])
+        self.assertEqual(
+            shown["dismissed"], [{"n": 1, "doc_type": "intyg", "digital": False, "text": "Intyg 1: Avfärdat."}]
+        )
 
     def test_my_uploads_show_the_questions_to_me_and_my_own_answers_and_nothing_else(self):
         mine = self.item(0)

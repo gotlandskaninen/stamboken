@@ -4,7 +4,6 @@ import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { fetchApi } from "@/lib/api";
 import { Masthead } from "@/components/shell/Masthead";
 import {
-  dismissedText,
   formatDate,
   STATUS_BADGE,
   statusText,
@@ -111,7 +110,7 @@ export default async function MinaInskickPage() {
                   )}
                 {it.dismissed?.map((d) => (
                   <p key={d.n} className={styles.individuals}>
-                    {dismissedText(d)}
+                    {d.text}
                   </p>
                 ))}
                 {!!it.exchange?.length && (

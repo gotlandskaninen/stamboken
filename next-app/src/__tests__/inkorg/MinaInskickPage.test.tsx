@@ -125,7 +125,14 @@ describe("Mina inskick", () => {
           status: "delvis_avfardat",
           received_at: "2026-12-09T09:00:00+00:00",
           individuals: ["G1-2512"],
-          dismissed: [{ n: 2, doc_type: "intyg", digital: true }],
+          dismissed: [
+            {
+              n: 2,
+              doc_type: "intyg",
+              digital: true,
+              text: "Intyg 2: Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte.",
+            },
+          ],
         },
       ],
     });

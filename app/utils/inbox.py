@@ -112,6 +112,9 @@ DIGITAL_FORMATS = {"v1_pdf": "Utskriven PDF", "digitalt_v2": "Digitalt med QR-ko
 DIGITAL_COPY = "Ett foto av ett digitalt intyg blir ingen kopia på kaninen: avfärda dokumentet."
 # A copy made before the format was known: a manager takes it off (…/kopia)
 COPY_MADE = "Ett digitalt intyg blir ingen kopia: genbanksansvarig tar bort kopian med Ta bort kopian."
+DISMISSED_DIGITAL = "Intyget finns redan digitalt i Stamboken, så fotot behövs inte."
+# The "klar" notice and inlasning.klar when the sender's photo was dismissed (Jonas 2026-12-09): not "klart"
+HANDLED = "Ditt inskick är behandlat"
 # A new certificate has no boxes for the seller and the buyer: its copy may be the whole photo (Jonas 2026-12-08).
 # Any other format, or none, needs a frame, a box or "no_personal_data".
 WHOLE_COPY_FORMATS = ("intyg_b",)
@@ -1642,6 +1645,18 @@ def my_uploads(user):
     ]
 
 
+def _dismissed_text(row):
+    """ "Intyg 2: Avfärdat. …": which of the sender's photos was dismissed, and why when it showed a digital
+    certificate (Jonas 2026-12-09). Mina inskick, the "klar" notice and inlasning.klar say the same."""
+    what = "Intyg" if row["doc_type"] == "intyg" else "Bild"
+    return f"{what} {row['n']}: Avfärdat." + (f" {DISMISSED_DIGITAL}" if row["digital"] else "")
+
+
+def dismissed_lines(items):
+    """The dismissed lines (_dismissed_text) of each of these items, by id; an item with none is left out."""
+    return {item_id: [row["text"] for row in rows] for item_id, (rows, _) in _sender_documents(items).items() if rows}
+
+
 def _plain_state(item, dismissed=(), documents=0):
     """A done item with a dismissed document of the sender's is not "klart" (Jonas 2026-12-09): all of them, or some."""
     plain = PLAIN_STATES[item.state]
@@ -1672,7 +1687,8 @@ def _sender_documents(items):
         count += 1
         if document.id in ids and document.done_at and not document.public_path:
             digital = document.cert_format in DIGITAL_FORMATS
-            rows = [*rows, {"n": count, "doc_type": document.doc_type, "digital": digital}]
+            row = {"n": count, "doc_type": document.doc_type, "digital": digital}
+            rows = [*rows, {**row, "text": _dismissed_text(row)}]
         lines[document.item_id] = (rows, count)
     return lines
 
@@ -1821,11 +1837,14 @@ def notices_json(user, *, unread_only, limit, offset):
     rows = list(query.order_by(Notice.created_at.desc(), Notice.id.desc()).limit(limit).offset(offset))
     numbers = _notice_rabbit_numbers(user, rows)
     herds = _sale_request_herds(user, rows)
+    done = {n.item_id for n in rows if n.kind == "klar" and n.item_id}
+    lines = dismissed_lines(InboxItem.select().where(InboxItem.id.in_(done))) if done else {}
     return [
         {
             "id": n.id,
             "kind": n.kind,
-            "text": _notice_text(n, numbers.get(n.id)),
+            "text": HANDLED if n.kind == "klar" and n.item_id in lines else _notice_text(n, numbers.get(n.id)),
+            "lines": lines.get(n.item_id, []) if n.kind == "klar" else [],
             "item_id": n.item_id,
             "individual_number": numbers.get(n.id),
             "herd": herds.get(n.id),
@@ -2314,7 +2333,8 @@ def _item_done_mail(params):
         .order_by(InboxDocument.id)
     )
     numbers = list(dict.fromkeys(number for (number,) in query.tuples()))
-    return {"item_id": item.id, "numbers": numbers, "account": item.sender_user_id is not None}
+    dismissed = dismissed_lines([item]).get(item.id, [])
+    return {"item_id": item.id, "numbers": numbers, "dismissed": dismissed, "account": item.sender_user_id is not None}
 
 
 @mail_kind("inlasning.kon", priority=1, category="T")
