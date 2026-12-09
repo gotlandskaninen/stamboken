@@ -340,6 +340,8 @@ describe("RegisterRabbitDialog litter renumbering", () => {
     expect(
       screen.queryByRole("button", { name: "Numrera om kullar automatiskt" }),
     ).toBeNull();
+    // no "väljer du Avbryt": the owner has no button to choose
+    expect(screen.queryByText(/Har du redan märkt ungarna/)).toBeNull();
     expect(
       screen.getByRole("button", { name: "Kopiera meddelandet" }),
     ).toBeTruthy();

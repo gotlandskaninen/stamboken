@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -129,6 +129,12 @@ export function BreedingList({
     hasNext?: boolean;
   } | null>(null);
   const [registerError, setRegisterError] = useState<string | null>(null);
+  // The error alert sits above the list: bring it into view, the click may have been far below (#490)
+  const registerErrorRef = useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (registerError)
+      registerErrorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [registerError]);
   const [renumber, setRenumber] = useState<
     RenumberFlow<{
       conflicts: LitterOrderConflict[];
@@ -185,6 +191,7 @@ export function BreedingList({
   };
 
   const handleRegisterClick = async (b: any) => {
+    setRegisterError(null);
     if (!herdId || !b.birth_date) return;
     const year = Number(b.birth_date.substring(0, 4));
     // The server decides whether registering here waits for a renumber, and then answers the renumber's own list:
@@ -276,8 +283,14 @@ export function BreedingList({
       setRegisterError(t("addRabbit.conflict.flow.checkFailed"));
       return;
     }
-    // After a delete, ask only when there is a gap to close
-    if (mode === "delete" && result.data.consistent) return;
+    // After a delete, ask only when later litters move up to close its gap
+    if (
+      mode === "delete" &&
+      !result.data.conflicts.some(
+        (c) => (c.current_litter_number ?? 0) > (deletedNumber ?? 0),
+      )
+    )
+      return;
     setRenumber({
       phase: "conflict",
       data: {
@@ -1086,7 +1099,7 @@ export function BreedingList({
   return (
     <Box>
       {registerError && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert ref={registerErrorRef} severity="error" sx={{ mb: 2 }}>
           {registerError}
         </Alert>
       )}

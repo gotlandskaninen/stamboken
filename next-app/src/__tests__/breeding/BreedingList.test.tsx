@@ -755,6 +755,31 @@ describe("BreedingList renumber from delete and year (#490)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("asks nothing when only an unnumbered litter would get a number", async () => {
+    vi.mocked(checkLitterOrder).mockClear();
+    vi.mocked(checkLitterOrder).mockResolvedValueOnce({
+      success: true,
+      data: {
+        consistent: false,
+        conflicts: [
+          {
+            breeding_id: 8,
+            current_litter_number: null,
+            suggested_litter_number: 2,
+            birth_date: "2030-06-01",
+          },
+        ],
+        digest: "d1",
+      },
+    });
+    await deleteIt(async () => true);
+    await waitFor(() =>
+      expect(checkLitterOrder).toHaveBeenCalledWith("G1", 2030),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("says so when the litter order could not be fetched", async () => {
     vi.mocked(checkLitterOrder).mockResolvedValueOnce({
       success: false,
