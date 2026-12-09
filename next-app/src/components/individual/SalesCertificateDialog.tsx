@@ -10,7 +10,9 @@ import {
   DialogContent,
   FormControlLabel,
   Radio,
+  FormHelperText,
   RadioGroup,
+  TextField,
   useMediaQuery,
 } from "@mui/material";
 import NextLink from "next/link";
@@ -131,26 +133,63 @@ export function SalesCertificateDialog({
     })),
   ];
   const full = ordered.length >= MAX_RABBITS;
+  // Printed ahead: what the seller knows of the buyer and the day is printed, the rest is a box to write in
+  const [buyerKnown, setBuyerKnown] = React.useState<"ja" | "nej" | null>(null);
+  const [buyer, setBuyer] = React.useState({ namn: "", adress: "", nr: "" });
+  const [dayKnown, setDayKnown] = React.useState<"ja" | "nej" | null>(null);
+  const [day, setDay] = React.useState("");
+  // A Ja promises the sheet carries them (Jonas 2026-12-08): left empty, nothing is printed and the fields say why
+  const buyerMissing =
+    buyerKnown === "ja" && (!buyer.namn.trim() || !buyer.adress.trim());
+  const dayMissing = dayKnown === "ja" && !day;
+  const [tries, setTries] = React.useState(0);
+  const tried = tries > 0;
+  const unanswered = !buyerKnown || !dayKnown || (ask && !answer);
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  const contactId = React.useId();
+  // each click that finds something missing moves focus to the first place it is said (modern-web-guidance: forms)
+  React.useEffect(() => {
+    if (!tries) return;
+    const target = contentRef.current?.querySelector<HTMLInputElement>(
+      "[data-missing] input, .Mui-error input",
+    );
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    // the question or field whole, its message too: on a phone the buttons below would cover a field scrolled to the edge
+    (
+      target.closest("[data-missing]") ??
+      target.closest(".MuiFormControl-root") ??
+      target
+    ).scrollIntoView?.({ block: "center" });
+  }, [tries]);
   const [busy, setBusy] = React.useState(false);
   const [failed, setFailed] = React.useState<string | null>(null);
 
   // Fetched rather than linked: a refusal (a rabbit sold in another tab, a lapsed login) shows here as the
   // server's words, not as a broken PDF file.
   const download = async () => {
+    if (unanswered || buyerMissing || dayMissing) {
+      setTries((n) => n + 1);
+      return;
+    }
     setBusy(true);
     setFailed(null);
     try {
-      const res = await fetch(
-        // the herd the list came from: the server refuses a rabbit that has moved since (409)
-        `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams([
-          ["besattning", herd],
-          ...ordered.map((n) => ["nummer", n]),
-          // the account the dialog showed: the server refuses after a change of login (409)
-          ["saljare", String(pageAccount)],
-          ...(ask && answer ? [["kontakt", answer]] : []),
-        ])}`,
-        { credentials: "include" },
-      );
+      // Posted, not in the address: the buyer's details must never sit in a URL or a log
+      const res = await fetch("/api/v2/forsaljningsbevis.pdf", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          besattning: herd, // the herd the list came from: a rabbit moved since is refused (409)
+          saljare: pageAccount, // the account the dialog showed: another login is refused (409)
+          nummer: ordered,
+          pa_plats: false, // printed ahead: the buyer's ticks, e-mail and phone stay for the buyer's own hand
+          ...(ask && answer ? { kontakt: answer } : {}),
+          ...(buyerKnown === "ja" ? { kopare: buyer } : {}),
+          ...(dayKnown === "ja" && day ? { datum: day } : {}),
+        }),
+      });
       if (!res.ok) {
         const problem = await res.json().catch(() => null);
         setFailed(problem?.detail || t("individual.bevis.downloadError"));
@@ -178,7 +217,7 @@ export function SalesCertificateDialog({
       fullScreen={fullScreen}
       aria-labelledby="sales-certificate-title"
     >
-      <DialogContent sx={{ pt: 3 }}>
+      <DialogContent ref={contentRef} sx={{ pt: 3 }}>
         <Box
           component="h2"
           id="sales-certificate-title"
@@ -254,9 +293,13 @@ export function SalesCertificateDialog({
           (contact.kalla !== "egen" || contactLines.length > 0) && (
             <Box sx={{ mt: 2.5 }} data-testid="bevis-contact">
               {ask ? (
-                <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+                <fieldset
+                  style={{ border: 0, margin: 0, padding: 0 }}
+                  data-missing={tried && !answer ? "" : undefined}
+                >
                   <Box
                     component="legend"
+                    id={`${contactId}-q`}
                     sx={{ fontSize: 14.5, fontWeight: 600, mb: 0.5 }}
                   >
                     {t("individual.bevis.contactQuestion")}
@@ -266,6 +309,11 @@ export function SalesCertificateDialog({
                   </Box>
                   <RadioGroup
                     row
+                    aria-labelledby={`${contactId}-q`}
+                    aria-required
+                    aria-describedby={
+                      tried && !answer ? `${contactId}-missing` : undefined
+                    }
                     value={answer ?? ""}
                     onChange={(e) =>
                       contact &&
@@ -286,6 +334,11 @@ export function SalesCertificateDialog({
                       label={t("individual.bevis.contactNo")}
                     />
                   </RadioGroup>
+                  {tried && !answer && (
+                    <FormHelperText error id={`${contactId}-missing`}>
+                      {t("individual.bevis.answerMissing")}
+                    </FormHelperText>
+                  )}
                   <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
                     {t("individual.bevis.contactEveryTime")}{" "}
                     <NextLink href="/stamboken/profil">
@@ -344,6 +397,79 @@ export function SalesCertificateDialog({
             {t("individual.bevis.contactLoadError")}
           </Alert>
         )}
+        {!demo && (
+          <Box
+            sx={{ mt: 2.5, display: "flex", flexDirection: "column", gap: 2 }}
+          >
+            <YesNo
+              question={t("individual.bevis.buyerKnownQuestion")}
+              value={buyerKnown}
+              onChange={setBuyerKnown}
+              missing={tried && !buyerKnown}
+            />
+            {buyerKnown === "ja" && (
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+                <TextField
+                  label={t("individual.bevis.buyerName")}
+                  value={buyer.namn}
+                  onChange={(e) => setBuyer({ ...buyer, namn: e.target.value })}
+                  error={tried && !buyer.namn.trim()}
+                  helperText={
+                    tried && !buyer.namn.trim()
+                      ? t("individual.bevis.buyerMissing")
+                      : undefined
+                  }
+                  slotProps={{ htmlInput: { maxLength: 200 } }}
+                />
+                <TextField
+                  label={t("individual.bevis.buyerAddress")}
+                  value={buyer.adress}
+                  onChange={(e) =>
+                    setBuyer({ ...buyer, adress: e.target.value })
+                  }
+                  error={tried && !buyer.adress.trim()}
+                  helperText={
+                    // the one message, at the first field still empty
+                    tried && buyer.namn.trim() && !buyer.adress.trim()
+                      ? t("individual.bevis.buyerMissing")
+                      : undefined
+                  }
+                  slotProps={{ htmlInput: { maxLength: 300 } }}
+                />
+                <TextField
+                  label={t("individual.bevis.buyerNr")}
+                  value={buyer.nr}
+                  onChange={(e) => setBuyer({ ...buyer, nr: e.target.value })}
+                  slotProps={{ htmlInput: { maxLength: 20 } }}
+                />
+              </Box>
+            )}
+            <YesNo
+              question={t("individual.bevis.dayKnownQuestion")}
+              value={dayKnown}
+              onChange={setDayKnown}
+              missing={tried && !dayKnown}
+            />
+            {dayKnown === "ja" && (
+              <TextField
+                type="date"
+                label={t("individual.bevis.day")}
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+                error={tried && dayMissing}
+                helperText={
+                  tried && dayMissing
+                    ? t("individual.bevis.dayMissing")
+                    : undefined
+                }
+                slotProps={{ inputLabel: { shrink: true } }}
+              />
+            )}
+            <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
+              {t("individual.bevis.unknownHint")}
+            </Box>
+          </Box>
+        )}
         {failed && (
           <Alert severity="error" sx={{ mt: 2 }} data-testid="bevis-error">
             {failed}
@@ -379,8 +505,7 @@ export function SalesCertificateDialog({
               busy ||
               !contact || // the account the dialog shows: the server prints for no other
               otherAccount ||
-              contactQuery.isFetching || // a choice changed in Min profil since the last opening
-              (ask && !answer)
+              contactQuery.isFetching // a choice changed in Min profil since the last opening
             }
           >
             {busy ? t("common.loading") : t("individual.bevis.download")}
@@ -388,5 +513,59 @@ export function SalesCertificateDialog({
         )}
       </DialogActions>
     </Dialog>
+  );
+}
+
+/** A question answered Ja or Nej, as the print dialog asks them. */
+function YesNo({
+  question,
+  value,
+  onChange,
+  missing,
+}: {
+  question: string;
+  value: "ja" | "nej" | null;
+  onChange: (value: "ja" | "nej") => void;
+  missing: boolean; // pressed print without an answer here
+}) {
+  const { t } = useTranslation();
+  const id = React.useId();
+  return (
+    <fieldset
+      style={{ border: 0, margin: 0, padding: 0 }}
+      data-missing={missing ? "" : undefined}
+    >
+      <Box
+        component="legend"
+        id={`${id}-q`}
+        sx={{ fontSize: 14.5, fontWeight: 600 }}
+      >
+        {question}
+      </Box>
+      <RadioGroup
+        row
+        aria-labelledby={`${id}-q`}
+        aria-required
+        aria-describedby={missing ? `${id}-missing` : undefined}
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value as "ja" | "nej")}
+      >
+        <FormControlLabel
+          value="ja"
+          control={<Radio />}
+          label={t("individual.bevis.contactYes")}
+        />
+        <FormControlLabel
+          value="nej"
+          control={<Radio />}
+          label={t("individual.bevis.contactNo")}
+        />
+      </RadioGroup>
+      {missing && (
+        <FormHelperText error id={`${id}-missing`}>
+          {t("individual.bevis.answerMissing")}
+        </FormHelperText>
+      )}
+    </fieldset>
   );
 }

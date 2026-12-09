@@ -22,6 +22,12 @@ test.describe("Försäljningsbevis", () => {
       timeout: 15000,
     });
 
+    for (const fraga of [/köparens namn och adress/, /säljdagen/]) {
+      await dialog
+        .getByRole("group", { name: fraga })
+        .getByLabel("Nej")
+        .check();
+    }
     const [nedladdning] = await Promise.all([
       page.waitForEvent("download"),
       dialog
