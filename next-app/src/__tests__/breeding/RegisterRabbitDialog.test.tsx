@@ -105,7 +105,7 @@ const back = () =>
 
 // The dialog's selects by their labels (a required label ends in " *")
 const select = (name: "Kön" | "Intyg") =>
-  screen.getByRole("combobox", { name: new RegExp(`^${name}`) });
+  screen.getByRole("combobox", { name: (n) => n.startsWith(name) });
 
 // Digitalt is the default everywhere; the paper tests switch to Papper first
 function choosePaper() {
