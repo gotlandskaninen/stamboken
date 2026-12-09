@@ -1589,7 +1589,8 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    tolkningen och utsnittet till uppfödaren görs av fotot med den sparade vinkeln. Klicka
    **Tolka igen** efteråt om fotot ska läsas om. **Nollställ** sätter vinkeln till 0.
    Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Med musens
-   rullhjul zoomar du in och ut där pekaren står. Ange **Typ**
+   rullhjul zoomar du in och ut där pekaren står, och på en pekskärm zoomar du med två
+   fingrar. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
    pappret i tabellen. Varje rad har kolumnerna **Inläst** (det bildtolkningen läste),
@@ -1625,7 +1626,7 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    står kontrollerna, till exempel "Mor och far finns i Stamboken", "Numret stämmer med kullen"
    och "Intygsnumret är ledigt". De räknas också om medan du skriver.
    Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
-   själv, individnumret och intygsnumret på pappret, kön (**Hona**, **Hane** eller **Okänt**),
+   själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
    födda), mor och far. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
    intyget inte att läsa letar du fram uppgifterna innan kaninen sparas: **Spara och nästa** går
