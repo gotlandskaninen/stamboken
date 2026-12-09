@@ -238,8 +238,14 @@ function SignIn({ codeEnabled }: { codeEnabled: boolean }) {
                   color: "ink.2",
                 }}
               >
-                Glömt lösenord? Kontakta{" "}
-                <a href="mailto:admin@gotlandskaninen.se">administratören</a>.
+                Glömt lösenord? Mejla{" "}
+                <a
+                  href="mailto:stamboken@gotlandskaninen.se"
+                  style={{ overflowWrap: "anywhere" }}
+                >
+                  stamboken@gotlandskaninen.se
+                </a>
+                .
               </Typography>
             </Box>
 
