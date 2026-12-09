@@ -8,6 +8,7 @@ import {
   HULL_LABELS,
   MONTHS,
   PENDING_SALE_TEXT,
+  REFUSAL_TEXT,
   ageText,
   dayError,
   fmtDate,
@@ -33,6 +34,8 @@ export interface RabbitRowProps {
   proposal?: boolean;
   done: boolean;
   error?: string;
+  // a sale outside the genebank whose buyer Skicka still needs: a reload keeps no buyer (fynd G)
+  needsBuyer?: boolean;
   onChange: (id: number, patch: Partial<Entry>) => void;
   onSell: (id: number) => void;
   onUndo?: (herdTrackingId: number) => void; // Ångra a sale after 31 December (r.undo)
@@ -95,6 +98,7 @@ function RabbitRowImpl({
   proposal = false,
   done,
   error,
+  needsBuyer = false,
   onChange,
   onSell,
   onUndo,
@@ -521,6 +525,11 @@ function RabbitRowImpl({
       {e.val === "sald" && proposal && (
         <p className={styles.meta}>{PENDING_SALE_TEXT}</p>
       )}
+      {e.val === "sald" &&
+        needsBuyer &&
+        error !== REFUSAL_TEXT.kopare_saknas && (
+          <p className={styles.meta}>{REFUSAL_TEXT.kopare_saknas}</p>
+        )}
 
       {error && (
         <p id={errId} className={styles.errorText}>
