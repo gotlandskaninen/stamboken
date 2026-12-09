@@ -43,6 +43,10 @@ class SentGmail(FakeGmail):
     def request(self, method, url, params=None, json=None, timeout=None):
         path = url.split("/users/me/", 1)[1]
         params = params or {}
+        for failure in self.failures:  # as FakeGmail, also for the calls answered here
+            if failure[0] == method and path.endswith(failure[1]):
+                self.failures.remove(failure)
+                return _Response(500, {"error": "fail"})
         if path == "messages" and params.get("q"):
             listed = super().request(method, url, params={"labelIds": params["labelIds"]}).json()["messages"]
             key, _, value = params["q"].partition(":")
@@ -109,6 +113,21 @@ class TestSentCopies(MailTest):
         self.assertTrue(db.MailMessage.get_by_id(row).trash_sent_copy)
         self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 1)
         self.assertTrue(self.trashed(copy))
+
+    def test_a_failing_row_stops_neither_the_others_nor_the_sweep_by_age(self):
+        """Opus and Codex r1 and r2: one row's error must not keep every later copy for good."""
+        first, second = self.queue(), self.queue("annan@example.org")
+        mail.send_pending()
+        copy = self.fake.sent(mail.message_id(second))
+        old = self.fake.sent(mail.message_id(999999), days_old=mail.RETENTION.days + 1)
+        self.forget(first)
+        self.forget(second)
+        self.fake.failures.append(("GET", "messages"))  # the first row's search
+        with self.assertRaises(requests.HTTPError):
+            mail.trash_sent_copies(self.gmail, self.now + timedelta(days=2))
+        self.assertTrue(self.trashed(copy) and self.trashed(old))
+        self.assertTrue(db.MailMessage.get_by_id(first).trash_sent_copy)  # tried again the next night
+        self.assertFalse(db.MailMessage.get_by_id(second).trash_sent_copy)
 
     def test_old_copies_of_ours_go_from_any_environment_and_written_mail_stays(self):
         days = mail.RETENTION.days

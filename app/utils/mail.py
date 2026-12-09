@@ -841,26 +841,36 @@ def trash_sent_copies(gmail, now):
     nightly job moves ours to Gmail's trash, which empties itself after 30 days: a forgotten recipient's
     (forget_recipient) the night after, and every one once it is as old as the queue keeps its rows (RETENTION).
     Only our Message-ID (message_id), from any environment, says a copy is ours: mail a person wrote in the mailbox
-    is never touched. A failed call leaves what is left for the next night. Returns the number trashed.
+    is never touched. A row whose call fails keeps its mark for the next night and stops neither the other rows
+    nor the sweep by age; the first error is raised at the end, for the log. Returns the number trashed.
     """
-    trashed = 0
+    trashed, errors = 0, []
     marked = MailMessage.select(MailMessage.id, MailMessage.next_attempt_at).where(MailMessage.trash_sent_copy)
     for row in list(marked.order_by(MailMessage.id)):
-        found = [  # every attempt's copy, also one sent under an earlier host name
-            copy for mid in message_ids(row.id) for copy in gmail.labelled("SENT", f"rfc822msgid:{mid}")
-        ]
-        for copy in found:
-            gmail.trash(copy, missing_ok=True)
+        try:
+            found = [  # every attempt's copy, also one sent under an earlier host name
+                copy for mid in message_ids(row.id) for copy in gmail.labelled("SENT", f"rfc822msgid:{mid}")
+            ]
+            for copy in found:
+                gmail.trash(copy, missing_ok=True)
+        except Exception as exc:  # pylint: disable=broad-except
+            errors.append(exc)
+            continue
         trashed += len(found)
         # A mail handed to the relay just as its recipient was forgotten may not have its copy yet: look again.
         if found or row.next_attempt_at < now - timedelta(days=1):
             MailMessage.update(trash_sent_copy=False).where(MailMessage.id == row.id).execute()
-    # shortcut: what a person wrote in the mailbox and is that old is read again every night; add a date window
-    # (newer_than) if Sent fills up with it.
-    for copy in gmail.labelled("SENT", f"older_than:{RETENTION.days}d"):
-        if _MESSAGE_ID.fullmatch(gmail.header(copy, "Message-ID") or ""):
-            gmail.trash(copy, missing_ok=True)
-            trashed += 1
+    try:
+        # shortcut: what a person wrote in the mailbox and is that old is read again every night; add a date window
+        # (newer_than) if Sent fills up with it.
+        for copy in gmail.labelled("SENT", f"older_than:{RETENTION.days}d"):
+            if _MESSAGE_ID.fullmatch(gmail.header(copy, "Message-ID") or ""):
+                gmail.trash(copy, missing_ok=True)
+                trashed += 1
+    except Exception as exc:  # pylint: disable=broad-except
+        errors.append(exc)
+    if errors:
+        raise errors[0]
     return trashed
 
 
