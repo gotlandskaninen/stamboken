@@ -19,6 +19,7 @@ import {
   saleYear,
   type BuyerDraft,
 } from "@/components/individual/BuyerFields";
+import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import { ProposalChecks } from "@/components/register/RegisterFromCertificate";
 import { rabbitSales, registerSale, type RegistrySale } from "../actions";
 import {
@@ -250,19 +251,14 @@ export function SalePanel({
           size="small"
           required
         />
-        <TextField
-          label="Säljdatum"
-          type="date"
+        <SaleDatePicker
           value={form.date}
-          onChange={(e) => {
-            set({ date: e.target.value });
-            changeBuyer(buyer, saleYear(e.target.value));
+          onChange={(date) => {
+            set({ date });
+            changeBuyer(buyer, saleYear(date));
           }}
           error={!!errors.date}
           helperText={errors.date}
-          size="small"
-          required
-          slotProps={{ inputLabel: { shrink: true } }}
         />
         <div className={styles.wide}>
           <FormControlLabel

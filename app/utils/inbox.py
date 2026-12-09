@@ -95,14 +95,24 @@ NOTICE_TEXTS = {
     "forsaljning_godkand": "Försäljningen är godkänd",  # by the seller, or genbanksansvarig in their place (#374)
     "forsaljning_avvisad": "Försäljningen är inte godkänd",
     "forsaljning_skickad": "Försäljningsbegäran är skickad",
+    "forsaljning_registrerad": "Genbanksansvarig har registrerat att en kanin från din besättning är såld",
+    "forsaljning_atertagen": "Försäljningen behöver inte godkännas",  # the request is taken back (Jonas 2026-12-09)
 }
 SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)
-SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once it is done
+SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once answered
+SALE_SELLER_MAILS = (  # the seller's
+    "forsaljning.begaran",
+    "forsaljning.paminnelse",
+    "forsaljning.avgjord",
+    "forsaljning.atertagen",
+)
 SALE_REQUEST_NOTICES = (  # utils/sale_request.py
     "forsaljning_begard",
     "forsaljning_godkand",
     "forsaljning_avvisad",
     "forsaljning_skickad",
+    "forsaljning_registrerad",
+    "forsaljning_atertagen",
 )
 DOC_TYPES = ("intyg", "bevis", "arsblankett", "annat")
 CERT_FORMATS = ("handskrivet", "datorskrivet", "v1_pdf", "intyg_b", "digitalt_v2")
@@ -754,6 +764,8 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
             raise InboxError(409, f"{names} finns redan i Stamboken. Posten väntar inte på någon förälder.", keep=True)
     if state == "klar" and item.documents.where(InboxDocument.done_at.is_null(True)).exists():
         raise InboxError(409, "Gör klart eller avfärda dokumenten först.")
+    if state in CLOSED_STATES and sales_waiting(item):  # Skräp and Dubblett too: the seller's yes would still sell
+        raise InboxError(409, SALES_WAITING)
     item.duplicate_of = None
     if state == "dubblett":
         other = InboxItem.get_or_none(InboxItem.id == duplicate_of) if isinstance(duplicate_of, int) else None
@@ -804,9 +816,54 @@ def release_sender(item, *, force=False):
         forget_recipient("inbox_sender", item.id)
 
 
+SALES_WAITING = "En försäljningsbegäran från posten väntar på svar. Posten stängs när den är besvarad."
+
+
+def sales_waiting(item):
+    """A sale request made from the item waits: its answer closes the item (sale_request._ended), nothing else."""
+    return SaleRequest.select().where(SaleRequest.inbox_item_id == item.id, SaleRequest.state == "vantar").exists()
+
+
+SOLD_THROUGH = "En försäljning är redan registrerad genom dokumentet."
+
+
+def _requests_from(document, *states):
+    """
+    The sale requests made from the document in `states`: by the request its event names, as an approval's own event
+    named no document it was dismissed before (v2.32.0).
+    """
+    sent = InboxEvent.select(InboxEvent.detail).where(
+        InboxEvent.item == document.item_id,
+        InboxEvent.kind == SALE_REQUEST_EVENT,
+        InboxEvent.detail.contains({"document": document.id}),
+    )
+    requests = [detail["request"] for (detail,) in sent.tuples()]
+    return SaleRequest.select(SaleRequest.individual).where(SaleRequest.id.in_(requests), SaleRequest.state.in_(states))
+
+
+WAITING_ELSEWHERE = (
+    "Försäljningsbegäran från dokumentet väntar på svar. En försäljning genom det går bara till begärans köpare."
+)
+
+
+def waiting_buyer(document):
+    """The buyer herd's id of a sale request from the document that waits, or None: a sale through it goes there."""
+    return _requests_from(document, "vantar").select(SaleRequest.to_herd).scalar()
+
+
+def sold_through_request(document):
+    """A sale request from the document was approved: its sale stays, and so does it."""
+    return _requests_from(document, "godkand").exists()
+
+
 def close_if_done(item, user):
-    """The last document done or dismissed closes the item ("klar") and tells the uploader, or the mail's sender."""
+    """
+    The last document done or dismissed closes the item ("klar") and tells the uploader, or the mail's sender; not
+    while a sale request made from it waits (its answer closes it, sale_request._ended).
+    """
     if item.state in CLOSED_STATES or item.documents.where(InboxDocument.done_at.is_null(True)).exists():
+        return
+    if sales_waiting(item):
         return
     if not item.documents.exists():
         return
@@ -987,7 +1044,12 @@ def update_document(item, document, user, changes):
     if changes.get("dismissed"):
         document.done_at = document.done_at or now()
         drop_sale_reading(document)
-    elif changes.get("dismissed") is False and document.public_path is None and document.herd_tracking_id is None:
+    elif (
+        changes.get("dismissed") is False
+        and document.public_path is None
+        and document.herd_tracking_id is None
+        and not sold_through_request(document)
+    ):
         document.done_at = None
     document.save()
     log_event(item, user, "dokument", document=document.id, fields=sorted(changes))
@@ -1379,6 +1441,14 @@ def item_detail(item, user):
     arrived = next((e.detail or {} for e in events if e.kind == "inkommen"), {})
     mail = (e.detail for e in events if e.detail and e.kind in ("inkommen", "svar"))
     sent = questions_sent(item)
+    sale_ended = {}  # a document whose request was answered: how it ended (shown for _document_status's "avfardad")
+    for e in events:
+        detail = e.detail or {}
+        if e.kind == SALE_REQUEST_ENDED and detail.get("document"):
+            sale_ended[detail["document"]] = detail.get("state")
+        elif e.kind == "dokument" and "dismissed" in detail.get("fields", []):
+            if sale_ended.get(detail.get("document")) != "godkand":  # an approved one is never reopened
+                sale_ended.pop(detail.get("document"), None)  # reopened or dismissed by hand since
     return {
         **items_json([item])[0],
         "subject": arrived.get("subject"),
@@ -1393,9 +1463,14 @@ def item_detail(item, user):
         "can_ask_managers": handles and bool(other_managers(item, user)),
         "documents": [
             # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
-            {**shown, "breeder_herd": _suggested(item, document, user) if handles else None}
+            {
+                **shown,
+                "breeder_herd": _suggested(item, document, user) if handles else None,
+                "sale_ended": sale_ended.get(document.id),
+            }
             for shown, document in zip(documents_json(documents, report_photo(item), user), documents, strict=True)
         ],
+        "mails": item_mails(item),
         "events": [
             {
                 "id": e.id,
@@ -1411,6 +1486,37 @@ def item_detail(item, user):
         "registered": registered_rabbit(item),
         "sex_change": sex_change(item) if item.ref_type == SEX_CHANGE else None,
     }
+
+
+def item_mails(item):
+    """
+    What Stamboken mailed about the item (#450): to its sender, and its sale requests' answers to the buyer herd's main
+    member; the kind, when, how far it got and the request's state, never to whom. A question's mail shows on its event
+    (questions_sent), and a request's mails to the seller are the seller's.
+    """
+    mine = SaleRequest.inbox_item_id == item.id
+    if item.ref_type == SALE_REQUEST_ITEM:  # an escalation: its request's
+        mine |= SaleRequest.id == item.ref_id
+    states = dict(SaleRequest.select(SaleRequest.id, SaleRequest.state).where(mine).tuples())
+    about = ((MailMessage.ref_type == "inbox_item") & (MailMessage.ref_id == item.id)) & (
+        MailMessage.kind != "inlasning.fraga"
+    )
+    if states:
+        about |= (
+            (MailMessage.ref_type == "sale_request")
+            & MailMessage.ref_id.in_(list(states))
+            & MailMessage.kind.not_in(SALE_SELLER_MAILS)
+        )
+    return [
+        {
+            "kind": row.kind,
+            "at": _iso(row.sent_at or row.created_at),
+            "status": row.status,
+            "to": "sender" if row.ref_type == "inbox_item" else "buyer",
+            "sale": states.get((row.params or {}).get("request_id")),
+        }
+        for row in MailMessage.select().where(about).order_by(MailMessage.id)
+    ]
 
 
 def _suggested(item, document, user):
@@ -1662,7 +1768,8 @@ def _sale_request_herds(user, notices):
     )
     herds = {}
     for n in about:
-        side = 2 if n.kind == "forsaljning_begard" else 4  # the seller's herd id, or the buyer's; its code follows
+        seller_side = n.kind in ("forsaljning_begard", "forsaljning_registrerad", "forsaljning_atertagen")
+        side = 2 if seller_side else 4  # the seller's herd id, or the buyer's; its code follows
         made = [r for r in requests if r[0] == n.individual_id and r[1] <= n.created_at and r[side] in mine]
         if made:
             herds[n.id] = made[-1][side + 1]
@@ -1965,12 +2072,15 @@ def bind_report_photo(item, document, user, individual):
 
 
 def bound_rabbit(document):
-    """The rabbit a document is bound to by its first save: the one registered or certified from it, or sold."""
+    """
+    The rabbit a document is bound to by its first save: the one registered or certified from it, or sold, also by a
+    sale request from it that waits or was approved (#450); an answer no, or the request taken back, lets it go.
+    """
     if document.individual_id is not None:
         return document.individual_id
     if document.herd_tracking_id is not None:
         return HerdTracking.get_by_id(document.herd_tracking_id).individual_id
-    return None
+    return _requests_from(document, "vantar", "godkand").scalar()
 
 
 def require_same_rabbit(document, individual=None):

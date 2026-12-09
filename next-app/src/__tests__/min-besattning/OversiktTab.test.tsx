@@ -1,12 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithPickers as render } from "../withPickers";
 import "@/i18n";
 
 const refresh = vi.fn();
@@ -294,7 +289,7 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
         name: "G9001 (Anna Andersson) ber dig godkänna försäljningen av G2-2501 Kanel.",
       }),
     );
-    const date = screen.getByLabelText("Säljdatum");
+    const date = screen.getByLabelText(/Säljdatum/, { selector: "input" });
     expect(date).toHaveValue("2026-06-01");
     fireEvent.change(date, { target: { value: "2026-05-20" } });
     fireEvent.click(
@@ -360,9 +355,12 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
     );
     const send = screen.getByRole("button", { name: "Skicka begäran" });
     expect(send).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Säljdatum"), {
-      target: { value: "2026-06-01" },
-    });
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      {
+        target: { value: "2026-06-01" },
+      },
+    );
     fireEvent.click(send);
     expect(
       await screen.findByText(/Begäran är skickad till G2/),

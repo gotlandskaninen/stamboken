@@ -66,6 +66,19 @@ class SaleRequestCase(ArsrapportTest):
     def notices(self, kind):
         return [(n.user_id, n.individual_id) for n in db.Notice.select().where(db.Notice.kind == kind)]
 
+    def withdrawn_told(self):
+        """The seller mailed of the request hears, by mail and in Stamboken, that nothing is to be done."""
+        [(row, subject, text)] = self.mails("forsaljning.atertagen")
+        self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
+        self.assertEqual(subject, f"Försäljningen av {self.rabbit.number} behöver inte godkännas")
+        self.assertIn(
+            f"Begäran om att registrera försäljningen av {self.rabbit.number} Kanel från G2 är tillbakadragen."
+            " Du behöver inte göra något.",
+            text,
+        )
+        self.assertEqual(self.notices("forsaljning_begard"), [])
+        self.assertEqual(self.notices("forsaljning_atertagen"), [(self.seller.id, self.rabbit.id)])
+
 
 class TestSaleRequest(SaleRequestCase):
     def test_the_buyer_sees_the_rabbit_before_asking(self):
@@ -309,6 +322,59 @@ class TestSaleRequest(SaleRequestCase):
         notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
         self.assertEqual([(n["kind"], n["herd"]) for n in notices], [("forsaljning_avvisad", "G1")])
 
+    def test_a_seller_mailed_hears_the_buyer_took_it_back(self):
+        # Jonas 2026-12-09.
+        request_id = self.ask().get_json()["id"]
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
+        self.withdrawn_told()
+
+    def test_a_seller_never_mailed_gets_no_mail(self):
+        # Jonas 2026-12-09: the request's mail had not gone, and now never will (Codex: stopped in the queue).
+        request_id = self.ask().get_json()["id"]
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
+        self.assertEqual(self.mails("forsaljning.atertagen"), [])
+        [queued] = db.MailMessage.select().where(db.MailMessage.kind == "forsaljning.begaran")
+        self.assertEqual(queued.status, "cancelled")
+
+    def test_the_main_member_mailed_is_told_though_another_holds_now(self):
+        # Codex 2026-12-09: the herd's main member changed since the request's mail; the one it went to hears.
+        request_id = self.ask().get_json()["id"]
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        asked = db.Member.get(db.Member.membership == self.seller_herd.membership_id, db.Member.role == "huvudmedlem")
+        db.Member.update(role="familjemedlem").where(db.Member.id == asked.id).execute()
+        db.Member.create(
+            first_name="Ny",
+            last_name="Huvudmedlem",
+            email="ny@example.invalid",
+            membership=self.seller_herd.membership_id,
+            role="huvudmedlem",
+        )
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
+        [(row, _, _)] = self.mails("forsaljning.atertagen")
+        self.assertEqual(row.recipient_id, asked.id)
+        self.assertEqual(self.notices("forsaljning_atertagen"), [(self.seller.id, self.rabbit.id)])
+
+    def test_taking_back_leaves_the_next_sellers_notice(self):
+        # Codex 2026-12-08: G1's request to G2 is taken back while G5's to G4 waits; G4's seller is still asked.
+        first = self.ask().get_json()["id"]
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        next_seller = self.user("saljare4", ("owner", next_holder.id))
+        member = self.main_member(next_holder, email="g4@example.invalid")
+        db.Member.update(user=next_seller.id).where(db.Member.id == member.id).execute()
+        other_buyer = db.Herd.create(genebank=self.gotland, herd="G5", herd_name="Fem")
+        other_user = self.user("kopare2", ("owner", other_buyer.id))
+        self.main_member(other_buyer, email="g5@example.invalid")
+        later = self.ask(user=other_user, herd="G5", seller="G4", sale_date="2026-06-03")
+        self.assertEqual(later.status_code, 201, later.get_json())
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{first}/dra-tillbaka").status_code, 200)
+        self.assertEqual(self.notices("forsaljning_begard"), [(next_seller.id, self.rabbit.id)])
+
     def test_back_in_the_buyers_origin_herd(self):
         self.void(db.HerdTracking.individual == self.rabbit.id)
         db.Individual.update(origin_herd=self.buyer_herd.id).where(db.Individual.id == self.rabbit.id).execute()
@@ -360,7 +426,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
     def take(self):
         inbox.take(self.reload(self.queue_item), self.helper, over=False)
 
-    def from_item(self, seller="G2", sale_date="2026-06-01", user=None, document=None, buyer="G1", number=None):
+    def from_item(
+        self, seller="G2", sale_date="2026-06-01", user=None, document=None, buyer="G1", number=None, **extra
+    ):
         self.as_(user or self.helper)
         body = {
             "document": document or self.document_id,
@@ -368,11 +436,12 @@ class TestSaleRequestFromItem(SaleRequestCase):
             "sale_date": sale_date,
             "seller": seller,
             "buyer": buyer,
+            **extra,
         }
         return self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran", json=body)
 
-    def detail(self):
-        self.as_(self.helper)
+    def detail(self, user=None):
+        self.as_(user or self.helper)
         response = self.client.get(f"/api/v2/inkorg/{self.queue_item.id}")
         self.assertEqual(response.status_code, 200, response.get_json())
         return response.get_json()
@@ -382,7 +451,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
 
     def test_the_item_shows_the_rabbit_held_elsewhere(self):
         [document] = self.detail()["documents"]
-        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G2", "waiting": None}
+        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G2", "decides": False, "waiting": None}
         self.assertEqual(document["held_elsewhere"], expected)
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 1))
         self.assertIsNone(self.detail()["documents"][0]["held_elsewhere"])  # the sender's own herd holds it
@@ -416,7 +485,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
         self.assertEqual(self.find(self.rabbit.number).status_code, 409)  # take the item first
         self.take()
-        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G2", "waiting": None}
+        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G2", "decides": False, "waiting": None}
         for query in (self.rabbit.number, self.rabbit.number.replace("-", " ").lower(), " 100533 "):
             with self.subTest(query):
                 response = self.find(query)
@@ -463,7 +532,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.from_item().status_code, 201)
         third = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
         ht_row("TRANSFER", herd=third, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
-        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G4", "waiting": None}
+        expected = {"number": self.rabbit.number, "name": "Kanel", "herd": "G4", "decides": False, "waiting": None}
         self.assertEqual(self.detail()["documents"][0]["held_elsewhere"], expected)
         db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()
         (other,) = self.rabbits(self.seller_herd, 1, born=date(2025, 5, 2))
@@ -510,7 +579,15 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertIn("min-besattning?herd=G1", text)
         self.assertEqual(len(self.mails("forsaljning.begaran")), 1)
         waiting = self.detail()["documents"][0]["held_elsewhere"]["waiting"]
-        self.assertEqual(waiting, {"id": request.id, "herd": "G2"})
+        expected = {
+            "id": request.id,
+            "herd": "G2",
+            "escalated": False,
+            "from_item": True,
+            "request": None,
+            "item": None,
+        }
+        self.assertEqual(waiting, expected)
         [sent] = [e for e in self.detail()["events"] if e["kind"] == sale_request.SENT]
         self.assertEqual(sent["detail"]["document"], self.document_id)
 
@@ -528,6 +605,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         for action, body in (("godkann", {}), ("avvisa", {"reason": "Inte såld."})):
             with self.subTest(action):
                 db.SaleRequest.delete().execute()
+                db.InboxEvent.delete().where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED).execute()  # unsold
                 db.InboxItem.update(state="tagen", assigned_to=None).where(
                     db.InboxItem.id == self.queue_item.id
                 ).execute()
@@ -549,6 +627,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.as_(self.owner)
         self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
         self.assertEqual(self.state(), "tagen")
+        self.assertEqual(self.notices("forsaljning_begard"), [])  # the seller is asked no longer (Jonas 2026-12-08)
 
     def test_an_ordinary_sale_answers_when_the_item_is_opened(self):
         self.take()
@@ -725,7 +804,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
         later = self.from_item(document=second.id, number=other.number).get_json()["id"]
         self.assertEqual(self.answer(later, "avvisa", reason="Inte såld.").status_code, 200)
-        self.assertEqual(self.state(), "tagen")  # the first is left
+        self.assertEqual(self.state(), "vantar_uppfodare")  # the first still waits (#450)
         self.assertEqual(self.answer(first, "avvisa", reason="Inte heller.").status_code, 200)
         self.assertEqual(self.state(), "klar")
 
@@ -736,6 +815,15 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
         self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).done_at)
         self.assertEqual(self.state(), "tagen")
+
+    def test_a_saved_certificate_sold_keeps_its_copy_to_make(self):
+        # 6cac16eb: the answer names every document it ends; a saved one keeps its step (advisor 2026-12-07).
+        db.InboxDocument.update(individual=self.rabbit.id).where(db.InboxDocument.id == self.document_id).execute()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).done_at)
+        self.assertEqual((self.state(), self.detail()["documents"][0]["status"]), ("tagen", "sparad"))
 
     def test_a_rabbit_not_in_the_genebank_is_refused(self):
         self.take()
@@ -829,6 +917,347 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.from_item().status_code, 201)
         [(_, _, text)] = self.mails("forsaljning.skickad")
         self.assertNotIn("min-besattning", text)
+
+    def outside(self):
+        outside = db.Herd.create(genebank=self.gotland, herd="GX1", herd_name="Utanför")
+        ht_row("TRANSFER", herd=outside, individual=self.rabbit, herd_tracking_date=date(2026, 1, 10))
+
+    def test_genbanksansvarig_registers_a_sale_nobody_could_be_asked_about(self):
+        # #450: the request would go to genbanksansvarig, who has the item: the sale is registered at once.
+        self.outside()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        self.assertTrue(self.detail(self.manager)["documents"][0]["held_elsewhere"]["decides"])
+        response = self.from_item(seller="GX1", user=self.manager, decide=True)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["state"], "godkand")  # the form shows it registered, not waiting
+        request = db.SaleRequest.get_by_id(response.get_json()["id"])
+        self.assertEqual((request.state, request.decided_by_id, self.holder()), ("godkand", self.manager.id, "G1"))
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.ref_type == sale_request.KIND).exists())
+        self.assertEqual(self.state(), "klar")  # its only certificate is done
+        [(_, subject, text)] = self.mails("forsaljning.svar")  # the sender is G1's main member: one mail
+        self.assertIn("är registrerad i din besättning", subject)
+        self.assertIn("Genbanksansvarig har godkänt", text)
+        self.assertEqual(self.mails("forsaljning.skickad"), [])
+        [document] = self.detail(self.manager)["documents"]
+        self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", "godkand"))
+        ended = self.reload(self.queue_item).events.where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED).get()
+        self.assertEqual(ended.detail["note"], sale_request.DIRECT)  # what happened (Jonas 2026-12-08)
+        self.assertTrue(ended.detail["direct"])
+        traced = db.InboxOperation.get(db.InboxOperation.document == self.document_id)  # "inlagd från foto av"
+        self.assertEqual(traced.user_id, self.manager.id)
+        self.assertTrue(inbox.saved_items().where(db.InboxDocument.item == self.queue_item.id).exists())  # kept
+
+    def test_a_direct_registration_tells_the_seller_in_stamboken(self):
+        # Jonas 2026-12-07 (2B): a seller with an account but no address hears it too.
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        response = self.from_item(user=self.manager, decide=True)
+        self.assertEqual((response.status_code, response.get_json()["state"]), (201, "godkand"), response.get_json())
+        self.assertEqual(self.notices("forsaljning_registrerad"), [(self.seller.id, self.rabbit.id)])
+        self.as_(self.seller)
+        notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
+        [notice] = [n for n in notices if n["kind"] == "forsaljning_registrerad"]
+        self.assertEqual(notice["individual_number"], self.rabbit.number)  # the seller sees which rabbit
+
+    def test_the_handler_takes_back_a_request_from_the_item(self):
+        # Jonas 2026-12-07 (1C): one sent by mistake goes, and the certificate may ask again.
+        other, _ = self.second_document()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertTrue(self.detail()["documents"][0]["held_elsewhere"]["waiting"]["from_item"])
+        self.assertEqual(self.notices("forsaljning_begard"), [(self.seller.id, self.rabbit.id)])  # asked
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.as_(self.manager)  # not its handler
+        self.assertEqual(self.client.post(url).status_code, 409)
+        self.as_(self.helper)
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("atertagen", "tagen"))
+        self.assertEqual(self.notices("svar"), [])  # nobody is told, the handler least of all
+        self.assertEqual(self.notices("forsaljning_begard"), [])  # nor asked any longer (Jonas 2026-12-08)
+        self.assertIsNone(inbox.bound_rabbit(db.InboxDocument.get_by_id(self.document_id)))
+        self.assertEqual(self.client.post(url).get_json()["detail"], sale_request.DECIDED)
+        self.assertEqual(self.from_item(number=other.number).status_code, 201)  # the right rabbit now
+
+    def test_taking_back_an_escalated_request_closes_its_escalation(self):
+        # Opus 2026-12-07: the request at genbanksansvarig goes too, and its item closes.
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        escalation = db.InboxItem.get(db.InboxItem.ref_type == sale_request.KIND)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.as_(self.helper)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.assertEqual(db.InboxItem.get_by_id(escalation.id).state, "klar")
+
+    def test_an_inactive_seller_is_not_told(self):
+        # Opus 2026-12-07: an inactive membership has no herd rights; the notice's link would not open.
+        db.Membership.update(membership_status="inactive").where(
+            db.Membership.id == self.seller_herd.membership_id
+        ).execute()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        self.assertEqual(self.from_item(user=self.manager, decide=True).status_code, 201)
+        self.assertEqual(self.notices("forsaljning_registrerad"), [])
+
+    def test_a_seller_mailed_hears_the_handler_took_it_back(self):
+        # Jonas 2026-12-09: as when the buyer takes it back.
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        db.MailMessage.update(status="logged").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.as_(self.helper)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.withdrawn_told()
+
+    def test_a_request_of_another_genebank_is_not_taken_back(self):
+        # Codex 2026-12-07: the item moved to Mellerud after its request; a Mellerud helper may not take it back.
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        mellerud = self.user("mhjalp", ("helper", self.genebanks[1].id))
+        db.InboxItem.update(genebank=self.genebanks[1].id, assigned_to=mellerud.id, state="tagen").where(
+            db.InboxItem.id == self.queue_item.id
+        ).execute()
+        self.as_(mellerud)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")
+
+    def test_only_genbanksansvarig_registers_and_only_when_nobody_can_be_asked(self):
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        self.assertFalse(self.detail(self.manager)["documents"][0]["held_elsewhere"]["decides"])  # G2 can answer
+        response = self.from_item(user=self.manager, decide=True)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.outside()
+        inbox.release(self.reload(self.queue_item), self.manager)
+        self.take()  # a helper: the request goes to genbanksansvarig, as before
+        self.assertFalse(self.detail()["documents"][0]["held_elsewhere"]["decides"])
+        self.assertEqual(self.from_item(seller="GX1", decide=True).status_code, 403)
+        self.assertFalse(db.SaleRequest.select().exists())
+        response = self.from_item(seller="GX1")
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertTrue(response.get_json()["escalated"])
+
+    def test_the_item_answers_its_escalated_request_for_genbanksansvarig(self):
+        self.outside()
+        self.take()
+        request_id = self.from_item(seller="GX1").get_json()["id"]
+        waiting = self.detail()["documents"][0]["held_elsewhere"]["waiting"]
+        self.assertEqual((waiting["id"], waiting["escalated"], waiting["request"]), (request_id, True, None))
+        waiting = self.detail(self.manager)["documents"][0]["held_elsewhere"]["waiting"]
+        self.assertEqual((waiting["request"]["id"], waiting["request"]["seller"]), (request_id, "GX1"))
+        self.assertIsNone(waiting["item"])
+
+    def test_another_items_escalated_request_is_answered_on_its_own(self):
+        # Codex 2026-12-06: the buyer's own request (Min besättning) ends no document here; its escalation answers it.
+        self.outside()
+        self.assertEqual(self.ask(seller="GX1").status_code, 201)
+        escalation = db.InboxItem.get(db.InboxItem.ref_type == sale_request.KIND)
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        waiting = self.detail(self.manager)["documents"][0]["held_elsewhere"]["waiting"]
+        self.assertEqual((waiting["escalated"], waiting["request"], waiting["item"]), (True, None, escalation.id))
+
+    def test_a_request_left_waiting_keeps_the_item_open(self):
+        # Codex 2026-12-06: a saved certificate's request waits; the last certificate registered directly leaves the
+        # item with its handler until the answer.
+        other, second = self.second_document()
+        outside = db.Herd.create(genebank=self.gotland, herd="GX1", herd_name="Utanför")
+        ht_row("TRANSFER", herd=outside, individual=other, herd_tracking_date=date(2026, 1, 10))
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        first = self.from_item(user=self.manager).get_json()["id"]
+        db.InboxDocument.update(individual=self.rabbit.id, done_at=datetime.now(timezone.utc)).where(
+            db.InboxDocument.id == self.document_id
+        ).execute()  # saved, and its copy made
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
+        response = self.from_item(document=second.id, number=other.number, seller="GX1", user=self.manager, decide=True)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(self.state(), "tagen")
+        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.state(), "klar")
+
+    def test_the_handler_asks_for_the_next_certificate_while_the_item_waits(self):
+        other, second = self.second_document()
+        self.take()
+        first = self.from_item().get_json()["id"]
+        self.assertEqual(self.state(), "vantar_uppfodare")
+        self.assertTrue(self.detail()["waits_for_sales"])
+        response = self.from_item(document=second.id, number=other.number)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        later = response.get_json()["id"]
+        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.state(), "vantar_uppfodare")  # it waits for the other
+        self.assertEqual(self.answer(later, "godkann").status_code, 200)
+        self.assertEqual(self.state(), "klar")
+
+    def test_a_question_waited_for_stops_new_requests(self):
+        other, second = self.second_document()
+        self.take()
+        self.from_item()
+        inbox.log_event(self.reload(self.queue_item), self.helper, "fraga", to="avsandaren", text="Vilken kanin?")
+        self.assertFalse(self.detail()["waits_for_sales"])
+        self.assertEqual(self.from_item(document=second.id, number=other.number).status_code, 409)
+
+    def test_the_item_lists_what_stamboken_mailed_about_it(self):
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        mails = self.detail()["mails"]
+        self.assertEqual(
+            [(m["kind"], m["to"], m["sale"]) for m in mails],
+            [("forsaljning.skickad", "sender", "godkand"), ("forsaljning.svar", "buyer", "godkand")],
+        )  # not the seller's request
+        self.assertEqual(set(mails[0]), {"kind", "at", "status", "to", "sale"})  # never to whom
+        [document] = self.detail()["documents"]
+        self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", "godkand"))
+
+    def direct_with_another_left(self):
+        """The first certificate's rabbit held in GX1 and registered directly; the second keeps the item open."""
+        other, second = self.second_document()
+        self.outside()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        response = self.from_item(seller="GX1", user=self.manager, decide=True)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        return other, second
+
+    def test_masking_the_last_copy_waits_for_the_seller(self):
+        # Codex 2026-12-06, round 2: a document done some other way (a copy confirmed) closes nothing while a
+        # request from the item waits.
+        other, second = self.second_document()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        db.InboxDocument.update(individual=other.id).where(db.InboxDocument.id == second.id).execute()  # saved
+        first = self.from_item(document=second.id, number=other.number, user=self.manager).get_json()["id"]
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
+        db.InboxDocument.update(done_at=datetime.now(timezone.utc)).execute()  # both done: one dismissed, one masked
+        inbox.close_if_done(self.reload(self.queue_item), self.manager)
+        self.assertEqual(self.state(), "tagen")
+        self.assertEqual(self.mails("inlasning.klar"), [])
+        self.as_(self.manager)  # nor by hand (Opus 2026-12-06, round 2), as Skräp or Dubblett either (Codex, round 3)
+        for state in ("klar", "skrap", "dubblett"):
+            body = {"state": state, "duplicate_of": self.queue_item.id + 1}
+            response = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/lage", json=body)
+            self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.SALES_WAITING), state)
+        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.state(), "klar")
+
+    def test_a_document_whose_sale_was_approved_stays_done(self):
+        # Codex 2026-12-06, round 2: reopened, it could have sold another rabbit on the same certificate.
+        other, _ = self.direct_with_another_left()
+        self.as_(self.manager)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"
+        self.assertEqual(self.client.patch(url, json={"dismissed": False}).status_code, 200)
+        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document_id).done_at)
+        self.assertEqual(self.detail(self.manager)["documents"][0]["sale_ended"], "godkand")  # still says so
+        self.assertIsNone(self.detail(self.manager)["documents"][0]["held_elsewhere"])
+        self.assertEqual(self.from_item(user=self.manager, number=other.number).status_code, 409)
+
+    def test_a_certificate_dismissed_while_its_request_waits_keeps_the_sale(self):
+        # Codex 2026-12-06, round 3: the approval named no document, so Ångra avfärda let it sell another rabbit.
+        other, _ = self.second_document()  # left: the item stays open
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"
+        self.assertEqual(self.client.patch(url, json={"dismissed": True}).status_code, 200)
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        self.as_(self.helper)
+        self.assertEqual(self.client.patch(url, json={"dismissed": False}).status_code, 200)
+        document = db.InboxDocument.get_by_id(self.document_id)
+        self.assertIsNotNone(document.done_at)
+        self.assertIsNotNone(document.seller_member_id)
+        self.assertEqual(self.detail()["documents"][0]["sale_ended"], "godkand")
+        self.assertEqual(self.from_item(number=other.number).status_code, 409)
+
+    def test_a_certificate_opened_again_before_the_guard_sells_nothing_more(self):
+        # Codex 2026-12-06, round 3: v2.32.0's Ångra avfärda cleared done_at after an approval.
+        other, _ = self.direct_with_another_left()
+        db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == self.document_id).execute()
+        for event in db.InboxEvent.select().where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED):
+            event.detail = {k: v for k, v in event.detail.items() if k != "document"}  # as v2.32.0 wrote some
+            event.save()
+        self.assertEqual(self.from_item(user=self.manager, number=other.number).status_code, 409)
+
+    def test_one_certificate_carries_one_sale(self):
+        # Codex 2026-12-07, round 4: a saved certificate sold by its request, or by the sale panel, sells no more.
+        db.InboxDocument.update(individual=self.rabbit.id).where(db.InboxDocument.id == self.document_id).execute()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        self.as_(self.helper)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/overlat"
+        body = {"individual": self.rabbit.number, "herd": self.seller_herd.herd, "date": "2026-06-02"}
+        response = self.client.post(url, json=body)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.SOLD_THROUGH))
+        sale = db.SaleRequest.get_by_id(request_id).herd_tracking_id  # and the other way round
+        db.SaleRequest.update(state="avvisad").execute()
+        db.InboxDocument.update(herd_tracking_id=sale).where(db.InboxDocument.id == self.document_id).execute()
+        response = self.from_item()
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.NOT_HELD))
+
+    def test_a_waiting_request_binds_its_certificate(self):
+        # Codex 2026-12-07, round 5: while it waited, Överlåt sold another rabbit through the same certificate.
+        other, _ = self.second_document()
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
+        self.as_(self.helper)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/overlat"
+        body = {"individual": other.number, "herd": self.buyer_herd.herd, "date": "2026-06-02"}
+        response = self.client.post(url, json=body)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertIn(self.rabbit.number, response.get_json()["detail"])
+        db.Herd.create(genebank=self.gotland, herd="G3", herd_name="Tredje")  # nor another buyer (final round)
+        response = self.client.post(url, json={**body, "individual": self.rabbit.number, "herd": "G3"})
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.WAITING_ELSEWHERE))
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertIsNone(inbox.bound_rabbit(db.InboxDocument.get_by_id(self.document_id)))  # the no lets it go
+
+    def test_a_sale_to_the_requests_buyer_settles_it(self):
+        # Opus 2026-12-07, final round: Överlåt to the request's own buyer still works, and the listing approves it.
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
+        self.as_(self.helper)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/overlat"
+        body = {"individual": self.rabbit.number, "herd": self.buyer_herd.herd, "date": "2026-06-02"}
+        response = self.client.post(url, json=body)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.as_(self.owner)
+        self.assertEqual(self.client.get(URL, query_string={"herd": "G1"}).status_code, 200)  # Min besättning
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "godkand")
+
+    def test_an_approved_certificate_saves_no_other_rabbit(self):
+        # Codex 2026-12-07, round 5: opened again by v2.32.0, it could register a new rabbit.
+        self.direct_with_another_left()
+        db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == self.document_id).execute()
+        with self.assertRaises(inbox.InboxError) as raised:
+            inbox.require_same_rabbit(db.InboxDocument.get_by_id(self.document_id))  # a new rabbit (ny_kanin)
+        self.assertEqual(raised.exception.status, 409)
+
+    def test_an_approved_certificate_names_the_seller_and_the_buyer(self):
+        # Codex 2026-12-06, round 2: erasing either finds the photo (inbox_purge), as for a sale saved on it.
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)
+        document = db.InboxDocument.get_by_id(self.document_id)
+        seller = db.Member.get(db.Member.membership == self.seller_herd.membership_id)
+        buyer = db.Member.get(db.Member.user == self.owner.id)
+        self.assertEqual((document.seller_member_id, document.buyer_member_id), (seller.id, buyer.id))
+        with db.DB_PROXY.atomic():  # the seller, who sent nothing, is erased: the photo naming them goes
+            paths = inbox_purge.erase_person_from_inbox(seller)
+        self.assertIn(document.original_path, paths)
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).original_path)
+
+    def test_a_document_dismissed_by_hand_since_is_not_the_sales(self):
+        # Opus 2026-12-06: reopened, then dismissed by hand, it shows "Avfärdat" again.
+        self.second_document()  # left: the item goes back to its handler
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual((self.detail()["documents"][0]["sale_ended"], self.state()), ("avvisad", "tagen"))
+        for dismissed in (False, True):
+            url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"
+            response = self.client.patch(url, json={"dismissed": dismissed})
+            self.assertEqual(response.status_code, 200, response.get_json())
+        document = self.detail()["documents"][0]
+        self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", None))
 
 
 class TestEscalation(SaleRequestCase):

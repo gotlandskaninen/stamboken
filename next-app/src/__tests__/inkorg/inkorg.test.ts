@@ -92,6 +92,7 @@ describe("noticeHref", () => {
       "forsaljning_begard",
       "forsaljning_avvisad",
       "forsaljning_skickad",
+      "forsaljning_atertagen", // nothing to answer any longer (Jonas 2026-12-09)
     ])
       expect(
         noticeHref({
