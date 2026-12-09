@@ -161,7 +161,8 @@ test("the contact page shows its photo on a desktop but not on a phone", async (
   const cms = await request.get(
     "/cms-api/pages?where[slug][equals]=kontakt&depth=1&limit=1",
   );
-  const doc = cms.ok() ? (await cms.json()).docs?.[0] : undefined;
+  expect(cms.ok()).toBe(true);
+  const doc = (await cms.json()).docs?.[0];
   test.skip(
     !doc?.featuredImage?.url,
     "CMS-sidan kontakt saknas eller har ingen bild",
@@ -180,9 +181,15 @@ test("the contact page shows its photo on a desktop but not on a phone", async (
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(photo).toBeVisible();
+  // The CMS photo itself has loaded, not only a box where it should be.
   await expect
-    .poll(() => photo.evaluate((img: HTMLImageElement) => img.currentSrc))
-    .toContain(photoPath);
+    .poll(() =>
+      photo.evaluate((img: HTMLImageElement) => ({
+        src: new URL(img.currentSrc).pathname,
+        loaded: img.complete && img.naturalWidth > 1,
+      })),
+    )
+    .toEqual({ src: photoPath, loaded: true });
 });
 
 test.describe("Landing page CTA above fold", () => {
