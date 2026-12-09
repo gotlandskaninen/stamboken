@@ -1199,14 +1199,16 @@ kommer du direkt till rapporten. Är ingen runda öppen säger sidan det.
 
 Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin väljer du
 **Finns kvar** (med vikt eller **Ej vägd**, och hull: mager, normal eller fet), **Död**
-(med månad, och om kaninen slaktades) eller **Såld** (till en besättning i genbanken,
+(med år; månad och dag är frivilliga, och du anger om kaninen slaktades) eller **Såld** (till en besättning i genbanken,
 eller köparens namn och ort utanför genbanken). Har du 15 kaniner eller fler kan du söka
 med **Hitta en kanin**. Knapparna **Inte klara** (med antal), **Finns kvar**, **Döda**,
 **Sålda**, **Köpta** och **Alla** visar en del av listan. Har du fler än 30 kaniner finns
 **Markera resten som finns kvar** när du har kommit till slutet av listan; vuxna kaniner
 behöver ändå vikt eller **Ej vägd**. Under **Hälsa** svarar du **Inga sjukdomsfall eller
-defekter** eller **Ja, fyll i**. Avslutar du besättningen kryssar du **Jag avslutar min
-besättning** och väljer vad som händer med medlemskapet; då behöver kaninerna inget val.
+defekter** eller **Ja, fyll i**; skador på grund av olycksfall eller liknande behöver inte
+redovisas. Avslutar du besättningen kryssar du **Jag avslutar min
+besättning** och väljer vad som händer med medlemskapet; då behöver kaninerna inget val. Bara
+huvudmedlemmen väljer vad som händer med medlemskapet.
 Vill du lämna föreningen, se [Avsluta ett medlemskap](#avsluta-ett-medlemskap).
 
 Under listan:
@@ -1226,15 +1228,20 @@ Under listan:
   antalet**. Minst en kull krävs för stödet.
 - **Sålda under** året – försäljningarna som finns i Stamboken.
 
-Rapporterar du via länken i inbjudan och säljer en kanin, väntar försäljningen på
-genbanksansvarig. Raden visar "Försäljningen väntar på genbanksansvarig. Kaninen står
-kvar hos dig tills den är godkänd." Är du inloggad som familjemedlem eller skötare säljer
-du direkt, som huvudmedlemmen.
+Är du inloggad och säljer en kanin innan du har skickat rapporten, registreras
+försäljningen direkt. I dialogen fyller du i köparen, kryssar i rutan för att ta bort
+kaninen från din besättning och klickar **Spara försäljningen**. Det gäller huvudmedlem,
+familjemedlem och skötare. Som medlem kan du klicka **Ångra** vid försäljningen under
+**Sålda under** året i 7 dagar. Rapporterar
+du via länken i inbjudan och säljer en kanin, väntar försäljningen på genbanksansvarig.
+Raden visar "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills
+den är godkänd."
 
 **Dina uppgifter** står sist före Skicka. Är ditt konto kopplat till huvudmedlemmen i
 besättningens medlemskap ser du adress, telefon, kontot för stödet (bara de fyra sista
-siffrorna) och svaret om Koharen. Det du ändrar sparas när du skickar rapporten, och ändras
-kontot får du ett mejl om det. **Byt e-postadress** skickar en kod till den nya adressen;
+siffrorna) och svaret om Koharen. Adress, telefon och Koharen sparas direkt i matrikeln,
+också om du inte skickar rapporten. Ett nytt konto sparas med **Spara kontot**, och du får
+ett mejl om det. **Byt e-postadress** skickar en kod till den nya adressen;
 när adressen är bytt loggas du ut, så skicka rapporten först. Är du ägare eller skötare
 men inte huvudmedlem står bara att huvudmedlemmen ändrar uppgifterna.
 
@@ -1255,10 +1262,14 @@ på, står **Skapa konto**: du loggar in med en kod som mejlas till din adress, 
 skapas som är kopplat till ditt medlemskap.
 
 Det du fyller i sparas medan du skriver. **Skicka årsrapporten** visar ett kvitto.
-Därefter kan du **Ändra** och skicka ändringarna, eller klicka **Dra tillbaka** (det
+Under **Det här rapporterades** står vad du rapporterade: **Finns kvar 31 december**,
+**Döda**, **Sålda** (med läge), **Ej angivna på blanketten**, **Hälsa** och om besättningen
+avslutas. Därefter kan du **Ändra** och skicka ändringarna, eller klicka **Dra tillbaka** (det
 går till och med det datum som står bredvid knappen). Rutan **Dra tillbaka rapporten**
 säger vad som händer: kaninerna räknas inte som levande 31 december förrän du skickar
-igen, försäljningar som väntar tas bort, och det du fyllt i finns kvar. Säger rutan
+igen, försäljningar som väntar tas bort, och det du fyllt i finns kvar. Är du inloggad ångras
+också försäljningar som registrerades när rapporten skickades; en försäljning som
+genbanksansvarig har godkänt står kvar. Säger rutan
 **Rapporten kan inte skickas** listar den vad som saknas, med länkar till kaninerna.
 
 **Från blankett.** Genbanksansvarig och genbankshjälpare matar in en pappersblankett
@@ -1275,7 +1286,7 @@ nuvarande värdena, bara de två sista siffrorna i kontot. Har medlemmen påbör
 frågar sidan om du vill fortsätta på utkastet eller börja från blanketten. Är besättningen
 redan rapporterad kan du **Arkivera blanketten** eller **Ändra rapporten** med en orsak.
 Orsak krävs också när blanketten kommer efter sista dagen. **Skicka och nästa blankett**
-går tillbaka till inkorgen; kvittot stannar kvar när matrikeln ändrades eller när en
+öppnar nästa pappersblankett i inkorgen, eller inkorgen om det inte finns fler; kvittot stannar kvar när matrikeln ändrades eller när en
 ändring hoppades över för att matrikeln ändrats efter blankettens datum.
 
 #### Status för årsrapporten
@@ -1284,7 +1295,9 @@ går tillbaka till inkorgen; kvittot stannar kvar när matrikeln ändrades eller
 
 Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en genbank; länken
 **Status för genbanken** finns på **Årsrapport** för genbanksansvariga. Överst väljer du
-genbank (om du har flera) och kan **Skriv ut tom blankett**. Är rundan inte aktiverad för
+genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
+blankett**. Datumen är ifyllda på förhand. Rundan för ett år som stängde utan att aktiveras
+visar "Rundan {år} är stängd". En genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
 genbanken visar sidan de tre datumen (**Öppnar**, **Sista dag för stödet**, **Stänger**) och
 **Aktivera**; datumen gäller alla genbanker. Under datumen står hur många besättningar
 inbjudan går till och hur många som saknar e-post och får blanketten med post, och
@@ -1305,7 +1318,7 @@ sidan "Länken gäller inte längre. Har du fått ett nyare mejl från Stamboken
 länken i det.", och under den, när de finns inlagda, namn och telefonnummer att ringa
 för varje ras.
 
-Under det står filtren med antal: **Att ringa**, ett filter för varje läge som har
+Under det står filtren med antal: **Att ringa**, **Ej svarat** (besättningar utan rapport), ett filter för varje läge som har
 besättningar (**Påbörjade**, **Ej rapporterade**, **Ingen e-post**, **Blankett inkommen**,
 **Blankett väntar på svar**, **Inskickade**, **Avslutar**) och **Alla**. Valet ligger i
 adressen. **Att ringa** är påbörjade rapporter från två dagar före sista dag för stödet,
@@ -1329,7 +1342,13 @@ på en rad med rapport. Väntar en försäljning från länken finns
 **Försäljningar**. Det öppnar **Försäljningar från** besättningen, där genbanksansvarig
 klickar **Godkänn** eller **Avvisa …**. Avvisar du skriver du en **Orsak** (medlemmen får
 den i ett mejl; skriv inte köparens namn) och väljer om kaninen **Finns kvar 31
-december** eller **Låt medlemmen välja igen**. **Ny länk** på en besättning med e-post frågar
+december** eller **Låt medlemmen välja igen**. **Skicka påminnelse** lägger en påminnelse i mejlkön till huvudmedlemmen; den finns bara för
+en besättning som har en giltig länk och inte har rapporterat, och raden visar när den
+skickades. Stamboken skickar också två påminnelser automatiskt, 11 och 2 dagar före sista
+dag för stödet, och en lista över besättningar utan rapport till genbanksansvariga efter
+sista dagen. Lämnar en pappersblankett kaniner ej angivna mejlas huvudmedlemmen en länk till
+en sida där bara de kaninerna ska besvaras. **Ny länk** och **Skicka påminnelse** visas först
+när besättningen har fått en länk. **Ny länk** på en besättning med e-post frågar
 **Den gamla länken slutar gälla. Skicka en ny länk till huvudmedlemmen?**; svarar du ja
 får huvudmedlemmen ett mejl med en ny länk, och den gamla slutar fungera. Det du eller
 medlemmen redan fyllt i finns kvar, och en medlem som redan rapporterat behöver den nya
