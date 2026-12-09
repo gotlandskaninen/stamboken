@@ -94,6 +94,13 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     const save = screen.getByRole("button", { name: "Registrera" });
     expect(field()).not.toBeNull();
     expect((save as HTMLButtonElement).disabled).toBe(true);
+    // required, and it says why Registrera waits for it
+    expect((field() as HTMLInputElement).required).toBe(true);
+    expect(
+      screen.getByText(
+        /Fyll i hur många kaniner som var levande efter 6 veckor/,
+      ),
+    ).toBeTruthy();
 
     fireEvent.change(field()!, { target: { value: "2" } });
     fireEvent.click(save);

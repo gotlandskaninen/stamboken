@@ -3,6 +3,7 @@
 import React, {
   useState,
   useEffect,
+  useId,
   useRef,
   useTransition,
   useCallback,
@@ -262,12 +263,8 @@ export function RegisterRabbitDialog({
   const [certificateType, setCertificateType] = useState<"paper" | "digital">(
     defaultCertificate,
   );
-  // Another mother can move the litter to a herd with the other answer
-  const [shownDefault, setShownDefault] = useState(defaultCertificate);
-  if (shownDefault !== defaultCertificate) {
-    setShownDefault(defaultCertificate);
-    setCertificateType(defaultCertificate);
-  }
+  // Another mother can move the litter out of the user's herds; a paper choice stays when it moves back
+  if (!mayAttest && certificateType === "digital") setCertificateType("paper");
   const [paperCertificate, setPaperCertificate] = useState("");
   // What the paper says, typed by the breeder before Stamboken's number is shown; never prefilled
   const [paperNumber, setPaperNumber] = useState("");
@@ -304,6 +301,9 @@ export function RegisterRabbitDialog({
 
   // Result state
   const [error, setError] = useState<string | null>(null);
+  // The selects' accessible names: MUI links the label only through labelId
+  const sexLabelId = useId();
+  const certificateLabelId = useId();
   // The refusal shows at the top of the form: brought into view, or the button looks dead (#449)
   const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1168,8 +1168,9 @@ export function RegisterRabbitDialog({
 
             {/* Sex */}
             <FormControl size="small" fullWidth required>
-              <InputLabel>{t("addRabbit.sex")}</InputLabel>
+              <InputLabel id={sexLabelId}>{t("addRabbit.sex")}</InputLabel>
               <Select
+                labelId={sexLabelId}
                 value={sex}
                 onChange={(e) => setSex(e.target.value)}
                 label={t("addRabbit.sex")}
@@ -1287,11 +1288,13 @@ export function RegisterRabbitDialog({
               >
                 <TextField
                   label={t("addRabbit.litterSize6w")}
+                  helperText={t("addRabbit.errorLitterSize6wRequired")}
                   value={litterSize6w}
                   onChange={(e) => setLitterSize6w(e.target.value)}
                   type="number"
                   size="small"
                   fullWidth
+                  required
                   slotProps={{
                     htmlInput: { min: 0 },
                   }}
@@ -1312,8 +1315,11 @@ export function RegisterRabbitDialog({
                 }}
               >
                 <FormControl size="small" fullWidth required>
-                  <InputLabel>{t("addRabbit.certificate")}</InputLabel>
+                  <InputLabel id={certificateLabelId}>
+                    {t("addRabbit.certificate")}
+                  </InputLabel>
                   <Select
+                    labelId={certificateLabelId}
                     value={certificateType}
                     onChange={(e) =>
                       setCertificateType(e.target.value as "paper" | "digital")
