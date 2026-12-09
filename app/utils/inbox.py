@@ -1217,7 +1217,8 @@ def remove_copy(item, document, user, cert_format=None, seen_cert_format=...):
     if cert_format:  # a digital certificate's photo has nothing left to do, also on a reopened item
         document.done_at = document.done_at or now()
     document.save()
-    log_event(item, user, "kopia_borttagen", document=document.id, format=document.cert_format)
+    named = {"format": cert_format} if cert_format else {}  # a digital certificate's, named with the removal
+    log_event(item, user, "kopia_borttagen", document=document.id, **named)
     if cert_format:
         close_if_done(item, user)
     return path
@@ -1649,34 +1650,16 @@ def my_uploads(user):
 
 def _others_documents(items):
     """
-    The ids of the documents that came in someone else's answer on these items (_senders_answer). They are not the
-    sender's: neither their rabbits nor their dismissal is shown or mailed to the sender (Jonas 2026-12-09).
+    The ids of the documents that came in an answer on these items not marked the sender's own (`uploader`). They are
+    not the sender's: neither their rabbits nor their dismissal is shown or mailed to the sender (Jonas 2026-12-09).
     """
-    by_id = {item.id: item for item in items}
-    if not by_id:
+    ids = [item.id for item in items]
+    if not ids:
         return set()
-    answers = InboxEvent.select(InboxEvent.item, InboxEvent.detail).where(
-        InboxEvent.item.in_(list(by_id)), InboxEvent.kind == "svar"
-    )
-    return {
-        d
-        for e in answers
-        if not _senders_answer(by_id[e.item_id], e.detail or {})
-        for d in (e.detail or {}).get("documents", [])
-    }
-
-
-def _senders_answer(item, detail):
-    """
-    Is this answer on the item its sender's own? An account's is marked `uploader` by the Gmail reader. A mailed
-    item or a link's upload has no account: its answer is the sender's unless it came from someone else, a user or
-    a member asked who is not the item's own (_reply_sender).
-    """
-    if detail.get("uploader"):
-        return True
-    if item.sender_user_id is not None or "sender_user" in detail:
-        return False
-    return detail.get("sender_member") in (None, item.member_id)
+    answers = InboxEvent.select(InboxEvent.detail).where(InboxEvent.item.in_(ids), InboxEvent.kind == "svar")
+    # The sender's own answer is marked `uploader` by the Gmail reader (_reply_sender); one whose marks are purged, or
+    # whose sender is not known for sure, is not shown as the sender's.
+    return {d for e in answers if not (e.detail or {}).get("uploader") for d in (e.detail or {}).get("documents", [])}
 
 
 def _dismissed_text(row):

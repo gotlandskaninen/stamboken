@@ -434,7 +434,7 @@ avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret)
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
-| `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`), med dokumentets format efteråt |
+| `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`); `format` bara när ett digitalt format skickades med |
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
 | `matrikel_andrad` | `{"falt": ["konto", "epost"], "hoppade": ["telefon"], "submission_id": 12}`; en årsblankett ändrade uppgifter i matrikeln (`falt`) eller hoppade över dem, eftersom matrikeln ändrats efter blankettens datum (`hoppade`). Bara fältnamnen, aldrig värdena |
 
@@ -1719,7 +1719,10 @@ markerades ofullständig, och `svar` är uppladdarens svar.
   ska komma från kontots adress och svara på ett mejl som vi skickade till uppladdaren, till exempel
   från "Svara avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som
   uppladdarens (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering
-  inte tar det.
+  inte tar det. Också en länks medlem och en mejlad posts avsändare får `uploader` när de svarar på vårt
+  mejl till dem från den adressen (#463). Bara ett sådant svars dokument räknas som avsändarens i
+  `dismissed`, `individuals` och mejlet `inlasning.klar`; ett gallrat svar har ingen märkning och räknas
+  inte.
 - Andra svar visas inte. Det gäller svar som bara hittades på "(ärende N)", svar från en annan adress
   och svar från tiden före märkningen. En adress kan vara delad, eller ha bytt ägare, så adressen
   ensam avgör inte vems svaret är.

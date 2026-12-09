@@ -88,15 +88,16 @@ class TestItemDoneMail(InboxMailTest):
         (kept,) = [n for n in notices if n["item_id"] == done.id]
         self.assertEqual((kept["text"], kept["lines"]), ("Ditt inskick är klart", []))
 
-    def test_a_mailed_senders_own_supplement_counts_and_someone_elses_does_not(self):
-        """Codex r7: a mailed item's sender has no account, so no answer of theirs is marked `uploader`."""
-        item = self.item(0, documents=3)
-        db.InboxItem.update(sender_user=None).where(db.InboxItem.id == item.id).execute()
-        _, theirs, managers = item.documents.order_by(db.InboxDocument.id)
-        inbox.log_event(item, None, "svar", text="Här är den.", documents=[theirs.id])  # the sender, unmatched
-        inbox.log_event(item, None, "svar", text="Här.", documents=[managers.id], sender_user=self.manager.id)
+    def test_only_an_answer_marked_the_senders_counts_also_on_a_mailed_item_and_after_its_purge(self):
+        """Codex r7/r8: the Gmail reader marks the sender's own answer (`uploader`); a purged or an unknown one is not."""
+        item = self.item(0, documents=4)
+        db.InboxItem.update(sender_user=None).where(db.InboxItem.id == item.id).execute()  # mailed: no account
+        _, theirs, purged, unknown = item.documents.order_by(db.InboxDocument.id)
+        inbox.log_event(item, None, "svar", text="Här är den.", documents=[theirs.id], uploader=True)
+        inbox.log_event(item, None, "svar", documents=[purged.id])  # its text and marks purged
+        inbox.log_event(item, None, "svar", text="Från samma adress.", documents=[unknown.id])  # not to our mail
         inbox.take(self.reload(item), self.helper, over=False)
-        for document in (theirs, managers):
+        for document in (theirs, purged, unknown):
             inbox.update_document(self.reload(item), document, self.helper, {"dismissed": True})
         self.assertEqual(inbox.dismissed_lines([self.reload(item)]), {item.id: ["Intyg 2: Avfärdat."]})
 

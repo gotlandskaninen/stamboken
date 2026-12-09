@@ -584,7 +584,25 @@ def _replied_item(msg):
 
 
 def _reply_sender(msg, sender, item, mailed=None):
-    """The sender to record for erasure, {} for an unmatched original sender, or None if the reply cannot attach."""
+    """
+    The sender to record for erasure, {} for an unmatched original sender, or None if the reply cannot attach.
+    `uploader`: our mail to the item's sender (sender_recipient), answered by them from that address. An account's,
+    a link member's or a mailed item's sender alike: only such an answer's documents are the sender's in Mina inskick,
+    the "klar" notice and inlasning.klar (#463). An answer to a question to someone else is never one, even from a
+    shared address.
+    """
+    found = _reply_identity(msg, sender, item, mailed)
+    if found is None or "uploader" in found or mailed is None or mailed != inbox.sender_recipient(item):
+        return found
+    if mailed[0] == "inbox_sender" and sender == _normalize(item.sender_address):
+        return {**found, "uploader": True}
+    if mailed[0] == "member" and found.get("sender_member") == item.member_id:
+        return {**found, "uploader": True}
+    return found
+
+
+def _reply_identity(msg, sender, item, mailed):
+    """_reply_sender's who: the sender to record for erasure, {} for an unmatched original sender, or None."""
     if item is None or item.state in inbox.CLOSED_STATES or not authenticated(msg, sender):
         return None
     if item.ref_type in inbox.DECIDED_ELSEWHERE:  # decided outside the queue, where an answer would go unseen (#368)
