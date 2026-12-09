@@ -586,8 +586,11 @@ export function IndividualDetail({
           !sexChanged
             ? null
             : saved?.digital_certificate
-              ? individual.can_issue_certificate && mode !== "demo"
-                ? "old" // the breeder updates it on the certificate card, outside the test environment
+              ? (individual.can_issue_certificate ||
+                  (individual.can_correct_certificate &&
+                    saved.current_certificate)) &&
+                mode !== "demo"
+                ? "old" // the breeder updates it, or the manager corrects it (#375), on the certificate card
                 : "kept"
               : saved?.current_certificate
                 ? "kept" // its number was lost: no update for it

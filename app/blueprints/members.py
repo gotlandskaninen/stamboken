@@ -9,9 +9,11 @@ Member row and address/consent on the Membership. See ADR-0007 and ADR-0008.
 
 import csv
 import io
+import operator
 import re
 import secrets
 from datetime import date
+from functools import reduce
 
 import utils.settings as settings
 from flask import Blueprint, Response, jsonify, request, session
@@ -167,9 +169,12 @@ def list_members():
     search = request.args.get("search", "").strip()
     if search:
         like = f"%{search}%"
-        person_match = Member.select(Member.membership).where(
-            (Member.first_name**like) | (Member.last_name**like) | (Member.email**like)
-        )
+        # Every word must match the same person, so "Anna Lindqvist" finds first name Anna, last name Lindqvist.
+        person_terms = [
+            (Member.first_name ** f"%{t}%") | (Member.last_name ** f"%{t}%") | (Member.email ** f"%{t}%")
+            for t in search.split()
+        ]
+        person_match = Member.select(Member.membership).where(reduce(operator.and_, person_terms))
         match = Membership.id.in_(person_match) | (Membership.organization_name**like)
         # A purely numeric search also matches on member number. ASCII-only:
         # isdigit() alone accepts characters int() rejects (e.g. "²"), and the

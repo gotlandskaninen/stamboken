@@ -4208,6 +4208,7 @@ SENSITIVE_AUDIT_KEYS = frozenset(
         "password_hash",  # hbuser.password_hash — belt for pre-v6 audit rows
         "password",  # generic — any table
         "salt",  # generic — any table
+        "registration_key",  # individual.registration_key — answers a registration, #426
     }
 )
 # Extend when adding a new sensitive column anywhere in AUDITED_TABLES.

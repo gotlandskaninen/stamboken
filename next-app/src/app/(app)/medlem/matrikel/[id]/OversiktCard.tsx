@@ -38,11 +38,14 @@ function Cell({
  */
 export function OversiktCard({
   membership,
-  canEdit,
+  linkGenebanks,
+  createGenebanks,
   canOpenHerd = () => false,
 }: {
   membership: MembershipDetail;
-  canEdit: boolean;
+  /** Where the reader may link and create herds: null for every genebank, [] for none. */
+  linkGenebanks: number[] | null;
+  createGenebanks: number[] | null;
   /** Whether the reader may open the herd's admin page (admin, or manager of its genebank). */
   canOpenHerd?: (genebankId: number) => boolean;
 }) {
@@ -65,7 +68,13 @@ export function OversiktCard({
       <Cell
         label="Besättningar"
         action={
-          canEdit && <KopplaBesattningButton membershipId={membership.id} />
+          (linkGenebanks === null || linkGenebanks.length > 0) && (
+            <KopplaBesattningButton
+              membershipId={membership.id}
+              linkGenebanks={linkGenebanks}
+              createGenebanks={createGenebanks}
+            />
+          )
         }
       >
         {membership.herds.length === 0 ? (

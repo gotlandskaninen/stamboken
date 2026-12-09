@@ -4,6 +4,8 @@ import base64
 import io
 import os
 import re
+import shutil
+import tempfile
 import threading
 import unittest
 import uuid
@@ -137,6 +139,19 @@ class TestAccessRules(DatabaseTest):
                 self.assertEqual(client.get("/api/user", base_url=base).status_code, 200)
                 self.assertEqual(client.get("/api/logout", base_url=base).status_code, 200)
                 self.assertEqual(client.get("/api/user", base_url=base).status_code, 401)
+
+    def test_the_public_blank_bevis_works_with_an_unpromoted_session(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        os.mkdir(os.path.join(folder, "blanketter"))
+        with open(os.path.join(folder, "blanketter", "forsaljningsbevis.pdf"), "wb") as handle:
+            handle.write(b"%PDF-1.4 test")
+        patcher = mock.patch.object(settings.service, "private_upload_folder", folder)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        client = self.login(self.viewer)
+        resp = client.get("/api/v2/blanketter/publik/forsaljningsbevis.pdf", base_url=NEW)
+        self.assertEqual((resp.status_code, resp.mimetype), (200, "application/pdf"), resp.data)
 
     def test_public_functions_work_with_an_unpromoted_session(self):
         client = self.login(self.viewer)
@@ -380,6 +395,7 @@ class TestLegacyList(unittest.TestCase):
                 ("certificates_v2.check_page_name", "PUT"),
                 ("tyck_till.send", "POST"),
                 ("blanketter.blankett_pdf", "GET"),
+                ("blanketter.forsaljningsbevis_blank_pdf", "GET"),
                 ("health_check", "GET"),
                 ("main", "GET"),
                 ("static", "GET"),
@@ -666,3 +682,39 @@ class TestCourseRequirement(DatabaseTest):
                 resp = redirect_login(client, self.as_viewer)
                 self.assertIn("bli validerad", resp.get_data(as_text=True))
                 self.assertEqual(client.get("/api/user").status_code, 401)
+
+
+class TestShortRabbitAddress(unittest.TestCase):
+    """gotlandskaninen.se/G1274-2512 (printed on the certificate) goes on to the rabbit's page."""
+
+    CONFS = [
+        NGINX / "gotlandskaninen.conf",
+        NGINX / "herdbook-production.conf",
+        NGINX.parent / "herdbook-local-production.conf",
+        NGINX.parent / "herdbook.conf",
+    ]
+
+    def rules(self, conf):
+        found = re.findall(r"location ~ (\^/[^\s]+\$) \{\s*return 301 (/stamboken/individ/\S+);", conf.read_text())
+        self.assertEqual(len(found), 3, f"{conf.name} must hold the three short-address rules")
+        return found
+
+    def target(self, conf, path):
+        for pattern, target in self.rules(conf):
+            if match := re.match(pattern, path):
+                return re.sub(r"\$1", match[1], target)
+
+    def test_every_conf_serving_the_site_redirects_the_number_in_capitals(self):
+        for conf in self.CONFS:
+            for path, want in (
+                ("/G1274-2512", "/stamboken/individ/G1274-2512"),
+                ("/g1274-2512/", "/stamboken/individ/G1274-2512"),
+                ("/m12-2301", "/stamboken/individ/M12-2301"),
+                ("/M12-2301", "/stamboken/individ/M12-2301"),
+            ):
+                self.assertEqual(self.target(conf, path), want, f"{conf.name} {path}")
+
+    def test_nothing_else_matches(self):
+        for conf in self.CONFS:
+            for path in ("/om-foreningen", "/G1274", "/G1274-2512-ny", "/x1-2", "/stamboken/individ/G1274-2512", "/"):
+                self.assertIsNone(self.target(conf, path), f"{conf.name} {path}")

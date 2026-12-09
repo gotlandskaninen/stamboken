@@ -482,6 +482,19 @@ describe("raden om intyget efter ett nytt kön (#368)", () => {
     ).toBeDefined();
   });
 
+  it("genbanksansvarig som får rätta intyget får veta att det visar det gamla könet (#375)", async () => {
+    const certificate = { verification_token: "t", issued_at: "2026-01-01" };
+    await saveSex({
+      ...breeder,
+      can_issue_certificate: false,
+      can_correct_certificate: true,
+      current_certificate: certificate,
+    } as Individual);
+    expect(
+      await screen.findByText("Intyget visar det gamla könet."),
+    ).toBeDefined();
+  });
+
   it("ett gällande intyg vars nummer har tappats behåller könet", async () => {
     await saveSex({
       ...breeder,

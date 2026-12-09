@@ -194,7 +194,7 @@ def delete_bunny(bunny) -> None:
 # ---------------------------------------------------------------------------
 
 
-def promote_bunny(
+def promote_registered(
     bunny_id,
     *,
     user,
@@ -214,13 +214,14 @@ def promote_bunny(
     belly_color=None,
     hair_notes=None,
     rex=False,
+    registration_key=None,
 ):
     """Register a roster row's rabbit: register_rabbit with the row named (the owner of the herd, or the genebank's
     manager or admin, may). The certificate follows after the commit, in its own transaction, so a cert failure
     can never roll back the registration itself.
 
-    Returns ``(individual, certificate_filename, certificate_error)``.
-    Raises ``RosterActionError`` for any gate failure.
+    Returns ``(registered, certificate_filename, certificate_error)``, `registered.replayed` for a retry that
+    found its rabbit by `registration_key`. Raises ``RosterActionError`` for any gate failure.
     """
     registered = register_rabbit(
         user,
@@ -241,8 +242,17 @@ def promote_bunny(
         paper_certificate=paper_certificate,
         paper_number=paper_number,
         resolution=resolution,
+        registration_key=registration_key,
     )
-    certificate_filename, certificate_error = finish_registration(registered.individual, certificate_type, user_id)
+    certificate_filename, certificate_error = finish_registration(
+        registered.individual, certificate_type, user_id, registered.replayed
+    )
+    return registered, certificate_filename, certificate_error
+
+
+def promote_bunny(bunny_id, **kwargs):
+    """promote_registered's ``(individual, certificate_filename, certificate_error)``."""
+    registered, certificate_filename, certificate_error = promote_registered(bunny_id, **kwargs)
     return registered.individual, certificate_filename, certificate_error
 
 
@@ -523,7 +533,7 @@ def promote_bunny_route(id):
             return problem(400, "Bad Request", "litter_size must be an integer")
 
     try:
-        individual, certificate_filename, certificate_error = promote_bunny(
+        registered, certificate_filename, certificate_error = promote_registered(
             id,
             user=current_user,
             user_id=session.get("user_id"),
@@ -542,6 +552,7 @@ def promote_bunny_route(id):
             belly_color=body.get("belly_color"),
             hair_notes=body.get("hair_notes"),
             rex=body.get("rex", False),
+            registration_key=body.get("registration_key"),
         )
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)
@@ -551,12 +562,12 @@ def promote_bunny_route(id):
     return (
         jsonify(
             {
-                "individual": individual.as_dict(),
+                "individual": registered.individual.as_dict(),
                 "certificate": certificate_filename,
                 "certificate_error": certificate_error,
             }
         ),
-        201,
+        200 if registered.replayed else 201,  # a retry that found its rabbit
     )
 
 

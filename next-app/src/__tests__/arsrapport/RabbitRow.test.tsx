@@ -31,6 +31,23 @@ const props = (over: Partial<RabbitRowProps> = {}): RabbitRowProps => ({
 });
 
 describe("RabbitRow", () => {
+  it("says a sale outside the genebank lacks its buyer only where Ändra can reach it (Opus on fynd G)", () => {
+    const needs = "Fyll i köparen, eller välj såld utanför genbanken.";
+    const entry = {
+      ...EMPTY_ENTRY,
+      val: "sald" as const,
+      sald: { till: "utanfor", ar: 2026, manad: 6, dag: null, kopare: null },
+    };
+    render(<RabbitRow {...props({ entry, needsBuyer: true })} />);
+    expect(screen.getByText(needs)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ändra" })).toBeTruthy();
+    cleanup();
+    render(
+      <RabbitRow {...props({ entry, needsBuyer: true, canSell: false })} />,
+    );
+    expect(screen.queryByRole("button", { name: "Ändra" })).toBeNull();
+    expect(screen.queryByText(needs)).toBeNull();
+  });
   it("is a fieldset whose legend has the number and the name, with three unchosen radios", () => {
     render(<RabbitRow {...props()} />);
     const group = screen.getByRole("group", { name: "G9001-1 Kanin1" });

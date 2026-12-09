@@ -3,6 +3,7 @@
 import React, {
   useState,
   useEffect,
+  useId,
   useRef,
   useTransition,
   useCallback,
@@ -40,7 +41,9 @@ import { sv } from "date-fns/locale";
 import { useTranslation } from "react-i18next";
 import { CheckPageNameHint } from "@/components/herd/CheckPageNameHint";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useMode } from "@/lib/mode-context";
+import { useUser } from "@/lib/user-context";
 import { useBackStep } from "@/hooks/useBackStep";
 import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
@@ -52,14 +55,28 @@ import { CoatChoice } from "@/components/herd/CoatChoice";
 import { ColorPicker, colorsFor } from "@/components/herd/ColorPicker";
 import {
   checkIndividualNumber,
+  checkLitterOrder,
   getColors,
   type ColorOption,
+  promoteBunny,
   registerIndividual,
+  renumberLitters,
   suggestIndividualNumber,
+  updateBreeding,
   type IndividualNumberSuggestion,
   type NumberCheck,
   type NumberResolution,
+  type RosterBunny,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import { renumberView, type RenumberFlow } from "./renumberFlow";
+
+const LitterNumberConflictDialog = dynamic(
+  () =>
+    import("./LitterNumberConflictDialog").then(
+      (m) => m.LitterNumberConflictDialog,
+    ),
+  { ssr: false },
+);
 
 interface Breeding {
   id: number;
@@ -81,11 +98,32 @@ interface RegisterRabbitDialogProps {
   /** The litter the rabbit is born in. Without it ("Lägg till kanin") the form
    *  asks for the litter, and the API reuses or creates it. */
   breeding?: Breeding;
+  /** A roster row to register (with `breeding`): its observed sex, colour and label prefill the form. */
+  bunny?: RosterBunny;
+  /** The row's Nr in the litter list, shown in the title; the row's slot_order without it */
+  position?: number;
+  /** Row mode: opens the next kit to register; without it the dialog offers none */
+  onRegisterAnother?: () => void;
   herdId: string;
   /** Needed by the parent pickers when there is no `breeding`. */
   genebankId?: number | null;
   /** Registrera utan foto (#334): why the certificate is not photographed, sent with each registration. */
   withoutPhotoReason?: string;
+}
+
+interface ConflictState {
+  conflicts: Array<{
+    breeding_id: number;
+    current_litter_number: number | null;
+    suggested_litter_number: number;
+    birth_date: string;
+    mother?: string | null;
+    affected_individuals?: string[];
+  }>;
+  // the year the server checked the litter in, renumbered on confirm
+  year: number;
+  // the list shown, as check-order's digest: the confirm renumbers only that list
+  digest: string;
 }
 
 interface SuccessData {
@@ -94,6 +132,8 @@ interface SuccessData {
   certificate_type: string;
   digital_certificate: string | null;
   certificate_error: string | null;
+  /** The server answered the registration's key with the rabbit it already made */
+  replayed: boolean;
 }
 
 function formatDate(d: Date): string {
@@ -103,10 +143,58 @@ function formatDate(d: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+// The key of a registration whose answer was lost, kept per litter (herd, mother, birth date: the same from
+// the litter card, a roster row and "Lägg till kanin") so that a reopened dialog retries it. One per database:
+// the mode is in the name, so a success in the test environment never clears a production key.
+const keyName = (
+  mode: string,
+  herdId: string,
+  mother: string | null | undefined,
+  birthDate: string | null | undefined,
+  breedingId?: number,
+) =>
+  mother && birthDate
+    ? `registration-key:${mode}:${herdId}:${mother}:${birthDate}`
+    : `registration-key:${mode}:${herdId}:${breedingId ?? ""}`;
+// A v4 UUID; crypto.randomUUID is missing in older browsers and on plain http
+const newKey = () => {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
+const storage = {
+  get: (name: string) => {
+    try {
+      return sessionStorage.getItem(name);
+    } catch {
+      return null;
+    }
+  },
+  set: (name: string, key: string) => {
+    try {
+      sessionStorage.setItem(name, key);
+    } catch {}
+  },
+  remove: (name: string) => {
+    try {
+      sessionStorage.removeItem(name);
+    } catch {}
+  },
+};
+
+const isSex = (s: string | null | undefined): s is "male" | "female" =>
+  s === "male" || s === "female";
+
 export function RegisterRabbitDialog({
   open,
   onClose,
   breeding,
+  bunny,
+  position,
+  onRegisterAnother,
   herdId,
   genebankId,
   withoutPhotoReason,
@@ -116,12 +204,14 @@ export function RegisterRabbitDialog({
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [isPending, startTransition] = useTransition();
   const mode = useMode();
-  // As BunnyPromoteDialog: demo reads certificates from /api-test when configured.
+  // Demo reads certificates from /api-test when configured (as modeAwareBaseQuery).
   const apiBase =
     mode === "demo" && process.env.NEXT_PUBLIC_API_TEST_URL
       ? process.env.NEXT_PUBLIC_API_TEST_URL
       : "/api";
   const shortcut = !breeding;
+  // A roster row: registered through promoteBunny, with the number the row holds
+  const rowMode = !!bunny;
   const breedingId = breeding?.id;
 
   // Shortcut mode: the litter the rabbit is born in
@@ -133,25 +223,48 @@ export function RegisterRabbitDialog({
   const fatherNumber = father?.number ?? null;
   const birthDateIso =
     birthDate && !isNaN(birthDate.getTime()) ? formatDate(birthDate) : null;
+  // A registration whose answer was lost waits for its retry under this name
+  const storeName = keyName(
+    mode,
+    herdId,
+    breeding?.mother ?? motherNumber,
+    breeding?.birth_date ?? birthDateIso,
+    breedingId,
+  );
 
   // Form state
-  const [sex, setSex] = useState<string>("female");
-  const [color, setColor] = useState("");
+  // A kit without an observed sex stays unset: the breeder must choose
+  const initialSex = bunny
+    ? isSex(bunny.observed_sex)
+      ? bunny.observed_sex
+      : ""
+    : "female";
+  const [sex, setSex] = useState<string>(initialSex);
+  const [color, setColor] = useState(bunny?.observed_color || "");
   const [colorOptions, setColorOptions] = useState<ColorOption[]>([]);
   const [colorsLoading, setColorsLoading] = useState(true);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(bunny?.label || "");
   const [colorNote, setColorNote] = useState("");
   const [eyeColor, setEyeColor] = useState("");
   const [clawColor, setClawColor] = useState("");
   const [bellyColor, setBellyColor] = useState("");
   const [hairNotes, setHairNotes] = useState("");
   const [rex, setRex] = useState(false);
-  // A rabbit is only registered with a certificate. From a litter row digital is issued
-  // in the roster; the shortcut issues it at once, so it is the default there.
-  const defaultCertificateType = shortcut ? "digital" : "paper";
+  // Only the herd attests a digital certificate, in its own name: the server refuses it to others, also to the
+  // genebank manager in a member's herd (digital_certificate_forbidden, #141), and to an account without a name
+  // (attester_name_missing), whatever a retried key says. A new litter is the mother's current herd's.
+  const { is_owner, fullname } = useUser();
+  const litterHerd = (shortcut && mother?.herd) || herdId;
+  const inHerd =
+    !!is_owner?.includes(litterHerd) && !["GX1", "MX1"].includes(litterHerd);
+  const mayAttest = inHerd && !!fullname?.trim();
+  const defaultCertificate = mayAttest ? "digital" : "paper";
+  // A rabbit is only registered with a certificate; Stamboken issues the digital one at once
   const [certificateType, setCertificateType] = useState<"paper" | "digital">(
-    defaultCertificateType,
+    defaultCertificate,
   );
+  // Another mother can move the litter out of the user's herds; a paper choice stays when it moves back
+  if (!mayAttest && certificateType === "digital") setCertificateType("paper");
   const [paperCertificate, setPaperCertificate] = useState("");
   // What the paper says, typed by the breeder before Stamboken's number is shown; never prefilled
   const [paperNumber, setPaperNumber] = useState("");
@@ -159,6 +272,8 @@ export function RegisterRabbitDialog({
   const [conflict, setConflict] = useState<NumberCheck | null>(null);
   const [litterSize6w, setLitterSize6w] = useState("");
   const paper = certificateType === "paper";
+  // The server answers a retry with its rabbit, or refuses it: also when the numbers say the litter is full
+  const pendingKey = storage.get(storeName) !== null;
   const paperNumberReady = PAPER_NUMBER.test(paperNumber.trim());
 
   // Number suggestion state
@@ -174,6 +289,9 @@ export function RegisterRabbitDialog({
   const [unlocked, setUnlocked] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
   const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
+  const [renumber, setRenumber] = useState<RenumberFlow<ConflictState>>({
+    phase: "closed",
+  });
 
   // Touch-friendly info popover state: tracks which field's popover is open
   const [infoAnchor, setInfoAnchor] = useState<{
@@ -183,6 +301,16 @@ export function RegisterRabbitDialog({
 
   // Result state
   const [error, setError] = useState<string | null>(null);
+  // The selects' accessible names: MUI links the label only through labelId
+  const sexLabelId = useId();
+  const certificateLabelId = useId();
+  // The refusal shows at the top of the form: brought into view, or the button looks dead (#449)
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
+  // A refusal that names the rabbit the registration already made (registration_key_reused)
+  const [existingNumber, setExistingNumber] = useState<string | null>(null);
   const [success, setSuccess] = useState<SuccessData | null>(null);
 
   // Monotonic request id: an older response must not overwrite a newer one.
@@ -190,6 +318,7 @@ export function RegisterRabbitDialog({
 
   const fetchSuggestion = useCallback(async () => {
     const req = ++suggestionReq.current;
+    if (rowMode) return; // the row holds its number; the server refuses what cannot be registered
     const litter =
       breedingId ??
       (motherNumber && fatherNumber && birthDateIso
@@ -237,7 +366,7 @@ export function RegisterRabbitDialog({
       setLitterOrder(result.errorTitle === "litter_order_conflict");
       setError(result.error);
     }
-  }, [breedingId, motherNumber, fatherNumber, birthDateIso, t]);
+  }, [rowMode, breedingId, motherNumber, fatherNumber, birthDateIso, t]);
 
   // Fetch suggestion when dialog opens
   useEffect(() => {
@@ -312,14 +441,16 @@ export function RegisterRabbitDialog({
   const bornOk = /^\d+$/.test(litterSize) && Number(litterSize) >= 1; // "5.9" is no count
   // The litter_size6w field lifts "litter_size6w_required": it is saved with the registration
   const canIssueCertificate =
+    rowMode || // the server refuses a certificate the litter cannot get
+    pendingKey || // the original registration may be sent again, whatever the numbers say now
     !!suggestion?.can_issue_certificate ||
     (suggestion?.certificate_blocked_reason === "litter_size6w_required" &&
       litterSize6w !== "");
 
   // The rabbit's fields; a shortcut litter stays for "Lägg till en till i kullen"
   const resetForm = () => {
-    setSex("female");
-    setColor("");
+    setSex(initialSex);
+    setColor(bunny?.observed_color || "");
     setName("");
     setColorNote("");
     setEyeColor("");
@@ -327,81 +458,264 @@ export function RegisterRabbitDialog({
     setBellyColor("");
     setHairNotes("");
     setRex(false);
-    setCertificateType(defaultCertificateType);
+    setCertificateType(defaultCertificate);
     setPaperCertificate("");
     setPaperNumber("");
     setNumberCheck(null);
     setConflict(null);
     if (!shortcut) setLitterSize6w("");
     setError(null);
+    setExistingNumber(null);
     setSuccess(null);
+    setRenumber({ phase: "closed" });
     setUnlocked(false);
     setSuggestion(null);
     setSelectedPosition(null);
   };
 
-  const handleSubmit = (resolution?: NumberResolution) => {
-    setError(null);
-    startTransition(async () => {
-      const litter = breedingId
-        ? {
-            breeding_id: breedingId,
-            ...(needsBorn ? { litter_size: Number(litterSize) } : {}),
-          }
-        : {
-            mother: motherNumber!,
-            father: fatherNumber!,
-            birth_date: birthDateIso!,
-            litter_size: parseInt(litterSize),
-            // the mating the dialog named, or none: another one at the API is a 409 (#352)
-            open_mating_id: openMating?.id ?? null,
-          };
-      const result = await registerIndividual(
-        {
-          ...litter,
-          sex,
-          color,
-          name: name || undefined,
-          color_note: colorNote || undefined,
-          eye_color: eyeColor || undefined,
-          claw_color: clawColor || undefined,
-          belly_color: bellyColor || undefined,
-          hair_notes: hairNotes || undefined,
-          rex,
-          certificate_type: certificateType,
-          paper_certificate: paper ? paperCertificate : undefined,
-          paper_number: paper ? paperNumber.trim() : undefined,
-          resolution,
-          litter_size6w: litterSize6w ? parseInt(litterSize6w) : undefined,
-          // A paper certificate takes the paper's position (the API decides)
-          position: unlocked && !paper ? selectedPosition : undefined,
-          without_photo_reason: withoutPhotoReason,
-        },
-        mode,
-      );
-      if (result.success) {
-        setConflict(null);
-        const ind = result.data.individual;
-        setSuccess({
-          number: ind.number as string,
-          name: (ind.name as string) || null,
-          certificate_type: certificateType,
-          digital_certificate:
-            certificateType === "digital" ? result.data.certificate : null,
-          certificate_error: result.data.certificate_error,
-        });
-      } else if (result.numberCheck) {
-        setConflict(result.numberCheck);
-      } else {
-        setConflict(null);
-        // the mating changed since it was named: show the current one before the user saves again
-        if (result.errorTitle === "mating_changed") await fetchSuggestion();
-        setError(result.error);
+  // What the server's refusal says: its Swedish sentence where nothing here words it better
+  const translateError = (raw: string, title?: string): string => {
+    switch (title || raw) {
+      case "litter_size_required":
+        return t("litterRoster.errorLitterSizeRequired");
+      case "certificate_quota_exceeded":
+        return t("litterRoster.errorCertificateQuota");
+      case "too_young": {
+        const birthMs = breeding?.birth_date
+          ? new Date(breeding.birth_date).getTime()
+          : NaN;
+        if (!Number.isNaN(birthMs)) {
+          const days = Math.max(
+            0,
+            42 - Math.floor((Date.now() - birthMs) / 86400000),
+          );
+          return t("litterRoster.registerDisabledAge", { days });
+        }
+        return t("litterRoster.registerTooYoung");
       }
+      case "out_of_order":
+        return t("litterRoster.registerOutOfOrder");
+      case "sex_required":
+        return t("addRabbit.errorSexRequired");
+      case "color_required":
+        return t("addRabbit.errorColorRequired");
+      case "unknown_color":
+        return t("addRabbit.errorUnknownColor");
+      case "litter_size6w_required":
+        return t("addRabbit.errorLitterSize6wRequired");
+      case "unexpected_error":
+        return t("litterRoster.promoteError");
+      default:
+        return raw;
+    }
+  };
+
+  const doRegister = async (
+    resolution?: NumberResolution,
+  ): Promise<boolean> => {
+    setError(null);
+    setExistingNumber(null);
+    // One key per registration, saved before the call: a retry after a lost answer reuses it, so the server
+    // finds its rabbit
+    const registration_key = storage.get(storeName) ?? newKey();
+    storage.set(storeName, registration_key);
+    const fields = {
+      color,
+      name: name || undefined,
+      color_note: colorNote || undefined,
+      eye_color: eyeColor || undefined,
+      claw_color: clawColor || undefined,
+      belly_color: bellyColor || undefined,
+      hair_notes: hairNotes || undefined,
+      rex,
+      certificate_type: certificateType,
+      paper_certificate: paper ? paperCertificate : undefined,
+      paper_number: paper ? paperNumber.trim() : undefined,
+      resolution,
+      litter_size6w: litterSize6w ? parseInt(litterSize6w, 10) : undefined,
+      registration_key,
+    };
+    let result;
+    try {
+      result = bunny
+        ? await promoteBunny(
+            bunny.id,
+            {
+              ...fields,
+              sex: sex || undefined,
+              litter_size: needsBorn ? Number(litterSize) : undefined,
+            },
+            mode,
+          )
+        : await registerIndividual(
+            {
+              ...(breedingId
+                ? {
+                    breeding_id: breedingId,
+                    ...(needsBorn ? { litter_size: Number(litterSize) } : {}),
+                  }
+                : {
+                    mother: motherNumber!,
+                    father: fatherNumber!,
+                    birth_date: birthDateIso!,
+                    litter_size: parseInt(litterSize, 10),
+                    // the mating the dialog named, or none: another one at the API is a 409 (#352)
+                    open_mating_id: openMating?.id ?? null,
+                  }),
+              ...fields,
+              sex: sex || null,
+              // A paper certificate takes the paper's position (the API decides)
+              position: unlocked && !paper ? selectedPosition : undefined,
+              without_photo_reason: withoutPhotoReason,
+            },
+            mode,
+          );
+    } catch {
+      // The connection to Next was lost: no answer, the key stays
+      result = { success: false as const, error: "unexpected_error" };
+    }
+    // The key goes only when the server answered it: with its rabbit, or with registration_key_reused. Any other
+    // answer came before or without the key being used, and an unknown key is harmless on the next try
+    const status = result.success ? undefined : result.errorStatus;
+    if (result.success || result.errorTitle === "registration_key_reused")
+      storage.remove(storeName);
+    const unsure =
+      !result.success &&
+      (status === 408 ||
+        // no problem title (a machine key such as unexpected_error) is no answer of ours: a rejected
+        // action, a network error or the HTML page of a 502 from nginx
+        (!/^[a-z][a-z0-9_]*$/.test(result.errorTitle ?? "") &&
+          (!status || status >= 500)));
+
+    if (result.success) {
+      setConflict(null);
+      const ind = result.data.individual;
+      setSuccess({
+        number: ind.number as string,
+        name: (ind.name as string) || null,
+        certificate_type: certificateType,
+        digital_certificate:
+          certificateType === "digital" ? result.data.certificate : null,
+        certificate_error: result.data.certificate_error,
+        replayed: result.replayed,
+      });
+      return true;
+    }
+    if (result.numberCheck) {
+      setConflict(result.numberCheck);
+      return false;
+    }
+    setConflict(null);
+    // the mating changed since it was named: show the current one before the user saves again
+    if (result.errorTitle === "mating_changed") await fetchSuggestion();
+    if (result.errorTitle === "litter_order_conflict" && breeding?.birth_date) {
+      const year = Number(String(breeding.birth_date).substring(0, 4));
+      // The server answers the renumber's own list for this litter, in the litter's own year (#397)
+      const orderResult = await checkLitterOrder(
+        herdId,
+        year,
+        false,
+        breeding.id,
+      );
+      if (orderResult.success && !orderResult.data.consistent) {
+        setRenumber({
+          phase: "conflict",
+          data: {
+            conflicts: orderResult.data.conflicts as ConflictState["conflicts"],
+            year: orderResult.data.year ?? year,
+            digest: orderResult.data.digest,
+          },
+        });
+        return false;
+      }
+    }
+    if (result.errorTitle === "registration_key_reused" && result.errorNumber)
+      setExistingNumber(result.errorNumber);
+    if (
+      rowMode &&
+      breeding &&
+      result.errorTitle === "roster_alive_exceeds_6w" &&
+      litterSize6w
+    ) {
+      // Kept on the litter after all, so the roster offers the kits to mark dead
+      try {
+        await updateBreeding(
+          breeding.id,
+          { litter_size6w: parseInt(litterSize6w, 10) },
+          mode,
+        );
+      } catch {} // the refusal is shown either way
+    }
+    setError(
+      unsure
+        ? t("addRabbit.answerLost")
+        : translateError(result.error, result.errorTitle),
+    );
+    return false;
+  };
+
+  const handleSubmit = (resolution?: NumberResolution) => {
+    startTransition(async () => {
+      await doRegister(resolution);
     });
   };
 
+  const handleRenumberConfirm = async () => {
+    if (renumber.phase !== "conflict") return;
+    const { data } = renumber;
+    setRenumber({ phase: "renumbering", data });
+    let result;
+    try {
+      // The list shown: the server renumbers only that list, or refuses (renumber_changed).
+      result = await renumberLitters(
+        herdId,
+        data.year,
+        true,
+        mode,
+        data.digest,
+      );
+    } catch {
+      result = null; // dropped connection: back to the dialog with an error
+    }
+    // Changed since it was shown: ask about the litter again.
+    const fresh =
+      result?.success === false && result.errorTitle === "renumber_changed"
+        ? await checkLitterOrder(herdId, data.year, false, breedingId).catch(
+            () => null,
+          )
+        : null;
+    if (result?.success || (fresh?.success && fresh.data.consistent)) {
+      setRenumber({ phase: "closed" });
+      handleSubmit();
+    } else if (fresh?.success) {
+      // The new list, renumbered on the next confirm
+      setRenumber({
+        phase: "conflict",
+        data: {
+          conflicts: fresh.data.conflicts as ConflictState["conflicts"],
+          year: fresh.data.year ?? data.year,
+          digest: fresh.data.digest,
+        },
+        error: t("addRabbit.conflict.renumberChanged"),
+      });
+    } else {
+      setRenumber({
+        phase: "conflict",
+        data,
+        error:
+          result?.errorStatus === 403
+            ? t("addRabbit.conflict.renumberManagerRequired")
+            : t("addRabbit.conflict.renumberFailed"),
+      });
+    }
+  };
+
   const handleRegisterAnother = () => {
+    if (rowMode) {
+      leave(); // the next kit's dialog takes an entry of its own
+      onRegisterAnother?.();
+      return;
+    }
     resetForm();
     // useEffect will re-fetch suggestion since success becomes null
   };
@@ -437,8 +751,9 @@ export function RegisterRabbitDialog({
   const colorOpen = useRef<(() => void) | null>(null);
   // Back on a phone: from a question to the form, with what was typed; from the form out
   const leave = useBackStep(() => {
-    if (isPending) return true;
+    if (isPending || renumber.phase === "renumbering") return true;
     if (conflict) setConflict(null);
+    else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
     else if (unlockDialogOpen) setUnlockDialogOpen(false);
     else if (infoAnchor) setInfoAnchor(null);
     else if (colorOpen.current) colorOpen.current();
@@ -462,6 +777,10 @@ export function RegisterRabbitDialog({
   // on paper Stamboken's number for what the paper says, never before it is typed
   const showUnlocked = unlocked && !paper;
   const previewNumber = (() => {
+    if (bunny)
+      return paper
+        ? (numberCheck?.stamboken_number ?? null)
+        : bunny.provisional_number;
     if (!suggestion) return null;
     if (paper) return numberCheck?.stamboken_number ?? null;
     if (showUnlocked && selectedPosition != null) {
@@ -476,11 +795,15 @@ export function RegisterRabbitDialog({
     return suggestion.suggested;
   })();
 
-  const dialogTitle = previewNumber
-    ? t("addRabbit.titleWithNumber", { number: previewNumber })
-    : shortcut
-      ? t("addRabbit.shortcutTitle")
-      : t("addRabbit.title");
+  // With a row the title names the kit, so it is clear which one is registered
+  const kit = { position: position ?? bunny?.slot_order, label: bunny?.label };
+  const dialogTitle = bunny
+    ? t(bunny.label ? "addRabbit.titleKitLabel" : "addRabbit.titleKit", kit)
+    : previewNumber
+      ? t("addRabbit.titleWithNumber", { number: previewNumber })
+      : shortcut
+        ? t("addRabbit.shortcutTitle")
+        : t("addRabbit.title");
 
   // Renders an info icon next to a field, opens touch-friendly Popover on click
   const FieldInfo = ({
@@ -572,12 +895,14 @@ export function RegisterRabbitDialog({
           /* Success card */
           <Box>
             <Alert severity="success" sx={{ mb: 2 }}>
-              {success.name
-                ? t("addRabbit.success", {
-                    name: success.name,
-                    number: success.number,
-                  })
-                : t("addRabbit.successNoName", { number: success.number })}
+              {success.replayed
+                ? t("addRabbit.successReplayed", { number: success.number })
+                : success.name
+                  ? t("addRabbit.success", {
+                      name: success.name,
+                      number: success.number,
+                    })
+                  : t("addRabbit.successNoName", { number: success.number })}
             </Alert>
             {success.certificate_error && (
               <Alert severity="warning" sx={{ mb: 2 }}>
@@ -595,14 +920,17 @@ export function RegisterRabbitDialog({
                 gap: 1,
               }}
             >
-              <Button variant="outlined" onClick={handleRegisterAnother}>
-                {t("addRabbit.registerAnother")}
-              </Button>
+              {(!rowMode || onRegisterAnother) && (
+                <Button variant="outlined" onClick={handleRegisterAnother}>
+                  {t("addRabbit.registerAnother")}
+                </Button>
+              )}
               <Button
                 component={Link}
                 href={`/stamboken/individ/${encodeURIComponent(success.number)}`}
                 replace // the rabbit's page takes the dialog's history entry
                 variant="text"
+                onNavigate={close} // not on a click that opens a new tab
               >
                 {t("addRabbit.viewRabbit")}
               </Button>
@@ -630,8 +958,20 @@ export function RegisterRabbitDialog({
             }}
           >
             {error && (
-              <Alert severity="error" sx={{ mb: 1 }}>
+              <Alert ref={errorRef} severity="error" sx={{ mb: 1 }}>
                 {error}
+                {existingNumber && (
+                  <>
+                    {" "}
+                    <Link
+                      href={`/stamboken/individ/${encodeURIComponent(existingNumber)}`}
+                      replace // the rabbit's page takes the dialog's history entry
+                      onNavigate={close}
+                    >
+                      {t("addRabbit.viewExisting", { number: existingNumber })}
+                    </Link>
+                  </>
+                )}
               </Alert>
             )}
 
@@ -719,99 +1059,103 @@ export function RegisterRabbitDialog({
             )}
 
             {/* Individual number (locked or unlocked) */}
-            {suggestion &&
-              suggestion.can_register &&
-              (!paper || previewNumber) && (
-                <Box
+            {(rowMode
+              ? !!previewNumber
+              : suggestion &&
+                suggestion.can_register &&
+                (!paper || previewNumber)) && (
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1.5,
+                  px: 1.5,
+                  py: 1,
+                  borderRadius: 1,
+                  bgcolor: "action.hover",
+                  border: 1,
+                  borderColor: "divider",
+                }}
+              >
+                <Typography
+                  variant="caption"
                   sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1.5,
-                    px: 1.5,
-                    py: 1,
-                    borderRadius: 1,
-                    bgcolor: "action.hover",
-                    border: 1,
-                    borderColor: "divider",
+                    color: "text.secondary",
+                    textTransform: "uppercase",
+                    letterSpacing: 0.5,
                   }}
                 >
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                      textTransform: "uppercase",
-                      letterSpacing: 0.5,
-                    }}
+                  {rowMode && !paper
+                    ? t("litterRoster.provisionalNumber")
+                    : t("addRabbit.individualNumber")}
+                </Typography>
+                <Typography
+                  variant="body1"
+                  sx={{
+                    fontFamily: "monospace",
+                    fontWeight: 600,
+                    flexShrink: 0,
+                  }}
+                >
+                  {showUnlocked && previewNumber
+                    ? previewNumber.slice(0, -1)
+                    : previewNumber}
+                </Typography>
+                {showUnlocked && suggestion && (
+                  <FormControl size="small" sx={{ minWidth: 80 }}>
+                    <Select
+                      value={selectedPosition ?? ""}
+                      onChange={(e) =>
+                        setSelectedPosition(Number(e.target.value))
+                      }
+                      sx={{
+                        fontFamily: "monospace",
+                        fontWeight: 600,
+                        "& .MuiSelect-select": { py: 0.5 },
+                      }}
+                      aria-label={t("addRabbit.positionLabel")}
+                    >
+                      {suggestion.available_positions.map((pos) => (
+                        <MenuItem
+                          key={pos}
+                          value={pos}
+                          sx={{ fontFamily: "monospace" }}
+                        >
+                          {pos}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                )}
+                <Box sx={{ flexGrow: 1 }} />
+                {!paper && !rowMode && (
+                  <Tooltip
+                    title={
+                      unlocked
+                        ? t("addRabbit.individualNumberLock")
+                        : t("addRabbit.individualNumberUnlock")
+                    }
+                    arrow
                   >
-                    {t("addRabbit.individualNumber")}
-                  </Typography>
-                  <Typography
-                    variant="body1"
-                    sx={{
-                      fontFamily: "monospace",
-                      fontWeight: 600,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {showUnlocked && previewNumber
-                      ? previewNumber.slice(0, -1)
-                      : previewNumber}
-                  </Typography>
-                  {showUnlocked && (
-                    <FormControl size="small" sx={{ minWidth: 80 }}>
-                      <Select
-                        value={selectedPosition ?? ""}
-                        onChange={(e) =>
-                          setSelectedPosition(Number(e.target.value))
-                        }
-                        sx={{
-                          fontFamily: "monospace",
-                          fontWeight: 600,
-                          "& .MuiSelect-select": { py: 0.5 },
-                        }}
-                        aria-label={t("addRabbit.positionLabel")}
-                      >
-                        {suggestion.available_positions.map((pos) => (
-                          <MenuItem
-                            key={pos}
-                            value={pos}
-                            sx={{ fontFamily: "monospace" }}
-                          >
-                            {pos}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  )}
-                  <Box sx={{ flexGrow: 1 }} />
-                  {!paper && (
-                    <Tooltip
-                      title={
+                    <IconButton
+                      onClick={unlocked ? handleRelock : handleUnlockClick}
+                      size="small"
+                      aria-label={
                         unlocked
                           ? t("addRabbit.individualNumberLock")
                           : t("addRabbit.individualNumberUnlock")
                       }
-                      arrow
                     >
-                      <IconButton
-                        onClick={unlocked ? handleRelock : handleUnlockClick}
-                        size="small"
-                        aria-label={
-                          unlocked
-                            ? t("addRabbit.individualNumberLock")
-                            : t("addRabbit.individualNumberUnlock")
-                        }
-                      >
-                        {unlocked ? (
-                          <LockOpenIcon fontSize="small" />
-                        ) : (
-                          <LockIcon fontSize="small" />
-                        )}
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                </Box>
-              )}
+                      {unlocked ? (
+                        <LockOpenIcon fontSize="small" />
+                      ) : (
+                        <LockIcon fontSize="small" />
+                      )}
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Box>
+            )}
 
             {/* Capacity warning if litter is full */}
             {suggestion && !suggestion.can_register && !isLoadingSuggestion && (
@@ -824,8 +1168,9 @@ export function RegisterRabbitDialog({
 
             {/* Sex */}
             <FormControl size="small" fullWidth required>
-              <InputLabel>{t("addRabbit.sex")}</InputLabel>
+              <InputLabel id={sexLabelId}>{t("addRabbit.sex")}</InputLabel>
               <Select
+                labelId={sexLabelId}
                 value={sex}
                 onChange={(e) => setSex(e.target.value)}
                 label={t("addRabbit.sex")}
@@ -943,11 +1288,13 @@ export function RegisterRabbitDialog({
               >
                 <TextField
                   label={t("addRabbit.litterSize6w")}
+                  helperText={t("addRabbit.errorLitterSize6wRequired")}
                   value={litterSize6w}
                   onChange={(e) => setLitterSize6w(e.target.value)}
                   type="number"
                   size="small"
                   fullWidth
+                  required
                   slotProps={{
                     htmlInput: { min: 0 },
                   }}
@@ -968,8 +1315,11 @@ export function RegisterRabbitDialog({
                 }}
               >
                 <FormControl size="small" fullWidth required>
-                  <InputLabel>{t("addRabbit.certificate")}</InputLabel>
+                  <InputLabel id={certificateLabelId}>
+                    {t("addRabbit.certificate")}
+                  </InputLabel>
                   <Select
+                    labelId={certificateLabelId}
                     value={certificateType}
                     onChange={(e) =>
                       setCertificateType(e.target.value as "paper" | "digital")
@@ -984,38 +1334,14 @@ export function RegisterRabbitDialog({
                     </MenuItem>
                     <MenuItem
                       value="digital"
-                      disabled={!shortcut || !canIssueCertificate}
+                      disabled={!canIssueCertificate || !mayAttest}
                     >
-                      <Box
-                        sx={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "flex-start",
-                        }}
-                      >
-                        <Typography variant="body2">
-                          {t("addRabbit.certificateDigital")}
-                        </Typography>
-                        {!shortcut && (
-                          <Typography
-                            variant="caption"
-                            sx={{
-                              color: "text.secondary",
-                            }}
-                          >
-                            {t("addRabbit.certificateDigitalDisabled")}
-                          </Typography>
-                        )}
-                      </Box>
+                      {t("addRabbit.certificateDigital")}
                     </MenuItem>
                   </Select>
                 </FormControl>
                 <FieldInfo
-                  tooltipKey={
-                    shortcut
-                      ? "addRabbit.certificateTooltipShortcut"
-                      : "addRabbit.certificateTooltip"
-                  }
+                  tooltipKey="addRabbit.certificateTooltip"
                   label={t("addRabbit.certificate")}
                 />
               </Box>
@@ -1033,6 +1359,21 @@ export function RegisterRabbitDialog({
                 </Typography>
               )}
               {certificateType === "digital" && <CheckPageNameHint />}
+              {!mayAttest && (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    display: "block",
+                    mt: 0.5,
+                    ml: 1.5,
+                  }}
+                >
+                  {inHerd
+                    ? t("addRabbit.certificateNoName")
+                    : t("addRabbit.certificateNotAttester")}
+                </Typography>
+              )}
               {suggestion && !canIssueCertificate && (
                 <Typography
                   variant="caption"
@@ -1127,7 +1468,13 @@ export function RegisterRabbitDialog({
             disabled={
               isPending ||
               !color ||
-              (!(suggestion?.can_register && canIssueCertificate) &&
+              !sex ||
+              (!rowMode &&
+                // a lost answer is retried even when the litter now looks full or out of certificates; the father and
+                // the loaded suggestion are still needed
+                !(pendingKey
+                  ? !!suggestion && (!shortcut || !!fatherNumber)
+                  : suggestion?.can_register && canIssueCertificate) &&
                 !(litterOrder && paper)) ||
               (shortcut && (!litterSize || !litterSize6w)) ||
               (needsCount && !litterSize6w) ||
@@ -1148,7 +1495,7 @@ export function RegisterRabbitDialog({
       )}
       {success && (
         <DialogActions>
-          <Button onClick={handleClose}>{t("common.cancel")}</Button>
+          <Button onClick={handleClose}>{t("common.close")}</Button>
         </DialogActions>
       )}
 
@@ -1163,6 +1510,17 @@ export function RegisterRabbitDialog({
             })
           }
           onClose={() => setConflict(null)}
+        />
+      )}
+
+      {/* Litter numbering conflict: renumber, then register again */}
+      {renumber.phase !== "closed" && (
+        <LitterNumberConflictDialog
+          open
+          conflicts={renumber.data.conflicts}
+          onConfirm={handleRenumberConfirm}
+          onClose={() => setRenumber({ phase: "closed" })}
+          {...renumberView(renumber)}
         />
       )}
 

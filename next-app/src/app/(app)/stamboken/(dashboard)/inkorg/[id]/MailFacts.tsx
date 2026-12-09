@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { TFunction } from "i18next";
 import { formatTime } from "@/lib/inkorg";
-import type { InboxDetail, InboxEvent } from "../lib";
+import type { InboxDetail, InboxEvent, ItemMail } from "../lib";
 import styles from "../inkorg.module.css";
 
 type MailProps = { item: InboxDetail; paneT?: TFunction };
@@ -135,6 +135,43 @@ export function MailThread({ item, paneT }: MailProps) {
           {typeof text === "string" && <p>{text}</p>}
         </article>
       ))}
+    </section>
+  );
+}
+
+// What each mail Stamboken sends about an item tells (#450); a sale's answer by how the request ended.
+const MAIL_KIND: Record<string, string> = {
+  "inlasning.kvitto": "Kvitto på inskicket",
+  "inlasning.klar": "Inskicket är klart",
+  "inlasning.ofullstandig": "Något saknas i inskicket",
+  "inlasning.paminnelse": "Påminnelse om det som saknas",
+  "inlasning.kon": "Svar om könet",
+  "forsaljning.skickad": "Försäljningsbegäran är skickad",
+};
+
+function mailText({ kind, sale }: ItemMail): string {
+  if (kind === "forsaljning.svar")
+    return sale === "avvisad"
+      ? "Försäljningen är avvisad"
+      : "Kaninen är registrerad i besättningen";
+  return MAIL_KIND[kind] ?? kind;
+}
+
+/** The mails Stamboken sent about the item (#450): what, when and how far it got, never to whom. */
+export function ItemMails({ mails }: { mails: ItemMail[] }) {
+  if (!mails.length) return null;
+  return (
+    <section aria-label="Mejl från Stamboken" className={styles.history}>
+      <h3 className="sb-h5">Mejl från Stamboken</h3>
+      <ol>
+        {mails.map((m, i) => (
+          <li key={i}>
+            {formatTime(m.at)} · {mailText(m)} · till{" "}
+            {m.to === "sender" ? "avsändaren" : "köparen"} ·{" "}
+            {MAIL_STATUS[m.status] ?? m.status}
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

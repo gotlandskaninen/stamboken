@@ -9,6 +9,7 @@ import { useMode } from "@/lib/mode-context";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { problemText } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 import {
+  correctCertificate,
   issueCertificate,
   updateCertificate,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
@@ -30,6 +31,9 @@ const LITTER_RULES = ["roster_alive_exceeds_6w", "certificate_quota_exceeded"];
  * can update it: a new certificate with today's data, a corrected sex or a
  * new name too (#368, Jonas 2026-12-04); a v1 one keeps its original. A rabbit
  * with no certificate at all, dead or sold too, gets its first one here (#391).
+ * The genebank manager or admin (`can_correct_certificate`) corrects a v2
+ * certificate when the breeder cannot or may not; the breeder stays the
+ * attester (#375, Jonas 2026-12-07).
  */
 export function DigitalCertificate({
   individual,
@@ -291,6 +295,38 @@ export function DigitalCertificate({
           >
             {t("individual.edit.updateCertificate")}
           </button>
+        )}
+      {individual.can_correct_certificate &&
+        individual.digital_certificate &&
+        current &&
+        !demo && (
+          <>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={() =>
+                run(
+                  () =>
+                    correctCertificate(
+                      individual.number!,
+                      current.verification_token,
+                      mode,
+                    ),
+                  "individual.certificate.corrected",
+                )
+              }
+              disabled={isPending || isEditing}
+            >
+              {t("individual.certificate.correct")}
+            </button>
+            <p className={styles.note}>
+              {t(
+                isEditing
+                  ? "individual.certificate.saveFirst"
+                  : "individual.certificate.correctNote",
+              )}
+            </p>
+          </>
         )}
     </div>
   );

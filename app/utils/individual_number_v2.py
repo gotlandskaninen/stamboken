@@ -433,6 +433,7 @@ def _create_individual_record(
     rex=False,
     paper_certificate=None,
     signature,
+    registration_key=None,
 ) -> Individual:
     """Create a single individual within a litter.
 
@@ -449,6 +450,7 @@ def _create_individual_record(
         rex: The coat, True for rex, False for normal
         paper_certificate: When given, stored as individual.certificate
         signature: HbUser instance written to HerdTracking.signature
+        registration_key: UUID of the registration, kept to answer its retry (#426)
 
     Returns:
         Created Individual.
@@ -471,6 +473,7 @@ def _create_individual_record(
         hair_notes=hair_notes,
         rex=rex,
         is_active=True,
+        registration_key=registration_key,
     )
 
     if color:

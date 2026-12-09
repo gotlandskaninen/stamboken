@@ -3,13 +3,24 @@ Registering a rabbit: the certificate pieces every way in shares (moved from the
 """
 
 import logging
+import uuid
 from datetime import date
 from typing import NamedTuple
 
 from peewee import DataError, DoesNotExist, IntegrityError, fn
 
 import utils.data_access as da
-from utils.database import DATABASE, Breeding, Bunny, Color, Herd, Individual, lock_individuals, not_voided
+from utils.database import (
+    DATABASE,
+    Breeding,
+    Bunny,
+    Color,
+    Herd,
+    Individual,
+    IndividualCommand,
+    lock_individuals,
+    not_voided,
+)
 from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE, sold_before_certificate
 from utils.individual_commands import (
     estimated_mating,
@@ -210,6 +221,9 @@ def _apply_certificate(individual, certificate_type, user_id):
 # Fate values that count as "not a keeper": excluded from the promotion order, so they never block the order gate.
 _NON_KEEPER_FATES = ["registered", "died", "culled", "kept_unregistered", "sold_unregistered"]
 
+KEY_REUSED = (
+    "Registreringen hör till en annan kanin eller kull. Öppna kullen och kontrollera den innan du registrerar igen."
+)
 LITTER_REGISTERED_MEANWHILE = (
     "Kullen registrerades samtidigt. Öppna kullen och kontrollera den innan du registrerar igen."
 )
@@ -236,6 +250,7 @@ class Registered(NamedTuple):
     litter: Breeding
     litter_created: bool
     number_check: dict | None
+    replayed: bool = False  # a retry with a known registration_key: the rabbit it made, nothing written
 
 
 class _Scope:
@@ -365,10 +380,16 @@ def invalidate_herd_cache(individual) -> None:
         logger.warning("Cache invalidation failed for individual %s", individual.number)
 
 
-def finish_registration(individual, certificate_type, user_id):
+def finish_registration(individual, certificate_type, user_id, replayed=False):
     """After the caller's own commit: the digital certificate (a failure keeps the rabbit and comes back as
-    certificate_error) and the cache. Returns (certificate, certificate_error)."""
+    certificate_error) and the cache. Returns (certificate, certificate_error). A replayed registration (a retry
+    that found its rabbit) with a certificate already returns it; without one, a digital certificate is issued."""
+    if replayed and (have := individual.certificate or individual.digital_certificate):
+        return str(have), None
     certificate, error = _apply_certificate(individual, certificate_type, user_id)
+    if error and replayed:  # a retry that raced the first call's signing (certificate_exists): that certificate
+        if have := Individual.get_by_id(individual.id).digital_certificate:
+            return str(have), None
     invalidate_herd_cache(individual)
     return certificate, error
 
@@ -503,6 +524,56 @@ def _roster_row(breeding, bunny_id):
     return None
 
 
+def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
+    """
+    The rabbit a retry's `key` already registered (#426), or None for an unknown key. A key of another herd or
+    litter, or of a voided rabbit, is a 409; so is the same key with other particulars (`call`), or for another
+    roster row than the rabbit's. The 409 names the number, and a replay returns the rabbit, only to a caller who
+    may read it (the individual read route's rule: the genebank of its holder).
+    """
+    found = Individual.get_or_none(Individual.registration_key == key)
+    if found is None:
+        return None
+    if found.voided or found.origin_herd_id != herd.id or not in_litter(found.breeding):
+        raise RosterActionError(409, "registration_key_reused", KEY_REUSED)
+    certificate_type, paper_certificate, paper_number, _resolution, sex, color, traits = call
+    held = "paper" if found.certificate else "digital" if found.digital_certificate else None
+    same = held in (None, "digital") if certificate_type == "digital" else held == "paper"
+    if same and certificate_type == "paper":
+        # The paper's number is the one recorded when a conflict was resolved, else the registered one
+        choice = (
+            IndividualCommand.select()
+            .where((IndividualCommand.individual == found) & (IndividualCommand.command == "UseStambokenNumber"))
+            .order_by(IndividualCommand.id)
+            .first()
+        )
+        first = choice.before["paper_number"] if choice is not None else found.number
+        same = found.certificate.strip() == paper_certificate and parse_number(paper_number) == parse_number(first)
+    # sex and colour from a roster row's observation (None here) were saved with the rabbit
+    same = same and (sex is None or found.sex == sex)
+    same = same and (color is None or (found.color is not None and found.color.name == color))
+    # every other particular the call sends: an empty one is empty on the rabbit too (None and "" alike)
+    same = same and all((getattr(found, field) or None) == (value or None) for field, value in traits.items())
+    other_kit = False
+    if same and bunny_id is not None:  # never another kit's rabbit as the answer for this row
+        row = Bunny.get_or_none(Bunny.id == bunny_id)
+        other_kit = row is None or row.individual_id != found.id
+        same = not other_kit
+    holder = found.current_herd  # None for a rabbit that left every herd: then not readable here
+    readable = holder is not None and holder.genebank_id in getattr(actor, "accessible_genebanks", ())
+    if not readable:
+        raise RosterActionError(409, "registration_key_reused", KEY_REUSED)
+    if not same:
+        detail = (
+            f"Den här registreringen gjordes redan, för kanin {found.number}. "
+            "Öppna kullen och kontrollera den innan du registrerar igen."
+            if other_kit
+            else f"Kaninen registrerades redan som {found.number}. Ändra uppgifterna på kaninens sida."
+        )
+        raise RosterActionError(409, "registration_key_reused", detail, number=found.number)
+    return found
+
+
 def may_register(user, herd):
     """The one permission rule for registering in `herd` (None: a mother whose herd is unknown)."""
     if herd is None:
@@ -539,12 +610,15 @@ def register_rabbit(
     resolution=None,
     genebank=None,
     created=None,
+    registration_key=None,
 ) -> Registered:
     """
     The one way a registered rabbit is created (every way in calls it), with `actor` as the signer and `may(herd)`
     deciding every herd it writes in. The litter is `breeding_id`, or `litter` (mother, father, birth_date and
     optionally breed_date, open_mating_id: an existing litter of them, an open mating that gets the birth, or a new
     litter). `bunny_id` names the litter's roster row the rabbit takes. `genebank`: the yearly report's scope.
+    `registration_key`: a UUID per registration, reused on a retry; a known key answers with its rabbit
+    (Registered.replayed) and writes nothing.
 
     Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
     It never commits the outer transaction, touches the cache or issues the certificate: the caller does, after its
@@ -582,6 +656,24 @@ def register_rabbit(
             400, "Bad Request", "Antal levande vid 6 veckor kan inte vara negativt.", field="litter_size6w"
         )
 
+    if registration_key is not None:
+        try:
+            registration_key = str(uuid.UUID(registration_key))
+        except (AttributeError, TypeError, ValueError):
+            raise RosterActionError(
+                400, "Bad Request", "Registreringsnyckeln måste vara ett UUID.", field="registration_key"
+            ) from None
+    traits = dict(
+        name=name,
+        color_note=color_note,
+        eye_color=eye_color,
+        claw_color=claw_color,
+        belly_color=belly_color,
+        hair_notes=hair_notes,
+        rex=rex,
+    )
+    call = (certificate_type, paper_certificate, paper_number, resolution, sex, color, traits)
+
     # 2. The litter (the named row's litter, when only the row is named)
     existing = plan = None
     by_key = False
@@ -611,9 +703,24 @@ def register_rabbit(
                 mating = plan["mating"]
                 # the open mating's row in the same ascending call: its mating date may count in another year
                 lock_herd_year(plan["herd"], plan["birth_date"].year, also=mating.id if mating else None)
-                # Under the locks: a litter of these parents registered meanwhile is refused, the dialog's
-                # numbers being planned for a litter that did not exist (a retry key comes later)
                 key = {key: plan[key] for key in ("mother", "father", "birth_date")}
+                # A retry whose first call was still running: it waited on the locks, and gets that call's rabbit
+                if registration_key is not None:
+                    known = _known_key(
+                        registration_key,
+                        plan["herd"],
+                        lambda b: (
+                            b is not None
+                            and (b.mother_id, b.father_id, b.birth_date)
+                            == (key["mother"].id, key["father"].id, key["birth_date"])
+                        ),
+                        call,
+                        actor,
+                    )
+                    if known is not None:
+                        return Registered(known, known.breeding, False, None, True)
+                # Under the locks: a litter of these parents registered meanwhile is refused, the dialog's
+                # numbers being planned for a litter that did not exist
                 if Breeding.get_or_none(**key) is not None:
                     raise RosterActionError(409, "litter_registered_meanwhile", LITTER_REGISTERED_MEANWHILE)
                 if mating is not None:  # the locked row decides the rest: still the open mating, and its number now
@@ -648,6 +755,14 @@ def register_rabbit(
             # 3. May: on the locked litter (a new litter's, again once every lock is held)
             if not may(herd):
                 raise RosterActionError(403, "Forbidden", "Åtkomst nekad")
+
+            # 4. A retry: the rabbit a known key made, in this herd and litter
+            if registration_key is not None:
+                known = _known_key(
+                    registration_key, herd, lambda b: b is not None and b.id == breeding.id, call, actor, bunny_id
+                )
+                if known is not None:
+                    return Registered(known, breeding, False, None, True)
 
             # 5. Digital: again on the locked litter, and not on a litter count that is still preliminary
             if certificate_type == "digital":
@@ -787,6 +902,7 @@ def register_rabbit(
                 rex=rex,
                 paper_certificate=paper_certificate,
                 signature=actor,
+                registration_key=registration_key,
             )
             if row is not None:
                 row.individual = individual
@@ -800,6 +916,9 @@ def register_rabbit(
         text = str(exc)
         raise RosterActionError(422, "litter_full", _NUMBER_REFUSALS.get(text, text)) from exc
     except IntegrityError as exc:
+        # two calls with one key that both missed the lookup: the unique index stopped the second
+        if registration_key is not None and "registration_key" in str(exc):
+            raise RosterActionError(409, "registration_key_reused", KEY_REUSED) from exc
         raise scope.unusable(certificate_type) from exc
     except DataError as exc:
         raise RosterActionError(422, "Unprocessable Entity", "Ett fält är för långt.") from exc

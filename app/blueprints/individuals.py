@@ -177,6 +177,7 @@ def _with_viewer_rights(individual, user_uuid):
     `current_certificate`: the current v2 certificate's public verification link, for everyone who may see
     the rabbit; null for a v1 or paper certificate, which has no verification page.
     `can_issue_certificate`: may issue or update the certificate (the breeder, User.can_issue_certificate, #141).
+    `can_correct_certificate`: may correct it as genebank manager or admin (User.can_correct_certificate, #375).
     `certificate_blocked`: "sold" when that breeder cannot issue the first certificate because the rabbit is sold.
     `sex_editor`: decides requests to change the sex (#368). `sex_by_request`: holds the rabbit but changes the sex
     only by a request (a certificate, and the rabbit has left its origin herd). `sex_request`: the open request, for
@@ -187,6 +188,7 @@ def _with_viewer_rights(individual, user_uuid):
     individual["can_transfer"] = bool(user and user.can_transfer(individual["id"]))
     individual["can_view_certificate"] = bool(user and user.can_view_certificate(model))
     individual["can_issue_certificate"] = bool(user and user.can_issue_certificate(model))
+    individual["can_correct_certificate"] = bool(user and user.can_correct_certificate(model))
     # "sold": no first digital certificate is issued for a sold rabbit (#398); the page says so instead of offering it.
     individual["certificate_blocked"] = (
         "sold"

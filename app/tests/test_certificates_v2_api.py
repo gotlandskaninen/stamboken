@@ -13,6 +13,8 @@ from datetime import date, datetime
 from unittest.mock import patch
 
 import blueprints.certificates as certificates
+import utils.cert_service_v2 as cert_service_v2
+import utils.data_access as da
 import utils.database as db
 import utils.settings as settings
 from moto import mock_aws
@@ -711,6 +713,169 @@ class TestCertificateV2Update(CertV2Mixin, FlaskTest):
         # An old QR code tells neither the name nor later sales
         self.assertEqual(data["attested_by"], "Uppfödaren")  # the role, not the name; the breeder issued it (#141)
         self.assertEqual(data["transferred"], [])
+
+
+class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
+    """POST /api/v2/certificates/correct/<number> (#375, Jonas 2026-12-07): the genebank manager or admin corrects the
+    digital certificate, the breeder stays the attester and the new certificate names the corrector."""
+
+    def setUp(self):
+        super().setUp()
+        self._start_mock_aws()
+        db.User.update(fullname="Gen Ansvarig").where(db.User.id == self.manager.id).execute()
+        db.User.update(fullname="Ad Min").where(db.User.id == self.admin.id).execute()
+        self.rabbit = self.individuals[3]  # G1-2112, bred in the owner's herd in genebank Gotland
+        issued = self._request(self.owner, "post", f"/api/v2/certificates/issue/{self.rabbit.number}")
+        self.assertEqual(issued.status_code, 201, issued.get_json())
+        self.first = issued.get_json()["verification_token"]
+
+    def _correct(self, user, number=None, token=None):
+        """The response, and the template data the certificate was rendered from (None when none was). The page sends
+        the token of the certificate it shows: by default the rabbit's current one."""
+        rabbit = db.Individual.get(db.Individual.number == (number or self.rabbit.number))
+        if token is None:
+            current = db.DigitalCertificateV2.get_or_none(
+                (db.DigitalCertificateV2.individual == rabbit.id) & db.DigitalCertificateV2.is_current
+            )
+            token = str(current.verification_token) if current else ""
+        generator = cert_service_v2._generator
+        with patch.object(generator, "generate_pedigree", wraps=generator.generate_pedigree) as render:
+            response = self._request(
+                user, "post", f"/api/v2/certificates/correct/{rabbit.number}", {"verification_token": token}
+            )
+        return response, render.call_args.args[0] if render.called else None
+
+    def _current(self, rabbit=None):
+        return db.DigitalCertificateV2.get(
+            (db.DigitalCertificateV2.individual == (rabbit or self.rabbit).id) & db.DigitalCertificateV2.is_current
+        )
+
+    def _corrections(self):
+        return db.AuditLog.select().where(db.AuditLog.table_name == "digitalcertificatev2")
+
+    def test_the_manager_corrects_and_the_breeder_stays_the_attester(self):
+        response, data = self._correct(self.manager)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        today = date.today().isoformat()
+        self.assertEqual(data["fullname"], "Test Namn")
+        self.assertEqual(data["corrected_by"], f"Gen Ansvarig, genbanksansvarig för gotlandskanin, {today}")
+        self.assertEqual(data["replaces_date"], today)
+        current = self._current()
+        self.assertEqual(str(current.verification_token), response.get_json()["verification_token"])
+        self.assertEqual((current.issued_by_id, current.issued_as), (self.owner.id, "breeder"))
+        old = db.DigitalCertificateV2.get(db.DigitalCertificateV2.verification_token == self.first)
+        self.assertFalse(old.is_current)
+        (logged,) = self._corrections()
+        self.assertEqual(logged.record_id, str(current.id))
+        self.assertEqual(logged.changed_by, self.manager.username or self.manager.email)
+        self.assertEqual(logged.new_data, {"action": "rattat", "individual": self.rabbit.id, "replaces": old.id})
+
+    def test_a_manager_of_another_genebank_is_refused(self):
+        other = db.User.get_by_id(da.register_user("man-mellerud", "pass").id)
+        other.add_role("manager", self.genebanks[1].id)
+        db.User.update(fullname="Annan Ansvarig").where(db.User.id == other.id).execute()
+        response, data = self._correct(db.User.get_by_id(other.id))
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertIsNone(data)
+        self.assertEqual(str(self._current().verification_token), self.first)
+        self.assertFalse(self._corrections().exists())
+
+    def test_admin_corrects(self):
+        response, data = self._correct(self.admin)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(data["corrected_by"], f"Ad Min, administratör, {date.today().isoformat()}")
+        self.assertEqual(self._current().issued_by_id, self.owner.id)
+
+    def test_the_breeder_updates_instead(self):
+        response, _ = self._correct(self.owner)
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertEqual(str(self._current().verification_token), self.first)
+
+    def test_a_second_correction_keeps_the_breeder(self):
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)
+        response, data = self._correct(self.admin)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(data["fullname"], "Test Namn")
+        self.assertEqual((self._current().issued_by_id, self._current().issued_as), (self.owner.id, "breeder"))
+        self.assertEqual(self._corrections().count(), 2)
+
+    def test_only_a_current_v2_certificate_is_corrected(self):
+        rabbit, paper = self.individuals[0], self.individuals[1]  # in the manager's genebank, as self.rabbit
+        db.Individual.update(certificate="P-375").where(db.Individual.id == paper.id).execute()
+
+        def refused(number):
+            response, data = self._correct(self.manager, number)
+            self.assertEqual(response.status_code, 409, response.get_json())
+            self.assertEqual(response.get_json()["detail"], certificates.ONLY_V2_CORRECTED)
+            self.assertIsNone(data)
+
+        refused(rabbit.number)  # no certificate
+        refused(paper.number)
+        db.Individual.update(digital_certificate=375375).where(db.Individual.id == rabbit.id).execute()
+        refused(rabbit.number)  # a v1 certificate: a digital number without a current row
+        self.assertFalse(self._corrections().exists())
+
+    def test_only_the_certificate_the_page_showed(self):
+        """A second click, or a tab whose number now names another rabbit, replaces nothing (Codex round 1)."""
+        self.assertEqual(self._correct(self.manager, token=self.first)[0].status_code, 200)
+        corrected = self._current().verification_token
+        for token in (self.first, str(uuid.uuid4())):
+            with self.subTest(token=token):
+                response, data = self._correct(self.manager, token=token)
+                self.assertEqual(response.status_code, 409, response.get_json())
+                self.assertEqual(response.get_json()["detail"], certificates.CERTIFICATE_CHANGED)
+                self.assertIsNone(data)
+        self.assertEqual(self._current().verification_token, corrected)
+        self.assertEqual(self._corrections().count(), 1)
+
+    def test_her_account_as_it_is_under_the_lock(self):
+        """Her role and name are read again under the rabbit's lock (Codex rounds 1 and 2)."""
+        real = da.lock_individual_for_edit
+        withdraw_role = lambda: db.User.get_by_id(self.manager.id).remove_role("manager", self.genebanks[0].id)  # noqa: E731
+        clear_name = db.User.update(fullname="").where(db.User.id == self.manager.id).execute
+        for change, status in ((clear_name, 400), (withdraw_role, 403)):
+            with self.subTest(status=status):
+
+                def changed_meanwhile(*args, change=change, **kwargs):
+                    change()
+                    return real(*args, **kwargs)
+
+                with patch.object(certificates.da, "lock_individual_for_edit", side_effect=changed_meanwhile):
+                    response, data = self._correct(self.manager)
+                self.assertEqual(response.status_code, status, response.get_json())
+                self.assertIsNone(data)
+                self.assertEqual(str(self._current().verification_token), self.first)
+        self.assertFalse(self._corrections().exists())
+
+    def test_the_corrector_needs_a_name(self):
+        db.User.update(fullname=" ").where(db.User.id == self.manager.id).execute()
+        response, _ = self._correct(self.manager)
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertEqual(response.get_json()["detail"], certificates.CORRECTOR_NAME_MISSING)
+
+    def test_no_correction_without_the_breeders_name(self):
+        """An erased account has no name to keep as the attester: admin takes it case by case (#144)."""
+        db.User.update(fullname=None).where(db.User.id == self.owner.id).execute()
+        response, data = self._correct(self.manager)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], certificates.ATTESTER_GONE)
+        self.assertIsNone(data)
+        self.assertEqual(str(self._current().verification_token), self.first)
+
+    def test_the_check_pages(self):
+        """The new certificate's page names the breeder's role, as before; the old one says it has been replaced."""
+        new = self._correct(self.manager)[0].get_json()
+        current = self.app.get(f"/api/v2/certificates/verify/{new['verification_token']}").get_json()
+        self.assertEqual((current["is_current"], current["attested_by"]), (True, "Uppfödaren"))
+        old = self.app.get(f"/api/v2/certificates/verify/{self.first}").get_json()
+        self.assertEqual((old["is_current"], old["replaced_by_date"]), (False, new["issued_at"]))
+
+    def test_the_rabbit_says_who_may_correct(self):
+        for user, may in ((self.manager, True), (self.admin, True), (self.owner, False)):
+            with self.subTest(user=user.email):
+                response = self._request(user, "get", f"/api/v2/individual/{self.rabbit.number}")
+                self.assertEqual(response.status_code, 200, response.get_json())
+                self.assertIs(response.get_json()["can_correct_certificate"], may)
 
 
 class TestCertificateV2Download(CertV2Mixin, FlaskTest):

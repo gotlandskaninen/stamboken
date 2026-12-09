@@ -96,6 +96,11 @@ def get_audit_log(table_name, record_id):
     )
     if table_name == "individual":  # the reason of Registrera utan foto (#334), shown with the history
         result["without_photo"] = without_photo_note(int(record_id))
+        # The registration key is the retry's secret: never shown to the managers who read the history
+        for entry in result["data"]:
+            for snapshot in (entry["old_data"], entry["new_data"]):
+                if snapshot:
+                    snapshot.pop("registration_key", None)
     # Snapshots from before migration 58 hold the account: whole only for admin and matrikel_admin (U2).
     if table_name == "herd" and not (current_user.is_admin or current_user.is_matrikel_admin):
         for entry in result["data"]:
