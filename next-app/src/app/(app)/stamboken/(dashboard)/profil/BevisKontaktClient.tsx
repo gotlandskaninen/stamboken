@@ -98,9 +98,10 @@ function Choice({
       toggle.current ?? (origin.current?.isConnected ? origin.current : null)
     )?.focus();
   }, [value, pending, id]);
-  const change = (next: boolean) => {
+  // the control itself, not document.activeElement: a click in Safari does not focus a button
+  const change = (next: boolean, from: HTMLElement) => {
     focusBack.current = true;
-    origin.current = document.activeElement as HTMLElement | null;
+    origin.current = from;
     lastChoice = id;
     start(async () => {
       const res = await save(next);
@@ -120,7 +121,7 @@ function Choice({
           type="button"
           className="sb-btn sb-btn-ghost"
           disabled={pending}
-          onClick={() => change(false)}
+          onClick={(e) => change(false, e.currentTarget)}
         >
           {no}
         </button>
@@ -128,7 +129,7 @@ function Choice({
           type="button"
           className="sb-btn"
           disabled={pending}
-          onClick={() => change(true)}
+          onClick={(e) => change(true, e.currentTarget)}
         >
           {yes}
         </button>
@@ -146,7 +147,7 @@ function Choice({
           slotProps={{ input: { ref: toggle } }}
           checked={value}
           disabled={pending}
-          onChange={(e) => change(e.target.checked)}
+          onChange={(e) => change(e.target.checked, e.target)}
         />
       }
     />
