@@ -20,6 +20,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers(); // panel() may have moved today
   registerSale.mockReset();
   rabbitSales.mockReset();
 });
@@ -65,11 +66,19 @@ const QUESTION = "Fick köparen försäljningsbeviset?";
 const EPOST_QUESTION = "Har köparen e-post?";
 const EPOST_DATE = "2025-10-03";
 
+/** A later year's rules: it is that day, as the picker refuses a sale date after today (modern-web 451-1). */
+function livedUntil(date: string) {
+  if (date <= new Date().toISOString().slice(0, 10)) return;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${date}T12:00:00Z`));
+}
+
 function panel(
   answer: object = found(),
   addressRequired = false,
   date = "2026-10-03",
 ) {
+  livedUntil(date);
   rabbitSales.mockResolvedValue(answer);
   render(
     <SalePanel
@@ -436,6 +445,7 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
   });
 
   it("starts from an empty buyer: nothing typed before stays, no yes and no phone", () => {
+    livedUntil(BEVIS_DATE);
     readPanel({ date: BEVIS_DATE });
     fireEvent.change(
       screen.getByLabelText(/Säljdatum/, { selector: "input" }),
@@ -469,6 +479,7 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
   });
 
   it("clears the read e-mail when the date moves to a year without the notice", () => {
+    livedUntil(BEVIS_DATE);
     readPanel();
     fireEvent.click(fillButton());
     expect(value(/^E-post/)).toBe("kopa@example.com");

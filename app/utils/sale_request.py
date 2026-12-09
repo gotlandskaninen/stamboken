@@ -33,7 +33,9 @@ from utils.database import (
     InboxEvent,
     InboxItem,
     Individual,
+    MailMessage,
     Member,
+    Notice,
     SaleProposal,
     SaleRequest,
     User,
@@ -41,7 +43,7 @@ from utils.database import (
 )
 from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_contact_details
 from utils.individual_commands import lock_individual_for_edit, record_sale
-from utils.mail import enqueue_mail, is_address, mail_kind
+from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind
 from utils.members import STOCKHOLM
 from utils.purchase_notice import _in_genebank
 
@@ -469,6 +471,7 @@ ENDED = {
     "avvisad": "Säljaren har avvisat försäljningen.",
     "atertagen": "Begäran är tillbakadragen.",
 }
+DIRECT = "Genbanksansvarig registrerade försäljningen direkt."  # the item's history: no request was sent (#450)
 ENDED_BY_MANAGER = {
     "godkand": "Genbanksansvarig har godkänt försäljningen.",
     "avvisad": "Genbanksansvarig har avvisat försäljningen.",
@@ -485,8 +488,45 @@ def _end(request, state, user, *, told=False, manager=False, **fields) -> bool:
     ).where(SaleRequest.id == request.id, SaleRequest.state == "vantar")
     if not ended.execute():
         return False
+    if state == "atertagen":
+        _withdrawn(request, user)
     _ended(request, state, user, told, (ENDED_BY_MANAGER if manager else ENDED)[state])
     return True
+
+
+RECEIVED = ("sending", "sent", "logged")  # a request mail the seller has, or will have (logged: no mail is sent here)
+
+
+def _withdrawn(request, user):
+    """
+    A request taken back, by the buyer or the item's handler: the seller told of it hears it is over (Jonas
+    2026-12-09). Its mail still queued never goes. In Stamboken its notice gives way to one that says so, and when
+    its mail went, a mail says so too: both to the main member it went to, also if another is the holder now (Codex).
+    The seller's own notice only: another buyer's request may wait on the next holder (Codex 2026-12-08).
+    """
+    mails = MailMessage.select().where(
+        MailMessage.kind == "forsaljning.begaran",
+        MailMessage.ref_type == "sale_request",
+        MailMessage.ref_id == request.id,
+    )
+    MailMessage.update(status="cancelled", last_error=MAIL_NO_LONGER_RELEVANT).where(
+        MailMessage.id.in_(mails.select(MailMessage.id)), MailMessage.status == "queued"
+    ).execute()
+    went = mails.where(MailMessage.status.in_(RECEIVED), MailMessage.recipient_kind == "member").first()
+    seller = Member.get_or_none(Member.id == went.recipient_id) if went else inbox.herd_holder(request.from_herd_id)
+    if seller is None:
+        return
+    if seller.user_id is not None:
+        asked = Notice.delete().where(
+            Notice.user == seller.user_id,
+            Notice.kind == "forsaljning_begard",
+            Notice.individual == request.individual_id,
+            Notice.created_at >= request.created_at,
+        )
+        if asked.execute():
+            inbox.notify(seller.user_id, "forsaljning_atertagen", None, individual=request.individual_id, mailed=True)
+    if went is not None:
+        _mail("forsaljning.atertagen", seller, request, user)
 
 
 def _ended(request, state, user, told, note):
@@ -515,7 +555,9 @@ def _ended(request, state, user, told, note):
         return
     sent = item.events.where(InboxEvent.kind == SENT, InboxEvent.detail.contains({"request": request.id})).first()
     document = item.documents.where(InboxDocument.id == (sent.detail or {}).get("document")).first() if sent else None
-    done = {}
+    direct = sent is not None and bool((sent.detail or {}).get("direct"))  # nothing was asked (Jonas 2026-12-08)
+    note = DIRECT if direct else note
+    done = {"direct": True} if direct else {}
     if state != "atertagen" and document:  # one dismissed meanwhile too: the answer is its (sold_through_request)
         if document.done_at is None and document.individual_id is None:
             document.done_at = inbox.now()
@@ -524,7 +566,7 @@ def _ended(request, state, user, told, note):
             document.seller_member = inbox.herd_holder(request.from_herd_id) or document.seller_member
             document.buyer_member = inbox.herd_holder(request.to_herd_id) or document.buyer_member
         document.save()
-        done = {"document": document.id}  # inbox.sale_ended_since: a reading made meanwhile is not stored
+        done["document"] = document.id  # inbox.sale_ended_since: a reading made meanwhile is not stored
     inbox.log_event(item, user, ENDED_EVENT, request=request.id, state=state, note=note, **done)
     waited = sent is not None and waits_for_sales(item)
     pending = _waiting_on(item).exists()
@@ -709,7 +751,7 @@ def reject(user, request_id, reason) -> SaleRequest:
 
 
 def retract(user, request_id) -> None:
-    """The buyer takes the request back while it waits; nobody is told."""
+    """The buyer takes the request back while it waits; the seller is told it is over (_withdrawn)."""
     with DB_PROXY.atomic():
         request = _locked(request_id, user, "to_herd")
         if _sold_to_buyer(request):  # the list settles it as approved
@@ -720,9 +762,9 @@ def retract(user, request_id) -> None:
 def retract_for_item(user, item, request_id) -> None:
     """
     The item's handler takes back a request made from it while it waits (Jonas 2026-12-07): one sent by mistake, for
-    the wrong rabbit or from an item that is junk. Nobody is told, as when the buyer takes it back; the item goes back
-    to its handler, who sends another or closes it, and the certificate is free again. The caller holds the item's
-    lock.
+    the wrong rabbit or from an item that is junk. The seller is told it is over, as when the buyer takes it back
+    (_withdrawn). The item goes back to its handler, who sends another or closes it, and the certificate is free
+    again. The caller holds the item's lock.
     """
     inbox.require_handler(item, user)
     request = SaleRequest.get_or_none(SaleRequest.id == request_id, SaleRequest.inbox_item_id == item.id)
@@ -797,6 +839,19 @@ def _request_mail(params):
         "buyer_herd": request.to_herd.herd,
         "buyer_name": holder_name(request.to_herd) or "",
         "datum": sv_date(request.sale_date),
+    }
+
+
+@mail_kind("forsaljning.atertagen", priority=1, category="T")
+def _withdrawn_mail(params):
+    """To the seller herd's main member: the request it was mailed is taken back, nothing to do (Jonas 2026-12-09)."""
+    request = SaleRequest.get_or_none(SaleRequest.id == params["request_id"])
+    if request is None or request.state != "atertagen":
+        return None
+    return {
+        "number": request.individual.number,
+        "name": request.individual.name or "",
+        "herd": request.from_herd.herd,
     }
 
 

@@ -66,6 +66,19 @@ class SaleRequestCase(ArsrapportTest):
     def notices(self, kind):
         return [(n.user_id, n.individual_id) for n in db.Notice.select().where(db.Notice.kind == kind)]
 
+    def withdrawn_told(self):
+        """The seller mailed of the request hears, by mail and in Stamboken, that nothing is to be done."""
+        [(row, subject, text)] = self.mails("forsaljning.atertagen")
+        self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
+        self.assertEqual(subject, f"Försäljningen av {self.rabbit.number} behöver inte godkännas")
+        self.assertIn(
+            f"Begäran om att registrera försäljningen av {self.rabbit.number} Kanel från G2 är tillbakadragen."
+            " Du behöver inte göra något.",
+            text,
+        )
+        self.assertEqual(self.notices("forsaljning_begard"), [])
+        self.assertEqual(self.notices("forsaljning_atertagen"), [(self.seller.id, self.rabbit.id)])
+
 
 class TestSaleRequest(SaleRequestCase):
     def test_the_buyer_sees_the_rabbit_before_asking(self):
@@ -308,6 +321,59 @@ class TestSaleRequest(SaleRequestCase):
         self.as_(self.owner)
         notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
         self.assertEqual([(n["kind"], n["herd"]) for n in notices], [("forsaljning_avvisad", "G1")])
+
+    def test_a_seller_mailed_hears_the_buyer_took_it_back(self):
+        # Jonas 2026-12-09.
+        request_id = self.ask().get_json()["id"]
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
+        self.withdrawn_told()
+
+    def test_a_seller_never_mailed_gets_no_mail(self):
+        # Jonas 2026-12-09: the request's mail had not gone, and now never will (Codex: stopped in the queue).
+        request_id = self.ask().get_json()["id"]
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
+        self.assertEqual(self.mails("forsaljning.atertagen"), [])
+        [queued] = db.MailMessage.select().where(db.MailMessage.kind == "forsaljning.begaran")
+        self.assertEqual(queued.status, "cancelled")
+
+    def test_the_main_member_mailed_is_told_though_another_holds_now(self):
+        # Codex 2026-12-09: the herd's main member changed since the request's mail; the one it went to hears.
+        request_id = self.ask().get_json()["id"]
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        asked = db.Member.get(db.Member.membership == self.seller_herd.membership_id, db.Member.role == "huvudmedlem")
+        db.Member.update(role="familjemedlem").where(db.Member.id == asked.id).execute()
+        db.Member.create(
+            first_name="Ny",
+            last_name="Huvudmedlem",
+            email="ny@example.invalid",
+            membership=self.seller_herd.membership_id,
+            role="huvudmedlem",
+        )
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
+        [(row, _, _)] = self.mails("forsaljning.atertagen")
+        self.assertEqual(row.recipient_id, asked.id)
+        self.assertEqual(self.notices("forsaljning_atertagen"), [(self.seller.id, self.rabbit.id)])
+
+    def test_taking_back_leaves_the_next_sellers_notice(self):
+        # Codex 2026-12-08: G1's request to G2 is taken back while G5's to G4 waits; G4's seller is still asked.
+        first = self.ask().get_json()["id"]
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        next_seller = self.user("saljare4", ("owner", next_holder.id))
+        member = self.main_member(next_holder, email="g4@example.invalid")
+        db.Member.update(user=next_seller.id).where(db.Member.id == member.id).execute()
+        other_buyer = db.Herd.create(genebank=self.gotland, herd="G5", herd_name="Fem")
+        other_user = self.user("kopare2", ("owner", other_buyer.id))
+        self.main_member(other_buyer, email="g5@example.invalid")
+        later = self.ask(user=other_user, herd="G5", seller="G4", sale_date="2026-06-03")
+        self.assertEqual(later.status_code, 201, later.get_json())
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{first}/dra-tillbaka").status_code, 200)
+        self.assertEqual(self.notices("forsaljning_begard"), [(next_seller.id, self.rabbit.id)])
 
     def test_back_in_the_buyers_origin_herd(self):
         self.void(db.HerdTracking.individual == self.rabbit.id)
@@ -561,6 +627,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.as_(self.owner)
         self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
         self.assertEqual(self.state(), "tagen")
+        self.assertEqual(self.notices("forsaljning_begard"), [])  # the seller is asked no longer (Jonas 2026-12-08)
 
     def test_an_ordinary_sale_answers_when_the_item_is_opened(self):
         self.take()
@@ -873,6 +940,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.mails("forsaljning.skickad"), [])
         [document] = self.detail(self.manager)["documents"]
         self.assertEqual((document["status"], document["sale_ended"]), ("avfardad", "godkand"))
+        ended = self.reload(self.queue_item).events.where(db.InboxEvent.kind == inbox.SALE_REQUEST_ENDED).get()
+        self.assertEqual(ended.detail["note"], sale_request.DIRECT)  # what happened (Jonas 2026-12-08)
+        self.assertTrue(ended.detail["direct"])
         traced = db.InboxOperation.get(db.InboxOperation.document == self.document_id)  # "inlagd från foto av"
         self.assertEqual(traced.user_id, self.manager.id)
         self.assertTrue(inbox.saved_items().where(db.InboxDocument.item == self.queue_item.id).exists())  # kept
@@ -895,6 +965,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.take()
         request_id = self.from_item().get_json()["id"]
         self.assertTrue(self.detail()["documents"][0]["held_elsewhere"]["waiting"]["from_item"])
+        self.assertEqual(self.notices("forsaljning_begard"), [(self.seller.id, self.rabbit.id)])  # asked
         url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
         self.as_(self.manager)  # not its handler
         self.assertEqual(self.client.post(url).status_code, 409)
@@ -903,6 +974,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.state()), ("atertagen", "tagen"))
         self.assertEqual(self.notices("svar"), [])  # nobody is told, the handler least of all
+        self.assertEqual(self.notices("forsaljning_begard"), [])  # nor asked any longer (Jonas 2026-12-08)
         self.assertIsNone(inbox.bound_rabbit(db.InboxDocument.get_by_id(self.document_id)))
         self.assertEqual(self.client.post(url).get_json()["detail"], sale_request.DECIDED)
         self.assertEqual(self.from_item(number=other.number).status_code, 201)  # the right rabbit now
@@ -926,6 +998,16 @@ class TestSaleRequestFromItem(SaleRequestCase):
         inbox.take(self.reload(self.queue_item), self.manager, over=False)
         self.assertEqual(self.from_item(user=self.manager, decide=True).status_code, 201)
         self.assertEqual(self.notices("forsaljning_registrerad"), [])
+
+    def test_a_seller_mailed_hears_the_handler_took_it_back(self):
+        # Jonas 2026-12-09: as when the buyer takes it back.
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        db.MailMessage.update(status="logged").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.as_(self.helper)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.withdrawn_told()
 
     def test_a_request_of_another_genebank_is_not_taken_back(self):
         # Codex 2026-12-07: the item moved to Mellerud after its request; a Mellerud helper may not take it back.

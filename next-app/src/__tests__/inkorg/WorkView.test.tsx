@@ -1386,6 +1386,52 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
     expect(screen.queryByRole("link", { name: "Öppna statusvyn" })).toBeNull();
   });
 
+  it("says a sale registered at once was registered, not a request ended (Jonas 2026-12-08)", () => {
+    const at = "2026-12-08T10:00:00Z";
+    const events = [
+      {
+        id: 1,
+        at,
+        kind: "forsaljning",
+        user: null,
+        detail: { direct: true, seller: "GX1", number: "G2-2501" },
+      },
+      {
+        id: 2,
+        at,
+        kind: "forsaljning_slut",
+        user: null,
+        detail: {
+          direct: true,
+          state: "godkand",
+          note: "Genbanksansvarig registrerade försäljningen direkt.",
+        },
+      },
+      {
+        id: 3,
+        at,
+        kind: "forsaljning_slut",
+        user: null,
+        detail: {
+          state: "avvisad",
+          note: "Säljaren har avvisat försäljningen.",
+        },
+      },
+    ];
+    render(view(item({ events }), boss));
+    expect(
+      screen.getByText(
+        /· Genbanksansvarig registrerade försäljningen direkt\.$/,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Försäljningsbegäran avslutad: Säljaren har avvisat/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/Försäljningsbegäran avslutad: Genbanksansvarig/),
+    ).toBeNull();
+  });
+
   it("names the link that sent it in the history", () => {
     const event = {
       id: 1,

@@ -1565,7 +1565,8 @@ intyget som andra skrivningar genom posten ("inlagd från foto av"), så posten 
 När begäran tar slut får posten händelsen `forsaljning_slut` (`{"request": 5, "state": "avvisad", "note": "…"}`),
 också när den inte längre väntar, så att Ångra inte lägger tillbaka en väntan som är över. Ett svar gör
 dokumentet klart och tar bort försäljningen som lästes av fotot. Händelsen får `document`, också när
-dokumentet redan var avfärdat. Ett sparat
+dokumentet redan var avfärdat. Vid en direkt registrering har händelsen `"direct": true` och anteckningen
+"Genbanksansvarig registrerade försäljningen direkt.", eftersom ingen begäran skickades (Jonas 2026-12-08). Ett sparat
 intyg vars kopia inte är gjord behåller sitt steg. En post som väntar på sina begäranden fortsätter vänta så
 länge någon av dem väntar (#450). Annars flyttas posten bara medan den väntar på sina begäranden, alltså när
 ingen senare fråga har skickats, eller när handläggaren har den (`tagen`) och inget dokument återstår. Ingen av
@@ -1584,7 +1585,10 @@ tidigare fråga gick dit.
 
 Postens handläggare drar tillbaka en försäljningsbegäran som posten har skickat medan den väntar, till exempel
 en som skickades om fel kanin (Jonas 2026-12-07). Begäran blir `atertagen` som när köparen drar tillbaka den,
-och ingen får besked. En öppen eskaleringspost för den stängs. Posten blir `tagen` igen när den väntade och ingen
+och säljaren får besked på samma sätt (Jonas 2026-12-09). Säljarens notis `forsaljning_begard` om begäran
+ersätts av `forsaljning_atertagen`. Har mejlet `forsaljning.begaran` gått till säljaren (status `sending`,
+`sent` eller `logged`) får säljaren också mejlet `forsaljning.atertagen`, "Försäljningen av … behöver inte
+godkännas". Gick det aldrig, får säljaren inget mejl. En öppen eskaleringspost för den stängs. Posten blir `tagen` igen när den väntade och ingen
 annan av dess begäranden väntar, och intyget kan ge en ny begäran. **Svar 200** `{"state": "atertagen"}`. **404** när begäran inte är postens, **403** när den gäller en genbank som anroparen inte arbetar i, **409**
 när anroparen inte är handläggare, posten är stängd, begäran redan är besvarad, kaninen redan står i köparens
 besättning eller begäran just har gått till genbanksansvarig (försök igen).
@@ -1748,6 +1752,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `forsaljning_godkand` | Försäljningen är godkänd | köparen som skickade begäran, med kaninens nummer, när säljaren eller genbanksansvarig har godkänt; länkar till kaninen |
 | `forsaljning_avvisad` | Försäljningen är inte godkänd | köparen som skickade begäran, med kaninens nummer; länkar till Min besättning, där skälet står |
 | `forsaljning_skickad` | Försäljningsbegäran är skickad | uppladdaren av ett ärende som handläggaren skapat en försäljningsbegäran från; länkar till Min besättning |
+| `forsaljning_atertagen` | Försäljningen behöver inte godkännas | kontot för säljarbesättningens huvudmedlem i stället för `forsaljning_begard`, när köparen eller postens handläggare drar tillbaka begäran (Jonas 2026-12-09); med kaninens nummer, länkar till Min besättning |
 | `forsaljning_registrerad` | Genbanksansvarig har registrerat att en kanin från din besättning är såld | kontot för säljarbesättningens huvudmedlem när genbanksansvarig har godkänt försäljningen, direkt från en post eller i säljarens ställe, också utan e-postadress (Jonas 2026-12-07); med kaninens nummer, länkar till kaninen |
 
 En notis blir läst när posten öppnas (`GET /api/v2/inkorg/{id}`), när Mina inskick öppnas

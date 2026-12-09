@@ -96,16 +96,23 @@ NOTICE_TEXTS = {
     "forsaljning_avvisad": "Försäljningen är inte godkänd",
     "forsaljning_skickad": "Försäljningsbegäran är skickad",
     "forsaljning_registrerad": "Genbanksansvarig har registrerat att en kanin från din besättning är såld",
+    "forsaljning_atertagen": "Försäljningen behöver inte godkännas",  # the request is taken back (Jonas 2026-12-09)
 }
 SALE_REQUEST_EVENT = "forsaljning"  # the item's event when its handler made a sale request (utils/sale_request.py)
 SALE_REQUEST_ENDED = "forsaljning_slut"  # and when that request ended, waiting or not; `document` once answered
-SALE_SELLER_MAILS = ("forsaljning.begaran", "forsaljning.paminnelse", "forsaljning.avgjord")  # the seller's
+SALE_SELLER_MAILS = (  # the seller's
+    "forsaljning.begaran",
+    "forsaljning.paminnelse",
+    "forsaljning.avgjord",
+    "forsaljning.atertagen",
+)
 SALE_REQUEST_NOTICES = (  # utils/sale_request.py
     "forsaljning_begard",
     "forsaljning_godkand",
     "forsaljning_avvisad",
     "forsaljning_skickad",
     "forsaljning_registrerad",
+    "forsaljning_atertagen",
 )
 DOC_TYPES = ("intyg", "bevis", "arsblankett", "annat")
 CERT_FORMATS = ("handskrivet", "datorskrivet", "v1_pdf", "intyg_b", "digitalt_v2")
@@ -1761,7 +1768,7 @@ def _sale_request_herds(user, notices):
     )
     herds = {}
     for n in about:
-        seller_side = n.kind in ("forsaljning_begard", "forsaljning_registrerad")
+        seller_side = n.kind in ("forsaljning_begard", "forsaljning_registrerad", "forsaljning_atertagen")
         side = 2 if seller_side else 4  # the seller's herd id, or the buyer's; its code follows
         made = [r for r in requests if r[0] == n.individual_id and r[1] <= n.created_at and r[side] in mine]
         if made:

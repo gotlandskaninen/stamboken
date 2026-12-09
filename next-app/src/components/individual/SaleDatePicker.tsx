@@ -33,6 +33,12 @@ export function StockholmTodayActionBar({
 const iso = (date: Date | null) =>
   date && isValid(date) ? toIsoDate(date) : "";
 
+/** Why the typed or pasted date is refused: the field never shows red without words (accessibility). */
+const REFUSED: Record<string, string> = {
+  maxDate: "Säljdatumet kan inte vara senare än i dag.",
+};
+const UNREADABLE = "Skriv datumet som ÅÅÅÅ-MM-DD.";
+
 /**
  * A sale date as the API takes it: `value` and `onChange` are "YYYY-MM-DD", or
  * "" while empty or half typed. The house DatePicker, which also takes a pasted
@@ -51,23 +57,29 @@ export function SaleDatePicker({
   error?: boolean;
   helperText?: string;
 }) {
-  // The picker's own date, half typed too; a new `value` from outside replaces it.
+  // The picker's own date, half typed too. A new `value` from outside replaces it, never the echo of what it sent.
   const [date, setDate] = useState<Date | null>(() =>
     value ? parseISO(value) : null,
   );
-  const [shown, setShown] = useState(value);
-  if (value !== shown) {
-    setShown(value);
-    if (value !== iso(date)) setDate(value ? parseISO(value) : null);
+  const [sent, setSent] = useState(value);
+  const [refused, setRefused] = useState<string | null>(null);
+  if (value !== sent) {
+    setSent(value);
+    setDate(value ? parseISO(value) : null);
   }
   return (
     <DatePicker
       label={label}
       value={date}
       onChange={(next) => {
+        // Never a date the server refuses: checked against today now, not the maxDate of the last render (midnight).
+        const day = iso(next);
+        const out = day && day <= toIsoDate(stockholmToday()) ? day : "";
         setDate(next);
-        onChange(iso(next));
+        setSent(out);
+        onChange(out);
       }}
+      onError={(reason) => setRefused(reason)} // typed, pasted or from outside alike
       maxDate={stockholmToday()}
       format="yyyy-MM-dd"
       closeOnSelect // on a phone too: the action bar has only Idag, no OK
@@ -78,7 +90,7 @@ export function SaleDatePicker({
           margin: "dense",
           required: true,
           error: error || undefined, // false would hide the picker's own errors
-          helperText,
+          helperText: refused ? (REFUSED[refused] ?? UNREADABLE) : helperText,
         },
       }}
       slots={{ actionBar: StockholmTodayActionBar }}
