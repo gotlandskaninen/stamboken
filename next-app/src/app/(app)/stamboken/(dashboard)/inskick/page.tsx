@@ -4,6 +4,7 @@ import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { fetchApi } from "@/lib/api";
 import { Masthead } from "@/components/shell/Masthead";
 import {
+  dismissedText,
   formatDate,
   STATUS_BADGE,
   statusText,
@@ -16,6 +17,9 @@ import styles from "./inskick.module.css";
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Mina inskick" };
+
+// Done, also with a dismissed photo: the rabbits registered from it are shown
+const DONE = ["klart", "avfardat", "delvis_avfardat"];
 
 export default async function MinaInskickPage() {
   const demo = parseMode((await cookies()).get(MODE_COOKIE)?.value) === "demo";
@@ -88,7 +92,7 @@ export default async function MinaInskickPage() {
                   </p>
                 )}
                 {!it.sex_change &&
-                  it.status === "klart" &&
+                  DONE.includes(it.status) &&
                   it.individuals.length > 0 && (
                     <p className={styles.individuals}>
                       Inlagd:{" "}
@@ -105,6 +109,11 @@ export default async function MinaInskickPage() {
                       ))}
                     </p>
                   )}
+                {it.dismissed?.map((d) => (
+                  <p key={d.n} className={styles.individuals}>
+                    {dismissedText(d)}
+                  </p>
+                ))}
                 {!!it.exchange?.length && (
                   <ol className={styles.exchange} aria-label="Frågor och svar">
                     {it.exchange.map((m, i) => (

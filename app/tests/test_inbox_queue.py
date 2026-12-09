@@ -683,6 +683,7 @@ class TestUploaderAndNotices(InboxTest):
                     "sex_change": None,
                     "exchange": [],
                     "waiting_for_you": False,
+                    "dismissed": [],
                 }
             ],
         )

@@ -12,6 +12,7 @@ import {
   checkReportPhoto,
   findPaper,
   reinterpretDocument,
+  removeCopy,
   takeItem,
   updateDocument,
   waitForParent,
@@ -232,13 +233,15 @@ export function WorkView({
     (doc.status === "sparad" || (redo && doc.status === "klar"));
   // The handler of an open item, and a manager or admin at any time once a copy exists.
   // The rabbit's genebank decides a copy's redo, as the API does, whatever the item's genebank.
-  const mayMask =
-    editable ||
-    (!!doc?.has_copy &&
-      (doc.individual_genebank_id != null
-        ? manages(user, doc.individual_genebank_id)
-        : !noRole && manages(user, item.genebank_id)));
+  // "Ta bort kopian" (DELETE …/kopia) too, asked on the page first: never a helper.
+  const mayRemoveCopy =
+    !!doc?.has_copy &&
+    (doc.individual_genebank_id != null
+      ? manages(user, doc.individual_genebank_id)
+      : !noRole && manages(user, item.genebank_id));
+  const mayMask = editable || mayRemoveCopy;
   const [noPersonalData, setNoPersonalData] = useState(false);
+  const [removing, setRemoving] = useState(false);
   // "Stämmer med registret": the handler's own tick, every time; the reading only proposes it.
   const [matches, setMatches] = useState(false);
   // Nothing saved from it yet: its type can change and it can be dismissed.
@@ -323,6 +326,7 @@ export function WorkView({
     setNoPersonalData(false);
     setMatches(false);
     setFormatChoice(undefined);
+    setRemoving(false);
   }
 
   const run = <T,>(
@@ -744,14 +748,14 @@ export function WorkView({
                 onStraighten={straightenView}
                 straightenLocked={maskStep}
                 onFindPaper={
-                  editable && !(maskStep && unmasked)
+                  editable && !(maskStep && (unmasked || digital))
                     ? findPaperOnPhoto
                     : undefined
                 }
                 busy={pending}
                 onReady={(shown) => setDrawn(shown ? doc.id : null)}
                 mask={
-                  masking && mayMask
+                  masking && mayMask && !digital
                     ? {
                         rects: frame ? [frame, ...rects] : rects,
                         frameAt: frame ? 0 : undefined,
@@ -787,30 +791,30 @@ export function WorkView({
                       : undefined
                 }
               />
-              {maskStep && unsavedAngle ? (
-                <p className={styles.note}>
-                  Vinkeln {degrees(straighten)} sparas när du bekräftar
-                  maskningen.
-                </p>
-              ) : (
-                unsavedAngle &&
-                editable &&
-                !doc.has_copy && (
-                  <p className={styles.note}>
-                    Vinkeln {degrees(straighten)} är inte sparad. Kopian,
-                    tolkningen och utsnittet till uppfödaren får den först när
-                    du sparar den.{" "}
-                    <button
-                      type="button"
-                      className="sb-btn sb-btn-sm"
-                      disabled={pending}
-                      onClick={saveAngle}
-                    >
-                      Spara vinkeln
-                    </button>
-                  </p>
-                )
-              )}
+              {maskStep && unsavedAngle
+                ? !digital && (
+                    <p className={styles.note}>
+                      Vinkeln {degrees(straighten)} sparas när du bekräftar
+                      maskningen.
+                    </p>
+                  )
+                : unsavedAngle &&
+                  editable &&
+                  !doc.has_copy && (
+                    <p className={styles.note}>
+                      Vinkeln {degrees(straighten)} är inte sparad. Kopian,
+                      tolkningen och utsnittet till uppfödaren får den först när
+                      du sparar den.{" "}
+                      <button
+                        type="button"
+                        className="sb-btn sb-btn-sm"
+                        disabled={pending}
+                        onClick={saveAngle}
+                      >
+                        Spara vinkeln
+                      </button>
+                    </p>
+                  )}
               {angleNote && (
                 <p role="status" className={styles.muted}>
                   {angleNote}
@@ -1070,9 +1074,23 @@ export function WorkView({
                     setRecheck(null);
                     // the card's format can still change, so the notice names no step
                     setNotice(
-                      "Kontrollerat. Gör kopian, så hamnar den på kaninen.",
+                      DIGITAL_FORMATS.includes(doc.cert_format ?? "")
+                        ? "Kontrollerat. Ett digitalt intyg blir ingen kopia: avfärda fotot."
+                        : "Kontrollerat. Gör kopian, så hamnar den på kaninen.",
                     );
                   },
+                )
+              }
+              onDismiss={() =>
+                run(
+                  () =>
+                    updateDocument(
+                      item.id,
+                      doc.id,
+                      { dismissed: true, seen_cert_format: doc.cert_format },
+                      mode,
+                    ),
+                  (d) => advance(d.document, true),
                 )
               }
               onReinterpret={() =>
@@ -1120,6 +1138,7 @@ export function WorkView({
                       setMatches(false);
                       setNoPersonalData(false);
                       setFormatChoice(undefined);
+                      setRemoving(false);
                       setRedo(true);
                     }}
                   >
@@ -1142,9 +1161,11 @@ export function WorkView({
                   <p className={styles.muted}>
                     {doc.individual} är sparad. Ett digitalt intyg finns redan i
                     Stamboken, så ett foto av det blir ingen kopia på kaninen.
-                    {doc.has_copy
-                      ? " Kopian som redan ligger på kaninen ändras inte här: kontakta admin, som tar bort den."
-                      : " Avfärda fotot."}
+                    {!doc.has_copy
+                      ? " Avfärda fotot."
+                      : mayRemoveCopy
+                        ? " Ta bort kopian som redan ligger på kaninen."
+                        : " Be genbanksansvarig ta bort kopian som redan ligger på kaninen."}
                   </p>
                 ) : unmasked ? (
                   <p className={styles.muted}>
@@ -1290,7 +1311,7 @@ export function WorkView({
                     )}
                     <div className={styles.row}>
                       {digital ? (
-                        !doc.has_copy && (
+                        !doc.has_copy ? (
                           <button
                             type="button"
                             className="sb-btn"
@@ -1301,8 +1322,12 @@ export function WorkView({
                                   updateDocument(
                                     item.id,
                                     doc.id,
-                                    // the format with it: the history says why
-                                    { cert_format: format, dismissed: true },
+                                    // the format with it, so the sender reads why (Mina inskick); a tab that saw another changes nothing
+                                    {
+                                      cert_format: format,
+                                      dismissed: true,
+                                      seen_cert_format: doc.cert_format,
+                                    },
                                     mode,
                                   ),
                                 (d) => advance(d.document, true),
@@ -1311,6 +1336,57 @@ export function WorkView({
                           >
                             Avfärda
                           </button>
+                        ) : (
+                          mayRemoveCopy &&
+                          (removing ? (
+                            <>
+                              <p className={styles.muted}>
+                                Kopian tas bort från kaninsidan. Fotot finns
+                                kvar i kön, och uppfödaren ser att det är
+                                avfärdat.
+                              </p>
+                              <button
+                                type="button"
+                                className="sb-btn"
+                                disabled={pending}
+                                onClick={() =>
+                                  run(
+                                    () =>
+                                      removeCopy(
+                                        item.id,
+                                        doc.id,
+                                        format ?? "",
+                                        mode,
+                                      ),
+                                    () => {
+                                      setRemoving(false);
+                                      setRedo(false);
+                                      setNotice(
+                                        `Kopian är borttagen från ${doc.individual}.`,
+                                      );
+                                    },
+                                  )
+                                }
+                              >
+                                Ja, ta bort kopian
+                              </button>
+                              <button
+                                type="button"
+                                className="sb-btn sb-btn-secondary"
+                                onClick={() => setRemoving(false)}
+                              >
+                                Behåll kopian
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="sb-btn"
+                              onClick={() => setRemoving(true)}
+                            >
+                              Ta bort kopian
+                            </button>
+                          ))
                         )
                       ) : (
                         <button
@@ -1366,7 +1442,11 @@ export function WorkView({
                     </div>
                   </>
                 ) : (
-                  <p className={styles.muted}>Ta ärendet för att maskera.</p>
+                  <p className={styles.muted}>
+                    {digital
+                      ? "Ta ärendet för att avfärda fotot."
+                      : "Ta ärendet för att maskera."}
+                  </p>
                 )}
               </div>
               {doc.status === "sparad" && (

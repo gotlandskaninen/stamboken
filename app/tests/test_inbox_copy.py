@@ -618,10 +618,64 @@ class TestDigitalCertificatePhoto(CopyTest):
                 self.refused(self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format=fmt))
                 resp = self.patch(item, document, cert_format=fmt)
                 self.assertEqual(resp.status_code, 409, resp.get_json())
-                self.assertIn("kontakta admin, som tar bort kopian", resp.get_json()["detail"])
+                self.assertIn("med Ta bort kopian", resp.get_json()["detail"])
         stored = db.InboxDocument.get_by_id(document.id)
         self.assertEqual((stored.public_path, stored.cert_format), (path, None))  # the copy before stays as it was
         self.assertTrue(close(self.served(), (0, 0, 0)))
+
+    def test_a_tab_that_saw_another_format_dismisses_nothing(self):
+        """Codex r5: Avfärda in a stale tab does not undo a format corrected meanwhile, nor close the item."""
+        item, document = self.saved_document()
+        self.patch(item, document, cert_format="handskrivet")  # corrected in another tab
+        resp = self.patch(item, document, cert_format="digitalt_v2", dismissed=True, seen_cert_format=None)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        stored = db.InboxDocument.get_by_id(document.id)
+        self.assertEqual((stored.cert_format, stored.done_at), ("handskrivet", None))
+        self.assertEqual(self.reload(item).state, "tagen")
+        self.assertEqual(self.patch(item, document, seen_cert_format="handskrivet").status_code, 400)  # nothing to do
+        resp = self.patch(item, document, cert_format="digitalt_v2", dismissed=True, seen_cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.reload(item).state, "klar")
+
+    def test_a_manager_takes_the_copy_off_and_the_sender_sees_which_photo_was_dismissed(self):
+        """Jonas 2026-12-09: "Ta bort kopian", and in Mina inskick each dismissed certificate by its number."""
+        self.login("owner")
+        photos = ("1.jpg", encoded(red_over_blue())), ("2.jpg", encoded(paper_photos.paper()))
+        resp = self.upload(*photos, accept_warnings="1")
+        item = db.InboxItem.get_by_id(resp.get_json()["item"]["id"])
+        first, second = item.documents.order_by(db.InboxDocument.id)
+        self.login("hjalp")
+        self.post(f"/{item.id}/ta")
+        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "P-1"}
+        body["paper_number"] = "G1-2112"
+        self.assertEqual(self.post(f"/{item.id}/dokument/{first.id}/spara", **body).status_code, 200)
+        self.assertEqual(self.mask(item, first, mask_rects=self.BOTTOM_HALF).status_code, 200)
+        self.assertEqual(self.patch(item, second, cert_format="v1_pdf", dismissed=True).status_code, 200)
+        self.assertEqual(self.reload(item).state, "klar")
+
+        def mine():
+            self.login("owner")
+            (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+            return shown["status"], shown["dismissed"], shown["individuals"]
+
+        dismissed = {"n": 2, "doc_type": "intyg", "digital": True}
+        self.assertEqual(mine(), ("delvis_avfardat", [dismissed], ["G1-2112"]))
+
+        url = f"/api/v2/inkorg/{item.id}/dokument/{first.id}/kopia"
+        self.login("hjalp")
+        self.assertEqual(self.client.delete(url, json={"cert_format": "digitalt_v2"}).status_code, 403)
+        self.login("man")
+        self.assertEqual(self.client.delete(url, json={"cert_format": "handskrivet"}).status_code, 400)
+        self.assertIsNotNone(db.InboxDocument.get_by_id(first.id).public_path)
+        resp = self.client.delete(url, json={"cert_format": "digitalt_v2"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        stored = db.InboxDocument.get_by_id(first.id)
+        self.assertEqual((stored.public_path, stored.cert_format), (None, "digitalt_v2"))
+        self.assertEqual(resp.get_json()["document"]["status"], "avfardad")
+        event = self.reload(item).events.where(db.InboxEvent.kind == "kopia_borttagen").get()
+        self.assertEqual(event.detail, {"document": first.id, "format": "digitalt_v2"})
+        self.assertEqual(self.client.get("/api/v2/individual/G1-2112/paper-certificate").status_code, 404)
+        self.assertEqual(mine(), ("avfardat", [{**dismissed, "n": 1}, dismissed], ["G1-2112"]))
 
 
 def old_turn(image, rotation, straighten=0):

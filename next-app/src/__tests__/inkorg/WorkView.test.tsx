@@ -17,6 +17,7 @@ const actions = vi.hoisted(() => ({
   confirmMask: vi.fn(),
   findPaper: vi.fn(),
   reinterpretDocument: vi.fn(),
+  removeCopy: vi.fn(),
   takeItem: vi.fn(),
   undoAssignment: vi.fn(),
   updateDocument: vi.fn(),
@@ -370,7 +371,7 @@ describe("WorkView: masking", () => {
         expect(actions.updateDocument).toHaveBeenLastCalledWith(
           12,
           31,
-          { cert_format, dismissed: true },
+          { cert_format, dismissed: true, seen_cert_format: cert_format },
           "prod",
         ),
       );
@@ -387,16 +388,21 @@ describe("WorkView: masking", () => {
       expect(actions.updateDocument).toHaveBeenLastCalledWith(
         12,
         31,
-        { cert_format: "digitalt_v2", dismissed: true },
+        {
+          cert_format: "digitalt_v2",
+          dismissed: true,
+          seen_cert_format: "handskrivet",
+        },
         "prod",
       ),
     );
     expect(actions.confirmMask).not.toHaveBeenCalled();
   });
 
-  it("leaves a copy made before as it is when a redo names a digital format", () => {
+  it("lets a manager take a copy made before off, asked on the page, and tells a helper whom to ask", async () => {
+    actions.removeCopy.mockResolvedValue(ok(doc({ status: "avfardad" })));
     const done = doc({ status: "klar", has_copy: true, mask_rects: [] });
-    render(
+    const { unmount } = render(
       view(
         item({ state: "klar", assigned_to: other, documents: [done] }),
         boss,
@@ -407,13 +413,32 @@ describe("WorkView: masking", () => {
       target: { value: "v1_pdf" },
     });
     expect(
-      screen.getByText(/Kopian som redan ligger på kaninen ändras inte/),
+      screen.getByText(/Ta bort kopian som redan ligger på kaninen/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Avfärda" })).toBeNull();
+    for (const name of ["Avfärda", "Bekräfta maskningen och nästa"])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort kopian" }));
+    expect(actions.removeCopy).not.toHaveBeenCalled(); // asked first, not with a browser dialog
     expect(
-      screen.queryByRole("button", { name: "Bekräfta maskningen och nästa" }),
-    ).toBeNull();
-    expect(screen.getByRole("button", { name: "Avbryt" })).toBeInTheDocument();
+      screen.getByText(/Kopian tas bort från kaninsidan/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Behåll kopian" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort kopian" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ja, ta bort kopian" }));
+    await waitFor(() =>
+      expect(actions.removeCopy).toHaveBeenCalledWith(12, 31, "v1_pdf", "prod"),
+    );
+    expect(actions.removeCopy).toHaveBeenCalledTimes(1);
+    unmount();
+    // the handler, a helper, may redo the copy but not take it off
+    render(view(item({ documents: [{ ...done, status: "sparad" }] })));
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "digitalt_v2" },
+    });
+    expect(
+      screen.getByText(/Be genbanksansvarig ta bort kopian/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ta bort kopian" })).toBeNull();
   });
 
   it("keeps the black boxes stored on a new certificate's copy, and draws no frame", async () => {
@@ -1383,6 +1408,29 @@ describe("ReportPhotoCheck's buttons", () => {
 
   beforeEach(() => {
     actions.reinterpretDocument.mockResolvedValue({ ok: true, data: {} });
+  });
+
+  it("dismisses a photo whose format is a digital certificate without a check (Codex r5)", async () => {
+    const plain = photoItem();
+    render(view(plain));
+    expect(screen.queryByRole("button", { name: "Avfärda" })).toBeNull();
+    cleanup();
+    const digital = photoItem();
+    digital.documents[0] = { ...digital.documents[0], cert_format: "v1_pdf" };
+    render(view(digital));
+    expect(
+      screen.getByText(/Formatet är ett digitalt intyg/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Avfärda" }));
+    await waitFor(() =>
+      expect(actions.updateDocument).toHaveBeenCalledWith(
+        12,
+        31,
+        { dismissed: true, seen_cert_format: "v1_pdf" },
+        "prod",
+      ),
+    );
+    expect(actions.checkReportPhoto).not.toHaveBeenCalled();
   });
 
   it("Kontrollera igen in the masking brings the comparison back for a new outcome", async () => {

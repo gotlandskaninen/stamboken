@@ -6,6 +6,8 @@ export type InskickStatus =
   | "under_arbete"
   | "fragat"
   | "klart"
+  | "avfardat"
+  | "delvis_avfardat"
   | "avslutat";
 
 export interface Inskick {
@@ -20,6 +22,21 @@ export interface Inskick {
   exchange?: InskickMessage[];
   /** We wait for the sender's answer: the item is incomplete, or the last question went to them. */
   waiting_for_you?: boolean;
+  /** The documents dismissed, numbered as they came in; digital: a photo of a certificate in Stamboken already. */
+  dismissed?: { n: number; doc_type: string; digital: boolean }[];
+}
+
+/** "Intyg 2: Avfärdat. …": which photo of the item was dismissed, and why when it was a digital certificate. */
+export function dismissedText(d: {
+  n: number;
+  doc_type: string;
+  digital: boolean;
+}) {
+  const what = d.doc_type === "intyg" ? "Intyg" : "Bild";
+  const why = d.digital
+    ? " Intyget finns redan digitalt i Stamboken, så fotot behövs inte."
+    : "";
+  return `${what} ${d.n}: Avfärdat.${why}`;
 }
 
 /** One mail of ours to the sender (`fraga`) or one of the sender's answers (`svar`; null text: none, e.g. only photos). */
@@ -79,6 +96,8 @@ export const STATUS_TEXT: Record<InskickStatus, string> = {
   under_arbete: "Under arbete",
   fragat: "Vi har frågat dig något",
   klart: "Klart",
+  avfardat: "Avfärdat",
+  delvis_avfardat: "Delvis avfärdat",
   avslutat: "Avslutat",
 };
 
@@ -87,6 +106,8 @@ export const STATUS_BADGE: Record<InskickStatus, string> = {
   under_arbete: "sb-badge-himmel",
   fragat: "sb-badge-lera",
   klart: "sb-badge-mossa",
+  avfardat: "sb-badge-lera",
+  delvis_avfardat: "sb-badge-lera",
   avslutat: "",
 };
 

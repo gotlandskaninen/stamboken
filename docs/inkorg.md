@@ -325,8 +325,9 @@ dokumentet. Andra poster har inte nyckeln.
   avfärdas (Jonas 2026-12-08, samma regel som `…/spara` i #446). Alla andra format, och ett som inte
   är angivet, maskas innan kopian syns. Det gäller också foton från årsrapporten och
   registreringsdialogen. En årsblankett blir aldrig en kopia på en kanin: bara `intyg` maskas.
-  Har dokumentet redan en kopia svarar `PATCH` 409 på ett digitalt format, och kopian står kvar tills
-  admin tar bort den (`DELETE …/kopia`, som inte har någon knapp i arbetsvyn).
+  Har dokumentet redan en kopia svarar `PATCH` 409 på ett digitalt format. Genbanksansvarig tar då
+  bort kopian med "Ta bort kopian" i arbetsvyn (`DELETE …/kopia` med formatet), och dokumentet räknas
+  som avfärdat.
 - `rotation`: 0, 90, 180 eller 270 grader medurs, så att intyget står rätt.
 - `straighten`: grader medurs som fotot rätas upp med efter `rotation`, från −15 till 15 med en
   decimal; 0 för ett foto som inte rätats upp. Kopian, tolkningen och utsnittet till uppfödaren
@@ -433,7 +434,7 @@ avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret)
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
-| `kopia_borttagen` | `{"document": 31}`; den maskade kopian togs bort (`…/kopia`) |
+| `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`), med dokumentets format efteråt |
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
 | `matrikel_andrad` | `{"falt": ["konto", "epost"], "hoppade": ["telefon"], "submission_id": 12}`; en årsblankett ändrade uppgifter i matrikeln (`falt`) eller hoppade över dem, eftersom matrikeln ändrats efter blankettens datum (`hoppade`). Bara fältnamnen, aldrig värdena |
 
@@ -784,6 +785,7 @@ Stamboken (numren tas då bort, se [Dokument](#dokument)).
 | `mask_rects` | `null` eller en lista med högst 20 rektanglar, se [Maskning](#maskning-och-kopian-på-kaninen) |
 | `waiting_for` | `null`, `[]` eller en lista med ett eller två individnummer (till exempel `G1-2431`) som inte finns i Stamboken än |
 | `dismissed` | `true` avfärdar dokumentet (klart utan att något sparas, till exempel ett foto som inte är ett intyg); `false` ångrar det, om inget har sparats från dokumentet |
+| `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och inget ändras, så att en flik som laddades före en rättelse inte avfärdar det rättade fotot. Räknas inte som ett fält som ändras |
 
 När dokumentet har en kopia nekas `rotation`, `straighten`, `mask_rects` och `doc_type` (409): kopian görs bara om
 med `…/maskning`. Detsamma gäller `cert_format` som byter mellan det nya intyget och ett annat format,
@@ -871,15 +873,15 @@ Ett foto från årsrapporten är jämfört med kaninen som registrerades från d
 `{"outcome": "stammer"}` eller `{"outcome": "rattat"}` (handläggaren har rättat kaninen efter
 intyget). Händelsen `kontrollerad` loggas, men dokumentet blir inte klart och posten stängs inte:
 kopian på kaninen visas först när kön har maskat fotot (Jonas 2026-12-07), och `…/maskning` gör
-kopian, gör dokumentet klart och stänger posten som när en vanlig posts sista dokument är klart.
-Kontrollen kan göras om innan dess ("Kontrollera igen" i maskningen); den senaste gäller (`checked`
+kopian, gör dokumentet klart och stänger posten som när en vanlig posts sista dokument är klart. Ett
+foto av ett digitalt intyg maskas aldrig: det avfärdas (`PATCH` `dismissed`), också utan kontroll, och
+det stänger posten. Kontrollen kan göras om innan dess ("Kontrollera igen" i maskningen); den senaste gäller (`checked`
 på dokumentet). En händelse `kanin_rattad` eller `registrering_angrad` på posten efter kontrollen
 (#429: en rättelse av det pappret visar, eller en ångrad registrering) gör fotot okontrollerat igen
 (`CHECK_UNDONE_BY`, `report_checks`). Postens detalj har `registered`: kaninen som den
 registrerades, med samma nycklar som intygsformuläret. "Öppna igen" (`…/lage` till `tagen`) på ett
 sådant foto gör dokumentet oklart igen; `checked` finns kvar, så arbetsvyn visar maskningen. Är
-originalet raderat svarar "Öppna igen" 409: utan originalet går fotot inte att maska, och bara
-maskningen stänger posten.
+originalet raderat svarar "Öppna igen" 409: utan originalet går fotot inte att maska eller se.
 
 **Vem:** handläggaren (posten tagen). Admin, genbanksansvarig och genbankshjälpare i postens
 genbank kan ta posten, som andra poster.
@@ -1307,7 +1309,8 @@ fotot utanför ramen.
 
 Bekräftar vridningen, upprätningen, rektanglarna och ramen tillsammans och gör kopian av just dem.
 För ett foto från årsrapporten eller registreringsdialogen kommer maskningen efter `…/kontrollerad`:
-arbetsvyn visar den när `checked` är satt, och den stänger posten. Utan en kontroll som gäller svarar
+arbetsvyn visar den när `checked` är satt, och den stänger posten (ett foto av ett digitalt intyg
+avfärdas i stället, se ovan). Utan en kontroll som gäller svarar
 maskningen 409, också när en genbanksansvarig gör om kopian. Arbetsvyn bekräftar maskningen först
 när fotot har visats. `matches_registry` kräver att dokumentet sparades med både intygsnummer och
 individnummer; ett foto från årsrapporten som sparades före #463 saknar individnumret och kan
@@ -1688,7 +1691,7 @@ ska kunna kvittera någons notiser.
     {"id": 12, "status": "klart", "received_at": "2026-11-14T08:01:02+00:00", "herd": "G1", "documents": 2, "individuals": ["G1-2511"],
      "sex_change": null, "exchange": [{"kind": "fraga", "at": "2026-11-15T09:00:00+00:00", "text": "Vilket år?"},
                                       {"kind": "svar", "at": "2026-11-15T12:00:00+00:00", "text": "2025."}],
-     "waiting_for_you": false}
+     "waiting_for_you": false, "dismissed": [{"n": 2, "doc_type": "intyg", "digital": true}]}
   ]
 }
 ```
@@ -1698,7 +1701,9 @@ ska kunna kvittera någons notiser.
 | `mottaget` | Mottaget | `ny` |
 | `under_arbete` | Under arbete | `tagen`, `vantar_foralder`, `hos_genbanksansvarig` |
 | `fragat` | Vi har frågat dig något | `vantar_uppfodare`, `ofullstandig` |
-| `klart` | Klart | `klar` |
+| `klart` | Klart | `klar`, inget dokument avfärdat |
+| `delvis_avfardat` | Delvis avfärdat | `klar`, något men inte alla dokument avfärdade |
+| `avfardat` | Avfärdat | `klar`, alla dokument avfärdade |
 | `avslutat` | Avslutat | `dubblett`, `skrap` |
 
 `individuals` är numren på kaninerna som sparats från inskicket, eller kaninen ett byte av kön gäller;
@@ -1724,6 +1729,13 @@ markerades ofullständig, och `svar` är uppladdarens svar.
   Gallringen tar texten och vem som svarade.
 - Svaret har inga fält för namn, handläggare eller adresser. Texten visas som den mejlades, så det
   som handläggaren skrev i frågan syns för uppladdaren.
+- `dismissed` är de avfärdade dokumenten (Jonas 2026-12-09), numrerade i den ordning de kom in, så att
+  uppladdaren ser vilket det gäller: `n`, `doc_type` och `digital`. `digital` är `true` för ett foto
+  av ett digitalt intyg (`cert_format` `digitalt_v2` eller `v1_pdf`). Sidan skriver "Intyg 2:
+  Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte." och utan `digital` bara
+  "Intyg 2: Avfärdat.". Ett dokument räknas som avfärdat när det avfärdades (`PATCH` `dismissed`) eller
+  fick sin kopia borttagen (`…/kopia`); ett foto från årsrapporten som stängdes vid kontrollen före
+  #463 räknas inte. Ett köp som anmäldes med foto har inga sådana rader: fotot tittas bara på.
 - `waiting_for_you` är `true` när vi väntar på uppladdarens svar: posten är markerad ofullständig,
   eller den senaste frågan gick till uppladdaren. Sidan ber om ett svar bara då. `fragat` räcker
   inte, eftersom läget är detsamma när frågan gick till uppfödaren.
@@ -2064,8 +2076,11 @@ dokumentet inte hör till den.
 ### `DELETE /api/v2/inkorg/{id}/dokument/{dok}/kopia`
 
 Tar bort dokumentets maskade kopia, till exempel när den är dåligt maskad och originalet är raderat,
-så att `…/maskning` inte kan göra om den. Kopian försvinner från kaninens sida och filen raderas efter
-commit. Händelsen `kopia_borttagen` loggas, utan fritext.
+så att `…/maskning` inte kan göra om den, eller när fotot visar ett digitalt intyg (knappen "Ta bort
+kopian" i arbetsvyn, efter en fråga på sidan). Kopian försvinner från kaninens sida och filen raderas
+efter commit, och dokumentet räknas som avfärdat. Valfri kropp `{"cert_format": "digitalt_v2"}` eller
+`"v1_pdf"` sparar formatet med (400 för ett annat). Händelsen `kopia_borttagen` loggas med formatet,
+utan fritext.
 
 **Vem:** genbanksansvarig för kaninens genbank och admin, i alla lägen. Bekräftelsen
 (`verified_at`, `verified_by`) tas bort med kopian.

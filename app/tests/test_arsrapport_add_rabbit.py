@@ -1146,6 +1146,20 @@ class TestReportPhotoCheck(AddRabbitTest):
         shown = inbox.item_detail(self.reload(self.item_id), self.manager)["documents"][0]
         self.assertEqual(shown["status"], "avfardad")  # not "klar": a report photo is done once copied
 
+    def test_a_photo_is_dismissed_without_a_check_and_an_old_one_closed_at_its_check_stays_klar(self):
+        """Codex r5: Avfärda before Stämmer or Rättat; a photo closed at its check before #463 was not dismissed."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        url = f"/api/v2/inkorg/{self.item_id}/dokument/{self.document.id}"
+        dismissed = self.client.patch(url, json={"cert_format": "digitalt_v2", "dismissed": True})
+        self.assertEqual(dismissed.status_code, 200, dismissed.get_data(as_text=True))
+        item = self.reload(self.item_id)
+        self.assertEqual(item.state, "klar")
+        self.assertFalse(item.events.where(db.InboxEvent.kind == "kontrollerad").exists())
+        self.assertEqual(inbox.item_detail(item, self.manager)["documents"][0]["status"], "avfardad")
+        db.InboxEvent.delete().where(db.InboxEvent.kind == "dokument").execute()  # as the check closed it before #463
+        self.assertEqual(inbox.item_detail(item, self.manager)["documents"][0]["status"], "klar")
+
     def test_a_photo_whose_original_is_gone_is_not_reopened(self):
         """Codex r2 (#463): only the masking closes a report photo, and it needs the original: the item stays closed."""
         self.login("man")

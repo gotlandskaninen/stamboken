@@ -110,6 +110,8 @@ CERT_FORMATS = ("handskrivet", "datorskrivet", "v1_pdf", "intyg_b", "digitalt_v2
 # It is in Stamboken already: a photo of one is never saved (#446) nor copied onto the rabbit (Jonas 2026-12-08).
 DIGITAL_FORMATS = {"v1_pdf": "Utskriven PDF", "digitalt_v2": "Digitalt med QR-kod"}
 DIGITAL_COPY = "Ett foto av ett digitalt intyg blir ingen kopia på kaninen: avfärda dokumentet."
+# A copy made before the format was known: a manager takes it off (…/kopia)
+COPY_MADE = "Ett digitalt intyg blir ingen kopia: genbanksansvarig tar bort kopian med Ta bort kopian."
 # A new certificate has no boxes for the seller and the buyer: its copy may be the whole photo (Jonas 2026-12-08).
 # Any other format, or none, needs a frame, a box or "no_personal_data".
 WHOLE_COPY_FORMATS = ("intyg_b",)
@@ -744,7 +746,7 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
     if reopened and not manages(user, item.genebank_id):
         raise InboxError(403, "Bara genbanksansvarig och admin kan öppna en stängd post.")
     if reopened and report_photo(item) and item.documents.where(InboxDocument.original_path.is_null(True)).exists():
-        # only its masking closes a report photo, and that needs the original (Codex r2, #463)
+        # a report photo is masked (or dismissed) only with its original to look at (Codex r2, #463)
         raise InboxError(409, "Originalet till fotot är raderat, så posten kan inte öppnas igen.")
     if not reopened:
         require_handler(item, user)
@@ -957,8 +959,13 @@ def _straighten(value):
 
 
 def update_document(item, document, user, changes):
-    """PATCH …/dokument/<id>: what the handler says about one image."""
+    """PATCH …/dokument/<id>: what the handler says about one image. seen_cert_format, the format the caller's view
+    showed as stored: changed since, nothing is changed (a stale tab dismissing a corrected photo)."""
     require_handler(item, user)
+    changes = dict(changes)
+    seen = changes.pop("seen_cert_format", ...)
+    if seen is not ... and seen != document.cert_format:
+        raise InboxError(409, "Intygets format har ändrats sedan sidan laddades. Ladda om sidan.")
     if not changes or set(changes) - set(DOCUMENT_FIELDS):
         raise InboxError(400, f"Ändra något av {', '.join(DOCUMENT_FIELDS)}.")
     if document.public_path and COPY_FIELDS & set(changes):
@@ -972,7 +979,7 @@ def update_document(item, document, user, changes):
     if "cert_format" in changes and changes["cert_format"] not in (None, *CERT_FORMATS):
         raise InboxError(400, f"cert_format är null eller en av {', '.join(CERT_FORMATS)}.")
     if document.public_path and changes.get("cert_format") in DIGITAL_FORMATS:
-        raise InboxError(409, "Kopian är gjord. Är fotot ett digitalt intyg, kontakta admin, som tar bort kopian.")
+        raise InboxError(409, f"Kopian är gjord. {COPY_MADE}")
     if document.public_path and "cert_format" in changes and _whole(changes["cert_format"]) != _whole(document):
         raise InboxError(409, "Kopian är gjord. Byt formatet med Gör om maskningen, så görs kopian om.")
     if "rotation" in changes:
@@ -1126,8 +1133,9 @@ def confirm_mask(
     if cert_format is not ... and cert_format not in (None, *CERT_FORMATS):
         raise InboxError(400, f"cert_format är null eller en av {', '.join(CERT_FORMATS)}.")
     fmt = document.cert_format if cert_format is ... else cert_format
-    if fmt in DIGITAL_FORMATS:  # whatever is masked, and a copy made before stays as it is
-        raise InboxError(409, f"Formatet är {DIGITAL_FORMATS[fmt]}. {DIGITAL_COPY}")
+    if fmt in DIGITAL_FORMATS:  # whatever is masked; a copy made before stays until …/kopia takes it off
+        why = COPY_MADE if document.public_path else DIGITAL_COPY
+        raise InboxError(409, f"Formatet är {DIGITAL_FORMATS[fmt]}. {why}")
     rotation, rects = _rotation(rotation), _rects(rects)
     if straighten is None and document.straighten:  # the boxes may have been drawn at another angle
         raise InboxError(400, "Ange straighten: vinkeln som rutorna och ramen ritades i.")
@@ -1182,20 +1190,24 @@ def confirm_mask(
     return replaced
 
 
-def remove_copy(item, document, user):
+def remove_copy(item, document, user, cert_format=None):
     """
     DELETE …/kopia: the masked copy comes off the rabbit (a badly masked one, with the original gone, cannot be
-    made again). The caller holds the item's lock, and removes the returned file after the commit.
+    made again; a photo of a digital certificate, whose format then comes along). The document counts as dismissed.
+    The caller holds the item's lock, and removes the returned file after the commit.
     """
     genebank = held_in(document.individual).genebank_id if document.individual_id else item.genebank_id
     if not manages(user, genebank):  # the rabbit's genebank: an item without one is any manager's
         raise InboxError(403, "Bara genbanksansvarig och admin kan ta bort en kopia.")
+    if cert_format is not None and cert_format not in DIGITAL_FORMATS:
+        raise InboxError(400, f"cert_format är null eller en av {', '.join(DIGITAL_FORMATS)}.")
     if document.public_path is None:
         raise InboxError(409, "Dokumentet har ingen kopia.")
     path, document.public_path = document.public_path, None
     document.verified_at = document.verified_by = None  # the badge goes with the copy
+    document.cert_format = cert_format or document.cert_format
     document.save()
-    log_event(item, user, "kopia_borttagen", document=document.id)
+    log_event(item, user, "kopia_borttagen", document=document.id, format=document.cert_format)
     return path
 
 
@@ -1244,10 +1256,25 @@ def paper_certificate(individual):
     )
 
 
-def _document_status(document, report=False):
-    if document.done_at:  # a report photo is done once masked (confirm_mask); an old one was at its check
-        report = report and document.cert_format not in DIGITAL_FORMATS  # a digital one is dismissed, never copied
-        return "klar" if document.public_path or document.herd_tracking_id or report else "avfardad"
+def dismissed_documents(item_ids):
+    """
+    The ids of the documents of these items that were dismissed (PATCH "dismissed") or had their copy taken off
+    (…/kopia). A report photo done without a copy is one of those; an old one was closed at its check, and is not.
+    """
+    events = InboxEvent.select(InboxEvent.kind, InboxEvent.detail).where(
+        InboxEvent.item.in_(list(item_ids)), InboxEvent.kind.in_(("dokument", "kopia_borttagen"))
+    )
+    return {
+        e.detail["document"]
+        for e in events
+        if e.detail and (e.kind == "kopia_borttagen" or "dismissed" in e.detail.get("fields", []))
+    }
+
+
+def _document_status(document, report=False, dismissed=False):
+    if document.done_at:  # a report photo is done once masked (confirm_mask) or dismissed; an old one at its check
+        kept = report and not dismissed
+        return "klar" if document.public_path or document.herd_tracking_id or kept else "avfardad"
     if document.individual_id:
         return "sparad"
     return "vantar_foralder" if document.waiting_for else "ny"
@@ -1281,10 +1308,11 @@ def documents_json(documents, report=False, user=None):
         for other in query.where(InboxDocument.sha256.in_(shas)).order_by(InboxDocument.id):
             same.setdefault(other.sha256, []).append({"item_id": other.item_id, "document_id": other.id})
     checked = report_checks({d.item_id for d in documents}) if report and documents else {}
+    dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
     return [
         {
             "id": d.id,
-            "status": _document_status(d, report),
+            "status": _document_status(d, report, d.id in dismissed),
             "mime": d.mime,
             "quality": d.quality,
             "warnings": warnings(d.quality),
@@ -1368,8 +1396,8 @@ def report_checks(item_ids):
 def check_report_photo(item, document, user, outcome):
     """
     A report photo compared with its rabbit by the item's handler (4b): the outcome goes in the item's history and
-    the document waits for its masking (confirm_mask), which makes the copy and closes it. A second check before
-    that is allowed; the latest outcome counts (documents_json).
+    the document waits for its masking (confirm_mask), which makes the copy and closes it, or for its dismissal (a
+    digital certificate's photo). A second check before that is allowed; the latest outcome counts (documents_json).
     """
     if not report_photo(item):
         raise InboxError(409, "Bara ett foto som en kanin registrerades från kontrolleras så.")
@@ -1581,10 +1609,11 @@ def my_uploads(user):
     asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
     exchange = _sender_exchange(items)
     waiting = _waiting_for_sender(items)
+    dismissed = _sender_dismissed(items)
     return [
         {
             "id": item.id,
-            "status": PLAIN_STATES[item.state],
+            "status": _plain_state(item, dismissed.get(item.id, []), listed[item.id]["documents"]),
             "received_at": listed[item.id]["received_at"],
             "herd": listed[item.id]["herd"],
             "documents": listed[item.id]["documents"],
@@ -1592,9 +1621,40 @@ def my_uploads(user):
             "sex_change": asked.get(item.id),
             "exchange": exchange.get(item.id, []),
             "waiting_for_you": item.id in waiting,
+            "dismissed": dismissed.get(item.id, []),
         }
         for item in items
     ]
+
+
+def _plain_state(item, dismissed, documents):
+    """A done item with a dismissed document is not "klart" (Jonas 2026-12-09): all of them, or some."""
+    plain = PLAIN_STATES[item.state]
+    if plain != "klart" or not dismissed:
+        return plain
+    return "avfardat" if len(dismissed) == documents else "delvis_avfardat"
+
+
+def _sender_dismissed(items):
+    """
+    "Mina inskick": each item's dismissed documents, numbered as they came in ({n, doc_type, digital}), so that the
+    sender sees which one. digital: a photo of a digital certificate, which is in Stamboken already. A purchase
+    notice's photo is looked at and dismissed only, never worked: none.
+    """
+    shown = [item for item in items if item.ref_type != "kopanmalan"]
+    if not shown:
+        return {}
+    ids = dismissed_documents(item.id for item in shown)
+    report = {item.id for item in shown if report_photo(item)}
+    count, rows = {}, {}
+    documents = InboxDocument.select().where(InboxDocument.item.in_([item.id for item in shown]))
+    for document in documents.order_by(InboxDocument.id):
+        count[document.item_id] = count.get(document.item_id, 0) + 1
+        if _document_status(document, document.item_id in report, document.id in ids) == "avfardad":
+            digital = document.cert_format in DIGITAL_FORMATS
+            row = {"n": count[document.item_id], "doc_type": document.doc_type, "digital": digital}
+            rows.setdefault(document.item_id, []).append(row)
+    return rows
 
 
 def _sender_exchange(items):

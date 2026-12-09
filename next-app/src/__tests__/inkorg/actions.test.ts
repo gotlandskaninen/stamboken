@@ -11,6 +11,7 @@ import {
   reconcileDocument,
   releaseItem,
   saveCertificate,
+  removeCopy,
   takeItem,
   undoAssignment,
   updateDocument,
@@ -114,6 +115,25 @@ describe("the queue's server actions", () => {
       "prod",
     );
     expect(body(0)).toEqual({ rotation: 90, straighten: 2.5 });
+  });
+
+  it("send the format the view saw with a dismissal, and take a copy off only with a digital format", async () => {
+    await updateDocument(
+      12,
+      31,
+      { dismissed: true, seen_cert_format: "handskrivet" },
+      "prod",
+    );
+    expect(body(0)).toEqual({
+      dismissed: true,
+      seen_cert_format: "handskrivet",
+    });
+    expect((await removeCopy(12, 31, "handskrivet", "prod")).ok).toBe(false);
+    expect(api).toHaveBeenCalledTimes(1);
+    await removeCopy(12, 31, "v1_pdf", "prod");
+    expect(api.mock.calls[1][0]).toBe("/v2/inkorg/12/dokument/31/kopia");
+    expect(api.mock.calls[1][1]!.method).toBe("DELETE");
+    expect(body(1)).toEqual({ cert_format: "v1_pdf" });
   });
 
   it("pass the tab's environment to fetchApi, which refuses it when the cookie differs", async () => {

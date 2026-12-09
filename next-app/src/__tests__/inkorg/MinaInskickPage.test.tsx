@@ -115,6 +115,32 @@ describe("Mina inskick", () => {
     );
   });
 
+  it("says which certificate was dismissed and why, and the item is not Klart (Jonas 2026-12-09)", async () => {
+    api.mockResolvedValueOnce({
+      items: [
+        {
+          id: 12,
+          herd: "G1",
+          documents: 2,
+          status: "delvis_avfardat",
+          received_at: "2026-12-09T09:00:00+00:00",
+          individuals: ["G1-2512"],
+          dismissed: [{ n: 2, doc_type: "intyg", digital: true }],
+        },
+      ],
+    });
+    render(await MinaInskickPage());
+    const card = document.querySelector("#arende-12")!;
+    expect(card.textContent).toContain("Delvis avfärdat");
+    expect(card.textContent).not.toContain("Klart");
+    expect(card.textContent).toContain("Inlagd: G1-2512");
+    expect(
+      screen.getByText(
+        "Intyg 2: Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("shows the notice and an empty list when the demo API is missing", async () => {
     mode = "demo";
     vi.stubEnv("API_TEST_INTERNAL_URL", undefined);

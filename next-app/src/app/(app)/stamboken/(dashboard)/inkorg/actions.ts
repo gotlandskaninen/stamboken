@@ -5,7 +5,7 @@ import type { Mode } from "@/lib/mode";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { fetchApi, ApiError } from "@/lib/api";
 import { crops, toApiFrame } from "./image";
-import { CERT_FORMAT_LABEL, UNMASKED_FORMATS } from "./lib";
+import { CERT_FORMAT_LABEL, DIGITAL_FORMATS, UNMASKED_FORMATS } from "./lib";
 import type {
   InboxDocument,
   InboxItem,
@@ -45,6 +45,8 @@ const DOCUMENT_FIELDS = [
   "rotation",
   "straighten",
   "dismissed",
+  // the format the view showed as stored: changed since, the API changes nothing (409)
+  "seen_cert_format",
 ];
 
 const refused = (detail: string): ActionResult<never> => ({
@@ -205,6 +207,20 @@ export async function updateDocument(
     Object.entries(changes ?? {}).filter(([k]) => DOCUMENT_FIELDS.includes(k)),
   );
   return call<DocResult>(id, `/${id}/dokument/${doc}`, "PATCH", env, body);
+}
+
+/** "Ta bort kopian" (Jonas 2026-12-09): a photo of a digital certificate comes off the rabbit, with its format. */
+export async function removeCopy(
+  id: number,
+  doc: number,
+  format: string,
+  env: Mode,
+) {
+  if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
+  if (!DIGITAL_FORMATS.includes(format)) return refused("Ogiltigt format.");
+  return call<DocResult>(id, `/${id}/dokument/${doc}/kopia`, "DELETE", env, {
+    cert_format: format,
+  });
 }
 
 /** "Väntar på förälder": the parent's number on the document, then the state. */
