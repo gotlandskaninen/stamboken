@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { FormControlLabel, Switch } from "@mui/material";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import type { BevisProfile } from "@/redux/api/apiSlice";
@@ -76,10 +76,17 @@ function Choice({
   const [value, setValue] = useState(initial);
   const [pending, start] = useTransition();
   const { showSnackbar } = useSnackbar();
+  // the first choice swaps the two buttons for a switch: focus follows to the switch instead of the page
+  const toggle = useRef<HTMLInputElement>(null);
+  const [chosen, setChosen] = useState(false);
+  useEffect(() => {
+    if (chosen) toggle.current?.focus();
+  }, [chosen]);
   const change = (next: boolean) =>
     start(async () => {
       const res = await save(next);
       if (res.ok) {
+        if (value === null) setChosen(true);
         setValue(next);
         showSnackbar("Valet är sparat", "success");
       } else {
@@ -117,6 +124,7 @@ function Choice({
       label={label}
       control={
         <Switch
+          inputRef={toggle}
           checked={value}
           disabled={pending}
           onChange={(e) => change(e.target.checked)}
