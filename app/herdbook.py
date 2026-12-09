@@ -74,7 +74,7 @@ from utils import number_assets  # isort:skip
 from utils.herd_contact import ContactConflict, ContactForbidden  # isort:skip
 from utils.individual_commands import purge_command_free_text  # isort:skip
 from utils.log_masking import TokenMaskFilter  # isort:skip
-from utils.mail import purge_old_mail, send_pending  # isort:skip
+from utils.mail import purge_old_mail, send_pending, trash_sent_copies  # isort:skip
 from utils import login_code  # isort:skip
 from utils.matrikel import purge_matrikel_audit_values, purge_previous_addresses  # isort:skip
 from utils import inbox  # isort:skip
@@ -82,6 +82,7 @@ from utils.inbox import queue_digests  # isort:skip
 from utils.arsrapport_invite import send_due_invitations  # isort:skip
 from utils.arsrapport_remind import send_due_reminders, send_due_unanswered, send_missing_questions  # isort:skip
 from utils import inbox_gmail  # isort:skip
+from utils.gmail import Gmail  # isort:skip
 from utils import inbox_purge  # isort:skip
 from utils import buyer_contact  # isort:skip
 from utils import sale_request  # isort:skip
@@ -424,6 +425,16 @@ def _read_gmail():
             inbox_gmail.run()
     except Exception:  # pylint: disable=broad-except
         APP.logger.exception("Reading the Gmail mailbox failed")
+    finally:
+        genetics.ps._close_db_connection()  # pylint: disable=protected-access
+
+
+def _trash_sent_copies():
+    """Nightly leader job (docs/mejl.md, "Kopian i Skickat"), built as _send_mail: it closes its thread's connection."""
+    try:
+        APP.logger.info("Trashed %s mail copies in Sent", trash_sent_copies(Gmail.from_settings()))
+    except Exception:  # pylint: disable=broad-except
+        APP.logger.exception("Trashing the mail copies in Sent failed")
     finally:
         genetics.ps._close_db_connection()  # pylint: disable=protected-access
 
@@ -3326,6 +3337,18 @@ def initialize_app():
         if settings.gmail.mode == "on":
             scheduler.add_job(
                 _read_gmail, trigger="interval", minutes=5, id="inbox_gmail", max_instances=1, coalesce=True
+            )
+            # The copies of our mail in its Sent go to the trash (docs/mejl.md, "Kopian i Skickat"), after the
+            # nightly purges that mark them; idempotent, so a late leader still runs it.
+            scheduler.add_job(
+                _trash_sent_copies,
+                "cron",
+                hour=4,
+                minute=10,
+                id="sent_copy_trash",
+                max_instances=1,
+                coalesce=True,
+                misfire_grace_time=3600,
             )
         # Wakes the intake queue's items still waiting for a registered parent, which a save skipped as locked.
         scheduler.add_job(

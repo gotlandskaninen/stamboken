@@ -86,8 +86,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # + the queue item a request was made from, sale_request.inbox_item_id (65) + the key that lets a retry of a
 # registration find its rabbit, individual.registration_key (66) + the seller's choice to print their contact on a
 # sales certificate, hbuser.contact_on_bevis, and the main member's yes for the family,
-# membership.bevis_family_allowed_by (67).
-CURRENT_SCHEMA_VERSION = 67
+# membership.bevis_family_allowed_by (67) + the mark that a mail's copy in the mailbox's Sent is to be trashed,
+# mail_message.trash_sent_copy (68).
+CURRENT_SCHEMA_VERSION = 68
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2458,6 +2459,8 @@ class MailMessage(BaseModel):
     last_error = TextField(null=True)
     created_at = TimestampTZField(default=_utcnow)
     created_by = ForeignKeyField(User, null=True, on_delete="SET NULL", column_name="created_by")
+    # forget_recipient: the copy in the mailbox's Sent goes to the trash in the next night (mail.trash_sent_copies)
+    trash_sent_copy = BooleanField(default=False, constraints=[SQL("DEFAULT false")])
 
     class Meta:
         table_name = "mail_message"
@@ -5487,6 +5490,16 @@ def migrate_66_to_67():
         ).execute()
 
 
+def migrate_67_to_68():
+    """mail_message.trash_sent_copy: forget_recipient marks the mails whose copy in Sent is to be trashed."""
+    with DATABASE.atomic():
+        if "trash_sent_copy" not in {c.name for c in DATABASE.get_columns("mail_message")}:
+            DATABASE.execute_sql("ALTER TABLE mail_message ADD COLUMN trash_sent_copy BOOLEAN NOT NULL DEFAULT false")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=68, comment="mail_message.trash_sent_copy", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6025,6 +6038,7 @@ MIGRATIONS = {
     (64, 65): migrate_64_to_65,  # sale_request.inbox_item_id
     (65, 66): migrate_65_to_66,  # individual.registration_key
     (66, 67): migrate_66_to_67,  # hbuser.contact_on_bevis, membership.bevis_family_allowed_by
+    (67, 68): migrate_67_to_68,  # mail_message.trash_sent_copy
 }
 
 

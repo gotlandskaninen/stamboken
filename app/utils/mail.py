@@ -805,14 +805,15 @@ def forget_recipient(kind, recipient_id):
     """
     Called by the jobs that delete a recipient source: no trace of the address stays in the queue, and mail not
     yet sent is cancelled. One being built or sent right now loses its claim, so the sender does not send it
-    (_renew) and does not write the address hash back (_finish). Returns the number of rows.
+    (_renew) and does not write the address hash back (_finish). The copies in the mailbox's Sent go to the trash
+    the next night (trash_sent_copies). Returns the number of rows.
     """
     rows = (MailMessage.recipient_kind == kind) & (MailMessage.recipient_id == recipient_id)
     MailMessage.update(status="cancelled", claim_token=None, claimed_at=None, last_error="mottagaren är raderad").where(
         rows & MailMessage.status.in_(("queued", "sending"))
     ).execute()
-    # a dedupe_key may hold the address's HMAC
-    return MailMessage.update(address_hash=None, dedupe_key=None).where(rows).execute()
+    # a dedupe_key may hold the address's HMAC; every row is marked, as one cancelled just now may have gone out
+    return MailMessage.update(address_hash=None, dedupe_key=None, trash_sent_copy=True).where(rows).execute()
 
 
 def purge_old_mail(now):
@@ -821,6 +822,30 @@ def purge_old_mail(now):
         cutoff = now - RETENTION
         BuyerInvitation.delete().where(BuyerInvitation.created_at < cutoff).execute()
         return MailMessage.delete().where(MailMessage.created_at < cutoff).execute()
+
+
+def trash_sent_copies(gmail):
+    """
+    Google keeps a copy of every mail the relay takes in the mailbox's Sent (comprehensive mail storage, #455). The
+    nightly job moves ours to Gmail's trash, which empties itself after 30 days: a forgotten recipient's
+    (forget_recipient) the night after, and every one once it is as old as the queue keeps its rows (RETENTION).
+    Only our Message-ID (message_id), from any environment, says a copy is ours: mail a person wrote in the mailbox
+    is never touched. A failed call leaves what is left for the next night. Returns the number trashed.
+    """
+    trashed = 0
+    marked = MailMessage.select(MailMessage.id).where(MailMessage.trash_sent_copy).order_by(MailMessage.id)
+    for (row_id,) in list(marked.tuples()):
+        for found in gmail.labelled("SENT", f"rfc822msgid:{message_id(row_id)[1:-1]}"):  # every attempt's copy
+            gmail.trash(found)
+            trashed += 1
+        MailMessage.update(trash_sent_copy=False).where(MailMessage.id == row_id).execute()
+    # shortcut: what a person wrote in the mailbox and is that old is read again every night; add a date window
+    # (newer_than) if Sent fills up with it.
+    for found in gmail.labelled("SENT", f"older_than:{RETENTION.days}d"):
+        if _MESSAGE_ID.fullmatch(gmail.header(found, "Message-ID") or ""):
+            gmail.trash(found)
+            trashed += 1
+    return trashed
 
 
 # --- Status views ---

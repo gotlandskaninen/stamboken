@@ -86,10 +86,14 @@ class Gmail:
             raise
         return list(dict.fromkeys(ids)), newest
 
-    def labelled(self, label_id="INBOX"):
-        """The ids of every message with the label, oldest first (those in SPAM or the trash only for that label)."""
+    def labelled(self, label_id="INBOX", query=None):
+        """
+        The ids of every message with the label, oldest first (those in SPAM or the trash only for that label), and
+        matching the Gmail search `query` when there is one.
+        """
         ids = []
-        for page in self._pages("messages", {"labelIds": label_id, "maxResults": 500}):
+        params = {"labelIds": label_id, "maxResults": 500, **({"q": query} if query else {})}
+        for page in self._pages("messages", params):
             ids += [message["id"] for message in page.get("messages", [])]
         return ids[::-1]
 
@@ -105,6 +109,13 @@ class Gmail:
         raw = found["raw"]
         found["raw"] = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
         return found
+
+    def header(self, message_id, name):
+        """The value of one header of a message, or None when the message is gone or has no such header."""
+        params = {"format": "metadata", "metadataHeaders": name}
+        found = self._call("GET", f"messages/{message_id}", missing_ok=True, params=params) or {}
+        headers = found.get("payload", {}).get("headers", [])
+        return next((h["value"] for h in headers if h["name"].lower() == name.lower()), None)
 
     def label(self, name):
         """The id of the user label `name`, created when missing."""
