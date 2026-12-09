@@ -26,6 +26,12 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   getColors: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+// The signed-in user: the herd's own by default, who may attest a digital certificate
+const userNow = vi.hoisted(() => ({ is_owner: ["G1"] as string[] | null }));
+vi.mock("@/lib/user-context", () => ({
+  useUser: () => userNow,
+  useOptionalUser: () => null, // the check page hint, as without a provider
+}));
 
 const parent = (number: string, name: string, sex: string) => ({
   number,
@@ -81,6 +87,7 @@ const suggestion = {
 };
 
 afterEach(() => {
+  userNow.is_owner = ["G1"];
   cleanup();
   sessionStorage.clear();
   vi.clearAllMocks();

@@ -38,9 +38,16 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 }));
 const modeNow = vi.hoisted(() => ({ value: "prod" }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => modeNow.value }));
+// The signed-in user: the herd's own by default, who may attest a digital certificate
+const userNow = vi.hoisted(() => ({ is_owner: ["G1"] as string[] | null }));
+vi.mock("@/lib/user-context", () => ({
+  useUser: () => userNow,
+  useOptionalUser: () => null, // the check page hint, as without a provider
+}));
 
 afterEach(() => {
   modeNow.value = "prod";
+  userNow.is_owner = ["G1"];
   cleanup();
   sessionStorage.clear();
   vi.clearAllMocks();
@@ -730,6 +737,38 @@ describe("RegisterRabbitDialog with a roster row", () => {
     expect(options.map((o) => o.textContent)).toEqual(["Papper", "Digitalt"]);
     expect(options.every((o) => o.getAttribute("aria-disabled") === null)).toBe(
       true,
+    );
+  });
+
+  it("offers no digital certificate in a herd the user does not belong to, such as the genebank manager's view of a member's herd", () => {
+    userNow.is_owner = ["G2"];
+    renderRow();
+    // the server answers digital_certificate_forbidden (403): paper is the choice, and the dialog says why
+    expect(screen.queryByText("Digitalt")).toBeNull();
+    fireEvent.mouseDown(screen.getByText("Papper"));
+    const options = screen.getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Papper", "Digitalt"]);
+    expect(options[0].getAttribute("aria-disabled")).toBeNull();
+    expect(options[1].getAttribute("aria-disabled")).toBe("true");
+    expect(
+      screen.getByText(/Bara den som har tillgång till besättningen/),
+    ).toBeTruthy();
+  });
+
+  it("brings a refusal into view: it shows above the form, far from the button", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "Åtkomst nekad",
+      errorStatus: 403,
+    });
+    renderRow();
+    fireEvent.click(save());
+    const alert = await screen.findByText("Åtkomst nekad");
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(alert.closest('[role="alert"]')).toBe(
+      scrollIntoView.mock.contexts[0],
     );
   });
 

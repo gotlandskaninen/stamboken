@@ -645,6 +645,7 @@
     "certificatePaper": "Papper",
     "certificateDigital": "Digitalt",
     "certificateAttester": "Ditt namn står som intygare på intyget.",
+    "certificateNotAttester": "Bara den som har tillgång till besättningen kan utfärda digitalt intyg, eftersom den som utfärdar intygar med sitt namn. Välj pappersintyg, eller låt någon i besättningen registrera kaninen.",
     "checkPageNameHint": "Du har inte valt om ditt namn ska stå på intygets kontrollsida. Tills du väljer står din roll där, till exempel \"Uppfödaren\".",
     "checkPageNameHintLink": "Välj under Min profil",
     "paperCertificateNumber": "Intygsnummer",

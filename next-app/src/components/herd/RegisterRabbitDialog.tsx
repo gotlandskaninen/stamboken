@@ -42,6 +42,7 @@ import { CheckPageNameHint } from "@/components/herd/CheckPageNameHint";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useMode } from "@/lib/mode-context";
+import { useUser } from "@/lib/user-context";
 import { useBackStep } from "@/hooks/useBackStep";
 import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
@@ -248,9 +249,15 @@ export function RegisterRabbitDialog({
   const [bellyColor, setBellyColor] = useState("");
   const [hairNotes, setHairNotes] = useState("");
   const [rex, setRex] = useState(false);
+  // Only the herd attests a digital certificate, in its own name: the server refuses it to others, also to the
+  // genebank manager in a member's herd (digital_certificate_forbidden, #141), whatever a retried key says
+  const { is_owner } = useUser();
+  const mayAttest =
+    !!is_owner?.includes(herdId) && !["GX1", "MX1"].includes(herdId);
+  const defaultCertificate = mayAttest ? "digital" : "paper";
   // A rabbit is only registered with a certificate; Stamboken issues the digital one at once
   const [certificateType, setCertificateType] = useState<"paper" | "digital">(
-    "digital",
+    defaultCertificate,
   );
   const [paperCertificate, setPaperCertificate] = useState("");
   // What the paper says, typed by the breeder before Stamboken's number is shown; never prefilled
@@ -288,6 +295,11 @@ export function RegisterRabbitDialog({
 
   // Result state
   const [error, setError] = useState<string | null>(null);
+  // The refusal shows at the top of the form: brought into view, or the button looks dead (#449)
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
   // A refusal that names the rabbit the registration already made (registration_key_reused)
   const [existingNumber, setExistingNumber] = useState<string | null>(null);
   const [success, setSuccess] = useState<SuccessData | null>(null);
@@ -437,7 +449,7 @@ export function RegisterRabbitDialog({
     setBellyColor("");
     setHairNotes("");
     setRex(false);
-    setCertificateType("digital");
+    setCertificateType(defaultCertificate);
     setPaperCertificate("");
     setPaperNumber("");
     setNumberCheck(null);
@@ -937,7 +949,7 @@ export function RegisterRabbitDialog({
             }}
           >
             {error && (
-              <Alert severity="error" sx={{ mb: 1 }}>
+              <Alert ref={errorRef} severity="error" sx={{ mb: 1 }}>
                 {error}
                 {existingNumber && (
                   <>
@@ -1305,7 +1317,10 @@ export function RegisterRabbitDialog({
                     >
                       {t("addRabbit.certificatePaper")}
                     </MenuItem>
-                    <MenuItem value="digital" disabled={!canIssueCertificate}>
+                    <MenuItem
+                      value="digital"
+                      disabled={!canIssueCertificate || !mayAttest}
+                    >
                       {t("addRabbit.certificateDigital")}
                     </MenuItem>
                   </Select>
@@ -1329,6 +1344,19 @@ export function RegisterRabbitDialog({
                 </Typography>
               )}
               {certificateType === "digital" && <CheckPageNameHint />}
+              {!mayAttest && (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    display: "block",
+                    mt: 0.5,
+                    ml: 1.5,
+                  }}
+                >
+                  {t("addRabbit.certificateNotAttester")}
+                </Typography>
+              )}
               {suggestion && !canIssueCertificate && (
                 <Typography
                   variant="caption"
