@@ -1707,7 +1707,8 @@ ska kunna kvittera någons notiser.
 | `avfardat` | Avfärdat | `klar`, alla dokument avfärdade |
 | `avslutat` | Avslutat | `dubblett`, `skrap` |
 
-`individuals` är numren på kaninerna som sparats från inskicket, eller kaninen ett byte av kön gäller;
+`individuals` är numren på kaninerna som sparats från uppladdarens egna dokument i inskicket (inte från
+någon annans svar på posten, Jonas 2026-12-09), eller kaninen ett byte av kön gäller;
 länka till kaninens sida. `sex_change` är ett byte av kön, se
 [Byte av kön](#byte-av-kön-på-en-kanin-med-intyg), annars `null`.
 `exchange` är våra mejl till uppladdaren och uppladdarens egna svar, äldst först: `kind`, `at`
@@ -1808,7 +1809,8 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
 
 - **`inlasning.klar`** till uppladdaren när posten blir `klar`. Ämnesraden är
   "G1-2511 är inlagd i Stamboken (ärende 12)", "Dina kaniner är inlagda i Stamboken
-  (ärende 12)" eller "Ditt inskick är klart (ärende 12)", och mejlet listar kaninernas nummer
+  (ärende 12)" eller "Ditt inskick är klart (ärende 12)", och mejlet listar numren på kaninerna från
+  uppladdarens egna dokument, som Mina inskick,
   och länkar till `/stamboken/inskick`. Är något av uppladdarens dokument avfärdat (Jonas
   2026-12-09) är ämnesraden "Ditt inskick är behandlat (ärende 12)", och mejlet listar
   kaninerna under "Inlagt i Stamboken:" och sedan samma rader som Mina inskick, till exempel

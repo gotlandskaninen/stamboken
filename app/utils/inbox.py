@@ -1607,7 +1607,8 @@ def uploads_seen(user):
 
 
 def my_uploads(user):
-    """ "Mina inskick": the user's own items in plain words, and the rabbits registered from them."""
+    """ "Mina inskick": the user's own items in plain words, and the rabbits registered from the user's own
+    documents in them (not from someone else's answer, _others_documents)."""
     items = list(
         InboxItem.select()
         .where(InboxItem.sender_user == user.id, not_held())  # a held photo is not sent yet
@@ -1616,10 +1617,11 @@ def my_uploads(user):
     listed = {row["id"]: row for row in items_json(items)}
     rabbits = {}
     if items:
+        others = _others_documents(items)
         query = (
             InboxDocument.select(InboxDocument.item, Individual.number)
             .join(Individual)
-            .where(InboxDocument.item.in_(list(listed)))
+            .where(InboxDocument.item.in_(list(listed)), InboxDocument.id.not_in(others or [0]))
             .order_by(InboxDocument.id)
         )
         for item_id, number in query.tuples():
@@ -1643,6 +1645,25 @@ def my_uploads(user):
         }
         for item in items
     ]
+
+
+def _others_documents(items):
+    """
+    The ids of the documents that came in someone else's answer on these items (_senders_answer). They are not the
+    sender's: neither their rabbits nor their dismissal is shown or mailed to the sender (Jonas 2026-12-09).
+    """
+    by_id = {item.id: item for item in items}
+    if not by_id:
+        return set()
+    answers = InboxEvent.select(InboxEvent.item, InboxEvent.detail).where(
+        InboxEvent.item.in_(list(by_id)), InboxEvent.kind == "svar"
+    )
+    return {
+        d
+        for e in answers
+        if not _senders_answer(by_id[e.item_id], e.detail or {})
+        for d in (e.detail or {}).get("documents", [])
+    }
 
 
 def _senders_answer(item, detail):
@@ -1687,20 +1708,12 @@ def _sender_documents(items):
     digital: a photo of a digital certificate, which is in Stamboken already. A purchase notice's photo is looked at
     and dismissed only, never worked: none.
     """
-    by_id = {item.id: item for item in items if item.ref_type != "kopanmalan"}
-    shown = list(by_id)
+    items = [item for item in items if item.ref_type != "kopanmalan"]
+    shown = [item.id for item in items]
     if not shown:
         return {}
     ids = dismissed_documents(shown)
-    answers = InboxEvent.select(InboxEvent.item, InboxEvent.detail).where(
-        InboxEvent.item.in_(shown), InboxEvent.kind == "svar"
-    )
-    others = {
-        d
-        for e in answers
-        if not _senders_answer(by_id[e.item_id], e.detail or {})
-        for d in (e.detail or {}).get("documents", [])
-    }
+    others = _others_documents(items)
     lines = {}
     documents = InboxDocument.select().where(InboxDocument.item.in_(shown), InboxDocument.id.not_in(others or [0]))
     for document in documents.order_by(InboxDocument.id):
@@ -2343,14 +2356,16 @@ def wake_waiting():
 
 @mail_kind("inlasning.klar", priority=1, category="T")
 def _item_done_mail(params):
-    """To the uploader when the item is "klar"; stopped if it was reopened before the mail went."""
+    """To the uploader when the item is "klar"; stopped if it was reopened before the mail went. The rabbits are
+    those registered from the uploader's own documents, as in Mina inskick."""
     item = InboxItem.get_or_none(InboxItem.id == params["item_id"])
     if item is None or item.state != "klar":
         return None
+    others = _others_documents([item])
     query = (
         InboxDocument.select(Individual.number)
         .join(Individual)
-        .where(InboxDocument.item == item.id)
+        .where(InboxDocument.item == item.id, InboxDocument.id.not_in(others or [0]))
         .order_by(InboxDocument.id)
     )
     numbers = list(dict.fromkeys(number for (number,) in query.tuples()))

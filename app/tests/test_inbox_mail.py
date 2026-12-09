@@ -100,6 +100,25 @@ class TestItemDoneMail(InboxMailTest):
             inbox.update_document(self.reload(item), document, self.helper, {"dismissed": True})
         self.assertEqual(inbox.dismissed_lines([self.reload(item)]), {item.id: ["Intyg 2: Avfärdat."]})
 
+    def test_only_rabbits_from_the_uploaders_own_documents_are_mailed_and_shown(self):
+        """Jonas 2026-12-09: a rabbit saved from someone else's answer on the item is not the uploader's to see."""
+        item = self.item(0, documents=2)
+        own, breeders = item.documents.order_by(db.InboxDocument.id)
+        inbox.log_event(item, None, "svar", text="Modern.", documents=[breeders.id], sender_user=self.manager.id)
+        inbox.take(item, self.helper, over=False)
+        for document, number in ((own, "G1-2112"), (breeders, "G1-2111")):
+            document.individual = db.Individual.get(db.Individual.number == number)
+            document.done_at = inbox.now()
+            document.save()
+        inbox.close_if_done(self.reload(item), self.helper)
+        relay = self.relay()
+        mail.send_pending()
+        ((msg, _, _),) = relay.sent
+        self.assertEqual(msg["Subject"], f"G1-2112 är inlagd i Stamboken (ärende {item.id})")
+        self.assertNotIn("G1-2111", msg.get_content())
+        (shown,) = inbox.my_uploads(self.owner)
+        self.assertEqual((shown["status"], shown["individuals"]), ("klart", ["G1-2112"]))
+
     def test_a_rolled_back_write_queues_nothing(self):
         item, document = self.done_but_last()
         with self.assertRaises(RuntimeError), db.DB_PROXY.atomic():
