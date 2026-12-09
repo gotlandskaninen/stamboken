@@ -1645,6 +1645,19 @@ def my_uploads(user):
     ]
 
 
+def _senders_answer(item, detail):
+    """
+    Is this answer on the item its sender's own? An account's is marked `uploader` by the Gmail reader. A mailed
+    item or a link's upload has no account: its answer is the sender's unless it came from someone else, a user or
+    a member asked who is not the item's own (_reply_sender).
+    """
+    if detail.get("uploader"):
+        return True
+    if item.sender_user_id is not None or "sender_user" in detail:
+        return False
+    return detail.get("sender_member") in (None, item.member_id)
+
+
 def _dismissed_text(row):
     """ "Intyg 2: Avfärdat. …": which of the sender's photos was dismissed, and why when it showed a digital
     certificate (Jonas 2026-12-09). Mina inskick, the "klar" notice and inlasning.klar say the same."""
@@ -1674,12 +1687,20 @@ def _sender_documents(items):
     digital: a photo of a digital certificate, which is in Stamboken already. A purchase notice's photo is looked at
     and dismissed only, never worked: none.
     """
-    shown = [item.id for item in items if item.ref_type != "kopanmalan"]
+    by_id = {item.id: item for item in items if item.ref_type != "kopanmalan"}
+    shown = list(by_id)
     if not shown:
         return {}
     ids = dismissed_documents(shown)
-    answers = InboxEvent.select(InboxEvent.detail).where(InboxEvent.item.in_(shown), InboxEvent.kind == "svar")
-    others = {d for e in answers if not (e.detail or {}).get("uploader") for d in (e.detail or {}).get("documents", [])}
+    answers = InboxEvent.select(InboxEvent.item, InboxEvent.detail).where(
+        InboxEvent.item.in_(shown), InboxEvent.kind == "svar"
+    )
+    others = {
+        d
+        for e in answers
+        if not _senders_answer(by_id[e.item_id], e.detail or {})
+        for d in (e.detail or {}).get("documents", [])
+    }
     lines = {}
     documents = InboxDocument.select().where(InboxDocument.item.in_(shown), InboxDocument.id.not_in(others or [0]))
     for document in documents.order_by(InboxDocument.id):

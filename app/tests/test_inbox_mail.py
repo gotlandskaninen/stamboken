@@ -88,6 +88,18 @@ class TestItemDoneMail(InboxMailTest):
         (kept,) = [n for n in notices if n["item_id"] == done.id]
         self.assertEqual((kept["text"], kept["lines"]), ("Ditt inskick är klart", []))
 
+    def test_a_mailed_senders_own_supplement_counts_and_someone_elses_does_not(self):
+        """Codex r7: a mailed item's sender has no account, so no answer of theirs is marked `uploader`."""
+        item = self.item(0, documents=3)
+        db.InboxItem.update(sender_user=None).where(db.InboxItem.id == item.id).execute()
+        _, theirs, managers = item.documents.order_by(db.InboxDocument.id)
+        inbox.log_event(item, None, "svar", text="Här är den.", documents=[theirs.id])  # the sender, unmatched
+        inbox.log_event(item, None, "svar", text="Här.", documents=[managers.id], sender_user=self.manager.id)
+        inbox.take(self.reload(item), self.helper, over=False)
+        for document in (theirs, managers):
+            inbox.update_document(self.reload(item), document, self.helper, {"dismissed": True})
+        self.assertEqual(inbox.dismissed_lines([self.reload(item)]), {item.id: ["Intyg 2: Avfärdat."]})
+
     def test_a_rolled_back_write_queues_nothing(self):
         item, document = self.done_but_last()
         with self.assertRaises(RuntimeError), db.DB_PROXY.atomic():
