@@ -32,6 +32,17 @@ export function splitSections(content: any): TextSection[] {
   return sections;
 }
 
+// An id from the heading, so that a link can jump to the section:
+// "När du köper en kanin" gives "nar-du-koper-en-kanin".
+export function sectionId(title: string): string {
+  return title
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 // Each section is a ruled row: on desktop the heading stands in the margin
 // column and the text beside it, on phones the heading sits above the text.
 export function RichTextBlockComponent({ content, first = false }: Props) {
@@ -43,8 +54,11 @@ export function RichTextBlockComponent({ content, first = false }: Props) {
         <Box
           key={i}
           component="section"
+          id={section.title ? sectionId(section.title) : undefined}
           sx={{
             ...TEXT_ROW,
+            // Clears the sticky site header when a link jumps here.
+            scrollMarginTop: "72px",
             rowGap: 3,
             py: { xs: 7, md: 9 },
             ...(first && i === 0
