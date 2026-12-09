@@ -621,7 +621,13 @@ export function AddRabbitDialog({
 // The uploaded photo, from the member's own copy: its object URL is freed when the photo is replaced or the form
 // goes (made in the effect, so StrictMode's second run makes a new one). A PDF, or an image the browser cannot
 // show (HEIC), is named instead.
-function PhotoThumb({ file }: { file: File }) {
+export function PhotoThumb({
+  file,
+  alt = "Fotot av intyget",
+}: {
+  file: File;
+  alt?: string;
+}) {
   const img = React.useRef<HTMLImageElement>(null);
   const [broken, setBroken] = React.useState<File | null>(null);
   const shown = file.type.startsWith("image/") && broken !== file;
@@ -636,7 +642,7 @@ function PhotoThumb({ file }: { file: File }) {
     <img
       ref={img}
       className={styles.photoThumb}
-      alt="Fotot av intyget"
+      alt={alt}
       onError={() => setBroken(file)}
     />
   ) : (
