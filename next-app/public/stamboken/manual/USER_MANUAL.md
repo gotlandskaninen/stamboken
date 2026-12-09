@@ -388,6 +388,12 @@ senare. Knappen **Registrera kull** är grå tills mor, far, datum och antal är
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
 
+Ändrar du kullens födelsedatum till ett annat år, eller flyttar kullen till en annan
+besättning, får kullen nästa lediga kullnummer i det nya året och kaninerna får nya
+individnummer. Har någon kanin i kullen intyg gör genbanksansvarig ändringen. Antal
+födda och antal levande vid sex veckor kan inte sättas lägre än antalet kaniner i
+kullen.
+
 ![Registrera ny kull](ny-kull-mobil.png)
 
 ### Föra kullistan
