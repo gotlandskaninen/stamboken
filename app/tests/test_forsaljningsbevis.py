@@ -271,14 +271,15 @@ class ForsaljningsbevisTest(DatabaseTest):
         )
 
     def test_the_seller_is_whoever_prints_with_their_own_contact(self):
-        """A keeper with access sells in their own name, not the main member's (Jonas 2026-12-07)."""
+        """A keeper with access sells in their own name, not the main member's (Jonas 2026-12-07), as it stands in
+        the matrikel, not the account's (Jonas 2026-12-09)."""
         main = db.Membership.create(address="Gården 1", postal_code="111 11", city="Huvudby")
         db.Herd.update(membership=main).where(db.Herd.id == self.herds[0].id).execute()
         db.Member.create(
             membership=main, user=self.owner, first_name="Huvud", last_name="Medlem", phone="070-111 11 11"
         )
         keeper = da.register_user("keeper", "pass")
-        db.User.update(fullname="Kim Skötare").where(db.User.id == keeper.id).execute()
+        db.User.update(fullname="Kontots namn").where(db.User.id == keeper.id).execute()
         own = db.Membership.create(address="Skötarvägen 2", postal_code="222 22", city="Skötarby")
         person = db.Member.create(
             membership=own, user=keeper, first_name="Kim", last_name="Skötare", phone="070-222 22 22",
@@ -342,6 +343,14 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertEqual(self.client.put(url, json={"show": False, "saljare": self.manager.id}).status_code, 409)
         self.assertIs(db.User.get_by_id(self.owner.id).contact_on_bevis, True)  # unchanged
         self.assertEqual(self.client.put(url, json={"show": False, "saljare": self.owner.id}).status_code, 200)
+
+    def test_a_person_row_without_a_name_is_written_by_hand(self):
+        """The matrikel decides once there is a person row: an empty name there is a box, never the account's name."""
+        db.User.update(fullname="Exempel AB", contact_on_bevis=False).where(db.User.id == self.owner.id).execute()
+        db.Member.create(membership=db.Membership.create(), user=self.owner, first_name=" ", last_name="")
+        self.login("owner")
+        self.assertEqual(self.post("G1-2111").status_code, 200)
+        self.assertEqual(self.seller()["name"], "")
 
     def test_a_seller_without_a_person_row(self):
         db.User.update(fullname="Gun Ansvarig", contact_on_bevis=True).where(db.User.id == self.manager.id).execute()
