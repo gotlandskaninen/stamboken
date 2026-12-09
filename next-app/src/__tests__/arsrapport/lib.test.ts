@@ -73,6 +73,20 @@ describe("isDone", () => {
       ),
     ).toBe(true);
     expect(isDone(adult, undefined, true)).toBe(true); // an ending herd may leave the row unanswered
+    // what it chose the server checks all the same (Opus on fynd G)
+    expect(isDone(adult, e({ val: "kvar", vikt: "72" }), true)).toBe(false);
+    expect(isDone(adult, e({ val: "kvar" }), true)).toBe(true); // no weight needed
+    const dod = {
+      ar: 2021,
+      manad: 5,
+      dag: null,
+      slaktad: false,
+      anteckning: "",
+    };
+    expect(isDone(adult, e({ val: "dod", dod }), true)).toBe(false); // before the birth (2022)
+    expect(
+      isDone(adult, e({ val: "dod", dod: { ...dod, ar: 2025 } }), true),
+    ).toBe(true);
   });
   it("counts an adult a rejected sale left as Finns kvar, and sends it back unchanged (S6)", () => {
     // as the server stores the entry: Finns kvar with Ej vägd

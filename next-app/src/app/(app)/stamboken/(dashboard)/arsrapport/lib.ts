@@ -801,15 +801,9 @@ export function isDone(
   submitted?: BodyEntry["sald"] | null, // the rabbit's sale in report.submitted
   canSell = true,
 ): boolean {
-  // 5.7: an ending genebank needs neither choice nor weight, but a Död it chose needs its year (Opus #167),
-  // and a sale outside the genebank its buyer: the server asks for it all the same (Codex on fynd G)
-  if (ending)
-    return (
-      !e?.val ||
-      (complete(e) &&
-        !(e.val === "sald" && lacksBuyer(e.sald!, submitted, canSell, r)))
-    );
-  if (!e || e.val === null) return r.state !== "att_valja";
+  // 5.7: an ending genebank needs neither choice nor weight. What it chose the server checks all the same:
+  // a Död's year (Opus #167), a sale's buyer, a weight over 20 kg, a death date (Codex and Opus on fynd G).
+  if (!e || e.val === null) return ending || r.state !== "att_valja";
   if (e.val === "ej_angiven") return true; // P44: kept from a paper submission
   if (!complete(e)) return false;
   if (e.val === "sald" && lacksBuyer(e.sald!, submitted, canSell, r))
@@ -818,7 +812,7 @@ export function isDone(
   if (e.val === "kvar" && parseWeight(e.vikt).gramsHint !== null) return false;
   // a death before the birth or in the future waits too, the server refuses it
   if (e.val === "dod" && !deathDateOk(e.dod, r.birth_date)) return false;
-  if (e.val === "kvar" && r.adult)
+  if (e.val === "kvar" && r.adult && !ending)
     return e.vikt.trim() !== "" || !!e.ej_vagd?.trim();
   return true;
 }

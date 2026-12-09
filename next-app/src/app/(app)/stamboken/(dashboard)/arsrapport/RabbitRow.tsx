@@ -527,6 +527,7 @@ function RabbitRowImpl({
       )}
       {e.val === "sald" &&
         needsBuyer &&
+        (canSell || proposal) && // only where Ändra reaches the buyer
         error !== REFUSAL_TEXT.kopare_saknas && (
           <p className={styles.meta}>{REFUSAL_TEXT.kopare_saknas}</p>
         )}
