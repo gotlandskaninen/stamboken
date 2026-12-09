@@ -48,6 +48,21 @@ describe("BevisKontaktClient", () => {
     const toggle = (await screen.findByRole("switch")) as HTMLInputElement;
     expect(setContactOnBevis).toHaveBeenCalledWith(true, 7);
     expect(toggle.checked).toBe(true);
+    // the button that had focus is gone: focus goes to the switch that took its place, not to the page
+    await vi.waitFor(() => expect(document.activeElement).toBe(toggle));
+  });
+
+  it("leaves focus alone when a made choice is switched", async () => {
+    setContactOnBevis.mockResolvedValue({ ok: true, show: false });
+    render(<BevisKontaktClient profile={{ ...PROFILE, show: true }} />);
+    const before = document.activeElement;
+    fireEvent.click(screen.getByRole("switch"));
+    await vi.waitFor(() =>
+      expect((screen.getByRole("switch") as HTMLInputElement).checked).toBe(
+        false,
+      ),
+    );
+    expect(document.activeElement).toBe(before);
   });
 
   it("switches a made choice off", async () => {
