@@ -387,20 +387,25 @@ När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens f
 
 Kullistan är ungarnas lista från födsel till registrering. Fäll ut kullens kort med
 **Detaljer** så ligger den under rubriken **Kullista** med antalet
-"(tillagda av födda)".
+"(tillagda av födda)". Listan har en rad per född unge, med kolumnerna **Nr**,
+**Nummer**, **Namn** och **Öde**. En registrerad kanin har sitt nummer som länk till
+kaninens sida och ödet **Registrerad**. Raden har ingen penna eller meny och går inte
+att flytta.
 
-- **Lägga till ungar** till en äldre kull utan lista: skriv antal i fältet **Antal** och
-  klicka **+ Lägg till ungar**. Texten "N kvar av M rapporterade" visar hur många
-  platser som återstår. Högst nio ungar kan registreras per kull.
+- **Lägga till ungar**: ungar som inte lagts till i listan står som rader med texten
+  "Inte tillagd i kullistan". Klicka **+ Lägg till N** på den första raden. Saknar
+  kullen uppgift om antal födda finns i stället fältet **Antal** och knappen **+ Lägg
+  till ungar**. Högst nio ungar kan registreras per kull.
 - **Fylla i uppgifter**: klicka pennan **Redigera ungens uppgifter**. I dialogen
   **Redigera unge** finns **Namn/märkning**, **Kön** (Okänt, Hona, Hane),
   **Färg (observerad)**, **Anteckningar** och **Öde**. Klicka **Spara**.
-- **Markera öde** direkt i listan: rullgardinen **Öde** har valen **Obestämd**,
-  **Behålls oreg.**, **Såld utan intyg** (såld som sällskapsdjur utan intyg, kan inte
-  registreras senare), **Slaktad** och **Död**. Ungar med Slaktad eller Död kan inte
-  registreras.
-- **Ändra ordning**: dra i handtaget ⋮⋮. Ordningen styr vilket individnummer ungen
-  får; numret står som "(förslag)" tills ungen registreras.
+- **Markera öde**: öppna pennan och välj **Öde** i dialogen **Redigera unge**. Valen är
+  **Obestämd**, **Behålls oreg.**, **Såld utan intyg** (såld som sällskapsdjur utan
+  intyg, kan inte registreras senare), **Slaktad** och **Död**. Ungar med Slaktad eller
+  Död kan inte registreras. Listan visar ödet som text.
+- **Ändra ordning**: dra i handtaget ⋮⋮ på en unge som inte är registrerad. Ordningen
+  styr vilket individnummer ungen får; numret står som "(förslag)" tills ungen
+  registreras. En registrerad kanin behåller sitt nummer och går inte att dra.
 - **Ta bort en unge**: öppna pennan och klicka **Ta bort ungen**, bekräfta med
   **Ja, ta bort**. Du har sex sekunder på dig att klicka **Ångra** i meddelandet
   "Ungen togs bort".
@@ -430,7 +435,9 @@ sådan unge registreras kaninen direkt i kullen.
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut kullens kort
    med **Detaljer**.
 2. I kullistan: klicka **Registrera** på ungens rad, eller **Registrera kanin** på
-   kullens kort. Dialogen öppnas med ungens nummer i kullistan i rubriken, till
+   kullens kort. Knappen **Registrera** finns bara på nästa unge i tur, den första
+   som har ödet Obestämd. Är kullen full visar raden **Kullen är full** i stället för
+   ett förslag på nummer. Dialogen öppnas med ungens nummer i kullistan i rubriken, till
    exempel **Registrera unge 2 – Lilla**, och ungens preliminära individnummer visas
    i dialogen. Ungar registreras i kullistans ordning.
 3. Välj **Kön** (Hona eller Hane) och **Färg** ur genbankens färglista. I listan står
