@@ -420,6 +420,36 @@ export async function suggestIndividualNumber(
 
 // `allowGaps`: before a registration, the rule promotion applies, where a paper certificate's litter number may skip
 // ahead (litter 6 after litter 1); without it, the renumber view's consecutive rule.
+export interface LitterOrderConflict {
+  breeding_id: number;
+  current_litter_number: number | null; // null: a litter the renumber gives its first number
+  suggested_litter_number: number;
+  birth_date: string;
+  mother?: string | null;
+  father?: string | null;
+  affected_individuals?: string[];
+  /** registered rabbits whose individual number changes */
+  rabbits?: {
+    number: string;
+    new_number: string;
+    digital: boolean;
+    paper: boolean;
+    sold: boolean;
+  }[];
+  /** unregistered kullista kits whose shown number changes */
+  open_kits?: number;
+}
+
+export interface LitterOrderResult {
+  consistent: boolean;
+  conflicts: LitterOrderConflict[];
+  digest: string;
+  // with breedingId: the litter's own year, which the confirm renumbers
+  year?: number;
+  // whether this user may confirm the renumber (missing: yes)
+  may_renumber?: boolean;
+}
+
 /**
  * The litter order of a herd's year. `breedingId`: the check before registering in that litter (#397): the server
  * decides whether it waits for a renumber, and then answers the renumber's own list.
@@ -429,22 +459,9 @@ export async function checkLitterOrder(
   year: number,
   allowGaps = false,
   breedingId?: number,
-): Promise<
-  ActionResult<{
-    consistent: boolean;
-    conflicts: Record<string, unknown>[];
-    digest: string;
-    // with breedingId: the litter's own year, which the confirm renumbers
-    year?: number;
-  }>
-> {
+): Promise<ActionResult<LitterOrderResult>> {
   try {
-    const result = await fetchApi<{
-      consistent: boolean;
-      conflicts: Record<string, unknown>[];
-      digest: string;
-      year?: number;
-    }>(
+    const result = await fetchApi<LitterOrderResult>(
       `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}`,
     );
     return { success: true, data: result };

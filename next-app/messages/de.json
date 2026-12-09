@@ -169,7 +169,8 @@
     "delete": "Löschen",
     "loading": "Laden...",
     "retry": "Erneut versuchen",
-    "search": "Suchen..."
+    "search": "Suchen...",
+    "close": "Schließen"
   },
   "eraseBuyer": {
     "description": "Wir löschen deinen Namen, deine Postanschrift oder deinen Wohnort und deine übrigen Kontaktdaten. Das lässt sich nicht rückgängig machen."
@@ -648,7 +649,36 @@
       "newLitterNumber": "Wurfnummer (neu)",
       "renumberChanged": "Die Würfe haben sich geändert, seit die Liste angezeigt wurde. Prüfen Sie die neue Liste und versuchen Sie es erneut.",
       "renumberFailed": "Die Würfe konnten nicht neu nummeriert werden",
-      "renumberManagerRequired": "Eine Neunummerierung, die registrierte Kaninchen betrifft, darf nur von Genbankverantwortlichen durchgeführt werden"
+      "renumberManagerRequired": "Eine Neunummerierung, die registrierte Kaninchen betrifft, darf nur von Genbankverantwortlichen durchgeführt werden",
+      "flow": {
+        "titleDelete": "Würfe {{year}} neu nummerieren?",
+        "titleYear": "Würfe {{year}} neu nummerieren",
+        "leadDelete": "Wurf {{deleted}} wurde gelöscht. {{summary}}",
+        "leadYear": "Die Würfe werden nach Geburtsdatum nummeriert. {{summary}}",
+        "summaryOne": "Wurf {{from}} wird zu {{to}}.",
+        "summaryMany": "Würfe {{from}} werden zu {{to}}.",
+        "consistent": "Die Würfe {{year}} stehen bereits in Geburtsreihenfolge.",
+        "colNow": "Jetzt",
+        "colNew": "Wird",
+        "colBorn": "Geboren",
+        "colParents": "Mutter × Vater",
+        "kits_one": "Wurf {{old}}: 1 Jungtier in der Wurfliste bekommt eine neue Nummer, {{herd}}-{{yy}}{{old}}… wird zu {{herd}}-{{yy}}{{new}}…",
+        "kits_other": "Wurf {{old}}: {{count}} Jungtiere in der Wurfliste bekommen neue Nummern, {{herd}}-{{yy}}{{old}}… wird zu {{herd}}-{{yy}}{{new}}…",
+        "kitsNote": "Hast du die Jungtiere schon markiert, wähle Nein.",
+        "kitsNoteRegister": "Hast du die Jungtiere schon markiert, wähle Abbrechen.",
+        "rabbitsHeading": "Registrierte Kaninchen bekommen neue Individualnummern:",
+        "rabbitLine": "{{number}} wird zu {{newNumber}}",
+        "rabbitDigital": " · digitales Zertifikat: Zertifikat auf der Seite des Kaninchens aktualisieren",
+        "rabbitPaper": " · Papierzertifikat: alte Nummer streichen und die neue eintragen",
+        "rabbitSold": " · verkauft: Der Käufer hat das Zertifikat und braucht die neue Nummer",
+        "managerInfo": "Die Neunummerierung betrifft registrierte Kaninchen, daher führt sie der Genbankverantwortliche durch.",
+        "managerMessage": "Hallo! Kannst du die Würfe {{year}} in Bestand {{herd}} nach Geburtsdatum neu nummerieren? {{changes}} Es betrifft registrierte Kaninchen: {{rabbits}}.",
+        "changeFirst": "Wurf {{from}} wird zu {{to}}",
+        "changeNext": "Wurf {{from}} wird zu {{to}}",
+        "keep": "Nein, Nummern behalten",
+        "confirm": "Ja, neu nummerieren",
+        "renumberYear": "Neu nummerieren"
+      }
     },
     "shortcutButton": "+ Kaninchen hinzufügen",
     "shortcutTitle": "Kaninchen hinzufügen",

@@ -7,6 +7,7 @@ import {
   fireEvent,
   waitFor,
 } from "@testing-library/react";
+import sv from "../../../messages/sv.json";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { BreedingList } from "@/components/herd/BreedingList";
 import {
@@ -57,7 +58,25 @@ const theme = createTheme();
 // Mock the i18n module
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => {
+    t: (key: string, opts?: Record<string, unknown>) => {
+      // The renumber dialog's own texts are read from sv.json, with interpolation and plural
+      if (
+        /^(addRabbit\.conflict\.flow\.|numberConflict\.|common\.close)/.test(
+          key,
+        )
+      ) {
+        const find = (k: string) =>
+          k
+            .split(".")
+            .reduce<any>((o, part) => o?.[part], sv as Record<string, unknown>);
+        const text: string =
+          (opts?.count !== undefined &&
+            find(`${key}_${opts.count === 1 ? "one" : "other"}`)) ||
+          find(key);
+        return text.replace(/\{\{(\w+)\}\}/g, (_, name) =>
+          String(opts?.[name]),
+        );
+      }
       const translations: Record<string, string> = {
         "breeding.noBreedings":
           "Inga kullar eller parningar registrerade ännu.",
@@ -637,5 +656,217 @@ describe("BreedingList opened from a to-do", () => {
     );
     expect(first?.getAttribute("aria-expanded")).toBe("true");
     expect(second?.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+// A deleted litter leaves a gap (#490): the renumber dialog opens at once, or a year's button opens it.
+describe("BreedingList renumber from delete and year (#490)", () => {
+  const gap = (extra = {}) => ({
+    success: true as const,
+    data: {
+      consistent: false,
+      conflicts: [
+        {
+          breeding_id: 5,
+          current_litter_number: 3,
+          suggested_litter_number: 2,
+          birth_date: "2030-04-01",
+          mother: "G1-2811",
+          father: null,
+        },
+        {
+          breeding_id: 6,
+          current_litter_number: 4,
+          suggested_litter_number: 3,
+          birth_date: "2030-05-01",
+          mother: "G1-2812",
+          father: "G1-2733",
+        },
+      ],
+      digest: "dg",
+      ...extra,
+    },
+  });
+  const numbered = {
+    ...mockBreedings[1],
+    birth_date: "2030-03-01",
+    litter_number: 2,
+  };
+  const deleteIt = async (
+    onDelete: () => Promise<boolean>,
+    b: { id: number; [key: string]: unknown } = numbered,
+  ) => {
+    renderWithTheme(
+      <BreedingList
+        breedings={[b]}
+        isLoading={false}
+        canEdit
+        herdId="G1"
+        openId={b.id}
+        onDelete={onDelete}
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "breeding.deleteTooltip" }),
+    );
+  };
+
+  it("asks about the year after a numbered litter is deleted", async () => {
+    vi.mocked(checkLitterOrder).mockClear();
+    vi.mocked(checkLitterOrder).mockResolvedValueOnce(gap());
+    await deleteIt(async () => true);
+    expect(await screen.findByText("Numrera om kullarna 2030?")).toBeTruthy();
+    expect(
+      screen.getByText(/Kull 2 är borttagen\. Kullarna 3 och 4 blir 2 och 3\./),
+    ).toBeTruthy();
+    expect(screen.getByText("G1-2811 × ?")).toBeTruthy();
+    expect(checkLitterOrder).toHaveBeenCalledWith("G1", 2030);
+  });
+
+  it("asks nothing for a breeding without a litter number", async () => {
+    vi.mocked(checkLitterOrder).mockClear();
+    const onDelete = vi.fn(async () => true);
+    await deleteIt(onDelete, { ...numbered, litter_number: null });
+    await waitFor(() => expect(onDelete).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(checkLitterOrder).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing when the delete failed", async () => {
+    vi.mocked(checkLitterOrder).mockClear();
+    const onDelete = vi.fn(async () => false);
+    await deleteIt(onDelete);
+    await waitFor(() => expect(onDelete).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(checkLitterOrder).not.toHaveBeenCalled();
+  });
+
+  it("opens the dialog from the year heading and confirms with the digest", async () => {
+    vi.mocked(checkLitterOrder).mockClear();
+    vi.mocked(checkLitterOrder).mockResolvedValueOnce(gap());
+    renderWithTheme(
+      <BreedingList
+        breedings={[numbered]}
+        isLoading={false}
+        canEdit
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Numrera om",
+      }),
+    );
+    expect(await screen.findByText("Numrera om kullarna 2030")).toBeTruthy();
+    expect(
+      screen.getByText(/Kullarna numreras i födelseordning\. Kullarna 3 och 4/),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ja, numrera om" }));
+    await waitFor(() =>
+      expect(renumberLitters).toHaveBeenLastCalledWith(
+        "G1",
+        2030,
+        true,
+        "prod",
+        "dg",
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("says a year in order is in order", async () => {
+    vi.mocked(checkLitterOrder).mockResolvedValueOnce({
+      success: true,
+      data: { consistent: true, conflicts: [], digest: "d0" },
+    });
+    renderWithTheme(
+      <BreedingList
+        breedings={[numbered]}
+        isLoading={false}
+        canEdit
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Numrera om",
+      }),
+    );
+    expect(
+      await screen.findByText("Kullarna 2030 står redan i födelseordning."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ja, numrera om" })).toBeNull();
+  });
+
+  it("asks again for the whole year, without a litter, when the list changed", async () => {
+    vi.mocked(checkLitterOrder).mockClear();
+    vi.mocked(checkLitterOrder)
+      .mockResolvedValueOnce(gap())
+      .mockResolvedValueOnce(gap({ digest: "dg2" }));
+    vi.mocked(renumberLitters).mockResolvedValueOnce({
+      success: false,
+      error: "changed",
+      errorStatus: 409,
+      errorTitle: "renumber_changed",
+    });
+    renderWithTheme(
+      <BreedingList
+        breedings={[numbered]}
+        isLoading={false}
+        canEdit
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Numrera om",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ja, numrera om" }),
+    );
+    expect(
+      await screen.findByText("addRabbit.conflict.renumberChanged"),
+    ).toBeTruthy();
+    expect(checkLitterOrder).toHaveBeenLastCalledWith(
+      "G1",
+      2030,
+      false,
+      undefined,
+    );
+  });
+
+  it("leaves the confirm to the genebank manager when may_renumber is false", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    vi.mocked(checkLitterOrder).mockResolvedValueOnce(
+      gap({
+        may_renumber: false,
+      }),
+    );
+    vi.mocked(checkLitterOrder).mock.results; // keep type usage simple
+    renderWithTheme(
+      <BreedingList
+        breedings={[numbered]}
+        isLoading={false}
+        canEdit
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Numrera om",
+      }),
+    );
+    await screen.findByText("Numrera om kullarna 2030");
+    expect(screen.queryByRole("button", { name: "Ja, numrera om" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stäng" })).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Kopiera meddelandet" }),
+    );
+    await screen.findByRole("button", { name: "Kopierat" });
+    expect(writeText).toHaveBeenCalledWith(
+      "Hej! Kan du numrera om kullarna 2030 i besättning G1 i födelseordning? Kull 3 blir 2, kull 4 blir 3. Det berör registrerade kaniner: .",
+    );
   });
 });
