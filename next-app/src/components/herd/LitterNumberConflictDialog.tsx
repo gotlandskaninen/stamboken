@@ -59,11 +59,6 @@ export function LitterNumberConflictDialog({
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
-  const totalAffected = conflicts.reduce(
-    (sum, c) => sum + (c.affected_individuals?.length || 0),
-    0,
-  );
-
   const isRegister = mode === "register";
   const shownYear = year ?? (conflicts[0]?.birth_date?.substring(0, 4) || "?");
   const yy = String(shownYear).slice(-2);
@@ -245,19 +240,6 @@ export function LitterNumberConflictDialog({
                     ? t("numberConflict.copied")
                     : t("numberConflict.copy")}
                 </Button>
-              </Box>
-            )}
-
-            {totalAffected > 0 && isRegister && (
-              <Box sx={{ mt: 2 }}>
-                <Typography
-                  variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
-                >
-                  {t("addRabbit.conflict.affected", { count: totalAffected })}
-                </Typography>
               </Box>
             )}
           </>

@@ -646,7 +646,6 @@
       "title": "Litter numbers don’t match",
       "message": "Litter numbers don’t match birth dates for {{year}}.",
       "renumber": "Renumber litters automatically",
-      "affected": "{{count}} rabbits affected",
       "renumberChanged": "The litters have changed since the list was shown. Check the new list and try again.",
       "renumberFailed": "Could not renumber the litters",
       "renumberManagerRequired": "Renumbering that affects registered rabbits requires a genebank manager",

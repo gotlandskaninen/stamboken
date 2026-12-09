@@ -692,7 +692,6 @@
       "title": "Kullnumren stämmer inte",
       "message": "Kullnumren matchar inte födelsedatumen för {{year}}.",
       "renumber": "Numrera om kullar automatiskt",
-      "affected": "{{count}} kaniner påverkas",
       "renumberChanged": "Kullarna har ändrats sedan listan visades. Se den nya listan och försök igen.",
       "renumberFailed": "Kunde inte numrera om kullarna",
       "renumberManagerRequired": "Omnumrering som påverkar registrerade kaniner kräver genbanksansvarig",
