@@ -149,12 +149,18 @@ export function SalesCertificateDialog({
   const contactId = React.useId();
   // each click that finds something missing moves focus to the first place it is said (modern-web-guidance: forms)
   React.useEffect(() => {
-    if (tries)
-      contentRef.current
-        ?.querySelector<HTMLInputElement>(
-          "[data-missing] input, .Mui-error input",
-        )
-        ?.focus();
+    if (!tries) return;
+    const target = contentRef.current?.querySelector<HTMLInputElement>(
+      "[data-missing] input, .Mui-error input",
+    );
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    // the question or field whole, its message too: on a phone the buttons below would cover a field scrolled to the edge
+    (
+      target.closest("[data-missing]") ??
+      target.closest(".MuiFormControl-root") ??
+      target
+    ).scrollIntoView?.({ block: "center" });
   }, [tries]);
   const [busy, setBusy] = React.useState(false);
   const [failed, setFailed] = React.useState<string | null>(null);
