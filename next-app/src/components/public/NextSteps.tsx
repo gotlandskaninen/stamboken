@@ -83,6 +83,10 @@ const NEXT_STEPS: Record<string, NextStepsContent> = {
       MELLERUD,
     ],
   },
+  "kopa-och-salja": {
+    ...JOIN,
+    more: [GENBANK, { label: "Kontakt och styrelse", href: "/kontakt" }],
+  },
   "bli-medlem": {
     title: "Redo att bli medlem?",
     text: "Fyll i ansökan, så hör vi av oss.",
