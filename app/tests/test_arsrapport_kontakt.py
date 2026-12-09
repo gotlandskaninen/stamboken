@@ -783,6 +783,7 @@ class KontaktTest(PaperTest):
         self.ok(item, self.paper(item, matrikel(epost="ny@example.invalid")))
         (request,) = db.MemberChangeRequest.select()
         self.assertEqual(request.confirmed_at, NOW)
+        notice = mail.enqueue_mail(arsrapport.A23, "email_change_old", request.id, {})  # the old address's notice
         rule = inbox_purge.purge_change_requests
         self.assertIn(rule, inbox_purge.RULES)  # the nightly inbox_purge runs it
         self.assertEqual(rule(NOW + timedelta(days=30)), 0)
@@ -792,6 +793,7 @@ class KontaktTest(PaperTest):
         self.assertEqual((purged.value, purged.kind, purged.confirmed_at), ({}, "epost", NOW))
         self.assertEqual(rule(NOW + timedelta(days=31)), 0)
         self.assertIsNone(mail.RECIPIENT_KINDS["email_change_old"](request.id))  # a queued Å23 finds no address
+        self.assertTrue(db.MailMessage.get_by_id(notice).trash_sent_copy)  # #455: its copy in Sent goes too
 
     def test_address_writes_all_three_fields(self):  # Codex 13
         item = self.form(self.manager)

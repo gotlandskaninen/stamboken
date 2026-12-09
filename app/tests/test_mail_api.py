@@ -118,12 +118,20 @@ class TestStatusApi(MailTest):
         links = {item["id"]: item.get("gmail_url") for item in resp.get_json()["items"]}
         search = mail.message_id(self.gotland)[1:-1].replace("@", "%40")
         sender = settings.mail.sender.replace("@", "%40")
-        self.assertEqual(links[self.gotland], f"https://mail.google.com/mail/u/{sender}/#search/rfc822msgid%3A{search}")
+        self.assertEqual(
+            links[self.gotland],
+            f"https://mail.google.com/mail/u/{sender}/#search/in%3Aanywhere%20rfc822msgid%3A{search}",
+        )
         self.assertIsNotNone(links[self.mellerud])
         self.assertIsNone(links[self.nowhere])  # still queued: nothing went out
         self.login("man")
         resp = self.client.get("/api/v2/mail/messages")
         self.assertEqual([item.get("gmail_url") for item in resp.get_json()["items"]], [None])
+        self.login("admin")
+        with mock.patch.object(settings.mail, "link_secret", ""):  # log mode needs none: no Message-ID, no 500
+            self.assertEqual(
+                self._ids(self.client.get("/api/v2/mail/messages")), sorted([self.gotland, self.mellerud, self.nowhere])
+            )
 
     def test_status_gives_the_latest_row_per_kind(self):
         a = db.MemberApplication.get()

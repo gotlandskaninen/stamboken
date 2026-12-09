@@ -82,12 +82,13 @@ def list_messages():
 
 def _gmail_url(row):
     """
-    For admin, a mail that went out: a search for its copy in the mailbox's Sent (docs/mejl.md, "Kopian i Skickat").
-    Gmail lets in only those who may read the mailbox; every @ is encoded, as nothing in this API carries an address.
+    For admin, a mail that went out: a search for its copy in the mailbox, also in the trash for its 30 days
+    (docs/mejl.md, "Kopian i Skickat"). Gmail lets in only those who may read the mailbox; every @ is encoded, as
+    nothing in this API carries an address. Without LINK_SECRET (log mode) there is no Message-ID to search for.
     """
-    if not current_user.is_admin or row.status not in ("sent", "bounced"):
+    if not current_user.is_admin or row.status not in ("sent", "bounced") or not settings.mail.link_secret:
         return {}
-    search = quote(f"rfc822msgid:{mail.message_id(row.id)[1:-1]}", safe="")
+    search = quote(f"in:anywhere rfc822msgid:{mail.message_id(row.id)[1:-1]}", safe="")
     return {"gmail_url": f"https://mail.google.com/mail/u/{quote(settings.mail.sender, safe='')}/#search/{search}"}
 
 

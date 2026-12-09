@@ -4,13 +4,18 @@ recipient's rows, and trash_sent_copies moves the marked copies and every old on
 import email
 import email.policy
 import time
+from datetime import datetime, timedelta
 from email.message import EmailMessage
+from unittest import mock
 
 import requests
+import utils.data_access as da
 import utils.database as db
 import utils.mail as mail
+import utils.settings as settings
 from utils.gmail import Gmail
 
+from tests.database_test import rewind_migrations
 from tests.test_inbox_gmail import FakeGmail, _Response
 from tests.test_mail_queue import MailTest
 
@@ -87,11 +92,11 @@ class TestSentCopies(MailTest):
         other = self.fake.sent(mail.message_id(kept))
         by_hand = self.fake.sent("<CAhandskrivet@mail.gmail.com>")
         mail.forget_recipient("application", db.MailMessage.get_by_id(forgotten).recipient_id)
-        self.assertEqual(mail.trash_sent_copies(self.gmail), 2)
+        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 2)
         self.assertTrue(self.trashed(copy) and self.trashed(resent))
         self.assertFalse(self.trashed(other) or self.trashed(by_hand))
         self.assertFalse(db.MailMessage.get_by_id(forgotten).trash_sent_copy)
-        self.assertEqual(mail.trash_sent_copies(self.gmail), 0)  # the trash is never searched: done once
+        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 0)  # the trash is never searched: done once
 
     def test_a_failed_call_leaves_the_mark_for_the_next_night(self):
         row = self.queue()
@@ -100,9 +105,9 @@ class TestSentCopies(MailTest):
         mail.forget_recipient("application", db.MailMessage.get_by_id(row).recipient_id)
         self.fake.failures.append(("POST", f"{copy}/trash"))
         with self.assertRaises(requests.HTTPError):
-            mail.trash_sent_copies(self.gmail)
+            mail.trash_sent_copies(self.gmail, self.now)
         self.assertTrue(db.MailMessage.get_by_id(row).trash_sent_copy)
-        self.assertEqual(mail.trash_sent_copies(self.gmail), 1)
+        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 1)
         self.assertTrue(self.trashed(copy))
 
     def test_old_copies_of_ours_go_from_any_environment_and_written_mail_stays(self):
@@ -112,6 +117,78 @@ class TestSentCopies(MailTest):
         young = self.fake.sent("<mail-18.0123456789abcdef@stambok.example.org>", days_old=days - 1)
         by_hand = self.fake.sent("<CAhandskrivet@mail.gmail.com>", days_old=days + 30)
         no_id = self.fake.sent(None, days_old=days + 30)
-        self.assertEqual(mail.trash_sent_copies(self.gmail), 2)
+        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 2)
         self.assertTrue(self.trashed(ours) and self.trashed(demo))
         self.assertFalse(self.trashed(young) or self.trashed(by_hand) or self.trashed(no_id))
+
+    def forget(self, row_id):
+        mail.forget_recipient("application", db.MailMessage.get_by_id(row_id).recipient_id)
+
+    def test_a_copy_sent_under_an_earlier_host_name_is_found(self):
+        """Opus and Codex r1: the Message-ID carries the host; LINK_HOSTS keeps the earlier ones."""
+        row = self.queue()
+        mail.send_pending()
+        copy = self.fake.sent(mail.message_id(row, "gammal.example.org"))
+        self.forget(row)
+        with mock.patch.object(settings.mail, "link_hosts", ["gammal.example.org"]):
+            self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 1)
+        self.assertTrue(self.trashed(copy))
+
+    def test_a_copy_not_there_yet_is_looked_for_again(self):
+        """Codex r1: a mail handed over as its recipient was forgotten may have no copy at 04:10."""
+        row = self.queue()
+        mail.send_pending()
+        self.forget(row)
+        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 0)
+        self.assertTrue(db.MailMessage.get_by_id(row).trash_sent_copy)  # recent: kept for the next night
+        copy = self.fake.sent(mail.message_id(row))
+        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now + timedelta(days=1)), 1)
+        self.assertTrue(self.trashed(copy))
+        self.assertFalse(db.MailMessage.get_by_id(row).trash_sent_copy)
+
+    def test_a_mail_with_no_copy_is_let_go_after_a_day(self):
+        row = self.queue()  # never sent: cancelled by the forgetting, no copy will come
+        self.forget(row)
+        mail.trash_sent_copies(self.gmail, self.now)
+        self.assertTrue(db.MailMessage.get_by_id(row).trash_sent_copy)
+        mail.trash_sent_copies(self.gmail, self.now + timedelta(days=1, seconds=1))
+        self.assertFalse(db.MailMessage.get_by_id(row).trash_sent_copy)
+
+    def test_the_queue_keeps_a_marked_row_until_its_copy_is_gone(self):
+        """Codex r1: the 03:30 purge must not take the mark before the 04:10 job, where that job runs."""
+        row = self.queue()
+        self.forget(row)
+        later = self.now + mail.RETENTION + timedelta(days=1)
+        with mock.patch.object(settings.gmail, "mode", "on"):
+            self.assertEqual(mail.purge_old_mail(later), 0)
+            db.MailMessage.update(trash_sent_copy=False).where(db.MailMessage.id == row).execute()
+            self.assertEqual(mail.purge_old_mail(later), 1)
+        row = self.queue()
+        self.forget(row)
+        with mock.patch.object(settings.gmail, "mode", "off"):  # no job to wait for (demo, dev)
+            self.assertEqual(mail.purge_old_mail(later), 1)
+
+    def test_a_purged_application_forgets_its_receipt(self):
+        """Opus r1: the 12-month purge of applications also takes the receipt's copy."""
+        row = self.queue()
+        application = db.MailMessage.get_by_id(row).recipient_id
+        db.MemberApplication.update(created_at=datetime(2020, 1, 1)).where(
+            db.MemberApplication.id == application
+        ).execute()
+        self.assertEqual(da.purge_member_applications(self.now), 1)
+        self.assertTrue(db.MailMessage.get_by_id(row).trash_sent_copy)
+
+    def test_the_migration_marks_mails_whose_recipient_was_forgotten_before_it(self):
+        """Opus and Codex r1: the copies have been kept since before this version."""
+        if not isinstance(db.DATABASE, db.PostgresqlDatabase):
+            self.skipTest("column introspection requires PostgreSQL")
+        self.addCleanup(db.check_migrations)
+        forgotten, _kept, logged = self.queue(), self.queue("b@example.org"), self.queue("c@example.org")
+        mail.send_pending()
+        db.MailMessage.update(address_hash=None).where(db.MailMessage.id.in_([forgotten, logged])).execute()
+        db.MailMessage.update(status="logged").where(db.MailMessage.id == logged).execute()
+        db.DATABASE.execute_sql("ALTER TABLE mail_message DROP COLUMN trash_sent_copy")
+        rewind_migrations(68)
+        db.check_migrations()
+        marked = {r.id for r in db.MailMessage.select().where(db.MailMessage.trash_sent_copy)}
+        self.assertEqual(marked, {forgotten})

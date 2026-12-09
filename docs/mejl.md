@@ -461,25 +461,34 @@ brevlådan i `MAIL_FROM` (inställningen Comprehensive mail storage i Google Adm
 Gmail → Compliance, påslagen 2026-12-09). Där syns mejlet som mottagaren fick det, med
 länkar och koder. Spärrade och loggade mejl går aldrig till reläet och har ingen kopia.
 I **Admin → Utskick** har admin länken **Visa i Gmail** på ett skickat eller studsat mejl.
-Den söker fram mejlets `Message-ID` (`rfc822msgid:`) i brevlådan, och Gmail släpper bara in
-den som får läsa brevlådan. Genbanksansvariga får ingen länk.
+Den söker fram mejlets `Message-ID` (`rfc822msgid:`) i hela brevlådan, också i
+papperskorgen, och Gmail släpper bara in den som får läsa brevlådan. Genbanksansvariga får
+ingen länk. Utan `LINK_SECRET` finns inget `Message-ID` att söka på och ingen länk.
 
 Jobbet `sent_copy_trash` kl. 04:10 lägger kopior i Gmails papperskorg, som töms efter 30
 dagar. Jobbet finns bara med `INLASNING_GMAIL=on` ([inkorg-gmail.md](inkorg-gmail.md)).
 
 - **När kön glömmer en mottagare** (`forget_recipient`) tas kopiorna av alla mejl till
   mottagaren bort natten efter. Det gäller köpare som raderas eller vars adress gallras,
-  personer som anonymiseras, den som mejlat inläsningen när posten släpper adressen och
-  kodmejl när koden gallras efter ett dygn. Raderna märks med `trash_sent_copy` i samma
-  transaktion, och jobbet söker fram kopian på radens `Message-ID`.
+  personer som anonymiseras, den som mejlat inläsningen när posten släpper adressen,
+  kodmejl när koden gallras efter ett dygn, ansökningar som gallras efter tolv månader och
+  den gamla adressen i en ändring från årsrapporten när ändringens värden gallras. Raderna
+  märks med `trash_sent_copy` i samma transaktion, och jobbet söker fram kopian på radens
+  `Message-ID`, med dagens värdnamn och värdnamnen i `LINK_HOSTS`. Hittas ingen kopia av
+  ett mejl som blev aktuellt det senaste dygnet söker jobbet igen nästa natt, eftersom
+  mejlet kan ha lämnats till reläet just när mottagaren glömdes. Med Gmail påslaget väntar
+  `purge_old_mail` med en märkt rad tills kopian är borta. Mejl som gick ut och glömde sin
+  mottagare före version 68 märktes vid uppgraderingen.
 - **Efter 396 dagar**, som raderna i kön, tas varje mejl i Skickat bort som har ett
   `Message-ID` av formen `<mail-<id>.<hmac>@<värd>>`, oavsett miljö. Skickar testmiljön
   från samma adress gallras dess kopior också. Mejl som någon har skrivit i brevlådan har
   inget sådant `Message-ID` och rörs aldrig.
 
-Appens nyckel har `gmail.modify`, som inte kan radera för gott, och därför går kopiorna
-till papperskorgen. Att radera direkt kräver behörigheten `https://mail.google.com/`, och
-de 30 dagarna gör det möjligt att kontrollera ett mejl som någon säger inte var till dem.
+Byts `LINK_SECRET` hittar jobbet inte längre kopiorna av glömda mottagares mejl på radens
+`Message-ID`. De ligger då kvar tills de är 396 dagar. Appens nyckel har `gmail.modify`,
+som inte kan radera för gott, och därför går kopiorna till papperskorgen. Att radera
+direkt kräver behörigheten `https://mail.google.com/`, och de 30 dagarna gör det möjligt
+att kontrollera ett mejl som någon säger inte var till dem.
 Ett anrop som misslyckas loggas, och det som återstår görs nästa natt. Utan Gmail (demon,
 dev) ligger märkningen kvar tills raden gallras.
 

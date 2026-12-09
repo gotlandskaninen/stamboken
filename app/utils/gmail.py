@@ -129,5 +129,5 @@ class Gmail:
             "POST", f"messages/{message_id}/modify", json={"addLabelIds": list(add), "removeLabelIds": list(remove)}
         )
 
-    def trash(self, message_id):
-        self._call("POST", f"messages/{message_id}/trash")
+    def trash(self, message_id, missing_ok=False):
+        self._call("POST", f"messages/{message_id}/trash", missing_ok=missing_ok)

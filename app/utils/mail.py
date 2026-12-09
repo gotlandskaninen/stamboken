@@ -230,9 +230,9 @@ def one_time_code(row_id, nonce):
     return f"{int.from_bytes(digest[:8], 'big') % 10**8:08d}"
 
 
-def message_id(row_id):
+def message_id(row_id, host=None):
     """Unguessable, the same on every attempt, and different per environment (the hostname)."""
-    return f"<mail-{row_id}.{_mac(f'msgid:{row_id}').hexdigest()[:16]}@{_hostname()}>"
+    return f"<mail-{row_id}.{_mac(f'msgid:{row_id}').hexdigest()[:16]}@{host or _hostname()}>"
 
 
 def address_hash(address):
@@ -817,14 +817,20 @@ def forget_recipient(kind, recipient_id):
 
 
 def purge_old_mail(now):
-    """Deletes rows older than 13 months; their attempts follow (ON DELETE CASCADE)."""
+    """
+    Deletes rows older than 13 months; their attempts follow (ON DELETE CASCADE). Where the nightly job trashes the
+    copies in Sent, a row waits until its copy is gone: a mail sent late may have a copy younger than its row.
+    """
     with DB_PROXY.atomic():
         cutoff = now - RETENTION
         BuyerInvitation.delete().where(BuyerInvitation.created_at < cutoff).execute()
-        return MailMessage.delete().where(MailMessage.created_at < cutoff).execute()
+        old = MailMessage.created_at < cutoff
+        if settings.gmail.mode == "on":
+            old &= ~MailMessage.trash_sent_copy
+        return MailMessage.delete().where(old).execute()
 
 
-def trash_sent_copies(gmail):
+def trash_sent_copies(gmail, now):
     """
     Google keeps a copy of every mail the relay takes in the mailbox's Sent (comprehensive mail storage, #455). The
     nightly job moves ours to Gmail's trash, which empties itself after 30 days: a forgotten recipient's
@@ -833,17 +839,25 @@ def trash_sent_copies(gmail):
     is never touched. A failed call leaves what is left for the next night. Returns the number trashed.
     """
     trashed = 0
-    marked = MailMessage.select(MailMessage.id).where(MailMessage.trash_sent_copy).order_by(MailMessage.id)
-    for (row_id,) in list(marked.tuples()):
-        for found in gmail.labelled("SENT", f"rfc822msgid:{message_id(row_id)[1:-1]}"):  # every attempt's copy
-            gmail.trash(found)
-            trashed += 1
-        MailMessage.update(trash_sent_copy=False).where(MailMessage.id == row_id).execute()
+    hosts = list(dict.fromkeys([_hostname(), *settings.mail.link_hosts]))  # a copy sent under an earlier host name
+    marked = MailMessage.select(MailMessage.id, MailMessage.next_attempt_at).where(MailMessage.trash_sent_copy)
+    for row in list(marked.order_by(MailMessage.id)):
+        found = [
+            copy  # every attempt's copy: one Message-ID
+            for host in hosts
+            for copy in gmail.labelled("SENT", f"rfc822msgid:{message_id(row.id, host)[1:-1]}")
+        ]
+        for copy in found:
+            gmail.trash(copy, missing_ok=True)
+        trashed += len(found)
+        # A mail handed to the relay just as its recipient was forgotten may not have its copy yet: look again.
+        if found or row.next_attempt_at < now - timedelta(days=1):
+            MailMessage.update(trash_sent_copy=False).where(MailMessage.id == row.id).execute()
     # shortcut: what a person wrote in the mailbox and is that old is read again every night; add a date window
     # (newer_than) if Sent fills up with it.
-    for found in gmail.labelled("SENT", f"older_than:{RETENTION.days}d"):
-        if _MESSAGE_ID.fullmatch(gmail.header(found, "Message-ID") or ""):
-            gmail.trash(found)
+    for copy in gmail.labelled("SENT", f"older_than:{RETENTION.days}d"):
+        if _MESSAGE_ID.fullmatch(gmail.header(copy, "Message-ID") or ""):
+            gmail.trash(copy, missing_ok=True)
             trashed += 1
     return trashed
 

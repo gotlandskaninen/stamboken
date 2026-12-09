@@ -432,7 +432,8 @@ def _read_gmail():
 def _trash_sent_copies():
     """Nightly leader job (docs/mejl.md, "Kopian i Skickat"), built as _send_mail: it closes its thread's connection."""
     try:
-        APP.logger.info("Trashed %s mail copies in Sent", trash_sent_copies(Gmail.from_settings()))
+        now = datetime.datetime.now(datetime.timezone.utc)
+        APP.logger.info("Trashed %s mail copies in Sent", trash_sent_copies(Gmail.from_settings(), now))
     except Exception:  # pylint: disable=broad-except
         APP.logger.exception("Trashing the mail copies in Sent failed")
     finally:

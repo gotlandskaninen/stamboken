@@ -5491,10 +5491,18 @@ def migrate_66_to_67():
 
 
 def migrate_67_to_68():
-    """mail_message.trash_sent_copy: forget_recipient marks the mails whose copy in Sent is to be trashed."""
+    """
+    mail_message.trash_sent_copy: forget_recipient marks the mails whose copy in Sent is to be trashed. A mail that
+    went out and lost its address hash had its recipient forgotten before this version (or went to a member's earlier
+    address): marked once, as the copies have been kept since 2026-12-09.
+    """
     with DATABASE.atomic():
         if "trash_sent_copy" not in {c.name for c in DATABASE.get_columns("mail_message")}:
             DATABASE.execute_sql("ALTER TABLE mail_message ADD COLUMN trash_sent_copy BOOLEAN NOT NULL DEFAULT false")
+        DATABASE.execute_sql(
+            "UPDATE mail_message SET trash_sent_copy = true"
+            " WHERE status IN ('sent', 'bounced') AND address_hash IS NULL"
+        )
         SchemaHistory.insert(  # pylint: disable=E1120
             version=68, comment="mail_message.trash_sent_copy", applied=datetime.now()
         ).execute()
