@@ -60,6 +60,20 @@ describe("parseWeight", () => {
 describe("isDone", () => {
   const adult = rabbit(1);
   const young = rabbit(2, { adult: false });
+  it("does not count a sale outside the genebank without its buyer as klar, also when the herd ends (Codex on fynd G)", () => {
+    const sale = { till: "utanfor", ar: 2026, manad: 6, dag: null };
+    expect(
+      isDone(adult, e({ val: "sald", sald: { ...sale, kopare: null } }), true),
+    ).toBe(false);
+    expect(
+      isDone(
+        adult,
+        e({ val: "sald", sald: { ...sale, kopare: { not_recorded: true } } }),
+        true,
+      ),
+    ).toBe(true);
+    expect(isDone(adult, undefined, true)).toBe(true); // an ending herd may leave the row unanswered
+  });
   it("counts an adult a rejected sale left as Finns kvar, and sends it back unchanged (S6)", () => {
     // as the server stores the entry: Finns kvar with Ej vägd
     const stored = {

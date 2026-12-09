@@ -24,6 +24,7 @@ import {
   isDone,
   keyAfter,
   lacksBuyer,
+  notRecorded,
   localKey,
   matrikelBody,
   MATRIKEL_LABEL,
@@ -461,7 +462,9 @@ export function ReportForm({
     !!link &&
       mode === "form" &&
       (Object.values(state.rabbits).some(
-        (e) => e.val === "sald" && e.sald?.kopare,
+        // Nej, såld utanför genbanken holds nothing to lose: the draft keeps it (fynd G)
+        (e) =>
+          e.val === "sald" && e.sald?.kopare && !notRecorded(e.sald.kopare),
       ) ||
         !!detailsBody(view.member_details, fields)),
   );

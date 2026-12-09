@@ -801,8 +801,14 @@ export function isDone(
   submitted?: BodyEntry["sald"] | null, // the rabbit's sale in report.submitted
   canSell = true,
 ): boolean {
-  // 5.7: an ending genebank needs neither choice nor weight, but a Död it chose needs its year (Opus #167)
-  if (ending) return !e?.val || complete(e);
+  // 5.7: an ending genebank needs neither choice nor weight, but a Död it chose needs its year (Opus #167),
+  // and a sale outside the genebank its buyer: the server asks for it all the same (Codex on fynd G)
+  if (ending)
+    return (
+      !e?.val ||
+      (complete(e) &&
+        !(e.val === "sald" && lacksBuyer(e.sald!, submitted, canSell, r)))
+    );
   if (!e || e.val === null) return r.state !== "att_valja";
   if (e.val === "ej_angiven") return true; // P44: kept from a paper submission
   if (!complete(e)) return false;
@@ -1001,7 +1007,7 @@ export function pickForm(raw: unknown): FormState {
 }
 
 // exactly {not_recorded: true}: a buyer with any other key is never marked
-const notRecorded = (k: Buyer | null | undefined) =>
+export const notRecorded = (k: Buyer | null | undefined) =>
   !!k &&
   Object.keys(k).length === 1 &&
   (k as { not_recorded?: unknown }).not_recorded === true;
