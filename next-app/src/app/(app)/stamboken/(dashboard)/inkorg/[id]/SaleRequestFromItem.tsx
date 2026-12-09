@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
@@ -15,6 +15,13 @@ import {
   retractSaleRequest,
 } from "./forsaljning";
 import styles from "../inkorg.module.css";
+
+/**
+ * What a handler's action just did here: the refresh after it remounts the box (its key holds `held`), so the new
+ * one announces it and takes the focus the replaced button had (accessibility). A few seconds only: a later visit is
+ * not told.
+ */
+let done: { document: number; text: string; at: number } | null = null;
 
 /**
  * #374 "Köpt kanin": the certificate is of a rabbit already in Stamboken in
@@ -57,6 +64,28 @@ export function SaleRequestFromItem({
   const [error, setError] = useState<string | null>(null);
   const [answering, setAnswering] = useState(false);
   const [pending, start] = useTransition();
+  const box = useRef<HTMLElement & HTMLFormElement>(null);
+  const [status, setStatus] = useState(() =>
+    done?.document === documentId && Date.now() - done.at < 10_000
+      ? done.text
+      : null,
+  );
+  const inherited = useRef(status); // what this box took over from the one the refresh replaced
+  useEffect(() => {
+    if (!status) return;
+    box.current?.focus();
+    if (status === inherited.current && done?.document === documentId)
+      done = null; // told once
+  }, [status, documentId]);
+  const tell = (text: string) => {
+    done = { document: documentId, text, at: Date.now() };
+    setStatus(text);
+  };
+  const told = status && (
+    <p role="status" className={styles.muted}>
+      {status}
+    </p>
+  );
 
   const where = found && (
     <p>
@@ -79,10 +108,17 @@ export function SaleRequestFromItem({
         const again = await findSaleRabbit(itemId, found.number, env);
         if (again.ok) setFound(again.data);
         else if (res.ok) setFound({ ...found, waiting: null });
+        if (res.ok) tell("Begäran är tillbakadragen.");
         router.refresh();
       });
     return (
-      <section aria-label="Köpt kanin" className={styles.saleRequest}>
+      <section
+        aria-label="Köpt kanin"
+        className={styles.saleRequest}
+        ref={box}
+        tabIndex={-1}
+      >
+        {told}
         {where}
         <p className={styles.muted}>
           {escalated
@@ -158,6 +194,7 @@ export function SaleRequestFromItem({
     if (pending || !query.trim()) return; // Enter too
     start(async () => {
       setError(null);
+      setStatus(null);
       const res = await findSaleRabbit(itemId, query.trim(), env);
       if (res.ok) setFound(res.data);
       else setError(res.problem.detail);
@@ -167,6 +204,7 @@ export function SaleRequestFromItem({
     start(async () => {
       if (!found) return;
       setError(null);
+      setStatus(null);
       const res = await createSaleRequest(
         itemId,
         documentId,
@@ -195,6 +233,11 @@ export function SaleRequestFromItem({
           ...found,
           waiting: { id: res.data.id, herd: found.herd, from_item: true },
         });
+      tell(
+        res.data.state === "vantar"
+          ? "Försäljningsbegäran är skickad."
+          : "Försäljningen är registrerad.",
+      );
       router.refresh();
     });
 
@@ -202,12 +245,15 @@ export function SaleRequestFromItem({
     <form
       className={styles.saleRequest}
       aria-label="Försäljningsbegäran"
+      ref={box}
+      tabIndex={-1}
       onSubmit={(e) => {
         e.preventDefault();
         if (found) send();
         else search();
       }}
     >
+      {told}
       {searchable && (
         <>
           <label className="sb-label" htmlFor={queryId}>

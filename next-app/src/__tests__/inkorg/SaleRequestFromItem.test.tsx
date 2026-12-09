@@ -259,6 +259,65 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
+  it("explains a sale date after today and sends none (modern-web 451-1)", () => {
+    show(held());
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2099-01-01" } },
+    );
+    expect(
+      screen.getByText("Säljdatumet kan inte vara senare än i dag."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
+    ).toBeDisabled();
+  });
+
+  it("announces a taking back and moves focus to the new box, also after the refresh remounts it", async () => {
+    retractSaleRequest.mockResolvedValue({
+      ok: true,
+      data: { state: "atertagen" },
+    });
+    findSaleRabbit.mockResolvedValue({ ok: true, data: held() });
+    show(held({ waiting: { id: 5, herd: "G9002", from_item: true } }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dra tillbaka begäran" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Begäran är tillbakadragen.",
+    );
+    const form = screen.getByRole("form", { name: "Försäljningsbegäran" });
+    await waitFor(() => expect(form).toHaveFocus());
+    cleanup(); // the refresh: the parent's key remounts it
+    show(held());
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Begäran är tillbakadragen.",
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("form", { name: "Försäljningsbegäran" }),
+      ).toHaveFocus(),
+    );
+    cleanup(); // told once: a later visit is not
+    show(held());
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("announces a sent request and moves focus to its waiting box", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: true,
+      data: { id: 9, state: "vantar" },
+    });
+    show(held());
+    dateAndSend();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Försäljningsbegäran är skickad.",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Köpt kanin" })).toHaveFocus(),
+    );
+  });
+
   it("offers no request when one waits, without a herd or to others", () => {
     const cases: [HeldElsewhere, boolean, string | null, RegExp][] = [
       [
