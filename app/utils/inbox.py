@@ -1246,6 +1246,7 @@ def paper_certificate(individual):
 
 def _document_status(document, report=False):
     if document.done_at:  # a report photo is done once masked (confirm_mask); an old one was at its check
+        report = report and document.cert_format not in DIGITAL_FORMATS  # a digital one is dismissed, never copied
         return "klar" if document.public_path or document.herd_tracking_id or report else "avfardad"
     if document.individual_id:
         return "sparad"

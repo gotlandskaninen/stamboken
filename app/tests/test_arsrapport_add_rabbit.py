@@ -1143,6 +1143,8 @@ class TestReportPhotoCheck(AddRabbitTest):
         document = db.InboxDocument.get_by_id(self.document.id)
         self.assertEqual((document.public_path, document.cert_format), (None, "v1_pdf"))
         self.assertIsNotNone(document.done_at)
+        shown = inbox.item_detail(self.reload(self.item_id), self.manager)["documents"][0]
+        self.assertEqual(shown["status"], "avfardad")  # not "klar": a report photo is done once copied
 
     def test_a_photo_whose_original_is_gone_is_not_reopened(self):
         """Codex r2 (#463): only the masking closes a report photo, and it needs the original: the item stays closed."""
