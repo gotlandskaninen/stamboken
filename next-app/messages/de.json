@@ -622,6 +622,8 @@
     "certificatePaper": "Papier",
     "certificateDigital": "Digital",
     "certificateAttester": "Ihr Name steht auf der Bescheinigung als die Person, die sie bestätigt.",
+    "certificateNotAttester": "Nur wer Zugang zum Bestand hat, kann eine digitale Bescheinigung ausstellen, da die ausstellende Person sie mit ihrem Namen bestätigt. Wählen Sie eine Papierbescheinigung oder lassen Sie jemanden aus dem Bestand das Kaninchen registrieren.",
+    "certificateNoName": "Ihr Konto hat keinen Namen, und wer ausstellt, steht als bestätigende Person auf der Bescheinigung. Schreiben Sie an stamboken@gotlandskaninen.se, dann tragen wir ihn ein, oder wählen Sie eine Papierbescheinigung.",
     "checkPageNameHint": "Sie haben noch nicht gewählt, ob Ihr Name auf der Prüfseite der Bescheinigung steht. Bis dahin steht dort Ihre Rolle, zum Beispiel „Uppfödaren“ (der Züchter).",
     "checkPageNameHintLink": "Wählen Sie unter Mein Profil",
     "paperCertificateNumber": "Zertifikatsnummer",
