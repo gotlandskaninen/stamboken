@@ -430,7 +430,7 @@ class TestInformationSent(BuyerMailTest):
         (pdf,) = msg.iter_attachments()
         self.assertEqual(
             (pdf.get_filename(), pdf.get_content_type(), pdf.get_content()),
-            ("genbanksintyg-G1-2111.pdf", "application/pdf", PDF),
+            ("G1-2111_genbanksintyg_Stjärna.pdf", "application/pdf", PDF),
         )
         link = re.search(r"även namn och postadress: https://stambok\.example\.org/kopare/ta-bort#(\S+)\n", body)
         self.assertEqual(mail.verify_link(ERASE_PURPOSE, link.group(1)), self.contact_id)

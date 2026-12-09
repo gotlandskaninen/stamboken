@@ -251,7 +251,7 @@ class ForsaljningsbevisTest(DatabaseTest):
         response = self.post("G1-2112", "G1-2111", "G1-2112")
         self.assertEqual((response.status_code, response.data), (200, b"%PDF-1.7 test"))
         self.assertEqual(response.headers["Content-Type"], "application/pdf")
-        self.assertIn("attachment; filename=forsaljningsbevis-G1.pdf", response.headers["Content-Disposition"])
+        self.assertIn("attachment; filename=G1_forsaljningsbevis_", response.headers["Content-Disposition"])
         self.assertEqual(response.headers["Cache-Control"], "no-store, private")
         # each rabbit once, in the order asked
         rabbits = [

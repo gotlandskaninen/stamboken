@@ -123,7 +123,13 @@ const downloadButton = () =>
 /** What the download posts, after a click: always to the one address, the rest in the body. */
 async function fetched() {
   fetchMock.mockResolvedValue(
-    new Response(new Blob(["%PDF"]), { status: 200 }),
+    new Response(new Blob(["%PDF"]), {
+      status: 200,
+      headers: {
+        "Content-Disposition":
+          "attachment; filename=G1-2112_forsaljningsbevis.pdf; filename*=UTF-8''G1-2112_forsaljningsbevis.pdf",
+      },
+    }),
   );
   fireEvent.click(downloadButton());
   await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
@@ -149,7 +155,7 @@ describe("SalesCertificateDialog", () => {
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(saved).toHaveBeenCalledOnce();
     expect((saved.mock.contexts[0] as HTMLAnchorElement).download).toBe(
-      "forsaljningsbevis-G1.pdf",
+      "G1-2112_forsaljningsbevis.pdf",
     );
   });
 
