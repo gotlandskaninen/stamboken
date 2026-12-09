@@ -268,6 +268,37 @@ describe("SalesCertificateDialog", () => {
     expect(await fetched()).toEqual({ ...AHEAD, nummer: ["G1-2112"] });
   });
 
+  it("stops at the one thing still missing, and moves there", async () => {
+    open(RABBITS, false);
+    const day = screen.getByRole("radiogroup", { name: "Vet du säljdagen?" });
+    choose(/köparens namn och adress/, "Nej"); // only the day unanswered
+    fireEvent.click(downloadButton());
+    expect(screen.getAllByText("Svara Ja eller Nej.")).toHaveLength(1);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(day).getByLabelText("Ja")),
+    );
+    choose(/säljdagen/, "Ja"); // answered, but the date left empty
+    fireEvent.click(downloadButton());
+    const date = screen.getByLabelText("Säljdatum");
+    await waitFor(() => expect(document.activeElement).toBe(date));
+    expect(
+      screen.getByText(
+        "Fyll i säljdatumet, eller välj Nej så fyller ni i det för hand.",
+      ),
+    ).toBeTruthy();
+    choose(/köparens namn och adress/, "Ja"); // the buyer's name filled, the address not
+    fireEvent.change(screen.getByLabelText("Köparens namn"), {
+      target: { value: "Olle Provberg" },
+    });
+    fireEvent.change(date, { target: { value: "2027-03-17" } });
+    fireEvent.click(downloadButton());
+    const address = screen.getByLabelText(
+      "Postadress (gata, postnummer och ort)",
+    );
+    await waitFor(() => expect(document.activeElement).toBe(address));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("prints nothing on a Ja with the buyer or the day left empty, and says what to do", async () => {
     // Jonas 2026-12-08: a Ja is a promise that the sheet carries them; else Nej, and they are written by hand
     open(RABBITS, false);
