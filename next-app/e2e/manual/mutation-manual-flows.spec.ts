@@ -125,10 +125,10 @@ test("Registrera unge och utfärda digitalt intyg", async ({ page }) => {
       .click();
     await renumberIfAsked(page);
     await expect(
-      page.getByRole("dialog", { name: /Registrera kanin/ }),
+      page.getByRole("dialog", { name: /Registrera (kanin|unge)/ }),
     ).toBeVisible({ timeout: 15000 });
   });
-  const dialog = page.getByRole("dialog", { name: /Registrera kanin/ });
+  const dialog = page.getByRole("dialog", { name: /Registrera (kanin|unge)/ });
   await test.step("4. Välj Kön och Färg", async () => {
     // Kön- och Intyg-listorna saknar tillgängligt namn (MUI Select utan labelId):
     // Kön är första listan i dialogen, Intyg den som visar "Digitalt" (förvalt;

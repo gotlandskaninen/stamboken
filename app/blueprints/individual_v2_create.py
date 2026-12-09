@@ -152,15 +152,20 @@ def register_individual(form, created=None):
             current_user,
             lambda herd: may_register(current_user, herd),
             created=created,
+            # only the app's dialog sends a key (the queue and the report are guarded by their document)
+            registration_key=form.get("registration_key"),
             **registration_args(form),
         )
     except RosterActionError as exc:
         return _problem(exc)
     # The certificate after the commit: a failed digital issuance keeps the rabbit and comes back as certificate_error.
     certificate, certificate_error = finish_registration(
-        registered.individual, form.get("certificate_type"), getattr(current_user, "uuid", None)
+        registered.individual, form.get("certificate_type"), getattr(current_user, "uuid", None), registered.replayed
     )
-    return jsonify(registration_response(registered, certificate, certificate_error)), 201
+    # A retry that found its rabbit answers 200 with the body of a 201
+    return jsonify(
+        registration_response(registered, certificate, certificate_error)
+    ), 200 if registered.replayed else 201
 
 
 def may_register_in(actor, herd):
