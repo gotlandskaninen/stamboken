@@ -15,11 +15,13 @@ import type { Individual } from "@/redux/api/apiSlice";
 
 const {
   confirmLitterCount,
+  correctCertificate,
   issueCertificate,
   updateCertificate,
   showSnackbar,
 } = vi.hoisted(() => ({
   confirmLitterCount: vi.fn(),
+  correctCertificate: vi.fn(),
   issueCertificate: vi.fn(),
   updateCertificate: vi.fn(),
   showSnackbar: vi.fn(),
@@ -28,6 +30,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   confirmLitterCount,
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
+  correctCertificate,
   issueCertificate,
   updateCertificate,
 }));
@@ -188,6 +191,68 @@ describe("Uppdatera intyget (#368)", () => {
     cleanup();
     renderFor({ can_issue_certificate: true }, "demo"); // the test environment writes no certificate files
     expect(button()).toBeNull();
+  });
+});
+
+describe("Rätta intyget (#375)", () => {
+  const button = () => screen.queryByRole("button", { name: "Rätta intyget" });
+
+  it("genbanksansvarig rättar intyget i sidans miljö", async () => {
+    correctCertificate.mockResolvedValue({ success: true });
+    const onUpdated = vi.fn();
+    renderFor({ can_correct_certificate: true }, "prod", onUpdated);
+    screen.getByText(/Uppfödaren står kvar som intygare/); // the note under the button
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(
+        "Intyget är rättat.",
+        "success",
+      ),
+    );
+    expect(correctCertificate).toHaveBeenCalledWith(
+      "G1274-2301",
+      TOKEN,
+      "prod",
+    );
+    expect(onUpdated).toHaveBeenCalled();
+    expect(updateCertificate).not.toHaveBeenCalled();
+  });
+
+  it("ett fel visas och intyget räknas inte som rättat", async () => {
+    correctCertificate.mockResolvedValue({
+      success: false,
+      error: "Bara ett digitalt intyg i den nya utformningen kan rättas här.",
+    });
+    const onUpdated = vi.fn();
+    renderFor({ can_correct_certificate: true }, "prod", onUpdated);
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(
+        "Bara ett digitalt intyg i den nya utformningen kan rättas här.",
+        "error",
+      ),
+    );
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it("bara med rätten, ett intyg i ny utformning och utanför testmiljön", () => {
+    renderFor({ can_correct_certificate: false });
+    expect(button()).toBeNull();
+    cleanup();
+    renderFor({ can_correct_certificate: true, current_certificate: null }); // v1
+    expect(button()).toBeNull();
+    cleanup();
+    renderFor({ can_correct_certificate: true, digital_certificate: null }); // a lost number
+    expect(button()).toBeNull();
+    cleanup();
+    renderFor({ can_correct_certificate: true }, "demo");
+    expect(button()).toBeNull();
+  });
+
+  it("väntar medan sidan redigeras", () => {
+    renderFor({ can_correct_certificate: true }, "prod", undefined, true);
+    expect(button()).toHaveProperty("disabled", true);
+    screen.getByText("Spara eller avbryt ändringen först.");
   });
 });
 

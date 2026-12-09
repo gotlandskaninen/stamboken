@@ -1,5 +1,6 @@
 """
-The association's forms (stamboken #339): PDFs for logged-in users with a herd, every download logged.
+The association's forms (stamboken #339): PDFs for logged-in users with a herd, every download logged;
+only the blank forsaljningsbevis is public (no personal data) and not logged per user.
 
 Ops put the files under PRIVATE_UPLOAD_FOLDER/blanketter/ (docs/blanketter.md): a new version replaces the file
 and keeps the address. The pre-filled sales certificate (#340) is made here from the register.
@@ -12,7 +13,7 @@ from datetime import date
 import utils.forsaljningsbevis as forsaljningsbevis
 import utils.inbox as inbox
 import utils.settings as settings
-from flask import Blueprint, jsonify, make_response, request, send_file
+from flask import Blueprint, current_app, jsonify, make_response, request, send_file
 from flask_login import current_user
 from utils.cert_service_v2 import _breed_for  # pylint: disable=protected-access  # the certificate's breed line
 from utils.database import (
@@ -65,6 +66,19 @@ def blankett_pdf(blankett):
         # The id too: changed_by is a name or an e-mail, which two accounts can share.
         log_export(Herd, f"blankett-{blankett}", actor_id=current_user.id)  # raises: no log, no file
     return response
+
+
+# The blank sales certificate has no personal data: anyone may print it (the page /kopa-och-salja links here).
+# A path of its own, since /blanketter/<blankett>.pdf above stays for logged-in users and is audit-logged.
+@blanketter_bp.route("/blanketter/publik/forsaljningsbevis.pdf", methods=["GET"])
+def forsaljningsbevis_blank_pdf():
+    path = inbox.private_path(f"blanketter/{BLANKETTER['forsaljningsbevis']}")
+    if not os.path.isfile(path):
+        return problem(404, "Hittades inte", "Blanketten finns inte på servern än.")
+    current_app.logger.info("Public download of the blank forsaljningsbevis")
+    return send_file(
+        path, mimetype="application/pdf", as_attachment=True, download_name=BLANKETTER["forsaljningsbevis"]
+    )
 
 
 def _test_environment():

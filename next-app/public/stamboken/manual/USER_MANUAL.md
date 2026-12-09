@@ -419,15 +419,20 @@ kullens kort med kullistan.
 
 Från sex veckors ålder registrerar du ungen, det vill säga skriver in den i stamboken
 så att den får sitt individnummer. Samtidigt väljer du intyg; utan intyg går ungen inte
-att registrera. **Digitalt intyg utfärdas härifrån**, från ungens rad i kullistan, eller
-med **+ Lägg till kanin** för en kanin vars kull inte finns i Stamboken (se
+att registrera. Det finns en dialog för att registrera en kanin, och den öppnas från
+tre ställen: **Registrera** på ungens rad i kullistan, **Registrera kanin** på kullens
+kort och **+ Lägg till kanin** för en kanin vars kull inte finns i Stamboken (se
 [Lägga till en kanin utan registrerad kull](#lägga-till-en-kanin-utan-registrerad-kull)).
-Knappen **Registrera kanin** på kullens kort kan inte utfärda digitala intyg.
+Digitalt intyg kan utfärdas från alla tre. Knappen på kullens kort öppnar dialogen för
+kullens första unge som inte är registrerad och inte har fått något öde; finns ingen
+sådan unge registreras kaninen direkt i kullen.
 
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut kullens kort
    med **Detaljer**.
-2. I kullistan: klicka **Registrera** på ungens rad. Dialogen **Registrera kanin —
-   G1274-2531** öppnas med ungens föreslagna individnummer i rubriken.
+2. I kullistan: klicka **Registrera** på ungens rad, eller **Registrera kanin** på
+   kullens kort. Dialogen öppnas med ungens nummer i kullistan i rubriken, till
+   exempel **Registrera unge 2 – Lilla**, och ungens preliminära individnummer visas
+   i dialogen. Ungar registreras i kullistans ordning.
 3. Välj **Kön** (Hona eller Hane) och **Färg** ur genbankens färglista. I listan står
    färgens nummer före namnet, och under namnet ibland en kommentar, till exempel andra
    namn på färgen. Sökningen träffar också kommentaren. Saknas färgen i listan kontaktar du genbanksansvarig. Välj **Päls**:
@@ -443,15 +448,19 @@ Knappen **Registrera kanin** på kullens kort kan inte utfärda digitala intyg.
      rubriken Stambokens individnummer. Är de olika, se
      [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
 5. Saknar kullen uppgift om antal levande vid sex veckor visas fältet **Levande i
-   kullen efter 6 veckor**. Fyll i det; uppgiften sparas på kullen.
-6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
+   kullen efter 6 veckor**, och saknas antal födda visas **Antal födda**. Fyll i dem;
+   uppgifterna sparas på kullen först när registreringen lyckas.
+6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas. Tappas svaret
+   (till exempel vid ett nätfel) och du klickar **Registrera** igen, hittar Stamboken
+   kaninen som redan registrerades i stället för att skapa en till.
 7. Klicka **Visa intyg** för att öppna PDF:en i en ny flik, **Visa kanin** för kaninens
    sida eller **Registrera en till i kullen** för nästa unge.
 
 Den som utfärdar ett digitalt intyg står som intygare med sitt eget namn, och intygar
 att uppgifterna stämmer med kaninen. Därför kan bara de som har tillgång till kaninens
-ursprungsbesättning utfärda och rätta digitala intyg. Genbanksansvarig kan inte göra
-det åt dig.
+ursprungsbesättning utfärda och uppdatera digitala intyg. Genbanksansvarig utfärdar
+inte intyg åt dig, men kan rätta ett intyg när du inte kan eller får göra det. Du
+står då kvar som intygare, se [Redigera en kanin](#redigera-en-kanin).
 
 Intyget går att verifiera av vem som helst genom QR-koden på PDF:en, se
 [Verifiera intyg](#verifiera-intyg).
@@ -620,6 +629,14 @@ genbanksansvarig har godkänt eller avslagit ändringen får du en notis och ett
 kaninens sida. Där klickar du **Godkänn**, eller **Avslå** och skriver varför.
 Ärendet finns också i inkorgen, med en länk till kaninen.
 
+Kan eller får uppfödaren inte uppdatera intyget, till exempel efter ett godkänt
+könsbyte på en såld kanin eller när uppfödaren har slutat, klickar du som genbanksansvarig
+**Rätta intyget** under intyget. Kaninen får ett nytt intyg med uppgifterna som
+de är nu. Uppfödaren står kvar under **Intygas av**, och under det står
+"Rättat av" med ditt namn och datum och vilket intyg det ersätter. Det gamla
+intyget slutar gälla. Knappen finns bara för ett digitalt intyg som har
+kontrollsidan.
+
 Vill du ångra: klicka **Avsluta** och sedan **Kasta bort** i frågan "Kasta bort
 ändringar?". Utkast sparas i webbläsaren, så en påbörjad redigering öppnas igen
 nästa gång du besöker sidan.
@@ -696,7 +713,8 @@ göra det. Besättningen som har kaninen i dag får frågan och godkänner eller
 3. Fyll i **Säljdatum**, dagen du köpte kaninen, och klicka **Skicka begäran**.
 
 Säljaren får en notis och ett mejl. Under tiden står begäran i rutan **Köpta kaniner** med
-"väntar på svar från säljaren", och du kan klicka **Dra tillbaka**. När försäljningen är avgjord
+"väntar på svar från säljaren", och du kan klicka **Dra tillbaka**. Säljaren får då veta att hen
+inte behöver göra något. När försäljningen är avgjord
 får du en notis och ett mejl. Godkänd står kaninen i din besättning. Avvisad visas
 skälet i rutan i 14 dagar; har du köpt kaninen och kommer inte överens med
 säljaren, kontakta genbanksansvarig.
@@ -1627,13 +1645,28 @@ Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett 
 står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken inte hittat kaninen,
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
-taget fyller du i **Säljdatum** och klickar **Skicka försäljningsbegäran**. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
+taget fyller du i **Säljdatum** och klickar **Skicka försäljningsbegäran**. Datumet kan du skriva
+eller klistra in som ÅÅÅÅ-MM-DD. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
 [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
 frågan är skickad. Ärendet väntar på svar och stängs när försäljningen är godkänd eller avvisad. Finns
 det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Svaret går till
 avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
 igen. Står kaninen utanför genbanken (GX1/MX1), eller kan säljaren inte få frågan, går begäran
-direkt till genbanksansvarig. Är alla dokument klara men ärendet fortfarande öppet, klickar du **Klar**.
+direkt till genbanksansvarig. Är du själv genbanksansvarig heter knappen då **Registrera
+försäljningen**, och försäljningen registreras direkt utan något nytt ärende i kön. Avsändaren får
+ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler intyg, skickar du
+begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
+är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
+Ett intyg vars begäran är besvarad har statusen **Försäljningen godkänd** eller **Försäljningen
+avvisad**, och ett godkänt intyg kan inte öppnas igen. Ligger en begäran som ärendet har skickat hos
+genbanksansvarig, och är du genbanksansvarig, svarar du direkt i ärendet med **Svara i säljarens
+ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Har ärendet
+skickat en begäran av misstag, till exempel om fel kanin, klickar du **Dra tillbaka begäran**.
+Säljaren får då veta att hen inte behöver göra något. Sedan kan du skicka en ny eller stänga ärendet. Säljaren får en notis i Stamboken när genbanksansvarig har
+registrerat försäljningen. Är alla
+dokument klara men ärendet fortfarande öppet, klickar du **Klar**. Väntar en försäljningsbegäran
+från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när
+begäran är besvarad.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
 dagar, eller som säljaren inte kan få, blir ett ärende i kön med rubriken **Försäljningsbegäran**.
@@ -1642,7 +1675,8 @@ inte som andra ärenden. Är du genbanksansvarig i köparens genbank klickar du 
 ställe**. Kontrollera **Säljdatum** och klicka **Godkänn försäljningen**, så registreras
 försäljningen från säljarens besättning till köparens. Stämmer det inte, klicka **Avvisa**, skriv
 ett **Skäl** (köparen får läsa det) och klicka **Avvisa begäran**. Ärendet stängs av sig självt
-när begäran är avgjord, också om säljaren svarar eller köparen drar tillbaka den först.
+när begäran är avgjord, också om säljaren svarar eller köparen eller ärendets handläggare drar
+tillbaka den först.
 
 Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går

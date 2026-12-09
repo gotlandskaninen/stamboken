@@ -58,7 +58,7 @@ def _sample_data():
         "foot_ring": "",
         "color_code": "",
         "color_note": "",
-        "public_url": "gotlandskaninen.se/stamboken/individ/G1274-2301",
+        "public_url": "gotlandskaninen.se/G1274-2301",
         "replaces_date": "",
         "doc_hash_stub": "ABCD1234",
     }
@@ -132,7 +132,7 @@ class TestGeneratePedigree(unittest.TestCase):
             "foot_ring": "",
             "color_code": "",
             "color_note": "",
-            "public_url": "gotlandskaninen.se/stamboken/individ/G1274-2301",
+            "public_url": "gotlandskaninen.se/G1274-2301",
             "replaces_date": "",
             "doc_hash_stub": "ABCD1234",
         }
@@ -186,6 +186,14 @@ class TestPedigreeTemplateV2(unittest.TestCase):
         self.assertIn("Ersätter intyg utfärdat 2026-11-01", both)
         self.assertNotIn("Ersätter det tidigare", both)
 
+    def test_correction_line(self):
+        """#375: the breeder stays under Intygas av, and the corrector's line stands above the replaced certificate."""
+        line = "Gen Ansvarig, genbanksansvarig för gotlandskanin, 2026-12-07"
+        html = self._html(fullname="Ada Uppfödare", corrected_by=line, replaces_date="2026-05-10")
+        self.assertIn('<td class="sl">Intygas av</td><td class="sv">Ada Uppfödare</td>', html)
+        self.assertIn(f'<p class="reissue">Rättat av: {line}<br>Ersätter intyg utfärdat 2026-05-10</p>', html)
+        self.assertNotIn("Rättat av", self._html(replaces_date="2026-05-10"))
+
     def test_only_foot_ring(self):
         html = self._html(foot_ring="FGK 218")
         self.assertIn("FGK 218", html)
@@ -225,12 +233,15 @@ class TestPedigreeTemplateV2(unittest.TestCase):
 
     def test_long_notes_keep_one_page(self):
         """The header must not grow: long notes still fit on one A4 page with the footer, for both breeds, a new
-        certificate and both reissues. The word counts sit just under origin/main's limits (140, 126, 105)."""
+        certificate, both reissues and a correction (#375). The word counts sit just under origin/main's limits (140,
+        126, 105) and a correction's (105)."""
         from weasyprint import HTML  # pylint: disable=import-outside-toplevel
 
         gen = CertificateGeneratorV2()
         qr_svg = gen.generate_qr_svg("https://example.com/verify/abc")
-        cases = (({}, 136), ({"replaces_date": "2024-07-05"}, 122), ({"replaces_v1": True}, 104))
+        line = "Gen Ansvarig, genbanksansvarig för mellerudskanin, 2026-12-07"
+        corrected = {"replaces_date": "2024-07-05", "corrected_by": line}
+        cases = (({}, 136), ({"replaces_date": "2024-07-05"}, 122), ({"replaces_v1": True}, 104), (corrected, 104))
         for breed in ("Gotlandskanin", "Mellerudskanin"):
             for reissue, words in cases:
                 with self.subTest(breed=breed, reissue=reissue):
@@ -285,6 +296,16 @@ class TestBuildCertData(unittest.TestCase):
         self.assertEqual(data["fullname"], "Den som utfärdar")
         self.assertEqual(data["herd"], "M12")
         self.assertEqual(data["microchip"], "752098100012345")
+        # The short address printed on the certificate; nginx sends it on to /stamboken/individ/<number>
+        self.assertEqual(data["public_url"], "gotlandskaninen.se/G1-1")
+        # A number nginx does not redirect keeps the long address
+        for odd in ("G1-259A", "g1274-2512", "G1274-２５１２"):  # lower case and full-width digits too
+            ind.number = odd
+            with patch("utils.cert_service_v2.get_certificate_data", return_value=current):
+                self.assertEqual(
+                    build_cert_data(ind, {}, 1)["public_url"], f"gotlandskaninen.se/stamboken/individ/{odd}"
+                )
+        ind.number = "G1-1"
         ind.microchip = None
         with patch("utils.cert_service_v2.get_certificate_data", return_value={}):
             self.assertEqual(build_cert_data(ind, {}, 1)["microchip"], "")

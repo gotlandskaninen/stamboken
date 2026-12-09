@@ -100,7 +100,7 @@ test("Lägga till en kanin utan registrerad kull", async ({ page }) => {
     await expect(success).toBeVisible({ timeout: 30000 });
     number = (await success.textContent())?.match(/G1274-\d+/)?.[0] ?? "";
     expect(number).not.toBe("");
-    await dialog.getByRole("button", { name: "Avbryt" }).click();
+    await dialog.getByRole("button", { name: "Stäng" }).click();
     await expect(dialog).toBeHidden();
   });
   await test.step("7. Kaninen finns i listan", async () => {

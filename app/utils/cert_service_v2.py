@@ -8,6 +8,7 @@ route handlers thin (ADR-0007). The blueprint handles HTTP/auth/error mapping.
 import json
 import logging
 import os
+import re
 import uuid
 from datetime import date
 
@@ -97,7 +98,13 @@ def build_cert_data(individual, ind_data, user_id):
     atlas = color is not None and (color.id, color.genebank.name[0], color.name) in _ATLAS
     cert_data["color_code"] = str(color.id) if atlas else ""
     cert_data["issue_date"] = date.today().isoformat()
-    cert_data["public_url"] = f"gotlandskaninen.se/stamboken/individ/{individual.number}"
+    # The short address is only for the form nginx redirects (G or M, digits, hyphen, digits).
+    short = re.fullmatch(r"[GM][0-9]+-[0-9]+", individual.number)  # nginx upper-cases, so no lower case here
+    cert_data["public_url"] = (
+        f"gotlandskaninen.se/{individual.number}"
+        if short
+        else f"gotlandskaninen.se/stamboken/individ/{individual.number}"
+    )
     cert_data["digital_certificate"] = individual.digital_certificate
     cert_data["demo_watermark"] = cert_settings.demo_watermark
     return cert_data
@@ -143,6 +150,13 @@ def issuer_role(user, individual):
     return "breeder"
 
 
+def corrector_role(user, individual):
+    """Her role on the certificate's "Rättat av" line (#375): the genebank manager of the rabbit's breed, else admin."""
+    if individual.origin_herd.genebank_id in (user.is_manager or []):
+        return f"genbanksansvarig för {_breed_for(individual).lower()}"
+    return "administratör"
+
+
 def sync_directories(path):
     """fsync `path` and each parent up to uploads/, so new entries in them outlast a crash."""
     while True:
@@ -169,7 +183,11 @@ def write_durably(path, data):
     sync_directories(os.path.dirname(path))
 
 
-def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, blank=()):
+class AttesterGone(Exception):
+    """A correction keeps the attester's name, and her account has none (erased): nothing is signed (#375)."""
+
+
+def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, blank=(), correction=False):
     """Generate, sign, and store a v2 certificate.
 
     Order of operations (failure-safe):
@@ -186,6 +204,8 @@ def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, b
     file may remain on disk — harmless, no DB row references it.
 
     `blank` names template fields printed empty: the v1 reissue leaves out what the v1 certificate never attested.
+    `correction`: `user` corrects the current certificate (#375). Its attester stays the attester, and the new
+    certificate names `user` on a "Rättat av" line of her own.
 
     Returns (cert_row, signed_pdf).
     Raises SigningUnavailableError if signing credentials are missing.
@@ -207,6 +227,14 @@ def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, b
         .first()
     )
     cert_data["replaces_date"] = prev.issued_at.date().isoformat() if prev else ""
+    attester, issued_as = user, issuer_role(user, individual)
+    if correction:  # the caller holds the rabbit's lock and has checked that a current certificate exists
+        attester, issued_as = prev.issued_by, prev.issued_as
+        cert_data["fullname"] = attester_name(attester)
+        if not cert_data["fullname"]:  # the name read here is the one printed
+            raise AttesterGone()
+        corrector = f"{attester_name(user)}, {corrector_role(user, individual)}"
+        cert_data["corrected_by"] = f"{corrector}, {cert_data['issue_date']}"
     # Reissue of a v1 certificate (a PDF without a v2 row): v1 kept no issue date, so the line names the number.
     cert_data["replaces_v1"] = bool(replaces_v1 and not prev)
     cert_data["doc_hash_stub"] = compute_doc_hash_stub(cert_data)
@@ -231,8 +259,8 @@ def generate_and_store(individual, user, ind_data, user_id, replaces_v1=False, b
             individual,
             verification_token=token,
             certificate_type="pedigree",
-            issued_by=user,
-            issued_as=issuer_role(user, individual),
+            issued_by=attester,
+            issued_as=issued_as,
             file_path=file_path,
             checksum=sha,
         )

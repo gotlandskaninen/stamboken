@@ -42,6 +42,7 @@ namespaces.
 |-----------|-------|------|-------------|--------|
 | `/stamboken/*` | Herdbook dashboard | Middleware `session` + `requireDashboardSession()` | `(app)/stamboken/(dashboard)` | Next.js |
 | `/stamboken/verifiera/<uuid>` | Publik verifiering av digitalt intyg (QR-kod) | Ingen — undantagen i matchern | `(app)/stamboken/verifiera` | Next.js |
+| `/<individnummer>` (G1274-2512) | 301 till kaninens sida | Ingen — nginx | nginx-regel | nginx |
 | `/medlem/*` | Medlemsregister | Middleware `session` + `requireUser()` | `(app)/medlem` | Next.js |
 | `/ansok` | Publik medlemsansökan | Ingen — publik POST | `(app)/(public)/ansok` | Next.js |
 | `/medlemsforum` | Publik sida | Ingen | `(app)/(public)/medlemsforum` | Next.js |
@@ -111,6 +112,15 @@ delas sällan externt, och mer nginx-konfiguration kostar mer än den ger.
 `herdbook_demo`). nginx skickar `/api/` till `api` och `/api-test/` till
 `api-test`.
 
+### Kort adress till kaninens sida
+
+Adressen gotlandskaninen.se plus individnumret (till exempel G1274-2512) skickas av
+nginx med 301 till `/stamboken/individ/<NUMMER>`. Bara individnumrets form
+matchar (G eller M, siffror, bindestreck, siffror), och små bokstäver blir
+stora. Därför spärrar `validateSlug.ts` CMS-sluggar med den formen. Regeln
+finns i alla fyra konfar som serverar hemsidan, och intyget trycker den
+korta adressen.
+
 ### Checklista: lägga till ett nytt topp-nivå-namespace
 
 Gör **allt** detta i samma PR:
@@ -158,3 +168,4 @@ inloggning.
 | 2026-11-06 | Jonas | MADR-format, kortad |
 | 2026-11-06 | Jonas | `api-test` reserverad och tillagd i namnrymdstabellen |
 | 2026-11-14 | Jonas | `kopare` reserverad och tillagd i namnrymdstabellen |
+| 2026-12-07 | Jonas | Kort adress till kaninens sida (nginx) och spärr i `validateSlug` |

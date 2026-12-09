@@ -230,6 +230,24 @@ export async function updateCertificate(
   });
 }
 
+/** The genebank manager or admin corrects the digital certificate; the breeder stays the attester (#375). */
+export async function correctCertificate(
+  number: string,
+  token: string, // the certificate the page showed: a renumber or a second click replaces nothing
+  expectedMode: Mode,
+): Promise<SexActionResult> {
+  const url = `/v2/certificates/correct/${encodeURIComponent(number)}`;
+  const body = { verification_token: token };
+  const result = await sexAction(number, "", body, "correctCertificate", {
+    url,
+    expectedMode,
+    timeout: 50000, // the PDF is rendered and signed, as in updateCertificate
+  });
+  // A timed-out correction may still finish: show the page as it is now, as issueCertificate does.
+  if (!result.success) revalidatePath(`/stamboken/individ/${number}`);
+  return result;
+}
+
 /** The breeder issues the first digital certificate of a registered rabbit (#391). */
 export async function issueCertificate(
   number: string,

@@ -35,11 +35,12 @@ import {
   reorderRoster,
   type RosterBunny,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import { isUndecided } from "@/components/herd/rosterRows";
 import { MbSex } from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning-ui";
 import styles from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning.module.css";
 
-const BunnyPromoteDialog = dynamic(
-  () => import("./BunnyPromoteDialog").then((m) => m.BunnyPromoteDialog),
+const RegisterRabbitDialog = dynamic(
+  () => import("./RegisterRabbitDialog").then((m) => m.RegisterRabbitDialog),
   { ssr: false },
 );
 const BunnyEditDialog = dynamic(
@@ -63,8 +64,6 @@ interface LitterRosterProps {
   };
   herdId: string;
 }
-
-const isUndecided = (b: RosterBunny) => !b.individual && b.fate === "undecided";
 
 export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const { t } = useTranslation();
@@ -800,14 +799,14 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
 
       {/* Promote dialog */}
       {activeBunny && (
-        <BunnyPromoteDialog
+        <RegisterRabbitDialog
           key={activeBunny.id}
           open
           bunny={activeBunny}
+          position={unlistedRows.length + roster.indexOf(activeBunny) + 1}
           breeding={breeding}
           herdId={herdId}
           onClose={closePromote}
-          onPromoted={closePromote}
           onRegisterAnother={
             hasNextKit
               ? () => {

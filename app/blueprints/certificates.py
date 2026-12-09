@@ -14,9 +14,11 @@ import utils.settings as settings
 from botocore.exceptions import BotoCoreError, ClientError
 from flask import Blueprint, jsonify, request, session
 from peewee import DoesNotExist
+from utils.cert_acess import current_row
 from utils.cert_service_v2 import (
     ATTESTER_NAME_MISSING,
     CERTIFICATE_V2_FIELDS,
+    AttesterGone,
     attester_name,
     certificate_form,
     certificate_update,
@@ -28,6 +30,7 @@ from utils.cert_service_v2 import (
 )
 from utils.cert_v1 import Stop as V1Stop
 from utils.cert_v1 import keep_original
+from utils.certificate_lifecycle import CertState
 from utils.certificates_v2 import (
     SigningUnavailableError,
     compute_checksum,
@@ -328,6 +331,91 @@ def update_certificate(i_number):
     except (ClientError, BotoCoreError, OSError):  # S3 (the v1 original), or the disk (its archive, the new PDF)
         logger.exception("update of %s: S3 or the disk failed", i_number)
         return problem(503, "Service Unavailable", "Intyget uppdaterades inte. Försök igen senare.")
+
+    invalidate_caches(individual)
+    return jsonify(_cert_entity(cert_row)), 200
+
+
+CORRECTOR_NAME_MISSING = (
+    "Ditt konto saknar namn, och den som rättar ett intyg står med namn på det. "
+    "Mejla stamboken@gotlandskaninen.se så lägger vi in det, och försök sedan igen."
+)
+ONLY_V2_CORRECTED = "Bara ett digitalt intyg i den nya utformningen kan rättas här. Kontakta administratören."
+ATTESTER_GONE = (
+    "Uppfödarens namn finns inte längre i Stamboken, så intyget kan inte rättas här. Kontakta administratören."
+)
+CERTIFICATE_CHANGED = "Intyget har ändrats sedan sidan visades. Ladda om sidan och försök igen."
+
+
+@certificates_bp.route("/v2/certificates/correct/<i_number>", methods=["POST"])  # [Next.js]
+@json_login_required
+def correct_certificate(i_number):
+    """
+    The genebank manager or admin corrects the current digital certificate when the breeder cannot or may not (#375,
+    Jonas 2026-12-07): a new certificate with the rabbit's data as it is now, the breeder still the attester, a line
+    naming the corrector, and the old one no longer current, as on any reissue. The data itself is corrected
+    beforehand through the rabbit's own commands, so this takes no form. Logged in audit_log: who and when.
+    The body names the certificate the page showed, `verification_token`: a renumber or a second click replaces nothing.
+    """
+    user_id = session.get("user_id", None)
+    user = da.fetch_user_info(user_id)
+    shown = (request.get_json(silent=True) or {}).get("verification_token")
+    try:
+        individual = db.Individual.get(db.Individual.number == i_number)
+    except DoesNotExist:
+        return problem(404, "Not Found", f"Individual {i_number} not found")
+    if not user.can_correct_certificate(individual):
+        return problem(
+            403, "Forbidden", "Bara genbanksansvarig för kaninens genbank och administratören kan rätta intyget"
+        )
+
+    try:
+        with db.DATABASE.atomic():
+            da.lock_individual_for_edit(individual.id)
+            individual = db.Individual.get_by_id(individual.id)
+            if individual.voided:
+                raise _IndividualUpdateError(
+                    {"message": "Individual not found", "problem_status": 404, "title": "Not Found"}
+                )
+            user = da.fetch_user_info(user_id)  # her roles and name as they are under the lock, as signed
+            if user is None or not user.can_correct_certificate(individual):
+                raise _IndividualUpdateError(
+                    {"message": "Du har inte behörighet att rätta intyget", "problem_status": 403, "title": "Forbidden"}
+                )
+            if not attester_name(user):
+                raise _IndividualUpdateError({"message": CORRECTOR_NAME_MISSING})
+            # A v1 certificate's attester is only in its PDF (stamboken-drift #161); paper is converted by the breeder.
+            if individual.cert_state() != CertState.DIGITAL:
+                raise _IndividualUpdateError({"message": ONLY_V2_CORRECTED, "problem_status": 409, "title": "Conflict"})
+            replaced = current_row(individual)
+            if str(replaced.verification_token) != shown:
+                raise _IndividualUpdateError(
+                    {"message": CERTIFICATE_CHANGED, "problem_status": 409, "title": "Conflict"}
+                )
+            ind_dict = da.get_individual(individual.number, user_id)
+            if ind_dict is None:
+                raise _IndividualUpdateError(
+                    {"message": "Individual not found", "problem_status": 404, "title": "Not Found"}
+                )
+            cert_row, _ = generate_and_store(individual, user, ind_dict, user_id, correction=True)
+            db.AuditLog.create(
+                table_name=db.DigitalCertificateV2._meta.table_name,
+                record_id=str(cert_row.id),
+                operation="INSERT",
+                new_data={"action": "rattat", "individual": individual.id, "replaces": replaced.id},
+                changed_by=user.username or user.email,
+            )
+    except _IndividualUpdateError as exc:
+        return problem(exc.status, exc.title, str(exc))
+    except AttesterGone:  # an erased account: no name to keep on the certificate
+        return problem(409, "Conflict", ATTESTER_GONE)
+    except da.HerdTrackingError as exc:
+        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
+    except SigningUnavailableError:
+        return problem(503, "Service Unavailable", "Certifikatsignering är tillfälligt otillgänglig")
+    except OSError:  # the new PDF on the disk
+        logger.exception("correction of %s: the disk failed", i_number)
+        return problem(503, "Service Unavailable", "Intyget rättades inte. Försök igen senare.")
 
     invalidate_caches(individual)
     return jsonify(_cert_entity(cert_row)), 200

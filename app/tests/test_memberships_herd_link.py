@@ -45,13 +45,29 @@ class TestMembershipHerdLink(LinkApiBase):
         self.assertEqual(rows[1]["id"], self.herd.id)
         self.assertEqual(rows[1]["herd_name"], self.herd.herd_name)
 
-    def test_only_admin_and_matrikel_admin_can_list_or_link(self):
-        for username in ("man", "erik.lindqvist"):
-            self.login(username)
-            self.assertEqual(self.client.get(f"{self.url}/herd-candidates?genebank_id=1").status_code, 403)
-            self.assertEqual(self.post().status_code, 403)
+    def test_manager_lists_and_links_only_in_own_genebank(self):
+        gotland, mellerud = (f"{self.url}/herd-candidates?genebank_id={g.id}" for g in self.genebanks)
+        self.assertEqual(self.client.get(mellerud).status_code, 200)  # matrikel_admin: every genebank
+        self.login("erik.lindqvist")
+        self.assertEqual(self.client.get(gotland).status_code, 403)
+        self.assertEqual(self.post().status_code, 403)
+        self.login("man")  # manager of Gotland
+        self.assertEqual(self.client.get(gotland).status_code, 200)
+        self.assertEqual(self.client.get(mellerud).status_code, 403)
+        # refused before the membership's state is told: no main member would otherwise answer 409
+        self.main.end_date = date.today()
+        self.main.save()
+        response = self.post(herd_id=self.herds[2].id)
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("preview", response.get_json())
+        self.main.end_date = None
+        self.main.save()
+        self.assertIsNone(db.Herd.get_by_id(self.herds[2].id).membership_id)
+        self.assertEqual(self.post(confirm_token=self.preview()["confirm_token"]).status_code, 201)
+        audit = db.MatrikelAudit.get(db.MatrikelAudit.action == "herd_membership_linked")
+        self.assertEqual(audit.actor_id, self.manager.id)
         self.login("admin")
-        self.preview()
+        self.assertEqual(self.client.get(mellerud).status_code, 200)
 
     def test_invalid_input_and_missing_resources(self):
         for suffix in ("", "?genebank_id=bad", "?genebank_id=999999"):
@@ -417,3 +433,130 @@ class TestMembershipHerdLink(LinkApiBase):
         self.assertEqual(last["preview"], fourth["preview"])
         self.assertEqual(self.post(confirm_token=last["confirm_token"]).status_code, 201)
         self.assertEqual(db.Herd.get_by_id(self.herd.id).contact_member_id, self.skotare.id)
+
+
+class TestMembershipNewHerd(LinkApiBase):
+    def setUp(self):
+        super().setUp()
+        self.login("man")  # manager of Gotland
+        self.url = f"/api/v2/memberships/{self.ms.id}/new-herd"
+        self.invalidate = self.enterContext(patch("utils.matrikel._invalidate_genebanks"))
+        self.herd_count = db.Herd.select().count()
+
+    def post(self, **fields):
+        body = {"genebank_id": self.genebanks[0].id, "herd_number": "40", "herd_name": "Nya gården", **fields}
+        return self.client.post(self.url, json=body)
+
+    def assertNoNewHerd(self):
+        self.assertEqual(db.Herd.select().count(), self.herd_count)
+        self.assertFalse(db.MatrikelAudit.select().where(db.MatrikelAudit.action == "herd_membership_linked").exists())
+
+    def test_preview_writes_nothing_then_confirmation_creates_the_linked_herd(self):
+        self.main.user = self.account
+        self.main.save()
+        response = self.post(start_date="2026-12-01")
+        self.assertEqual((response.status_code, response.get_json()["type"]), (409, "confirm-required"))
+        body = response.get_json()
+        self.assertNoNewHerd()
+        self.invalidate.assert_not_called()
+        preview = body["preview"]
+        self.assertEqual(
+            preview["herd"],
+            {
+                "id": None,
+                "herd": "G40",
+                "herd_name": "Nya gården",
+                "is_active": True,
+                "genebank_id": self.genebanks[0].id,
+                "genebank_name": "Gotland",
+                "start_date": "2026-12-01",
+            },
+        )
+        self.assertEqual(preview["new_access"]["id"], self.account.id)
+        self.assertEqual((preview["legacy_owners"], preview["grant_holders"]), ([], []))
+        # the token binds what the preview showed: another name needs a new confirmation
+        renamed = self.post(start_date="2026-12-01", herd_name="Annan", confirm_token=body["confirm_token"])
+        self.assertEqual(renamed.get_json()["type"], "confirm-required")
+        redated = self.post(start_date="2026-12-02", confirm_token=body["confirm_token"])
+        self.assertEqual(redated.get_json()["type"], "confirm-required")
+        self.assertNoNewHerd()
+        self.assertLess(db.MemberNumberCounter.get().value, 40)  # the rolled-back preview leaves the counter
+
+        response = self.post(start_date="2026-12-01", confirm_token=body["confirm_token"])
+        self.assertEqual(response.status_code, 201, response.data)
+        herd = db.Herd.get(db.Herd.herd == "G40")
+        self.assertEqual(response.get_json()["id"], herd.id)
+        self.assertEqual(
+            (herd.membership_id, herd.genebank_id, herd.is_active, herd.herd_name, herd.start_date.isoformat()),
+            (self.ms.id, self.genebanks[0].id, True, "Nya gården", "2026-12-01"),
+        )
+        self.assertEqual(herd.contact_member_id, self.main.id)  # the contact comes from the matrikel
+        self.assertIn(herd.id, self.account.owned_herd_ids())
+        audit = db.MatrikelAudit.get(db.MatrikelAudit.action == "herd_membership_linked")
+        self.assertEqual(audit.actor_id, self.manager.id)
+        self.assertEqual(
+            audit.payload, {"herd_id": herd.id, "main_member_id": self.main.id, "source": "matrikel", "created": True}
+        )
+        self.invalidate.assert_called_with([self.genebanks[0].id])
+        self.assertEqual(db.MemberNumberCounter.get().value, 40)
+
+    def test_refusals_leave_no_herd(self):
+        for fields in (
+            {"herd_number": "G40"},
+            {"herd_number": ""},
+            {"herd_number": "1234567890"},
+            {"herd_number": 40},
+            {"herd_number": "040"},
+            {"herd_number": "0"},
+        ):
+            self.assertEqual(self.post(**fields).status_code, 400, fields)
+        self.assertEqual(self.post(start_date="1 december").status_code, 400)
+        self.assertEqual(self.post(herd_name=5).status_code, 400)
+        self.assertEqual(self.post(genebank_id=self.genebanks[1].id).status_code, 403)
+        response = self.post(herd_number="2")  # G2 exists
+        self.assertEqual((response.status_code, response.get_json()["type"]), (409, "herd-exists"))
+        self.login("admin")
+        self.assertEqual(self.post(genebank_id=self.genebanks[1].id, herd_number="3").status_code, 409)  # M3
+        self.login("matrikel")  # creating a herd is a studbook right
+        self.assertEqual(self.post().status_code, 403)
+        self.login("man")
+        self.url = "/api/v2/memberships/999999/new-herd"
+        self.assertEqual(self.post().status_code, 404)
+        self.url = f"/api/v2/memberships/{self.ms.id}/new-herd"
+        self.main.end_date = date.today()
+        self.main.save()
+        response = self.post()
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("saknar aktiv huvudmedlem", response.get_json()["detail"])
+        self.assertNoNewHerd()
+        self.invalidate.assert_not_called()
+
+    def test_retry_after_a_lost_answer_names_the_herd_already_linked_here(self):
+        token = self.post().get_json()["confirm_token"]
+        self.assertEqual(self.post(confirm_token=token).status_code, 201)
+        response = self.post(confirm_token=token)
+        self.assertEqual((response.status_code, response.get_json()["type"]), (409, "herd-exists"))
+        self.assertIn("G40 finns redan och är kopplad till detta medlemskap", response.get_json()["detail"])
+        self.assertTrue(response.get_json()["linked_here"])
+        self.assertEqual(db.Herd.select().where(db.Herd.herd == "G40").count(), 1)
+
+    def test_code_taken_by_another_path_between_check_and_insert_is_409(self):
+        token = self.post().get_json()["confirm_token"]
+        real_create = db.Herd.create
+
+        def racing_create(**fields):  # add_herd commits G40 for Gotland just before our insert
+            db.Herd.insert(genebank=self.genebanks[0], herd="G40", is_active=True).execute()
+            return real_create(**fields)
+
+        with patch.object(db.Herd, "create", side_effect=racing_create):
+            response = self.post(confirm_token=token)
+        self.assertEqual((response.status_code, response.get_json()["type"]), (409, "herd-exists"))
+        self.assertFalse(db.MatrikelAudit.select().where(db.MatrikelAudit.action == "herd_membership_linked").exists())
+
+    def test_older_spelling_of_the_code_counts_as_taken(self):
+        other = db.Membership.create(member_number=17)
+        for stored, number in (("g040", "40"), ("G0041", "41")):
+            db.Herd.create(herd=stored, genebank=self.genebanks[0], membership=other, is_active=True)
+            response = self.post(herd_number=number)
+            self.assertEqual((response.status_code, response.get_json()["type"]), (409, "herd-exists"), stored)
+        self.assertFalse(db.Herd.select().where(db.Herd.herd.in_(["G40", "G41"])).exists())

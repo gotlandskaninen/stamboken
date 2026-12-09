@@ -22,10 +22,13 @@ import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import {
   checkLitterOrder,
+  getLitterRoster,
+  type RosterBunny,
   renumberLitters,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import styles from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning.module.css";
 import { LitterRoster } from "./LitterRoster";
+import { firstOpenKit, isUndecided } from "@/components/herd/rosterRows";
 import { renumberView, type RenumberFlow } from "./renumberFlow";
 
 const RegisterRabbitDialog = dynamic(
@@ -115,9 +118,15 @@ export function BreedingList({
   const [editBreedNotes, setEditBreedNotes] = useState("");
   const [editBirthNotes, setEditBirthNotes] = useState("");
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
-  const [registerBreedingId, setRegisterBreedingId] = useState<number | null>(
-    null,
-  );
+  // The registration dialog: the litter, with its first open kit when it has one
+  const [registerTarget, setRegisterTarget] = useState<{
+    breedingId: number;
+    bunny?: RosterBunny;
+    position?: number;
+    /** another open kit with a number follows the one in the dialog */
+    hasNext?: boolean;
+  } | null>(null);
+  const [registerError, setRegisterError] = useState<string | null>(null);
   const [renumber, setRenumber] = useState<
     RenumberFlow<{
       conflicts: any[];
@@ -145,6 +154,30 @@ export function BreedingList({
     setGuideDismissed(true);
   };
 
+  // The same kit the litter list's Registrera takes; a litter without an open row is registered as a litter
+  const openRegister = async (breedingId: number) => {
+    setRegisterError(null);
+    const roster = await getLitterRoster(breedingId).catch(() => null);
+    // An unread roster may hold open kits: never register beside it
+    if (!roster?.success) {
+      setRegisterTarget(null);
+      setRegisterError(t("litterRoster.errorFetch"));
+      return;
+    }
+    const kit = firstOpenKit(roster.data, roster.unlisted?.length ?? 0);
+    setRegisterTarget({
+      breedingId,
+      bunny: kit?.bunny,
+      position: kit?.position,
+      hasNext: roster.data.some(
+        (b) =>
+          b.id !== kit?.bunny.id &&
+          isUndecided(b) &&
+          b.provisional_number != null,
+      ),
+    });
+  };
+
   const handleRegisterClick = async (b: any) => {
     if (!herdId || !b.birth_date) return;
     const year = Number(b.birth_date.substring(0, 4));
@@ -163,7 +196,7 @@ export function BreedingList({
         },
       });
     } else {
-      setRegisterBreedingId(b.id);
+      await openRegister(b.id);
     }
   };
 
@@ -191,7 +224,7 @@ export function BreedingList({
     // Renumbered, or no longer blocked: go on with the registration the dialog stood before.
     if (result?.success || (fresh?.success && fresh.data.consistent)) {
       if (data.pendingBreedingId != null) {
-        setRegisterBreedingId(data.pendingBreedingId);
+        await openRegister(data.pendingBreedingId);
       }
       setRenumber({ phase: "closed" });
       return;
@@ -996,6 +1029,11 @@ export function BreedingList({
 
   return (
     <Box>
+      {registerError && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {registerError}
+        </Alert>
+      )}
       {/* In-page guide: how the litter flow works (dismissible, Story 9.2 pattern) */}
       {!guideDismissed && (
         <Alert
@@ -1092,16 +1130,24 @@ export function BreedingList({
       ))}
 
       {/* Registration dialog */}
-      {registerBreedingId != null && herdId && (
+      {registerTarget != null && herdId && (
         <RegisterRabbitDialog
+          key={registerTarget.bunny?.id ?? "litter"}
           breeding={
-            breedings.find((b) => b.id === registerBreedingId) || {
-              id: registerBreedingId,
+            breedings.find((b) => b.id === registerTarget.breedingId) || {
+              id: registerTarget.breedingId,
             }
           }
+          bunny={registerTarget.bunny}
+          position={registerTarget.position}
           herdId={herdId}
           open
-          onClose={() => setRegisterBreedingId(null)}
+          onClose={() => setRegisterTarget(null)}
+          onRegisterAnother={
+            registerTarget.bunny && registerTarget.hasNext
+              ? () => openRegister(registerTarget.breedingId)
+              : undefined
+          }
         />
       )}
 

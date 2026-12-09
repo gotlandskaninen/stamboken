@@ -9,7 +9,8 @@ import {
   act,
 } from "@testing-library/react";
 import "@/i18n";
-import { BunnyPromoteDialog } from "@/components/herd/BunnyPromoteDialog";
+import { RegisterRabbitDialog } from "@/components/herd/RegisterRabbitDialog";
+import { getColors } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 const {
   promoteBunny,
@@ -17,7 +18,9 @@ const {
   checkIndividualNumber,
   checkLitterOrder,
   renumberLitters,
+  suggestIndividualNumber,
 } = vi.hoisted(() => ({
+  suggestIndividualNumber: vi.fn(),
   promoteBunny: vi.fn(),
   updateBreeding: vi.fn(),
   checkIndividualNumber: vi.fn(),
@@ -26,6 +29,7 @@ const {
 }));
 
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  suggestIndividualNumber,
   promoteBunny,
   updateBreeding,
   checkIndividualNumber,
@@ -33,14 +37,28 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   renumberLitters,
   getColors: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+const modeNow = vi.hoisted(() => ({ value: "prod" }));
+vi.mock("@/lib/mode-context", () => ({ useMode: () => modeNow.value }));
+// The signed-in user: the herd's own by default, who may attest a digital certificate
+const userNow = vi.hoisted(() => ({
+  is_owner: ["G1"] as string[] | null,
+  fullname: "Test Testsson" as string | null,
+}));
+vi.mock("@/lib/user-context", () => ({
+  useUser: () => userNow,
+  useOptionalUser: () => null, // the check page hint, as without a provider
+}));
 
 afterEach(() => {
+  modeNow.value = "prod";
+  userNow.is_owner = ["G1"];
+  userNow.fullname = "Test Testsson";
   cleanup();
+  sessionStorage.clear();
   vi.clearAllMocks();
 });
 
-describe("BunnyPromoteDialog without alive at 6 weeks", () => {
+describe("RegisterRabbitDialog without alive at 6 weeks", () => {
   it("asks for it before a certificate and sends it with the registration", async () => {
     promoteBunny.mockResolvedValue({
       success: false,
@@ -49,10 +67,9 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
       errorTitle: "roster_alive_exceeds_6w",
     });
     render(
-      <BunnyPromoteDialog
+      <RegisterRabbitDialog
         open
         onClose={() => {}}
-        onPromoted={() => {}}
         bunny={{
           id: 9,
           breeding_id: 4,
@@ -70,18 +87,26 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
       />,
     );
     const field = () =>
-      screen.queryByLabelText(/Levande i kullen efter 6 veckor/);
+      screen.queryByRole("spinbutton", {
+        name: /Levande i kullen efter 6 veckor/,
+      });
     // A certificate is always issued (digital by default): the field shows at once
     expect(screen.getByText("Digitalt")).toBeTruthy(); // the certificate select
     const save = screen.getByRole("button", { name: "Registrera" });
     expect(field()).not.toBeNull();
     expect((save as HTMLButtonElement).disabled).toBe(true);
+    // required, and it says why Registrera waits for it
+    expect((field() as HTMLInputElement).required).toBe(true);
+    expect(
+      screen.getByText(
+        /Fyll i hur många kaniner som var levande efter 6 veckor/,
+      ),
+    ).toBeTruthy();
 
     fireEvent.change(field()!, { target: { value: "2" } });
     fireEvent.click(save);
 
     await screen.findByText(/Markera 1 kaniner som döda/);
-    // Saved by the promote's own transaction: a refused registration leaves the litter as it was
     expect(promoteBunny).toHaveBeenCalledWith(
       9,
       expect.objectContaining({
@@ -91,7 +116,7 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
       "prod",
     );
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
-    // Refused for the roster: kept on the litter so the roster offers the kits to mark dead
+    // Kept on the litter after the refusal, so the roster offers the kits to mark dead
     await waitFor(() =>
       expect(updateBreeding).toHaveBeenCalledWith(
         4,
@@ -99,6 +124,13 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
         "prod",
       ),
     );
+    expect(
+      (
+        screen.getByRole("spinbutton", {
+          name: /Levande i kullen efter 6 veckor/,
+        }) as HTMLInputElement
+      ).value,
+    ).toBe("2");
   }, 20000); // the full MUI dialog renders slowly under the parallel suite
 
   it("leaves it unset when the paper's number conflicts", async () => {
@@ -118,10 +150,9 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
       numberCheck: check,
     });
     render(
-      <BunnyPromoteDialog
+      <RegisterRabbitDialog
         open
         onClose={() => {}}
-        onPromoted={() => {}}
         bunny={{
           id: 9,
           breeding_id: 4,
@@ -140,15 +171,23 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
     );
     fireEvent.mouseDown(screen.getByText("Digitalt"));
     fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
-    fireEvent.change(screen.getByLabelText(/^Intygsnummer/), {
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
       target: { value: "P-77" },
     });
-    fireEvent.change(screen.getByLabelText(/^Individnummer på pappret/), {
-      target: { value: "G1-2512" },
-    });
-    fireEvent.change(screen.getByLabelText(/Levande i kullen efter 6 veckor/), {
-      target: { value: "2" },
-    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      {
+        target: { value: "G1-2512" },
+      },
+    );
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: /Levande i kullen efter 6 veckor/,
+      }),
+      {
+        target: { value: "2" },
+      },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
 
     await screen.findByRole("dialog", {
@@ -163,7 +202,7 @@ describe("BunnyPromoteDialog without alive at 6 weeks", () => {
   }, 20000); // the full MUI dialog renders slowly under the parallel suite
 });
 
-describe("BunnyPromoteDialog litter renumbering", () => {
+describe("RegisterRabbitDialog litter renumbering", () => {
   it("returns to the conflict dialog with an error when the renumber call rejects", async () => {
     promoteBunny.mockResolvedValue({
       success: false,
@@ -186,10 +225,9 @@ describe("BunnyPromoteDialog litter renumbering", () => {
     });
     renumberLitters.mockRejectedValue(new Error("network down"));
     render(
-      <BunnyPromoteDialog
+      <RegisterRabbitDialog
         open
         onClose={() => {}}
-        onPromoted={() => {}}
         bunny={{
           id: 9,
           breeding_id: 4,
@@ -234,7 +272,7 @@ describe("BunnyPromoteDialog litter renumbering", () => {
   }, 20000);
 });
 
-describe("BunnyPromoteDialog renumber bound to the list shown (#397)", () => {
+describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
   const conflict = {
     breeding_id: 4,
     current_litter_number: 3,
@@ -243,10 +281,9 @@ describe("BunnyPromoteDialog renumber bound to the list shown (#397)", () => {
   };
   const renderDialog = () =>
     render(
-      <BunnyPromoteDialog
+      <RegisterRabbitDialog
         open
         onClose={() => {}}
-        onPromoted={() => {}}
         bunny={{
           id: 9,
           breeding_id: 4,
@@ -351,14 +388,13 @@ describe("BunnyPromoteDialog renumber bound to the list shown (#397)", () => {
 
 // Round 2 of the step-4b review: a preliminary count is asked for like a missing one and sent with the
 // certificate, whose count replaces it.
-describe("BunnyPromoteDialog on a litter with a preliminary count", () => {
+describe("RegisterRabbitDialog on a litter with a preliminary count", () => {
   it("asks for alive at 6 weeks and sends it", async () => {
     promoteBunny.mockResolvedValue({ success: false, error: "x" });
     render(
-      <BunnyPromoteDialog
+      <RegisterRabbitDialog
         open
         onClose={() => {}}
-        onPromoted={() => {}}
         bunny={{
           id: 9,
           breeding_id: 4,
@@ -382,9 +418,14 @@ describe("BunnyPromoteDialog on a litter with a preliminary count", () => {
     );
     const save = screen.getByRole("button", { name: "Registrera" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(/Levande i kullen efter 6 veckor/), {
-      target: { value: "3" },
-    });
+    fireEvent.change(
+      screen.getByRole("spinbutton", {
+        name: /Levande i kullen efter 6 veckor/,
+      }),
+      {
+        target: { value: "3" },
+      },
+    );
     fireEvent.click(save);
     await waitFor(() =>
       expect(promoteBunny).toHaveBeenCalledWith(
@@ -420,8 +461,8 @@ function promoted(certificate_error: string | null = null) {
   };
 }
 
-describe("BunnyPromoteDialog after a registration", () => {
-  it("reads the roster again when the cross on a phone closes it", async () => {
+describe("RegisterRabbitDialog after a registration", () => {
+  it("closes through onClose, which reads the roster again, when the cross on a phone is pressed", async () => {
     const matchMedia = window.matchMedia;
     window.matchMedia = ((query: string) => ({
       matches: true,
@@ -435,13 +476,11 @@ describe("BunnyPromoteDialog after a registration", () => {
     })) as typeof window.matchMedia;
     try {
       promoteBunny.mockResolvedValue(promoted());
-      const onPromoted = vi.fn();
       const onClose = vi.fn();
       render(
-        <BunnyPromoteDialog
+        <RegisterRabbitDialog
           open
           onClose={onClose}
-          onPromoted={onPromoted}
           bunny={undecidedKit}
           breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
           herdId="G1"
@@ -454,8 +493,7 @@ describe("BunnyPromoteDialog after a registration", () => {
       }) as HTMLButtonElement;
       await waitFor(() => expect(cross.disabled).toBe(false)); // the transition
       fireEvent.click(cross);
-      expect(onPromoted).toHaveBeenCalledTimes(1);
-      expect(onClose).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledTimes(1); // the roster reads again on close
     } finally {
       window.matchMedia = matchMedia;
     }
@@ -467,13 +505,11 @@ describe("BunnyPromoteDialog after a registration", () => {
       error: "Promote bunnies in slot order (lowest keeper first)",
       errorTitle: "out_of_order",
     });
-    const onPromoted = vi.fn();
     const onClose = vi.fn();
     render(
-      <BunnyPromoteDialog
+      <RegisterRabbitDialog
         open
         onClose={onClose}
-        onPromoted={onPromoted}
         bunny={undecidedKit}
         breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
         herdId="G1"
@@ -487,17 +523,15 @@ describe("BunnyPromoteDialog after a registration", () => {
     await waitFor(() => expect(cancel.disabled).toBe(false)); // the transition
     fireEvent.click(cancel);
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onPromoted).not.toHaveBeenCalled();
   }, 20000);
 
   it("offers the next kit only when there is one", async () => {
     promoteBunny.mockResolvedValue(promoted());
     const onRegisterAnother = vi.fn();
     const { rerender } = render(
-      <BunnyPromoteDialog
+      <RegisterRabbitDialog
         open
         onClose={() => {}}
-        onPromoted={() => {}}
         onRegisterAnother={onRegisterAnother}
         bunny={undecidedKit}
         breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
@@ -517,10 +551,9 @@ describe("BunnyPromoteDialog after a registration", () => {
     historyBack.mockRestore();
 
     rerender(
-      <BunnyPromoteDialog
+      <RegisterRabbitDialog
         open
         onClose={() => {}}
-        onPromoted={() => {}}
         bunny={undecidedKit}
         breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
         herdId="G1"
@@ -536,10 +569,9 @@ describe("BunnyPromoteDialog after a registration", () => {
     async (key) => {
       promoteBunny.mockResolvedValue(promoted(key));
       render(
-        <BunnyPromoteDialog
+        <RegisterRabbitDialog
           open
           onClose={() => {}}
-          onPromoted={() => {}}
           bunny={undecidedKit}
           breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
           herdId="G1"
@@ -555,7 +587,7 @@ describe("BunnyPromoteDialog after a registration", () => {
   );
 });
 
-describe("BunnyPromoteDialog refusals", () => {
+describe("RegisterRabbitDialog refusals", () => {
   it.each([
     [
       "litter_size_required",
@@ -587,10 +619,9 @@ describe("BunnyPromoteDialog refusals", () => {
     async (errorTitle, error, text) => {
       promoteBunny.mockResolvedValue({ success: false, error, errorTitle });
       render(
-        <BunnyPromoteDialog
+        <RegisterRabbitDialog
           open
           onClose={() => {}}
-          onPromoted={() => {}}
           bunny={undecidedKit}
           breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
           herdId="G1"
@@ -604,7 +635,7 @@ describe("BunnyPromoteDialog refusals", () => {
 });
 
 // drift #165: a mistyped paper number is corrected in the form, not by starting over
-describe("BunnyPromoteDialog and the phone's Back", () => {
+describe("RegisterRabbitDialog and the phone's Back", () => {
   it("steps back from the conflict to the form with what was typed, then out", async () => {
     const check = {
       stamboken_number: "G1-2511",
@@ -627,10 +658,9 @@ describe("BunnyPromoteDialog and the phone's Back", () => {
         window.dispatchEvent(new PopStateEvent("popstate"));
       });
     render(
-      <BunnyPromoteDialog
+      <RegisterRabbitDialog
         open
         onClose={onClose}
-        onPromoted={() => {}}
         bunny={undecidedKit}
         breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
         herdId="G1"
@@ -638,8 +668,10 @@ describe("BunnyPromoteDialog and the phone's Back", () => {
     );
     fireEvent.mouseDown(screen.getByText("Digitalt"));
     fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
-    const certificate = screen.getByLabelText(/^Intygsnummer/);
-    const paperNumber = screen.getByLabelText(/^Individnummer på pappret/);
+    const certificate = screen.getByRole("textbox", { name: /^Intygsnummer/ });
+    const paperNumber = screen.getByRole("textbox", {
+      name: /^Individnummer på pappret/,
+    });
     fireEvent.change(certificate, { target: { value: "P-77" } });
     fireEvent.change(paperNumber, { target: { value: "G1-2521" } });
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
@@ -663,5 +695,315 @@ describe("BunnyPromoteDialog and the phone's Back", () => {
 
     back();
     expect(onClose).toHaveBeenCalledOnce();
+  }, 20000);
+});
+
+describe("RegisterRabbitDialog with a roster row", () => {
+  const litter = { id: 4, litter_size: 4, litter_size6w: 4 };
+  const renderRow = (
+    bunny: Omit<typeof undecidedKit, "label" | "observed_sex"> & {
+      label: string | null;
+      observed_sex: string | null;
+    } = undecidedKit,
+    onClose = () => {},
+  ) =>
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={onClose}
+        bunny={bunny}
+        position={2}
+        breeding={litter}
+        herdId="G1"
+      />,
+    );
+  const save = () => screen.getByRole("button", { name: "Registrera" });
+  const keyOf = (call: number) =>
+    promoteBunny.mock.calls[call][1].registration_key;
+
+  it("names the kit in the title by its Nr and label, and prefills the row's sex and colour", () => {
+    renderRow({ ...undecidedKit, label: "Lilla", observed_sex: "male" });
+    expect(
+      screen.getByRole("dialog", { name: "Registrera unge 2 – Lilla" }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("combobox").map((c) => c.textContent)).toContain(
+      "Hane",
+    );
+    expect(
+      (screen.getByRole("textbox", { name: /^Namn/ }) as HTMLInputElement)
+        .value,
+    ).toBe("Lilla");
+  });
+
+  it("names Kön, Färg and Intyg for a screen reader", async () => {
+    vi.mocked(getColors).mockResolvedValueOnce({
+      Gotlandskanin: [{ id: 11, name: "Svart", comment: null }],
+    });
+    renderRow();
+    // Färg is the colour list's combobox once it has loaded, not the free-text fallback
+    expect(await screen.findByRole("combobox", { name: /^Färg/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /^Kön/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /^Intyg/ })).toBeTruthy();
+  });
+
+  it("names the kit without a label by its Nr alone", () => {
+    renderRow();
+    expect(
+      screen.getByRole("dialog", { name: "Registrera unge 2" }),
+    ).toBeTruthy();
+  });
+
+  it("defaults to Digitalt and keeps Papper selectable", () => {
+    renderRow();
+    fireEvent.mouseDown(screen.getByText("Digitalt"));
+    const options = screen.getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Papper", "Digitalt"]);
+    expect(options.every((o) => o.getAttribute("aria-disabled") === null)).toBe(
+      true,
+    );
+  });
+
+  it("offers no digital certificate in a herd the user does not belong to, such as the genebank manager's view of a member's herd", () => {
+    userNow.is_owner = ["G2"];
+    renderRow();
+    // the server answers digital_certificate_forbidden (403): paper is the choice, and the dialog says why
+    expect(screen.queryByText("Digitalt")).toBeNull();
+    fireEvent.mouseDown(screen.getByText("Papper"));
+    const options = screen.getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Papper", "Digitalt"]);
+    expect(options[0].getAttribute("aria-disabled")).toBeNull();
+    expect(options[1].getAttribute("aria-disabled")).toBe("true");
+    expect(
+      screen.getByText(/Bara den som har tillgång till besättningen/),
+    ).toBeTruthy();
+  });
+
+  it("offers no digital certificate to an account without a name: it goes on the certificate", () => {
+    userNow.fullname = "  ";
+    renderRow();
+    expect(screen.queryByText("Digitalt")).toBeNull();
+    fireEvent.mouseDown(screen.getByText("Papper"));
+    expect(
+      screen
+        .getByRole("option", { name: "Digitalt" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(screen.getByText(/Ditt konto saknar namn/)).toBeTruthy();
+  });
+
+  it("brings a refusal into view: it shows above the form, far from the button", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "Åtkomst nekad",
+      errorStatus: 403,
+    });
+    renderRow();
+    fireEvent.click(save());
+    const alert = await screen.findByText("Åtkomst nekad");
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(alert.closest('[role="alert"]')).toBe(
+      scrollIntoView.mock.contexts[0],
+    );
+  });
+
+  it("keeps the key after a lost answer, also when the dialog is closed and reopened, until an answer comes", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "unexpected_error",
+    });
+    const first = renderRow();
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
+    const key = keyOf(0);
+    expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-/);
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(key);
+
+    // no status (a rejected action) or a 5xx is as unsure: the key stays, and the text says so
+    await screen.findByText(/Svaret kom inte fram/);
+    await waitFor(() =>
+      expect((save() as HTMLButtonElement).disabled).toBe(false),
+    );
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorStatus: 502,
+    });
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(keyOf(1)).toBe(key);
+
+    first.unmount();
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "Ogiltig färg",
+      errorTitle: "unknown_color",
+      errorStatus: 422,
+    });
+    renderRow();
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(3));
+    expect(keyOf(2)).toBe(key);
+    // a 422 came before the key was used: the key stays, the next try sends it again
+    await waitFor(() =>
+      expect((save() as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(key);
+    promoteBunny.mockResolvedValue(promoted());
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(4));
+    expect(keyOf(3)).toBe(key);
+    await screen.findByText("Kanin registrerad som G1-2511");
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBeNull();
+  }, 20000);
+
+  it("saves the key before the call is sent, and keeps it when the action is rejected or times out", async () => {
+    let storedDuringCall: string | null = null;
+    promoteBunny.mockImplementationOnce(async () => {
+      storedDuringCall = sessionStorage.getItem("registration-key:prod:G1:4");
+      throw new Error("lost connection to Next");
+    });
+    renderRow();
+    fireEvent.click(save());
+    await screen.findByText(/Svaret kom inte fram/);
+    expect(storedDuringCall).toMatch(/^[0-9a-f]{8}-/);
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(
+      storedDuringCall,
+    );
+
+    // fetchApi's own timeout is a 408: as unsure as no answer
+    promoteBunny.mockResolvedValueOnce({
+      success: false,
+      error: "Servern svarade inte i tid",
+      errorTitle: "Timeout",
+      errorStatus: 408,
+    });
+    await waitFor(() =>
+      expect((save() as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    await screen.findByText(/Svaret kom inte fram/);
+    expect(keyOf(1)).toBe(storedDuringCall);
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(
+      storedDuringCall,
+    );
+  }, 20000);
+
+  it("names the pending key by herd, mother and birth date: the same for every way in", async () => {
+    sessionStorage.setItem(
+      "registration-key:prod:G1:G1-1911:2025-05-10",
+      "22222222-2222-4222-8222-222222222222",
+    );
+    promoteBunny.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        bunny={undecidedKit}
+        breeding={{
+          ...litter,
+          mother: "G1-1911",
+          birth_date: "2025-05-10",
+        }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledOnce());
+    expect(keyOf(0)).toBe("22222222-2222-4222-8222-222222222222");
+  }, 20000);
+
+  it("keeps the key through a 408 and a 401 until the registration goes through", async () => {
+    promoteBunny.mockResolvedValueOnce({
+      success: false,
+      error: "Servern svarade inte i tid",
+      errorTitle: "Timeout",
+      errorStatus: 408,
+    });
+    renderRow();
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
+    const key = keyOf(0);
+    await waitFor(() =>
+      expect((save() as HTMLButtonElement).disabled).toBe(false),
+    );
+    promoteBunny.mockResolvedValueOnce({
+      success: false,
+      error: "Session expired",
+      errorTitle: "Not authenticated",
+      errorStatus: 401,
+    });
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(keyOf(1)).toBe(key);
+    await waitFor(() =>
+      expect((save() as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(key);
+    promoteBunny.mockResolvedValueOnce(promoted());
+    fireEvent.click(save());
+    await screen.findByText("Kanin registrerad som G1-2511");
+    expect(keyOf(2)).toBe(key);
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBeNull();
+  }, 20000);
+
+  it("keeps one pending key per database: a success in the test environment leaves the production key", async () => {
+    const prodKey = "11111111-1111-4111-8111-111111111111";
+    sessionStorage.setItem("registration-key:prod:G1:4", prodKey);
+    modeNow.value = "demo";
+    promoteBunny.mockResolvedValue(promoted());
+    renderRow();
+    fireEvent.click(save());
+    await screen.findByText("Kanin registrerad som G1-2511");
+    expect(keyOf(0)).not.toBe(prodKey);
+    expect(sessionStorage.getItem("registration-key:demo:G1:4")).toBeNull();
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBe(prodKey);
+  }, 20000);
+
+  it("says when the answer was a replay of a registration that had gone through", async () => {
+    promoteBunny.mockResolvedValue({ ...promoted(), replayed: true });
+    renderRow();
+    fireEvent.click(save());
+    await screen.findByText(
+      "Registreringen hade redan gått igenom: kaninen är G1-2511.",
+    );
+    expect(screen.queryByText("Kanin registrerad som G1-2511")).toBeNull();
+  }, 20000);
+
+  it("clears the key after a registration", async () => {
+    sessionStorage.setItem(
+      "registration-key:prod:G1:4",
+      "11111111-1111-4111-8111-111111111111",
+    );
+    promoteBunny.mockResolvedValue(promoted());
+    renderRow();
+    fireEvent.click(save());
+    await screen.findByText("Kanin registrerad som G1-2511");
+    expect(keyOf(0)).toBe("11111111-1111-4111-8111-111111111111");
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBeNull();
+  }, 20000);
+
+  it("shows the detail and a link to the rabbit the key already made", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error:
+        "Kaninen registrerades redan som G1-2511. Ändra uppgifterna på kaninens sida.",
+      errorTitle: "registration_key_reused",
+      errorStatus: 409,
+      errorNumber: "G1-2511",
+    });
+    sessionStorage.setItem(
+      "registration-key:prod:G1:4",
+      "11111111-1111-4111-8111-111111111111",
+    );
+    renderRow();
+    fireEvent.click(save());
+    await screen.findByText(/Kaninen registrerades redan som G1-2511/);
+    expect(
+      screen.getByRole("link", { name: "Visa G1-2511" }).getAttribute("href"),
+    ).toBe("/stamboken/individ/G1-2511");
+    expect(sessionStorage.getItem("registration-key:prod:G1:4")).toBeNull();
   }, 20000);
 });

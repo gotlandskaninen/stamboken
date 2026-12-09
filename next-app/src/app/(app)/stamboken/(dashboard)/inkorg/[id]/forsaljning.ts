@@ -43,7 +43,8 @@ export async function findSaleRabbit(
  * "Skapa försäljningsbegäran" (#374): the item's handler asks `seller`, the
  * herd the item showed holding `rabbit`, the one `document`'s certificate is of, to
  * sell it to `buyer`, the item's herd as the form showed it. The item then
- * waits for the seller's answer.
+ * waits for the seller's answer. With `decide`, genbanksansvarig registers the
+ * sale at once instead, when nobody can be asked (#450).
  */
 export async function createSaleRequest(
   id: number,
@@ -53,9 +54,10 @@ export async function createSaleRequest(
   buyer: string,
   saleDate: string,
   env: Mode,
-): Promise<ActionResult<{ id: number }>> {
+  decide = false,
+): Promise<ActionResult<{ id: number; state: string }>> {
   try {
-    const data = await fetchApi<{ id: number }>(
+    const data = await fetchApi<{ id: number; state: string }>(
       `/v2/inkorg/${id}/forsaljningsbegaran`,
       {
         method: "POST",
@@ -66,8 +68,33 @@ export async function createSaleRequest(
           seller,
           buyer,
           sale_date: saleDate,
+          decide,
         }),
       },
+    );
+    revalidatePath("/stamboken/inkorg");
+    revalidatePath(`/stamboken/inkorg/${id}`);
+    return { ok: true, data };
+  } catch (e) {
+    if (e instanceof ApiError) return refused(e);
+    throw e;
+  }
+}
+
+/**
+ * "Dra tillbaka begäran" (Jonas 2026-12-07): the item's handler takes back a
+ * request the item made while it waits, one sent by mistake. The item goes
+ * back to them, and the certificate can ask again.
+ */
+export async function retractSaleRequest(
+  id: number,
+  request: number,
+  env: Mode,
+): Promise<ActionResult<{ state: string }>> {
+  try {
+    const data = await fetchApi<{ state: string }>(
+      `/v2/inkorg/${id}/forsaljningsbegaran/${request}/dra-tillbaka`,
+      { method: "POST", expectedMode: env },
     );
     revalidatePath("/stamboken/inkorg");
     revalidatePath(`/stamboken/inkorg/${id}`);

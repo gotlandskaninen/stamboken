@@ -1883,8 +1883,8 @@ class Submission:
     matrikel: dict | None = None  # digital "Dina uppgifter" (5.11): the main member's own, or the link's
 
 
-def _bad(field_, detail):
-    return ArsrapportError(400, detail, field=field_)
+def _bad(field_, detail, **extra):
+    return ArsrapportError(400, detail, field=field_, **extra)
 
 
 def _is_int(value):
@@ -1951,9 +1951,20 @@ def _month(value, field_, extra, year_only=False):
 
 
 def _entry(key, raw):
-    """One rabbit's answer, or None without a choice: the body's and a stored submission's alike (P39a)."""
+    """
+    One rabbit's answer, or None without a choice: the body's and a stored submission's alike (P39a). A refusal
+    carries the rabbit's id, so the form can point at its row.
+    """
     if not (isinstance(key, str) and key.isdecimal()):
         raise _bad("rabbits", "Ange kaninerna med sitt id.")
+    try:
+        return _answer(key, raw)
+    except ArsrapportError as exc:
+        exc.extra.setdefault("individual_id", int(key))
+        raise
+
+
+def _answer(key, raw):
     raw = _keys(raw, ENTRY_KEYS, "rabbits")
     val, hull = raw.get("val"), raw.get("hull")
     if val is None:
@@ -4010,12 +4021,13 @@ def parse_completion(body: dict) -> Submission:
     rabbits = {}
     for name, value in raw.items():
         entry = _entry(name, value)
+        rabbit = int(name)  # _entry took it as an id; each refusal names the rabbit's row (Codex on #472)
         if entry is None or entry.val == "ej_angiven":
-            raise _bad("val", "Välj Finns kvar, Död eller Såld.")
+            raise _bad("val", "Välj Finns kvar, Död eller Såld.", individual_id=rabbit)
         if entry.sald is not None and entry.sald["kopare_id"] is not None:  # the server's own reference (K1)
-            raise _bad("kopare_id", "Ange köparen igen.")
+            raise _bad("kopare_id", "Ange köparen igen.", individual_id=rabbit)
         if entry.individual_id in rabbits:
-            raise _bad("rabbits", "Samma kanin finns två gånger.")
+            raise _bad("rabbits", "Samma kanin finns två gånger.", individual_id=rabbit)
         rabbits[entry.individual_id] = entry
     return Submission(key, body["revision"], None, rabbits, {}, None)
 

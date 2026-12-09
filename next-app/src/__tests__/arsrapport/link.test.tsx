@@ -25,7 +25,10 @@ import {
   type ReportActions,
   forgetTabWrites,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
-import type { Receipt } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
+import type {
+  Receipt,
+  ReportView,
+} from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import "@/i18n"; // BuyerFields' labels
 import { view } from "./fixtures";
 
@@ -430,6 +433,46 @@ describe("ReportForm in link mode", () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(a.saveDraft).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not ask before leaving over Nej, såld utanför genbanken: nothing about the buyer is unsaved (Codex on fynd G)", () => {
+    const leave = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const draft = {
+      data: {
+        form: {
+          rabbits: {
+            "1": {
+              val: "sald",
+              sald: {
+                till: "utanfor",
+                ar: 2026,
+                manad: 6,
+                dag: null,
+                not_recorded: true,
+              },
+            },
+          },
+        },
+      },
+      updated_at: "2026-12-31T11:00:00+00:00",
+      submission_key: null,
+      own: true,
+    } as unknown as ReportView["draft"];
+    render(
+      <ReportForm
+        link
+        env="prod"
+        view={view({ access: "code", source: "link", draft })}
+        actions={actions()}
+        stickyTop={0}
+      />,
+    );
+    expect(within(row(1)).getByText("✓ Klar")).toBeTruthy();
+    expect(leave()).toBe(false);
   });
 
   it("keeps a typed buyer until discard is confirmed", () => {
