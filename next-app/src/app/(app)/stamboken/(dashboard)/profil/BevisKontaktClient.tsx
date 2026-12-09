@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { FormControlLabel, Switch } from "@mui/material";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import type { BevisProfile } from "@/redux/api/apiSlice";
@@ -57,6 +57,9 @@ export function BevisKontaktClient({ profile }: { profile: BevisProfile }) {
 }
 
 /** A yes/no choice: two buttons while it is not made, then a switch. */
+/** The choice the user touched last: when two saves overlap, only its control takes focus back. */
+let lastChoice: string | null = null;
+
 function Choice({
   initial,
   save,
@@ -77,20 +80,28 @@ function Choice({
   const [pending, start] = useTransition();
   const { showSnackbar } = useSnackbar();
   // the switch is disabled while a choice is saved, and the first choice swaps the buttons for it: either way the
-  // control in hand is gone, so focus goes to the switch when the save is done instead of to the page
+  // control in hand is gone, so focus goes back when the save is done instead of to the page
+  const id = useId();
   const toggle = useRef<HTMLInputElement>(null);
-  const focusSwitch = useRef(false);
+  const origin = useRef<HTMLElement | null>(null); // the button or switch the choice was made with
+  const focusBack = useRef(false);
   useEffect(() => {
     // after the save: the switch is disabled while it runs, and a disabled input takes no focus
-    if (!focusSwitch.current || pending) return;
-    focusSwitch.current = false;
-    // only focus that was lost: a user who moved on during the save keeps their place
+    if (!focusBack.current || pending) return;
+    focusBack.current = false;
+    // only focus that was lost, and only for the choice touched last: a user who moved on keeps their place
     const lost =
       !document.activeElement || document.activeElement === document.body;
-    if (lost) toggle.current?.focus();
-  }, [value, pending]);
+    if (!lost || lastChoice !== id) return;
+    // the switch once it is there; a refused first choice leaves the buttons, and focus goes back to the one used
+    (
+      toggle.current ?? (origin.current?.isConnected ? origin.current : null)
+    )?.focus();
+  }, [value, pending, id]);
   const change = (next: boolean) => {
-    focusSwitch.current = true;
+    focusBack.current = true;
+    origin.current = document.activeElement as HTMLElement | null;
+    lastChoice = id;
     start(async () => {
       const res = await save(next);
       if (res.ok) {
