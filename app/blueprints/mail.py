@@ -89,7 +89,10 @@ def _gmail_url(row):
     if not current_user.is_admin or row.status not in ("sent", "bounced") or not settings.mail.link_secret:
         return {}
     search = quote(f"in:anywhere rfc822msgid:{mail.message_id(row.id)[1:-1]}", safe="")
-    return {"gmail_url": f"https://mail.google.com/mail/u/{quote(settings.mail.sender, safe='')}/#search/{search}"}
+    # authuser picks the signed-in account by address; Gmail refuses an encoded @ in a /u/<address>/ path
+    return {
+        "gmail_url": f"https://mail.google.com/mail/?authuser={quote(settings.mail.sender, safe='')}#search/{search}"
+    }
 
 
 def _transition(message_id, from_statuses, fields, refused):

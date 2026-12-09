@@ -120,7 +120,7 @@ class TestStatusApi(MailTest):
         sender = settings.mail.sender.replace("@", "%40")
         self.assertEqual(
             links[self.gotland],
-            f"https://mail.google.com/mail/u/{sender}/#search/in%3Aanywhere%20rfc822msgid%3A{search}",
+            f"https://mail.google.com/mail/?authuser={sender}#search/in%3Aanywhere%20rfc822msgid%3A{search}",
         )
         self.assertIsNotNone(links[self.mellerud])
         self.assertIsNone(links[self.nowhere])  # still queued: nothing went out

@@ -30,7 +30,7 @@ afterEach(cleanup);
 
 it("links a mail that went out to its copy in Gmail, in a new tab (#455)", async () => {
   const url =
-    "https://mail.google.com/mail/u/stamboken%40example.org/#search/rfc822msgid%3Amail-1.ab%40example.org";
+    "https://mail.google.com/mail/?authuser=stamboken%40example.org#search/in%3Aanywhere%20rfc822msgid%3Amail-1.ab%40example.org";
   fetchApi.mockResolvedValue({
     alarms: [],
     last_run_at: null,
