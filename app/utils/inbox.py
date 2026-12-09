@@ -972,7 +972,7 @@ def update_document(item, document, user, changes):
     if "cert_format" in changes and changes["cert_format"] not in (None, *CERT_FORMATS):
         raise InboxError(400, f"cert_format är null eller en av {', '.join(CERT_FORMATS)}.")
     if document.public_path and changes.get("cert_format") in DIGITAL_FORMATS:
-        raise InboxError(409, "Kopian är gjord, och ett digitalt intyg har ingen kopia. Ta bort kopian först.")
+        raise InboxError(409, "Kopian är gjord. Är fotot ett digitalt intyg, kontakta admin, som tar bort kopian.")
     if document.public_path and "cert_format" in changes and _whole(changes["cert_format"]) != _whole(document):
         raise InboxError(409, "Kopian är gjord. Byt formatet med Gör om maskningen, så görs kopian om.")
     if "rotation" in changes:

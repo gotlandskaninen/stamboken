@@ -618,7 +618,7 @@ class TestDigitalCertificatePhoto(CopyTest):
                 self.refused(self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format=fmt))
                 resp = self.patch(item, document, cert_format=fmt)
                 self.assertEqual(resp.status_code, 409, resp.get_json())
-                self.assertIn("Ta bort kopian först", resp.get_json()["detail"])
+                self.assertIn("kontakta admin, som tar bort kopian", resp.get_json()["detail"])
         stored = db.InboxDocument.get_by_id(document.id)
         self.assertEqual((stored.public_path, stored.cert_format), (path, None))  # the copy before stays as it was
         self.assertTrue(close(self.served(), (0, 0, 0)))

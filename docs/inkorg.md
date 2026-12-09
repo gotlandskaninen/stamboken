@@ -325,7 +325,8 @@ dokumentet. Andra poster har inte nyckeln.
   avfärdas (Jonas 2026-12-08, samma regel som `…/spara` i #446). Alla andra format, och ett som inte
   är angivet, maskas innan kopian syns. Det gäller också foton från årsrapporten och
   registreringsdialogen. En årsblankett blir aldrig en kopia på en kanin: bara `intyg` maskas.
-  Har dokumentet redan en kopia svarar `PATCH` 409 på ett digitalt format: kopian tas bort först.
+  Har dokumentet redan en kopia svarar `PATCH` 409 på ett digitalt format, och kopian står kvar tills
+  admin tar bort den (`DELETE …/kopia`, som inte har någon knapp i arbetsvyn).
 - `rotation`: 0, 90, 180 eller 270 grader medurs, så att intyget står rätt.
 - `straighten`: grader medurs som fotot rätas upp med efter `rotation`, från −15 till 15 med en
   decimal; 0 för ett foto som inte rätats upp. Kopian, tolkningen och utsnittet till uppfödaren

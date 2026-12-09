@@ -1143,7 +1143,7 @@ export function WorkView({
                     {doc.individual} är sparad. Ett digitalt intyg finns redan i
                     Stamboken, så ett foto av det blir ingen kopia på kaninen.
                     {doc.has_copy
-                      ? " Kopian som redan ligger på kaninen ändras inte."
+                      ? " Kopian som redan ligger på kaninen ändras inte här: kontakta admin, som tar bort den."
                       : " Avfärda fotot."}
                   </p>
                 ) : unmasked ? (
