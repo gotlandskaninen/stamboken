@@ -38,6 +38,15 @@ const PROFILE: BevisProfile = {
   har_familj: false,
 };
 
+/** The browser drops focus from a control it disables for the save; jsdom does not, so lose it by hand. */
+function loseFocus() {
+  const gone = document.createElement("button");
+  document.body.append(gone);
+  gone.focus();
+  gone.remove();
+  expect(document.activeElement).toBe(document.body);
+}
+
 describe("BevisKontaktClient", () => {
   it("shows what is printed, and that the dialog asks until a choice is made", async () => {
     setContactOnBevis.mockResolvedValue({ ok: true, show: true });
@@ -67,6 +76,51 @@ describe("BevisKontaktClient", () => {
     expect(document.activeElement).toBe(family);
   });
 
+  it("gives focus back only to the switch used last when two saves overlap", async () => {
+    let own: (v: { ok: true; show: boolean }) => void = () => {};
+    let family: (v: { ok: true }) => void = () => {};
+    setContactOnBevis.mockReturnValue(new Promise((r) => (own = r)));
+    setFamilyContactOnBevis.mockReturnValue(new Promise((r) => (family = r)));
+    render(
+      <BevisKontaktClient
+        profile={{ ...PROFILE, show: true, har_familj: true }}
+      />,
+    );
+    const mine = screen.getByRole("switch", { name: /Mina kontaktuppgifter/ });
+    const theirs = screen.getByRole("switch", {
+      name: /Familjemedlemmar får skriva ut/,
+    });
+    mine.focus();
+    fireEvent.click(mine);
+    theirs.focus();
+    fireEvent.click(theirs);
+    loseFocus();
+    own({ ok: true, show: false });
+    await vi.waitFor(() =>
+      expect((mine as HTMLInputElement).checked).toBe(false),
+    );
+    family({ ok: true });
+    await vi.waitFor(() => expect(document.activeElement).toBe(theirs));
+  });
+
+  it("gives focus back to the button when the first choice is refused", async () => {
+    let done: (v: { ok: false; error: string }) => void = () => {};
+    setContactOnBevis.mockReturnValue(new Promise((r) => (done = r)));
+    render(<BevisKontaktClient profile={PROFILE} />);
+    const always = screen.getByRole("button", { name: "Alltid med" });
+    always.focus();
+    fireEvent.click(always);
+    loseFocus();
+    done({ ok: false, error: "Det gick inte att spara valet." });
+    await vi.waitFor(() =>
+      expect(showSnackbar).toHaveBeenCalledWith(
+        "Det gick inte att spara valet.",
+        "error",
+      ),
+    );
+    await vi.waitFor(() => expect(document.activeElement).toBe(always));
+  });
+
   it("keeps focus on the switch through the save", async () => {
     let done: (v: { ok: true; show: boolean }) => void = () => {};
     setContactOnBevis.mockReturnValue(new Promise((r) => (done = r)));
@@ -75,12 +129,7 @@ describe("BevisKontaktClient", () => {
     toggle.focus();
     expect(document.activeElement).toBe(toggle);
     fireEvent.click(toggle);
-    // the browser drops focus from the switch it disables for the save; jsdom does not, so lose it by hand
-    const gone = document.createElement("button");
-    document.body.append(gone);
-    gone.focus();
-    gone.remove();
-    expect(document.activeElement).toBe(document.body);
+    loseFocus();
     done({ ok: true, show: false });
     await vi.waitFor(() => expect(toggle.checked).toBe(false));
     await vi.waitFor(() => expect(document.activeElement).toBe(toggle));
