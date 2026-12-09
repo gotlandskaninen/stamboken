@@ -178,8 +178,9 @@ konto i Stamboken (**Kopplade konton**).
 Varje besättning står med nummer, namn och om den är aktiv eller inaktiv, till
 exempel "G1274 — Namn · aktiv". Är du administratör, eller genbanksansvarig för
 besättningens genbank, kan du klicka på den och komma till besättningens sida i
-adminpanelen. Under besättningarna finns knapparna **Koppla besättning** och
-**Ny besättning** (se [Koppla en besättning](#koppla-en-besättning)).
+adminpanelen. Under besättningarna finns knappen **Koppla besättning**, och för
+administratör och genbanksansvarig också **Ny besättning** (se
+[Koppla en besättning](#koppla-en-besättning)).
 
 Därunder finns **Personer**, **Medlemskap** och **Historik**. **Historik** visar
 de tio senaste ändringarna av medlemskapet och dess personer: när, vem och vad.

@@ -260,8 +260,8 @@ tillbaka: **Byt till riktiga stamboken**.
 Testmiljön har en egen adress, sb.gotlandskaninen.se. Där hamnar du alltid i
 testmiljön, och **Byt till riktiga stamboken** tar dig till gotlandskaninen.se.
 
-Ett nytt konto läggs in i testmiljön automatiskt första gången du går dit, med
-läsrättigheter men utan roller. Är dina medlemsuppgifter nyare än testmiljöns kopia går
+Ett nytt konto läggs in i testmiljön automatiskt första gången du går dit, med läsrätt och
+din koppling till medlemskapet som i riktiga stamboken, men utan andra roller. Är dina medlemsuppgifter nyare än testmiljöns kopia går
 det inte, och sidan "Ditt konto finns inte i testmiljön ännu" visas. Kontakta då
 <stamboken@gotlandskaninen.se>.
 
@@ -388,9 +388,10 @@ senare. Knappen **Registrera kull** är grå tills mor, far, datum och antal är
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
 
-Ändrar du kullens födelsedatum till ett annat år, eller flyttar kullen till en annan
-besättning, får kullen nästa lediga kullnummer i det nya året och kaninerna får nya
-individnummer. Har någon kanin i kullen intyg gör genbanksansvarig ändringen. Antal
+Ändrar du kullens födelsedatum till ett annat år får kullen nästa lediga kullnummer i det
+nya året och kaninerna får nya individnummer. Har någon kanin i kullen intyg gör
+genbanksansvarig ändringen. Bara genbanksansvarig eller administratör kan flytta en kull
+till en annan besättning, och då byts numren på samma sätt. Antal
 födda och antal levande vid sex veckor kan inte sättas lägre än antalet kaniner i
 kullen.
 
@@ -746,7 +747,7 @@ finns när du får sälja kaninen och den inte står i GX1/MX1.
 2. Står dina kontaktuppgifter på beviset? Har du inte valt under **Min profil** frågar
    dialogen **Vill du att dina kontaktuppgifter står med på det här beviset?** Svara
    **Ja** eller **Nej**. Är medlemmen en organisation står dess kontaktuppgifter alltid
-   med. För en familjemedlem eller skötare avgör huvudmedlemmen.
+   med. För en familjemedlem avgör huvudmedlemmen.
 3. Svara på **Vet du köparens namn och adress?** Med **Ja** fyller du i **Köparens
    namn**, **Postadress (gata, postnummer och ort)** och, om det finns, **Medl./bes.nr,
    om sådant finns**. Med **Nej** blir det rutor att skriva i för hand.
@@ -1152,9 +1153,9 @@ adress går blanketterna inte att hämta.
 Korten **Konto** (bild, namn, e-post, märken för dina roller, **Fullständigt namn**,
 **Inloggning** och länken **Regler för ditt konto**),
 **Medlemskap** (medlemsnummer, medlem sedan, huvudmedlem, din roll, besättningar),
-**Kontaktuppgifter**, **Publicering i Koharen**, **Personer i medlemskapet**, **Notiser**
-**Intygens kontrollsida** och **Försäljningsbevis**. **Intygens kontrollsida** visas för den som äger en
-besättning, är genbanksansvarig eller administratör, eller redan visar sitt namn.
+**Kontaktuppgifter**, **Publicering i Koharen**, **Personer i medlemskapet**, **Notiser**,
+**Intygens kontrollsida** och **Försäljningsbevis**. **Intygens kontrollsida** visas för
+den som äger en besättning, är genbanksansvarig eller administratör, eller redan visar sitt namn.
 **Försäljningsbevis** visas för den som äger en besättning, är genbanksansvarig eller
 administratör.
 Saknar kontot medlemspost visas **Konto** och texten "Du har ingen medlemspost
@@ -1207,7 +1208,8 @@ kaniner eller fler kan du söka med **Hitta en kanin**. Knapparna **Inte klara**
 behöver ändå vikt eller **Ej vägd**. Under **Hälsa** svarar du **Inga sjukdomsfall eller
 defekter** eller **Ja, fyll i**; skador på grund av olycksfall eller liknande behöver inte
 redovisas. Avslutar du besättningen kryssar du **Jag avslutar min besättning**; då behöver
-kaninerna inget val. Är du huvudmedlem väljer du också vad som händer med medlemskapet.
+kaninerna inget val. Är du huvudmedlem, och har medlemskapet ingen annan aktiv besättning,
+väljer du också vad som händer med medlemskapet.
 Vill du lämna föreningen, se [Avsluta ett medlemskap](#avsluta-ett-medlemskap).
 
 Under listan:
