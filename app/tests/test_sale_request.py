@@ -309,6 +309,23 @@ class TestSaleRequest(SaleRequestCase):
         notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
         self.assertEqual([(n["kind"], n["herd"]) for n in notices], [("forsaljning_avvisad", "G1")])
 
+    def test_taking_back_leaves_the_next_sellers_notice(self):
+        # Codex 2026-12-08: G1's request to G2 is taken back while G5's to G4 waits; G4's seller is still asked.
+        first = self.ask().get_json()["id"]
+        next_holder = db.Herd.create(genebank=self.gotland, herd="G4", herd_name="Fyra")
+        ht_row("TRANSFER", herd=next_holder, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        next_seller = self.user("saljare4", ("owner", next_holder.id))
+        member = self.main_member(next_holder, email="g4@example.invalid")
+        db.Member.update(user=next_seller.id).where(db.Member.id == member.id).execute()
+        other_buyer = db.Herd.create(genebank=self.gotland, herd="G5", herd_name="Fem")
+        other_user = self.user("kopare2", ("owner", other_buyer.id))
+        self.main_member(other_buyer, email="g5@example.invalid")
+        later = self.ask(user=other_user, herd="G5", seller="G4", sale_date="2026-06-03")
+        self.assertEqual(later.status_code, 201, later.get_json())
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{first}/dra-tillbaka").status_code, 200)
+        self.assertEqual(self.notices("forsaljning_begard"), [(next_seller.id, self.rabbit.id)])
+
     def test_back_in_the_buyers_origin_herd(self):
         self.void(db.HerdTracking.individual == self.rabbit.id)
         db.Individual.update(origin_herd=self.buyer_herd.id).where(db.Individual.id == self.rabbit.id).execute()

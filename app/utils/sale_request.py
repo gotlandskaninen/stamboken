@@ -487,8 +487,10 @@ def _end(request, state, user, *, told=False, manager=False, **fields) -> bool:
     ).where(SaleRequest.id == request.id, SaleRequest.state == "vantar")
     if not ended.execute():
         return False
-    if state == "atertagen":  # the seller's notice asks for an answer no longer wanted (Jonas 2026-12-08)
-        Notice.delete().where(
+    seller = inbox.herd_holder(request.from_herd_id) if state == "atertagen" else None
+    if seller is not None and seller.user_id is not None:  # its notice asks for an answer no longer wanted (12-08)
+        Notice.delete().where(  # the seller's only: another buyer's request may wait on the next holder (Codex)
+            Notice.user == seller.user_id,
             Notice.kind == "forsaljning_begard",
             Notice.individual == request.individual_id,
             Notice.created_at >= request.created_at,
