@@ -801,9 +801,9 @@ export function isDone(
   submitted?: BodyEntry["sald"] | null, // the rabbit's sale in report.submitted
   canSell = true,
 ): boolean {
-  // 5.7: an ending genebank needs neither choice nor weight, but a Död it chose needs its year (Opus #167)
-  if (ending) return !e?.val || complete(e);
-  if (!e || e.val === null) return r.state !== "att_valja";
+  // 5.7: an ending genebank needs neither choice nor weight. What it chose the server checks all the same:
+  // a Död's year (Opus #167), a sale's buyer, a weight over 20 kg, a death date (Codex and Opus on fynd G).
+  if (!e || e.val === null) return ending || r.state !== "att_valja";
   if (e.val === "ej_angiven") return true; // P44: kept from a paper submission
   if (!complete(e)) return false;
   if (e.val === "sald" && lacksBuyer(e.sald!, submitted, canSell, r))
@@ -812,7 +812,7 @@ export function isDone(
   if (e.val === "kvar" && parseWeight(e.vikt).gramsHint !== null) return false;
   // a death before the birth or in the future waits too, the server refuses it
   if (e.val === "dod" && !deathDateOk(e.dod, r.birth_date)) return false;
-  if (e.val === "kvar" && r.adult)
+  if (e.val === "kvar" && r.adult && !ending)
     return e.vikt.trim() !== "" || !!e.ej_vagd?.trim();
   return true;
 }
@@ -955,7 +955,8 @@ function pickEntry(raw: unknown): Entry {
           ar: num(sald.ar) ?? 0,
           manad: num(sald.manad),
           dag: num(sald.dag),
-          kopare: null,
+          // the draft's mark for "Nej, såld utanför genbanken" (rc 2.33.0, fynd G); a buyer never comes back
+          kopare: sald.not_recorded === true ? { not_recorded: true } : null,
           ...(num(sald.kopare_id) !== null
             ? { kopare_id: num(sald.kopare_id)! }
             : {}),
@@ -999,6 +1000,12 @@ export function pickForm(raw: unknown): FormState {
   return state;
 }
 
+// exactly {not_recorded: true}: a buyer with any other key is never marked
+export const notRecorded = (k: Buyer | null | undefined) =>
+  !!k &&
+  Object.keys(k).length === 1 &&
+  (k as { not_recorded?: unknown }).not_recorded === true;
+
 // The draft is the body without the key, the revision and the buyers (D10).
 export function toDraft(state: FormState): DraftData {
   const { submission_key, revision, ...draft } = toBody(state, "", null);
@@ -1007,8 +1014,13 @@ export function toDraft(state: FormState): DraftData {
   for (const e of Object.values(draft.rabbits))
     if (e.sald) delete e.sald.kopare; // the buyer stays in memory
   const form = pickForm(state);
-  for (const e of Object.values(form.rabbits))
-    if (e.sald) delete (e.sald as { kopare?: unknown }).kopare; // memory only
+  for (const [id, e] of Object.entries(form.rabbits)) {
+    if (!e.sald) continue;
+    delete (e.sald as { kopare?: unknown }).kopare; // memory only
+    // "Nej, såld utanför genbanken" says nothing about the buyer: the draft keeps the choice, as a mark (fynd G)
+    if (notRecorded(state.rabbits[Number(id)]?.sald?.kopare))
+      (e.sald as { not_recorded?: true }).not_recorded = true;
+  }
   return { ...draft, form };
 }
 

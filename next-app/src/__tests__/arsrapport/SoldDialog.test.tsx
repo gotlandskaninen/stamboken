@@ -356,6 +356,26 @@ describe("SoldDialog", () => {
     expectBuyerAsked();
   });
 
+  it("does not say the buyer is saved on Skicka when the member chose Nej (fynd G)", () => {
+    dialog({
+      till: "utanfor",
+      ar: 2025,
+      manad: 4,
+      dag: 10,
+      kopare: { not_recorded: true },
+    });
+    expect(
+      (
+        screen.getByRole("radio", {
+          name: "Nej, såld utanför genbanken",
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    expect(screen.queryByText(ON_SEND_TEXT)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
+    expect(screen.getByText(ON_SEND_TEXT)).toBeTruthy();
+  });
+
   it("asks for the buyer again for a sale only in the draft, after a reload (Codex P2)", () => {
     // The draft keeps the sale but never its buyer, and Skicka needs one (kopare_saknas).
     const onSave = dialog({

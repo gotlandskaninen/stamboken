@@ -23,6 +23,8 @@ import {
   fromBody,
   isDone,
   keyAfter,
+  lacksBuyer,
+  notRecorded,
   localKey,
   matrikelBody,
   MATRIKEL_LABEL,
@@ -460,7 +462,9 @@ export function ReportForm({
     !!link &&
       mode === "form" &&
       (Object.values(state.rabbits).some(
-        (e) => e.val === "sald" && e.sald?.kopare,
+        // Nej, såld utanför genbanken holds nothing to lose: the draft keeps it (fynd G)
+        (e) =>
+          e.val === "sald" && e.sald?.kopare && !notRecorded(e.sald.kopare),
       ) ||
         !!detailsBody(view.member_details, fields)),
   );
@@ -862,6 +866,26 @@ export function ReportForm({
     answeredHere,
   ]);
   const notDone = rabbits.filter((r) => !done.get(r.id));
+  // A sale outside the genebank that is not klar for want of its buyer says so on its row (fynd G).
+  const needsBuyer = React.useMemo(() => {
+    const ids = new Set<number>();
+    for (const r of rabbits) {
+      const s = state.rabbits[r.id];
+      if (
+        !done.get(r.id) &&
+        s?.val === "sald" &&
+        s.sald &&
+        lacksBuyer(
+          s.sald,
+          view.report?.submitted?.rabbits?.[r.id]?.sald,
+          view.can_sell,
+          r,
+        )
+      )
+        ids.add(r.id);
+    }
+    return ids;
+  }, [rabbits, state.rabbits, done, view.report, view.can_sell]);
   const doneCount = rabbits.length - notDone.length;
 
   const rowErrors = React.useMemo(() => {
@@ -1887,6 +1911,7 @@ export function ReportForm({
       proposal={proposalFor(r.id)}
       done={!!done.get(r.id)}
       error={rowErrors.get(r.id)}
+      needsBuyer={needsBuyer.has(r.id)}
       onChange={onRow}
       onSell={onSell}
       onUndo={
@@ -2335,6 +2360,7 @@ export function ReportForm({
                           canSell={view.can_sell}
                           done={!!done.get(r.id)}
                           error={rowErrors.get(r.id)}
+                          needsBuyer={needsBuyer.has(r.id)}
                           onChange={onRow}
                           onSell={onSell}
                           onNextWeight={noop}

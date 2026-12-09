@@ -1298,6 +1298,8 @@ describe("ReportForm", () => {
       <ReportForm env="demo" view={view({ draft })} actions={actions()} />,
     );
     expect(within(row(1)).queryByText("✓ Klar")).toBeNull();
+    const needs = "Fyll i köparen, eller välj såld utanför genbanken.";
+    expect(within(row(1)).getByText(needs)).toBeTruthy(); // the row says what it lacks (rc 2.33.0, fynd G)
     fireEvent.click(within(row(1)).getByRole("button", { name: "Ändra" }));
     fireEvent.click(screen.getByRole("radio", { name: "Ja" })); // the buyer has e-mail (before 2027)
     fireEvent.change(screen.getByLabelText(/Köparens namn/), {
@@ -1316,6 +1318,51 @@ describe("ReportForm", () => {
       screen.getByRole("button", { name: "Spara försäljningen" }),
     );
     expect(within(row(1)).getByText("✓ Klar")).toBeTruthy();
+    expect(within(row(1)).queryByText(needs)).toBeNull();
+  });
+
+  it("keeps Nej, såld utanför genbanken after a reload: the choice holds nothing about the buyer (rc 2.33.0, fynd G)", async () => {
+    vi.useFakeTimers();
+    const a = actions();
+    const first = render(<ReportForm env="demo" view={view()} actions={a} />);
+    choose(1, "Såld");
+    fireEvent.click(screen.getByLabelText("Utanför genbanken"));
+    const no = { name: "Nej, såld utanför genbanken" };
+    fireEvent.click(screen.getByRole("radio", no));
+    fireEvent.change(screen.getByLabelText("Månad"), {
+      target: { value: "4" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Dag/), {
+      target: { value: "10" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Spara försäljningen" }),
+    );
+    expect(within(row(1)).getByText("✓ Klar")).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    const [, , data] = a.saveDraft.mock.calls[0];
+    expect(JSON.stringify(data)).not.toMatch(/"kopare"/);
+    first.unmount();
+    forgetTabWrites(); // the reload: the tab's module memory starts over
+    const draft = {
+      data: JSON.parse(JSON.stringify(data)),
+      updated_at: "2026-12-31T11:00:00+00:00",
+      submission_key: null,
+      own: true,
+    } as unknown as ReportView["draft"];
+    render(
+      <ReportForm env="demo" view={view({ draft })} actions={actions()} />,
+    );
+    expect(
+      within(row(1)).getByText(/Såld till utanför genbanken, 10 april 2026/),
+    ).toBeTruthy();
+    expect(within(row(1)).getByText("✓ Klar")).toBeTruthy();
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ändra" }));
+    expect((screen.getByRole("radio", no) as HTMLInputElement).checked).toBe(
+      true,
+    );
   });
 
   it("lets go of a kept buyer once the row is no longer a sale outside the genebank (FB6)", () => {
