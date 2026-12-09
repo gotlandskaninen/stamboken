@@ -81,7 +81,7 @@ för de kontona.
 
 Du hamnar på Min besättning i riktiga stamboken. Saknar ditt konto tillgång
 till riktiga stamboken hamnar du i [testmiljön](#testmiljön-och-riktiga-stamboken):
-mejla då <admin@gotlandskaninen.se>.
+mejla då <stamboken@gotlandskaninen.se>.
 
 ![Inloggningssidan](logga-in-desktop.png)
 
@@ -96,7 +96,7 @@ mejla då <admin@gotlandskaninen.se>.
 
 Saknar matrikeln din adress, eller är du familjemedlem eller skötare och har
 någon annan i matrikeln samma adress, kommer inget mejl. Mejla då
-<admin@gotlandskaninen.se>. Huvudmedlemmen lägger till familjemedlemmar och skötare
+<stamboken@gotlandskaninen.se>. Huvudmedlemmen lägger till familjemedlemmar och skötare
 med deras egna adresser, se
 [Lägg till en familjemedlem eller skötare](#lägg-till-en-familjemedlem-eller-skötare).
 
@@ -143,9 +143,8 @@ sidan [Regler för ditt konto](https://gotlandskaninen.se/kontoregler).
 
 Glömt lösenordet till föreningskontot? Använd Googles återställning, och mejla
 administratören om den inte fungerar. Glömt lösenordet till Stamboken? Logga in
-med en kod i stället, eller klicka på länken **administratören** under
-lösenordsfältet. Den öppnar ett mejl till <admin@gotlandskaninen.se>, och du
-får ett nytt tillfälligt lösenord.
+med en kod i stället, eller mejla <stamboken@gotlandskaninen.se>. Adressen står
+också under lösenordsfältet. Du får ett nytt tillfälligt lösenord.
 
 Under formuläret leder länken **Kom igång** till introduktionen för nya användare och
 **Bli medlem** till ansökan om medlemskap.
@@ -159,13 +158,13 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 | Ett annat konto är inloggat i den här webbläsaren. Vill du byta konto? | Klicka **Byt konto och logga in**, eller gå tillbaka med **Till inloggningen**. |
 | Tiden för att skapa kontot har gått ut. … | Mer än 15 minuter har gått sedan koden. Be om en ny kod. |
 | Reglerna har uppdaterats. … | Reglerna ändrades medan du läste. Läs dem igen och kryssa i rutan. |
-| Det finns redan ett konto som kan vara ditt. … | Logga in med det kontot, eller mejla <admin@gotlandskaninen.se>. |
+| Det finns redan ett konto som kan vara ditt. … | Logga in med det kontot, eller mejla <stamboken@gotlandskaninen.se>. |
 | Tjänsten är tillfälligt otillgänglig. Försök igen senare. | Tillfälligt fel i tjänsten. |
 | Felaktigt användarnamn eller lösenord | Kontrollera stavning och versaler. Är du genbanksansvarig, genbankshjälpare, matrikeladministratör eller administratör fungerar bara föreningskontot. |
 | För många inloggningsförsök. Vänta en minut och försök igen. | Fem försök per minut är gränsen. |
 | Inloggning misslyckades. Försök igen senare. | Tillfälligt fel i tjänsten. |
 | Endast @gotlandskaninen.se-konton kan användas för Google-inloggning. … | Du valde ett privat Google-konto. Välj föreningskontot. |
-| Ditt föreningskonto är inte kopplat till Stamboken än. Kontakta administratören. | Föreningskontot finns men har inget konto i Stamboken. Mejla <admin@gotlandskaninen.se>. |
+| Ditt föreningskonto är inte kopplat till Stamboken än. Kontakta administratören. | Föreningskontot finns men har inget konto i Stamboken. Mejla <stamboken@gotlandskaninen.se>. |
 
 ### Hitta i Stamboken
 
@@ -851,7 +850,7 @@ e-postadress och en kod, och kan sköta besättningen när du har gett personen
    **Besättning** och klickar **Ge åtkomst**. Personen får då redigera den valda
    besättningen. Kontrollera under **Besättningsåtkomst** på personens rad att
    åtkomsten står där. Saknas knappen **Ge åtkomst** är ingen besättning kopplad
-   till medlemskapet: mejla <admin@gotlandskaninen.se>. Finns bara en besättning
+   till medlemskapet: mejla <stamboken@gotlandskaninen.se>. Finns bara en besättning
    är den redan vald.
 7. Be personen gå till inloggningen och logga in med sin e-postadress och koden i
    mejlet, se [Logga in med kod](#logga-in-med-kod). Kontot skapas första gången
@@ -866,14 +865,14 @@ som skickas dit loggar in den andra personen. Ta bort personen med **Ta bort** o
 lägg till den igen med en egen adress. Finns adressen i ett annat medlemskap eller
 på ett befintligt konto varnar inte formuläret, men personen får ändå ingen kod.
 Mejlet om medlemskapet går till adressen du skrev, så skriv den rätt. Kommer det
-ingen kod, mejla <admin@gotlandskaninen.se>.
+ingen kod, mejla <stamboken@gotlandskaninen.se>.
 
 Förnya en skötares åtkomst med **Förnya** och dra tillbaka den med **Återkalla**.
 **Ta bort** tar personen ur medlemskapet och återkallar personens besättningsåtkomst.
 Var personen kontaktperson för besättningen blir huvudmedlemmen kontaktperson.
 Har personen en äldre ägarroll på sitt konto kan administratören behöva ta bort den.
 Är du inte huvudmedlem saknas knappen **Lägg till person**: be huvudmedlemmen lägga
-till personen. Fungerar något inte, mejla <admin@gotlandskaninen.se>.
+till personen. Fungerar något inte, mejla <stamboken@gotlandskaninen.se>.
 
 ![Lägg till person på mobilen](lagg-till-person-mobil.png)
 
@@ -2288,7 +2287,7 @@ funktion (inloggning, lösenordsåterställning, redigera kanin med flera). Bara
 
 ### Kontakt
 
-Frågor om ditt konto, inloggning och roller: <admin@gotlandskaninen.se>.
+Frågor om ditt konto, inloggning och roller: <stamboken@gotlandskaninen.se>.
 Frågor om registrering, färger och intyg: din genbanksansvarig.
 
 ### Vad är på gång?
@@ -2302,7 +2301,7 @@ Fel och önskemål lämnar du med **Tyck till** i Stamboken, se [Tyck till](#tyc
 Väljer du **Alla** läggs texten ut öppet som ett ärende (issue) i
 [gotlandskaninen/stamboken](https://github.com/gotlandskaninen/stamboken/issues) på GitHub,
 och då syns den på projekttavlan. Väljer du **Bara föreningen** läser bara föreningen den.
-Du kan också mejla <admin@gotlandskaninen.se>. Allt på GitHub är offentligt, så skriv
+Du kan också mejla <stamboken@gotlandskaninen.se>. Allt på GitHub är offentligt, så skriv
 inga personuppgifter där: inga namn, adresser eller besättningsnummer.
 
 ### Om manualen
