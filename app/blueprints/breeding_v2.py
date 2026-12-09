@@ -73,11 +73,17 @@ def check_order():
         year = litter_year(litter)
         if year is None or not registration_blocked(herd_id, year, litter):
             return jsonify({"consistent": True, "conflicts": [], "year": year}), 200
-        return jsonify({**check_litter_order(herd_id, year), "year": year}), 200
+        result = check_litter_order(herd_id, year)
+        return jsonify({**result, "year": year, "may_renumber": _may_renumber(herd, result)}), 200
 
     # allow_gaps=1, before a registration: the rule promotion applies, where a paper certificate's number may skip
     result = check_litter_order(herd_id, year, allow_gaps=request.args.get("allow_gaps") == "1")
-    return jsonify(result), 200
+    return jsonify({**result, "may_renumber": _may_renumber(herd, result)}), 200
+
+
+def _may_renumber(herd, order):
+    """Whether this user may confirm the list (#490): the renumber's own gate, so the dialog can say so before."""
+    return check_genebank_access(herd.genebank_id) is None or not any(c["rabbits"] for c in order["conflicts"])
 
 
 @breeding_v2_bp.route("/v2/breeding/renumber", methods=["POST"])

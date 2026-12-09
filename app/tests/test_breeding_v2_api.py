@@ -623,6 +623,74 @@ class TestRenumberAuth(DatabaseTest):
         self.assertTrue(db.Individual.select().where(db.Individual.number == f"{herd.herd}-3011").exists())
 
 
+class TestCheckOrderConsequences(DatabaseTest):
+    """check-order says what a renumber means before it is confirmed (#490): a gap left by a deleted litter, each
+    registered rabbit's certificate and sale, the kullista's open kits, and whether this user may confirm."""
+
+    def setUp(self):
+        # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
+        APP.config["TESTING"] = True
+        self.client = APP.test_client(use_cookies=True)
+        super().setUp()
+        herd = self.herds[0]
+        self.first = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 2, 1), litter_number=1)
+        # Litter 2 was deleted: 1, 3, 4 is left
+        self.third = db.Breeding.create(
+            breeding_herd_id=herd,
+            birth_date=date(2030, 4, 1),
+            litter_number=3,
+            mother=self.individuals[0],
+            father=self.individuals[0],
+        )
+        self.fourth = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 6, 1), litter_number=4)
+
+    def _login(self, username):
+        return self.client.post("/api/login", json={"username": username, "password": "pass"})
+
+    def _check(self):
+        response = self.client.get(f"/api/v2/breeding/check-order?herd={self.herds[0].herd}&year=2030")
+        self.assertEqual(response.status_code, 200)
+        return response.get_json()
+
+    def test_a_gap_is_offered_with_parents_and_open_kits(self):
+        db.Bunny.create(breeding=self.fourth, slot_order=1)
+        db.Bunny.create(breeding=self.fourth, slot_order=2, fate="died")
+        self._login("owner")
+        data = self._check()
+        self.assertFalse(data["consistent"])
+        moves = {
+            c["breeding_id"]: (c["current_litter_number"], c["suggested_litter_number"]) for c in data["conflicts"]
+        }
+        self.assertEqual(moves, {self.third.id: (3, 2), self.fourth.id: (4, 3)})
+        third = next(c for c in data["conflicts"] if c["breeding_id"] == self.third.id)
+        self.assertEqual((third["mother"], third["father"]), (self.individuals[0].number,) * 2)
+        fourth = next(c for c in data["conflicts"] if c["breeding_id"] == self.fourth.id)
+        self.assertEqual(fourth["open_kits"], 1)  # the dead kit's number is not used
+        self.assertTrue(data["may_renumber"])
+
+    def test_registered_rabbits_name_their_certificates_and_sale(self):
+        herd = self.herds[0]
+        db.Individual.create(number="G1-3031", origin_herd=herd, breeding=self.third, certificate="P-1")
+        db.Individual.create(number="G1-3032", origin_herd=herd, breeding=self.third, digital_certificate=901)
+        sold = db.Individual.create(number="G1-3033", origin_herd=herd, breeding=self.third)
+        ht_row("TRANSFER", from_herd=herd, herd=self.herds[1], individual=sold, herd_tracking_date=date(2030, 7, 1))
+        self._login("owner")
+        data = self._check()
+        third = next(c for c in data["conflicts"] if c["breeding_id"] == self.third.id)
+        self.assertEqual(
+            third["rabbits"],
+            [
+                {"number": "G1-3031", "new_number": "G1-3021", "digital": False, "paper": True, "sold": False},
+                {"number": "G1-3032", "new_number": "G1-3022", "digital": True, "paper": False, "sold": False},
+                {"number": "G1-3033", "new_number": "G1-3023", "digital": False, "paper": False, "sold": True},
+            ],
+        )
+        self.assertFalse(data["may_renumber"])  # the renumber's own gate: registered rabbits need the manager
+        self.client = APP.test_client(use_cookies=True)
+        self._login("man")
+        self.assertTrue(self._check()["may_renumber"])
+
+
 class TestDeleteBreedingV2(DatabaseTest):
     """DELETE /api/v2/breeding/<id> guards (bunny check + null-mother auth)."""
 
