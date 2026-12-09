@@ -2211,7 +2211,9 @@ så en filtrerad lista går att länka. Tabellen visar **Skapad**, **Typ**, **Mo
 **Nästa** för fler rader. På en telefon blir varje rad ett kort. **Försök igen** finns
 på misslyckade, studsade och loggade utskick (ett loggat utskick skickades aldrig) och
 **Stoppa** på köade. Har utskicket hunnit
-ändra status visas felet från servern. Genbanksansvariga ser bara sin genbanks utskick.
+ändra status visas felet från servern. Admin har dessutom **Visa i Gmail** på skickade och
+studsade utskick: länken öppnar kopian i föreningens brevlåda, som mottagaren fick den, för
+den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks utskick.
 
 #### System
 

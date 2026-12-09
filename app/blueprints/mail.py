@@ -7,8 +7,10 @@ now, never as an address.
 """
 
 from datetime import date, datetime, time, timedelta, timezone
+from urllib.parse import quote
 
 import utils.mail as mail
+import utils.settings as settings
 from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
@@ -75,7 +77,18 @@ def list_messages():
     limit = min(_int_arg("limit") or 100, 500)
     offset = _int_arg("offset") or 0
     page = rows.order_by(MailMessage.id.desc()).limit(limit).offset(offset)
-    return jsonify({**mail.sender_alarms(), "items": [mail.message_view(row) for row in page]})
+    return jsonify({**mail.sender_alarms(), "items": [{**mail.message_view(row), **_gmail_url(row)} for row in page]})
+
+
+def _gmail_url(row):
+    """
+    For admin, a mail that went out: a search for its copy in the mailbox's Sent (docs/mejl.md, "Kopian i Skickat").
+    Gmail lets in only those who may read the mailbox; every @ is encoded, as nothing in this API carries an address.
+    """
+    if not current_user.is_admin or row.status not in ("sent", "bounced"):
+        return {}
+    search = quote(f"rfc822msgid:{mail.message_id(row.id)[1:-1]}", safe="")
+    return {"gmail_url": f"https://mail.google.com/mail/u/{quote(settings.mail.sender, safe='')}/#search/{search}"}
 
 
 def _transition(message_id, from_statuses, fields, refused):

@@ -108,6 +108,23 @@ class TestStatusApi(MailTest):
         resp = self.client.post(f"/api/v2/mail/messages/{self.mellerud}/retry")
         self.assertEqual((resp.status_code, resp.get_json()["status"]), (200, "queued"))
 
+    def test_admin_gets_a_gmail_link_to_a_mail_that_went_out(self):
+        """#455: the copy in Sent is found by the mail's Message-ID; only admin, only for a mail that went out."""
+        db.MailMessage.update(status="sent").where(db.MailMessage.id == self.gotland).execute()
+        db.MailMessage.update(status="bounced").where(db.MailMessage.id == self.mellerud).execute()
+        self.login("admin")
+        resp = self.client.get("/api/v2/mail/messages")
+        self._ids(resp)  # no "@" in the body: the link encodes them
+        links = {item["id"]: item.get("gmail_url") for item in resp.get_json()["items"]}
+        search = mail.message_id(self.gotland)[1:-1].replace("@", "%40")
+        sender = settings.mail.sender.replace("@", "%40")
+        self.assertEqual(links[self.gotland], f"https://mail.google.com/mail/u/{sender}/#search/rfc822msgid%3A{search}")
+        self.assertIsNotNone(links[self.mellerud])
+        self.assertIsNone(links[self.nowhere])  # still queued: nothing went out
+        self.login("man")
+        resp = self.client.get("/api/v2/mail/messages")
+        self.assertEqual([item.get("gmail_url") for item in resp.get_json()["items"]], [None])
+
     def test_status_gives_the_latest_row_per_kind(self):
         a = db.MemberApplication.get()
         newer = mail.enqueue_mail(
