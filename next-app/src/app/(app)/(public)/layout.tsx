@@ -67,7 +67,12 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             component="main"
             id="innehall"
             tabIndex={-1}
-            sx={{ flexGrow: 1, "&:focus": { outline: "none" } }}
+            // scrollMarginTop: the skip link lands below the sticky menu.
+            sx={{
+              flexGrow: 1,
+              scrollMarginTop: "72px",
+              "&:focus": { outline: "none" },
+            }}
           >
             {children}
           </Box>
