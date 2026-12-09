@@ -655,6 +655,7 @@ class TestCheckOrderConsequences(DatabaseTest):
     def test_a_gap_is_offered_with_parents_and_open_kits(self):
         db.Bunny.create(breeding=self.fourth, slot_order=1)
         db.Bunny.create(breeding=self.fourth, slot_order=2, fate="died")
+        db.Bunny.create(breeding=self.fourth, slot_order=3, fate="kept_unregistered")
         self._login("owner")
         data = self._check()
         self.assertFalse(data["consistent"])
@@ -665,7 +666,7 @@ class TestCheckOrderConsequences(DatabaseTest):
         third = next(c for c in data["conflicts"] if c["breeding_id"] == self.third.id)
         self.assertEqual((third["mother"], third["father"]), (self.individuals[0].number,) * 2)
         fourth = next(c for c in data["conflicts"] if c["breeding_id"] == self.fourth.id)
-        self.assertEqual(fourth["open_kits"], 1)  # the dead kit's number is not used
+        self.assertEqual(fourth["open_kits"], 1)  # neither the dead kit nor the kept one shows a number
         self.assertTrue(data["may_renumber"])
 
     def test_registered_rabbits_name_their_certificates_and_sale(self):

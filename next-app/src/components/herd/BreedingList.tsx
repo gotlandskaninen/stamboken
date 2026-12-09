@@ -262,15 +262,22 @@ export function BreedingList({
     });
   };
 
-  // Asks about a whole year (no litter, gaps count) and opens the renumber dialog; consistent: it says so.
+  // Asks about a whole year (no litter, gaps count) and opens the renumber dialog; from the year heading, a
+  // consistent year says so.
   const askYear = async (
     year: number,
     mode: "delete" | "year",
     deletedNumber?: number,
   ) => {
     if (!herdId) return;
-    const result = await checkLitterOrder(herdId, year);
-    if (!result.success) return;
+    setRegisterError(null);
+    const result = await checkLitterOrder(herdId, year).catch(() => null);
+    if (!result?.success) {
+      setRegisterError(t("addRabbit.conflict.flow.checkFailed"));
+      return;
+    }
+    // After a delete, ask only when there is a gap to close
+    if (mode === "delete" && result.data.consistent) return;
     setRenumber({
       phase: "conflict",
       data: {
@@ -289,6 +296,7 @@ export function BreedingList({
   // A deleted litter leaves a gap: ask right away whether to close it.
   const handleDelete = async (b: any) => {
     if (!onDelete || !(await onDelete(b.id)) || b.litter_number == null) return;
+    if (!b.birth_date && !b.breed_date) return;
     // an open mating counts from its date + 30 days, as the server does
     const year = b.birth_date
       ? Number(b.birth_date.substring(0, 4))
@@ -1174,6 +1182,7 @@ export function BreedingList({
               <button
                 type="button"
                 className="sb-btn sb-btn-ghost sb-btn-sm"
+                aria-label={t("addRabbit.conflict.flow.titleYear", { year })}
                 onClick={() => askYear(Number(year), "year")}
               >
                 {t("addRabbit.conflict.flow.renumberYear")}

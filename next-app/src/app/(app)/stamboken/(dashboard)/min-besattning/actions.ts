@@ -418,8 +418,6 @@ export async function suggestIndividualNumber(
   }
 }
 
-// `allowGaps`: before a registration, the rule promotion applies, where a paper certificate's litter number may skip
-// ahead (litter 6 after litter 1); without it, the renumber view's consecutive rule.
 export interface LitterOrderConflict {
   breeding_id: number;
   current_litter_number: number | null; // null: a litter the renumber gives its first number
@@ -450,6 +448,8 @@ export interface LitterOrderResult {
   may_renumber?: boolean;
 }
 
+// `allowGaps`: before a registration, the rule promotion applies, where a paper certificate's litter number may skip
+// ahead (litter 6 after litter 1); without it, the renumber view's consecutive rule.
 /**
  * The litter order of a herd's year. `breedingId`: the check before registering in that litter (#397): the server
  * decides whether it waits for a renumber, and then answers the renumber's own list.

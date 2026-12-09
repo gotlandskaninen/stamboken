@@ -56,6 +56,7 @@ import { ColorPicker, colorsFor } from "@/components/herd/ColorPicker";
 import {
   checkIndividualNumber,
   checkLitterOrder,
+  type LitterOrderConflict,
   getColors,
   type ColorOption,
   promoteBunny,
@@ -112,14 +113,9 @@ interface RegisterRabbitDialogProps {
 }
 
 interface ConflictState {
-  conflicts: Array<{
-    breeding_id: number;
-    current_litter_number: number | null;
-    suggested_litter_number: number;
-    birth_date: string;
-    mother?: string | null;
-    affected_individuals?: string[];
-  }>;
+  conflicts: LitterOrderConflict[];
+  // false: the owner may not confirm, the dialog offers a message to the genebank manager (#490)
+  mayRenumber: boolean;
   // the year the server checked the litter in, renumbered on confirm
   year: number;
   // the list shown, as check-order's digest: the confirm renumbers only that list
@@ -621,7 +617,8 @@ export function RegisterRabbitDialog({
         setRenumber({
           phase: "conflict",
           data: {
-            conflicts: orderResult.data.conflicts as ConflictState["conflicts"],
+            conflicts: orderResult.data.conflicts,
+            mayRenumber: orderResult.data.may_renumber ?? true,
             year: orderResult.data.year ?? year,
             digest: orderResult.data.digest,
           },
@@ -692,7 +689,8 @@ export function RegisterRabbitDialog({
       setRenumber({
         phase: "conflict",
         data: {
-          conflicts: fresh.data.conflicts as ConflictState["conflicts"],
+          conflicts: fresh.data.conflicts,
+          mayRenumber: fresh.data.may_renumber ?? true,
           year: fresh.data.year ?? data.year,
           digest: fresh.data.digest,
         },
@@ -1518,6 +1516,9 @@ export function RegisterRabbitDialog({
         <LitterNumberConflictDialog
           open
           conflicts={renumber.data.conflicts}
+          year={renumber.data.year}
+          herd={herdId}
+          mayRenumber={renumber.data.mayRenumber}
           onConfirm={handleRenumberConfirm}
           onClose={() => setRenumber({ phase: "closed" })}
           {...renumberView(renumber)}

@@ -16,6 +16,7 @@ from utils.individual_number_v2 import (
     IndividualRenumberNotAllowed,
     RenumberChanged,
     check_litter_order,
+    explain_renumber,
     litter_year,
     registration_blocked,
     renumber_litters,
@@ -73,11 +74,12 @@ def check_order():
         year = litter_year(litter)
         if year is None or not registration_blocked(herd_id, year, litter):
             return jsonify({"consistent": True, "conflicts": [], "year": year}), 200
-        result = check_litter_order(herd_id, year)
+        result = explain_renumber(herd, year, check_litter_order(herd, year))
         return jsonify({**result, "year": year, "may_renumber": _may_renumber(herd, result)}), 200
 
     # allow_gaps=1, before a registration: the rule promotion applies, where a paper certificate's number may skip
-    result = check_litter_order(herd_id, year, allow_gaps=request.args.get("allow_gaps") == "1")
+    order = check_litter_order(herd, year, allow_gaps=request.args.get("allow_gaps") == "1")
+    result = explain_renumber(herd, year, order)
     return jsonify({**result, "may_renumber": _may_renumber(herd, result)}), 200
 
 

@@ -162,7 +162,7 @@ describe("LitterNumberConflictDialog", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "G1-3031 blir G1-3021 · digitalt intyg: Uppdatera intyget på kaninens sida · pappersintyg: stryk det gamla numret och skriv det nya · såld: köparen har intyget och behöver få det nya numret",
+        "G1-3031 blir G1-3021 · digitalt intyg: uppfödaren klickar Uppdatera intyget på kaninens sida · pappersintyg: stryk det gamla numret och skriv det nya · i en annan besättning: den som har kaninen behöver få det nya numret",
       ),
     ).toBeTruthy();
     expect(screen.getByText("G1-3032 blir G1-3022")).toBeTruthy();

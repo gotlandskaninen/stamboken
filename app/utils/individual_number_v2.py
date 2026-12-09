@@ -564,8 +564,7 @@ def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: boo
 
     Returns:
         {"consistent": bool, "conflicts": list[dict], "digest": str}; the digest binds a renumber's confirm to this
-        list: every conflicting litter's id and old and new number, and the id and number of each rabbit in it. Each
-        conflict also says what the renumber means: its registered rabbits (`rabbits`) and unregistered kits.
+        list: every conflicting litter's id and old and new number, and the id and number of each rabbit in it.
     """
     # A herd code is unique only within its genebank: a caller that has the herd passes it
     herd = herd_identifier if isinstance(herd_identifier, Herd) else Herd.get(Herd.herd == herd_identifier)
@@ -577,7 +576,6 @@ def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: boo
             Breeding.breed_date,
             Breeding.litter_number,
             Breeding.mother,
-            Breeding.father,
         )
         .where(Breeding.breeding_herd_id == herd)
         .where(
@@ -609,7 +607,6 @@ def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: boo
                 .order_by(Individual.id)
             )
             bound.append([lit.id, lit.litter_number, correct_number, [[ind.id, ind.number] for ind in affected]])
-            moved = _litter_change(herd.herd, str(year)[2:4], lit, correct_number)["individuals"]
             conflicts.append(
                 {
                     "breeding_id": lit.id,
@@ -617,26 +614,7 @@ def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: boo
                     "suggested_litter_number": correct_number,
                     "birth_date": str(lit.birth_date or lit.breed_date),
                     "mother": lit.mother.number if lit.mother else None,
-                    "father": lit.father.number if lit.father else None,
                     "affected_individuals": [ind.number for ind in affected],
-                    # What the renumber means for the breeder (#490): each registered rabbit's certificate, and the
-                    # kullista's unregistered kits, whose shown numbers follow the litter number (maybe tattooed).
-                    "rabbits": [
-                        {
-                            "number": c["old_number"],
-                            "new_number": c["new_number"],
-                            "digital": c["has_digital_certificate"],
-                            "paper": c["has_paper_certificate"],
-                            "sold": _held_elsewhere(c["individual_id"], herd),
-                        }
-                        for c in moved
-                        if not c["voided"]
-                    ],
-                    "open_kits": 0
-                    if lit.litter_number is None
-                    else Bunny.select()
-                    .where(Bunny.breeding == lit.id, Bunny.individual.is_null(), Bunny.fate.not_in(DEAD_FATES))
-                    .count(),
                 }
             )
 
@@ -644,8 +622,45 @@ def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: boo
     return {"consistent": len(conflicts) == 0, "conflicts": conflicts, "digest": digest}
 
 
+# The kits provisional_number shows no number for: their shown number does not change.
+_UNNUMBERED_FATES = ("registered", "died", "culled", "kept_unregistered", "sold_unregistered")
+
+
+def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
+    """
+    What the renumber in `order` (check_litter_order's answer for `herd`'s `year`) means for the breeder (#490), added
+    to each conflict: the father, each registered rabbit's new number, certificate and whether it is held elsewhere,
+    and the kullista's unregistered kits whose shown numbers follow the litter number (maybe tattooed). For the
+    dialog only: registration and the renumber's own check read the order without it.
+    """
+    for conflict in order["conflicts"]:
+        litter = Breeding.get_by_id(conflict["breeding_id"])
+        moved = _litter_change(herd.herd, str(year)[2:4], litter, conflict["suggested_litter_number"])["individuals"]
+        conflict["father"] = litter.father.number if litter.father else None
+        conflict["rabbits"] = [
+            {
+                "number": c["old_number"],
+                "new_number": c["new_number"],
+                "digital": c["has_digital_certificate"],
+                "paper": c["has_paper_certificate"],
+                "sold": _held_elsewhere(c["individual_id"], herd),
+            }
+            for c in moved
+            if not c["voided"]
+        ]
+        conflict["open_kits"] = (
+            0
+            if litter.litter_number is None
+            else Bunny.select()
+            .where(Bunny.breeding == litter.id, Bunny.individual.is_null(), Bunny.fate.not_in(_UNNUMBERED_FATES))
+            .count()
+        )
+    return order
+
+
 def _held_elsewhere(individual_id, herd):
-    """Whether the rabbit is now held in another herd than its litter's (sold): the buyer has its certificate."""
+    """Whether the rabbit is now held in another herd than its litter's (sold, or with a keeper): they need the
+    new number."""
     row = current_holder_row(individual_id)
     return row is not None and row.herd_id is not None and row.herd_id != herd.id
 

@@ -566,8 +566,8 @@ Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
   "G1-263… blir G1-262…". Har du redan märkt ungarna väljer du **Nej, behåll numren**.
 - Registrerade kaniner får nya individnummer. Har kaninen ett digitalt intyg klickar du
   **Uppdatera intyget** på kaninens sida. Har den ett pappersintyg stryker du det gamla
-  numret och skriver det nya. Är kaninen såld har köparen intyget och behöver få det
-  nya numret.
+  numret och skriver det nya. Finns kaninen i en annan besättning, till exempel för att
+  den är såld, behöver den som har kaninen få det nya numret.
 
 1. Kontrollera att födelsedatumen är rätt. Är de fel: klicka **Nej, behåll numren**
    (**Avbryt** när du registrerar en unge), rätta datumet med **Redigera** på kortet och
@@ -1443,12 +1443,13 @@ då ett meddelande som Stamboken har skrivit, till exempel "Kan du numrera om ku
 1. Öppna uppfödarens besättning under **Kullar och parningar** (välj besättningen via
    **Alla kaniner** eller adressen /stamboken/min-besattning?herd=G1274).
 2. Klicka **Numrera om** vid årtalet. Dialogen visar samma lista som uppfödaren såg och
-   vilka registrerade kaniner som får nya individnummer.
+   vilka registrerade kaniner som får nya individnummer. Notera listan: den stängs när du
+   klickar.
 3. Klicka **Ja, numrera om**.
 
 Berätta sedan för uppfödaren vad som återstår: ett digitalt intyg uppdateras med
 **Uppdatera intyget** på kaninens sida, ett pappersintyg rättas för hand, och för en
-såld kanin behöver köparen få det nya numret.
+kanin i en annan besättning behöver den som har kaninen få det nya numret.
 
 ### Använda genetiksidan
 

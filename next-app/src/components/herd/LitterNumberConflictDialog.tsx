@@ -190,9 +190,13 @@ export function LitterNumberConflictDialog({
                     })}
                   </Typography>
                 ))}
-                <Typography variant="body2">
-                  {t(`${FLOW}${isRegister ? "kitsNoteRegister" : "kitsNote"}`)}
-                </Typography>
+                {mayRenumber && (
+                  <Typography variant="body2">
+                    {t(
+                      `${FLOW}${isRegister ? "kitsNoteRegister" : "kitsNote"}`,
+                    )}
+                  </Typography>
+                )}
               </Box>
             )}
 
