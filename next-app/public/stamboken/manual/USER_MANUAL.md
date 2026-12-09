@@ -548,19 +548,37 @@ kull som redan har nummer, går bara **Pappret stämmer**.
 
 ### När kullnumren inte stämmer
 
-Kullnumren följer födelsedatumen. Registrerar du en kull som fötts före en redan
-numrerad kull visas dialogen **Kullnumren stämmer inte** när du försöker registrera
-en unge. Tabellen visar **Kullnummer**, **Mor**, **Födelsedatum** och
-**Kullnummer (ny)**.
+Kullnumren följer födelsedatumen: årets första kull är kull 1, nästa kull 2 och så
+vidare. Stamboken frågar om kullarna ska numreras om i tre lägen:
 
-1. Kontrollera att födelsedatumen är rätt. Är de fel: klicka **Avbryt**, rätta datumet
-   med **Redigera** på kortet och försök igen.
-2. Är datumen rätt: klicka **Numrera om kullar automatiskt**. Därefter öppnas
-   registreringsdialogen igen.
+- **Du tar bort en kull som har kullnummer.** Står kullarna sedan till exempel 1, 3, 4
+  frågar Stamboken direkt **Numrera om kullarna 2026?**, med raden "Kull 2 är borttagen.
+  Kullarna 3 och 4 blir 2 och 3."
+- **Du vill numrera om själv.** Klicka **Numrera om** vid årtalet i listan. Står kullarna
+  redan i födelseordning står det "Kullarna 2026 står redan i födelseordning."
+- **Du registrerar en kull som föddes före en redan numrerad kull.** Dialogen
+  **Kullnumren stämmer inte** visas när du försöker registrera en unge.
 
-Påverkar omnumreringen kullar där kaniner redan registrerats får du
-"Omnumrering som påverkar registrerade kaniner kräver genbanksansvarig". Kontakta
-då genbanksansvarig, se [del 2](#numrera-om-kullar-med-registrerade-kaniner).
+Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
+**Mor × Far**. Under tabellen står vad omnumreringen betyder:
+
+- Ungar i kullistan som inte är registrerade får nya nummer, till exempel
+  "G1-263… blir G1-262…". Har du redan märkt ungarna väljer du **Nej, behåll numren**.
+- Registrerade kaniner får nya individnummer. Har kaninen ett digitalt intyg klickar du
+  **Uppdatera intyget** på kaninens sida. Har den ett pappersintyg stryker du det gamla
+  numret och skriver det nya. Är kaninen såld har köparen intyget och behöver få det
+  nya numret.
+
+1. Kontrollera att födelsedatumen är rätt. Är de fel: klicka **Nej, behåll numren**
+   (**Avbryt** när du registrerar en unge), rätta datumet med **Redigera** på kortet och
+   försök igen.
+2. Är datumen rätt: klicka **Ja, numrera om**. När du registrerar en unge heter knappen
+   **Numrera om kullar automatiskt**, och sedan öppnas registreringsdialogen igen.
+
+Berör omnumreringen registrerade kaniner gör genbanksansvarig den. Dialogen säger då
+"Omnumreringen berör registrerade kaniner, så genbanksansvarig gör den." och visar ett
+färdigt **Meddelande till genbanksansvarig**. Klicka **Kopiera meddelandet** och skicka
+det till genbanksansvarig, se [del 2](#numrera-om-kullar-med-registrerade-kaniner).
 
 ### Ladda upp ett foto
 
@@ -952,6 +970,9 @@ Varje kort visar föräldrarna, "Född datum" eller "Parning datum" och märkena
 ut kortet med avkommor, kullistan och knapparna **Registrera födsel** (bara parningar),
 **Registrera kanin**, **Redigera** och **Ta bort**. Ta bort går bara när inga kaniner
 registrerats i kullen; annars står det "Kan inte ta bort — N registrerade individer".
+Tar du bort en kull med kullnummer frågar Stamboken direkt om de senare kullarna ska
+numreras om. Vid varje årtal finns **Numrera om**, som numrerar om årets kullar i
+födelseordning, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer).
 
 En kull som lagts till i årsrapporten utan antal vid sex veckor har antalet födda som
 gissning: märket visar "(preliminärt)" efter "vid 6 v". Stämmer antalet klickar du
@@ -1415,13 +1436,19 @@ Ungarnas ändringar ser du på samma sätt i dialogen **Redigera unge** under
 
 ### Numrera om kullar med registrerade kaniner
 
-En uppfödare som får "Omnumrering som påverkar registrerade kaniner kräver
-genbanksansvarig" behöver din hjälp. Öppna samma kull under **Kullar och parningar** på
-uppfödarens besättning (välj besättningen via **Alla kaniner** eller adressen
-/stamboken/min-besattning?herd=G1274), klicka **Registrera kanin** så att dialogen
-**Kullnumren stämmer inte** öppnas, och klicka **Numrera om kullar automatiskt**.
-Kontrollera sedan att individnumren på de berörda kaninerna stämmer med eventuella
-pappersintyg; de byts ut för hand.
+En omnumrering som berör registrerade kaniner gör du åt uppfödaren. Uppfödaren skickar
+då ett meddelande som Stamboken har skrivit, till exempel "Kan du numrera om kullarna
+2026 i besättning G1274 i födelseordning? Kull 3 blir 2, kull 4 blir 3."
+
+1. Öppna uppfödarens besättning under **Kullar och parningar** (välj besättningen via
+   **Alla kaniner** eller adressen /stamboken/min-besattning?herd=G1274).
+2. Klicka **Numrera om** vid årtalet. Dialogen visar samma lista som uppfödaren såg och
+   vilka registrerade kaniner som får nya individnummer.
+3. Klicka **Ja, numrera om**.
+
+Berätta sedan för uppfödaren vad som återstår: ett digitalt intyg uppdateras med
+**Uppdatera intyget** på kaninens sida, ett pappersintyg rättas för hand, och för en
+såld kanin behöver köparen få det nya numret.
 
 ### Använda genetiksidan
 
