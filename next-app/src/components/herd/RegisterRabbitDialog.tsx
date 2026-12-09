@@ -533,9 +533,13 @@ export function RegisterRabbitDialog({
     }
   };
 
+  // The resubmit after "Numrera om": the litter's number changed, so the number shown before it is not checked
+  const afterRenumber = useRef(false);
   const doRegister = async (
     resolution?: NumberResolution,
   ): Promise<boolean> => {
+    const checkNumber = !afterRenumber.current;
+    afterRenumber.current = false;
     setError(null);
     setExistingNumber(null);
     // One key per registration, saved before the call: a retry after a lost answer reuses it, so the server
@@ -565,7 +569,7 @@ export function RegisterRabbitDialog({
             bunny.id,
             {
               ...fields,
-              expected_number: rowNumber,
+              ...(checkNumber ? { expected_number: rowNumber } : {}),
               sex: sex || undefined,
               litter_size: needsBorn ? Number(litterSize) : undefined,
             },
@@ -595,7 +599,9 @@ export function RegisterRabbitDialog({
                 ? { expected_row: targetRow(resolution)?.id ?? 0 }
                 : {}),
               ...(suggestion && !paper && previewNumber
-                ? { expected_number: previewNumber }
+                ? checkNumber
+                  ? { expected_number: previewNumber }
+                  : {}
                 : {}),
               without_photo_reason: withoutPhotoReason,
             },
@@ -729,13 +735,16 @@ export function RegisterRabbitDialog({
       entry.observed_color.trim().toLowerCase() !== color.trim().toLowerCase();
     const fateDiff = entry.fate !== "undecided";
     // The number the registration sends: the accepted one, the paper check's, or the row's in this litter
+    // (before the paper check has answered, the paper's own number: an unnumbered litter takes its litter from it)
+    const paperNo = paperNumber.trim();
     const number =
       (resolution?.choice === "use_stamboken_number"
         ? resolution.expected_number
         : resolution
-          ? paperNumber.trim()
+          ? paperNo
           : paper
-            ? numberCheck?.stamboken_number
+            ? (numberCheck?.stamboken_number ??
+              (paperNo.slice(-1) === String(entry.position) ? paperNo : null))
             : null) ??
       (suggestion?.suggested ?? previewNumber ?? "").slice(0, -1) +
         entry.position;
@@ -749,7 +758,8 @@ export function RegisterRabbitDialog({
       const mismatch = rowMismatch(resolution);
       if (
         mismatch &&
-        confirmedRow.current !== `${mismatch.entry.id}:${mismatch.number}`
+        confirmedRow.current !==
+          `${mismatch.entry.id}:${mismatch.number}:${sex}:${color}`
       ) {
         setRowAsk(mismatch);
         return;
@@ -786,6 +796,7 @@ export function RegisterRabbitDialog({
         : null;
     if (result?.success || (fresh?.success && fresh.data.consistent)) {
       setRenumber({ phase: "closed" });
+      afterRenumber.current = true;
       handleSubmit(undefined, true);
     } else if (fresh?.success) {
       // The new list, renumbered on the next confirm
@@ -852,9 +863,9 @@ export function RegisterRabbitDialog({
   // Back on a phone: from a question to the form, with what was typed; from the form out
   const leave = useBackStep(() => {
     if (isPending || renumber.phase === "renumbering") return true;
-    if (conflict) setConflict(null);
+    if (rowAsk) setRowAsk(null);
+    else if (conflict) setConflict(null);
     else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
-    else if (rowAsk) setRowAsk(null);
     else if (unlockDialogOpen) setUnlockDialogOpen(false);
     else if (infoAnchor) setInfoAnchor(null);
     else if (colorOpen.current) colorOpen.current();
@@ -1704,7 +1715,7 @@ export function RegisterRabbitDialog({
               variant="contained"
               onClick={() => {
                 const { resolution } = rowAsk;
-                confirmedRow.current = `${rowAsk.entry.id}:${rowAsk.number}`;
+                confirmedRow.current = `${rowAsk.entry.id}:${rowAsk.number}:${sex}:${color}`;
                 setRowAsk(null);
                 handleSubmit(resolution, true);
               }}

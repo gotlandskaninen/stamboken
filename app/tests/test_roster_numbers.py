@@ -351,3 +351,21 @@ class TestPaperConflictNamesTheRow(RosterNumbersTest):
         self.assertIn("skicka meddelandet till genbanksansvarig", advice["text"])
         self.assertNotIn("Lägg till kanin", advice["text"])
         self.assertIsNotNone(advice["manager_message"])
+
+
+class TestFinalReview(RosterNumbersTest):
+    """The last review after #449 was merged in (Codex, 2026-12-09)."""
+
+    def test_a_number_no_row_holds_cannot_add_a_kit_past_the_count_born(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        self._rows(litter, ["undecided"] * 3)
+        self._login()
+        data = self._refused(self._body(litter, position=4), 409, "no_row_for_number")
+        self.assertIn("rätta antal födda", data["detail"])
+
+    def test_a_dead_row_is_not_revived_past_alive_at_six_weeks_counting_rabbits_without_a_row(self):
+        litter = self._litter(litter_size=3, litter_size6w=2)
+        db.Individual.create(number=number(9), origin_herd=self.herds[0], breeding=litter, certificate="X-1")
+        self._rows(litter, ["kept_unregistered", "died"])
+        self._login()
+        self._refused(self._body(litter, position=2), 422, "roster_alive_exceeds_6w")

@@ -1436,6 +1436,36 @@ describe("RegisterRabbitDialog on a litter row that holds the number (no named r
     expect(registerIndividual).not.toHaveBeenCalled();
   }, 20000);
 
+  it("shows the paper's own number before the paper check has answered (an unnumbered litter's first paper)", async () => {
+    let answer: (v: unknown) => void = () => {};
+    const save = await open([
+      {
+        position: 2,
+        row: 2,
+        label: "Stina",
+        observed_sex: "male",
+        observed_color: "Viltgrå",
+        fate: "undecided",
+      },
+    ]);
+    // a new paper number whose check is still on its way: litter 7 on the paper, not the suggestion's 1
+    checkIndividualNumber.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2572" } },
+    );
+    fireEvent.click(save);
+    try {
+      expect(
+        await screen.findByText("G1-2572 hör till rad 2, Stina (hane)."),
+      ).toBeTruthy();
+    } finally {
+      answer({ success: false, error: "x" });
+    }
+  }, 20000);
+
   it("asks nothing for an empty open row", async () => {
     const save = await open([
       {

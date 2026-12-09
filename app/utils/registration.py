@@ -4,7 +4,7 @@ Registering a rabbit: the certificate pieces every way in shares (moved from the
 
 import logging
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import NamedTuple
 
 from peewee import DataError, DoesNotExist, IntegrityError, fn
@@ -287,6 +287,10 @@ class _Scope:
             return LITTER_ORDER_CONFLICT
         return f"{LITTER_ORDER_CONFLICT} Kontakta genbanksansvarig."
 
+    def contact(self, detail):
+        """A refusal the report's user cannot act on in Stamboken: genbanksansvarig does."""
+        return detail if self.genebank is None else f"{detail} Kontakta genbanksansvarig."
+
     def revived(self, exc):
         """A dead kullista row the certificate's number would take, past the litter's alive at 6 weeks: the report's
         user cannot mark kits in the kullista (#454)."""
@@ -516,6 +520,10 @@ NOT_OPEN = "Ungen är redan registrerad eller har fått ett öde i kullistan. Ö
 REVIVED_DEAD_ROW_REPORT = (
     "Intygets nummer hör till en unge som är markerad som död i kullistan, och kullen har inte fler levande vid "
     "6 veckor. Kontakta genbanksansvarig."
+)
+NO_ROW_FOR_NUMBER = (
+    "Kullen har redan {kits} ungar i kullistan och bland kaninerna, lika många som antal födda, och {number} hör "
+    "inte till någon av dem. Välj ungen i kullistan, eller rätta antal födda."
 )
 ROW_CHANGED = "Kullistan har ändrats sedan du öppnade registreringen. Kontrollera numret och försök igen."
 NUMBER_CHANGED = (
@@ -933,9 +941,18 @@ def register_rabbit(
                 shown = f"{herd.herd}-{breeding.birth_date:%y}{breeding.litter_number}{position}"
                 if expected_number is not None and position is not None and expected_number != shown:
                     raise RosterActionError(409, "number_changed", NUMBER_CHANGED.format(number=shown), number=shown)
+                # no row takes it: the rabbit is one more kit, never past the count born (#454)
+                kits = Bunny.select().where(Bunny.breeding == breeding).count() + unlisted_individuals(breeding).count()
+                taken = Individual.select().where(Individual.number == shown).exists()  # the generator refuses those
+                if row is None and not taken and breeding.litter_size is not None and kits >= breeding.litter_size:
+                    detail = NO_ROW_FOR_NUMBER.format(kits=kits, number=shown)
+                    raise RosterActionError(409, "no_row_for_number", scope.contact(detail))
             if row is not None and row.fate in DEAD_FATES:  # a dead row the rabbit takes is alive from now on
+                six_weeks = breeding.birth_date + timedelta(weeks=6)
+                alive = Individual.death_date.is_null(True) | (Individual.death_date >= six_weeks)
+                unlisted_alive = unlisted_individuals(breeding).where(alive).count()  # alive kits outside the rows
                 try:
-                    _first_certificate(breeding, reviving=1)
+                    _first_certificate(breeding, reviving=1 + unlisted_alive)
                 except RosterActionError as exc:
                     raise scope.revived(exc) from exc
 
