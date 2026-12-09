@@ -66,6 +66,19 @@ class SaleRequestCase(ArsrapportTest):
     def notices(self, kind):
         return [(n.user_id, n.individual_id) for n in db.Notice.select().where(db.Notice.kind == kind)]
 
+    def withdrawn_told(self):
+        """The seller mailed of the request hears, by mail and in Stamboken, that nothing is to be done."""
+        [(row, subject, text)] = self.mails("forsaljning.atertagen")
+        self.assertEqual((row.recipient_kind, row.herd_id), ("member", self.seller_herd.id))
+        self.assertEqual(subject, f"Försäljningen av {self.rabbit.number} behöver inte godkännas")
+        self.assertIn(
+            f"Begäran om att registrera försäljningen av {self.rabbit.number} Kanel från G2 är tillbakadragen."
+            " Du behöver inte göra något.",
+            text,
+        )
+        self.assertEqual(self.notices("forsaljning_begard"), [])
+        self.assertEqual(self.notices("forsaljning_atertagen"), [(self.seller.id, self.rabbit.id)])
+
 
 class TestSaleRequest(SaleRequestCase):
     def test_the_buyer_sees_the_rabbit_before_asking(self):
@@ -308,6 +321,22 @@ class TestSaleRequest(SaleRequestCase):
         self.as_(self.owner)
         notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
         self.assertEqual([(n["kind"], n["herd"]) for n in notices], [("forsaljning_avvisad", "G1")])
+
+    def test_a_seller_mailed_hears_the_buyer_took_it_back(self):
+        # Jonas 2026-12-09.
+        request_id = self.ask().get_json()["id"]
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
+        self.withdrawn_told()
+
+    def test_a_seller_never_mailed_gets_no_mail(self):
+        # Jonas 2026-12-09: the request's mail had not gone (it never will now): no mail that it is taken back.
+        request_id = self.ask().get_json()["id"]
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
+        self.assertEqual(self.mails("forsaljning.atertagen"), [])
+        self.assertEqual(self.mails("forsaljning.begaran"), [])  # not built: the request no longer waits
 
     def test_taking_back_leaves_the_next_sellers_notice(self):
         # Codex 2026-12-08: G1's request to G2 is taken back while G5's to G4 waits; G4's seller is still asked.
@@ -949,6 +978,16 @@ class TestSaleRequestFromItem(SaleRequestCase):
         inbox.take(self.reload(self.queue_item), self.manager, over=False)
         self.assertEqual(self.from_item(user=self.manager, decide=True).status_code, 201)
         self.assertEqual(self.notices("forsaljning_registrerad"), [])
+
+    def test_a_seller_mailed_hears_the_handler_took_it_back(self):
+        # Jonas 2026-12-09: as when the buyer takes it back.
+        self.take()
+        request_id = self.from_item().get_json()["id"]
+        db.MailMessage.update(status="logged").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.as_(self.helper)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.withdrawn_told()
 
     def test_a_request_of_another_genebank_is_not_taken_back(self):
         # Codex 2026-12-07: the item moved to Mellerud after its request; a Mellerud helper may not take it back.

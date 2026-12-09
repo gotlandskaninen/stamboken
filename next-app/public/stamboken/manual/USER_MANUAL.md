@@ -696,7 +696,8 @@ göra det. Besättningen som har kaninen i dag får frågan och godkänner eller
 3. Fyll i **Säljdatum**, dagen du köpte kaninen, och klicka **Skicka begäran**.
 
 Säljaren får en notis och ett mejl. Under tiden står begäran i rutan **Köpta kaniner** med
-"väntar på svar från säljaren", och du kan klicka **Dra tillbaka**. När försäljningen är avgjord
+"väntar på svar från säljaren", och du kan klicka **Dra tillbaka**. Säljaren får då veta att hen
+inte behöver göra något. När försäljningen är avgjord
 får du en notis och ett mejl. Godkänd står kaninen i din besättning. Avvisad visas
 skälet i rutan i 14 dagar; har du köpt kaninen och kommer inte överens med
 säljaren, kontakta genbanksansvarig.
@@ -1643,8 +1644,8 @@ Ett intyg vars begäran är besvarad har statusen **Försäljningen godkänd** e
 avvisad**, och ett godkänt intyg kan inte öppnas igen. Ligger en begäran som ärendet har skickat hos
 genbanksansvarig, och är du genbanksansvarig, svarar du direkt i ärendet med **Svara i säljarens
 ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Har ärendet
-skickat en begäran av misstag, till exempel om fel kanin, klickar du **Dra tillbaka begäran**. Sedan
-kan du skicka en ny eller stänga ärendet. Säljaren får en notis i Stamboken när genbanksansvarig har
+skickat en begäran av misstag, till exempel om fel kanin, klickar du **Dra tillbaka begäran**.
+Säljaren får då veta att hen inte behöver göra något. Sedan kan du skicka en ny eller stänga ärendet. Säljaren får en notis i Stamboken när genbanksansvarig har
 registrerat försäljningen. Är alla
 dokument klara men ärendet fortfarande öppet, klickar du **Klar**. Väntar en försäljningsbegäran
 från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när

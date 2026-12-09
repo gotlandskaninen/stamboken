@@ -1,0 +1,9 @@
+{% block subject %}Försäljningen av {{ number }} behöver inte godkännas{% endblock %}
+
+{% block body %}
+Hej!
+
+Begäran om att registrera försäljningen av {{ number }}{% if name %} {{ name }}{% endif %} från {{ herd }} är tillbakadragen. Du behöver inte göra något.
+
+Har du frågor? Svara på det här mejlet.
+{% endblock %}
