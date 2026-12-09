@@ -133,7 +133,7 @@ describe("the queue's server actions", () => {
     await removeCopy(12, 31, "v1_pdf", "prod");
     expect(api.mock.calls[1][0]).toBe("/v2/inkorg/12/dokument/31/kopia");
     expect(api.mock.calls[1][1]!.method).toBe("DELETE");
-    expect(body(1)).toEqual({ cert_format: "v1_pdf" });
+    expect(body(1)).toEqual({ cert_format: "v1_pdf", seen_cert_format: null });
   });
 
   it("pass the tab's environment to fetchApi, which refuses it when the cookie differs", async () => {

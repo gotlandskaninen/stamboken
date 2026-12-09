@@ -1146,6 +1146,21 @@ class TestReportPhotoCheck(AddRabbitTest):
         shown = inbox.item_detail(self.reload(self.item_id), self.manager)["documents"][0]
         self.assertEqual(shown["status"], "avfardad")  # not "klar": a report photo is done once copied
 
+    def test_taking_a_reopened_photos_copy_off_as_digital_closes_it(self):
+        """Codex r6: "Ta bort kopian" on a reopened report photo leaves nothing to do, so it closes the item."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        self.assertEqual(self.mask().status_code, 200)
+        self.assertEqual(self.queue("/lage", state="tagen").status_code, 200)  # reopened: done_at cleared
+        url = f"/api/v2/inkorg/{self.item_id}/dokument/{self.document.id}/kopia"
+        resp = self.client.delete(url, json={"cert_format": "v1_pdf"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        item = self.reload(self.item_id)
+        self.assertEqual(item.state, "klar")
+        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document.id).done_at)
+        self.assertEqual(inbox.item_detail(item, self.manager)["documents"][0]["status"], "avfardad")
+
     def test_a_photo_is_dismissed_without_a_check_and_an_old_one_closed_at_its_check_stays_klar(self):
         """Codex r5: Avfärda before Stämmer or Rättat; a photo closed at its check before #463 was not dismissed."""
         self.login("man")

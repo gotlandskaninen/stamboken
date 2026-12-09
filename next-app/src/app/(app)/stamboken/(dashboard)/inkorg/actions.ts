@@ -215,11 +215,14 @@ export async function removeCopy(
   doc: number,
   format: string,
   env: Mode,
+  // the format the view showed as stored: corrected since, the API removes nothing (409)
+  seen: string | null = null,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
   if (!DIGITAL_FORMATS.includes(format)) return refused("Ogiltigt format.");
   return call<DocResult>(id, `/${id}/dokument/${doc}/kopia`, "DELETE", env, {
     cert_format: format,
+    seen_cert_format: seen,
   });
 }
 

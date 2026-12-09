@@ -1352,8 +1352,10 @@ def remove_copy(item_id, document_id):
     try:
         with DB_PROXY.atomic():
             item = inbox.lock_item(item_id)
-            fmt = _body().get("cert_format")  # a photo of a digital certificate: its format comes along
-            path = inbox.remove_copy(item, inbox.document_of(item, document_id), current_user, fmt)
+            body = _body()  # a photo of a digital certificate: its format comes along, and what the view saw
+            seen = body["seen_cert_format"] if "seen_cert_format" in body else ...
+            document = inbox.document_of(item, document_id)
+            path = inbox.remove_copy(item, document, current_user, body.get("cert_format"), seen)
             document = inbox.document_of(item, document_id)
             # The rabbit's manager may not work the item's genebank.
             shown = inbox.documents_json([document], user=current_user)[0]

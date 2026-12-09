@@ -1011,7 +1011,8 @@ def update_document(item, document, user, changes):
     elif changes.get("dismissed") is False and document.public_path is None and document.herd_tracking_id is None:
         document.done_at = None
     document.save()
-    log_event(item, user, "dokument", document=document.id, fields=sorted(changes))
+    said = {"dismissed": changes["dismissed"]} if "dismissed" in changes else {}  # a dismissal, or its undoing
+    log_event(item, user, "dokument", document=document.id, fields=sorted(changes), **said)
     close_if_done(item, user)
 
 
@@ -1190,11 +1191,13 @@ def confirm_mask(
     return replaced
 
 
-def remove_copy(item, document, user, cert_format=None):
+def remove_copy(item, document, user, cert_format=None, seen_cert_format=...):
     """
     DELETE …/kopia: the masked copy comes off the rabbit (a badly masked one, with the original gone, cannot be
-    made again; a photo of a digital certificate, whose format then comes along). The document counts as dismissed.
-    The caller holds the item's lock, and removes the returned file after the commit.
+    made again; a photo of a digital certificate, whose format then comes along and which is then done, as dismissed).
+    The document counts as dismissed. seen_cert_format, the format the caller's view showed as stored: changed since
+    (another handler corrected it and made the copy again), nothing is removed. The caller holds the item's lock, and
+    removes the returned file after the commit.
     """
     genebank = held_in(document.individual).genebank_id if document.individual_id else item.genebank_id
     if not manages(user, genebank):  # the rabbit's genebank: an item without one is any manager's
@@ -1203,11 +1206,17 @@ def remove_copy(item, document, user, cert_format=None):
         raise InboxError(400, f"cert_format är null eller en av {', '.join(DIGITAL_FORMATS)}.")
     if document.public_path is None:
         raise InboxError(409, "Dokumentet har ingen kopia.")
+    if seen_cert_format is not ... and seen_cert_format != document.cert_format:
+        raise InboxError(409, "Intygets format har ändrats sedan sidan laddades. Ladda om sidan.")
     path, document.public_path = document.public_path, None
     document.verified_at = document.verified_by = None  # the badge goes with the copy
     document.cert_format = cert_format or document.cert_format
+    if cert_format:  # a digital certificate's photo has nothing left to do, also on a reopened item
+        document.done_at = document.done_at or now()
     document.save()
     log_event(item, user, "kopia_borttagen", document=document.id, format=document.cert_format)
+    if cert_format:
+        close_if_done(item, user)
     return path
 
 
@@ -1258,17 +1267,23 @@ def paper_certificate(individual):
 
 def dismissed_documents(item_ids):
     """
-    The ids of the documents of these items that were dismissed (PATCH "dismissed") or had their copy taken off
-    (…/kopia). A report photo done without a copy is one of those; an old one was closed at its check, and is not.
+    The ids of the documents of these items whose latest word was a dismissal (PATCH "dismissed") or their copy
+    taken off (…/kopia); undone by "dismissed" false or a copy made since. Read with done_at and no copy. A report
+    photo done without a copy is one of those; an old one was closed at its check, and is not. A dismissal logged
+    before its value was (2026-12-09) counts as one.
     """
     events = InboxEvent.select(InboxEvent.kind, InboxEvent.detail).where(
-        InboxEvent.item.in_(list(item_ids)), InboxEvent.kind.in_(("dokument", "kopia_borttagen"))
+        InboxEvent.item.in_(list(item_ids)), InboxEvent.kind.in_(("dokument", "kopia_borttagen", "kopia"))
     )
-    return {
-        e.detail["document"]
-        for e in events
-        if e.detail and (e.kind == "kopia_borttagen" or "dismissed" in e.detail.get("fields", []))
-    }
+    dismissed = set()
+    for e in events.order_by(InboxEvent.id):
+        detail = e.detail or {}
+        said = detail.get("dismissed", True) if "dismissed" in detail.get("fields", []) else None
+        if e.kind == "kopia_borttagen" or said is True:
+            dismissed.add(detail.get("document"))
+        elif e.kind == "kopia" or said is False:
+            dismissed.discard(detail.get("document"))
+    return dismissed
 
 
 def _document_status(document, report=False, dismissed=False):
@@ -1609,11 +1624,11 @@ def my_uploads(user):
     asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
     exchange = _sender_exchange(items)
     waiting = _waiting_for_sender(items)
-    dismissed = _sender_dismissed(items)
+    shown = _sender_documents(items)
     return [
         {
             "id": item.id,
-            "status": _plain_state(item, dismissed.get(item.id, []), listed[item.id]["documents"]),
+            "status": _plain_state(item, *shown.get(item.id, ([], 0))),
             "received_at": listed[item.id]["received_at"],
             "herd": listed[item.id]["herd"],
             "documents": listed[item.id]["documents"],
@@ -1621,40 +1636,45 @@ def my_uploads(user):
             "sex_change": asked.get(item.id),
             "exchange": exchange.get(item.id, []),
             "waiting_for_you": item.id in waiting,
-            "dismissed": dismissed.get(item.id, []),
+            "dismissed": shown.get(item.id, ([], 0))[0],
         }
         for item in items
     ]
 
 
-def _plain_state(item, dismissed, documents):
-    """A done item with a dismissed document is not "klart" (Jonas 2026-12-09): all of them, or some."""
+def _plain_state(item, dismissed=(), documents=0):
+    """A done item with a dismissed document of the sender's is not "klart" (Jonas 2026-12-09): all of them, or some."""
     plain = PLAIN_STATES[item.state]
     if plain != "klart" or not dismissed:
         return plain
     return "avfardat" if len(dismissed) == documents else "delvis_avfardat"
 
 
-def _sender_dismissed(items):
+def _sender_documents(items):
     """
-    "Mina inskick": each item's dismissed documents, numbered as they came in ({n, doc_type, digital}), so that the
-    sender sees which one. digital: a photo of a digital certificate, which is in Stamboken already. A purchase
-    notice's photo is looked at and dismissed only, never worked: none.
+    "Mina inskick": each item's dismissed documents among the sender's own, numbered as they came in
+    ({n, doc_type, digital}) so that the sender sees which one, and how many the sender's own are. A photo in someone
+    else's answer on the item is not the sender's to see (as in _sender_exchange). Dismissed: the latest word on it
+    (dismissed_documents), done and without a copy; a form typed in or a sale saved is done too, and is not.
+    digital: a photo of a digital certificate, which is in Stamboken already. A purchase notice's photo is looked at
+    and dismissed only, never worked: none.
     """
-    shown = [item for item in items if item.ref_type != "kopanmalan"]
+    shown = [item.id for item in items if item.ref_type != "kopanmalan"]
     if not shown:
         return {}
-    ids = dismissed_documents(item.id for item in shown)
-    report = {item.id for item in shown if report_photo(item)}
-    count, rows = {}, {}
-    documents = InboxDocument.select().where(InboxDocument.item.in_([item.id for item in shown]))
+    ids = dismissed_documents(shown)
+    answers = InboxEvent.select(InboxEvent.detail).where(InboxEvent.item.in_(shown), InboxEvent.kind == "svar")
+    others = {d for e in answers if not (e.detail or {}).get("uploader") for d in (e.detail or {}).get("documents", [])}
+    lines = {}
+    documents = InboxDocument.select().where(InboxDocument.item.in_(shown), InboxDocument.id.not_in(others or [0]))
     for document in documents.order_by(InboxDocument.id):
-        count[document.item_id] = count.get(document.item_id, 0) + 1
-        if _document_status(document, document.item_id in report, document.id in ids) == "avfardad":
+        rows, count = lines.get(document.item_id, ([], 0))
+        count += 1
+        if document.id in ids and document.done_at and not document.public_path:
             digital = document.cert_format in DIGITAL_FORMATS
-            row = {"n": count[document.item_id], "doc_type": document.doc_type, "digital": digital}
-            rows.setdefault(document.item_id, []).append(row)
-    return rows
+            rows = [*rows, {"n": count, "doc_type": document.doc_type, "digital": digital}]
+        lines[document.item_id] = (rows, count)
+    return lines
 
 
 def _sender_exchange(items):

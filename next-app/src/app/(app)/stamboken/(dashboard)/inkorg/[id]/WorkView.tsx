@@ -910,6 +910,8 @@ export function WorkView({
                               doc.id,
                               {
                                 dismissed: true,
+                                // a tab that saw another format changes nothing
+                                seen_cert_format: doc.cert_format,
                               },
                               mode,
                             ),
@@ -1357,6 +1359,7 @@ export function WorkView({
                                         doc.id,
                                         format ?? "",
                                         mode,
+                                        doc.cert_format,
                                       ),
                                     () => {
                                       setRemoving(false);

@@ -666,6 +666,9 @@ class TestDigitalCertificatePhoto(CopyTest):
         self.assertEqual(self.client.delete(url, json={"cert_format": "digitalt_v2"}).status_code, 403)
         self.login("man")
         self.assertEqual(self.client.delete(url, json={"cert_format": "handskrivet"}).status_code, 400)
+        # Codex r6: a tab that saw another format (corrected and copied again since) removes nothing
+        stale = {"cert_format": "digitalt_v2", "seen_cert_format": "handskrivet"}
+        self.assertEqual(self.client.delete(url, json=stale).status_code, 409)
         self.assertIsNotNone(db.InboxDocument.get_by_id(first.id).public_path)
         resp = self.client.delete(url, json={"cert_format": "digitalt_v2"})
         self.assertEqual(resp.status_code, 200, resp.get_json())

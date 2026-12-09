@@ -424,7 +424,7 @@ avsändaren, ett svar helt utan `question` (det hittades bara på ärendenumret)
 | `overtagen` | `{"from_user": 7}` |
 | `tilldelad` | `{"to_user": 7, "from_user": null}` |
 | `lage` | `{"from": "tagen", "to": "ofullstandig", "note": "Pappersintyget saknas"}`; `note` bara när den gavs, `duplicate_of` vid `dubblett` |
-| `dokument` | `{"document": 31, "fields": ["mask_rects", "rotation"]}` |
+| `dokument` | `{"document": 31, "fields": ["mask_rects", "rotation"]}`; med `dismissed` ändrat också dess värde, `"dismissed": true` eller `false` |
 | `sparad` | `{"document": 31, "action": "ny_kanin" \| "pappersintyg", "individual": "G1-2511"}` (`"attested": true` när medlemmen kryssade i registreringsdialogen att uppgifterna stämmer med pappersintyget), eller vid en försäljning `{"document": 31, "action": "overlatelse", "individual": "G1-2111", "herd": "G2", "missing_proof": true}`; `"action": "bevis"` när ett bevis kopplas till en försäljning som redan är registrerad |
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
 | `original_visat` | `{"document": 31}` |
@@ -1733,9 +1733,12 @@ markerades ofullständig, och `svar` är uppladdarens svar.
   uppladdaren ser vilket det gäller: `n`, `doc_type` och `digital`. `digital` är `true` för ett foto
   av ett digitalt intyg (`cert_format` `digitalt_v2` eller `v1_pdf`). Sidan skriver "Intyg 2:
   Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte." och utan `digital` bara
-  "Intyg 2: Avfärdat.". Ett dokument räknas som avfärdat när det avfärdades (`PATCH` `dismissed`) eller
-  fick sin kopia borttagen (`…/kopia`); ett foto från årsrapporten som stängdes vid kontrollen före
-  #463 räknas inte. Ett köp som anmäldes med foto har inga sådana rader: fotot tittas bara på.
+  "Intyg 2: Avfärdat.". Ett dokument räknas som avfärdat när det senaste beskedet om det var att det
+  avfärdades (`PATCH` `dismissed`) eller fick sin kopia borttagen (`…/kopia`), och det är klart utan
+  kopia. En inmatad årsblankett och ett foto från årsrapporten som stängdes vid kontrollen före #463
+  är klara men inte avfärdade. Bara uppladdarens egna dokument räknas och numreras: ett foto i någon
+  annans svar på posten visas inte, och inte heller `avfardat` eller `delvis_avfardat` beror på det.
+  Ett köp som anmäldes med foto har inga sådana rader: fotot tittas bara på.
 - `waiting_for_you` är `true` när vi väntar på uppladdarens svar: posten är markerad ofullständig,
   eller den senaste frågan gick till uppladdaren. Sidan ber om ett svar bara då. `fragat` räcker
   inte, eftersom läget är detsamma när frågan gick till uppfödaren.
@@ -2079,8 +2082,10 @@ Tar bort dokumentets maskade kopia, till exempel när den är dåligt maskad och
 så att `…/maskning` inte kan göra om den, eller när fotot visar ett digitalt intyg (knappen "Ta bort
 kopian" i arbetsvyn, efter en fråga på sidan). Kopian försvinner från kaninens sida och filen raderas
 efter commit, och dokumentet räknas som avfärdat. Valfri kropp `{"cert_format": "digitalt_v2"}` eller
-`"v1_pdf"` sparar formatet med (400 för ett annat). Händelsen `kopia_borttagen` loggas med formatet,
-utan fritext.
+`"v1_pdf"` sparar formatet med (400 för ett annat), och dokumentet blir klart, också i en post som
+öppnats igen; är alla dokument klara stängs posten. `seen_cert_format` är formatet som vyn visade som
+sparat: står ett annat format på dokumentet nu (någon har rättat det och gjort om kopian) svarar anropet
+409 och inget tas bort. Händelsen `kopia_borttagen` loggas med formatet, utan fritext.
 
 **Vem:** genbanksansvarig för kaninens genbank och admin, i alla lägen. Bekräftelsen
 (`verified_at`, `verified_by`) tas bort med kopian.

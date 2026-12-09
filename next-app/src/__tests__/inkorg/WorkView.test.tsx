@@ -399,6 +399,24 @@ describe("WorkView: masking", () => {
     expect(actions.confirmMask).not.toHaveBeenCalled();
   });
 
+  it("dismisses a new photo with the format it saw, so that a tab that saw another changes nothing (Codex r6)", async () => {
+    const fresh = doc({
+      status: "ny",
+      individual: null,
+      cert_format: "digitalt_v2",
+    });
+    render(view(item({ documents: [fresh] })));
+    fireEvent.click(screen.getByRole("button", { name: "Avfärda" }));
+    await waitFor(() =>
+      expect(actions.updateDocument).toHaveBeenCalledWith(
+        12,
+        31,
+        { dismissed: true, seen_cert_format: "digitalt_v2" },
+        "prod",
+      ),
+    );
+  });
+
   it("lets a manager take a copy made before off, asked on the page, and tells a helper whom to ask", async () => {
     actions.removeCopy.mockResolvedValue(ok(doc({ status: "avfardad" })));
     const done = doc({ status: "klar", has_copy: true, mask_rects: [] });
@@ -426,7 +444,13 @@ describe("WorkView: masking", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ta bort kopian" }));
     fireEvent.click(screen.getByRole("button", { name: "Ja, ta bort kopian" }));
     await waitFor(() =>
-      expect(actions.removeCopy).toHaveBeenCalledWith(12, 31, "v1_pdf", "prod"),
+      expect(actions.removeCopy).toHaveBeenCalledWith(
+        12,
+        31,
+        "v1_pdf",
+        "prod",
+        null,
+      ),
     );
     expect(actions.removeCopy).toHaveBeenCalledTimes(1);
     unmount();
