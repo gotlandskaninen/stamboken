@@ -110,7 +110,7 @@ och för mellerudskanin. För en organisation står organisationens namn under
 
 - **Söka:** skriv namn, e-post eller medlemsnummer i sökrutan och klicka
   **Filtrera**. Skriver du både för- och efternamn hittar du personen, till
-  exempel "Anna Lindqvist".
+  exempel "Anna Exempel".
 - **Status:** välj en status i listan och klicka **Filtrera**. **Alla** visar
   alla.
 - **Aktiv besättning:** välj **G – Gotlandskanin** eller **M –
