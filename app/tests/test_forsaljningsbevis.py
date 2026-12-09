@@ -271,14 +271,15 @@ class ForsaljningsbevisTest(DatabaseTest):
         )
 
     def test_the_seller_is_whoever_prints_with_their_own_contact(self):
-        """A keeper with access sells in their own name, not the main member's (Jonas 2026-12-07)."""
+        """A keeper with access sells in their own name, not the main member's (Jonas 2026-12-07), as it stands in
+        the matrikel, not the account's (Jonas 2026-12-09)."""
         main = db.Membership.create(address="Gården 1", postal_code="111 11", city="Huvudby")
         db.Herd.update(membership=main).where(db.Herd.id == self.herds[0].id).execute()
         db.Member.create(
             membership=main, user=self.owner, first_name="Huvud", last_name="Medlem", phone="070-111 11 11"
         )
         keeper = da.register_user("keeper", "pass")
-        db.User.update(fullname="Kim Skötare").where(db.User.id == keeper.id).execute()
+        db.User.update(fullname="Kontots namn").where(db.User.id == keeper.id).execute()
         own = db.Membership.create(address="Skötarvägen 2", postal_code="222 22", city="Skötarby")
         person = db.Member.create(
             membership=own, user=keeper, first_name="Kim", last_name="Skötare", phone="070-222 22 22",

@@ -223,6 +223,11 @@ def _person():
 NO_CONTACT = {"phone": "", "email": "", "address": ""}
 
 
+def _matrikel_name(person):
+    """The person's name in the matrikel, "" without one: an organisation's own row has no person's name."""
+    return f"{person.first_name.strip()} {person.last_name.strip()}".strip() if person else ""
+
+
 def _seller(herd, answer=None):
     """Who a certificate for `herd` names as the seller and whose contact it prints (Jonas 2026-12-07):
 
@@ -237,11 +242,12 @@ def _seller(herd, answer=None):
     while nobody has made it."""
     household = herd.membership if herd.membership_id else None
     person = _person()
-    name = (current_user.fullname or "").strip() or (person.display_name if person else "")
+    # as it stands in the matrikel, the account's name only without a person row (Jonas 2026-12-09)
+    name = _matrikel_name(person) or (current_user.fullname or "").strip()
     if household and household.organization_name:
         seller = {"name": household.organization_name, **_household_contact(household)}
         # the signer's name by the signature, as in the matrikel (Jonas 2026-12-07); none there: written by hand
-        signer = f"{person.first_name.strip()} {person.last_name.strip()}".strip() if person else ""
+        signer = _matrikel_name(person)
         return {"kalla": "organisation", "show": True, "seller": seller, "signer": signer}
     if household and person and person.membership_id == household.id and person.role == "familjemedlem":
         show = _family_allowed(household)
