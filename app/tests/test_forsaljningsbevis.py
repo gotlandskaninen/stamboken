@@ -344,6 +344,14 @@ class ForsaljningsbevisTest(DatabaseTest):
         self.assertIs(db.User.get_by_id(self.owner.id).contact_on_bevis, True)  # unchanged
         self.assertEqual(self.client.put(url, json={"show": False, "saljare": self.owner.id}).status_code, 200)
 
+    def test_a_person_row_without_a_name_is_written_by_hand(self):
+        """The matrikel decides once there is a person row: an empty name there is a box, never the account's name."""
+        db.User.update(fullname="Exempel AB", contact_on_bevis=False).where(db.User.id == self.owner.id).execute()
+        db.Member.create(membership=db.Membership.create(), user=self.owner, first_name=" ", last_name="")
+        self.login("owner")
+        self.assertEqual(self.post("G1-2111").status_code, 200)
+        self.assertEqual(self.seller()["name"], "")
+
     def test_a_seller_without_a_person_row(self):
         db.User.update(fullname="Gun Ansvarig", contact_on_bevis=True).where(db.User.id == self.manager.id).execute()
         self.login("man")

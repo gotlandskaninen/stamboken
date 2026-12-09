@@ -242,8 +242,9 @@ def _seller(herd, answer=None):
     while nobody has made it."""
     household = herd.membership if herd.membership_id else None
     person = _person()
-    # as it stands in the matrikel, the account's name only without a person row (Jonas 2026-12-09)
-    name = _matrikel_name(person) or (current_user.fullname or "").strip()
+    # as it stands in the matrikel, the account's name only without a person row (Jonas 2026-12-09); a person row
+    # without a name leaves the box to the hand, not to an account named after, say, an organisation
+    name = _matrikel_name(person) if person else (current_user.fullname or "").strip()
     if household and household.organization_name:
         seller = {"name": household.organization_name, **_household_contact(household)}
         # the signer's name by the signature, as in the matrikel (Jonas 2026-12-07); none there: written by hand
