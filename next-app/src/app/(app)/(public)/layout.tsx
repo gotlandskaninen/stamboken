@@ -41,8 +41,34 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             minHeight: "100vh",
           }}
         >
+          {/* Keyboard users skip the menu; hidden until it has focus. */}
+          <Box
+            component="a"
+            href="#innehall"
+            sx={{
+              position: "absolute",
+              left: 16,
+              top: -100,
+              zIndex: 3000,
+              bgcolor: "skog.main",
+              color: "paper.main",
+              px: 4,
+              py: 3,
+              borderRadius: "6px",
+              fontWeight: 600,
+              textDecoration: "none",
+              "&:focus": { top: 12 },
+            }}
+          >
+            Hoppa till innehållet
+          </Box>
           <PublicNav />
-          <Box component="main" sx={{ flexGrow: 1 }}>
+          <Box
+            component="main"
+            id="innehall"
+            tabIndex={-1}
+            sx={{ flexGrow: 1, "&:focus": { outline: "none" } }}
+          >
             {children}
           </Box>
           <PublicFooter />

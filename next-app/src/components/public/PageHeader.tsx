@@ -23,6 +23,8 @@ interface PageHeaderProps {
   action?: { label: string; href: string };
   /** Optional photo behind the header — same look as the CMS pages' hero. */
   image?: PageHeaderImage;
+  /** Leave the photo out on phones, so the page's content starts higher. */
+  hideImageOnPhone?: boolean;
 }
 
 export function PageHeader({
@@ -32,7 +34,9 @@ export function PageHeader({
   parent,
   action,
   image,
+  hideImageOnPhone = false,
 }: PageHeaderProps) {
+  const phoneImage = Boolean(image) && !hideImageOnPhone;
   return (
     <Box
       component="header"
@@ -55,6 +59,7 @@ export function PageHeader({
         // From md it is the backdrop behind the text, as on the CMS pages.
         <Box
           sx={{
+            display: hideImageOnPhone ? { xs: "none", md: "block" } : undefined,
             position: { xs: "relative", md: "absolute" },
             inset: { md: 0 },
             aspectRatio: { xs: "16 / 9", md: "auto" },
@@ -92,7 +97,7 @@ export function PageHeader({
       <Box
         sx={{
           position: "relative",
-          py: { xs: image ? 8 : 12, md: 14 },
+          py: { xs: phoneImage ? 8 : 12, md: 14 },
           px: { xs: 6, md: 14 },
           // Over a photo the text stays on the dark part of the overlay, so
           // it keeps its contrast whatever the photo; a long title wraps.

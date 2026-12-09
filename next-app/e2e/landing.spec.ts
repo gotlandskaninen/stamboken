@@ -141,6 +141,32 @@ test("the contact page's old address /styrelsen leads to /kontakt", async ({
   await expect(page).toHaveURL(/\/kontakt$/);
 });
 
+test("the first Tab offers a skip link that moves focus past the menu", async ({
+  page,
+}) => {
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Hoppa till innehållet" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main#innehall")).toBeFocused();
+});
+
+test("the contact page shows its photo on a desktop but not on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const res = await page.goto("/kontakt");
+  // CI's CMS is empty; the page exists only where the content is seeded.
+  test.skip(res?.status() === 404, "CMS-sidan kontakt är inte seedad");
+  const photo = page.locator("main header img");
+  test.skip((await photo.count()) === 0, "kontaktsidan har ingen bild");
+  await expect(photo).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(photo).toBeHidden();
+});
+
 test.describe("Landing page CTA above fold", () => {
   for (const viewport of VIEWPORTS) {
     test(`Bli medlem visible above fold at ${viewport.name} (${viewport.width}px)`, async ({
