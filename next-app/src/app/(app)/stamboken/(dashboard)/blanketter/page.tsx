@@ -10,7 +10,12 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Blanketter" };
 
-const BLANKETTER = [
+const BLANKETTER: Array<{
+  namn: string;
+  rubrik: string;
+  text: string;
+  href?: string;
+}> = [
   {
     namn: "datormall",
     rubrik: "Datormallen för genbanksintyg",
@@ -20,6 +25,8 @@ const BLANKETTER = [
     namn: "forsaljningsbevis",
     rubrik: "Tomt försäljningsbevis",
     text: "Fylls i för hand när en kanin får ny ägare. Skriv ut i A4.",
+    // The blank bevis is public: no login, so the same address as on the website.
+    href: "/api/v2/blanketter/publik/forsaljningsbevis.pdf",
   },
 ];
 
@@ -27,10 +34,10 @@ const BLANKETTER = [
  * The status of a HEAD to the download itself, which logs nothing: 200 when ops have put the file on the server,
  * 404 when not; 0 when the API did not answer.
  */
-async function status(namn: string): Promise<number> {
+async function status(path: string): Promise<number> {
   const base = process.env.API_INTERNAL_URL || "http://api:9090";
   try {
-    const res = await fetch(`${base}/api/v2/blanketter/${namn}.pdf`, {
+    const res = await fetch(`${base}${path}`, {
       method: "HEAD",
       headers: {
         Cookie: `session=${(await cookies()).get("session")?.value}`,
@@ -54,7 +61,10 @@ export default async function BlanketterPage() {
   const blanketter =
     far && !demo
       ? await Promise.all(
-          BLANKETTER.map(async (b) => ({ ...b, status: await status(b.namn) })),
+          BLANKETTER.map(async (b) => {
+            const href = b.href ?? `/api/v2/blanketter/${b.namn}.pdf`;
+            return { ...b, href, status: await status(href) };
+          }),
         )
       : [];
   return (
@@ -81,11 +91,7 @@ export default async function BlanketterPage() {
                 <p className={styles.intro}>{b.text}</p>
                 <p>
                   {b.status === 200 ? (
-                    <a
-                      className="sb-btn"
-                      href={`/api/v2/blanketter/${b.namn}.pdf`}
-                      download
-                    >
+                    <a className="sb-btn" href={b.href} download>
                       Ladda ner {b.rubrik.toLowerCase()} (PDF)
                     </a>
                   ) : b.status === 404 ? (

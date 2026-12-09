@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   emptyState,
   fromBody,
+  dayError,
   deathDateOk,
   editClears,
   incompleteText,
@@ -59,6 +60,34 @@ describe("parseWeight", () => {
 describe("isDone", () => {
   const adult = rabbit(1);
   const young = rabbit(2, { adult: false });
+  it("does not count a sale outside the genebank without its buyer as klar, also when the herd ends (Codex on fynd G)", () => {
+    const sale = { till: "utanfor", ar: 2026, manad: 6, dag: null };
+    expect(
+      isDone(adult, e({ val: "sald", sald: { ...sale, kopare: null } }), true),
+    ).toBe(false);
+    expect(
+      isDone(
+        adult,
+        e({ val: "sald", sald: { ...sale, kopare: { not_recorded: true } } }),
+        true,
+      ),
+    ).toBe(true);
+    expect(isDone(adult, undefined, true)).toBe(true); // an ending herd may leave the row unanswered
+    // what it chose the server checks all the same (Opus on fynd G)
+    expect(isDone(adult, e({ val: "kvar", vikt: "72" }), true)).toBe(false);
+    expect(isDone(adult, e({ val: "kvar" }), true)).toBe(true); // no weight needed
+    const dod = {
+      ar: 2021,
+      manad: 5,
+      dag: null,
+      slaktad: false,
+      anteckning: "",
+    };
+    expect(isDone(adult, e({ val: "dod", dod }), true)).toBe(false); // before the birth (2022)
+    expect(
+      isDone(adult, e({ val: "dod", dod: { ...dod, ar: 2025 } }), true),
+    ).toBe(true);
+  });
   it("counts an adult a rejected sale left as Finns kvar, and sends it back unchanged (S6)", () => {
     // as the server stores the entry: Finns kvar with Ej vägd
     const stored = {
@@ -317,6 +346,41 @@ describe("draft and body", () => {
     expect(JSON.stringify(toDraft(s))).not.toMatch(
       /matrikel|kopare|Ola|submission_key|revision/,
     );
+  });
+  it("keeps the choice Nej, såld utanför genbanken through the draft: it holds nothing about the buyer (rc 2.33.0, fynd G)", () => {
+    const s = state();
+    s.rabbits[3] = {
+      ...s.rabbits[3],
+      sald: { ...s.rabbits[3].sald!, kopare: { not_recorded: true } },
+    };
+    const draft = JSON.parse(JSON.stringify(toDraft(s)));
+    expect(JSON.stringify(draft)).not.toMatch(/"kopare"|Ola/);
+    const saved = fromBody(draft);
+    expect(saved.rabbits[3].sald?.kopare).toEqual({ not_recorded: true });
+    expect(toBody(saved, "k", 3).rabbits["3"].sald?.kopare).toEqual({
+      not_recorded: true,
+    });
+  });
+  it("takes the choice from a stored draft only as exactly true, and never a buyer", () => {
+    const sale = { till: "utanfor", ar: 2026, manad: 6, dag: null };
+    const read = (sald: object) =>
+      fromBody({ form: { rabbits: { "3": { val: "sald", sald } } } } as never)
+        .rabbits[3].sald?.kopare;
+    expect(read({ ...sale, not_recorded: "ja" })).toBeNull();
+    expect(
+      read({ ...sale, kopare: { name: "Ola", town: "Visby" } }),
+    ).toBeNull();
+  });
+  it("marks only exactly {not_recorded: true}: a buyer with a name is never written", () => {
+    const s = state();
+    s.rabbits[3] = {
+      ...s.rabbits[3],
+      sald: {
+        ...s.rabbits[3].sald!,
+        kopare: { not_recorded: true, name: "Ola" } as never,
+      },
+    };
+    expect(JSON.stringify(toDraft(s))).not.toMatch(/not_recorded|kopare|Ola/);
   });
   it("sends the buyer in the body, and a saved sale without it", () => {
     expect(toBody(state(), "k", 3).rabbits["3"].sald?.kopare).toMatchObject({
@@ -585,5 +649,42 @@ describe("saleIsProposal (#329, the server's _keeps)", () => {
     expect(saleIsProposal(false, false, sale, undefined)).toBe(true);
     expect(saleIsProposal(false, true, { ...sale, dag: 15 }, sent)).toBe(true);
     expect(saleIsProposal(false, false, sale, sent)).toBe(false); // the report holds it (FB5)
+  });
+});
+
+describe("dayError", () => {
+  it("takes a day the month has, by the real calendar", () => {
+    const d = (ar: number, manad: number | null, dag: number | null) =>
+      dayError({ ar, manad, dag });
+    expect(d(2026, 2, 28)).toBeNull();
+    expect(d(2026, 2, 29)).toBe("Skriv en dag från 1 till 28.");
+    expect(d(2028, 2, 29)).toBeNull(); // a leap year
+    expect(d(2026, 4, 31)).toBe("Skriv en dag från 1 till 30.");
+    expect(d(2026, 3, 45)).toBe("Skriv en dag från 1 till 31.");
+    expect(d(2026, 3, 0)).toBe("Skriv en dag från 1 till 31.");
+    expect(d(2026, 3, null)).toBeNull(); // the day is optional
+    expect(d(2026, null, 5)).toBeNull(); // "Välj månad." says what is missing
+  });
+
+  it("keeps a row with an impossible day from being done", () => {
+    const e: Entry = {
+      val: "dod",
+      vikt: "",
+      ej_vagd: null,
+      hull: null,
+      dod: { ar: 2026, manad: 4, dag: 31, slaktad: false, anteckning: "" },
+      sald: null,
+    };
+    expect(isDone(rabbit(1), e, false)).toBe(false);
+    expect(incompleteText(e)).toBe("Skriv en dag från 1 till 30.");
+    // a sale from a copy saved before the dialog checked the day
+    const sold: Entry = {
+      ...e,
+      val: "sald",
+      dod: null,
+      sald: { till: "G9002", ar: 2026, manad: 2, dag: 29, kopare: null },
+    };
+    expect(isDone(rabbit(1), sold, false)).toBe(false);
+    expect(incompleteText(sold)).toBe("Skriv en dag från 1 till 28.");
   });
 });

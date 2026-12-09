@@ -491,9 +491,10 @@ def item_detail(item_id):
     if item.ref_type == sale_request.KIND:  # why it came: in sale_request, for those who work its genebank only
         detail["ref_data"] = None
     if inbox.can_handle(current_user, item.genebank_id):  # the register's holder, as _suggested shows the breeder
-        held = sale_request.held_elsewhere(item, item.documents)
+        held = sale_request.held_elsewhere(item, item.documents, current_user)
         for document in detail["documents"]:
             document["held_elsewhere"] = held.get(document["id"])
+        detail["waits_for_sales"] = sale_request.waits_for_sales(item)  # its handler asks for the next meanwhile
         if item.ref_type == sale_request.KIND:  # #374 step 3: the request genbanksansvarig answers here
             detail["sale_request"] = sale_request.escalation_json(item, current_user)
     return jsonify(detail)
@@ -1169,8 +1170,10 @@ def transfer(item_id, document_id):
                 raise inbox.InboxError(409, "Läsningen har ändrats, fyll i köparen igen.")
             individual = _live_individual(body.get("individual"))
             inbox.require_same_rabbit(document, individual)
-            if document.herd_tracking_id is not None:
-                raise inbox.InboxError(409, "En försäljning är redan registrerad genom dokumentet.")
+            if document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
+                raise inbox.InboxError(409, inbox.SOLD_THROUGH)
+            if inbox.waiting_buyer(document) not in (None, Herd.get(Herd.herd == herd).id):  # its own: it settles
+                raise inbox.InboxError(409, inbox.WAITING_ELSEWHERE)
             grant = inbox.InboxGrant(item, user, document)
             lock_individual_for_edit(individual.id)
             latest = current_holder_row(individual.id)

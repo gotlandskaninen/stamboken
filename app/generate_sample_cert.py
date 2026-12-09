@@ -32,7 +32,7 @@ data = {
     "fullname": "Anna Exempel",
     "herd": "G1274",
     "issue_date": "2026-07-06",
-    "public_url": "gotlandskaninen.se/stamboken/individ/G1274-2301",
+    "public_url": "gotlandskaninen.se/G1274-2301",
     "replaces_date": "",
     "doc_hash_stub": "9F3A61C2",
     "F_genebank_number": "G1274",

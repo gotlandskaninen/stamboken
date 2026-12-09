@@ -625,6 +625,34 @@ class TorrkorningTest(ArsrapportTest):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["field"], "message")
 
+    def test_a_rabbits_unreadable_answer_names_the_rabbit(self):  # 30 February: the form shows it at the row
+        (a,) = self.rabbits(self.h, 1)
+        self.login("owner")
+        response = self.post(self.body(self.dod(a, 2025, 2, 30)))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["field"], "dod")
+        self.assertEqual(response.get_json()["individual_id"], a.id)
+
+    def test_the_completion_names_the_rabbit_too(self):  # Codex on #472: it reads each row with _entry alone
+        (a,) = self.rabbits(self.h, 1)
+        body = {"submission_key": str(uuid.uuid4()), "revision": 1, "rabbits": dict([self.dod(a, 2025, 2, 30)])}
+        with self.assertRaises(ArsrapportError) as caught:
+            arsrapport.parse_completion(body)
+        self.assertEqual((caught.exception.status, caught.exception.extra["individual_id"]), (400, a.id))
+
+    def test_the_completions_own_refusals_name_the_rabbit(self):  # Codex round 2 on #472
+        (a,) = self.rabbits(self.h, 1)
+        sold = {"val": "sald", "sald": {"till": "utanfor", "ar": 2025, "manad": 3, "kopare_id": 7}}  # past _answer
+        for field, answer in (("val", {"val": "ej_angiven"}), ("kopare_id", sold)):
+            with self.subTest(field):
+                with self.assertRaises(ArsrapportError) as caught:
+                    arsrapport.parse_completion(
+                        {"submission_key": str(uuid.uuid4()), "revision": 1, "rabbits": {str(a.id): answer}}
+                    )
+                self.assertEqual(
+                    (caught.exception.extra["field"], caught.exception.extra.get("individual_id")), (field, a.id)
+                )
+
     def test_free_text_with_contact_details_is_400(self):
         (a,) = self.rabbits(self.h, 1)
         self.login("owner")

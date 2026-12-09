@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import "@/i18n";
 import { RegisterRabbitDialog } from "@/components/herd/RegisterRabbitDialog";
+import { getColors } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 const {
   promoteBunny,
@@ -38,9 +39,20 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 }));
 const modeNow = vi.hoisted(() => ({ value: "prod" }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => modeNow.value }));
+// The signed-in user: the herd's own by default, who may attest a digital certificate
+const userNow = vi.hoisted(() => ({
+  is_owner: ["G1"] as string[] | null,
+  fullname: "Test Testsson" as string | null,
+}));
+vi.mock("@/lib/user-context", () => ({
+  useUser: () => userNow,
+  useOptionalUser: () => null, // the check page hint, as without a provider
+}));
 
 afterEach(() => {
   modeNow.value = "prod";
+  userNow.is_owner = ["G1"];
+  userNow.fullname = "Test Testsson";
   cleanup();
   sessionStorage.clear();
   vi.clearAllMocks();
@@ -83,6 +95,13 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     const save = screen.getByRole("button", { name: "Registrera" });
     expect(field()).not.toBeNull();
     expect((save as HTMLButtonElement).disabled).toBe(true);
+    // required, and it says why Registrera waits for it
+    expect((field() as HTMLInputElement).required).toBe(true);
+    expect(
+      screen.getByText(
+        /Fyll i hur många kaniner som var levande efter 6 veckor/,
+      ),
+    ).toBeTruthy();
 
     fireEvent.change(field()!, { target: { value: "2" } });
     fireEvent.click(save);
@@ -742,6 +761,17 @@ describe("RegisterRabbitDialog with a roster row", () => {
     ).toBe("Lilla");
   });
 
+  it("names Kön, Färg and Intyg for a screen reader", async () => {
+    vi.mocked(getColors).mockResolvedValueOnce({
+      Gotlandskanin: [{ id: 11, name: "Svart", comment: null }],
+    });
+    renderRow();
+    // Färg is the colour list's combobox once it has loaded, not the free-text fallback
+    expect(await screen.findByRole("combobox", { name: /^Färg/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /^Kön/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /^Intyg/ })).toBeTruthy();
+  });
+
   it("names the kit without a label by its Nr alone", () => {
     renderRow();
     expect(
@@ -756,6 +786,51 @@ describe("RegisterRabbitDialog with a roster row", () => {
     expect(options.map((o) => o.textContent)).toEqual(["Papper", "Digitalt"]);
     expect(options.every((o) => o.getAttribute("aria-disabled") === null)).toBe(
       true,
+    );
+  });
+
+  it("offers no digital certificate in a herd the user does not belong to, such as the genebank manager's view of a member's herd", () => {
+    userNow.is_owner = ["G2"];
+    renderRow();
+    // the server answers digital_certificate_forbidden (403): paper is the choice, and the dialog says why
+    expect(screen.queryByText("Digitalt")).toBeNull();
+    fireEvent.mouseDown(screen.getByText("Papper"));
+    const options = screen.getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Papper", "Digitalt"]);
+    expect(options[0].getAttribute("aria-disabled")).toBeNull();
+    expect(options[1].getAttribute("aria-disabled")).toBe("true");
+    expect(
+      screen.getByText(/Bara den som har tillgång till besättningen/),
+    ).toBeTruthy();
+  });
+
+  it("offers no digital certificate to an account without a name: it goes on the certificate", () => {
+    userNow.fullname = "  ";
+    renderRow();
+    expect(screen.queryByText("Digitalt")).toBeNull();
+    fireEvent.mouseDown(screen.getByText("Papper"));
+    expect(
+      screen
+        .getByRole("option", { name: "Digitalt" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(screen.getByText(/Ditt konto saknar namn/)).toBeTruthy();
+  });
+
+  it("brings a refusal into view: it shows above the form, far from the button", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "Åtkomst nekad",
+      errorStatus: 403,
+    });
+    renderRow();
+    fireEvent.click(save());
+    const alert = await screen.findByText("Åtkomst nekad");
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(alert.closest('[role="alert"]')).toBe(
+      scrollIntoView.mock.contexts[0],
     );
   });
 

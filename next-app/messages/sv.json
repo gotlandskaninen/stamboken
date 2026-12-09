@@ -427,7 +427,10 @@
       "toLitters": "Öppna Kullar i Min besättning",
       "onlyFor": "Bara kaninens ägare, uppfödaren och genbanksansvarig kan hämta intyget.",
       "notInDemo": "Intyget visas inte i testmiljön.",
-      "issued": "Utfärdat {{date}}"
+      "issued": "Utfärdat {{date}}",
+      "correct": "Rätta intyget",
+      "corrected": "Intyget är rättat.",
+      "correctNote": "Rätta intyget när uppfödaren inte kan eller får göra det. Uppfödaren står kvar som intygare, och det nya intyget får raden Rättat av med ditt namn."
     },
     "sexRequest": {
       "asks": "{{sender}} ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",
@@ -659,6 +662,8 @@
     "certificatePaper": "Papper",
     "certificateDigital": "Digitalt",
     "certificateAttester": "Ditt namn står som intygare på intyget.",
+    "certificateNotAttester": "Bara den som har tillgång till besättningen kan utfärda digitalt intyg, eftersom den som utfärdar intygar med sitt namn. Välj pappersintyg, eller låt någon i besättningen registrera kaninen.",
+    "certificateNoName": "Ditt konto saknar namn, och den som utfärdar står som intygare på intyget. Mejla stamboken@gotlandskaninen.se så lägger vi in det, eller välj pappersintyg.",
     "checkPageNameHint": "Du har inte valt om ditt namn ska stå på intygets kontrollsida. Tills du väljer står din roll där, till exempel \"Uppfödaren\".",
     "checkPageNameHintLink": "Välj under Min profil",
     "paperCertificateNumber": "Intygsnummer",

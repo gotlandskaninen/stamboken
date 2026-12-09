@@ -22,6 +22,8 @@ import { PURCHASE_SENT_TEXT } from "@/app/(app)/stamboken/(dashboard)/arsrapport
 
 beforeEach(() => {
   vi.setSystemTime(new Date("2028-01-10T12:00:00Z"));
+  URL.createObjectURL = vi.fn(() => "blob:thumb"); // jsdom has neither
+  URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => {
   cleanup();
@@ -449,5 +451,57 @@ describe("PurchaseDialog", () => {
       document_id: 31,
       doc_type: "bevis",
     });
+  });
+});
+
+describe("PurchaseDialog, the uploaded photo", () => {
+  it("shows the member the photo they uploaded", async () => {
+    const upload = vi
+      .fn()
+      .mockResolvedValue({ ok: true, data: { item_id: 7, document_id: 31 } });
+    dialog(vi.fn(), vi.fn(), upload);
+    fireEvent.change(
+      screen.getByLabelText(
+        "Foto av försäljningsbeviset eller intyget (om du har)",
+      ),
+      {
+        target: {
+          files: [new File(["x"], "bevis.jpg", { type: "image/jpeg" })],
+        },
+      },
+    );
+    const thumb = await screen.findByRole("img", {
+      name: "Uppladdat: Foto av försäljningsbeviset eller intyget (om du har)",
+    });
+    expect(thumb.getAttribute("src")).toBe("blob:thumb");
+    // a button that says what it does, not the browser's "no file chosen" beside the photo; its text is in the
+    // field's name, with the photo it is for
+    const field = screen.getByLabelText("Byt foto");
+    expect(field.getAttribute("type")).toBe("file");
+    expect(
+      field
+        .getAttribute("aria-labelledby")!
+        .split(" ")
+        .map((id) => document.getElementById(id)!.textContent)
+        .join(" "),
+    ).toBe("Byt foto Foto av försäljningsbeviset eller intyget (om du har)");
+  });
+
+  it("names a PDF, which has no picture", async () => {
+    const upload = vi
+      .fn()
+      .mockResolvedValue({ ok: true, data: { item_id: 7, document_id: 31 } });
+    dialog(vi.fn(), vi.fn(), upload);
+    fireEvent.change(
+      screen.getByLabelText(
+        "Foto av försäljningsbeviset eller intyget (om du har)",
+      ),
+      {
+        target: {
+          files: [new File(["x"], "bevis.pdf", { type: "application/pdf" })],
+        },
+      },
+    );
+    expect(await screen.findByText("bevis.pdf")).toBeTruthy();
   });
 });

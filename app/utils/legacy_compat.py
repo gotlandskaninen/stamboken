@@ -123,6 +123,8 @@ EXEMPT_ENDPOINTS = frozenset(
         ("rapport_link.show_changes", "POST"),
         ("rapport_link.confirm_changes", "POST"),
         ("rapport_link.not_me", "POST"),
+        # The blank sales certificate: public, so a logged-in unpromoted visitor must get it too.
+        ("blanketter.forsaljningsbevis_blank_pdf", "GET"),
         # The public membership application (not its listing, which is GET)
         # and the genebank names its form shows.
         ("member_applications.create_application", "POST"),
