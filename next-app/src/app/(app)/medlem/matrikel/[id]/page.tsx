@@ -40,8 +40,13 @@ export default async function MembershipDetailPage({
   const history = await fetchApi<MatrikelAuditPage>(
     `/v2/members/audit?membership_id=${membership.id}&per_page=10`,
   ).catch(() => null);
-  // Edit affordances: admin or matrikel_admin only — managers read-only.
+  // Edit affordances: admin or matrikel_admin only — managers read the rest of the page.
   const canEdit = Boolean(user?.is_admin) || Boolean(user?.is_matrikel_admin);
+  // Herds, though: a genebank manager links and creates them in their own genebank (null = every genebank).
+  // Creating a herd is a studbook right, which matrikel_admin alone does not have.
+  const managed = Array.isArray(user?.is_manager) ? user.is_manager : [];
+  const linkGenebanks = canEdit ? null : managed;
+  const createGenebanks = user?.is_admin ? null : managed;
 
   const main = membership.persons.find(
     (p) => p.role === "huvudmedlem" && p.end_date === null,
@@ -80,7 +85,8 @@ export default async function MembershipDetailPage({
             /medlem/statistik). */}
         <OversiktCard
           membership={membership}
-          canEdit={canEdit}
+          linkGenebanks={linkGenebanks}
+          createGenebanks={createGenebanks}
           canOpenHerd={(gb) =>
             Boolean(user?.is_admin) ||
             (Array.isArray(user?.is_manager) && user.is_manager.includes(gb))

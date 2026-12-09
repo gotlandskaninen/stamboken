@@ -99,6 +99,12 @@ class TestMembershipList(MatrikelApiTest):
         self.assertEqual(data["total"], 1)
         self.assertEqual(data["items"][0]["member_number"], 7)
 
+    def test_search_first_and_last_name_must_match_the_same_person(self):
+        self.login()
+        for search, numbers in (("Anna Andersson", [6]), ("  andersson   FRIDA ", [6]), ("Anna Bengtsson", [])):
+            data = self.client.get("/api/v2/members", query_string={"search": search}).get_json()
+            self.assertEqual([i["member_number"] for i in data["items"]], numbers, search)
+
     def test_search_matches_member_number(self):
         self.login()
         data = self.client.get("/api/v2/members?search=7").get_json()
