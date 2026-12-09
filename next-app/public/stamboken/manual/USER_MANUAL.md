@@ -304,7 +304,8 @@ utfärdar; den har en QR-kod som vem som helst kan skanna för att kontrollera �
 till någon som håller kanin som sällskapsdjur. GX1 för gotlandskanin, MX1 för mellerudskanin.
 
 **Aktiv kanin** – registrerad, levande och årsrapporterad de senaste 13 månaderna i en
-aktiv besättning. **Inaktiv** – allt annat som inte är dött.
+aktiv besättning. Dagen kaninen fick sitt första intyg i Stamboken räknas också, papper
+eller digitalt. **Inaktiv** – allt annat som inte är dött.
 
 **Årsrapport** – den årliga bekräftelsen att kaninen finns kvar hos dig. När föreningen
 öppnar en runda gör du den under **Årsrapport** i menyn, se [Årsrapport](#årsrapport),
@@ -965,7 +966,7 @@ under rubriken. Sidan har fyra flikar.
   hanar), **Utfärdade intyg** och **Kullar i år**.
 - **Pågående dräktigheter** – parningar utan registrerad födsel, med stapel
   "dag N av 31" och beräknat datum. **Alla parningar →** öppnar fliken Kullar och parningar.
-- **Senaste kaninerna** – de fem senast registrerade. **Alla kaniner →** öppnar fliken
+- **Senaste kaninerna** – de fem senast födda. **Alla kaniner →** öppnar fliken
   Kaniner.
 - **Att göra** – påminnelser: årsrapporten när en runda är öppen och du inte har skickat
   den (märke **Årsrapport**, med året och sista dagen; raden öppnar rapporten), kullar
