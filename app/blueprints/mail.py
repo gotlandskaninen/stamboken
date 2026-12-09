@@ -88,7 +88,8 @@ def _gmail_url(row):
     """
     if not current_user.is_admin or row.status not in ("sent", "bounced") or not settings.mail.link_secret:
         return {}
-    search = quote(f"in:anywhere rfc822msgid:{mail.message_id(row.id)[1:-1]}", safe="")
+    ids = [f"rfc822msgid:{mid}" for mid in mail.message_ids(row.id)]  # also under an earlier host name
+    search = quote(f"in:anywhere {ids[0] if len(ids) == 1 else '(' + ' OR '.join(ids) + ')'}", safe="")
     # authuser picks the signed-in account by address; Gmail refuses an encoded @ in a /u/<address>/ path
     return {
         "gmail_url": f"https://mail.google.com/mail/?authuser={quote(settings.mail.sender, safe='')}#search/{search}"

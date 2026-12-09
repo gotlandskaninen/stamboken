@@ -235,6 +235,11 @@ def message_id(row_id, host=None):
     return f"<mail-{row_id}.{_mac(f'msgid:{row_id}').hexdigest()[:16]}@{host or _hostname()}>"
 
 
+def message_ids(row_id):
+    """The row's Message-ID without its brackets, under this host name and each earlier one (LINK_HOSTS)."""
+    return [message_id(row_id, host)[1:-1] for host in dict.fromkeys([_hostname(), *settings.mail.link_hosts])]
+
+
 def address_hash(address):
     """HMAC, not a plain hash, which could be looked up against known addresses."""
     return _mac(f"addr:{_normalize(address) or ''}").hexdigest()
@@ -839,13 +844,10 @@ def trash_sent_copies(gmail, now):
     is never touched. A failed call leaves what is left for the next night. Returns the number trashed.
     """
     trashed = 0
-    hosts = list(dict.fromkeys([_hostname(), *settings.mail.link_hosts]))  # a copy sent under an earlier host name
     marked = MailMessage.select(MailMessage.id, MailMessage.next_attempt_at).where(MailMessage.trash_sent_copy)
     for row in list(marked.order_by(MailMessage.id)):
-        found = [
-            copy  # every attempt's copy: one Message-ID
-            for host in hosts
-            for copy in gmail.labelled("SENT", f"rfc822msgid:{message_id(row.id, host)[1:-1]}")
+        found = [  # every attempt's copy, also one sent under an earlier host name
+            copy for mid in message_ids(row.id) for copy in gmail.labelled("SENT", f"rfc822msgid:{mid}")
         ]
         for copy in found:
             gmail.trash(copy, missing_ok=True)

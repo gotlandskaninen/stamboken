@@ -187,8 +187,23 @@ class TestSentCopies(MailTest):
         mail.send_pending()
         db.MailMessage.update(address_hash=None).where(db.MailMessage.id.in_([forgotten, logged])).execute()
         db.MailMessage.update(status="logged").where(db.MailMessage.id == logged).execute()
+        rows = {}
+        for number, address in ((9101, None), (9102, "nu@example.org")):  # erased; one mailed at her earlier address
+            person = db.Member.create(
+                membership=db.Membership.create(member_number=number), first_name="T", last_name="M", email=address
+            )
+            rows[address] = db.MailMessage.create(
+                kind="ansokan.godkand",
+                recipient_kind="member",
+                recipient_id=person.id,
+                priority=1,
+                category="T",
+                status="sent",
+                attempts=1,
+            ).id
+        forgotten = {forgotten, rows[None]}
         db.DATABASE.execute_sql("ALTER TABLE mail_message DROP COLUMN trash_sent_copy")
         rewind_migrations(68)
         db.check_migrations()
         marked = {r.id for r in db.MailMessage.select().where(db.MailMessage.trash_sent_copy)}
-        self.assertEqual(marked, {forgotten})
+        self.assertEqual(marked, forgotten)

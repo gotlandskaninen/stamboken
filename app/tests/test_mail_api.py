@@ -123,6 +123,12 @@ class TestStatusApi(MailTest):
             f"https://mail.google.com/mail/?authuser={sender}#search/in%3Aanywhere%20rfc822msgid%3A{search}",
         )
         self.assertIsNotNone(links[self.mellerud])
+        with mock.patch.object(settings.mail, "link_hosts", ["gammal.example.org"]):  # sent under an earlier name
+            (item,) = [
+                i for i in self.client.get("/api/v2/mail/messages").get_json()["items"] if i["id"] == self.gotland
+            ]
+        old = mail.message_id(self.gotland, "gammal.example.org")[1:-1].replace("@", "%40")
+        self.assertIn(f"%28rfc822msgid%3A{search}%20OR%20rfc822msgid%3A{old}%29", item["gmail_url"])
         self.assertIsNone(links[self.nowhere])  # still queued: nothing went out
         self.login("man")
         resp = self.client.get("/api/v2/mail/messages")

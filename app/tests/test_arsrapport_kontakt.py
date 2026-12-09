@@ -730,9 +730,11 @@ class KontaktTest(PaperTest):
         self.login("man")
         self.ok(item, self.paper(item, matrikel(epost="ny@example.invalid", telefon=NEW_PHONE)))
         (request,) = db.MemberChangeRequest.select()
+        notice = mail.enqueue_mail(arsrapport.A23, "email_change_old", request.id, {})  # the old address's notice
         anonymize_person(db.Member.get_by_id(self.member.id), db.User.get_by_id(self.admin.id))
         self.assertEqual(db.MemberChangeRequest.select().count(), 0)
         self.assertIsNone(mail.RECIPIENT_KINDS["email_change_old"](request.id))  # a queued Å23 is cancelled
+        self.assertTrue(db.MailMessage.get_by_id(notice).trash_sent_copy)  # #455: and its copy in Sent goes
         (audit,) = self.contact_audits()
         self.assertEqual(
             (audit.payload["before"], audit.payload["after"]), ({"email": "[borttagen]"}, {"email": "[borttagen]"})

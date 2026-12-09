@@ -461,8 +461,9 @@ brevlådan i `MAIL_FROM` (inställningen Comprehensive mail storage i Google Adm
 Gmail → Compliance, påslagen 2026-12-09). Där syns mejlet som mottagaren fick det, med
 länkar och koder. Spärrade och loggade mejl går aldrig till reläet och har ingen kopia.
 I **Admin → Utskick** har admin länken **Visa i Gmail** på ett skickat eller studsat mejl.
-Den söker fram mejlets `Message-ID` (`rfc822msgid:`) i hela brevlådan, också i
-papperskorgen, och Gmail släpper bara in den som får läsa brevlådan. Genbanksansvariga får
+Den söker fram mejlets `Message-ID` (`rfc822msgid:`, också med värdnamnen i
+`LINK_HOSTS`) i hela brevlådan, också i papperskorgen, och Gmail släpper bara in den som
+får läsa brevlådan. Genbanksansvariga får
 ingen länk. Utan `LINK_SECRET` finns inget `Message-ID` att söka på och ingen länk.
 
 Jobbet `sent_copy_trash` kl. 04:10 lägger kopior i Gmails papperskorg, som töms efter 30
@@ -472,13 +473,15 @@ dagar. Jobbet finns bara med `INLASNING_GMAIL=on` ([inkorg-gmail.md](inkorg-gmai
   mottagaren bort natten efter. Det gäller köpare som raderas eller vars adress gallras,
   personer som anonymiseras, den som mejlat inläsningen när posten släpper adressen,
   kodmejl när koden gallras efter ett dygn, ansökningar som gallras efter tolv månader och
-  den gamla adressen i en ändring från årsrapporten när ändringens värden gallras. Raderna
+  den gamla adressen i en ändring från årsrapporten när ändringens värden gallras eller
+  personen anonymiseras. Raderna
   märks med `trash_sent_copy` i samma transaktion, och jobbet söker fram kopian på radens
   `Message-ID`, med dagens värdnamn och värdnamnen i `LINK_HOSTS`. Hittas ingen kopia av
   ett mejl som blev aktuellt det senaste dygnet söker jobbet igen nästa natt, eftersom
   mejlet kan ha lämnats till reläet just när mottagaren glömdes. Med Gmail påslaget väntar
   `purge_old_mail` med en märkt rad tills kopian är borta. Mejl som gick ut och glömde sin
-  mottagare före version 68 märktes vid uppgraderingen.
+  mottagare före version 68 märktes vid uppgraderingen, utom mejl till en medlems tidigare
+  adress medan hon har en adress.
 - **Efter 396 dagar**, som raderna i kön, tas varje mejl i Skickat bort som har ett
   `Message-ID` av formen `<mail-<id>.<hmac>@<värd>>`, oavsett miljö. Skickar testmiljön
   från samma adress gallras dess kopior också. Mejl som någon har skrivit i brevlådan har
