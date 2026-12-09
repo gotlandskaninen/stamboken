@@ -95,12 +95,15 @@ describe("BevisKontaktClient", () => {
     theirs.focus();
     fireEvent.click(theirs);
     loseFocus();
+    const jumped = vi.fn();
+    mine.addEventListener("focus", jumped); // no jump to the first switch on the way
     own({ ok: true, show: false });
     await vi.waitFor(() =>
       expect((mine as HTMLInputElement).checked).toBe(false),
     );
     family({ ok: true });
     await vi.waitFor(() => expect(document.activeElement).toBe(theirs));
+    expect(jumped).not.toHaveBeenCalled();
   });
 
   it("gives focus back to the button when the first choice is refused", async () => {
@@ -108,9 +111,8 @@ describe("BevisKontaktClient", () => {
     setContactOnBevis.mockReturnValue(new Promise((r) => (done = r)));
     render(<BevisKontaktClient profile={PROFILE} />);
     const always = screen.getByRole("button", { name: "Alltid med" });
-    always.focus();
-    fireEvent.click(always);
-    loseFocus();
+    fireEvent.click(always); // no focus first: a click in Safari does not focus a button
+    expect(document.activeElement).toBe(document.body);
     done({ ok: false, error: "Det gick inte att spara valet." });
     await vi.waitFor(() =>
       expect(showSnackbar).toHaveBeenCalledWith(
