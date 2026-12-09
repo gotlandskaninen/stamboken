@@ -401,7 +401,10 @@
       "toLitters": "Würfe unter Mein Bestand öffnen",
       "onlyFor": "Nur der Besitzer des Kaninchens, der Züchter und der Genbankverantwortliche können das Zertifikat herunterladen.",
       "notInDemo": "In der Testumgebung wird das Zertifikat nicht angezeigt.",
-      "issued": "Ausgestellt am {{date}}"
+      "issued": "Ausgestellt am {{date}}",
+      "correct": "Zertifikat berichtigen",
+      "corrected": "Das Zertifikat wurde berichtigt.",
+      "correctNote": "Berichtigen Sie das Zertifikat, wenn der Züchter es nicht kann oder darf. Der Züchter bleibt der Bestätigende, und das neue Zertifikat erhält die Zeile „Berichtigt von“ mit Ihrem Namen."
     },
     "sexRequest": {
       "asks": "{{sender}} bittet, das Geschlecht von {{before}} auf {{after}} zu ändern (Vorgang {{item}}, {{date}}).",

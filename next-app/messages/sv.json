@@ -427,7 +427,10 @@
       "toLitters": "Öppna Kullar i Min besättning",
       "onlyFor": "Bara kaninens ägare, uppfödaren och genbanksansvarig kan hämta intyget.",
       "notInDemo": "Intyget visas inte i testmiljön.",
-      "issued": "Utfärdat {{date}}"
+      "issued": "Utfärdat {{date}}",
+      "correct": "Rätta intyget",
+      "corrected": "Intyget är rättat.",
+      "correctNote": "Rätta intyget när uppfödaren inte kan eller får göra det. Uppfödaren står kvar som intygare, och det nya intyget får raden Rättat av med ditt namn."
     },
     "sexRequest": {
       "asks": "{{sender}} ber att få ändra kön från {{before}} till {{after}} (ärende {{item}}, {{date}}).",
