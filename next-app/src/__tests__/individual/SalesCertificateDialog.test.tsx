@@ -216,7 +216,6 @@ describe("SalesCertificateDialog", () => {
 
   it("prints what the seller knows of the buyer and the day, after both questions", async () => {
     open(RABBITS, false);
-    expect(downloadButton().disabled).toBe(true); // the questions first
     choose(/köparens namn och adress/, "Ja");
     fireEvent.change(screen.getByLabelText("Köparens namn"), {
       target: { value: "Olle Provberg" },
@@ -225,7 +224,6 @@ describe("SalesCertificateDialog", () => {
       screen.getByLabelText("Postadress (gata, postnummer och ort)"),
       { target: { value: "Byvägen 5, 622 54 Roma" } },
     );
-    expect(downloadButton().disabled).toBe(true);
     choose(/säljdagen/, "Ja");
     fireEvent.change(screen.getByLabelText("Säljdatum"), {
       target: { value: "2027-03-17" },
@@ -240,6 +238,34 @@ describe("SalesCertificateDialog", () => {
       },
       datum: "2027-03-17",
     });
+  });
+
+  it("says at each question left unanswered what is missing, and moves there", async () => {
+    // modern-web-guidance (forms): let the seller press the button and show what is missing, not a grey button
+    open(RABBITS, false);
+    expect(downloadButton().disabled).toBe(false);
+    const buyer = screen.getByRole("radiogroup", {
+      name: "Vet du köparens namn och adress?",
+    });
+    const day = screen.getByRole("radiogroup", { name: "Vet du säljdagen?" });
+    for (const group of [buyer, day]) {
+      expect(group.getAttribute("aria-required")).toBe("true");
+    }
+    fireEvent.click(downloadButton());
+    const missing = screen.getAllByText("Svara Ja eller Nej.");
+    expect(missing).toHaveLength(2);
+    expect([buyer, day].map((g) => g.getAttribute("aria-describedby"))).toEqual(
+      missing.map((m) => m.id),
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(buyer).getByLabelText("Ja")),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    choose(/köparens namn och adress/, "Nej");
+    expect(screen.getAllByText("Svara Ja eller Nej.")).toHaveLength(1);
+    choose(/säljdagen/, "Nej");
+    expect(screen.queryByText("Svara Ja eller Nej.")).toBeNull();
+    expect(await fetched()).toEqual({ ...AHEAD, nummer: ["G1-2112"] });
   });
 
   it("prints nothing on a Ja with the buyer or the day left empty, and says what to do", async () => {
@@ -330,7 +356,14 @@ describe("SalesCertificateDialog", () => {
     contact(null);
     open();
     screen.getByText("070-000 00 00, kim@example.com");
-    expect(downloadButton().disabled).toBe(true); // an answer first
+    fireEvent.click(downloadButton()); // an answer first, said at the question
+    const question = screen.getByRole("radiogroup", {
+      name: /kontaktuppgifter/,
+    });
+    expect(question.getAttribute("aria-describedby")).toBe(
+      screen.getByText("Svara Ja eller Nej.").id,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(
       screen.getByRole("link", { name: "Min profil" }).getAttribute("href"),
     ).toBe("/stamboken/profil");

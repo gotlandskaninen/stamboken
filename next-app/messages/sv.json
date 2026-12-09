@@ -375,6 +375,7 @@
       "buyerNr": "Medl./bes.nr, om sådant finns",
       "dayKnownQuestion": "Vet du säljdagen?",
       "day": "Säljdatum",
+      "answerMissing": "Svara Ja eller Nej.",
       "buyerMissing": "Fyll i köparens namn och postadress, eller välj Nej så fyller ni i dem för hand.",
       "dayMissing": "Fyll i säljdatumet, eller välj Nej så fyller ni i det för hand.",
       "unknownHint": "Det du inte vet blir en ruta att skriva i på beviset. Köparen kryssar själv i rutorna och skriver sin e-post och telefon.",
