@@ -97,6 +97,9 @@ html, body { background:#E6E3DC; } @media print { html, body { background:#fff; 
 .a4slip + .a4slip { break-before: page; }
 /* A name may be 50 characters; the box holds about 40, so a longer one ends in an ellipsis inside it. */
 .a4slip .kname { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* The seller's printed contact the same way: one line inside its box, an ellipsis where it is longer. The clip needs
+   room for Å's ring and g's tail: 1.4 lines high, moved down by the added half-leading so the baseline stays put. */
+.a4slip .line .w { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.4; bottom:.66mm; }
 /* WeasyPrint (65 to 70) lays out a few things unlike Chrome, which the design was measured in; these give Chrome's geometry.
    It does not blockify inline-flex items or an <i> in a flex row. It sizes an inline-block as if a negative margin
    were positive, so neighbouring boxes share one border by dropping the left one instead of overlapping (6.12 mm is
@@ -125,8 +128,9 @@ html, body { background:#E6E3DC; } @media print { html, body { background:#fff; 
 {% for rabbit in sheet %}<div class="krow"><div class="kn"><div class="kname">{{ rabbit.number }}</div></div><div class="kname">{{ rabbit.name }}</div></div>{% endfor %}
 </div>
 <div class="sec"><span class="no">02</span>Säljare<span class="fill"></span></div>
-<div class="three wide1" data-a="saljare"><div class="line"><span class="l">Säljarens namn</span><span class="w" data-a="s_namn">{{ seller }}</span></div><div class="lc" data-a="s_tel"><span class="l">Telefon, frivilligt</span><div class="ltbox"></div></div><div class="line"><span class="l">Besättningsnummer</span><span class="w" data-a="s_nr">{{ herd }}</span></div></div>
-<div class="three addr" data-a="saljare_kontakt"><div class="line"><span class="l">Postadress (gata, postnummer och ort), frivilligt</span><span class="w" data-a="s_addr"></span></div><div class="line"><span class="l">E-post, frivilligt</span><span class="w" data-a="s_mail"></span></div></div>
+{# The seller's row has no boxes, so every label sits inside its line, the phone too (the label rule of 2026-11-18, drift 1fbd334) #}
+<div class="three wide1" data-a="saljare"><div class="line"><span class="l">Säljarens namn</span><span class="w" data-a="s_namn">{{ seller.name }}</span></div><div class="line"><span class="l">Telefon, frivilligt</span><span class="w" data-a="s_tel">{{ seller.phone }}</span></div><div class="line"><span class="l">Besättningsnummer</span><span class="w" data-a="s_nr">{{ herd }}</span></div></div>
+<div class="three addr" data-a="saljare_kontakt"><div class="line"><span class="l">Postadress (gata, postnummer och ort), frivilligt</span><span class="w" data-a="s_addr">{{ seller.address }}</span></div><div class="line"><span class="l">E-post, frivilligt</span><span class="w" data-a="s_mail">{{ seller.email }}</span></div></div>
 <div class="sec"><span class="no">03</span>Köpare<small>Är köparen under 18 år skrivs vårdnadshavaren in som köpare.</small><span class="fill"></span></div>
 <div class="three" data-a="kopare"><div class="lc hl" data-a="k_namn"><span class="l">Köparens namn</span><div class="ltbox"></div></div><div class="lc hl" data-a="k_nr"><span class="l" style="white-space:nowrap;text-align:right">Medl./bes.nr, om sådant finns</span>{{ comb(5, true) }}</div></div>
 <div class="line hl"><span class="l">Postadress (gata, postnummer och ort)</span><span class="w" data-a="k_addr"></span></div>
@@ -135,7 +139,7 @@ html, body { background:#E6E3DC; } @media print { html, body { background:#fff; 
 <div class="three contact"><div class="line hl"><span class="l">E-post, om du kryssat ja ovan</span><span class="w" data-a="k_mail"></span></div><div class="line hl"><span class="l">Telefon, om du kryssat ja ovan</span><span class="w" data-a="k_tel"></span></div></div>
 <div class="secrow"><div class="sec"><span class="no">04</span>Försäljning<span class="fill"></span></div><div class="lc" data-a="f_datum"><span class="l">Säljdatum<br>t.ex. 2027-03-17</span>{{ comb(4) }}<span class="dash">–</span>{{ comb(2) }}<span class="dash">–</span>{{ comb(2) }}</div></div>
 <div class="signs"><div><div class="w hl" data-a="s_saljare"><span class="l">Säljarens underskrift</span></div></div><div><div class="w hl" data-a="s_kopare"><span class="l">Köparens underskrift</span></div></div></div>
-<div class="note" data-a="note">Säljaren registrerar ägarbytet i Stamboken. Ingenting behöver skickas in.</div>
+<div class="note" data-a="note">Köparen behåller beviset. Säljaren registrerar försäljningen i Stamboken Online, och då behöver ingenting skickas in. Har försäljningen inte registrerats inom två veckor kan köparen fota beviset och mejla det till stamboken@gotlandskaninen.se.</div>
 <div class="info" data-a="info">
 {# A sheet with a rabbit that has no intyg does not say it follows the rabbit (Jonas 2026-12-06, #442) #}
 <p>{% if sheet|selectattr("intyg")|list|length == sheet|length %}<b>Intyget följer kaninen, beviset visar ditt köp.</b> {% endif %}Säljs den vidare eller dör den, mejla stamboken@gotlandskaninen.se (dödsmånad, slaktad eller ej).</p>

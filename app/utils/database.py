@@ -84,8 +84,10 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # inbox_document.straighten (61), individual.certificate_date, the day of the first certificate (62) + the
 # unread mail in the mailbox's spam, gmail_sync.spam_unread (63) + a buyer's request to the seller, sale_request (64)
 # + the queue item a request was made from, sale_request.inbox_item_id (65) + the key that lets a retry of a
-# registration find its rabbit, individual.registration_key (66).
-CURRENT_SCHEMA_VERSION = 66
+# registration find its rabbit, individual.registration_key (66) + the seller's choice to print their contact on a
+# sales certificate, hbuser.contact_on_bevis, and the main member's yes for the family,
+# membership.bevis_family_allowed_by (67).
+CURRENT_SCHEMA_VERSION = 67
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -312,6 +314,10 @@ class Membership(BaseModel):
     bank_account_type = CharField(max_length=10, null=True)
     bank_account_number = TextField(null=True)
     bank_name = TextField(null=True)
+    # The main member who let the household's family members print its contact (the household's address, the main
+    # member's phone and e-mail) on the sales certificates they print (Jonas 2026-12-07), by person id: the yes holds
+    # only while that person is the main member, as the phone and e-mail are theirs. NULL: written by hand.
+    bevis_family_allowed_by = IntegerField(null=True)
     created_at = DateTimeField(default=datetime.now)
     updated_at = DateTimeField(default=datetime.now)
 
@@ -1340,6 +1346,9 @@ class User(BaseModel, UserMixin):
     # (stamboken #6). NULL = not chosen yet (every new account), shown as not chosen. Only she sets it, through its
     # own endpoint; anonymisation switches it off.
     name_on_check_page = BooleanField(null=True)
+    # The seller's own choice to have their phone, e-mail and postal address printed on the sales certificates they
+    # print (Jonas 2026-12-07). NULL = not chosen yet: the print dialog then asks each time.
+    contact_on_bevis = BooleanField(null=True)
 
     def update_last_active(self):
         self.last_active = datetime.now()
@@ -3594,9 +3603,14 @@ AUDITED_TABLES = {
     "color": ("color_id", [], []),
     # password_hash was dropped in schema v6 but stays snapshot-excluded as
     # belt-and-suspenders for any pre-v6 audit rows.
-    # name_on_check_page (stamboken #6): a change of only her check page choice writes no audit row, which would copy
-    # the account's name and e-mail, also when anonymisation switches it off. The app log records her own choices.
-    "hbuser": ("user_id", ["password_hash"], ["last_active", "name_on_check_page"]),
+    # name_on_check_page (stamboken #6) and contact_on_bevis: a change of only such a choice writes no audit row,
+    # which would copy the account's name and e-mail, also when anonymisation switches name_on_check_page off. The
+    # app log records her own choices. contact_on_bevis is left out of the row copies too.
+    "hbuser": (
+        "user_id",
+        ["password_hash", "contact_on_bevis"],
+        ["last_active", "name_on_check_page", "contact_on_bevis"],
+    ),
     # New in Phase 17:
     "genebank": ("genebank_id", [], []),  # name edits need a trail
     "authenticators": ("auth_id", ["auth_data"], []),
@@ -5457,6 +5471,22 @@ def migrate_65_to_66():
         ).execute()
 
 
+def migrate_66_to_67():
+    """hbuser.contact_on_bevis: the seller's choice to print their contact on sales certificates, NULL until chosen;
+    membership.bevis_family_allowed_by: the main member who let family members print the household's."""
+    with DATABASE.atomic():
+        if "bevis_family_allowed_by" not in {c.name for c in DATABASE.get_columns("membership")}:
+            DATABASE.execute_sql("ALTER TABLE membership ADD COLUMN bevis_family_allowed_by INTEGER")
+        if "contact_on_bevis" not in {c.name for c in DATABASE.get_columns("hbuser")}:  # SQLite has no IF NOT EXISTS
+            DATABASE.execute_sql("ALTER TABLE hbuser ADD COLUMN contact_on_bevis BOOLEAN")
+        # Re-attach the audit triggers with the column left out of the row copy and of change detection
+        # (AUDITED_TABLES), also when a replay finds the column already there. Idempotent.
+        _create_audit_table_and_triggers()
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=67, comment="hbuser.contact_on_bevis, membership.bevis_family_allowed_by", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -5994,6 +6024,7 @@ MIGRATIONS = {
     (63, 64): migrate_63_to_64,  # sale_request
     (64, 65): migrate_64_to_65,  # sale_request.inbox_item_id
     (65, 66): migrate_65_to_66,  # individual.registration_key
+    (66, 67): migrate_66_to_67,  # hbuser.contact_on_bevis, membership.bevis_family_allowed_by
 }
 
 

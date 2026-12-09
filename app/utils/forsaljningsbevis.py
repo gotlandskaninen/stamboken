@@ -12,12 +12,13 @@ _TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "certific
 # nosemgrep: python.flask.security.xss.audit.direct-use-of-jinja2.direct-use-of-jinja2
 _ENV = Environment(loader=FileSystemLoader(str(_TEMPLATE_DIR)), autoescape=True)
 
-# Rabbits on one sheet: five leave 6 mm above the buyer information, a sixth runs into it (test_forsaljningsbevis).
+# Rabbits on one sheet: five leave 3 mm above the buyer information, a sixth runs into it (test_forsaljningsbevis).
 PER_SHEET = 5
 
 
 def html(sheets, seller, herd):
-    """The page: one sheet per list of {"number", "name", "intyg"}, where intyg says whether the rabbit has one."""
+    """The page: one sheet per list of {"number", "name", "intyg"}, where intyg says whether the rabbit has one.
+    `seller` is {"name", "phone", "email", "address"}, the person who prints it."""
     return _ENV.get_template("forsaljningsbevis.html").render(sheets=sheets, seller=seller, herd=herd)
 
 

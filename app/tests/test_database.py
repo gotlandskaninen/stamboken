@@ -1766,6 +1766,40 @@ class TestDatabaseMigration(DatabaseTest):
         db.check_migrations()
         self.assertEqual(shape(), fresh)
 
+    def test_replay_66_to_67_adds_the_bevis_choices(self):
+        """A database at 66, with individual.registration_key (#449), gets hbuser.contact_on_bevis and
+        membership.bevis_family_allowed_by as a fresh bootstrap, twice over, and keeps the choice out of the audit."""
+        if not isinstance(db.DATABASE, db.PostgresqlDatabase):
+            self.skipTest("column introspection requires PostgreSQL")
+        self.addCleanup(db.check_migrations)
+
+        def shape():
+            return {
+                (table, c.name, c.data_type, c.null)
+                for table in ("hbuser", "membership", "individual")
+                for c in db.DATABASE.get_columns(table)
+                if c.name in ("contact_on_bevis", "bevis_family_allowed_by", "registration_key")
+            }
+
+        fresh = shape()
+        self.assertEqual(len(fresh), 3)
+        db.DATABASE.execute_sql("ALTER TABLE hbuser DROP COLUMN contact_on_bevis")
+        db.DATABASE.execute_sql("ALTER TABLE membership DROP COLUMN bevis_family_allowed_by")
+        rewind_migrations(67)
+
+        db.check_migrations()
+
+        self.assertEqual(self._max_schema_version(), 67)
+        self.assertEqual(shape(), fresh)
+        rewind_migrations(67)  # idempotent: the columns are there already
+        db.check_migrations()
+        self.assertEqual(shape(), fresh)
+        trigger = db.DATABASE.execute_sql(
+            "SELECT pg_get_triggerdef(oid) FROM pg_trigger "
+            "WHERE tgrelid = 'hbuser'::regclass AND tgname = 'audit_trigger'"
+        ).fetchone()[0]
+        self.assertIn("contact_on_bevis", trigger)  # left out of the row copy and of change detection again
+
     def test_registration_key_is_never_in_as_dict(self):
         """The key is stored, but Individual.as_dict (every API response) leaves it out."""
         ind = self.individuals[0]

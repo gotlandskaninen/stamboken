@@ -8,6 +8,8 @@ import { PubliceringClient } from "./PubliceringClient";
 import { PersonerClient } from "./PersonerClient";
 import { NotisClient } from "./NotisClient";
 import { IntygareClient } from "./IntygareClient";
+import { BevisKontaktClient } from "./BevisKontaktClient";
+import type { BevisProfile } from "@/redux/api/apiSlice";
 import type { Me, MyMembership } from "./types";
 import styles from "./profil.module.css";
 
@@ -38,7 +40,7 @@ function InfoCard({ children }: { children: React.ReactNode }) {
 
 export default async function ProfilPage() {
   const user = await requireUser();
-  const [me, myMembership, notice, checkPage] = await Promise.all([
+  const [me, myMembership, notice, checkPage, bevis] = await Promise.all([
     fetchOr404Null<Me>("/v2/members/me"),
     fetchOr404Null<MyMembership>("/v2/my-membership"),
     // Everyone has notices, member record or not; a failure just hides the card.
@@ -47,6 +49,10 @@ export default async function ProfilPage() {
     ),
     // Everyone who can issue a certificate has the choice; a failure just hides the card.
     fetchApi<{ show: boolean | null }>("/v2/certificates/check-page-name", {
+      forceProd: true,
+    }).catch(() => null),
+    // Everyone who can sell has the choice; a failure just hides the card.
+    fetchApi<BevisProfile>("/v2/forsaljningsbevis/kontakt", {
       forceProd: true,
     }).catch(() => null),
   ]);
@@ -110,6 +116,9 @@ export default async function ProfilPage() {
                 user.is_admin ||
                 user.is_manager ||
                 user.is_owner) && <IntygareClient initial={checkPage.show} />}
+            {bevis && (user.is_admin || user.is_manager || user.is_owner) && (
+              <BevisKontaktClient profile={bevis} />
+            )}
           </div>
         </div>
       </div>

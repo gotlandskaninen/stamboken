@@ -7,6 +7,11 @@ test.describe("Försäljningsbevis", () => {
   test("säljaren laddar ner ett förtryckt bevis från kaninens sida", async ({
     page,
   }) => {
+    // The seller's choice in Min profil, so that the dialog does not stop to ask (its own tests cover the question)
+    const val = await page.request.put("/api/v2/forsaljningsbevis/kontakt", {
+      data: { show: true },
+    });
+    expect(val.status()).toBe(200);
     await page.goto("/stamboken/individ/G1274-2311");
     await page.getByRole("button", { name: "Fler åtgärder" }).click();
     await page

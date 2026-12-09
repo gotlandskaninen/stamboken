@@ -9,12 +9,19 @@ import {
   DialogActions,
   DialogContent,
   FormControlLabel,
+  Radio,
+  RadioGroup,
   useMediaQuery,
 } from "@mui/material";
+import NextLink from "next/link";
 import { useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
-import { useFetchHerdQuery } from "@/redux/api/apiSlice";
+import { useUser } from "@/lib/user-context";
+import {
+  useFetchBevisContactQuery,
+  useFetchHerdQuery,
+} from "@/redux/api/apiSlice";
 
 interface SalesCertificateDialogProps {
   open: boolean;
@@ -69,6 +76,38 @@ export function SalesCertificateDialog({
         ),
     [data],
   );
+  // The seller's contact: their choice in Min profil, or else asked here for this certificate (Jonas 2026-12-07)
+  const contactQuery = useFetchBevisContactQuery(herd, {
+    skip: !open || demo,
+    refetchOnMountOrArgChange: true,
+  });
+  // The account the page was opened for: a fetch that answers for another (a login changed in another tab, then
+  // a retry or refetch) blocks printing until the page is reloaded.
+  // As the herd: the account at opening, kept if a refresh changes the page's user while the dialog stays open
+  const user = useUser(); // the dialog lives in the dashboard, under its UserProvider
+  const [pageAccount] = React.useState(user.id);
+  const contact = contactQuery.data;
+  const otherAccount = !!contact && contact.saljare !== pageAccount;
+  const contactLines = contact
+    ? [
+        contact.kontakt.phone,
+        contact.kontakt.email,
+        contact.kontakt.address,
+      ].filter(Boolean)
+    : [];
+  // Asked only for the seller's own contact, and only when there is some: an organisation's is printed always, a
+  // household's by the main member's choice
+  const ask =
+    contact?.kalla === "egen" &&
+    contact.show === null &&
+    contactLines.length > 0;
+  // An answer belongs to the account it was given for: a refetch that shows another account asks again
+  const [given, setGiven] = React.useState<{
+    value: "ja" | "nej";
+    saljare: number;
+  } | null>(null);
+  const answer =
+    given && given.saljare === contact?.saljare ? given.value : null;
   // The caller mounts the dialog per opening, so each starts from the rabbit it was opened from.
   const [chosen, setChosen] = React.useState<string[]>([individualNumber]);
 
@@ -106,6 +145,9 @@ export function SalesCertificateDialog({
         `/api/v2/forsaljningsbevis.pdf?${new URLSearchParams([
           ["besattning", herd],
           ...ordered.map((n) => ["nummer", n]),
+          // the account the dialog showed: the server refuses after a change of login (409)
+          ["saljare", String(pageAccount)],
+          ...(ask && answer ? [["kontakt", answer]] : []),
         ])}`,
         { credentials: "include" },
       );
@@ -207,6 +249,101 @@ export function SalesCertificateDialog({
             ))}
           </fieldset>
         )}
+        {!demo &&
+          contact &&
+          (contact.kalla !== "egen" || contactLines.length > 0) && (
+            <Box sx={{ mt: 2.5 }} data-testid="bevis-contact">
+              {ask ? (
+                <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+                  <Box
+                    component="legend"
+                    sx={{ fontSize: 14.5, fontWeight: 600, mb: 0.5 }}
+                  >
+                    {t("individual.bevis.contactQuestion")}
+                  </Box>
+                  <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
+                    {contactLines.join(", ")}
+                  </Box>
+                  <RadioGroup
+                    row
+                    value={answer ?? ""}
+                    onChange={(e) =>
+                      contact &&
+                      setGiven({
+                        value: e.target.value as "ja" | "nej",
+                        saljare: contact.saljare,
+                      })
+                    }
+                  >
+                    <FormControlLabel
+                      value="ja"
+                      control={<Radio />}
+                      label={t("individual.bevis.contactYes")}
+                    />
+                    <FormControlLabel
+                      value="nej"
+                      control={<Radio />}
+                      label={t("individual.bevis.contactNo")}
+                    />
+                  </RadioGroup>
+                  <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
+                    {t("individual.bevis.contactEveryTime")}{" "}
+                    <NextLink href="/stamboken/profil">
+                      {t("individual.bevis.profile")}
+                    </NextLink>
+                    .
+                  </Box>
+                </fieldset>
+              ) : contact.kalla === "egen" ? (
+                <Box sx={{ fontSize: 13.5, color: "var(--sb-ink-2)" }}>
+                  {t(
+                    contact.show
+                      ? "individual.bevis.contactOn"
+                      : "individual.bevis.contactOff",
+                  )}{" "}
+                  <NextLink href="/stamboken/profil">
+                    {t("individual.bevis.changeInProfile")}
+                  </NextLink>
+                </Box>
+              ) : (
+                <Box sx={{ fontSize: 13.5, color: "var(--sb-ink-2)" }}>
+                  {t(
+                    contact.kalla === "organisation"
+                      ? "individual.bevis.contactOrganisation"
+                      : contact.show
+                        ? "individual.bevis.contactHouseholdOn"
+                        : "individual.bevis.contactHouseholdOff",
+                  )}
+                </Box>
+              )}
+            </Box>
+          )}
+        {!demo && otherAccount && (
+          <Alert
+            severity="error"
+            sx={{ mt: 2 }}
+            data-testid="bevis-other-account"
+          >
+            {t("individual.bevis.otherAccount")}
+          </Alert>
+        )}
+        {!demo && contactQuery.isError && (
+          <Alert
+            severity="error"
+            sx={{ mt: 2 }}
+            action={
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                onClick={() => contactQuery.refetch()}
+              >
+                {t("common.retry")}
+              </button>
+            }
+          >
+            {t("individual.bevis.contactLoadError")}
+          </Alert>
+        )}
         {failed && (
           <Alert severity="error" sx={{ mt: 2 }} data-testid="bevis-error">
             {failed}
@@ -237,7 +374,14 @@ export function SalesCertificateDialog({
             className="sb-btn"
             style={{ justifyContent: "center" }}
             onClick={download}
-            disabled={!ordered.length || busy}
+            disabled={
+              !ordered.length ||
+              busy ||
+              !contact || // the account the dialog shows: the server prints for no other
+              otherAccount ||
+              contactQuery.isFetching || // a choice changed in Min profil since the last opening
+              (ask && !answer)
+            }
           >
             {busy ? t("common.loading") : t("individual.bevis.download")}
           </button>

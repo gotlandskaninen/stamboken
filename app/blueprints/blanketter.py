@@ -6,19 +6,30 @@ Ops put the files under PRIVATE_UPLOAD_FOLDER/blanketter/ (docs/blanketter.md): 
 and keeps the address. The pre-filled sales certificate (#340) is made here from the register.
 """
 
+import logging
 import os
 
 import utils.forsaljningsbevis as forsaljningsbevis
 import utils.inbox as inbox
 import utils.settings as settings
-from flask import Blueprint, current_app, make_response, request, send_file
+from flask import Blueprint, current_app, jsonify, make_response, request, send_file
 from flask_login import current_user
-from utils.database import OUTSIDE_GENEBANK_HERDS, Herd, Individual, not_voided, snapshot_read
-from utils.herd_contact import herd_contact
+from utils.database import (
+    DB_PROXY,
+    OUTSIDE_GENEBANK_HERDS,
+    Herd,
+    Individual,
+    Member,
+    Membership,
+    User,
+    not_voided,
+    snapshot_read,
+)
 
 from .common import json_login_required, log_export, problem
 
 blanketter_bp = Blueprint("blanketter", __name__, url_prefix="/api/v2")
+logger = logging.getLogger("herdbook.blanketter")
 
 # Rabbits in one download: a market day's sales to one buyer, not the whole register.
 MAX_RABBITS = 30
@@ -91,8 +102,16 @@ def forsaljningsbevis_pdf():
         return problem(400, "Ogiltig begäran", "Ange besättningen som kaninerna valdes i.")
     # The right, the herd and its contact from one snapshot: a sale meanwhile cannot give one herd's right and
     # another's seller.
+    # The dialog names the account it showed: after a change of login in the same browser, nothing is printed for
+    # another account, neither by its saved choice nor by an answer given for the first.
+    if not request.args.get("saljare"):
+        return problem(400, "Ogiltig begäran", "Ladda om sidan och försök igen.")
+    if request.args.get("saljare") != str(current_user.id):
+        return _another_account()
     with snapshot_read():
-        refused, (rabbits, seller, herd) = _sellable(numbers, request.args.get("besattning"))
+        refused, (rabbits, seller, herd) = _sellable(
+            numbers, request.args.get("besattning"), request.args.get("kontakt")
+        )
     if refused:
         return refused
     sheet = [
@@ -114,15 +133,16 @@ def forsaljningsbevis_pdf():
     return response
 
 
-def _sellable(numbers, listed_in):
-    """(problem, (rabbits, the seller's name, the herd code)): only rabbits the user may sell, alive and in one herd
-    that can be a seller, the herd `listed_in` that the seller chose them from."""
+def _sellable(numbers, listed_in, answer):
+    """(problem, (rabbits, the seller, the herd code)): only rabbits the user may sell, alive and in one herd that
+    can be a seller, the herd `listed_in` that the seller chose them from."""
     nothing = (None, None, None)
     found = Individual.select().where(Individual.number.in_(numbers), not_voided())  # a voided litter slot is none
     rabbits = {i.number: i for i in found}
     # The same right as the sale itself (User.can_transfer); an unknown number gets the same answer, so that the
     # address tells no one which numbers exist.
-    if any(n not in rabbits or not current_user.can_transfer(rabbits[n].id) for n in numbers):
+    user = User.get_by_id(current_user.id)  # the rights as they stand in this snapshot, not at the request's start
+    if any(n not in rabbits or not user.can_transfer(rabbits[n].id) for n in numbers):
         return problem(
             403, "Åtkomst nekad", "Du kan bara skriva ut försäljningsbevis för kaniner du kan sälja."
         ), nothing
@@ -139,5 +159,160 @@ def _sellable(numbers, listed_in):
     herd = herds[0]
     if herd.herd in OUTSIDE_GENEBANK_HERDS:
         return problem(400, "Ogiltig begäran", "Kaninen står inte i en besättning som kan vara säljare."), nothing
-    seller = herd_contact(herd).rows["name"].value or ""  # the herd's contact; an empty line is written by hand
-    return None, (rabbits, seller, herd.herd)
+    return None, (rabbits, _seller(herd, answer)["seller"], herd.herd)
+
+
+def _another_account():
+    return problem(409, "Annan inloggning", "Du är inloggad som någon annan än när sidan öppnades. Ladda om sidan.")
+
+
+def _person():
+    """The person who prints: their own person row (an account has at most one, idx_member_user_unique)."""
+    return Member.get_or_none(Member.user == current_user.id, Member.end_date.is_null(True))
+
+
+NO_CONTACT = {"phone": "", "email": "", "address": ""}
+
+
+def _seller(herd, answer=None):
+    """Who a certificate for `herd` names as the seller and whose contact it prints (Jonas 2026-12-07):
+
+    - "organisation": a herd of a legal person. The organisation is the seller, with its contact, always: it is no
+      personal data. Whoever prints signs for it.
+    - "hushall": a family member of the herd's household. Their own name, and the household's contact when the main
+      member allows it in Min profil; until then it is written by hand.
+    - "egen": anyone else, the main member too. Their own name, and their own contact by their own choice in Min
+      profil, or else by the dialog's `answer` ("ja").
+
+    Returns {"kalla", "show", "seller"}; `show` is the choice that decides, None while nobody has made it."""
+    household = herd.membership if herd.membership_id else None
+    person = _person()
+    name = (current_user.fullname or "").strip() or (person.display_name if person else "")
+    if household and household.organization_name:
+        seller = {"name": household.organization_name, **_household_contact(household)}
+        return {"kalla": "organisation", "show": True, "seller": seller}
+    if household and person and person.membership_id == household.id and person.role == "familjemedlem":
+        show = _family_allowed(household)
+        return {
+            "kalla": "hushall",
+            "show": show,
+            "seller": {"name": name, **(_household_contact(household) if show else NO_CONTACT)},
+        }
+    show = current_user.contact_on_bevis
+    printed = show if show is not None else answer == "ja"
+    return {"kalla": "egen", "show": show, "seller": {"name": name, **(_contact(person) if printed else NO_CONTACT)}}
+
+
+def _main_member(household):
+    return Member.get_or_none(
+        Member.membership == household.id, Member.role == "huvudmedlem", Member.end_date.is_null(True)
+    )
+
+
+def _family_allowed(household):
+    """The main member's yes for the family holds only while they are the main member: the phone and e-mail printed
+    are theirs, so a new main member starts from no."""
+    main = _main_member(household)
+    return bool(main and household.bevis_family_allowed_by == main.id)
+
+
+def _household_contact(household):
+    """A household's or an organisation's contact: its postal address, and the main member's phone and e-mail (an
+    organisation's main row holds its own)."""
+    main = _main_member(household)
+    return {
+        "phone": (main.phone if main else None) or "",
+        "email": (main.email if main else None) or "",
+        "address": _address(household),
+    }
+
+
+def _contact(person):
+    """A seller's own phone, e-mail and postal address; what is missing is an empty line. The postal address is the
+    household's, which only its main member gives out: a family member's goes by the main member's yes ("hushall"),
+    and a keeper's row sits in the main member's membership, whose address is the main member's home."""
+    return {
+        "phone": (person.phone if person else None) or "",
+        "email": (person.email if person else None) or current_user.email or "",
+        "address": _address(person.membership) if person and person.role == "huvudmedlem" else "",
+    }
+
+
+def _address(household):
+    town = " ".join(filter(None, (household.postal_code, household.city)))
+    return ", ".join(filter(None, (household.address, town)))
+
+
+def _may_print_for(herd, user):
+    """The right to sell in a herd, as User.can_transfer has it for a rabbit in it."""
+    if user.is_admin or herd.genebank_id in (user.is_manager or []):
+        return True
+    return herd.herd not in OUTSIDE_GENEBANK_HERDS and herd.id in user.effective_herd_ids()
+
+
+# [Next.js] The print dialog (?besattning=G1) and Min profil (no herd): whose contact a certificate prints, the
+# choices that decide it, and the seller's own and the main member's for the family.
+@blanketter_bp.route("/forsaljningsbevis/kontakt", methods=["GET", "PUT"])
+@json_login_required
+def forsaljningsbevis_kontakt():
+    """`show` is null until chosen. The dialog asks the seller only for their own contact ("egen")."""
+    person = _person()
+    if request.method == "PUT":
+        body = request.get_json(silent=True) or {}
+        if body.get("saljare", current_user.id) != current_user.id:  # a page left from before a change of login
+            return _another_account()
+        if "familj" in body:  # the main member's choice for the household's family members
+            family = body["familj"]
+            if not isinstance(family, bool):
+                return problem(400, "Ogiltig begäran", "familj måste vara true eller false.")
+            with DB_PROXY.atomic():
+                # The membership first, then the person, as matrikel.swap_main_member locks them: a swap of main
+                # member waits, and the person is read again under the lock.
+                found = _person()
+                if found:
+                    Membership.select().where(Membership.id == found.membership_id).for_update().get()
+                me = found and Member.get_or_none(
+                    Member.id == found.id, Member.role == "huvudmedlem", Member.end_date.is_null(True)
+                )
+                if not me:
+                    return problem(403, "Åtkomst nekad", "Bara huvudmedlemmen bestämmer för familjemedlemmarna.")
+                allowed_by = me.id if family else None
+                Membership.update(bevis_family_allowed_by=allowed_by).where(Membership.id == me.membership_id).execute()
+            logger.info(f"User:{current_user.id} set the family's bevis contact {family} for {me.membership_id}")
+        else:
+            show = body.get("show")
+            if not isinstance(show, bool):
+                return problem(400, "Ogiltig begäran", "show måste vara true eller false.")
+            User.update(contact_on_bevis=show).where(User.id == current_user.id).execute()
+            logger.info(f"User:{current_user.id} set contact_on_bevis={show}")  # the audit log leaves the choice out
+            current_user.contact_on_bevis = show
+        person = _person()
+    code = request.args.get("besattning")
+    if code:  # the dialog: what a certificate for this herd prints
+        with snapshot_read():  # the right, the person and the contact from one snapshot, as for the PDF
+            herd = Herd.get_or_none(Herd.herd == code)
+            if herd is None or not _may_print_for(herd, User.get_by_id(current_user.id)):
+                return problem(403, "Åtkomst nekad", "Du kan bara skriva ut försäljningsbevis för dina besättningar.")
+            found = _seller(herd)
+            # what would be printed: the household's only when allowed, one's own always (to answer the question)
+            kontakt = _contact(_person()) if found["kalla"] == "egen" else {k: found["seller"][k] for k in NO_CONTACT}
+        return jsonify({"kalla": found["kalla"], "show": found["show"], "saljare": current_user.id, "kontakt": kontakt})
+    household = person.membership if person else None
+    return jsonify(
+        {
+            "show": current_user.contact_on_bevis,
+            "kontakt": _contact(person),
+            "saljare": current_user.id,
+            "roll": person.role if person else None,
+            "organisation": bool(household and household.organization_name),
+            "familj": _family_allowed(household) if household else False,
+            "har_familj": bool(household)
+            and Member.select()
+            .where(
+                Member.membership == household.id,
+                Member.role == "familjemedlem",
+                Member.end_date.is_null(True),
+            )
+            .exists(),
+        }
+    )

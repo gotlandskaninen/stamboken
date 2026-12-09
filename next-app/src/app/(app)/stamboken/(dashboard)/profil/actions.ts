@@ -287,3 +287,45 @@ export async function setNameOnCheckPage(
     throw e;
   }
 }
+
+export async function setContactOnBevis(
+  show: boolean,
+  saljare: number,
+): Promise<{ ok: true; show: boolean | null } | { ok: false; error: string }> {
+  try {
+    const res = await fetchApi<{ show: boolean | null }>(
+      "/v2/forsaljningsbevis/kontakt",
+      // The certificate is printed from production: the choice is saved there, also from the demo.
+      // saljare: the account the page showed; refused after a change of login in another tab
+      {
+        method: "PUT",
+        body: JSON.stringify({ show, saljare }),
+        forceProd: true,
+      },
+    );
+    revalidatePath("/stamboken/profil");
+    return { ok: true, show: res.show };
+  } catch (e) {
+    if (e instanceof ApiError) return { ok: false, error: e.detail };
+    throw e;
+  }
+}
+
+/** The main member's choice to let the household's family members print its contact on sales certificates. */
+export async function setFamilyContactOnBevis(
+  familj: boolean,
+  saljare: number,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await fetchApi("/v2/forsaljningsbevis/kontakt", {
+      method: "PUT",
+      body: JSON.stringify({ familj, saljare }),
+      forceProd: true,
+    });
+    revalidatePath("/stamboken/profil");
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof ApiError) return { ok: false, error: e.detail };
+    throw e;
+  }
+}

@@ -34,6 +34,10 @@ vi.mock(
   "@/app/(app)/stamboken/(dashboard)/profil/IntygareClient",
   stub("IntygareClient"),
 );
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/profil/BevisKontaktClient",
+  stub("BevisKontaktClient"),
+);
 vi.mock("@/app/(app)/stamboken/(dashboard)/profil/PubliceringClient", () => ({
   PubliceringClient: () => <p>Koharen-frågan</p>,
 }));
