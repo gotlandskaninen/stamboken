@@ -78,15 +78,19 @@ function Choice({
   const { showSnackbar } = useSnackbar();
   // the first choice swaps the two buttons for a switch: focus follows to the switch instead of the page
   const toggle = useRef<HTMLInputElement>(null);
-  const [chosen, setChosen] = useState(false);
+  const focusSwitch = useRef(false);
   useEffect(() => {
-    if (chosen) toggle.current?.focus();
-  }, [chosen]);
+    // after the save: the switch is disabled while it runs, and a disabled input takes no focus
+    if (focusSwitch.current && !pending && toggle.current) {
+      toggle.current.focus();
+      focusSwitch.current = false;
+    }
+  }, [value, pending]);
   const change = (next: boolean) =>
     start(async () => {
       const res = await save(next);
       if (res.ok) {
-        if (value === null) setChosen(true);
+        if (value === null) focusSwitch.current = true;
         setValue(next);
         showSnackbar("Valet är sparat", "success");
       } else {
@@ -124,7 +128,7 @@ function Choice({
       label={label}
       control={
         <Switch
-          inputRef={toggle}
+          slotProps={{ input: { ref: toggle } }}
           checked={value}
           disabled={pending}
           onChange={(e) => change(e.target.checked)}
