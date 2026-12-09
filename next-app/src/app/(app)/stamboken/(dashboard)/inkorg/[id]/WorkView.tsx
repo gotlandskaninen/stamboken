@@ -39,7 +39,7 @@ import {
   UNMASKED_FORMATS,
   checksPass,
   CLOSED_STATES,
-  DOC_STATUS_LABEL,
+  docStatusLabel,
   DOC_TYPE_LABEL,
   itemActions,
   manages,
@@ -63,10 +63,19 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import { AskBreeder } from "./AskBreeder";
-import { EscalatedSaleCard, SaleRequestFromItem } from "./SaleRequestFromItem";
+import {
+  EscalatedSaleCard,
+  OutcomeHeading,
+  SaleRequestFromItem,
+} from "./SaleRequestFromItem";
 import { ChooseHerd } from "./ChooseHerd";
 import { CertificateForm } from "./CertificateForm";
-import { MailFacts, MailThread, SenderUnconfirmed } from "./MailFacts";
+import {
+  ItemMails,
+  MailFacts,
+  MailThread,
+  SenderUnconfirmed,
+} from "./MailFacts";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
 import { SalePanel } from "./SalePanel";
@@ -112,9 +121,14 @@ function eventText(e: InboxEvent): string {
     return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${d.attested ? ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget" : ""}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
-  if (e.kind === "forsaljning") return `${label} till ${d.seller}: ${d.number}`;
+  if (e.kind === "forsaljning")
+    return d.direct // genbanksansvarig registered it at once (#450): nothing was sent
+      ? `Försäljning registrerad direkt från ${d.seller}: ${d.number}`
+      : `${label} till ${d.seller}: ${d.number}`;
   if (e.kind === "forsaljning_slut")
-    return `${label}${d.note ? `: ${d.note}` : ""}`; // a purged item's history has no note
+    return d.direct && d.note // registered at once: no request was sent to end (Jonas 2026-12-08)
+      ? d.note
+      : `${label}${d.note ? `: ${d.note}` : ""}`; // a purged item's history has no note
   if (e.kind === "fraga")
     return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
@@ -217,6 +231,8 @@ export function WorkView({
   // No role in the item's genebank: read only (the server refuses the rest anyway).
   const editable = !noRole && canEditDocuments(item, user);
   const saving = !noRole && canSave(item, user);
+  // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
+  const requesting = saving || (editable && !!item.waits_for_sales);
   const allActions = noRole ? [] : itemActions(item, user);
   const actions = allActions.filter((a) => a !== "tilldela");
   const [pending, start] = useTransition();
@@ -546,7 +562,7 @@ export function WorkView({
                         {d.individual ? ` ${d.individual}` : ""}
                       </span>
                       <span className={styles.docMeta}>
-                        {DOC_STATUS_LABEL[d.status] ?? d.status}
+                        {docStatusLabel(d)}
                         {d.waiting_for?.length
                           ? ` ${d.waiting_for.join(", ")}`
                           : ""}
@@ -712,6 +728,7 @@ export function WorkView({
           )}
 
           <QueueUndoStatus />
+          <ItemMails mails={item.mails ?? []} />
           <details className={styles.history}>
             <summary>Historik ({item.events.length})</summary>
             <ol>
@@ -944,25 +961,26 @@ export function WorkView({
                         Tolka igen
                       </button>
                     )}
-                  {doc.status === "avfardad" && (
-                    <button
-                      type="button"
-                      className="sb-btn sb-btn-secondary sb-btn-sm"
-                      disabled={pending}
-                      onClick={() =>
-                        run(() =>
-                          updateDocument(
-                            item.id,
-                            doc.id,
-                            { dismissed: false },
-                            mode,
-                          ),
-                        )
-                      }
-                    >
-                      Ångra avfärda
-                    </button>
-                  )}
+                  {doc.status === "avfardad" &&
+                    doc.sale_ended !== "godkand" && (
+                      <button
+                        type="button"
+                        className="sb-btn sb-btn-secondary sb-btn-sm"
+                        disabled={pending}
+                        onClick={() =>
+                          run(() =>
+                            updateDocument(
+                              item.id,
+                              doc.id,
+                              { dismissed: false },
+                              mode,
+                            ),
+                          )
+                        }
+                      >
+                        Ångra avfärda
+                      </button>
+                    )}
                 </div>
               )}
             </>
@@ -1039,7 +1057,9 @@ export function WorkView({
                   : item.ref_type && !reportPhoto
                     ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i kön.`
                     : item.assigned_to?.id === user.id
-                      ? "Ärendet väntar. Arbeta vidare för att spara."
+                      ? item.waits_for_sales
+                        ? "Ärendet väntar på svar på försäljningsbegäran. Köpt kanin skickar en begäran för nästa intyg. Arbeta vidare för att spara."
+                        : "Ärendet väntar. Arbeta vidare för att spara."
                       : item.assigned_to
                         ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
                         : "Ta ärendet för att spara."}
@@ -1105,9 +1125,13 @@ export function WorkView({
           ) : (doc.status === "klar" || doc.status === "avfardad") &&
             !masking ? (
             <div className={styles.card}>
-              <h2 className={styles.cardTitle}>
-                {DOC_STATUS_LABEL[doc.status]}
-              </h2>
+              <OutcomeHeading
+                itemId={item.id}
+                documentId={doc.id}
+                className={styles.cardTitle}
+              >
+                {docStatusLabel(doc)}
+              </OutcomeHeading>
               {doc.individual && (
                 <p>
                   <Link
@@ -1152,13 +1176,17 @@ export function WorkView({
           ) : masking ? (
             <>
               <div className={styles.card}>
-                <h2 className={styles.cardTitle}>
+                <OutcomeHeading
+                  itemId={item.id}
+                  documentId={doc.id}
+                  className={styles.cardTitle}
+                >
                   {digital
                     ? "Foto av ett digitalt intyg"
                     : unmasked
                       ? "Kopian på kaninen"
                       : "Dölj säljare och köpare"}
-                </h2>
+                </OutcomeHeading>
                 {digital ? (
                   <p className={styles.muted}>
                     {doc.individual} är sparad. Ett digitalt intyg finns redan i
@@ -1475,6 +1503,8 @@ export function WorkView({
               colors={colors}
               colorsByLetter={colorsByLetter}
               canSave={saving}
+              canAsk={requesting}
+              canRetract={editable}
               buyer={item.herd ?? null}
               canBuy={
                 item.genebank_id != null &&
@@ -1546,7 +1576,8 @@ export function WorkView({
                   held={doc.held_elsewhere}
                   read={doc.individual ?? ""}
                   buyer={item.herd ?? null}
-                  canAsk={saving}
+                  canAsk={requesting}
+                  canRetract={editable}
                   search={false}
                 />
               </div>

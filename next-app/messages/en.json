@@ -427,7 +427,10 @@
       "toLitters": "Open Litters in My herd",
       "onlyFor": "Only the rabbit's owner, the breeder and the genebank manager can download the certificate.",
       "notInDemo": "The certificate is not shown in the test environment.",
-      "issued": "Issued {{date}}"
+      "issued": "Issued {{date}}",
+      "correct": "Correct the certificate",
+      "corrected": "The certificate has been corrected.",
+      "correctNote": "Correct the certificate when the breeder cannot or may not do it. The breeder remains the attester, and the new certificate gets a Corrected by line with your name."
     },
     "sexRequest": {
       "asks": "{{sender}} asks to change the sex from {{before}} to {{after}} (case {{item}}, {{date}}).",
@@ -611,6 +614,8 @@
     "certificatePaper": "Paper",
     "certificateDigital": "Digital",
     "certificateAttester": "Your name will appear on the certificate as the person who certifies it.",
+    "certificateNotAttester": "Only someone with access to the herd can issue a digital certificate, since the issuer certifies it in their own name. Choose a paper certificate, or let someone in the herd register the rabbit.",
+    "certificateNoName": "Your account has no name, and the issuer is named on the certificate as the person who certifies it. Email stamboken@gotlandskaninen.se and we will add it, or choose a paper certificate.",
     "checkPageNameHint": "You have not chosen whether your name appears on the certificate's check page. Until you do, it shows your role, for example \"Uppfödaren\" (the breeder).",
     "checkPageNameHintLink": "Choose under My profile",
     "paperCertificateNumber": "Certificate number",

@@ -158,7 +158,8 @@ Kod: `Genebank` · Legacy-manual: samma · Legacy: "Genbank", "Genbanker" · Nyt
 **Genbanksansvarig**\
 Föreningens ansvariga för en ras. Ser och kan rätta alla kaniner och besättningar i sin genbank,
 rättar besättningshistorik, numrerar om kullar och lägger in kaniner som köpts från en besättning
-utanför genbanken. Tar emot pappersintyg och årsrapporter.\
+utanför genbanken. Rättar ett digitalt intyg när uppfödaren inte kan eller får, med uppfödaren kvar som
+intygare. Tar emot pappersintyg och årsrapporter.\
 Kod: `manager` · Legacy-manual: samma · Legacy: samma, "Manager" · Nytt UI: samma
 
 **GX1 / MX1**\

@@ -160,7 +160,8 @@ export function noticeHref(
   if (
     n.kind === "forsaljning_begard" ||
     n.kind === "forsaljning_avvisad" ||
-    n.kind === "forsaljning_skickad"
+    n.kind === "forsaljning_skickad" ||
+    n.kind === "forsaljning_atertagen"
   )
     return n.herd
       ? `/stamboken/min-besattning?herd=${encodeURIComponent(n.herd)}`

@@ -29,6 +29,13 @@ test.describe("Blanketter", () => {
       storageState: { cookies: [], origins: [] },
     });
     expect((await anonym.get(url)).status()).toBe(401);
+
+    // The bevis link on the page is the public address: no session, still the PDF.
+    const publik = await lankar.nth(1).getAttribute("href");
+    expect(publik).toBe("/api/v2/blanketter/publik/forsaljningsbevis.pdf");
+    const oppen = await anonym.get(publik!);
+    expect(oppen.status()).toBe(200);
+    expect(oppen.headers()["content-type"]).toBe("application/pdf");
     await anonym.dispose();
   });
 });

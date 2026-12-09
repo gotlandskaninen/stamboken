@@ -401,7 +401,10 @@
       "toLitters": "Würfe unter Mein Bestand öffnen",
       "onlyFor": "Nur der Besitzer des Kaninchens, der Züchter und der Genbankverantwortliche können das Zertifikat herunterladen.",
       "notInDemo": "In der Testumgebung wird das Zertifikat nicht angezeigt.",
-      "issued": "Ausgestellt am {{date}}"
+      "issued": "Ausgestellt am {{date}}",
+      "correct": "Zertifikat berichtigen",
+      "corrected": "Das Zertifikat wurde berichtigt.",
+      "correctNote": "Berichtigen Sie das Zertifikat, wenn der Züchter es nicht kann oder darf. Der Züchter bleibt der Bestätigende, und das neue Zertifikat erhält die Zeile „Berichtigt von“ mit Ihrem Namen."
     },
     "sexRequest": {
       "asks": "{{sender}} bittet, das Geschlecht von {{before}} auf {{after}} zu ändern (Vorgang {{item}}, {{date}}).",
@@ -631,6 +634,8 @@
     "certificatePaper": "Papier",
     "certificateDigital": "Digital",
     "certificateAttester": "Ihr Name steht auf der Bescheinigung als die Person, die sie bestätigt.",
+    "certificateNotAttester": "Nur wer Zugang zum Bestand hat, kann eine digitale Bescheinigung ausstellen, da die ausstellende Person sie mit ihrem Namen bestätigt. Wählen Sie eine Papierbescheinigung oder lassen Sie jemanden aus dem Bestand das Kaninchen registrieren.",
+    "certificateNoName": "Ihr Konto hat keinen Namen, und wer ausstellt, steht als bestätigende Person auf der Bescheinigung. Schreiben Sie an stamboken@gotlandskaninen.se, dann tragen wir ihn ein, oder wählen Sie eine Papierbescheinigung.",
     "checkPageNameHint": "Sie haben noch nicht gewählt, ob Ihr Name auf der Prüfseite der Bescheinigung steht. Bis dahin steht dort Ihre Rolle, zum Beispiel „Uppfödaren“ (der Züchter).",
     "checkPageNameHintLink": "Wählen Sie unter Mein Profil",
     "paperCertificateNumber": "Zertifikatsnummer",

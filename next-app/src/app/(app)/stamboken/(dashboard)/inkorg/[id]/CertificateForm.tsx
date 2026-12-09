@@ -61,6 +61,8 @@ export function CertificateForm({
   colors: itemColors,
   colorsByLetter,
   canSave,
+  canAsk = canSave,
+  canRetract,
   buyer = null,
   canBuy = true,
   onSaved,
@@ -76,6 +78,10 @@ export function CertificateForm({
    */
   colorsByLetter?: Record<string, string[]> | null;
   canSave: boolean;
+  /** Köpt kanin may send a request: also while the item waits for its other requests (#450). */
+  canAsk?: boolean;
+  /** Köpt kanin may take back the item's waiting request: its handler (Jonas 2026-12-07). */
+  canRetract?: boolean;
   /** The item's herd: a bought rabbit's buyer. */
   buyer?: string | null;
   /** Whether the item may ask for a sale at all (sale_request._askable): no Köpt kanin otherwise. */
@@ -318,7 +324,8 @@ export function CertificateForm({
           held={doc.held_elsewhere ?? null}
           read={saleRead}
           buyer={buyer}
-          canAsk={canSave}
+          canAsk={canAsk}
+          canRetract={canRetract}
         />
         <div className={styles.row}>
           <button

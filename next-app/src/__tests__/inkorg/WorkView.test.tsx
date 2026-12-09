@@ -5,11 +5,11 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import { renderWithPickers as render } from "../withPickers";
 
 const actions = vi.hoisted(() => ({
   changeState: vi.fn(),
@@ -1649,6 +1649,61 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
   });
 });
 
+describe("WorkView: the item's sale requests (#450)", () => {
+  it("lets the handler ask for the next certificate while the item waits for its requests", () => {
+    const canAsk = () =>
+      (certificateForm.mock.lastCall?.[0] as { canAsk?: boolean }).canAsk;
+    const certificate = doc({ status: "ny", individual: null });
+    const waiting = { state: "vantar_uppfodare" as const };
+    render(
+      view(
+        item({ ...waiting, waits_for_sales: true, documents: [certificate] }),
+      ),
+    );
+    expect(canAsk()).toBe(true);
+    cleanup();
+    render(view(item({ ...waiting, documents: [certificate] })));
+    expect(canAsk()).toBe(false); // it waits for a question's answer
+  });
+
+  it("says how a document's sale ended, and lists what Stamboken mailed", () => {
+    const done = doc({ status: "avfardad", individual: null });
+    render(
+      view(
+        item({
+          documents: [{ ...done, sale_ended: "godkand" }],
+          mails: [
+            {
+              kind: "forsaljning.svar",
+              at: "2026-12-06T20:55:00+00:00",
+              status: "sent",
+              to: "buyer",
+              sale: "godkand",
+            },
+          ],
+        }),
+      ),
+    );
+    expect(screen.getAllByText("Försäljningen godkänd").length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText("Avfärdat")).toBeNull();
+    const mails = screen.getByRole("region", { name: "Mejl från Stamboken" });
+    expect(
+      within(mails).getByText(
+        /Kaninen är registrerad i besättningen · till köparen · skickat/,
+      ),
+    ).toBeVisible();
+    // Its sale stays, so it is not reopened (Codex 2026-12-06); a rejected one is.
+    expect(screen.queryByRole("button", { name: "Ångra avfärda" })).toBeNull();
+    cleanup();
+    render(view(item({ documents: [{ ...done, sale_ended: "avvisad" }] })));
+    expect(
+      screen.getByRole("button", { name: "Ångra avfärda" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("WorkView: a sex-change request (#368)", () => {
   const request = (sex_change: InboxDetail["sex_change"]) =>
     item({
@@ -1751,6 +1806,52 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
       "/stamboken/individ/G9002-2501?salj=1&till=G9001&datum=2025-05-14&miljo=prod",
     );
     expect(screen.queryByRole("link", { name: "Öppna statusvyn" })).toBeNull();
+  });
+
+  it("says a sale registered at once was registered, not a request ended (Jonas 2026-12-08)", () => {
+    const at = "2026-12-08T10:00:00Z";
+    const events = [
+      {
+        id: 1,
+        at,
+        kind: "forsaljning",
+        user: null,
+        detail: { direct: true, seller: "GX1", number: "G2-2501" },
+      },
+      {
+        id: 2,
+        at,
+        kind: "forsaljning_slut",
+        user: null,
+        detail: {
+          direct: true,
+          state: "godkand",
+          note: "Genbanksansvarig registrerade försäljningen direkt.",
+        },
+      },
+      {
+        id: 3,
+        at,
+        kind: "forsaljning_slut",
+        user: null,
+        detail: {
+          state: "avvisad",
+          note: "Säljaren har avvisat försäljningen.",
+        },
+      },
+    ];
+    render(view(item({ events }), boss));
+    expect(
+      screen.getByText(
+        /· Genbanksansvarig registrerade försäljningen direkt\.$/,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Försäljningsbegäran avslutad: Säljaren har avvisat/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/Försäljningsbegäran avslutad: Genbanksansvarig/),
+    ).toBeNull();
   });
 
   it("names the link that sent it in the history", () => {

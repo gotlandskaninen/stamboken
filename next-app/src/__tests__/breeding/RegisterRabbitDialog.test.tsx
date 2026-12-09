@@ -34,6 +34,15 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   uploadCertificatePhoto: () => uploadedPhoto(),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+// The signed-in user: the herd's own by default, who may attest a digital certificate
+const userNow = vi.hoisted(() => ({
+  is_owner: ["G1"] as string[] | null,
+  fullname: "Test Testsson" as string | null,
+}));
+vi.mock("@/lib/user-context", () => ({
+  useUser: () => userNow,
+  useOptionalUser: () => null, // the check page hint, as without a provider
+}));
 
 const parent = (number: string, name: string, sex: string) => ({
   number,
@@ -89,6 +98,8 @@ const suggestion = {
 };
 
 afterEach(() => {
+  userNow.is_owner = ["G1"];
+  userNow.fullname = "Test Testsson";
   cleanup();
   sessionStorage.clear();
   vi.clearAllMocks();
@@ -100,13 +111,13 @@ const back = () =>
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
 
-// The dialog's selects have no accessible name: find one by the value it shows
-const selectShowing = (text: string) =>
-  screen.getAllByRole("combobox").find((c) => c.textContent === text);
+// The dialog's selects by their labels (a required label ends in " *")
+const select = (name: "Kön" | "Intyg") =>
+  screen.getByRole("combobox", { name: (n) => n.startsWith(name) });
 
 // Digitalt is the default everywhere; the paper tests switch to Papper first
 function choosePaper() {
-  fireEvent.mouseDown(selectShowing("Digitalt")!);
+  fireEvent.mouseDown(select("Intyg"));
   fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
 }
 
@@ -130,12 +141,50 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
         genebankId={1}
       />,
     );
-    fireEvent.keyDown(selectShowing("Hona")!, { key: "ArrowDown" });
+    fireEvent.keyDown(select("Kön"), { key: "ArrowDown" });
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "Hona",
       "Hane",
     ]);
   });
+
+  it("offers the digital certificate by the mother's herd, where the server puts the new litter, and keeps a paper choice", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+      },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G9"
+        genebankId={1}
+      />,
+    );
+    // opened from G9, which is not the user's: paper until a mother says otherwise
+    expect(select("Intyg").textContent).toBe("Papper");
+    pick(/^Mor/, /Saga/); // in G1, the user's herd
+    pick(/^Far/, /Storm/);
+    const birth = screen
+      .getByRole("group", { name: /Födelsedatum/ })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(birth, { target: { value: "2025-05-10" } });
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    // Digitalt opens up, and the paper choice stays until the user changes it
+    expect(select("Intyg").textContent).toBe("Papper");
+    fireEvent.mouseDown(select("Intyg"));
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("option", { name: "Digitalt" })
+          .getAttribute("aria-disabled"),
+      ).toBeNull(),
+    );
+  }, 20000);
 
   it("asks for the litter, defaults to digital and sends no breeding_id", async () => {
     suggestIndividualNumber.mockResolvedValue({
@@ -163,7 +212,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       screen.getByRole("dialog", { name: "Lägg till kanin" }),
     ).toBeDefined();
     expect(screen.getByRole("group", { name: /Födelsedatum/ })).toBeDefined();
-    expect(selectShowing("Digitalt")).toBeDefined();
+    expect(select("Intyg").textContent).toBe("Digitalt");
 
     pick(/^Mor/, /Saga/);
     pick(/^Far/, /Storm/);
@@ -357,7 +406,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       screen.getByRole("dialog", { name: "Lägg till kanin" }),
     ).toBeDefined();
     expect(screen.getByRole("group", { name: /Födelsedatum/ })).toBeDefined();
-    expect(selectShowing("Digitalt")).toBeDefined();
+    expect(select("Intyg").textContent).toBe("Digitalt");
 
     pick(/^Mor/, /Saga/);
     pick(/^Far/, /Storm/);
@@ -477,7 +526,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
       target: { value: "Viltgrå" },
     });
-    fireEvent.mouseDown(selectShowing("Digitalt")!);
+    fireEvent.mouseDown(select("Intyg"));
     fireEvent.click(
       within(screen.getByRole("listbox")).getByRole("option", {
         name: /Papper/,
@@ -530,7 +579,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       expect(suggestIndividualNumber).toHaveBeenCalledWith(4),
     );
     expect(screen.queryByRole("combobox", { name: /^Mor/ })).toBeNull();
-    fireEvent.mouseDown(selectShowing("Digitalt")!);
+    fireEvent.mouseDown(select("Intyg"));
     const options = within(screen.getByRole("listbox"));
     for (const name of [/Digitalt/, /Papper/])
       expect(
@@ -672,7 +721,7 @@ describe("RegisterRabbitDialog with a pending registration key", () => {
         ).disabled,
       ).toBe(false),
     );
-    fireEvent.mouseDown(selectShowing("Digitalt")!);
+    fireEvent.mouseDown(select("Intyg"));
     for (const name of [/Papper/, /Digitalt/])
       expect(
         screen.getByRole("option", { name }).getAttribute("aria-disabled"),
@@ -1392,7 +1441,7 @@ describe("RegisterRabbitDialog with a photo of the paper certificate", () => {
   it("shows no photo field for Digitalt, and drops the photo when the source changes", async () => {
     await renderLitter();
     await attachCertificatePhoto();
-    fireEvent.mouseDown(selectShowing("Papper")!);
+    fireEvent.mouseDown(select("Intyg"));
     fireEvent.click(screen.getByRole("option", { name: /Digitalt/ }));
     expect(screen.queryByLabelText("Ta foto av intyget")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
