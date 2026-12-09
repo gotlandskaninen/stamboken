@@ -320,10 +320,12 @@ dokumentet. Andra poster har inte nyckeln.
   med QR-kod).
   Formatet skiljer gamla och nya intyg åt vid maskningen (Jonas 2026-12-08), och Flask avgör det
   (`WHOLE_COPY_FORMATS`). Det nya intyget (`intyg_b`) har inga rutor för säljare och köpare: kopian får
-  vara hela fotot. Alla andra format, och ett som inte är angivet, maskas innan kopian syns.
-  Det digitala (`digitalt_v2`) maskas tills Jonas har svarat, eftersom det trycker namnet på den som
-  intygar. Det gäller också foton från årsrapporten och registreringsdialogen. En årsblankett blir
-  aldrig en kopia på en kanin: bara `intyg` maskas.
+  vara hela fotot. De digitala formaten (`digitalt_v2` och `v1_pdf`, `DIGITAL_FORMATS`) blir aldrig
+  någon kopia, varken hel eller maskad: det digitala intyget finns redan i Stamboken, och fotot
+  avfärdas (Jonas 2026-12-08, samma regel som `…/spara` i #446). Alla andra format, och ett som inte
+  är angivet, maskas innan kopian syns. Det gäller också foton från årsrapporten och
+  registreringsdialogen. En årsblankett blir aldrig en kopia på en kanin: bara `intyg` maskas.
+  Har dokumentet redan en kopia svarar `PATCH` 409 på ett digitalt format: kopian tas bort först.
 - `rotation`: 0, 90, 180 eller 270 grader medurs, så att intyget står rätt.
 - `straighten`: grader medurs som fotot rätas upp med efter `rotation`, från −15 till 15 med en
   decimal; 0 för ett foto som inte rätats upp. Kopian, tolkningen och utsnittet till uppfödaren
@@ -1321,7 +1323,7 @@ maskas men inte märkas kontrollerat.
 | `mask_rects` | krävs: rektanglarna i bråkdelar av bilden vriden `rotation` + `straighten` grader. Får inte vara `null` |
 | `copy_frame` | valfritt: ramen som kopian beskärs till, i bråkdelar av samma bild, minst 0,1 bred och hög. Utelämnad eller `null`: hela fotot |
 | `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %), utom för det nya intyget (`intyg_b`): intyget visar ingen säljare eller köpare |
-| `cert_format` | valfritt: intygets format, som sparas tillsammans med kopian. Utelämnat: formatet som står på dokumentet. Det är formatet som avgör om kopian får vara hela fotot utan `no_personal_data` |
+| `cert_format` | valfritt: intygets format, som sparas tillsammans med kopian. Utelämnat: formatet som står på dokumentet. Det är formatet som avgör om kopian får vara hela fotot utan `no_personal_data`. Ett digitalt format (`digitalt_v2`, `v1_pdf`), angivet eller sparat, ger 409 och ingen kopia; en kopia som redan finns står kvar |
 | `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och ingen kopia görs, så att en flik som laddades före en rättelse inte ersätter den rättade kopian |
 | `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde |
 

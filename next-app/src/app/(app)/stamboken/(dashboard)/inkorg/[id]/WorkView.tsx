@@ -34,6 +34,7 @@ import {
   canEditDocuments,
   canSave,
   CERT_FORMAT_LABEL,
+  DIGITAL_FORMATS,
   UNMASKED_FORMATS,
   checksPass,
   CLOSED_STATES,
@@ -300,7 +301,9 @@ export function WorkView({
     formatChoice === undefined ? (doc?.cert_format ?? null) : formatChoice;
   // A new certificate is copied whole: no frame, and a black box only for what is not the certificate
   const unmasked = UNMASKED_FORMATS.includes(format ?? "");
-  const frame = unmasked ? null : copyFrame;
+  // A digital certificate's photo is never a copy (the API refuses it): it is dismissed
+  const digital = DIGITAL_FORMATS.includes(format ?? "");
+  const frame = unmasked || digital ? null : copyFrame;
   const shift = frame ? 1 : 0;
   // What a "Hitta pappret" answer is for, and what is shown now (after the render that showed it).
   // A frame moved, resized or removed meanwhile is the handler's: the answer is dropped too.
@@ -1129,9 +1132,21 @@ export function WorkView({
             <>
               <div className={styles.card}>
                 <h2 className={styles.cardTitle}>
-                  {unmasked ? "Kopian på kaninen" : "Dölj säljare och köpare"}
+                  {digital
+                    ? "Foto av ett digitalt intyg"
+                    : unmasked
+                      ? "Kopian på kaninen"
+                      : "Dölj säljare och köpare"}
                 </h2>
-                {unmasked ? (
+                {digital ? (
+                  <p className={styles.muted}>
+                    {doc.individual} är sparad. Ett digitalt intyg finns redan i
+                    Stamboken, så ett foto av det blir ingen kopia på kaninen.
+                    {doc.has_copy
+                      ? " Kopian som redan ligger på kaninen ändras inte."
+                      : " Avfärda fotot."}
+                  </p>
+                ) : unmasked ? (
                   <p className={styles.muted}>
                     {doc.individual} är sparad.
                     {redo && " Kopian på kaninen ersätts när du bekräftar."} Ett
@@ -1195,117 +1210,150 @@ export function WorkView({
                         ))}
                       </select>
                     </label>
+                    {!digital && (
+                      <>
+                        <div className={styles.row}>
+                          {unmasked ? null : copyFrame ? (
+                            <button
+                              type="button"
+                              className="sb-btn sb-btn-secondary sb-btn-sm"
+                              onClick={() => setCopyFrame(null)}
+                            >
+                              Ta bort ramen
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="sb-btn sb-btn-secondary sb-btn-sm"
+                              onClick={() => setCopyFrame(UPPER_TWO_THIRDS)}
+                            >
+                              Lägg till ram
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            disabled={rects.length >= MAX_RECTS}
+                            onClick={() => {
+                              setRects((rs) => [
+                                ...rs,
+                                { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
+                              ]);
+                              setSelectedRect(rects.length);
+                            }}
+                          >
+                            Lägg till ruta
+                          </button>
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            disabled={selectedRect === null}
+                            onClick={() => {
+                              setRects((rs) =>
+                                rs.filter((_, j) => j !== selectedRect),
+                              );
+                              setSelectedRect(null);
+                            }}
+                          >
+                            Ta bort vald ruta
+                          </button>
+                        </div>
+                        {!unmasked &&
+                          rects.length === 0 &&
+                          !crops(copyFrame) && (
+                            <label className={styles.row}>
+                              <input
+                                type="checkbox"
+                                checked={noPersonalData}
+                                onChange={(e) =>
+                                  setNoPersonalData(e.target.checked)
+                                }
+                              />
+                              Fotot visar inga säljar- eller köparuppgifter
+                            </label>
+                          )}
+                        <label className={styles.row}>
+                          <input
+                            type="checkbox"
+                            checked={matches}
+                            onChange={(e) => setMatches(e.target.checked)}
+                          />
+                          Jag har jämfört intyget med registret och de stämmer
+                        </label>
+                        {checksPass(doc) && (
+                          <p className={styles.muted}>
+                            Förslag: stämmer. Tolkningen hittade{" "}
+                            {doc.individual} och alla kontroller gick igenom.
+                          </p>
+                        )}
+                      </>
+                    )}
                     <div className={styles.row}>
-                      {unmasked ? null : copyFrame ? (
-                        <button
-                          type="button"
-                          className="sb-btn sb-btn-secondary sb-btn-sm"
-                          onClick={() => setCopyFrame(null)}
-                        >
-                          Ta bort ramen
-                        </button>
+                      {digital ? (
+                        !doc.has_copy && (
+                          <button
+                            type="button"
+                            className="sb-btn"
+                            disabled={pending}
+                            onClick={() =>
+                              run(
+                                () =>
+                                  updateDocument(
+                                    item.id,
+                                    doc.id,
+                                    // the format with it: the history says why
+                                    { cert_format: format, dismissed: true },
+                                    mode,
+                                  ),
+                                (d) => advance(d.document, true),
+                              )
+                            }
+                          >
+                            Avfärda
+                          </button>
+                        )
                       ) : (
                         <button
                           type="button"
-                          className="sb-btn sb-btn-secondary sb-btn-sm"
-                          onClick={() => setCopyFrame(UPPER_TWO_THIRDS)}
+                          className="sb-btn"
+                          disabled={
+                            pending ||
+                            drawn !== doc.id ||
+                            (!unmasked &&
+                              rects.length === 0 &&
+                              !crops(copyFrame) &&
+                              !noPersonalData)
+                          }
+                          onClick={() =>
+                            run(
+                              () =>
+                                confirmMask(
+                                  item.id,
+                                  doc.id,
+                                  rotation,
+                                  straighten,
+                                  toApiRects(rects),
+                                  frame,
+                                  mode,
+                                  !unmasked && noPersonalData,
+                                  matches,
+                                  {
+                                    stored: doc.cert_format,
+                                    chosen: formatChoice,
+                                  },
+                                ),
+                              (d) => {
+                                setRedo(false);
+                                advance(d.document);
+                              },
+                            )
+                          }
                         >
-                          Lägg till ram
+                          {unmasked
+                            ? "Bekräfta kopian och nästa"
+                            : "Bekräfta maskningen och nästa"}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        disabled={rects.length >= MAX_RECTS}
-                        onClick={() => {
-                          setRects((rs) => [
-                            ...rs,
-                            { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
-                          ]);
-                          setSelectedRect(rects.length);
-                        }}
-                      >
-                        Lägg till ruta
-                      </button>
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        disabled={selectedRect === null}
-                        onClick={() => {
-                          setRects((rs) =>
-                            rs.filter((_, j) => j !== selectedRect),
-                          );
-                          setSelectedRect(null);
-                        }}
-                      >
-                        Ta bort vald ruta
-                      </button>
-                    </div>
-                    {!unmasked && rects.length === 0 && !crops(copyFrame) && (
-                      <label className={styles.row}>
-                        <input
-                          type="checkbox"
-                          checked={noPersonalData}
-                          onChange={(e) => setNoPersonalData(e.target.checked)}
-                        />
-                        Fotot visar inga säljar- eller köparuppgifter
-                      </label>
-                    )}
-                    <label className={styles.row}>
-                      <input
-                        type="checkbox"
-                        checked={matches}
-                        onChange={(e) => setMatches(e.target.checked)}
-                      />
-                      Jag har jämfört intyget med registret och de stämmer
-                    </label>
-                    {checksPass(doc) && (
-                      <p className={styles.muted}>
-                        Förslag: stämmer. Tolkningen hittade {doc.individual}{" "}
-                        och alla kontroller gick igenom.
-                      </p>
-                    )}
-                    <div className={styles.row}>
-                      <button
-                        type="button"
-                        className="sb-btn"
-                        disabled={
-                          pending ||
-                          drawn !== doc.id ||
-                          (!unmasked &&
-                            rects.length === 0 &&
-                            !crops(copyFrame) &&
-                            !noPersonalData)
-                        }
-                        onClick={() =>
-                          run(
-                            () =>
-                              confirmMask(
-                                item.id,
-                                doc.id,
-                                rotation,
-                                straighten,
-                                toApiRects(rects),
-                                frame,
-                                mode,
-                                !unmasked && noPersonalData,
-                                matches,
-                                {
-                                  stored: doc.cert_format,
-                                  chosen: formatChoice,
-                                },
-                              ),
-                            (d) => {
-                              setRedo(false);
-                              advance(d.document);
-                            },
-                          )
-                        }
-                      >
-                        {unmasked
-                          ? "Bekräfta kopian och nästa"
-                          : "Bekräfta maskningen och nästa"}
-                      </button>
                       {redo && (
                         <button
                           type="button"

@@ -498,7 +498,7 @@ class TestNewAndOldFormats(CopyTest):
 
     def test_only_a_new_certificate_is_copied_whole_without_a_mask(self):
         item, document = self.saved_document()
-        for fmt in (None, "handskrivet", "digitalt_v2"):
+        for fmt in (None, "handskrivet", "datorskrivet"):
             with self.subTest(fmt):
                 self.assertEqual(self.patch(item, document, cert_format=fmt).status_code, 200)
                 self.assertEqual(self.mask(item, document, mask_rects=[]).status_code, 400)
@@ -570,6 +570,57 @@ class TestNewAndOldFormats(CopyTest):
         resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format=None)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertIsNone(db.InboxDocument.get_by_id(document.id).cert_format)
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+
+
+class TestDigitalCertificatePhoto(CopyTest):
+    """A digital certificate is in Stamboken already: a photo of one is never a copy, whole or masked (#463, #446)."""
+
+    BOTTOM_HALF = TestNewAndOldFormats.BOTTOM_HALF
+    patch, served = TestNewAndOldFormats.patch, TestNewAndOldFormats.served
+    MASKINGS = (
+        {"mask_rects": []},
+        {"mask_rects": TestNewAndOldFormats.BOTTOM_HALF},
+        {"mask_rects": [], "no_personal_data": True},
+        {"mask_rects": [], "copy_frame": {"x": 0, "y": 0, "w": 1, "h": 0.5}},
+    )
+
+    def refused(self, resp):
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("digitalt intyg blir ingen kopia", resp.get_json()["detail"])
+
+    def test_no_masking_makes_a_copy_and_the_handler_dismisses_the_photo(self):
+        item, document = self.saved_document()
+        for fmt in ("digitalt_v2", "v1_pdf"):
+            for body in self.MASKINGS:
+                with self.subTest(fmt=fmt, body=body):
+                    self.refused(self.mask(item, document, cert_format=fmt, **body))  # named by the masking card
+                    self.assertEqual(self.patch(item, document, cert_format=fmt).status_code, 200)
+                    self.refused(self.mask(item, document, **body))  # stored
+                    self.patch(item, document, cert_format=None)
+        self.assertIsNone(db.InboxDocument.get_by_id(document.id).public_path)
+        self.assertFalse(self.reload(item).events.where(db.InboxEvent.kind == "kopia").exists())
+        resp = self.patch(item, document, cert_format="digitalt_v2", dismissed=True)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["document"]["status"], "avfardad")
+        self.assertEqual(self.reload(item).state, "klar")
+        self.login("man")
+        self.assertEqual(self.client.get("/api/v2/individual/G1-2112/paper-certificate").status_code, 404)
+
+    def test_a_copy_made_is_neither_redone_nor_marked_as_a_digital_certificate(self):
+        item, document = self.saved_document()
+        self.assertEqual(self.mask(item, document, mask_rects=self.BOTTOM_HALF).status_code, 200)
+        path = db.InboxDocument.get_by_id(document.id).public_path
+        self.login("man")
+        self.post(f"/{item.id}/lage", state="tagen")  # reopened: its handler again
+        for fmt in ("digitalt_v2", "v1_pdf"):
+            with self.subTest(fmt):
+                self.refused(self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format=fmt))
+                resp = self.patch(item, document, cert_format=fmt)
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertIn("Ta bort kopian först", resp.get_json()["detail"])
+        stored = db.InboxDocument.get_by_id(document.id)
+        self.assertEqual((stored.public_path, stored.cert_format), (path, None))  # the copy before stays as it was
         self.assertTrue(close(self.served(), (0, 0, 0)))
 
 

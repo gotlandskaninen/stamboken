@@ -106,8 +106,12 @@ SALE_REQUEST_NOTICES = (  # utils/sale_request.py
 )
 DOC_TYPES = ("intyg", "bevis", "arsblankett", "annat")
 CERT_FORMATS = ("handskrivet", "datorskrivet", "v1_pdf", "intyg_b", "digitalt_v2")
+# The formats of a digital certificate, on screen or printed (the old app's PDF carries the digital number, cert_v1.py).
+# It is in Stamboken already: a photo of one is never saved (#446) nor copied onto the rabbit (Jonas 2026-12-08).
+DIGITAL_FORMATS = {"v1_pdf": "Utskriven PDF", "digitalt_v2": "Digitalt med QR-kod"}
+DIGITAL_COPY = "Ett foto av ett digitalt intyg blir ingen kopia på kaninen: avfärda dokumentet."
 # A new certificate has no boxes for the seller and the buyer: its copy may be the whole photo (Jonas 2026-12-08).
-# Any other format, or none, needs a frame, a box or "no_personal_data". The digital one waits for Jonas's answer.
+# Any other format, or none, needs a frame, a box or "no_personal_data".
 WHOLE_COPY_FORMATS = ("intyg_b",)
 OPENED_EVERY = timedelta(hours=1)
 PURPOSE = "syfte"  # ref_data's key on a report photo held for a purchase: "kop" (a notice's) or "inskick" (S7, to send)
@@ -967,6 +971,8 @@ def update_document(item, document, user, changes):
         raise InboxError(400, f"doc_type är en av {', '.join(DOC_TYPES)}.")
     if "cert_format" in changes and changes["cert_format"] not in (None, *CERT_FORMATS):
         raise InboxError(400, f"cert_format är null eller en av {', '.join(CERT_FORMATS)}.")
+    if document.public_path and changes.get("cert_format") in DIGITAL_FORMATS:
+        raise InboxError(409, "Kopian är gjord, och ett digitalt intyg har ingen kopia. Ta bort kopian först.")
     if document.public_path and "cert_format" in changes and _whole(changes["cert_format"]) != _whole(document):
         raise InboxError(409, "Kopian är gjord. Byt formatet med Gör om maskningen, så görs kopian om.")
     if "rotation" in changes:
@@ -1094,7 +1100,8 @@ def confirm_mask(
     the caller must be allowed to put a copy on the rabbit (may_publish). With matches_registry true the caller
     found the certificate and the registry in agreement: the rabbit's badge. Each call sets it anew, as it does the
     pair. A cert_format given is stored with the copy (none given: the stored one): a new certificate's copy may be the
-    whole photo, any other needs a frame, a box or no_personal_data. seen_cert_format is the format the caller's
+    whole photo, a digital one's is never made (DIGITAL_FORMATS), any other needs a frame, a box or no_personal_data.
+    seen_cert_format is the format the caller's
     view showed as stored: changed since, the masking is refused. Returns the copy it replaced, for the caller to
     remove after the commit.
     """
@@ -1116,6 +1123,11 @@ def confirm_mask(
         raise InboxError(409, "Kontrollera fotot mot kaninen först: Stämmer eller Rättat.")
     if seen_cert_format is not ... and seen_cert_format != document.cert_format:
         raise InboxError(409, "Intygets format har ändrats sedan sidan laddades. Ladda om sidan och maska igen.")
+    if cert_format is not ... and cert_format not in (None, *CERT_FORMATS):
+        raise InboxError(400, f"cert_format är null eller en av {', '.join(CERT_FORMATS)}.")
+    fmt = document.cert_format if cert_format is ... else cert_format
+    if fmt in DIGITAL_FORMATS:  # whatever is masked, and a copy made before stays as it is
+        raise InboxError(409, f"Formatet är {DIGITAL_FORMATS[fmt]}. {DIGITAL_COPY}")
     rotation, rects = _rotation(rotation), _rects(rects)
     if straighten is None and document.straighten:  # the boxes may have been drawn at another angle
         raise InboxError(400, "Ange straighten: vinkeln som rutorna och ramen ritades i.")
@@ -1126,9 +1138,6 @@ def confirm_mask(
     if frame and min(frame["w"], frame["h"]) < MIN_FRAME:
         raise InboxError(400, "Ramen runt kopian måste vara minst en tiondel av fotots bredd och höjd.")
     crops = frame is not None and frame["w"] * frame["h"] < FULL_FRAME
-    if cert_format is not ... and cert_format not in (None, *CERT_FORMATS):
-        raise InboxError(400, f"cert_format är null eller en av {', '.join(CERT_FORMATS)}.")
-    fmt = document.cert_format if cert_format is ... else cert_format
     if not rects and not crops and no_personal_data is not True and not _whole(fmt):
         raise InboxError(
             400,

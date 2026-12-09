@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
 from utils.database import AuditLog, Breeding, Herd, Individual
-from utils.inbox import can_handle, manages, paper_certificate
+from utils.inbox import DIGITAL_FORMATS, can_handle, manages, paper_certificate
 from utils.inbox_proposal import (
     _PARENTS,
     _SEXES,
@@ -58,8 +58,6 @@ HIDDEN = "en kanin i en annan genbank"
 DIGITAL = "digitalt intyg"
 # A photo of a printed digital certificate: its number is a digital one, never a paper certificate (Jonas 2026-12-06).
 DIGITAL_PHOTO = "Ett foto av ett digitalt intyg sparas inte som pappersintyg: avfärda dokumentet."
-# The formats of a printed digital certificate: the old app's PDF carries the rabbit's digital number (cert_v1.py).
-DIGITAL_FORMATS = {"v1_pdf": "Utskriven PDF", "digitalt_v2": "Digitalt med QR-kod"}
 NOT_SEARCHED = (
     "Posten har ingen genbank, och individnumret pekar inte ut en genbank du arbetar i. Inget jämförs med registret."
 )

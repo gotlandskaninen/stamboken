@@ -1125,6 +1125,25 @@ class TestReportPhotoCheck(AddRabbitTest):
         self.assertEqual(self.mask().status_code, 200)
         self.assertEqual(self.reload(self.item_id).state, "klar")
 
+    def test_a_photo_of_a_digital_certificate_is_dismissed_and_never_copied(self):
+        """Jonas 2026-12-08 (#463, as #446): the format a report photo is given decides; it is dismissed, not copied."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        for fmt in ("digitalt_v2", "v1_pdf"):
+            with self.subTest(fmt=fmt):
+                path = f"/dokument/{self.document.id}/maskning"
+                refused = self.queue(path, rotation=0, mask_rects=[], cert_format=fmt)
+                self.assertEqual(refused.status_code, 409, refused.get_data(as_text=True))
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).public_path)
+        url = f"/api/v2/inkorg/{self.item_id}/dokument/{self.document.id}"
+        dismissed = self.client.patch(url, json={"cert_format": "v1_pdf", "dismissed": True})
+        self.assertEqual(dismissed.status_code, 200, dismissed.get_data(as_text=True))
+        self.assertEqual(self.reload(self.item_id).state, "klar")
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertEqual((document.public_path, document.cert_format), (None, "v1_pdf"))
+        self.assertIsNotNone(document.done_at)
+
     def test_a_photo_whose_original_is_gone_is_not_reopened(self):
         """Codex r2 (#463): only the masking closes a report photo, and it needs the original: the item stays closed."""
         self.login("man")

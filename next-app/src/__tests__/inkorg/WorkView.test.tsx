@@ -309,7 +309,7 @@ describe("WorkView: mail", () => {
 });
 
 describe("WorkView: masking", () => {
-  it("copies a new certificate whole, and masks one whose format is old, digital or not set (Jonas 2026-12-08)", async () => {
+  it("copies a new certificate whole, and masks one whose format is old or not set (Jonas 2026-12-08)", async () => {
     const { unmount } = render(
       view(item({ documents: [doc({ cert_format: "intyg_b" })] })),
     );
@@ -335,13 +335,7 @@ describe("WorkView: masking", () => {
       { stored: "intyg_b", chosen: undefined },
     );
     unmount();
-    for (const cert_format of [
-      "handskrivet",
-      "datorskrivet",
-      "v1_pdf",
-      "digitalt_v2",
-      null,
-    ]) {
+    for (const cert_format of ["handskrivet", "datorskrivet", null]) {
       const { unmount } = render(
         view(item({ documents: [doc({ cert_format })] })),
       );
@@ -351,6 +345,75 @@ describe("WorkView: masking", () => {
       ).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it("makes no copy of a digital certificate's photo: it is dismissed with its format (Jonas 2026-12-08)", async () => {
+    for (const cert_format of ["digitalt_v2", "v1_pdf"]) {
+      const { unmount } = render(
+        view(item({ documents: [doc({ cert_format })] })),
+      );
+      expect(
+        screen.getByText("Foto av ett digitalt intyg"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/blir ingen kopia på kaninen/),
+      ).toBeInTheDocument();
+      for (const name of [
+        "Bekräfta maskningen och nästa",
+        "Bekräfta kopian och nästa",
+        "Lägg till ruta",
+        "Ta bort ramen",
+      ])
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Avfärda" }));
+      await waitFor(() =>
+        expect(actions.updateDocument).toHaveBeenLastCalledWith(
+          12,
+          31,
+          { cert_format, dismissed: true },
+          "prod",
+        ),
+      );
+      unmount();
+    }
+    // Chosen in the card: the card follows it, and the format goes with the dismissal
+    render(view(item({ documents: [doc({ cert_format: "handskrivet" })] })));
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "digitalt_v2" },
+    });
+    expect(screen.getByText("Foto av ett digitalt intyg")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Avfärda" }));
+    await waitFor(() =>
+      expect(actions.updateDocument).toHaveBeenLastCalledWith(
+        12,
+        31,
+        { cert_format: "digitalt_v2", dismissed: true },
+        "prod",
+      ),
+    );
+    expect(actions.confirmMask).not.toHaveBeenCalled();
+  });
+
+  it("leaves a copy made before as it is when a redo names a digital format", () => {
+    const done = doc({ status: "klar", has_copy: true, mask_rects: [] });
+    render(
+      view(
+        item({ state: "klar", assigned_to: other, documents: [done] }),
+        boss,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "v1_pdf" },
+    });
+    expect(
+      screen.getByText(/Kopian som redan ligger på kaninen ändras inte/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Avfärda" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Bekräfta maskningen och nästa" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Avbryt" })).toBeInTheDocument();
   });
 
   it("keeps the black boxes stored on a new certificate's copy, and draws no frame", async () => {
