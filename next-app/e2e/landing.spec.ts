@@ -157,17 +157,18 @@ test("the contact page shows its photo on a desktop but not on a phone", async (
   page,
   request,
 }) => {
-  // CI's CMS is empty; the page and its photo exist only where it is seeded.
+  // CI's CMS is empty; the page exists only where the content is seeded,
+  // and the seeded page has a photo.
   const cms = await request.get(
     "/cms-api/pages?where[slug][equals]=kontakt&depth=1&limit=1",
   );
   expect(cms.ok()).toBe(true);
-  const doc = (await cms.json()).docs?.[0];
-  test.skip(
-    !doc?.featuredImage?.url,
-    "CMS-sidan kontakt saknas eller har ingen bild",
-  );
-  const photoPath = new URL(doc.featuredImage.url, "http://x").pathname;
+  const { docs } = await cms.json();
+  expect(Array.isArray(docs)).toBe(true);
+  test.skip(docs.length === 0, "CMS-sidan kontakt är inte seedad");
+  const url = docs[0].featuredImage?.url;
+  expect(typeof url === "string" && url.length > 0).toBe(true);
+  const photoPath = new URL(url, "http://x").pathname;
 
   const fetched: string[] = [];
   page.on("request", (r) => fetched.push(new URL(r.url()).pathname));
