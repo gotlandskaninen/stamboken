@@ -54,7 +54,8 @@ export function RichTextBlockComponent({ content, first = false }: Props) {
         <Box
           key={i}
           component="section"
-          id={section.title ? sectionId(section.title) : undefined}
+          // A heading of only "?" or an emoji gives no id rather than id="".
+          id={(section.title && sectionId(section.title)) || undefined}
           sx={{
             ...TEXT_ROW,
             // Clears the sticky site header when a link jumps here.
