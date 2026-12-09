@@ -7,11 +7,18 @@ interface Props {
   content: any;
   /** The first block on the page starts without a rule above it. */
   first?: boolean;
+  /** Section ids unique on the whole page, from sectionIds() in RenderBlocks. */
+  ids?: Array<string | undefined>;
 }
 
 export interface TextSection {
   title: string | null;
   children: any[];
+}
+
+// The text of a node with its nested inline nodes, such as a link.
+function textOf(node: any): string {
+  return node.text ?? (node.children ?? []).map(textOf).join("");
 }
 
 // One section per h2. What stands before the first h2 is a section without
@@ -21,7 +28,7 @@ export function splitSections(content: any): TextSection[] {
   for (const node of content?.root?.children ?? []) {
     if (node.type === "heading" && node.tag === "h2") {
       sections.push({
-        title: (node.children ?? []).map((c: any) => c.text ?? "").join(""),
+        title: textOf(node),
         children: [],
       });
     } else {
@@ -43,19 +50,41 @@ export function sectionId(title: string): string {
     .replace(/^-|-$/g, "");
 }
 
+// Ids for the h2s of a page in order. A repeated heading gets "-2", "-3",
+// and a heading of only "?" or an emoji gets none rather than id="".
+export function sectionIds(
+  titles: Array<string | null>,
+  used: Set<string>,
+): Array<string | undefined> {
+  return titles.map((title) => {
+    const base = title ? sectionId(title) : "";
+    if (!base) return undefined;
+    let id = base;
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+    used.add(id);
+    return id;
+  });
+}
+
 // Each section is a ruled row: on desktop the heading stands in the margin
 // column and the text beside it, on phones the heading sits above the text.
-export function RichTextBlockComponent({ content, first = false }: Props) {
+export function RichTextBlockComponent({ content, first = false, ids }: Props) {
   if (!content) return null;
+  const sections = splitSections(content);
+  const sectionIdList =
+    ids ??
+    sectionIds(
+      sections.map((s) => s.title),
+      new Set(),
+    );
 
   return (
     <>
-      {splitSections(content).map((section, i) => (
+      {sections.map((section, i) => (
         <Box
           key={i}
           component="section"
-          // A heading of only "?" or an emoji gives no id rather than id="".
-          id={(section.title && sectionId(section.title)) || undefined}
+          id={sectionIdList[i]}
           sx={{
             ...TEXT_ROW,
             // Clears the sticky site header when a link jumps here.

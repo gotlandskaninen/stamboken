@@ -1,5 +1,9 @@
 import { Box } from "@mui/material";
-import { RichTextBlockComponent } from "./RichTextBlock";
+import {
+  RichTextBlockComponent,
+  sectionIds,
+  splitSections,
+} from "./RichTextBlock";
 import { ImageBlockComponent } from "./ImageBlock";
 import { GalleryBlockComponent } from "./GalleryBlock";
 import { ColumnsBlockComponent } from "./ColumnsBlock";
@@ -26,6 +30,9 @@ interface RenderBlocksProps {
 
 export function RenderBlocks({ blocks }: RenderBlocksProps) {
   if (!blocks || blocks.length === 0) return null;
+  // Section ids are unique across all text blocks, so a link to one always
+  // has exactly one target.
+  const usedIds = new Set<string>();
 
   return (
     <Box sx={{ maxWidth: TEXT_MAX_WIDTH }}>
@@ -33,8 +40,13 @@ export function RenderBlocks({ blocks }: RenderBlocksProps) {
         const Component = blockComponents[block.blockType];
         if (!Component) return null;
         const key = block.id || i;
-        if (block.blockType === "richText")
-          return <Component key={key} {...block} first={i === 0} />;
+        if (block.blockType === "richText") {
+          const ids = sectionIds(
+            splitSections(block.content).map((s) => s.title),
+            usedIds,
+          );
+          return <Component key={key} {...block} first={i === 0} ids={ids} />;
+        }
         // Columns span both the heading and the text column.
         if (block.blockType === "columns")
           return <Component key={key} {...block} first={i === 0} />;
