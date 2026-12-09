@@ -1,6 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { renderWithPickers as render } from "../withPickers";
 
 const createSaleRequest = vi.hoisted(() => vi.fn());
@@ -24,6 +30,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 import {
   EscalatedSaleCard,
+  OutcomeHeading,
   SaleRequestFromItem,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/SaleRequestFromItem";
 import type {
@@ -301,6 +308,132 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     cleanup(); // told once: a later visit is not
     show(held());
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("tells no other item of the same document number (Codex 2026-12-09)", async () => {
+    retractSaleRequest.mockResolvedValue({
+      ok: true,
+      data: { state: "atertagen" },
+    });
+    findSaleRabbit.mockResolvedValue({ ok: true, data: held() });
+    show(held({ waiting: { id: 5, herd: "G9002", from_item: true } }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dra tillbaka begäran" }),
+    );
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    cleanup();
+    render(
+      <SaleRequestFromItem
+        itemId={13}
+        documentId={31}
+        held={held()}
+        read=""
+        buyer="G9001"
+        canAsk
+      />,
+    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    cleanup();
+    show(held()); // its own item is still told
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  it("leaves the focus where the handler moved it while the answer came (Codex 2026-12-09)", async () => {
+    let answer: (value: object) => void = () => {};
+    createSaleRequest.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(
+      <>
+        <button type="button">Annat</button>
+        <SaleRequestFromItem
+          itemId={12}
+          documentId={31}
+          held={held()}
+          read=""
+          buyer="G9001"
+          canAsk
+        />
+      </>,
+    );
+    dateAndSend();
+    const other = screen.getByRole("button", { name: "Annat" });
+    other.focus();
+    await act(async () =>
+      answer({ ok: true, data: { id: 9, state: "vantar" } }),
+    );
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(other).toHaveFocus();
+  });
+
+  it("focuses the done document's heading after a sale registered at once (Codex 2026-12-09)", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: true,
+      data: { id: 6, state: "godkand" },
+    });
+    show(held({ herd: "GX1", decides: true }));
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2026-06-01" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Försäljningen är registrerad.",
+    );
+    cleanup(); // the refresh shows the document done
+    render(
+      <OutcomeHeading itemId={12} documentId={31}>
+        Försäljningen godkänd
+      </OutcomeHeading>,
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Försäljningen godkänd" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("focuses a heading already there when the refresh takes the box away (Codex 2026-12-09)", async () => {
+    createSaleRequest.mockResolvedValue({
+      ok: true,
+      data: { id: 6, state: "godkand" },
+    });
+    const page = (box: boolean) => (
+      <>
+        <OutcomeHeading itemId={12} documentId={31}>
+          Försäljningen godkänd
+        </OutcomeHeading>
+        {box && (
+          <SaleRequestFromItem
+            itemId={12}
+            documentId={31}
+            held={held({ herd: "GX1", decides: true })}
+            read=""
+            buyer="G9001"
+            canAsk
+          />
+        )}
+      </>
+    );
+    const { rerender } = render(page(true));
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2026-06-01" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera försäljningen" }),
+    );
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    const heading = screen.getByRole("heading", {
+      name: "Försäljningen godkänd",
+    });
+    expect(heading).not.toHaveFocus(); // the box has it while it is there
+    rerender(page(false)); // the refresh: the certificate is done, its box gone
+    await waitFor(() => expect(heading).toHaveFocus());
   });
 
   it("announces a sent request and moves focus to its waiting box", async () => {

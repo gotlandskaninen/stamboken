@@ -17,11 +17,52 @@ import {
 import styles from "../inkorg.module.css";
 
 /**
- * What a handler's action just did here: the refresh after it remounts the box (its key holds `held`), so the new
- * one announces it and takes the focus the replaced button had (accessibility). A few seconds only: a later visit is
- * not told.
+ * What a handler's action just did to a document: the refresh after it remounts the box (its key holds `held`), or
+ * shows the document done (OutcomeHeading), so the new one announces it and takes the focus the replaced button had
+ * (accessibility). For this mode, item and document, and a few seconds only: a later visit is not told.
  */
-let done: { document: number; text: string; at: number } | null = null;
+let done: { key: string; text: string; at: number } | null = null;
+const outcomeKey = (env: string, item: number, document: number) =>
+  `${env}:${item}:${document}`;
+const told = (key: string) =>
+  done?.key === key && Date.now() - done.at < 10_000 ? done.text : null;
+/** Focus `target` only when nothing else has it: the replaced button's focus fell away, never the handler's next. */
+const takeFocus = (target: HTMLElement | null) => {
+  const now = document.activeElement;
+  if (!target || (now && now !== document.body && !target.contains(now)))
+    return false;
+  target.focus();
+  return true;
+};
+
+/**
+ * A heading of the document's card, where focus goes when an action here just finished the box (a sale registered
+ * at once): the done card's, or the masking's of a saved certificate. Looked at on every render: the card may have
+ * been there before the refresh that took the box away.
+ */
+export function OutcomeHeading({
+  itemId,
+  documentId,
+  className,
+  children,
+}: {
+  itemId: number;
+  documentId: number;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const env = useMode();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (told(outcomeKey(env, itemId, documentId)) && takeFocus(heading.current))
+      done = null; // told once
+  });
+  return (
+    <h2 className={className} ref={heading} tabIndex={-1}>
+      {children}
+    </h2>
+  );
+}
 
 /**
  * #374 "Köpt kanin": the certificate is of a rabbit already in Stamboken in
@@ -65,23 +106,19 @@ export function SaleRequestFromItem({
   const [answering, setAnswering] = useState(false);
   const [pending, start] = useTransition();
   const box = useRef<HTMLElement & HTMLFormElement>(null);
-  const [status, setStatus] = useState(() =>
-    done?.document === documentId && Date.now() - done.at < 10_000
-      ? done.text
-      : null,
-  );
+  const key = outcomeKey(env, itemId, documentId);
+  const [status, setStatus] = useState(() => told(key));
   const inherited = useRef(status); // what this box took over from the one the refresh replaced
   useEffect(() => {
     if (!status) return;
-    box.current?.focus();
-    if (status === inherited.current && done?.document === documentId)
-      done = null; // told once
-  }, [status, documentId]);
+    takeFocus(box.current);
+    if (status === inherited.current && done?.key === key) done = null; // told once
+  }, [status, key]);
   const tell = (text: string) => {
-    done = { document: documentId, text, at: Date.now() };
+    done = { key, text, at: Date.now() };
     setStatus(text);
   };
-  const told = status && (
+  const statusLine = status && (
     <p role="status" className={styles.muted}>
       {status}
     </p>
@@ -118,7 +155,7 @@ export function SaleRequestFromItem({
         ref={box}
         tabIndex={-1}
       >
-        {told}
+        {statusLine}
         {where}
         <p className={styles.muted}>
           {escalated
@@ -253,7 +290,7 @@ export function SaleRequestFromItem({
         else search();
       }}
     >
-      {told}
+      {statusLine}
       {searchable && (
         <>
           <label className="sb-label" htmlFor={queryId}>

@@ -60,7 +60,11 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import { AskBreeder } from "./AskBreeder";
-import { EscalatedSaleCard, SaleRequestFromItem } from "./SaleRequestFromItem";
+import {
+  EscalatedSaleCard,
+  OutcomeHeading,
+  SaleRequestFromItem,
+} from "./SaleRequestFromItem";
 import { ChooseHerd } from "./ChooseHerd";
 import { CertificateForm } from "./CertificateForm";
 import {
@@ -1062,7 +1066,13 @@ export function WorkView({
           ) : (doc.status === "klar" || doc.status === "avfardad") &&
             !masking ? (
             <div className={styles.card}>
-              <h2 className={styles.cardTitle}>{docStatusLabel(doc)}</h2>
+              <OutcomeHeading
+                itemId={item.id}
+                documentId={doc.id}
+                className={styles.cardTitle}
+              >
+                {docStatusLabel(doc)}
+              </OutcomeHeading>
               {doc.individual && (
                 <p>
                   <Link
@@ -1104,7 +1114,13 @@ export function WorkView({
           ) : masking ? (
             <>
               <div className={styles.card}>
-                <h2 className={styles.cardTitle}>Dölj säljare och köpare</h2>
+                <OutcomeHeading
+                  itemId={item.id}
+                  documentId={doc.id}
+                  className={styles.cardTitle}
+                >
+                  Dölj säljare och köpare
+                </OutcomeHeading>
                 <p className={styles.muted}>
                   {doc.individual} är sparad.
                   {redo && " Kopian på kaninen ersätts när du bekräftar."}{" "}

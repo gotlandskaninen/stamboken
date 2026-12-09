@@ -57,26 +57,29 @@ export function SaleDatePicker({
   error?: boolean;
   helperText?: string;
 }) {
-  // The picker's own date, half typed too; a new `value` from outside replaces it.
+  // The picker's own date, half typed too. A new `value` from outside replaces it, never the echo of what it sent.
   const [date, setDate] = useState<Date | null>(() =>
     value ? parseISO(value) : null,
   );
-  const [shown, setShown] = useState(value);
+  const [sent, setSent] = useState(value);
   const [refused, setRefused] = useState<string | null>(null);
-  if (value !== shown) {
-    setShown(value);
-    if (value !== (refused ? "" : iso(date)))
-      setDate(value ? parseISO(value) : null);
+  if (value !== sent) {
+    setSent(value);
+    setDate(value ? parseISO(value) : null);
   }
   return (
     <DatePicker
       label={label}
       value={date}
-      onChange={(next, { validationError }) => {
+      onChange={(next) => {
+        // Never a date the server refuses: checked against today now, not the maxDate of the last render (midnight).
+        const day = iso(next);
+        const out = day && day <= toIsoDate(stockholmToday()) ? day : "";
         setDate(next);
-        setRefused(validationError);
-        onChange(validationError ? "" : iso(next)); // never a date the server refuses
+        setSent(out);
+        onChange(out);
       }}
+      onError={(reason) => setRefused(reason)} // typed, pasted or from outside alike
       maxDate={stockholmToday()}
       format="yyyy-MM-dd"
       closeOnSelect // on a phone too: the action bar has only Idag, no OK
