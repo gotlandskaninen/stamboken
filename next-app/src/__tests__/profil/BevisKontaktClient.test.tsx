@@ -52,17 +52,38 @@ describe("BevisKontaktClient", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(toggle));
   });
 
-  it("leaves focus alone when a made choice is switched", async () => {
-    setContactOnBevis.mockResolvedValue({ ok: true, show: false });
+  it("leaves focus where the user moved it while the first choice was saved", async () => {
+    let done: (v: { ok: true; show: boolean }) => void = () => {};
+    setContactOnBevis.mockReturnValue(new Promise((r) => (done = r)));
+    render(<BevisKontaktClient profile={{ ...PROFILE, har_familj: true }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Alltid med" }));
+    const family = screen.getByRole("switch", {
+      name: /Familjemedlemmar får skriva ut/,
+    });
+    family.focus(); // the user moves on before the save answers
+    done({ ok: true, show: true });
+    await screen.findByRole("switch", { name: /Mina kontaktuppgifter/ });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.activeElement).toBe(family);
+  });
+
+  it("keeps focus on the switch through the save", async () => {
+    let done: (v: { ok: true; show: boolean }) => void = () => {};
+    setContactOnBevis.mockReturnValue(new Promise((r) => (done = r)));
     render(<BevisKontaktClient profile={{ ...PROFILE, show: true }} />);
-    const before = document.activeElement;
-    fireEvent.click(screen.getByRole("switch"));
-    await vi.waitFor(() =>
-      expect((screen.getByRole("switch") as HTMLInputElement).checked).toBe(
-        false,
-      ),
-    );
-    expect(document.activeElement).toBe(before);
+    const toggle = screen.getByRole("switch") as HTMLInputElement;
+    toggle.focus();
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle);
+    // the browser drops focus from the switch it disables for the save; jsdom does not, so lose it by hand
+    const gone = document.createElement("button");
+    document.body.append(gone);
+    gone.focus();
+    gone.remove();
+    expect(document.activeElement).toBe(document.body);
+    done({ ok: true, show: false });
+    await vi.waitFor(() => expect(toggle.checked).toBe(false));
+    await vi.waitFor(() => expect(document.activeElement).toBe(toggle));
   });
 
   it("switches a made choice off", async () => {

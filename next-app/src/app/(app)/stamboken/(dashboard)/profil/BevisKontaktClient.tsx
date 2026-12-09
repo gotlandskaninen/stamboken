@@ -76,27 +76,31 @@ function Choice({
   const [value, setValue] = useState(initial);
   const [pending, start] = useTransition();
   const { showSnackbar } = useSnackbar();
-  // the first choice swaps the two buttons for a switch: focus follows to the switch instead of the page
+  // the switch is disabled while a choice is saved, and the first choice swaps the buttons for it: either way the
+  // control in hand is gone, so focus goes to the switch when the save is done instead of to the page
   const toggle = useRef<HTMLInputElement>(null);
   const focusSwitch = useRef(false);
   useEffect(() => {
     // after the save: the switch is disabled while it runs, and a disabled input takes no focus
-    if (focusSwitch.current && !pending && toggle.current) {
-      toggle.current.focus();
-      focusSwitch.current = false;
-    }
+    if (!focusSwitch.current || pending) return;
+    focusSwitch.current = false;
+    // only focus that was lost: a user who moved on during the save keeps their place
+    const lost =
+      !document.activeElement || document.activeElement === document.body;
+    if (lost) toggle.current?.focus();
   }, [value, pending]);
-  const change = (next: boolean) =>
+  const change = (next: boolean) => {
+    focusSwitch.current = true;
     start(async () => {
       const res = await save(next);
       if (res.ok) {
-        if (value === null) focusSwitch.current = true;
         setValue(next);
         showSnackbar("Valet är sparat", "success");
       } else {
         showSnackbar(res.error, "error");
       }
     });
+  };
   return value === null ? (
     <>
       <p className={styles.note}>{undecided}</p>
