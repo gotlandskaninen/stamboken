@@ -155,16 +155,34 @@ test("the first Tab offers a skip link that moves focus past the menu", async ({
 
 test("the contact page shows its photo on a desktop but not on a phone", async ({
   page,
+  request,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const res = await page.goto("/kontakt");
-  // CI's CMS is empty; the page exists only where the content is seeded.
-  test.skip(res?.status() === 404, "CMS-sidan kontakt är inte seedad");
-  const photo = page.locator("main header img");
-  test.skip((await photo.count()) === 0, "kontaktsidan har ingen bild");
-  await expect(photo).toBeVisible();
+  // CI's CMS is empty; the page and its photo exist only where it is seeded.
+  const cms = await request.get(
+    "/cms-api/pages?where[slug][equals]=kontakt&depth=1&limit=1",
+  );
+  const doc = cms.ok() ? (await cms.json()).docs?.[0] : undefined;
+  test.skip(
+    !doc?.featuredImage?.url,
+    "CMS-sidan kontakt saknas eller har ingen bild",
+  );
+  const photoPath = new URL(doc.featuredImage.url, "http://x").pathname;
+
+  const fetched: string[] = [];
+  page.on("request", (r) => fetched.push(new URL(r.url()).pathname));
   await page.setViewportSize({ width: 375, height: 812 });
+  const res = await page.goto("/kontakt", { waitUntil: "networkidle" });
+  expect(res?.ok()).toBe(true);
+  const photo = page.locator("main header img");
   await expect(photo).toBeHidden();
+  // A phone never downloads the hidden photo.
+  expect(fetched).not.toContain(photoPath);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(photo).toBeVisible();
+  await expect
+    .poll(() => photo.evaluate((img: HTMLImageElement) => img.currentSrc))
+    .toContain(photoPath);
 });
 
 test.describe("Landing page CTA above fold", () => {
