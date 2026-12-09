@@ -27,7 +27,10 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 // The signed-in user: the herd's own by default, who may attest a digital certificate
-const userNow = vi.hoisted(() => ({ is_owner: ["G1"] as string[] | null }));
+const userNow = vi.hoisted(() => ({
+  is_owner: ["G1"] as string[] | null,
+  fullname: "Test Testsson" as string | null,
+}));
 vi.mock("@/lib/user-context", () => ({
   useUser: () => userNow,
   useOptionalUser: () => null, // the check page hint, as without a provider
@@ -88,6 +91,7 @@ const suggestion = {
 
 afterEach(() => {
   userNow.is_owner = ["G1"];
+  userNow.fullname = "Test Testsson";
   cleanup();
   sessionStorage.clear();
   vi.clearAllMocks();
@@ -135,6 +139,25 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       "Hane",
     ]);
   });
+
+  it("offers the digital certificate by the mother's herd, where the server puts the new litter", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: suggestion,
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G9"
+        genebankId={1}
+      />,
+    );
+    // opened from G9, which is not the user's: paper until a mother says otherwise
+    expect(selectShowing("Papper")).toBeDefined();
+    pick(/^Mor/, /Saga/); // in G1, the user's herd
+    await waitFor(() => expect(selectShowing("Digitalt")).toBeDefined());
+  }, 20000);
 
   it("asks for the litter, defaults to digital and sends no breeding_id", async () => {
     suggestIndividualNumber.mockResolvedValue({

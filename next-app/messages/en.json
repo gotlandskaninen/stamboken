@@ -600,6 +600,7 @@
     "certificateDigital": "Digital",
     "certificateAttester": "Your name will appear on the certificate as the person who certifies it.",
     "certificateNotAttester": "Only someone with access to the herd can issue a digital certificate, since the issuer certifies it in their own name. Choose a paper certificate, or let someone in the herd register the rabbit.",
+    "certificateNoName": "Your account has no name, and the issuer is named on the certificate as the person who certifies it. Email stamboken@gotlandskaninen.se and we will add it, or choose a paper certificate.",
     "checkPageNameHint": "You have not chosen whether your name appears on the certificate's check page. Until you do, it shows your role, for example \"Uppfödaren\" (the breeder).",
     "checkPageNameHintLink": "Choose under My profile",
     "paperCertificateNumber": "Certificate number",

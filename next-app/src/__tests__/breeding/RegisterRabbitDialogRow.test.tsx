@@ -39,7 +39,10 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 const modeNow = vi.hoisted(() => ({ value: "prod" }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => modeNow.value }));
 // The signed-in user: the herd's own by default, who may attest a digital certificate
-const userNow = vi.hoisted(() => ({ is_owner: ["G1"] as string[] | null }));
+const userNow = vi.hoisted(() => ({
+  is_owner: ["G1"] as string[] | null,
+  fullname: "Test Testsson" as string | null,
+}));
 vi.mock("@/lib/user-context", () => ({
   useUser: () => userNow,
   useOptionalUser: () => null, // the check page hint, as without a provider
@@ -48,6 +51,7 @@ vi.mock("@/lib/user-context", () => ({
 afterEach(() => {
   modeNow.value = "prod";
   userNow.is_owner = ["G1"];
+  userNow.fullname = "Test Testsson";
   cleanup();
   sessionStorage.clear();
   vi.clearAllMocks();
@@ -753,6 +757,19 @@ describe("RegisterRabbitDialog with a roster row", () => {
     expect(
       screen.getByText(/Bara den som har tillgång till besättningen/),
     ).toBeTruthy();
+  });
+
+  it("offers no digital certificate to an account without a name: it goes on the certificate", () => {
+    userNow.fullname = "  ";
+    renderRow();
+    expect(screen.queryByText("Digitalt")).toBeNull();
+    fireEvent.mouseDown(screen.getByText("Papper"));
+    expect(
+      screen
+        .getByRole("option", { name: "Digitalt" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(screen.getByText(/Ditt konto saknar namn/)).toBeTruthy();
   });
 
   it("brings a refusal into view: it shows above the form, far from the button", async () => {

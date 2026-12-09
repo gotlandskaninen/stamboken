@@ -250,15 +250,24 @@ export function RegisterRabbitDialog({
   const [hairNotes, setHairNotes] = useState("");
   const [rex, setRex] = useState(false);
   // Only the herd attests a digital certificate, in its own name: the server refuses it to others, also to the
-  // genebank manager in a member's herd (digital_certificate_forbidden, #141), whatever a retried key says
-  const { is_owner } = useUser();
-  const mayAttest =
-    !!is_owner?.includes(herdId) && !["GX1", "MX1"].includes(herdId);
+  // genebank manager in a member's herd (digital_certificate_forbidden, #141), and to an account without a name
+  // (attester_name_missing), whatever a retried key says. A new litter is the mother's current herd's.
+  const { is_owner, fullname } = useUser();
+  const litterHerd = (shortcut && mother?.herd) || herdId;
+  const inHerd =
+    !!is_owner?.includes(litterHerd) && !["GX1", "MX1"].includes(litterHerd);
+  const mayAttest = inHerd && !!fullname?.trim();
   const defaultCertificate = mayAttest ? "digital" : "paper";
   // A rabbit is only registered with a certificate; Stamboken issues the digital one at once
   const [certificateType, setCertificateType] = useState<"paper" | "digital">(
     defaultCertificate,
   );
+  // Another mother can move the litter to a herd with the other answer
+  const [shownDefault, setShownDefault] = useState(defaultCertificate);
+  if (shownDefault !== defaultCertificate) {
+    setShownDefault(defaultCertificate);
+    setCertificateType(defaultCertificate);
+  }
   const [paperCertificate, setPaperCertificate] = useState("");
   // What the paper says, typed by the breeder before Stamboken's number is shown; never prefilled
   const [paperNumber, setPaperNumber] = useState("");
@@ -1354,7 +1363,9 @@ export function RegisterRabbitDialog({
                     ml: 1.5,
                   }}
                 >
-                  {t("addRabbit.certificateNotAttester")}
+                  {inHerd
+                    ? t("addRabbit.certificateNoName")
+                    : t("addRabbit.certificateNotAttester")}
                 </Typography>
               )}
               {suggestion && !canIssueCertificate && (
