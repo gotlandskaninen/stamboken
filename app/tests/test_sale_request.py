@@ -331,12 +331,32 @@ class TestSaleRequest(SaleRequestCase):
         self.withdrawn_told()
 
     def test_a_seller_never_mailed_gets_no_mail(self):
-        # Jonas 2026-12-09: the request's mail had not gone (it never will now): no mail that it is taken back.
+        # Jonas 2026-12-09: the request's mail had not gone, and now never will (Codex: stopped in the queue).
         request_id = self.ask().get_json()["id"]
         self.as_(self.owner)
         self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
         self.assertEqual(self.mails("forsaljning.atertagen"), [])
-        self.assertEqual(self.mails("forsaljning.begaran"), [])  # not built: the request no longer waits
+        [queued] = db.MailMessage.select().where(db.MailMessage.kind == "forsaljning.begaran")
+        self.assertEqual(queued.status, "cancelled")
+
+    def test_the_main_member_mailed_is_told_though_another_holds_now(self):
+        # Codex 2026-12-09: the herd's main member changed since the request's mail; the one it went to hears.
+        request_id = self.ask().get_json()["id"]
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        asked = db.Member.get(db.Member.membership == self.seller_herd.membership_id, db.Member.role == "huvudmedlem")
+        db.Member.update(role="familjemedlem").where(db.Member.id == asked.id).execute()
+        db.Member.create(
+            first_name="Ny",
+            last_name="Huvudmedlem",
+            email="ny@example.invalid",
+            membership=self.seller_herd.membership_id,
+            role="huvudmedlem",
+        )
+        self.as_(self.owner)
+        self.assertEqual(self.client.post(f"{URL}/{request_id}/dra-tillbaka").status_code, 200)
+        [(row, _, _)] = self.mails("forsaljning.atertagen")
+        self.assertEqual(row.recipient_id, asked.id)
+        self.assertEqual(self.notices("forsaljning_atertagen"), [(self.seller.id, self.rabbit.id)])
 
     def test_taking_back_leaves_the_next_sellers_notice(self):
         # Codex 2026-12-08: G1's request to G2 is taken back while G5's to G4 waits; G4's seller is still asked.

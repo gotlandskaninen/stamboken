@@ -43,7 +43,7 @@ from utils.database import (
 )
 from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_contact_details
 from utils.individual_commands import lock_individual_for_edit, record_sale
-from utils.mail import enqueue_mail, is_address, mail_kind
+from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind
 from utils.members import STOCKHOLM
 from utils.purchase_notice import _in_genebank
 
@@ -500,10 +500,20 @@ RECEIVED = ("sending", "sent", "logged")  # a request mail the seller has, or wi
 def _withdrawn(request, user):
     """
     A request taken back, by the buyer or the item's handler: the seller told of it hears it is over (Jonas
-    2026-12-09). In Stamboken its notice gives way to one that says so, and when its mail went, a mail says so too.
+    2026-12-09). Its mail still queued never goes. In Stamboken its notice gives way to one that says so, and when
+    its mail went, a mail says so too: both to the main member it went to, also if another is the holder now (Codex).
     The seller's own notice only: another buyer's request may wait on the next holder (Codex 2026-12-08).
     """
-    seller = inbox.herd_holder(request.from_herd_id)
+    mails = MailMessage.select().where(
+        MailMessage.kind == "forsaljning.begaran",
+        MailMessage.ref_type == "sale_request",
+        MailMessage.ref_id == request.id,
+    )
+    MailMessage.update(status="cancelled", last_error=MAIL_NO_LONGER_RELEVANT).where(
+        MailMessage.id.in_(mails.select(MailMessage.id)), MailMessage.status == "queued"
+    ).execute()
+    went = mails.where(MailMessage.status.in_(RECEIVED), MailMessage.recipient_kind == "member").first()
+    seller = Member.get_or_none(Member.id == went.recipient_id) if went else inbox.herd_holder(request.from_herd_id)
     if seller is None:
         return
     if seller.user_id is not None:
@@ -515,13 +525,7 @@ def _withdrawn(request, user):
         )
         if asked.execute():
             inbox.notify(seller.user_id, "forsaljning_atertagen", None, individual=request.individual_id, mailed=True)
-    mailed = MailMessage.select().where(
-        MailMessage.kind == "forsaljning.begaran",
-        MailMessage.ref_type == "sale_request",
-        MailMessage.ref_id == request.id,
-        MailMessage.status.in_(RECEIVED),
-    )
-    if mailed.exists():
+    if went is not None:
         _mail("forsaljning.atertagen", seller, request, user)
 
 
