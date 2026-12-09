@@ -89,7 +89,7 @@ class TestItemDoneMail(InboxMailTest):
         self.assertEqual((kept["text"], kept["lines"]), ("Ditt inskick är klart", []))
 
     def test_only_an_answer_marked_the_senders_counts_also_on_a_mailed_item_and_after_its_purge(self):
-        """Codex r7/r8: the Gmail reader marks the sender's own answer (`uploader`); a purged or an unknown one is not."""
+        """Codex r7/r8: the Gmail reader marks the sender's own answer (`uploader`); a purged or unknown one is not."""
         item = self.item(0, documents=4)
         db.InboxItem.update(sender_user=None).where(db.InboxItem.id == item.id).execute()  # mailed: no account
         _, theirs, purged, unknown = item.documents.order_by(db.InboxDocument.id)
