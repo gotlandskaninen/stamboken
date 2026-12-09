@@ -109,7 +109,8 @@ och för mellerudskanin. För en organisation står organisationens namn under
 **Huvudmedlem**. **Personer** räknar dem som inte är avslutade.
 
 - **Söka:** skriv namn, e-post eller medlemsnummer i sökrutan och klicka
-  **Filtrera**.
+  **Filtrera**. Skriver du både för- och efternamn hittar du personen, till
+  exempel "Anna Lindqvist".
 - **Status:** välj en status i listan och klicka **Filtrera**. **Alla** visar
   alla.
 - **Aktiv besättning:** välj **G – Gotlandskanin** eller **M –
@@ -177,8 +178,8 @@ konto i Stamboken (**Kopplade konton**).
 Varje besättning står med nummer, namn och om den är aktiv eller inaktiv, till
 exempel "G1274 — Namn · aktiv". Är du administratör, eller genbanksansvarig för
 besättningens genbank, kan du klicka på den och komma till besättningens sida i
-adminpanelen. Under besättningarna finns knappen **Koppla besättning** (se
-[Koppla en besättning](#koppla-en-besättning)).
+adminpanelen. Under besättningarna finns knapparna **Koppla besättning** och
+**Ny besättning** (se [Koppla en besättning](#koppla-en-besättning)).
 
 Därunder finns **Personer**, **Medlemskap** och **Historik**. **Historik** visar
 de tio senaste ändringarna av medlemskapet och dess personer: när, vem och vad.
@@ -317,10 +318,18 @@ till sin rad i matrikeln av sig själv.
 
 ### Koppla en besättning
 
-Med **Koppla besättning** knyter du en besättning till medlemskapet. Knappen
-finns under **Besättningar** överst på medlemskapets sida.
+Med **Koppla besättning** knyter du en besättning som redan finns till
+medlemskapet. Med **Ny besättning** skapar du en ny och kopplar den direkt.
+Knapparna finns under **Besättningar** överst på medlemskapets sida.
 
-1. Klicka **Koppla besättning** och välj **Genbank**.
+| Roll | Koppla besättning | Ny besättning |
+| --- | --- | --- |
+| Administratör | alla genbanker | alla genbanker |
+| Matrikeladministratör | alla genbanker | nej |
+| Genbanksansvarig | den egna genbanken | den egna genbanken |
+
+1. Klicka **Koppla besättning** och välj **Genbank**. Får du bara använda en genbank
+   väljs den åt dig.
 2. Välj besättningen i listan. Du kan skriva en del av numret i **Filtrera på
    besättningsnummer**. En besättning som redan är kopplad till ett medlemskap
    går inte att välja.
@@ -332,6 +341,19 @@ finns under **Besättningar** överst på medlemskapets sida.
    - **Kontaktuppgifter:** vad som händer med besättningens namn, e-post,
      mobil och adress när de jämförs med matrikeln.
 4. Läs igenom och klicka **Koppla**. Stamboken visar "Besättning kopplad".
+
+**Ny besättning** fungerar på samma sätt, men i stället för att välja i listan
+fyller du i:
+
+1. Klicka **Ny besättning**. Har du bara en genbank väljs den åt dig, annars
+   väljer du **Genbank**.
+2. Skriv **Besättningsnummer**: bara siffrorna, högst nio och utan nolla först.
+   Genbankens bokstav läggs till automatiskt. Skriv gärna **Besättningsnamn** och
+   **Startdatum**.
+3. Klicka **Visa vad kopplingen ger**, läs igenom och klicka **Skapa och koppla**.
+   Stamboken visar "Besättning skapad". Besättningen blir aktiv, och
+   kontaktuppgifterna hämtas från matrikeln. Finns numret redan skapas ingen
+   besättning.
 
 Är medlemskapet inte aktivt börjar åtkomsten först när det blir aktivt. Har
 något ändrats medan du läste visar Stamboken "Underlaget har ändrats. Granska

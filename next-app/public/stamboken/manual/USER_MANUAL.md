@@ -1533,9 +1533,11 @@ genbank) och **Genbanker**. Här skapar du nya besättningar och rättar
 kontaktuppgifter; stegen är samma som för administratör, se
 [Skapa en besättning](#skapa-en-besättning) och [Besättning – redigera](#besättning--redigera).
 En besättning kan ha flera ägare: huvudmedlemmen i medlemskapet som besättningen hör
-till, och konton med rollen Besättningsägare. Administratören eller
+till, och konton med rollen Besättningsägare. Administratören och
 matrikeladministratören kopplar besättningen till ett medlemskap i matrikeln med
-**Koppla besättning**. Rollen ger administratören, se
+**Koppla besättning**, genbanksansvarig bara i sin egen genbank. Administratören och
+genbanksansvarig kan också skapa en ny besättning där med **Ny besättning**; den
+kopplas direkt. Rollen ger administratören, se
 [Byta ägare på en besättning](#byta-ägare-på-en-besättning).
 
 ### Arbeta i inkorgen
@@ -1994,7 +1996,8 @@ Koppla sedan ägaren, se nästa avsnitt.
 
 En besättning kan ha flera ägare: huvudmedlemmen i medlemskapet som besättningen hör
 till, och konton med rollen Besättningsägare. Huvudmedlemmen ändras i matrikeln, och där
-kopplar du också besättningen till ett medlemskap med **Koppla besättning**. Rollen
+kopplar du också besättningen till ett medlemskap med **Koppla besättning** (eller skapar
+den med **Ny besättning**). Rollen
 Besättningsägare byter du så här:
 
 1. Öppna besättningen under **Besättningar**. Under **Ägare** står nuvarande ägare som
