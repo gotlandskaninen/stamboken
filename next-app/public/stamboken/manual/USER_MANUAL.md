@@ -64,8 +64,8 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
 
 <!-- route: /auth/sign-in -->
 
-Klicka på **Stamboken** uppe till höger på föreningens webbplats och sedan på
-**Logga in i Stamboken**. Är du inte inloggad kommer du till inloggningssidan.
+Klicka på **Logga in** uppe till höger på föreningens webbplats. Är du inte inloggad
+kommer du till inloggningssidan.
 Där finns tre sätt att logga in:
 
 - **Med en kod i ett mejl.** Du skriver den e-postadress som står i föreningens
@@ -257,7 +257,13 @@ När du loggar in hamnar du i riktiga stamboken. Vill du prova något utan att
 bekräfta med **Ja, byt till testmiljön**. Där kan du klicka runt fritt. Samma väg
 tillbaka: **Byt till riktiga stamboken**.
 
-Ett konto som skapats i dag finns i testmiljön först efter nattens kopia.
+Testmiljön har en egen adress, sb.gotlandskaninen.se. Där hamnar du alltid i
+testmiljön, och **Byt till riktiga stamboken** tar dig till gotlandskaninen.se.
+
+Ett nytt konto läggs in i testmiljön automatiskt första gången du går dit, med
+läsrättigheter men utan roller. Är dina medlemsuppgifter nyare än testmiljöns kopia går
+det inte, och sidan "Ditt konto finns inte i testmiljön ännu" visas. Kontakta då
+<stamboken@gotlandskaninen.se>.
 
 Intyg som du laddar upp i testmiljön stannar där och läses inte in i Stamboken, och
 **Mina inskick** i testmiljön visar inte det du har skickat in i riktiga stamboken. Båda
