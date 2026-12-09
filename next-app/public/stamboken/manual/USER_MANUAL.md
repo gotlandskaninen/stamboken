@@ -671,13 +671,30 @@ flyttar utan att säljas.
    Har du sålt kaninen till någon utanför genbanken väljer du **GX1** (gotlandskanin)
    eller **MX1** (mellerudskanin), som ligger först i listan under "Utanför genbanken".
    En kanin utan intyg kan bara säljas utanför genbanken, till GX1/MX1.
-   Väljer du GX1 eller MX1 frågar dialogen efter köparen:
-   - Skriv **Köparens namn**, **Ort** och **Postadress**. Alla tre måste fyllas i.
-   - Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och telefon så länge
-     köparen har kaninen** och **Köparen har kryssat ja: föreningen får kontakta köparen
-     om medlemskap** bara om köparen har sagt ja. Först då visas **E-post** och
-     **Telefon**. De är frivilliga.
-   - Ge köparen försäljningsbeviset. Där står föreningens information till köparen.
+   Överst i dialogen står att försäljningsbeviset skrivs ut före försäljningen och fylls
+   i medan köparen är hos dig, och att köparen som använder Stamboken inte behöver
+   något bevis. Knappen **Skriv ut försäljningsbevis** öppnar
+   dialogen **Försäljningsbevis**, se nedan.
+   Väljer du GX1 eller MX1 frågar dialogen efter köparen. Vilka val du får beror på
+   året för **Säljdatum**.
+   - För en försäljning 2026 och 2027 frågar dialogen **Fick köparen
+     försäljningsbeviset?** Du väljer **Ja**, **Nej, men köparen har e-post** eller
+     **Nej, och köparen har ingen e-post: såld utanför genbanken**. Före 2026 frågar
+     den i stället **Har köparen e-post?** med **Ja** eller **Nej, såld utanför
+     genbanken**, och från 2028 finns bara försäljningsbeviset och ingen fråga.
+   - **Ja**: skriv **Köparens namn**, **Ort** och **Postadress**. Namn och ort måste
+     fyllas i, och postadressen också om du inte är genbanksansvarig eller
+     administratör. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
+     telefon så länge köparen har kaninen** och **Köparen har kryssat ja: föreningen får
+     kontakta köparen om medlemskap** bara om köparen har sagt ja. Först då visas
+     **E-post** och **Telefon**. De är frivilliga. Ge köparen försäljningsbeviset.
+     Där står föreningens information till köparen.
+   - **Nej, men köparen har e-post** (eller **Ja** på **Har köparen e-post?**):
+     fyll i **Köparens namn**, **Ort**, **Postadress** och **E-post**. Alla fyra måste
+     fyllas i. Föreningen mejlar köparen vad som sparas och varför, och e-postadressen
+     sparas inte efter det.
+   - **Nej, och köparen har ingen e-post: såld utanför genbanken**: inget mer fylls i.
+     Föreningen sparar inget om köparen.
 3. Kontrollera **Säljdatum**. Dagens datum är förvalt. Datumet får inte ligga
    i framtiden och inte före "Tidigast …" som står under fältet (43 dagar efter
    födseln, eller dagen efter senaste försäljningen).
@@ -697,6 +714,30 @@ Efter sju dagar hjälper genbanksansvarig dig.
 Menyvalet **Sälj individ** är grått när du inte får sälja: kaninen är död, du har inte
 åtkomst till besättningen den står i, eller kaninen står redan i GX1/MX1. En familjemedlem
 eller skötare med åtkomst säljer på samma sätt som huvudmedlemmen.
+
+**Skriva ut försäljningsbeviset.** Beviset skrivs ut före försäljningen och fylls i
+medan köparen är hos dig. Du kan öppna dialogen **Försäljningsbevis** med **Skriv ut
+försäljningsbevis** i säljdialogen eller under **Fler åtgärder** på kaninens sida. Knappen
+finns när du får sälja kaninen och den inte står i GX1/MX1.
+
+1. Kryssa i kaninerna köparen tar under **Kaniner på beviset**. Kaninen du kom från är
+   förvald. Du kan ta med högst 30 av besättningens levande kaniner med nummer. Två
+   kaniner får plats på ett blad, fler blir fler blad.
+2. Står dina kontaktuppgifter på beviset? Har du inte valt under **Min profil** frågar
+   dialogen **Vill du att dina kontaktuppgifter står med på det här beviset?** Svara
+   **Ja** eller **Nej**. Organisationens kontaktuppgifter står alltid med. För en
+   familjemedlem eller skötare avgör huvudmedlemmen.
+3. Svara på **Vet du köparens namn och adress?** Med **Ja** fyller du i **Köparens
+   namn**, **Postadress (gata, postnummer och ort)** och, om det finns, **Medl./bes.nr,
+   om sådant finns**. Med **Nej** blir det rutor att skriva i för hand.
+4. Svara på **Vet du säljdagen?** Med **Ja** fyller du i **Säljdatum**, med **Nej**
+   skriver ni datumet för hand.
+5. Klicka **Ladda ner försäljningsbevis (PDF)** och skriv ut. Köparen kryssar själv i
+   rutorna och skriver sin e-post och telefon, och ni skriver båda under.
+
+Använder köparen Stamboken behövs inget bevis, då registrerar du bara försäljningen.
+Beviset går inte att skriva ut i testmiljön. Där står "Skriv ut försäljningsbeviset i den
+riktiga Stamboken, inte i testmiljön."
 
 ![Sälj individ](salj-individ-mobil.png)
 
@@ -815,6 +856,11 @@ medlemskapets uppgifter.
 - **Notiser**: slå på eller av **Skicka notiser per e-post en gång om dagen**. Notiserna
   syns i Stamboken oavsett. Inställningen stänger inte av mejlet om att ditt eget inskick
   är klart; det skickas ändå.
+- **Försäljningsbevis**: välj om dina kontaktuppgifter ska stå på de försäljningsbevis
+  du skriver ut. **Alltid med** eller **Aldrig med** gäller varje gång; har du inte valt
+  frågar Stamboken vid varje bevis. Huvudmedlemmen som har familjemedlemmar kan också
+  välja om de får skriva ut besättningens kontaktuppgifter. Kortet visas för den som
+  äger en besättning, är genbanksansvarig eller administratör.
 - **Intygens kontrollsida**: välj om ditt namn ska stå som **Intygas av** på
   [kontrollsidan](#verifiera-intyg) för intyg som du har utfärdat. Annars står din roll
   där, till exempel "Uppfödaren". Har du inte valt än väljer du med **Visa mitt namn**
@@ -976,7 +1022,7 @@ Allt om en kanin. Adressen är /stamboken/individ/ följt av individnumret.
 - **Kortet** till vänster (överst på mobilen): foto med kameraknappen **Ladda upp
   foto**, nummer och namn, knappen **Redigera**, menyn **Fler åtgärder** (**Redigera**,
   **Provpara**, **Rapportera död** / **Ångra dödsrapportering** eller **Ändra i
-  årsrapporten**, **Sälj individ**, **Årsrapportera** – kommer snart), märken för kön, ålder, status, intyg, kastrering
+  årsrapporten**, **Sälj individ**, **Skriv ut försäljningsbevis**, **Årsrapportera** – kommer snart), märken för kön, ålder, status, intyg, kastrering
   och **Köpt**, genetikbandet A–E med **F** (inavelsgrad) och knappen **Om genetiken**,
   samt föräldrarnas nummer (M och F).
 - **Intyget** – under märkena i kortet, när kaninen har ett digitalt intyg. Kaninens
@@ -1081,8 +1127,10 @@ Korten **Konto** (bild, namn, e-post, märken för dina roller, **Fullständigt 
 **Inloggning** och länken **Regler för ditt konto**),
 **Medlemskap** (medlemsnummer, medlem sedan, huvudmedlem, din roll, besättningar),
 **Kontaktuppgifter**, **Publicering i Koharen**, **Personer i medlemskapet**, **Notiser**
-och **Intygens kontrollsida**. **Intygens kontrollsida** visas för den som äger en
+**Intygens kontrollsida** och **Försäljningsbevis**. **Intygens kontrollsida** visas för den som äger en
 besättning, är genbanksansvarig eller administratör, eller redan visar sitt namn.
+**Försäljningsbevis** visas för den som äger en besättning, är genbanksansvarig eller
+administratör.
 Saknar kontot medlemspost visas **Konto** och texten "Du har ingen medlemspost
 kopplad till ditt konto." Se [Uppdatera din profil](#uppdatera-din-profil).
 
