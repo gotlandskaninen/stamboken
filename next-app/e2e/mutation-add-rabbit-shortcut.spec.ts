@@ -9,6 +9,8 @@ import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 // (kullnumren följer födelsedatum). En ny körning mot samma seed hittar kullen från
 // första körningen och lägger nästa kanin i den: nio körningar, sedan färsk seed.
 test.setTimeout(120000);
+// a certificate photo is uploaded only by an account with v2_prod_access (#463): the same herd, promoted
+test.use({ storageState: "e2e/.auth/gk-owner-promoted.json" });
 
 const KANINER = "/stamboken/min-besattning?tab=individuals";
 const MOTHER = { name: "Visby Vera", number: "G1274-2113" };

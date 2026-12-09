@@ -10,6 +10,8 @@ import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 // En ny körning hittar kullen från första körningen: pappret har ändå fel
 // kullsiffra, så samma flöde gäller. Inte körd i CI-lokalt (--quick).
 test.setTimeout(120000);
+// a certificate photo is uploaded only by an account with v2_prod_access (#463): the same herd, promoted
+test.use({ storageState: "e2e/.auth/gk-owner-promoted.json" });
 
 const KANINER = "/stamboken/min-besattning?tab=individuals";
 const BIRTH_DATE = "2024-12-01";
