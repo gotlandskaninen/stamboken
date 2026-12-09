@@ -415,7 +415,7 @@ function Body({
                 email: shown(errors.email) ?? undefined,
               }}
             />
-            {!kept && !onRegister && (
+            {!kept && !onRegister && mode !== "utan" && (
               <p className={styles.meta}>
                 Köparens uppgifter sparas när du skickar rapporten, inte innan.
               </p>
