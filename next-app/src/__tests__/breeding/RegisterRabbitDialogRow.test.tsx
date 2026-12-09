@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import "@/i18n";
 import { RegisterRabbitDialog } from "@/components/herd/RegisterRabbitDialog";
+import { getColors } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 const {
   promoteBunny,
@@ -732,6 +733,17 @@ describe("RegisterRabbitDialog with a roster row", () => {
       (screen.getByRole("textbox", { name: /^Namn/ }) as HTMLInputElement)
         .value,
     ).toBe("Lilla");
+  });
+
+  it("names Kön, Färg and Intyg for a screen reader", async () => {
+    vi.mocked(getColors).mockResolvedValueOnce({
+      Gotlandskanin: [{ id: 11, name: "Svart", comment: null }],
+    });
+    renderRow();
+    // Färg is the colour list's combobox once it has loaded, not the free-text fallback
+    expect(await screen.findByRole("combobox", { name: /^Färg/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /^Kön/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /^Intyg/ })).toBeTruthy();
   });
 
   it("names the kit without a label by its Nr alone", () => {
