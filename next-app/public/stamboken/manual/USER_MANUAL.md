@@ -1036,6 +1036,12 @@ Allt om en kanin. Adressen är /stamboken/individ/ följt av individnumret.
   ägare, uppfödaren och genbanksansvarig klickar **Visa intyg** för att öppna PDF:en i
   en ny flik. Andra ser vem som kan hämta intyget. **Kontrollera intyget** leder till
   [Verifiera intyg](#verifiera-intyg) för intyg som utfärdats i nya Stamboken.
+- **Utfärda digitalt intyg** – under märkena i kortet, för en kanin som varken har
+  digitalt intyg eller pappersintyg, om du får utfärda intyg för den. Klicka knappen. Saknar
+  kullen uppgift om antal levande vid sex veckor frågar kortet **Levande i kullen efter
+  6 veckor**. Antalet gäller hela kullen och trycks på intyget. Skriv det och klicka
+  **Spara och utfärda intyget**. Är kaninen redan såld finns ingen knapp, för
+  intyget skapas före försäljningen. Knappen finns inte i testmiljön.
 - **Identitet** – färg, ögonfärg, klofärg, bukfärg, päls, hårlag och färganteckning.
 - **Släktträd** – tre generationer med länkar till varje förfader; okända visas som
   "Okänd". Under trädet "Kullstorlek: N (vid 6v: M)".
