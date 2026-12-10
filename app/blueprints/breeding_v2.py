@@ -78,9 +78,11 @@ def check_order():
         return jsonify({**result, "year": year, "may_renumber": _may_renumber(herd, result)}), 200
 
     # allow_gaps=1, before a registration: the rule promotion applies, where a paper certificate's number may skip
-    order = check_litter_order(herd, year, allow_gaps=request.args.get("allow_gaps") == "1")
-    result = explain_renumber(herd, year, order)
-    return jsonify({**result, "may_renumber": _may_renumber(herd, result)}), 200
+    allow_gaps = request.args.get("allow_gaps") == "1"
+    result = explain_renumber(herd, year, check_litter_order(herd, year, allow_gaps=allow_gaps))
+    # The confirm renumbers the whole year, so whether this user may is read from the whole list
+    whole = explain_renumber(herd, year, check_litter_order(herd, year)) if allow_gaps else result
+    return jsonify({**result, "may_renumber": _may_renumber(herd, whole)}), 200
 
 
 def _may_renumber(herd, order):

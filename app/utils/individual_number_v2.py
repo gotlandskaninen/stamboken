@@ -622,10 +622,6 @@ def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: boo
     return {"consistent": len(conflicts) == 0, "conflicts": conflicts, "digest": digest}
 
 
-# The kits provisional_number shows no number for: their shown number does not change.
-_UNNUMBERED_FATES = ("registered", "died", "culled", "kept_unregistered", "sold_unregistered")
-
-
 def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
     """
     What the renumber in `order` (check_litter_order's answer for `herd`'s `year`) means for the breeder (#490), added
@@ -648,12 +644,9 @@ def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
             for c in moved
             if not c["voided"]
         ]
-        conflict["open_kits"] = (
-            0
-            if litter.litter_number is None
-            else Bunny.select()
-            .where(Bunny.breeding == litter.id, Bunny.individual.is_null(), Bunny.fate.not_in(_UNNUMBERED_FATES))
-            .count()
+        # the kits the kullista shows a number for: only theirs follow the litter number
+        conflict["open_kits"] = sum(
+            provisional_number(litter, kit) is not None for kit in Bunny.select().where(Bunny.breeding == litter.id)
         )
     return order
 

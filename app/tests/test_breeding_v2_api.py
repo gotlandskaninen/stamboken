@@ -691,6 +691,31 @@ class TestCheckOrderConsequences(DatabaseTest):
         self._login("man")
         self.assertTrue(self._check()["may_renumber"])
 
+    def test_open_kits_are_those_the_kullista_numbers(self):
+        """A kit the kullista shows no number for, as its litter is full, gets no new number either."""
+        self.fourth.litter_size = 1
+        self.fourth.save()
+        # an undone registration retired slot 1, so the litter's one place is taken
+        db.Individual.create(number="G1-3041", origin_herd=self.herds[0], breeding=self.fourth, voided=True)
+        db.Bunny.create(breeding=self.fourth, slot_order=1)
+        self._login("owner")
+        fourth = next(c for c in self._check()["conflicts"] if c["breeding_id"] == self.fourth.id)
+        self.assertEqual(fourth["open_kits"], 0)
+
+    def test_may_renumber_reads_the_whole_list_when_gaps_are_allowed(self):
+        """allow_gaps shows only the litters out of order, but the confirm renumbers the whole year: a registered
+        rabbit in a litter the shorter list leaves out still needs the manager."""
+        herd = self.herds[0]
+        earlier = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2031, 1, 1), litter_number=2)
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2031, 3, 1), litter_number=1)
+        db.Individual.create(number="G1-3121", origin_herd=herd, breeding=earlier)
+        self._login("owner")
+        response = self.client.get(f"/api/v2/breeding/check-order?herd={herd.herd}&year=2031&allow_gaps=1")
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertNotIn(earlier.id, [c["breeding_id"] for c in data["conflicts"]])
+        self.assertFalse(data["may_renumber"])
+
 
 class TestDeleteBreedingV2(DatabaseTest):
     """DELETE /api/v2/breeding/<id> guards (bunny check + null-mother auth)."""
