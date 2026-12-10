@@ -51,3 +51,28 @@ it.each([
     ).toBe(expected);
   },
 );
+
+it("sends no status the filter cannot show, and the field shows Alla (#467)", async () => {
+  fetchApi.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 25 });
+  getUser.mockResolvedValue({ is_admin: false });
+  urlParams = new URLSearchParams("status=okand&search=Anna&search=Bo");
+  const { container } = render(
+    await MembershipsListPage({
+      searchParams: Promise.resolve({
+        status: "okand",
+        search: ["Anna", "Bo"] as unknown as string,
+      }),
+    }),
+  );
+  const url = new URL(fetchApi.mock.calls.at(-1)![0], "http://x");
+  expect(url.searchParams.has("status")).toBe(false);
+  expect(url.searchParams.get("search")).toBe("Anna");
+  expect(
+    container.querySelector<HTMLInputElement>('input[name="status"]')!.value,
+  ).toBe("");
+  expect(
+    container.querySelector<HTMLInputElement>(
+      'form[role="search"] input[type="text"]',
+    )!.value,
+  ).toBe("Anna");
+});

@@ -18,6 +18,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FormControl, MenuItem, Select } from "@mui/material";
 import ds from "@/styles/ds-admin.module.css";
+import type { ListOption } from "@/lib/listParams";
 
 /** How long the search waits after the last keystroke, as in Alla kaniner. */
 export const SEARCH_DELAY_MS = 300;
@@ -83,15 +84,14 @@ export function ListToolbar({ children }: { children: ReactNode }) {
 }
 
 /**
- * A value the user changes here and the URL holds. It follows the URL when
- * the URL changes on its own (back, forward), never while a change made
- * here is on its way: a late answer must not overwrite what is being typed.
+ * A value the user changes here and the URL holds. `current` is the value the
+ * page applied to the list it shows, so the field never shows another one.
+ * It follows `current` when the URL changes on its own (back, forward), never
+ * while a change made here is on its way: a late answer must not overwrite
+ * what is being typed.
  */
-function useUrlValue(param: string, normalize: (raw: string) => string) {
+function useUrlValue(param: string, current: string) {
   const { set, pending } = useFilters();
-  // A repeated parameter (?status=a&status=b) is no choice: the pages send none.
-  const all = useSearchParams().getAll(param);
-  const current = normalize(all.length === 1 ? all[0] : "");
   const [sent, setSent] = useState(current);
   const [value, setValue] = useState(current);
   if (!pending && current !== sent) {
@@ -108,18 +108,19 @@ function useUrlValue(param: string, normalize: (raw: string) => string) {
   return { value, setValue, sent, send };
 }
 
-const trimmed = (raw: string) => raw.trim();
-
 export function ListSearch({
   param,
+  value: applied,
   placeholder,
   label,
 }: {
   param: string;
+  /** The search the page applied. */
+  value: string;
   placeholder: string;
   label: string;
 }) {
-  const { value, setValue, sent, send } = useUrlValue(param, trimmed);
+  const { value, setValue, sent, send } = useUrlValue(param, applied.trim());
   const query = value.trim();
   useEffect(() => {
     if (query === sent) return;
@@ -144,24 +145,24 @@ export function ListSearch({
   );
 }
 
-export type ListOption = { value: string; label: string };
-
 /** A choice that applies at once. "Alla" (no value) is always the first. */
 export function ListSelect({
   param,
+  value: applied,
   label,
   options,
   width,
 }: {
   param: string;
+  /** The choice the page applied. */
+  value: string;
   label: string;
   options: ListOption[];
   width: number;
 }) {
-  // A value the list does not offer shows as Alla, as the page treats it.
-  const normalize = (raw: string) =>
-    options.some((o) => o.value === raw) ? raw : "";
-  const { value, setValue, send } = useUrlValue(param, normalize);
+  // A value the list does not offer shows as Alla.
+  const current = options.some((o) => o.value === applied) ? applied : "";
+  const { value, setValue, send } = useUrlValue(param, current);
   const labelId = `list-filter-${param}`;
   return (
     <FormControl size="small" className={ds["ad-filter"]}>
@@ -190,11 +191,18 @@ export function ListSelect({
   );
 }
 
-/** The list itself, dimmed while a new result is on its way. */
+/**
+ * The list and its page links, dimmed and inert while a new result is on its
+ * way: a page or sort link drawn for the old result would drop the new search.
+ */
 export function ListResults({ children }: { children: ReactNode }) {
   const { pending } = useFilters();
   return (
-    <div aria-busy={pending} className={pending ? ds["ad-pending"] : undefined}>
+    <div
+      aria-busy={pending}
+      inert={pending}
+      className={pending ? ds["ad-pending"] : undefined}
+    >
       {children}
     </div>
   );

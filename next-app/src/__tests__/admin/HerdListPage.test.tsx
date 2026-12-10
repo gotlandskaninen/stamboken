@@ -92,6 +92,14 @@ describe("herd list page (#214)", () => {
     expect(url.searchParams.get("active")).toBe("true");
   });
 
+  it("sends no choice the filters cannot show (#467)", async () => {
+    requireHerdAdmin.mockResolvedValue({ id: 3, is_manager: [1] });
+    await renderPage({ active: "xyz", has_owner: "true" });
+
+    expect(herdCall().searchParams.has("active")).toBe(false);
+    expect(herdCall().searchParams.get("has_owner")).toBe("true");
+  });
+
   it("drops a genebank the manager cannot choose", async () => {
     requireHerdAdmin.mockResolvedValue({ id: 3, is_manager: [1] });
     await renderPage({ genebank_id: "2" });

@@ -4,6 +4,7 @@ import { fetchApi } from "@/lib/api";
 import { getUser } from "@/lib/auth";
 import { MEMBERSHIP_STATUS, MEMBERSHIP_STATUSES } from "@/lib/membershipStatus";
 import { Masthead } from "@/components/shell/Masthead";
+import { firstParam, offered } from "@/lib/listParams";
 import {
   ListFilters,
   ListResults,
@@ -30,6 +31,10 @@ type ListResponse = {
   per_page: number;
 };
 const LIST_PATH = "/medlem/matrikel";
+const STATUS_OPTIONS = MEMBERSHIP_STATUSES.map((s) => ({
+  value: s,
+  label: MEMBERSHIP_STATUS[s].label,
+}));
 
 export default async function MembershipsListPage({
   searchParams,
@@ -42,8 +47,11 @@ export default async function MembershipsListPage({
   const perPage = Math.min(100, positiveInt(sp.per_page) ?? MEMBERS_PAGE_SIZE);
   const requestedPage = positiveInt(sp.page) ?? 1;
   const qs = new URLSearchParams();
-  if (sp.search) qs.set("search", sp.search);
-  if (sp.status) qs.set("status", sp.status);
+  // A repeated key counts with its first value, here and in the filter fields.
+  const search = firstParam(sp.search);
+  const status = offered(firstParam(sp.status), STATUS_OPTIONS);
+  if (search) qs.set("search", search);
+  if (status) qs.set("status", status);
   // Only a single G or M reaches the API and the select (?active_herd=G&active_herd=M is an array).
   const activeHerd =
     sp.active_herd === "G" || sp.active_herd === "M" ? sp.active_herd : "";
@@ -88,20 +96,20 @@ export default async function MembershipsListPage({
             <ListToolbar>
               <ListSearch
                 param="search"
+                value={search}
                 placeholder="Sök namn, e-post eller medlemsnr"
                 label="Sök namn, e-post eller medlemsnummer"
               />
               <ListSelect
                 param="status"
+                value={status}
                 label="Status"
                 width={150}
-                options={MEMBERSHIP_STATUSES.map((s) => ({
-                  value: s,
-                  label: MEMBERSHIP_STATUS[s].label,
-                }))}
+                options={STATUS_OPTIONS}
               />
               <ListSelect
                 param="active_herd"
+                value={activeHerd}
                 label="Aktiv besättning"
                 width={190}
                 options={[
@@ -113,45 +121,45 @@ export default async function MembershipsListPage({
             </ListToolbar>
             <ListResults>
               <MembershipsGridClient rows={body.items} total={body.total} />
+              <div className={ds["ad-grid-foot"]}>
+                <span className="sb-meta">{body.total} medlemskap</span>
+                <span className={ds["ad-grid-spacer"]} />
+                <span className="sb-meta">
+                  Sida {body.page} av {lastPage}
+                </span>
+                {body.page > 1 ? (
+                  <Link
+                    href={pageHref(body.page - 1)}
+                    className="sb-btn sb-btn-secondary sb-btn-sm"
+                  >
+                    Föregående
+                  </Link>
+                ) : (
+                  <span
+                    className={`sb-btn sb-btn-secondary sb-btn-sm ${ds["ad-btn-disabled"]}`}
+                    aria-disabled="true"
+                  >
+                    Föregående
+                  </span>
+                )}
+                {body.page < lastPage ? (
+                  <Link
+                    href={pageHref(body.page + 1)}
+                    className="sb-btn sb-btn-secondary sb-btn-sm"
+                  >
+                    Nästa
+                  </Link>
+                ) : (
+                  <span
+                    className={`sb-btn sb-btn-secondary sb-btn-sm ${ds["ad-btn-disabled"]}`}
+                    aria-disabled="true"
+                  >
+                    Nästa
+                  </span>
+                )}
+              </div>
             </ListResults>
           </ListFilters>
-          <div className={ds["ad-grid-foot"]}>
-            <span className="sb-meta">{body.total} medlemskap</span>
-            <span className={ds["ad-grid-spacer"]} />
-            <span className="sb-meta">
-              Sida {body.page} av {lastPage}
-            </span>
-            {body.page > 1 ? (
-              <Link
-                href={pageHref(body.page - 1)}
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-              >
-                Föregående
-              </Link>
-            ) : (
-              <span
-                className={`sb-btn sb-btn-secondary sb-btn-sm ${ds["ad-btn-disabled"]}`}
-                aria-disabled="true"
-              >
-                Föregående
-              </span>
-            )}
-            {body.page < lastPage ? (
-              <Link
-                href={pageHref(body.page + 1)}
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-              >
-                Nästa
-              </Link>
-            ) : (
-              <span
-                className={`sb-btn sb-btn-secondary sb-btn-sm ${ds["ad-btn-disabled"]}`}
-                aria-disabled="true"
-              >
-                Nästa
-              </span>
-            )}
-          </div>
         </section>
       </div>
     </>

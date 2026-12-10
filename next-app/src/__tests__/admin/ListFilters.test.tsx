@@ -37,22 +37,31 @@ vi.mock("next/navigation", () => ({
     ),
 }));
 
+import { useSearchParams } from "next/navigation";
 import {
   ListFilters,
+  ListResults,
   ListSearch,
   ListSelect,
   ListToolbar,
   SEARCH_DELAY_MS,
 } from "@/components/admin/ListFilters";
 
-function renderList(query: string) {
-  url.go(query);
-  render(
+// The page: it applies the URL's first values and hands them to the fields.
+function List() {
+  const params = useSearchParams();
+  return (
     <ListFilters>
       <ListToolbar>
-        <ListSearch param="search" placeholder="Sök" label="Sök" />
+        <ListSearch
+          param="search"
+          value={params.get("search") ?? ""}
+          placeholder="Sök"
+          label="Sök"
+        />
         <ListSelect
           param="status"
+          value={params.get("status") ?? ""}
           label="Status"
           width={150}
           options={[
@@ -61,9 +70,32 @@ function renderList(query: string) {
           ]}
         />
       </ListToolbar>
-    </ListFilters>,
+      <ListResults>
+        <button type="button">Nästa</button>
+      </ListResults>
+    </ListFilters>
   );
+}
+
+function renderList(query: string) {
+  url.go(query);
+  render(<List />);
   return screen.getByRole("textbox", { name: "Sök" });
+}
+
+/** The next replace() stays on its way until the returned function is called. */
+function holdNextNavigation() {
+  let arrive = () => {};
+  replace.mockImplementationOnce(
+    (href: string) =>
+      new Promise<void>((resolve) => {
+        arrive = () => {
+          url.go(href.split("?")[1] ?? "");
+          resolve();
+        };
+      }),
+  );
+  return () => arrive();
 }
 
 const type = (box: HTMLElement, value: string) =>
@@ -135,6 +167,40 @@ describe("ListFilters (#467)", () => {
     );
     await act(async () => vi.advanceTimersByTime(SEARCH_DELAY_MS));
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps what is typed while an earlier search is on its way", async () => {
+    const box = renderList("");
+    const arrive = holdNextNavigation();
+    type(box, "Anna");
+    await act(async () => vi.advanceTimersByTime(SEARCH_DELAY_MS));
+    type(box, "Anna Lind");
+    await act(async () => arrive());
+    expect(box).toHaveValue("Anna Lind");
+    await act(async () => vi.advanceTimersByTime(SEARCH_DELAY_MS));
+    expect(replace).toHaveBeenLastCalledWith("/lista?search=Anna+Lind", {
+      scroll: false,
+    });
+  });
+
+  it("makes the list and its page links inert while a result is on its way", async () => {
+    const box = renderList("page=1");
+    const results = screen.getByRole("button", {
+      name: "Nästa",
+    }).parentElement!;
+    expect(results).not.toHaveAttribute("inert");
+    const arrive = holdNextNavigation();
+    type(box, "Anna");
+    await act(async () => vi.advanceTimersByTime(SEARCH_DELAY_MS));
+    expect(results).toHaveAttribute("inert");
+    expect(results).toHaveAttribute("aria-busy", "true");
+    await act(async () => arrive());
+    expect(results).not.toHaveAttribute("inert");
+  });
+
+  it("shows the first value of a repeated parameter, as the pages apply it", () => {
+    const box = renderList("search=Anna&search=Bo");
+    expect(box).toHaveValue("Anna");
   });
 
   it("shows Alla for a value the list does not offer", () => {

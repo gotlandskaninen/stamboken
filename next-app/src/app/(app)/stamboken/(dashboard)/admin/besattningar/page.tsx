@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { fetchApi } from "@/lib/api";
 import { requireHerdAdmin } from "../_lib/requireAdmin";
 import ds from "@/styles/ds-admin.module.css";
+import { firstParam, offered } from "@/lib/listParams";
 import {
   ListFilters,
   ListResults,
@@ -22,6 +23,14 @@ interface HerdListResponse {
 }
 
 const PAGE_SIZE = 50;
+const ACTIVE_OPTIONS = [
+  { value: "true", label: "Aktiva" },
+  { value: "false", label: "Inaktiva" },
+];
+const OWNER_OPTIONS = [
+  { value: "true", label: "Har ägare" },
+  { value: "false", label: "Saknar ägare" },
+];
 
 export default async function HerdListPage({
   searchParams,
@@ -52,9 +61,13 @@ export default async function HerdListPage({
     page_size: String(PAGE_SIZE),
   });
   if (sp.genebank_id) qs.set("genebank_id", sp.genebank_id);
-  if (sp.active) qs.set("active", sp.active);
-  if (sp.has_owner) qs.set("has_owner", sp.has_owner);
-  if (sp.q) qs.set("q", sp.q);
+  // A repeated key counts with its first value, here and in the filter fields.
+  const active = offered(firstParam(sp.active), ACTIVE_OPTIONS);
+  const hasOwner = offered(firstParam(sp.has_owner), OWNER_OPTIONS);
+  const search = firstParam(sp.q);
+  if (active) qs.set("active", active);
+  if (hasOwner) qs.set("has_owner", hasOwner);
+  if (search) qs.set("q", search);
   // The API scopes a manager to the genebanks they manage (#214).
   const { herds, total } = await fetchApi<HerdListResponse>(
     `/manage/herd?${qs.toString()}`,
@@ -64,8 +77,13 @@ export default async function HerdListPage({
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageHref = (p: number) => {
     const qs = new URLSearchParams();
-    for (const k of ["genebank_id", "active", "has_owner", "q"]) {
-      if (sp[k]) qs.set(k, sp[k] as string);
+    for (const [k, v] of Object.entries({
+      genebank_id: sp.genebank_id,
+      active,
+      has_owner: hasOwner,
+      q: search,
+    })) {
+      if (v) qs.set(k, v);
     }
     qs.set("page", String(p));
     return `/stamboken/admin/besattningar?${qs.toString()}`;
@@ -93,12 +111,14 @@ export default async function HerdListPage({
           <ListToolbar>
             <ListSearch
               param="q"
+              value={search}
               placeholder="Sök besättningsnummer eller namn…"
               label="Sök besättningsnummer eller namn"
             />
             {genebanks.length > 1 && (
               <ListSelect
                 param="genebank_id"
+                value={sp.genebank_id ?? ""}
                 label="Genbank"
                 width={150}
                 options={genebanks.map((gb) => ({
@@ -109,56 +129,52 @@ export default async function HerdListPage({
             )}
             <ListSelect
               param="active"
+              value={active}
               label="Status"
               width={110}
-              options={[
-                { value: "true", label: "Aktiva" },
-                { value: "false", label: "Inaktiva" },
-              ]}
+              options={ACTIVE_OPTIONS}
             />
             <ListSelect
               param="has_owner"
+              value={hasOwner}
               label="Ägare"
               width={140}
-              options={[
-                { value: "true", label: "Har ägare" },
-                { value: "false", label: "Saknar ägare" },
-              ]}
+              options={OWNER_OPTIONS}
             />
           </ListToolbar>
           <ListResults>
             <HerdListGrid rows={herds} pageSize={PAGE_SIZE} rowCount={total} />
+            <div className={ds["ad-grid-foot"]}>
+              <span className="sb-meta">
+                {total} {total === 1 ? "besättning" : "besättningar"}
+              </span>
+              <span className={ds["ad-grid-spacer"]} />
+              {totalPages > 1 && (
+                <>
+                  <span className="sb-meta">
+                    Sida {page} av {totalPages}
+                  </span>
+                  {page > 1 && (
+                    <Link
+                      href={pageHref(page - 1)}
+                      className="sb-btn sb-btn-secondary sb-btn-sm"
+                    >
+                      Föregående
+                    </Link>
+                  )}
+                  {page < totalPages && (
+                    <Link
+                      href={pageHref(page + 1)}
+                      className="sb-btn sb-btn-secondary sb-btn-sm"
+                    >
+                      Nästa
+                    </Link>
+                  )}
+                </>
+              )}
+            </div>
           </ListResults>
         </ListFilters>
-        <div className={ds["ad-grid-foot"]}>
-          <span className="sb-meta">
-            {total} {total === 1 ? "besättning" : "besättningar"}
-          </span>
-          <span className={ds["ad-grid-spacer"]} />
-          {totalPages > 1 && (
-            <>
-              <span className="sb-meta">
-                Sida {page} av {totalPages}
-              </span>
-              {page > 1 && (
-                <Link
-                  href={pageHref(page - 1)}
-                  className="sb-btn sb-btn-secondary sb-btn-sm"
-                >
-                  Föregående
-                </Link>
-              )}
-              {page < totalPages && (
-                <Link
-                  href={pageHref(page + 1)}
-                  className="sb-btn sb-btn-secondary sb-btn-sm"
-                >
-                  Nästa
-                </Link>
-              )}
-            </>
-          )}
-        </div>
       </div>
     </>
   );
