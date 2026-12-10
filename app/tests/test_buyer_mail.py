@@ -831,6 +831,10 @@ class TestMembership(BuyerMailTest):
                 self.assertIn("du har köpt kaninen G1-2111. Säljaren", notice)
                 self.assertIn("när du köpte G1-2111 sa du", invitation)
                 self.assertNotIn("Stjärna", notice + invitation)
+                (row,) = [m for m in self.mails() if m.kind == "kopare.information"]
+                with mock.patch.object(buyer_mail, "_certificate_pdf", return_value=PDF):
+                    ((filename, _, _),) = buyer_mail._information_mail(row.params)["attachments"]
+                self.assertEqual(filename, "G1-2111_genbanksintyg.pdf")
 
     def test_not_sent_once_the_yes_is_gone(self):
         contact_id = self._sale({**WITH_EMAIL, "membership_optin": True}).holder_contact_id
