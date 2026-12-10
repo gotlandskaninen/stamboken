@@ -564,10 +564,12 @@ Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
 
 - Ungar i kullistan som inte är registrerade får nya nummer, till exempel
   "G1-263… blir G1-262…". Har du redan märkt ungarna väljer du **Nej, behåll numren**.
-- Registrerade kaniner får nya individnummer. Har kaninen ett digitalt intyg klickar du
-  **Uppdatera intyget** på kaninens sida. Har den ett pappersintyg stryker du det gamla
-  numret och skriver det nya. Finns kaninen i en annan besättning, till exempel för att
-  den är såld, behöver den som har kaninen få det nya numret.
+- Registrerade kaniner får nya individnummer. Varje kanin står på en rad, till exempel
+  "G1-2631 blir G1-2621 (pappersintyg)". Under **När kullarna är omnumrerade:** står en
+  gång vad som ska göras: ett digitalt intyg uppdateras med **Uppdatera intyget** på
+  kaninens sida, på ett pappersintyg stryker du det gamla numret och skriver det nya, och
+  finns kaninen i en annan besättning, till exempel för att den är såld, behöver den som
+  har kaninen få det nya numret.
 
 1. Kontrollera att födelsedatumen är rätt. Är de fel: klicka **Nej, behåll numren**
    (**Avbryt** när du registrerar en unge), rätta datumet med **Redigera** på kortet och
@@ -575,11 +577,19 @@ Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
 2. Är datumen rätt: klicka **Ja, numrera om**. När du registrerar en unge heter knappen
    **Numrera om kullar automatiskt**, och sedan öppnas registreringsdialogen igen.
 
+Fick registrerade kaniner nya nummer står dialogen kvar med rubriken **Kullarna 2026 är
+omnumrerade** och listan under **Gör nu så här:**. **Kopiera listan** kopierar den, och
+**Klar** stänger dialogen (när du registrerar en unge fortsätter registreringen). Berördes
+inga registrerade kaniner stängs dialogen och Stamboken säger "Kullarna 2026 är
+omnumrerade."
+
 Berör omnumreringen registrerade kaniner gör genbanksansvarig den. Dialogen säger då
 "Omnumreringen berör registrerade kaniner, så genbanksansvarig gör den." och visar ett
-färdigt **Meddelande till genbanksansvarig**. Klicka **Kopiera meddelandet** och skicka
-det till genbanksansvarig, se [del 2](#numrera-om-kullar-med-registrerade-kaniner). Går det
-inte att kopiera markerar du texten i rutan och kopierar den själv.
+färdigt **Meddelande till genbanksansvarig**. Klicka **Mejla genbanksansvarig**: ditt
+mejlprogram öppnar ett mejl till <stamboken@gotlandskaninen.se> med meddelandet ifyllt.
+Du kan också klicka **Kopiera meddelandet** och skicka det på annat sätt, se
+[del 2](#numrera-om-kullar-med-registrerade-kaniner). Går det inte att kopiera markerar du
+texten i rutan och kopierar den själv.
 
 ### Ladda upp ett foto
 
@@ -1438,19 +1448,17 @@ Ungarnas ändringar ser du på samma sätt i dialogen **Redigera unge** under
 ### Numrera om kullar med registrerade kaniner
 
 En omnumrering som berör registrerade kaniner gör du åt uppfödaren. Uppfödaren skickar
-då ett meddelande som Stamboken har skrivit, till exempel "Kan du numrera om kullarna
-2026 i besättning G1274 i födelseordning? Kull 3 blir 2, kull 4 blir 3."
+då ett meddelande som Stamboken har skrivit, oftast till <stamboken@gotlandskaninen.se>,
+till exempel "Kan du numrera om kullarna 2026 i besättning G1274 i födelseordning? Kull 3
+blir 2, kull 4 blir 3."
 
 1. Öppna uppfödarens besättning under **Kullar och parningar** (välj besättningen via
    **Alla kaniner** eller adressen /stamboken/min-besattning?herd=G1274).
 2. Klicka **Numrera om** vid årtalet. Dialogen visar samma lista som uppfödaren såg och
-   vilka registrerade kaniner som får nya individnummer. Notera listan: den stängs när du
-   klickar.
-3. Klicka **Ja, numrera om**.
-
-Berätta sedan för uppfödaren vad som återstår: ett digitalt intyg uppdateras med
-**Uppdatera intyget** på kaninens sida, ett pappersintyg rättas för hand, och för en
-kanin i en annan besättning behöver den som har kaninen få det nya numret.
+   vilka registrerade kaniner som får nya individnummer.
+3. Klicka **Ja, numrera om**. Dialogen står kvar med rubriken **Kullarna 2026 är
+   omnumrerade** och listan över kaninerna under **Gör nu så här:**.
+4. Klicka **Kopiera listan** och skicka den till uppfödaren. Klicka sedan **Klar**.
 
 ### Använda genetiksidan
 

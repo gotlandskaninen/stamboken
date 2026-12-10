@@ -162,10 +162,19 @@ describe("LitterNumberConflictDialog", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "G1-3031 blir G1-3021 · digitalt intyg: uppfödaren klickar Uppdatera intyget på kaninens sida · pappersintyg: stryk det gamla numret och skriv det nya · i en annan besättning: den som har kaninen behöver få det nya numret",
+        "G1-3031 blir G1-3021 (digitalt intyg, pappersintyg, i en annan besättning)",
       ),
     ).toBeTruthy();
     expect(screen.getByText("G1-3032 blir G1-3022")).toBeTruthy();
+    // what to do is said once, under the list
+    expect(screen.getByText("När kullarna är omnumrerade:")).toBeTruthy();
+    expect(
+      screen.getAllByRole("listitem").map((item) => item.textContent),
+    ).toEqual([
+      "Digitalt intyg: uppfödaren klickar Uppdatera intyget på kaninens sida.",
+      "Pappersintyg: stryk det gamla numret och skriv det nya.",
+      "I en annan besättning: den som har kaninen behöver få det nya numret.",
+    ]);
     expect(
       screen.getByRole("button", { name: "Nej, behåll numren" }),
     ).toBeTruthy();
@@ -251,5 +260,72 @@ describe("LitterNumberConflictDialog", () => {
         "Det gick inte att kopiera. Markera texten och kopiera den själv.",
       ),
     ).toBeTruthy();
+  });
+
+  it("mails the shared inbox with the message filled in", () => {
+    render(
+      <LitterNumberConflictDialog
+        {...base}
+        mode="year"
+        year={2030}
+        herd="G1"
+        mayRenumber={false}
+        conflicts={gap}
+      />,
+    );
+    const mail = screen.getByRole("link", { name: "Mejla genbanksansvarig" });
+    const url = new URL(mail.getAttribute("href") ?? "");
+    expect(url.protocol + url.pathname).toBe(
+      "mailto:stamboken@gotlandskaninen.se",
+    );
+    expect(url.searchParams.get("subject")).toBe(
+      "Numrera om kullarna 2030 i besättning G1",
+    );
+    expect(url.searchParams.get("body")).toBe(
+      "Hej! Kan du numrera om kullarna 2030 i besättning G1 i födelseordning? Kull 3 blir 2, kull 4 blir 3, kull 5 blir 4. Det berör registrerade kaniner: G1-3031, G1-3032.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Kopiera meddelandet" }),
+    ).toBeTruthy();
+  });
+
+  it("stays as the list of what to do once renumbered", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    const onClose = vi.fn();
+    render(
+      <LitterNumberConflictDialog
+        {...base}
+        onClose={onClose}
+        mode="year"
+        year={2030}
+        herd="G1"
+        done
+        conflicts={gap}
+      />,
+    );
+    expect(screen.getByText("Kullarna 2030 är omnumrerade")).toBeTruthy();
+    expect(
+      screen.getByText("Registrerade kaniner har fått nya individnummer:"),
+    ).toBeTruthy();
+    expect(screen.getByText("Gör nu så här:")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ja, numrera om" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Kopiera listan" }));
+    await screen.findByRole("button", { name: "Listan är kopierad" });
+    expect(writeText).toHaveBeenCalledWith(
+      [
+        "Kullarna 2030 i besättning G1 är omnumrerade.",
+        "G1-3031 blir G1-3021 (digitalt intyg, pappersintyg, i en annan besättning)",
+        "G1-3032 blir G1-3022",
+        "",
+        "Gör nu så här:",
+        "- Digitalt intyg: uppfödaren klickar Uppdatera intyget på kaninens sida.",
+        "- Pappersintyg: stryk det gamla numret och skriv det nya.",
+        "- I en annan besättning: den som har kaninen behöver få det nya numret.",
+      ].join("\n"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Klar" }));
+    expect(onClose).toHaveBeenCalled();
   });
 });

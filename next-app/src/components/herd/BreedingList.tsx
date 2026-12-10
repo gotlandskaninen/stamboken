@@ -20,6 +20,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { useSnackbar } from "@/components/SnackbarProvider";
 import {
   checkLitterOrder,
   getLitterRoster,
@@ -91,6 +92,7 @@ export function BreedingList({
   openId,
 }: BreedingListProps) {
   const { t } = useTranslation();
+  const { showSnackbar } = useSnackbar();
   const env = useMode();
   const [expandedId, setExpandedId] = useState<number | null>(openId ?? null);
   // A new openId (Back to another to-do's link) opens that card, also while the tab is shown
@@ -224,6 +226,16 @@ export function BreedingList({
     }
   };
 
+  // Closed, and a registration the dialog stood before goes on
+  const closeRenumber = async (data: {
+    mode: string;
+    pendingBreedingId: number | null;
+  }) => {
+    setRenumber({ phase: "closed" });
+    if (data.mode === "register" && data.pendingBreedingId != null)
+      await openRegister(data.pendingBreedingId);
+  };
+
   const handleRenumberConfirm = async () => {
     if (renumber.phase !== "conflict" || !herdId) return;
     const { data } = renumber;
@@ -254,10 +266,20 @@ export function BreedingList({
           (data.mode === "delete" &&
             !closesGap(fresh.data.conflicts, data.deletedNumber))))
     ) {
-      if (data.mode === "register" && data.pendingBreedingId != null) {
-        await openRegister(data.pendingBreedingId);
+      // registered rabbits moved: the dialog stays as the list of what to do now
+      if (
+        result?.success &&
+        data.conflicts.some((c) => (c.rabbits ?? []).length > 0)
+      ) {
+        setRenumber({ phase: "done", data });
+        return;
       }
-      setRenumber({ phase: "closed" });
+      if (result?.success)
+        showSnackbar(
+          t("addRabbit.conflict.flow.doneSnackbar", { year: data.year }),
+          "success",
+        );
+      await closeRenumber(data);
       return;
     }
     if (fresh?.success) {
@@ -1283,7 +1305,11 @@ export function BreedingList({
           mayRenumber={renumber.data.mayRenumber}
           open
           onConfirm={handleRenumberConfirm}
-          onClose={() => setRenumber({ phase: "closed" })}
+          onClose={() =>
+            renumber.phase === "done"
+              ? closeRenumber(renumber.data)
+              : setRenumber({ phase: "closed" })
+          }
           {...renumberView(renumber)}
         />
       )}

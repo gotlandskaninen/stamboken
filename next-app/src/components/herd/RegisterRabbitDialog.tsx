@@ -657,6 +657,13 @@ export function RegisterRabbitDialog({
     });
   };
 
+  // From the list of what to do after a renumber, the registration goes on; otherwise back to the form
+  const closeRenumber = () => {
+    const done = renumber.phase === "done";
+    setRenumber({ phase: "closed" });
+    if (done) handleSubmit();
+  };
+
   const handleRenumberConfirm = async () => {
     if (renumber.phase !== "conflict") return;
     const { data } = renumber;
@@ -681,7 +688,13 @@ export function RegisterRabbitDialog({
             () => null,
           )
         : null;
-    if (result?.success || (fresh?.success && fresh.data.consistent)) {
+    if (
+      result?.success &&
+      data.conflicts.some((c) => (c.rabbits ?? []).length > 0)
+    ) {
+      // registered rabbits moved: the dialog lists what to do now, and Klar goes on with the registration
+      setRenumber({ phase: "done", data });
+    } else if (result?.success || (fresh?.success && fresh.data.consistent)) {
       setRenumber({ phase: "closed" });
       handleSubmit();
     } else if (fresh?.success) {
@@ -752,6 +765,7 @@ export function RegisterRabbitDialog({
     if (isPending || renumber.phase === "renumbering") return true;
     if (conflict) setConflict(null);
     else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
+    else if (renumber.phase === "done") closeRenumber();
     else if (unlockDialogOpen) setUnlockDialogOpen(false);
     else if (infoAnchor) setInfoAnchor(null);
     else if (colorOpen.current) colorOpen.current();
@@ -1520,7 +1534,7 @@ export function RegisterRabbitDialog({
           herd={herdId}
           mayRenumber={renumber.data.mayRenumber}
           onConfirm={handleRenumberConfirm}
-          onClose={() => setRenumber({ phase: "closed" })}
+          onClose={closeRenumber}
           {...renumberView(renumber)}
         />
       )}

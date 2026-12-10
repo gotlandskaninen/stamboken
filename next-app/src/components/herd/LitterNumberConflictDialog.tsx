@@ -37,7 +37,14 @@ interface LitterNumberConflictDialogProps {
   deletedNumber?: number;
   /** false: this user may not confirm, only ask the genebank manager */
   mayRenumber?: boolean;
+  /** renumbered: the dialog lists what to do now with the rabbits that moved */
+  done?: boolean;
 }
+
+// The association's shared inbox, where the genebank managers read the renumber requests
+const INBOX = "stamboken@gotlandskaninen.se";
+
+type Rabbit = NonNullable<LitterOrderConflict["rabbits"]>[number];
 
 const FLOW = "addRabbit.conflict.flow.";
 
@@ -53,6 +60,7 @@ export function LitterNumberConflictDialog({
   herd = "",
   deletedNumber,
   mayRenumber = true,
+  done = false,
 }: LitterNumberConflictDialogProps) {
   const { t, i18n } = useTranslation();
   const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
@@ -92,14 +100,70 @@ export function LitterNumberConflictDialog({
         .join(", ") + ".",
     rabbits: rabbits.map((r) => r.number).join(", "),
   });
-  const copyMessage = async () => {
+  const mailHref = `mailto:${INBOX}?subject=${encodeURIComponent(
+    t(`${FLOW}mailSubject`, { year: shownYear, herd }),
+  )}&body=${encodeURIComponent(managerMessage)}`;
+  // each rabbit on one line with its certificates; what to do is said once, under the list
+  const rabbitText = (r: Rabbit) => {
+    const line = t(`${FLOW}rabbitLine`, {
+      number: r.number,
+      newNumber: r.new_number,
+    });
+    const tags = [
+      r.digital && t(`${FLOW}tagDigital`),
+      r.paper && t(`${FLOW}tagPaper`),
+      r.sold && t(`${FLOW}tagSold`),
+    ].filter(Boolean);
+    return tags.length ? `${line} (${tags.join(", ")})` : line;
+  };
+  const steps = [
+    rabbits.some((r) => r.digital) && t(`${FLOW}afterDigital`),
+    rabbits.some((r) => r.paper) && t(`${FLOW}afterPaper`),
+    rabbits.some((r) => r.sold) && t(`${FLOW}afterSold`),
+  ].filter((step): step is string => Boolean(step));
+  const listText = [
+    t(`${FLOW}listTitle`, { year: shownYear, herd }),
+    ...rabbits.map(rabbitText),
+    "",
+    t(`${FLOW}doneHeading`),
+    ...steps.map((step) => `- ${step}`),
+  ].join("\n");
+  const copy = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(managerMessage);
+      await navigator.clipboard.writeText(text);
       setCopied("yes");
     } catch {
-      setCopied("failed"); // the text stays selectable in the field
+      setCopied("failed"); // the text stays selectable on screen
     }
   };
+  const rabbitList = (heading: string, stepsHeading: string) => (
+    <Box sx={{ mt: 2 }}>
+      <Typography variant="body2">{heading}</Typography>
+      {rabbits.map((r) => (
+        <Typography
+          key={r.number}
+          variant="body2"
+          sx={{ overflowWrap: "anywhere" }}
+        >
+          {rabbitText(r)}
+        </Typography>
+      ))}
+      {steps.length > 0 && (
+        <>
+          <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 600 }}>
+            {stepsHeading}
+          </Typography>
+          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+            {steps.map((step) => (
+              <Typography component="li" variant="body2" key={step}>
+                {step}
+              </Typography>
+            ))}
+          </Box>
+        </>
+      )}
+    </Box>
+  );
   // A year already in order: nothing to confirm
   const consistent = conflicts.length === 0;
 
@@ -111,17 +175,21 @@ export function LitterNumberConflictDialog({
       fullWidth
       fullScreen={isMobile}
       aria-labelledby="conflict-dialog-title"
+      // above the snackbar: after a delete it would cover the line that says the litter is gone
+      sx={{ zIndex: (th) => th.zIndex.snackbar + 1 }}
     >
       <DialogTitle id="conflict-dialog-title">
-        {isRegister
-          ? t("addRabbit.conflict.title")
-          : // a question only to the one who may answer it
-            t(
-              `${FLOW}${mode === "delete" && mayRenumber ? "titleDelete" : "titleYear"}`,
-              {
-                year: shownYear,
-              },
-            )}
+        {done
+          ? t(`${FLOW}doneTitle`, { year: shownYear })
+          : isRegister
+            ? t("addRabbit.conflict.title")
+            : // a question only to the one who may answer it
+              t(
+                `${FLOW}${mode === "delete" && mayRenumber ? "titleDelete" : "titleYear"}`,
+                {
+                  year: shownYear,
+                },
+              )}
       </DialogTitle>
       <DialogContent>
         {error && (
@@ -129,7 +197,16 @@ export function LitterNumberConflictDialog({
             {error}
           </Alert>
         )}
-        {consistent ? (
+        {done ? (
+          <>
+            {rabbitList(t(`${FLOW}doneLead`), t(`${FLOW}doneHeading`))}
+            {copied === "failed" && (
+              <Typography variant="body2" color="error" sx={{ mt: 1 }}>
+                {t(`${FLOW}copyFailed`)}
+              </Typography>
+            )}
+          </>
+        ) : consistent ? (
           <Typography variant="body2">
             {t(`${FLOW}consistent`, { year: shownYear })}
           </Typography>
@@ -204,77 +281,80 @@ export function LitterNumberConflictDialog({
               </Box>
             )}
 
-            {rabbits.length > 0 && (
-              <Box sx={{ mt: 2 }}>
-                <Typography variant="body2">
-                  {t(`${FLOW}rabbitsHeading`)}
-                </Typography>
-                {rabbits.map((r) => (
-                  <Typography
-                    key={r.number}
-                    variant="body2"
-                    sx={{ overflowWrap: "anywhere" }}
-                  >
-                    {t(`${FLOW}rabbitLine`, {
-                      number: r.number,
-                      newNumber: r.new_number,
-                    })}
-                    {r.digital && t(`${FLOW}rabbitDigital`)}
-                    {r.paper && t(`${FLOW}rabbitPaper`)}
-                    {r.sold && t(`${FLOW}rabbitSold`)}
-                  </Typography>
-                ))}
-              </Box>
-            )}
+            {rabbits.length > 0 &&
+              rabbitList(t(`${FLOW}rabbitsHeading`), t(`${FLOW}afterHeading`))}
 
             {!mayRenumber && (
-              <TextField
-                sx={{ mt: 2 }}
-                label={t("numberConflict.managerMessage")}
-                value={managerMessage}
-                multiline
-                minRows={3}
-                fullWidth
-                helperText={
-                  copied === "failed" ? t(`${FLOW}copyFailed`) : undefined
-                }
-                error={copied === "failed"}
-                slotProps={{ htmlInput: { readOnly: true } }}
-              />
+              <Box
+                sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1 }}
+              >
+                <TextField
+                  label={t("numberConflict.managerMessage")}
+                  value={managerMessage}
+                  multiline
+                  minRows={3}
+                  fullWidth
+                  helperText={
+                    copied === "failed" ? t(`${FLOW}copyFailed`) : undefined
+                  }
+                  error={copied === "failed"}
+                  slotProps={{ htmlInput: { readOnly: true } }}
+                />
+                <Button
+                  variant="outlined"
+                  onClick={() => copy(managerMessage)}
+                  sx={{ alignSelf: "flex-start" }}
+                >
+                  {copied === "yes"
+                    ? t("numberConflict.copied")
+                    : t("numberConflict.copy")}
+                </Button>
+              </Box>
             )}
           </>
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={isRenumbering}>
-          {consistent || !mayRenumber
-            ? t("common.close")
-            : isRegister
-              ? t("common.cancel")
-              : t(`${FLOW}keep`)}
-        </Button>
-        {!consistent && !mayRenumber && (
-          <Button onClick={copyMessage} variant="contained">
-            {copied === "yes"
-              ? t("numberConflict.copied")
-              : t("numberConflict.copy")}
-          </Button>
-        )}
-        {!consistent && mayRenumber && (
-          <Button
-            onClick={onConfirm}
-            variant="contained"
-            disabled={isRenumbering}
-            startIcon={
-              isRenumbering ? (
-                <CircularProgress size={16} color="inherit" />
-              ) : null
-            }
-          >
-            {isRegister
-              ? t("addRabbit.conflict.renumber")
-              : t(`${FLOW}confirm`)}
-          </Button>
+        {done ? (
+          <>
+            <Button variant="outlined" onClick={() => copy(listText)}>
+              {copied === "yes" ? t(`${FLOW}copiedList`) : t(`${FLOW}copyList`)}
+            </Button>
+            <Button variant="contained" onClick={onClose}>
+              {t(`${FLOW}done`)}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button onClick={onClose} disabled={isRenumbering}>
+              {consistent || !mayRenumber
+                ? t("common.close")
+                : isRegister
+                  ? t("common.cancel")
+                  : t(`${FLOW}keep`)}
+            </Button>
+            {!consistent && !mayRenumber && (
+              <Button variant="contained" component="a" href={mailHref}>
+                {t(`${FLOW}mailManager`)}
+              </Button>
+            )}
+            {!consistent && mayRenumber && (
+              <Button
+                onClick={onConfirm}
+                variant="contained"
+                disabled={isRenumbering}
+                startIcon={
+                  isRenumbering ? (
+                    <CircularProgress size={16} color="inherit" />
+                  ) : null
+                }
+              >
+                {isRegister
+                  ? t("addRabbit.conflict.renumber")
+                  : t(`${FLOW}confirm`)}
+              </Button>
+            )}
+          </>
         )}
       </DialogActions>
     </Dialog>

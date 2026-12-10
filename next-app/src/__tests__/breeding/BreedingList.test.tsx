@@ -11,6 +11,7 @@ import {
 import sv from "../../../messages/sv.json";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { BreedingList } from "@/components/herd/BreedingList";
+import { SnackbarProvider } from "@/components/SnackbarProvider";
 import {
   checkLitterOrder,
   getLitterRoster,
@@ -137,7 +138,14 @@ const mockBreedings = [
 ];
 
 function renderWithTheme(ui: React.ReactElement) {
-  return render(<ThemeProvider theme={theme}>{ui}</ThemeProvider>);
+  // a wrapper, so that rerender keeps the providers
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <ThemeProvider theme={theme}>
+        <SnackbarProvider>{children}</SnackbarProvider>
+      </ThemeProvider>
+    ),
+  });
 }
 
 afterEach(cleanup);
@@ -1012,6 +1020,56 @@ describe("BreedingList renumber from delete and year (#490)", () => {
         "dg",
       ),
     );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // no registered rabbit moved: a line at the edge says it is done
+    expect(
+      await screen.findByText("Kullarna 2030 är omnumrerade."),
+    ).toBeTruthy();
+  });
+
+  it("stays as the list of what to do when registered rabbits moved", async () => {
+    vi.mocked(checkLitterOrder).mockResolvedValueOnce(
+      gap({
+        conflicts: [
+          {
+            breeding_id: 5,
+            current_litter_number: 3,
+            suggested_litter_number: 2,
+            birth_date: "2030-04-01",
+            rabbits: [
+              {
+                number: "G1-3031",
+                new_number: "G1-3021",
+                digital: false,
+                paper: true,
+                sold: false,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    renderWithTheme(
+      <BreedingList
+        breedings={[numbered]}
+        isLoading={false}
+        canEdit
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Numrera om kullarna 2030" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ja, numrera om" }),
+    );
+    expect(
+      await screen.findByText("Kullarna 2030 är omnumrerade"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("G1-3031 blir G1-3021 (pappersintyg)"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Klar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 

@@ -419,6 +419,44 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     );
   }, 20000);
 
+  it("lists what to do when registered rabbits moved, and registers on Klar", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "litter_order_conflict",
+    });
+    checkLitterOrder.mockResolvedValue({
+      success: true,
+      data: {
+        consistent: false,
+        conflicts: [
+          {
+            ...conflict,
+            rabbits: [
+              {
+                number: "G1-2531",
+                new_number: "G1-2521",
+                digital: true,
+                paper: false,
+                sold: false,
+              },
+            ],
+          },
+        ],
+        digest: "d1",
+      },
+    });
+    renumberLitters.mockResolvedValue({ success: true, data: { changes: [] } });
+    renderDialog();
+    await confirm();
+    expect(
+      await screen.findByText("G1-2531 blir G1-2521 (digitalt intyg)"),
+    ).toBeTruthy();
+    expect(promoteBunny).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Klar" }));
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+  }, 20000);
+
   it("shows the new list when it changed, and registers when nothing blocks any more", async () => {
     promoteBunny.mockResolvedValue({
       success: false,
