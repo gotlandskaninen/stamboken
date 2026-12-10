@@ -252,7 +252,7 @@ describe("RegisterRabbitDialog litter renumbering", () => {
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Numrera om kullar automatiskt",
+        name: "Ja, numrera om och registrera",
       }),
     );
 
@@ -261,13 +261,16 @@ describe("RegisterRabbitDialog litter renumbering", () => {
     expect(
       (
         screen.getByRole("button", {
-          name: "Numrera om kullar automatiskt",
+          name: "Ja, numrera om och registrera",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false);
     expect(
-      (screen.getByRole("button", { name: "Avbryt" }) as HTMLButtonElement)
-        .disabled,
+      (
+        screen.getByRole("button", {
+          name: "Nej, avbryt",
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(false);
   }, 20000);
 
@@ -338,7 +341,7 @@ describe("RegisterRabbitDialog litter renumbering", () => {
       screen.getByText(/G1-253… blir G1-252…/), // the herd code, not "-253…"
     ).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: "Numrera om kullar automatiskt" }),
+      screen.queryByRole("button", { name: "Ja, numrera om och registrera" }),
     ).toBeNull();
     // no "väljer du Avbryt": the owner has no button to choose
     expect(screen.queryByText(/Har du redan märkt ungarna/)).toBeNull();
@@ -385,7 +388,7 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Numrera om kullar automatiskt",
+        name: "Ja, numrera om och registrera",
       }),
     );
   };
@@ -487,7 +490,7 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     await screen.findByText(/Kullarna har ändrats sedan listan visades/);
     expect(promoteBunny).toHaveBeenCalledTimes(1);
     fireEvent.click(
-      screen.getByRole("button", { name: "Numrera om kullar automatiskt" }),
+      screen.getByRole("button", { name: "Ja, numrera om och registrera" }),
     );
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
     expect(renumberLitters).toHaveBeenLastCalledWith(

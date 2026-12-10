@@ -476,6 +476,8 @@ export interface LitterOrderConflict {
   birth_date: string;
   mother?: string | null;
   father?: string | null;
+  mother_name?: string | null;
+  father_name?: string | null;
   affected_individuals?: string[];
   /** registered rabbits whose individual number changes */
   rabbits?: {

@@ -626,14 +626,17 @@ def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: boo
 def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
     """
     What the renumber in `order` (check_litter_order's answer for `herd`'s `year`) means for the breeder (#490), added
-    to each conflict: the father, each registered rabbit's new number, certificate and whether it is held elsewhere,
-    and the kullista's unregistered kits whose shown numbers follow the litter number (maybe tattooed). For the
-    dialog only: registration and the renumber's own check read the order without it.
+    to each conflict: the father, the parents' names, each registered rabbit's new number, certificate and whether it
+    is held elsewhere, and the kullista's unregistered kits whose shown numbers follow the litter number (maybe
+    tattooed). For the dialog only: registration and the renumber's own check read the order without it.
     """
     for conflict in order["conflicts"]:
         litter = Breeding.get_by_id(conflict["breeding_id"])
         moved = _litter_change(herd.herd, str(year)[2:4], litter, conflict["suggested_litter_number"])["individuals"]
         conflict["father"] = litter.father.number if litter.father else None
+        # names first in the dialog, the numbers under them (#490)
+        conflict["mother_name"] = litter.mother.name if litter.mother else None
+        conflict["father_name"] = litter.father.name if litter.father else None
         conflict["rabbits"] = [
             {
                 "number": c["old_number"],

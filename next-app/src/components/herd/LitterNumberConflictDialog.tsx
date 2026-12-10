@@ -85,6 +85,27 @@ export function LitterNumberConflictDialog({
       })
     : "";
   const rabbits = conflicts.flatMap((c) => c.rabbits ?? []);
+  // Names first, the numbers under them; a parent without a name by its number (#490)
+  const parents = (c: (typeof conflicts)[number]) => {
+    if (!c.mother && !c.father) return t(`${FLOW}parentsUnknown`);
+    const unknown = t(`${FLOW}parentUnknown`);
+    const names = `${c.mother_name || c.mother || unknown} × ${c.father_name || c.father || unknown}`;
+    const numbers = [c.mother, c.father].filter(Boolean).join(" × ");
+    return (
+      <>
+        {names}
+        {numbers !== names && (
+          <Typography
+            variant="caption"
+            component="div"
+            sx={{ color: "text.secondary", whiteSpace: "nowrap" }}
+          >
+            {numbers}
+          </Typography>
+        )}
+      </>
+    );
+  };
   const withKits = conflicts.filter((c) => (c.open_kits ?? 0) > 0);
   const managerMessage = t(`${FLOW}managerMessage`, {
     year: shownYear,
@@ -181,8 +202,8 @@ export function LitterNumberConflictDialog({
       <DialogTitle id="conflict-dialog-title">
         {done
           ? t(`${FLOW}doneTitle`, { year: shownYear })
-          : isRegister
-            ? t("addRabbit.conflict.title")
+          : isRegister && mayRenumber
+            ? t("addRabbit.conflict.title", { year: shownYear })
             : // a question only to the one who may answer it
               t(
                 `${FLOW}${mode === "delete" && mayRenumber ? "titleDelete" : "titleYear"}`,
@@ -215,7 +236,7 @@ export function LitterNumberConflictDialog({
             <Alert severity="warning" sx={{ mb: 2 }}>
               <Typography variant="body2">
                 {isRegister
-                  ? t("addRabbit.conflict.message", { year: shownYear })
+                  ? t("addRabbit.conflict.message", { summary })
                   : t(
                       `${FLOW}${mode === "delete" ? "leadDelete" : "leadYear"}`,
                       {
@@ -249,9 +270,7 @@ export function LitterNumberConflictDialog({
                       <TableCell sx={{ whiteSpace: "nowrap" }}>
                         {c.birth_date}
                       </TableCell>
-                      <TableCell>
-                        {c.mother || "?"} × {c.father || "?"}
-                      </TableCell>
+                      <TableCell>{parents(c)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -273,9 +292,7 @@ export function LitterNumberConflictDialog({
                 ))}
                 {mayRenumber && (
                   <Typography variant="body2">
-                    {t(
-                      `${FLOW}${isRegister ? "kitsNoteRegister" : "kitsNote"}`,
-                    )}
+                    {t(`${FLOW}kitsNote`)}
                   </Typography>
                 )}
               </Box>
@@ -330,7 +347,7 @@ export function LitterNumberConflictDialog({
               {consistent || !mayRenumber
                 ? t("common.close")
                 : isRegister
-                  ? t("common.cancel")
+                  ? t("addRabbit.conflict.cancel")
                   : t(`${FLOW}keep`)}
             </Button>
             {!consistent && !mayRenumber && (

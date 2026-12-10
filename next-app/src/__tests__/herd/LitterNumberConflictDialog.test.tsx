@@ -60,8 +60,41 @@ describe("LitterNumberConflictDialog", () => {
       "–",
       "1",
       "2030-03-01",
-      "? × ?",
+      "Okända föräldrar",
     ]);
+  });
+
+  it("names the parents, with their numbers under (#490)", () => {
+    render(
+      <LitterNumberConflictDialog
+        {...base}
+        conflicts={[
+          {
+            breeding_id: 1,
+            current_litter_number: 2,
+            suggested_litter_number: 1,
+            birth_date: "2030-03-01",
+            mother: "G1-2112",
+            mother_name: "Vilda",
+            father: null,
+          },
+          {
+            breeding_id: 2,
+            current_litter_number: 1,
+            suggested_litter_number: 2,
+            birth_date: "2030-05-01",
+            mother: "G1-2005",
+            father: "G1-1903",
+            father_name: "Tor",
+          },
+        ]}
+      />,
+    );
+    const parents = (row: number) =>
+      within(screen.getAllByRole("row")[row]).getAllByRole("cell")[3]
+        .textContent;
+    expect(parents(1)).toBe("Vilda × okändG1-2112");
+    expect(parents(2)).toBe("G1-2005 × TorG1-2005 × G1-1903");
   });
 
   it("keeps the register mode's title and buttons", () => {
@@ -78,10 +111,15 @@ describe("LitterNumberConflictDialog", () => {
         ]}
       />,
     );
-    expect(screen.getByText("Kullnumren stämmer inte")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Avbryt" })).toBeTruthy();
+    expect(screen.getByText("Numrera om kullarna 2030?")).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Numrera om kullar automatiskt" }),
+      screen.getByText(
+        "Innan ungen kan registreras behöver kullarna numreras i födelseordning. Kull 2 blir 1.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Nej, avbryt" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Ja, numrera om och registrera" }),
     ).toBeTruthy();
   });
 

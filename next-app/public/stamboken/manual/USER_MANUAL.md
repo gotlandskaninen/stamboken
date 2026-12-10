@@ -570,10 +570,12 @@ vidare. Stamboken frågar om kullarna ska numreras om i tre lägen:
 - **Du vill numrera om själv.** Klicka **Numrera om** vid årtalet i listan. Står kullarna
   redan i födelseordning står det "Kullarna 2026 står redan i födelseordning."
 - **Du registrerar en kull som föddes före en redan numrerad kull.** Dialogen
-  **Kullnumren stämmer inte** visas när du försöker registrera en unge.
+  **Numrera om kullarna 2026?** visas när du försöker registrera en unge, med raden
+  "Innan ungen kan registreras behöver kullarna numreras i födelseordning."
 
 Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
-**Mor × Far**. Under tabellen står vad omnumreringen betyder:
+**Mor × Far**, med föräldrarnas namn och individnumren under. Under tabellen står vad
+omnumreringen betyder:
 
 - Ungar i kullistan som inte är registrerade får nya nummer, till exempel
   "G1-263… blir G1-262…". Har du redan märkt ungarna väljer du **Nej, behåll numren**.
@@ -585,10 +587,10 @@ Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
   har kaninen få det nya numret.
 
 1. Kontrollera att födelsedatumen är rätt. Är de fel: klicka **Nej, behåll numren**
-   (**Avbryt** när du registrerar en unge), rätta datumet med **Redigera** på kortet och
-   försök igen.
+   (**Nej, avbryt** när du registrerar en unge), rätta datumet med **Redigera** på
+   kortet och försök igen.
 2. Är datumen rätt: klicka **Ja, numrera om**. När du registrerar en unge heter knappen
-   **Numrera om kullar automatiskt**, och sedan öppnas registreringsdialogen igen.
+   **Ja, numrera om och registrera**, och sedan fortsätter registreringen.
 
 Fick registrerade kaniner nya nummer står dialogen kvar med rubriken **Kullarna 2026 är
 omnumrerade** och listan under **Gör nu så här:**. **Kopiera listan** kopierar den, och

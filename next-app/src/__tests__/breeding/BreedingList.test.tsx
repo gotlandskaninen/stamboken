@@ -728,7 +728,7 @@ describe("BreedingList renumber from delete and year (#490)", () => {
     expect(
       screen.getByText(/Kull 2 är borttagen\. Kullarna 3 och 4 blir 2 och 3\./),
     ).toBeTruthy();
-    expect(screen.getByText("G1-2811 × ?")).toBeTruthy();
+    expect(screen.getByText("G1-2811 × okänd")).toBeTruthy();
     expect(checkLitterOrder).toHaveBeenCalledWith("G1", 2030);
   });
 

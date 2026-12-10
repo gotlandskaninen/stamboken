@@ -692,6 +692,7 @@ class TestCheckOrderConsequences(DatabaseTest):
         db.Bunny.create(breeding=self.fourth, slot_order=1)
         db.Bunny.create(breeding=self.fourth, slot_order=2, fate="died")
         db.Bunny.create(breeding=self.fourth, slot_order=3, fate="kept_unregistered")
+        db.Individual.update(name="Vilda").where(db.Individual.id == self.individuals[0].id).execute()
         self._login("owner")
         data = self._check()
         self.assertFalse(data["consistent"])
@@ -701,6 +702,7 @@ class TestCheckOrderConsequences(DatabaseTest):
         self.assertEqual(moves, {self.third.id: (3, 2), self.fourth.id: (4, 3)})
         third = next(c for c in data["conflicts"] if c["breeding_id"] == self.third.id)
         self.assertEqual((third["mother"], third["father"]), (self.individuals[0].number,) * 2)
+        self.assertEqual((third["mother_name"], third["father_name"]), ("Vilda", "Vilda"))  # names first in the dialog
         fourth = next(c for c in data["conflicts"] if c["breeding_id"] == self.fourth.id)
         self.assertEqual(fourth["open_kits"], 1)  # neither the dead kit nor the kept one shows a number
         self.assertTrue(data["may_renumber"])
