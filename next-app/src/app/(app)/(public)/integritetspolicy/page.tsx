@@ -393,9 +393,11 @@ export default function IntegritetspolicyPage() {
               Du kan logga in med e-postadressen i medlemsregistret. Då får du
               en engångskod och en länk. Båda gäller i tio minuter och fungerar
               bara i den webbläsare där du bad om dem. Själva koden sparar vi
-              aldrig. Enligt föreningens beslut får uppgifterna om en kod sparas
-              i högst ett dygn. I dag raderas de vid den första nattliga
-              gallringen efter det dygnet.
+              aldrig i Stamboken Online, men mejlet med koden finns kvar som
+              kopia i föreningens e-post, normalt i högst 31 dagar (se
+              Föreningskonto, e-post och forum). Enligt föreningens beslut får
+              uppgifterna om en kod sparas i högst ett dygn. I dag raderas de
+              vid den första nattliga gallringen efter det dygnet.
             </p>
             <p>
               När du byter e-postadress skickar vi ett besked till den tidigare
@@ -457,17 +459,20 @@ export default function IntegritetspolicyPage() {
             <p>
               Mejl som Stamboken Online skickar sparas som en kopia i
               föreningens e-post hos Google, med mottagarens adress, ämne och
-              text. Stamboken Online loggar också vilken sorts mejl som gick
-              till vem och när, men inte texten. Kopiorna ses bara av den som
-              har tillgång till föreningens brevlåda, i dag föreningens
-              systemansvarig. Loggen ses av systemansvarig, och av
-              genbanksansvariga för mejl som rör deras ras. Vi använder dem för
-              att kunna se vad vi har skickat och när, till exempel om någon
-              säger att ett mejl inte var till dem (berättigat intresse).
-              Kopiorna och loggen tas bort efter 13 månader. En kopia tas bort
-              tidigare, natten efter att vi har tagit bort din e-postadress ur
-              Stamboken Online, och ligger sedan i papperskorgen i 30 dagar
-              innan den raderas.
+              text, också länkar och koder. Stamboken Online loggar dessutom
+              vilken sorts mejl som gick till vem och när, men inte texten.
+              Kopiorna ses bara av den som har tillgång till föreningens
+              brevlåda, i dag föreningens systemansvarig. Loggen ses av
+              systemansvarig, och av genbanksansvariga för mejl som rör deras
+              ras. Vi använder dem för att kunna se vad vi har skickat och när,
+              till exempel om någon säger att ett mejl inte var till dem
+              (berättigat intresse). Loggen tas bort efter 13 månader. Kopian
+              flyttas till papperskorgen efter 13 månader, eller tidigare när
+              Stamboken Online glömmer mottagarens adress: kodmejl efter ett
+              dygn, mejl till en köpare när köparens e-postadress tas bort, och
+              mejl till den som anonymiseras, vars ansökan gallras eller som har
+              mejlat inläsningen. I papperskorgen ligger kopian i 30 dagar innan
+              den raderas.
             </p>
           </Section>
 
