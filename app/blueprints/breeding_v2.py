@@ -197,6 +197,8 @@ def _range_text(low, high):
         return f"Kullnumret måste vara {low} eller högre, så att årets kullar står i födelseordning."
     if low > high:
         return "Årets kullar står inte i födelseordning. Numrera om dem under Kullar och parningar först."
+    if low == high:
+        return f"Kullnumret kan bara vara {low}, så att årets kullar står i födelseordning."
     return f"Kullnumret måste vara från {low} till {high}, så att årets kullar står i födelseordning."
 
 

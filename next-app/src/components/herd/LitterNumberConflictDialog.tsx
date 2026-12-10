@@ -89,18 +89,29 @@ export function LitterNumberConflictDialog({
   const parents = (c: (typeof conflicts)[number]) => {
     if (!c.mother && !c.father) return t(`${FLOW}parentsUnknown`);
     const unknown = t(`${FLOW}parentUnknown`);
-    const names = `${c.mother_name || c.mother || unknown} × ${c.father_name || c.father || unknown}`;
-    const numbers = [c.mother, c.father].filter(Boolean).join(" × ");
+    const names = [
+      c.mother_name || c.mother || unknown,
+      c.father_name || c.father || unknown,
+    ];
+    const numbers = [c.mother, c.father].filter((n): n is string => !!n);
+    // a line breaks at the ×, never inside a name or a number (375 px)
+    const pair = (parts: string[]) =>
+      parts.map((part, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && " × "}
+          <span style={{ whiteSpace: "nowrap" }}>{part}</span>
+        </React.Fragment>
+      ));
     return (
       <>
-        {names}
-        {numbers !== names && (
+        {pair(names)}
+        {numbers.join() !== names.join() && (
           <Typography
             variant="caption"
             component="div"
-            sx={{ color: "text.secondary", whiteSpace: "nowrap" }}
+            sx={{ color: "text.secondary" }}
           >
-            {numbers}
+            {pair(numbers)}
           </Typography>
         )}
       </>
@@ -343,7 +354,11 @@ export function LitterNumberConflictDialog({
           </>
         ) : (
           <>
-            <Button onClick={onClose} disabled={isRenumbering}>
+            <Button
+              onClick={onClose}
+              disabled={isRenumbering}
+              sx={{ whiteSpace: "nowrap" }}
+            >
               {consistent || !mayRenumber
                 ? t("common.close")
                 : isRegister

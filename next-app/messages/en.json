@@ -603,6 +603,7 @@
     "litterNumberLabel": "Litter number",
     "litterRange": "From {{low}} to {{high}}, so that the year's litters stay in birth order.",
     "litterRangeFrom": "{{low}} or higher, so that the year's litters stay in birth order.",
+    "litterRangeOnly": "Only {{low}}, so that the year's litters stay in birth order.",
     "litterRangeNone": "The year's litters are not in birth order. Renumber them under Litters & Matings first.",
     "litterPreview": "The rabbit gets the number {{number}}.",
     "litterRabbitsMove_one": "One registered rabbit in the litter gets a new individual number. Update its certificate.",

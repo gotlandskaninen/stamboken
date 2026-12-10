@@ -601,6 +601,7 @@
     "litterNumberLabel": "Wurfnummer",
     "litterRange": "Von {{low}} bis {{high}}, damit die Würfe des Jahres in Geburtsreihenfolge bleiben.",
     "litterRangeFrom": "{{low}} oder höher, damit die Würfe des Jahres in Geburtsreihenfolge bleiben.",
+    "litterRangeOnly": "Nur {{low}}, damit die Würfe des Jahres in Geburtsreihenfolge bleiben.",
     "litterRangeNone": "Die Würfe des Jahres sind nicht in Geburtsreihenfolge. Nummeriere sie zuerst unter Würfe & Paarungen neu.",
     "litterPreview": "Das Kaninchen bekommt die Nummer {{number}}.",
     "litterRabbitsMove_one": "Ein registriertes Kaninchen im Wurf bekommt eine neue Individualnummer. Aktualisiere sein Zertifikat.",

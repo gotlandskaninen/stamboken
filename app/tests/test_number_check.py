@@ -240,7 +240,7 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         # what to do when the paper is right does not promise Stamboken's number
         self.assertNotIn("G1-2411", data["actions"][0]["text"])
         self.assertIn("inga kullar 1–2 år 2024. Klicka Registrera igen och välj Ja", data["actions"][0]["text"])
-        self.assertIsNone(data["actions"][0]["manager_message"])
+        self.assertEqual((data["actions"][0]["manager_message"], data["actions"][0]["self_service"]), (None, None))
 
     def test_an_open_mating_takes_the_papers_litter_number_unless_it_has_its_own(self):
         mating = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2024, 4, 9), **self._parents())

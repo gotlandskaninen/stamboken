@@ -591,7 +591,12 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
   it("unlocks the litter number of a digital registration, and reads the new number after (#490)", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,
-      data: { ...suggestion, breeding_id: 4 },
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+      },
     });
     getLitterNumber.mockResolvedValue({
       success: true,
@@ -631,11 +636,11 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     );
     expect(changeLitterNumber).toHaveBeenCalledWith(4, 3, "prod");
     expect(screen.queryByText("Lås upp kullnumret?")).toBeNull();
-    // on paper the number comes from the paper, as for the position
+    // on paper too: the genebank manager registers on paper in a member's herd
     choosePaper();
     expect(
-      screen.queryByRole("button", { name: "Lås upp kullnumret" }),
-    ).toBeNull();
+      await screen.findByRole("button", { name: "Lås upp kullnumret" }),
+    ).toBeTruthy();
   });
 
   it("sends a registration_key with the registration", async () => {

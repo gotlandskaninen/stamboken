@@ -49,6 +49,14 @@ export function NumberConflictDialog({
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [paperIsRight, setPaperIsRight] = useState(false);
+  // the choice being saved, so only its button spins
+  const [chosen, setChosen] = useState<"stamboken" | "paperLitter" | null>(
+    null,
+  );
+  const spinner = (choice: typeof chosen) =>
+    isSaving && chosen === choice ? (
+      <CircularProgress size={16} color="inherit" />
+    ) : null;
   const [copied, setCopied] = useState<number | null>(null);
   const canUseStamboken = check.choices.includes("use_stamboken_number");
   // The paper says a higher litter than the year's next, and none is born later: the new litter may take it
@@ -137,10 +145,14 @@ export function NumberConflictDialog({
                     )}
                   </Typography>
                   <Button
-                    variant="contained"
+                    variant="outlined"
                     fullWidth
-                    onClick={onUsePaperLitter}
+                    onClick={() => {
+                      setChosen("paperLitter");
+                      onUsePaperLitter?.();
+                    }}
                     disabled={isSaving}
+                    startIcon={spinner("paperLitter")}
                   >
                     {t("numberConflict.usePaperLitter", { paper: paperLitter })}
                   </Button>
@@ -159,13 +171,12 @@ export function NumberConflictDialog({
                   <Button
                     variant="outlined"
                     fullWidth
-                    onClick={onUseStambokenNumber}
+                    onClick={() => {
+                      setChosen("stamboken");
+                      onUseStambokenNumber();
+                    }}
                     disabled={isSaving}
-                    startIcon={
-                      isSaving ? (
-                        <CircularProgress size={16} color="inherit" />
-                      ) : null
-                    }
+                    startIcon={spinner("stamboken")}
                   >
                     {t("numberConflict.useStamboken")}
                   </Button>

@@ -293,6 +293,8 @@ export function RegisterRabbitDialog({
   const [unlocked, setUnlocked] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
   const [litterUnlockOpen, setLitterUnlockOpen] = useState(false);
+  // Bumped when the litter number changes: the paper's check is asked again
+  const [litterVersion, setLitterVersion] = useState(0);
   const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
   const [renumber, setRenumber] = useState<RenumberFlow<ConflictState>>({
     phase: "closed",
@@ -435,6 +437,7 @@ export function RegisterRabbitDialog({
     fatherNumber,
     birthDateIso,
     mode,
+    litterVersion,
   ]);
 
   // A litter's count alive at 6 weeks is asked for when missing or only preliminary: the certificate's replaces it
@@ -817,12 +820,15 @@ export function RegisterRabbitDialog({
     return suggestion.suggested;
   })();
 
-  // "Lås upp kullnumret" (#490): a litter that exists and has a number, as the position's lock (not on paper or a row)
+  // "Lås upp kullnumret" (#490): a litter that exists and has a number, not from a row. Also on paper: the
+  // genebank manager registers on paper in a member's herd, and only they may change it once rabbits are registered.
   const litterId = breedingId ?? suggestion?.breeding_id ?? null;
   const shownPosition =
-    showUnlocked && selectedPosition != null
-      ? selectedPosition
-      : (suggestion?.suggested_position ?? null);
+    paper && paperNumberReady
+      ? Number(paperNumber.trim().slice(-1))
+      : showUnlocked && selectedPosition != null
+        ? selectedPosition
+        : (suggestion?.suggested_position ?? null);
   const litterPrefix =
     suggestion?.suggested &&
     suggestion.litter_number != null &&
@@ -835,15 +841,16 @@ export function RegisterRabbitDialog({
           ),
         )
       : null;
-  const canUnlockLitter =
-    !paper && !rowMode && litterId != null && litterPrefix != null;
+  const canUnlockLitter = !rowMode && litterId != null && litterPrefix != null;
 
   // With a row the title names the kit, so it is clear which one is registered
   const kit = { position: position ?? bunny?.slot_order, label: bunny?.label };
   const dialogTitle = bunny
     ? t(bunny.label ? "addRabbit.titleKitLabel" : "addRabbit.titleKit", kit)
-    : previewNumber
-      ? t("addRabbit.titleWithNumber", { number: previewNumber })
+    : success || previewNumber
+      ? t("addRabbit.titleWithNumber", {
+          number: success?.number ?? previewNumber,
+        })
       : shortcut
         ? t("addRabbit.shortcutTitle")
         : t("addRabbit.title");
@@ -918,8 +925,9 @@ export function RegisterRabbitDialog({
                 father: fatherDisplay,
                 date: breeding.birth_date || "?",
               })}
-              {breeding.litter_number != null &&
-                ` | ${t("addRabbit.litterNumber")}: ${breeding.litter_number}`}
+              {/* the suggestion's: it follows a change made with Lås upp kullnumret */}
+              {(suggestion?.litter_number ?? breeding.litter_number) != null &&
+                ` | ${t("addRabbit.litterNumber")}: ${suggestion?.litter_number ?? breeding.litter_number}`}
             </Typography>
             <FieldInfo
               tooltipKey="addRabbit.litterNumberTooltip"
@@ -1624,6 +1632,8 @@ export function RegisterRabbitDialog({
           onChanged={() => {
             setLitterUnlockOpen(false);
             handleRelock();
+            setNumberCheck(null);
+            setLitterVersion((v) => v + 1);
             void fetchSuggestion();
           }}
           onClose={() => setLitterUnlockOpen(false)}

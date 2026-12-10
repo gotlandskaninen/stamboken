@@ -457,7 +457,7 @@ sådan unge registreras kaninen direkt i kullen.
    sida eller **Registrera en till i kullen** för nästa unge.
 
 Har kullen ett annat kullnummer, till exempel på pappersintyget, kan du ändra det när
-du registrerar direkt i kullen med digitalt intyg (inte från en rad i kullistan). Klicka
+du registrerar direkt i kullen (inte från en rad i kullistan). Klicka
 **Lås upp kullnumret** under individnumret. Rutan **Lås upp kullnumret?** visar vilka
 nummer kullen kan få så att årets kullar står i födelseordning, och vilket
 individnummer kaninen då får. Klicka **Ändra kullnumret** för att spara, eller

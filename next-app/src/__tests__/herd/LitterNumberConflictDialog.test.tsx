@@ -181,7 +181,11 @@ describe("LitterNumberConflictDialog", () => {
         "Kull 2 är borttagen. Kullarna 3, 4 och 5 blir 2, 3 och 4.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("G1-2811 × G1-2733")).toBeTruthy();
+    expect(
+      screen
+        .getAllByRole("cell")
+        .some((cell) => cell.textContent === "G1-2811 × G1-2733"),
+    ).toBe(true);
     expect(
       screen.getByText(
         "Kull 3: 2 ungar i kullistan får nya nummer, G1-303… blir G1-302…",

@@ -92,6 +92,16 @@ describe("LitterNumberUnlockDialog", () => {
     ).toBeEnabled();
   });
 
+  it("names the one number that keeps the order", async () => {
+    vi.mocked(getLitterNumber).mockResolvedValue(info({ low: 1, high: 1 }));
+    show();
+    expect(
+      await screen.findByText(
+        "Bara 1, så att årets kullar står i födelseordning.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("tells an owner that the genebank manager changes it once rabbits are registered", async () => {
     vi.mocked(getLitterNumber).mockResolvedValue(
       info({ registered: 1, may_change: false }),

@@ -78,7 +78,9 @@ export function LitterNumberUnlockDialog({
       ? t("addRabbit.litterRangeFrom", { low: info.low })
       : info.low > info.high
         ? t("addRabbit.litterRangeNone")
-        : t("addRabbit.litterRange", { low: info.low, high: info.high });
+        : info.low === info.high
+          ? t("addRabbit.litterRangeOnly", { low: info.low })
+          : t("addRabbit.litterRange", { low: info.low, high: info.high });
 
   const save = async () => {
     if (wanted == null) return;

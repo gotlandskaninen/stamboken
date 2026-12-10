@@ -1500,7 +1500,7 @@ def _action(conflict, paper, stamboken, litter, offered=False):
                 f"Pappret säger kull {wanted}, men kullar som är födda före den här har redan nummer upp till "
                 f"{given - 1} år {born.year}. Kontrollera födelsedatumen under Kullar och parningar."
             )
-        link = litters
+        link = None if offered and wanted > given else litters  # the offered choice is in the dialog itself
     elif kind == "litter_number_taken":
         number = held.get("litter_number")
         if number is None or number == int(conflict["paper"]):

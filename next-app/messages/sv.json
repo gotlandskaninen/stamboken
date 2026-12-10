@@ -649,6 +649,7 @@
     "litterNumberLabel": "Kullnummer",
     "litterRange": "Från {{low}} till {{high}}, så att årets kullar står i födelseordning.",
     "litterRangeFrom": "{{low}} eller högre, så att årets kullar står i födelseordning.",
+    "litterRangeOnly": "Bara {{low}}, så att årets kullar står i födelseordning.",
     "litterRangeNone": "Årets kullar står inte i födelseordning. Numrera om dem under Kullar och parningar först.",
     "litterPreview": "Kaninen får numret {{number}}.",
     "litterRabbitsMove_one": "En registrerad kanin i kullen får nytt individnummer. Uppdatera dess intyg.",
