@@ -203,7 +203,9 @@ export function BreedingList({
     const year = Number(b.birth_date.substring(0, 4));
     // The server decides whether registering here waits for a renumber, and then answers the renumber's own list:
     // an unnumbered litter born before a numbered one, an open mating counted from its date + 30 days (#397).
+    const ask = ++askRef.current;
     const result = await checkLitterOrder(herdId, year, false, b.id);
+    if (ask !== askRef.current) return; // a later check answers instead
     if (result.success && !result.data.consistent) {
       setRenumber({
         phase: "conflict",
@@ -306,8 +308,8 @@ export function BreedingList({
     const ask = ++askRef.current;
     setCheckingYear(year);
     const result = await checkLitterOrder(herdId, year).catch(() => null);
+    setCheckingYear((c) => (c === year ? null : c)); // this year's button waits no longer, another year's still may
     if (ask !== askRef.current) return;
-    setCheckingYear(null);
     if (!result?.success) {
       if (mode === "delete") {
         // the litter is gone already: say so, and offer the check again

@@ -929,6 +929,35 @@ describe("BreedingList renumber from delete and year (#490)", () => {
     await waitFor(() => expect(button.disabled).toBe(false));
   });
 
+  it("lets the registration's check win over an earlier year check", async () => {
+    // a litter old enough to register (a future birth date offers no registration)
+    let earlier: (v: any) => void = () => {};
+    vi.mocked(checkLitterOrder)
+      .mockReturnValueOnce(new Promise((r) => (earlier = r)))
+      .mockResolvedValueOnce(gap({ year: 2025 }));
+    renderWithTheme(
+      <BreedingList
+        breedings={[{ ...numbered, birth_date: "2025-05-06" }]}
+        isLoading={false}
+        canEdit
+        herdId="G1"
+      />,
+    );
+    const yearButton = screen.getByRole("button", {
+      name: "Numrera om kullarna 2025",
+    }) as HTMLButtonElement;
+    fireEvent.click(yearButton);
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    fireEvent.click(screen.getByRole("button", { name: "addRabbit.title" }));
+    const register = { name: "addRabbit.conflict.renumber" };
+    expect(await screen.findByRole("button", register)).toBeTruthy();
+    // the year's answer comes last: its button stops waiting in the same render that would replace the dialog
+    earlier(gap({ digest: "late" }));
+    await waitFor(() => expect(yearButton.disabled).toBe(false));
+    expect(screen.queryByRole("button", { name: "Ja, numrera om" })).toBeNull();
+    expect(screen.getByRole("button", register)).toBeTruthy();
+  });
+
   it("says so when the litter order could not be fetched", async () => {
     vi.mocked(checkLitterOrder).mockResolvedValueOnce({
       success: false,
