@@ -183,6 +183,7 @@ def _information_mail(params, attempt=1):
         logger.exception("Certificate for mail to buyer %s unavailable; sent without it", contact.id)
         pdf, note = None, "skickat utan bilaga: intyget kunde inte hämtas"
     name = _rabbit_name(rabbit)  # empty when the name holds contact details: so in the text and the file name
+    filename = download_filename(rabbit.number, "genbanksintyg", name)
     return {
         "buyer": _one_line(contact.name),
         "name": name,
@@ -195,7 +196,7 @@ def _information_mail(params, attempt=1):
         "notice_only": contact.email_notice_only,  # no försäljningsbevis (#273): the e-mail only for this mail
         "certificate": pdf is not None,
         "sent_note": note,
-        "attachments": [(download_filename(rabbit.number, "genbanksintyg", name), "application/pdf", pdf)] if pdf else [],
+        "attachments": [(filename, "application/pdf", pdf)] if pdf else [],
     }
 
 
