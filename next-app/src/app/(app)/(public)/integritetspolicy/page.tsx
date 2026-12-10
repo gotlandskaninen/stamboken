@@ -467,13 +467,14 @@ export default function IntegritetspolicyPage() {
               i föreningens gemensamma inkorg syns också för dem som arbetar i
               inkorgen. Vi använder dem för att kunna se vad vi har skickat och
               när, till exempel om någon säger att ett mejl inte var till dem
-              (berättigat intresse). Loggen tas bort efter 13 månader. Kopian
-              flyttas till papperskorgen efter 13 månader, och i regel tidigare
-              när Stamboken Online glömmer mottagarens adress: kodmejl natten
-              efter det första dygnet, mejl till en köpare när köparens
-              e-postadress tas bort, och mejl till den som anonymiseras, vars
-              ansökan gallras eller som har mejlat inläsningen. I papperskorgen
-              ligger kopian i 30 dagar innan den raderas.
+              (berättigat intresse). Loggen tas bort 13 månader efter det
+              senaste försöket att skicka. Kopian flyttas till papperskorgen
+              efter 13 månader, och i regel tidigare när Stamboken Online
+              glömmer mottagarens adress: kodmejl natten efter det första
+              dygnet, mejl till en köpare när köparens e-postadress tas bort,
+              och mejl till den som anonymiseras, vars ansökan gallras eller som
+              har mejlat inläsningen. I papperskorgen ligger kopian i 30 dagar
+              innan den raderas.
             </p>
           </Section>
 
@@ -493,7 +494,8 @@ export default function IntegritetspolicyPage() {
               föreningen, så att vi kan se vilket konto som hade problemet och
               svara dig. Mejlet sparas i tolv månader efter att vi har svarat
               eller avslutat ärendet, och kopian på vår server tas bort efter 30
-              dagar. Ärendena på GitHub sparas som en del av Stambokens
+              dagar. Kopian i Stambokens skickade mejl tas bort efter 13
+              månader. Ärendena på GitHub sparas som en del av Stambokens
               historik. Vi gör detta för att kunna rätta fel och förbättra
               Stamboken (berättigat intresse).
             </p>
