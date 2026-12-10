@@ -20,6 +20,7 @@ from utils.database import (
     Breeding,
     Bunny,
     Color,
+    DigitalCertificateV2,
     Herd,
     Individual,
     IndividualCommand,
@@ -637,8 +638,7 @@ def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
             {
                 "number": c["old_number"],
                 "new_number": c["new_number"],
-                "digital": c["has_digital_certificate"],
-                "paper": c["has_paper_certificate"],
+                **_certificates(c["individual_id"]),
                 "sold": _held_elsewhere(c["individual_id"], herd),
             }
             for c in moved
@@ -649,6 +649,16 @@ def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
             provisional_number(litter, kit) is not None for kit in Bunny.select().where(Bunny.breeding == litter.id)
         )
     return order
+
+
+def _certificates(individual_id):
+    """The rabbit's certificates as state_for counts them: an empty paper number is none, and a current PDF whose
+    number was lost (37→38) is a digital one."""
+    rabbit = Individual.get_by_id(individual_id)
+    current = DigitalCertificateV2.select().where(
+        DigitalCertificateV2.individual == individual_id, DigitalCertificateV2.is_current
+    )
+    return {"digital": rabbit.digital_certificate is not None or current.exists(), "paper": bool(rabbit.certificate)}
 
 
 def _held_elsewhere(individual_id, herd):

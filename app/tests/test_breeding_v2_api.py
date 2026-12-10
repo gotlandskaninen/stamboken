@@ -691,6 +691,14 @@ class TestCheckOrderConsequences(DatabaseTest):
         self._login("man")
         self.assertTrue(self._check()["may_renumber"])
 
+    def test_certificates_are_read_as_the_certificate_rules_count_them(self):
+        """An empty paper number is no certificate; a current PDF whose number was lost (37→38) is a digital one."""
+        lost = db.Individual.create(number="G1-3031", origin_herd=self.herds[0], breeding=self.third, certificate="")
+        db.DigitalCertificateV2.create(individual=lost, issued_by=self.manager, file_path="c.pdf", checksum="0" * 64)
+        self._login("owner")
+        third = next(c for c in self._check()["conflicts"] if c["breeding_id"] == self.third.id)
+        self.assertEqual((third["rabbits"][0]["digital"], third["rabbits"][0]["paper"]), (True, False))
+
     def test_open_kits_are_those_the_kullista_numbers(self):
         """A kit the kullista shows no number for, as its litter is full, gets no new number either."""
         self.fourth.litter_size = 1
