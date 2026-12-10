@@ -9,7 +9,14 @@ const { fetchApi, getUser } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api", () => ({ fetchApi }));
 vi.mock("@/lib/auth", () => ({ getUser }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+// The page's search params, as the client filters read them from the URL.
+let urlParams = new URLSearchParams();
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/x",
+  useSearchParams: () => urlParams,
+}));
 vi.mock("@/app/(app)/medlem/matrikel/MembershipsGridClient", () => ({
   MembershipsGridClient: () => null,
 }));
@@ -25,6 +32,9 @@ it.each([
   async (raw, expected) => {
     fetchApi.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 25 });
     getUser.mockResolvedValue({ is_admin: false });
+    urlParams = new URLSearchParams(
+      [raw].flat().map((v) => ["active_herd", v as string]),
+    );
     const { container } = render(
       await MembershipsListPage({
         // A repeated ?active_herd= arrives as an array.

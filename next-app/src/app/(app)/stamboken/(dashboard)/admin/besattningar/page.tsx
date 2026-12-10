@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { MenuItem, TextField } from "@mui/material";
 import { fetchApi } from "@/lib/api";
 import { requireHerdAdmin } from "../_lib/requireAdmin";
 import ds from "@/styles/ds-admin.module.css";
+import {
+  ListFilters,
+  ListResults,
+  ListSearch,
+  ListSelect,
+  ListToolbar,
+} from "@/components/admin/ListFilters";
 import { HerdListGrid, type HerdListRow } from "./HerdListGrid";
 
 export const dynamic = "force-dynamic";
@@ -83,61 +89,47 @@ export default async function HerdListPage({
         </Link>
       </div>
       <div className={`sb-card ${ds["ad-grid"]}`}>
-        <form method="get" className={ds["ad-grid-toolbar"]}>
-          <input
-            type="text"
-            name="q"
-            defaultValue={sp.q ?? ""}
-            placeholder="Sök besättningsnummer eller namn…"
-            aria-label="Sök besättningsnummer eller namn"
-            className={`sb-input ${ds["ad-search"]}`}
-          />
-          {genebanks.length > 1 && (
-            <TextField
-              select
-              name="genebank_id"
-              label="Genbank"
-              defaultValue={sp.genebank_id ?? ""}
-              size="small"
-              sx={{ minWidth: 150 }}
-            >
-              <MenuItem value="">Alla</MenuItem>
-              {genebanks.map((gb) => (
-                <MenuItem key={gb.id} value={String(gb.id)}>
-                  {gb.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          )}
-          <TextField
-            select
-            name="active"
-            label="Status"
-            defaultValue={sp.active ?? ""}
-            size="small"
-            sx={{ minWidth: 110 }}
-          >
-            <MenuItem value="">Alla</MenuItem>
-            <MenuItem value="true">Aktiva</MenuItem>
-            <MenuItem value="false">Inaktiva</MenuItem>
-          </TextField>
-          <TextField
-            select
-            name="has_owner"
-            label="Ägare"
-            defaultValue={sp.has_owner ?? ""}
-            size="small"
-            sx={{ minWidth: 130 }}
-          >
-            <MenuItem value="">Alla</MenuItem>
-            <MenuItem value="true">Har ägare</MenuItem>
-            <MenuItem value="false">Saknar ägare</MenuItem>
-          </TextField>
-          <button type="submit" className="sb-btn sb-btn-secondary sb-btn-sm">
-            Filtrera
-          </button>
-        </form>
-        <HerdListGrid rows={herds} pageSize={PAGE_SIZE} rowCount={total} />
+        <ListFilters>
+          <ListToolbar>
+            <ListSearch
+              param="q"
+              placeholder="Sök besättningsnummer eller namn…"
+              label="Sök besättningsnummer eller namn"
+            />
+            {genebanks.length > 1 && (
+              <ListSelect
+                param="genebank_id"
+                label="Genbank"
+                width={150}
+                options={genebanks.map((gb) => ({
+                  value: String(gb.id),
+                  label: gb.name,
+                }))}
+              />
+            )}
+            <ListSelect
+              param="active"
+              label="Status"
+              width={110}
+              options={[
+                { value: "true", label: "Aktiva" },
+                { value: "false", label: "Inaktiva" },
+              ]}
+            />
+            <ListSelect
+              param="has_owner"
+              label="Ägare"
+              width={140}
+              options={[
+                { value: "true", label: "Har ägare" },
+                { value: "false", label: "Saknar ägare" },
+              ]}
+            />
+          </ListToolbar>
+          <ListResults>
+            <HerdListGrid rows={herds} pageSize={PAGE_SIZE} rowCount={total} />
+          </ListResults>
+        </ListFilters>
         <div className={ds["ad-grid-foot"]}>
           <span className="sb-meta">
             {total} {total === 1 ? "besättning" : "besättningar"}

@@ -6,7 +6,14 @@ const { fetchApi, requireHerdAdmin } = vi.hoisted(() => ({
   fetchApi: vi.fn(),
   requireHerdAdmin: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+// The page's search params, as the client filters read them from the URL.
+let urlParams = new URLSearchParams();
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/x",
+  useSearchParams: () => urlParams,
+}));
 vi.mock("@/lib/api", () => ({ fetchApi }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/admin/_lib/requireAdmin", () => ({
   requireHerdAdmin,
@@ -26,8 +33,10 @@ vi.mock(
 
 import HerdListPage from "@/app/(app)/stamboken/(dashboard)/admin/besattningar/page";
 
-const renderPage = async (sp: Record<string, string> = {}) =>
-  render(await HerdListPage({ searchParams: Promise.resolve(sp) }));
+const renderPage = async (sp: Record<string, string> = {}) => {
+  urlParams = new URLSearchParams(sp);
+  return render(await HerdListPage({ searchParams: Promise.resolve(sp) }));
+};
 
 const genebanks = [
   { id: 1, name: "Gotlandskanin" },

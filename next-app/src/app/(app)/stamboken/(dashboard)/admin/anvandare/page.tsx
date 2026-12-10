@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { FormControl, MenuItem, Select } from "@mui/material";
 import { fetchApi } from "@/lib/api";
 import { requireAdmin } from "../_lib/requireAdmin";
 import { roleSummaryLabel } from "../_lib/roleSummaryLabel";
@@ -7,6 +6,13 @@ import { userListQuery } from "../_lib/userListQuery";
 import type { AdminUserListItem } from "../_lib/types";
 import { UsersGridClient, type UserRow } from "./UsersGridClient";
 import ds from "@/styles/ds-admin.module.css";
+import {
+  ListFilters,
+  ListResults,
+  ListSearch,
+  ListSelect,
+  ListToolbar,
+} from "@/components/admin/ListFilters";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +27,10 @@ type UserListResponse = {
 
 const PER_PAGE_OPTIONS = [25, 50, 100, 200];
 const DEFAULT_PER_PAGE = 50;
+const YES_NO = [
+  { value: "true", label: "Ja" },
+  { value: "false", label: "Nej" },
+];
 
 function formatLastActive(value: string | null): string {
   if (!value) return "aldrig";
@@ -89,105 +99,61 @@ export default async function AdminUsersPage({
       </div>
 
       <section className={`sb-card ${ds["ad-grid"]}`}>
-        {/* Plain GET form → URL params → server-rendered result. */}
-        <form
-          method="get"
-          action="/stamboken/admin/anvandare"
-          className={ds["ad-grid-toolbar"]}
-        >
-          <input
-            type="text"
-            name="search"
-            defaultValue={sp.search ?? ""}
-            className={`sb-input ${ds["ad-search"]}`}
-            placeholder="Sök kontonummer, användarnamn, e-post eller namn…"
-            aria-label="Sök efter kontonummer, användarnamn, e-postadress eller namn"
-          />
-          <FormControl size="small" className={ds["ad-filter"]}>
-            <span className={ds["ad-filter-label"]} id="ad-f-role">
-              Roll
-            </span>
-            <Select
-              name="role"
-              defaultValue={sp.role ?? ""}
-              aria-labelledby="ad-f-role"
-              sx={{ width: 200 }}
-            >
-              <MenuItem value="">Alla</MenuItem>
-              <MenuItem value="admin">Administratör</MenuItem>
-              <MenuItem value="matrikel_admin">Matrikeladministratör</MenuItem>
-              <MenuItem value="manager">Genbanksansvarig</MenuItem>
-              <MenuItem value="helper">Genbankshjälpare</MenuItem>
-              <MenuItem value="viewer">Läsrätt</MenuItem>
-              <MenuItem value="owner">Besättningsägare</MenuItem>
-              <MenuItem value="none">Ingen roll</MenuItem>
-            </Select>
-          </FormControl>
-          <FormControl size="small" className={ds["ad-filter"]}>
-            <span className={ds["ad-filter-label"]} id="ad-f-active">
-              Konto
-            </span>
-            <Select
-              name="active"
-              defaultValue={sp.active ?? ""}
-              aria-labelledby="ad-f-active"
-              sx={{ width: 110 }}
-            >
-              <MenuItem value="">Alla</MenuItem>
-              <MenuItem value="true">Aktiv</MenuItem>
-              <MenuItem value="false">Inaktiv</MenuItem>
-            </Select>
-          </FormControl>
-          <FormControl size="small" className={ds["ad-filter"]}>
-            <span className={ds["ad-filter-label"]} id="ad-f-prod">
-              Riktiga stamboken
-            </span>
-            <Select
-              name="v2_prod_access"
-              defaultValue={sp.v2_prod_access ?? ""}
-              aria-labelledby="ad-f-prod"
-              sx={{ width: 90 }}
-            >
-              <MenuItem value="">Alla</MenuItem>
-              <MenuItem value="true">Ja</MenuItem>
-              <MenuItem value="false">Nej</MenuItem>
-            </Select>
-          </FormControl>
-          <FormControl size="small" className={ds["ad-filter"]}>
-            <span className={ds["ad-filter-label"]} id="ad-f-validated">
-              Webbkurs
-            </span>
-            <Select
-              name="validated"
-              defaultValue={sp.validated ?? ""}
-              aria-labelledby="ad-f-validated"
-              sx={{ width: 90 }}
-            >
-              <MenuItem value="">Alla</MenuItem>
-              <MenuItem value="true">Ja</MenuItem>
-              <MenuItem value="false">Nej</MenuItem>
-            </Select>
-          </FormControl>
-          {/* sort/dir/per_page have no control — carry them so a filter
-              submit does not silently reset the sort order (page DOES
-              reset to 1, which is intended). */}
-          {sp.sort && <input type="hidden" name="sort" value={sp.sort} />}
-          {sp.dir && <input type="hidden" name="dir" value={sp.dir} />}
-          {sp.per_page && (
-            <input type="hidden" name="per_page" value={sp.per_page} />
-          )}
-          <button type="submit" className="sb-btn sb-btn-sm">
-            Filtrera
-          </button>
-        </form>
+        {/* The URL holds the filters; the server renders the result. */}
+        <ListFilters>
+          <ListToolbar>
+            <ListSearch
+              param="search"
+              placeholder="Sök kontonummer, användarnamn, e-post eller namn…"
+              label="Sök efter kontonummer, användarnamn, e-postadress eller namn"
+            />
+            <ListSelect
+              param="role"
+              label="Roll"
+              width={200}
+              options={[
+                { value: "admin", label: "Administratör" },
+                { value: "matrikel_admin", label: "Matrikeladministratör" },
+                { value: "manager", label: "Genbanksansvarig" },
+                { value: "helper", label: "Genbankshjälpare" },
+                { value: "viewer", label: "Läsrätt" },
+                { value: "owner", label: "Besättningsägare" },
+                { value: "none", label: "Ingen roll" },
+              ]}
+            />
+            <ListSelect
+              param="active"
+              label="Konto"
+              width={110}
+              options={[
+                { value: "true", label: "Aktiv" },
+                { value: "false", label: "Inaktiv" },
+              ]}
+            />
+            <ListSelect
+              param="v2_prod_access"
+              label="Riktiga stamboken"
+              width={90}
+              options={YES_NO}
+            />
+            <ListSelect
+              param="validated"
+              label="Webbkurs"
+              width={90}
+              options={YES_NO}
+            />
+          </ListToolbar>
 
-        <UsersGridClient
-          rows={rows}
-          total={body.total}
-          query={listQuery}
-          sortField={sortField}
-          sortDir={sortDir}
-        />
+          <ListResults>
+            <UsersGridClient
+              rows={rows}
+              total={body.total}
+              query={listQuery}
+              sortField={sortField}
+              sortDir={sortDir}
+            />
+          </ListResults>
+        </ListFilters>
 
         <div className={ds["ad-grid-foot"]}>
           <span className="sb-meta">{body.total} användare</span>
