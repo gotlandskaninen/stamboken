@@ -366,8 +366,9 @@ export default function IntegritetspolicyPage() {
               försäljningsbevis, nu eller efter 2027, sparar vi dig bara om din
               e-postadress står på intyget. Vi mejlar dig inom en månad vad vi
               har sparat och varför, och e-postadressen sparar vi inte efter
-              det. Namn och postadress sparar vi lika länge som ovan. Kommer
-              mejlet inte fram tar vi bort dina uppgifter. Står det ingen
+              det. En kopia av mejlet finns kvar i föreningens e-post i högst 31
+              dagar till. Namn och postadress sparar vi lika länge som ovan.
+              Kommer mejlet inte fram tar vi bort dina uppgifter. Står det ingen
               e-postadress till dig sparar vi inget om dig, bara att kaninen är
               såld utanför genbanken.
             </p>
@@ -451,6 +452,21 @@ export default function IntegritetspolicyPage() {
               e-postadress och det du skriver. Det fristående forumet ska
               ersättas av en motsvarande funktion i Stamboken Online. Vi
               berättar i förväg om konton och inlägg flyttas dit eller tas bort.
+            </p>
+            <p>
+              Mejl som Stamboken Online skickar sparas som en kopia i
+              föreningens e-post hos Google, med mottagarens adress, ämne och
+              text. Stamboken Online loggar också vilken sorts mejl som gick
+              till vem och när, men inte texten. Kopiorna ses bara av den som
+              har tillgång till föreningens brevlåda, i dag föreningens
+              systemansvarig. Loggen ses av systemansvarig, och av
+              genbanksansvariga för mejl som rör deras ras. Vi använder dem för
+              att kunna se vad vi har skickat och när, till exempel om någon
+              säger att ett mejl inte var till dem (berättigat intresse).
+              Kopiorna och loggen tas bort efter 13 månader. En kopia tas bort
+              tidigare, natten efter att vi har tagit bort din e-postadress ur
+              Stamboken Online, och ligger sedan i papperskorgen i 30 dagar
+              innan den raderas.
             </p>
           </Section>
 
