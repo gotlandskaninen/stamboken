@@ -315,7 +315,15 @@ class TestAdminUsersList(DatabaseTest):
         user.fullname = "Anna Lind"
         user.save()
         self.login("admin", "pass")
-        for search, found in (("lind anna", True), ("alind example", True), ("anna bengtsson", False)):
+        cases = (
+            ("lind anna", True),
+            ("alind example", True),
+            ("anna bengtsson", False),
+            (f"anna {user.id}", True),  # a number word may be the account number
+            (f"{user.id} lind", True),
+            (f"anna {self.owner.id}", False),
+        )
+        for search, found in cases:
             with self.subTest(search=search):
                 resp = self.client.get("/api/v2/admin/users", query_string={"search": search})
                 self.assertEqual(resp.status_code, 200, resp.data)

@@ -66,7 +66,7 @@ from utils.members import (
     stored_consent,
 )
 from utils.membership_lifecycle import Status, TransitionRefused
-from utils.search import every_word, search_words
+from utils.search import every_word, search_words, words_or_number
 
 from blueprints.common import (
     DEMO_EXPORT_REFUSED,
@@ -168,19 +168,16 @@ def list_members():
     search = request.args.get("search", "").strip()
     words = search_words(search)
     if words:
-        # Every word must match the same person, so "Anna Lindqvist" finds first name Anna, last name Lindqvist.
-        person_match = Member.select(Member.membership).where(
-            every_word(words, Member.first_name, Member.last_name, Member.email)
-        )
-        match = Membership.id.in_(person_match) | every_word(words, Membership.organization_name)
-        # A purely numeric search also matches on member number. ASCII-only:
-        # isdigit() alone accepts characters int() rejects (e.g. "²"), and the
-        # length cap bounds the value to int4 before conversion.
-        if search.isascii() and search.isdigit() and len(search) <= 10:
-            number = int(search)
-            if number <= 2_147_483_647:
-                match = match | (Membership.member_number == number)
-        q = q.where(match)
+
+        def text_match(ws):
+            # Every word must match the same person, so "Anna Lindqvist" finds first name Anna, last name Lindqvist.
+            person = Member.select(Member.membership).where(
+                every_word(ws, Member.first_name, Member.last_name, Member.email)
+            )
+            return Membership.id.in_(person) | every_word(ws, Membership.organization_name)
+
+        # A word that is a number may be the member number: "7", "Anna 6".
+        q = q.where(words_or_number(words, text_match, Membership.member_number))
 
     status = request.args.get("status")
     if status:

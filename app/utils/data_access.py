@@ -57,7 +57,7 @@ from utils.database import ht_order_desc  # isort: skip
 from utils.database import latest_ht_per_individual  # isort: skip
 from utils.herd_contact import ContactConflict, apply_contact_patch, check_flat_fields, check_place_shown  # isort: skip
 from utils.herd_contact import contact_field, herd_contact, herd_contacts, legacy_contact_form, lock_herd  # isort: skip
-from utils.search import every_word, every_word_in, search_words  # isort: skip
+from utils.search import every_word, every_word_in, search_words, words_or_number  # isort: skip
 from utils.database import lock_individuals  # isort: skip
 from utils.database import not_voided  # isort: skip
 from utils.database import snapshot_read  # isort: skip
@@ -4418,8 +4418,9 @@ def list_admin_users(
         q = q.where(User.last_active >= active_since)
     words = search_words(search)
     if words:
-        match = every_word(words, User.username, User.email, User.fullname)
-        # The account number, as "174" or "Konto 174" (what the inbox shows). ASCII digits, bounded to int4.
+        # A word that is a number may be the account number: "174", "Anna 174".
+        match = words_or_number(words, lambda ws: every_word(ws, User.username, User.email, User.fullname), User.id)
+        # "Konto 174" and "konto174", as the inbox names an account. ASCII digits, bounded to int4.
         number = re.fullmatch(r"(?:konto\s*)?([0-9]{1,10})", search.strip(), re.IGNORECASE)
         if number and int(number[1]) <= 2_147_483_647:
             match = match | (User.id == int(number[1]))

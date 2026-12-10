@@ -118,6 +118,13 @@ class TestMembershipList(MatrikelApiTest):
             data = self.client.get("/api/v2/members", query_string={"search": search}).get_json()
             self.assertEqual(data["total"], 0, search)
 
+    def test_search_number_and_name_together(self):
+        """#467: a word that is a number may be the member number; the other words match the person."""
+        self.login()
+        for search, numbers in (("Anna 6", [6]), ("6 andersson", [6]), ("Anna 7", []), ("6 7", [])):
+            data = self.client.get("/api/v2/members", query_string={"search": search}).get_json()
+            self.assertEqual([i["member_number"] for i in data["items"]], numbers, search)
+
     def test_search_matches_member_number(self):
         self.login()
         data = self.client.get("/api/v2/members?search=7").get_json()

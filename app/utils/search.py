@@ -28,6 +28,27 @@ def every_word(words, *fields):
     return reduce(operator.and_, [reduce(operator.or_, [f ** like_pattern(w) for f in fields]) for w in words])
 
 
+def as_number(word):
+    """The word as a member or account number, or None. ASCII digits only
+    (isdigit() alone accepts "²", which int() rejects), bounded to int4."""
+    if word.isascii() and word.isdigit() and len(word) <= 10 and int(word) <= 2_147_483_647:
+        return int(word)
+    return None
+
+
+def words_or_number(words, text_match, number_field):
+    """Every word matches as text (`text_match(words)`), or one word is the row's
+    number and the other words match as text: "Anna 6" finds Anna in member 6."""
+    match = text_match(words)
+    for i, word in enumerate(words):
+        number = as_number(word)
+        if number is None:
+            continue
+        rest = words[:i] + words[i + 1 :]
+        match |= ((number_field == number) & text_match(rest)) if rest else (number_field == number)
+    return match
+
+
 def every_word_in(words, *texts):
     """The same rule in Python, for a list filtered outside SQL."""
     texts = [(t or "").lower() for t in texts]
