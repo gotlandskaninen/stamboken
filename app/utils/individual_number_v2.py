@@ -908,7 +908,7 @@ def renumber_litters(
 def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual_changes: bool = True) -> dict:
     """Set the litter number for a single breeding, moving its Individuals with it.
 
-    Locks the Breeding row FOR UPDATE and re-reads it, then reuses the same
+    Locks the herd/year and then the Breeding row (lock_litter) and re-reads it, then reuses the same
     change/apply machinery as ``renumber_litters``: every Individual whose number
     carries the old prefix moves to the new prefix — voided ones too — and
     certificate flags are carried in the change set.
@@ -925,11 +925,12 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
 
     Raises:
         DoesNotExist: the breeding disappeared before the lock was taken.
+        RosterActionError: the litter moved to another herd or year before its lock (409, lock_litter).
         IndividualRenumberNotAllowed: renumber gate (see ``allow_individual_changes``).
         IndividualNumberConflict: a target number is held outside the change set.
     """
     with DATABASE.atomic():
-        breeding = Breeding.select().where(Breeding.id == breeding_id).for_update().get()
+        breeding = lock_litter(breeding_id)  # the year first: the range below reads its other litters
 
         change = {
             "breeding_id": breeding.id,
@@ -951,7 +952,6 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
 
         ref_date = breeding.birth_date or (breeding.breed_date + timedelta(days=30) if breeding.breed_date else None)
         if ref_date is not None:
-            # read without the year's lock: a litter renumbered meanwhile shows in the year's own check
             low, high = litter_number_range(breeding)
             if not low <= new_litter_number <= (new_litter_number if high is None else high):
                 raise LitterNumberOutOfOrder(low, high)
@@ -1047,12 +1047,25 @@ def herd_year(herd, year):
     return Breeding.select().where(_in_herd_year(herd, year))
 
 
+_HERD_YEAR_LOCK = 0x48424859  # "HBHY": classid of the advisory lock on a herd's year of litter numbers
+
+
 def lock_herd_year(herd, year, also=None, other=None):
     """
     Lock the herd's litters of `year` in id order: the litter-number space, locked before any own litter. `also`: a
     litter id locked in the same ascending call (an open mating whose mating date counts in another year). `other`:
     a second (herd, year) locked in the same call (a litter moved between them, save_moved_litter).
+
+    An advisory lock per herd/year comes first, in sorted order: a year without litters has no row to lock, and two
+    writers that each read it empty would both take numbers from it (#490).
     """
+    years = {(getattr(herd, "id", herd), year)}
+    if other is not None:
+        years.add((getattr(other[0], "id", other[0]), other[1]))
+    for herd_id, key_year in sorted(years):
+        DATABASE.execute_sql(
+            "SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (_HERD_YEAR_LOCK, f"{herd_id}/{key_year}")
+        )
     query = herd_year(herd, year)
     if other is not None:
         query = query.orwhere(_in_herd_year(*other))
@@ -1121,8 +1134,9 @@ def new_litter_number(herd, birth_date, *, lock, exclude=None):
     registrations cannot take the same number. `exclude`: the open mating that gets
     the birth, not counted against itself (a renumber may have given it a number).
     """
-    query = herd_year(herd, birth_date.year).order_by(Breeding.id)
-    rows = query.for_update() if lock else query
+    if lock:
+        lock_herd_year(herd, birth_date.year)
+    rows = herd_year(herd, birth_date.year).order_by(Breeding.id)
     numbered = [b for b in rows if b.litter_number is not None and b.id != exclude]
     # born the same day: ordered by row id, as check_litter_order; a new row comes after every one
     own = (birth_date, exclude if exclude is not None else float("inf"))

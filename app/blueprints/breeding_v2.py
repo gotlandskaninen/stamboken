@@ -16,6 +16,7 @@ from utils.individual_number_v2 import (
     IndividualRenumberNotAllowed,
     LitterNumberOutOfOrder,
     RenumberChanged,
+    RosterActionError,
     check_litter_order,
     explain_renumber,
     litter_number_range,
@@ -239,6 +240,8 @@ def update_litter_number(breeding_id):
         return problem(404, "Not Found", f"Breeding {breeding_id} not found")
     except IndividualRenumberNotAllowed:
         return problem(403, "Forbidden", _RENUMBER_MANAGER_REQUIRED)
+    except RosterActionError as exc:  # moved to another herd or year meanwhile (lock_litter)
+        return problem(exc.status, exc.title, exc.detail, **exc.extra)
     except LitterNumberOutOfOrder as exc:
         return problem(409, "litter_order", _range_text(exc.low, exc.high))
     except IndividualNumberConflict as exc:

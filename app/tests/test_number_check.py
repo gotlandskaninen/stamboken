@@ -675,6 +675,24 @@ class TestConcurrentRegistrations(NumberCheckMixin, DatabaseTest):
             thread.join(timeout=60)
         self.assertEqual(results, {"G1-2511": "G1-2511", "G1-2521": "G1-2521"})
 
+    def test_a_year_without_litters_is_locked_too(self):
+        """#490: no row to lock in an empty year, so two writers would both read it empty; the advisory lock holds."""
+        if not _USE_POSTGRES:
+            self.skipTest("advisory locks need PostgreSQL")
+        from utils import individual_number_v2 as inv2
+
+        herd = self.herds[0]
+        self.assertFalse(inv2.herd_year(herd, 2031).exists())
+        with DATABASE.atomic():
+            inv2.lock_herd_year(herd, 2031)
+            held = DATABASE.execute_sql(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND granted"
+                " AND classid = %s AND objsubid = 2"
+                " AND objid::bigint = (hashtext(%s)::bigint + 4294967296) %% 4294967296",
+                (inv2._HERD_YEAR_LOCK, f"{herd.id}/2031"),
+            ).fetchone()[0]
+        self.assertEqual(held, 1)
+
 
 class TestFirstPaperCertificateOnAnExistingRabbit(NumberCheckMixin, DatabaseTest):
     """PATCH /api/individual/<number> (v2) and legacy PATCH /api/individual: the command layer checks."""
