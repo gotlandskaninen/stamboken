@@ -539,7 +539,7 @@ class TestUpdateLitterNumberCascade(DatabaseTest):
         url = f"/api/v2/breeding/{middle.id}/litter-number"
         self.assertEqual(
             self.client.get(url).get_json(),
-            {"litter_number": 2, "low": 2, "high": 4, "registered": 0, "may_change": True},
+            {"litter_number": 2, "low": 2, "high": 4, "registered": 0, "renumbered": 0, "may_change": True},
         )
         for number, status in ((1, 409), (5, 409), (4, 200)):
             with self.subTest(number=number):
@@ -564,6 +564,31 @@ class TestUpdateLitterNumberCascade(DatabaseTest):
         self.client = APP.test_client(use_cookies=True)
         self._login(username="spec", password="pass")
         self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_a_rabbit_registered_after_the_warning_refuses_the_change(self):
+        """Codex #490: the dialog warned about the rabbits it read; one registered since gives a 409, nothing changed.
+        A rabbit moved in with another litter's number keeps it, so it is not counted."""
+        herd = self.herds[0]
+        b = self._make_breeding()
+        db.Individual.create(number=f"{herd.herd}-2951", origin_herd=herd, breeding=b, sex="female")  # moved in
+        url = f"/api/v2/breeding/{b.id}/litter-number"
+        self._login(username="man", password="pass")
+        data = self.client.get(url).get_json()
+        self.assertEqual((data["registered"], data["renumbered"]), (1, 0))
+        db.Individual.create(number=f"{herd.herd}-3011", origin_herd=herd, breeding=b, sex="female")
+        response = self.client.patch(url, json={"litter_number": 4, "expected_renumbered": 0})
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "litter_changed"))
+        self.assertEqual(db.Breeding.get_by_id(b.id).litter_number, 1)
+        response = self.client.patch(url, json={"litter_number": 4, "expected_renumbered": 1})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertTrue(db.Individual.select().where(db.Individual.number == f"{herd.herd}-3041").exists())
+
+    def test_a_litter_number_beyond_the_column_is_a_400(self):
+        """Opus #490: Breeding.litter_number is a SmallIntegerField; 40000 was a 500."""
+        b = self._make_breeding()
+        self._login(username="man", password="pass")
+        response = self.client.patch(f"/api/v2/breeding/{b.id}/litter-number", json={"litter_number": 40000})
+        self.assertEqual(response.status_code, 400)
 
     def test_owner_can_update_when_no_individuals(self):
         """Owner happy path: no Individuals in the litter → 200 and number changed."""

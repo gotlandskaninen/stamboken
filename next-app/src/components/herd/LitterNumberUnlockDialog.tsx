@@ -64,6 +64,11 @@ export function LitterNumberUnlockDialog({
       live = false;
     };
   }, [breedingId]);
+  // after a refusal: the warning and the range as they are now (a rabbit registered meanwhile)
+  const reload = async () => {
+    const r = await getLitterNumber(breedingId);
+    if (r.success) setInfo(r.data);
+  };
 
   const wanted = /^\d+$/.test(value) ? Number(value) : null;
   const fits =
@@ -86,10 +91,18 @@ export function LitterNumberUnlockDialog({
     if (wanted == null) return;
     setSaving(true);
     setError(null);
-    const r = await changeLitterNumber(breedingId, wanted, env);
+    const r = await changeLitterNumber(
+      breedingId,
+      wanted,
+      env,
+      info?.renumbered,
+    );
     setSaving(false);
     if (r.success) onChanged();
-    else setError(r.error);
+    else {
+      setError(r.error);
+      await reload();
+    }
   };
 
   return (
@@ -129,10 +142,10 @@ export function LitterNumberUnlockDialog({
                   })}
                 </Typography>
               )}
-              {changes && info.registered > 0 && (
+              {changes && info.renumbered > 0 && (
                 <Alert severity="warning">
                   {t("addRabbit.litterRabbitsMove", {
-                    count: info.registered,
+                    count: info.renumbered,
                   })}
                 </Alert>
               )}

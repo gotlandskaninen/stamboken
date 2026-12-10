@@ -905,7 +905,9 @@ def renumber_litters(
 
 
 @number_assets.finishing
-def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual_changes: bool = True) -> dict:
+def set_litter_number(
+    breeding_id: int, new_litter_number: int, allow_individual_changes: bool = True, expected_rabbits: int | None = None
+) -> dict:
     """Set the litter number for a single breeding, moving its Individuals with it.
 
     Locks the herd/year and then the Breeding row (lock_litter) and re-reads it, then reuses the same
@@ -919,6 +921,9 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
         allow_individual_changes: When False and any LIVE (non-voided) Individual
             belongs to the breeding, raise ``IndividualRenumberNotAllowed`` inside
             the lock (aborts the transaction) — the renumber gate.
+        expected_rabbits: the live rabbits whose numbers follow the litter, as the
+            caller showed them (#490); another count under the lock raises
+            ``RenumberChanged`` and nothing is written.
 
     Returns:
         One change dict (same shape as the ``renumber_litters`` changes entries).
@@ -957,6 +962,9 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
                 raise LitterNumberOutOfOrder(low, high)
             herd_identifier = breeding.breeding_herd_id.herd
             change = _litter_change(herd_identifier, str(ref_date.year)[2:4], breeding, new_litter_number)
+        live = sum(1 for moved in change["individuals"] if not moved["voided"])
+        if expected_rabbits is not None and live != expected_rabbits:  # a rabbit registered since it was shown
+            raise RenumberChanged()
 
         if change["individuals"]:
             _check_number_conflicts([change])

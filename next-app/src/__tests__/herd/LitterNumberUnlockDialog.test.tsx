@@ -27,6 +27,7 @@ const info = (over = {}) => ({
     low: 1,
     high: null,
     registered: 0,
+    renumbered: 0,
     may_change: true,
     ...over,
   },
@@ -68,12 +69,12 @@ describe("LitterNumberUnlockDialog", () => {
     expect(screen.getByText("Kaninen får numret G1-2432.")).toBeTruthy();
     fireEvent.click(change);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(changeLitterNumber).toHaveBeenCalledWith(7, 3, "prod");
+    expect(changeLitterNumber).toHaveBeenCalledWith(7, 3, "prod", 0);
   });
 
   it("refuses a number out of birth order and warns about registered rabbits", async () => {
     vi.mocked(getLitterNumber).mockResolvedValue(
-      info({ litter_number: 2, low: 2, high: 4, registered: 2 }),
+      info({ litter_number: 2, low: 2, high: 4, registered: 2, renumbered: 2 }),
     );
     show();
     const field = await screen.findByLabelText("Kullnummer");

@@ -346,4 +346,5 @@ def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):
         "certificate_blocked_reason": blocked,
         "breeding_id": breeding.id if breeding is not None else None,
         "litter_number": litter_number,
+        "litter_number_pending": True,  # the number it would get: the first certificate gives it (#490)
     }

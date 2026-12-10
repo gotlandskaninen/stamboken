@@ -109,6 +109,8 @@ export interface LitterNumberInfo {
   low: number;
   high: number | null;
   registered: number;
+  /** The registered rabbits whose numbers follow the litter: one moved in keeps its own. */
+  renumbered: number;
   may_change: boolean;
 }
 
@@ -130,13 +132,18 @@ export async function changeLitterNumber(
   breedingId: number,
   litterNumber: number,
   env: Mode,
+  // the rabbits the warning named: a rabbit registered since is a 409, nothing changed
+  expectedRenumbered?: number,
 ): Promise<ActionResult<{ litter_number: number }>> {
   try {
     const result = await fetchApi<{ litter_number: number }>(
       `/v2/breeding/${breedingId}/litter-number`,
       {
         method: "PATCH",
-        body: JSON.stringify({ litter_number: litterNumber }),
+        body: JSON.stringify({
+          litter_number: litterNumber,
+          expected_renumbered: expectedRenumbered,
+        }),
         expectedMode: env,
       },
     );
@@ -429,6 +436,8 @@ export interface IndividualNumberSuggestion {
   /** The litter the number belongs to; null for a litter not created yet. */
   breeding_id: number | null;
   litter_number: number | null;
+  /** The number the litter would get: it has none yet, and its first certificate gives it (#490). */
+  litter_number_pending?: boolean;
   /** Lägg till kanin: the parents' open mating that will get the birth (#352). */
   open_mating?: { id: number; breed_date: string };
 }

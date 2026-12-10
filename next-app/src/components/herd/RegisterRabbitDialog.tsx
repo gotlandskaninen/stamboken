@@ -367,6 +367,7 @@ export function RegisterRabbitDialog({
       setSelectedPosition(result.data.suggested_position);
       setLitterOrder(false);
       setError(null);
+      return result.data;
     } else {
       setSuggestion(null);
       setOpenMating("openMating" in result ? result.openMating : undefined);
@@ -841,7 +842,12 @@ export function RegisterRabbitDialog({
           ),
         )
       : null;
-  const canUnlockLitter = !rowMode && litterId != null && litterPrefix != null;
+  // a litter added without a certificate gets its number from the first one (L4), not from here
+  const canUnlockLitter =
+    !rowMode &&
+    litterId != null &&
+    litterPrefix != null &&
+    !suggestion?.litter_number_pending;
 
   // With a row the title names the kit, so it is clear which one is registered
   const kit = { position: position ?? bunny?.slot_order, label: bunny?.label };
@@ -1629,12 +1635,16 @@ export function RegisterRabbitDialog({
           breedingId={litterId}
           prefix={litterPrefix}
           position={shownPosition}
-          onChanged={() => {
+          onChanged={async () => {
+            // the position the unlock dialog's number named stays, when the litter still has it free
+            const kept = showUnlocked ? selectedPosition : null;
             setLitterUnlockOpen(false);
-            handleRelock();
             setNumberCheck(null);
             setLitterVersion((v) => v + 1);
-            void fetchSuggestion();
+            const next = await fetchSuggestion();
+            if (kept != null && next?.available_positions.includes(kept))
+              setSelectedPosition(kept);
+            else setUnlocked(false);
           }}
           onClose={() => setLitterUnlockOpen(false)}
         />

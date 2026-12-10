@@ -443,8 +443,8 @@ export function BreedingList({
     }
     if (success) {
       resetBirthForm();
-      // An out-of-order birth is appended at the end of the number series;
-      // surface the renumber dialog right away instead of at register time.
+      // A birth that no free litter number fits (#490): surface the renumber
+      // dialog right away instead of at register time.
       if (herdId) {
         const check = await checkLitterOrder(herdId, yyyy, false, breedingId);
         if (check.success && !check.data.consistent) {
@@ -452,7 +452,8 @@ export function BreedingList({
             phase: "conflict",
             data: {
               conflicts: check.data.conflicts,
-              mode: "register",
+              // no registration waits on it: the year's own wording, not "… och registrera"
+              mode: "year",
               mayRenumber: check.data.may_renumber ?? true,
               pendingBreedingId: null,
               breedingId,

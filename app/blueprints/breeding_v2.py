@@ -12,6 +12,7 @@ from flask_login import current_user
 from peewee import DoesNotExist, IntegrityError
 from utils.database import Breeding, Herd, Individual
 from utils.individual_number_v2 import (
+    MAX_LITTER_NUMBER,
     IndividualNumberConflict,
     IndividualRenumberNotAllowed,
     LitterNumberOutOfOrder,
@@ -21,6 +22,7 @@ from utils.individual_number_v2 import (
     explain_renumber,
     litter_number_range,
     litter_year,
+    parse_number,
     registration_blocked,
     renumber_litters,
     set_litter_number,
@@ -179,17 +181,24 @@ def litter_number(breeding_id):
     if breeding.birth_date is None and breeding.breed_date is None:
         return problem(409, "Conflict", "Kullen har inget datum.")
     low, high = litter_number_range(breeding)
-    live = Individual.select().where((Individual.breeding == breeding) & (Individual.voided == False))  # noqa: E712
-    registered = live.count()
+    live = list(Individual.select().where((Individual.breeding == breeding) & (Individual.voided == False)))  # noqa: E712
+    registered = len(live)
+    # the rabbits whose number follows the litter, as _litter_change picks them: one moved in keeps its own
+    own = (herd.herd.upper(), f"{litter_year(breeding) % 100:02d}", breeding.litter_number)
+    renumbered = sum(1 for rabbit in live if (parse_number(rabbit.number) or ())[:3] == own)
     return jsonify(
         {
             "litter_number": breeding.litter_number,
             "low": low,
             "high": high,
             "registered": registered,
+            "renumbered": renumbered,
             "may_change": check_genebank_access(herd.genebank_id) is None or registered == 0,
         }
     ), 200
+
+
+_LITTER_CHANGED = "Kullen har fått en registrerad kanin sedan rutan öppnades. Se varningen nu och försök igen."
 
 
 def _range_text(low, high):
@@ -226,8 +235,13 @@ def update_litter_number(breeding_id):
         or isinstance(new_litter_number, bool)
         or not isinstance(new_litter_number, int)
         or new_litter_number < 1
+        or new_litter_number > MAX_LITTER_NUMBER
     ):
         return problem(400, "Bad Request", "litter_number must be a positive integer (>= 1)")
+
+    expected = form.get("expected_renumbered")  # the rabbits the dialog warned about (#490)
+    if expected is not None and (isinstance(expected, bool) or not isinstance(expected, int)):
+        return problem(400, "Bad Request", "expected_renumbered must be an integer")
 
     # Mirror of /v2/breeding/renumber: an owner may only change the litter
     # number when no LIVE registered Individual belongs to the breeding; the
@@ -235,13 +249,17 @@ def update_litter_number(breeding_id):
     owner_only = check_genebank_access(herd.genebank_id) is not None
 
     try:
-        result = set_litter_number(breeding_id, new_litter_number, allow_individual_changes=not owner_only)
+        result = set_litter_number(
+            breeding_id, new_litter_number, allow_individual_changes=not owner_only, expected_rabbits=expected
+        )
     except DoesNotExist:
         return problem(404, "Not Found", f"Breeding {breeding_id} not found")
     except IndividualRenumberNotAllowed:
         return problem(403, "Forbidden", _RENUMBER_MANAGER_REQUIRED)
     except RosterActionError as exc:  # moved to another herd or year meanwhile (lock_litter)
         return problem(exc.status, exc.title, exc.detail, **exc.extra)
+    except RenumberChanged:
+        return problem(409, "litter_changed", _LITTER_CHANGED)
     except LitterNumberOutOfOrder as exc:
         return problem(409, "litter_order", _range_text(exc.low, exc.high))
     except IndividualNumberConflict as exc:

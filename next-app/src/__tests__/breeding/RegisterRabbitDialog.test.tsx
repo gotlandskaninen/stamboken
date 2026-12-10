@@ -605,6 +605,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
         low: 1,
         high: null,
         registered: 0,
+        renumbered: 0,
         may_change: true,
       },
     });
@@ -634,7 +635,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     await waitFor(() =>
       expect(suggestIndividualNumber).toHaveBeenCalledTimes(2),
     );
-    expect(changeLitterNumber).toHaveBeenCalledWith(4, 3, "prod");
+    expect(changeLitterNumber).toHaveBeenCalledWith(4, 3, "prod", 0);
     expect(screen.queryByText("Lås upp kullnumret?")).toBeNull();
     // on paper too: the genebank manager registers on paper in a member's herd
     choosePaper();
