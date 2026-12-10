@@ -780,6 +780,84 @@ describe("BreedingList renumber from delete and year (#490)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("asks nothing when the later litters move up instead", async () => {
+    vi.mocked(checkLitterOrder).mockClear();
+    // two unnumbered litters born first: litter 3 becomes 4, the gap stays
+    vi.mocked(checkLitterOrder).mockResolvedValueOnce({
+      success: true,
+      data: {
+        consistent: false,
+        conflicts: [
+          {
+            breeding_id: 8,
+            current_litter_number: null,
+            suggested_litter_number: 1,
+            birth_date: "2030-01-01",
+          },
+          {
+            breeding_id: 9,
+            current_litter_number: null,
+            suggested_litter_number: 2,
+            birth_date: "2030-01-15",
+          },
+          {
+            breeding_id: 5,
+            current_litter_number: 1,
+            suggested_litter_number: 3,
+            birth_date: "2030-02-01",
+          },
+          {
+            breeding_id: 6,
+            current_litter_number: 3,
+            suggested_litter_number: 4,
+            birth_date: "2030-05-01",
+          },
+        ],
+        digest: "d2",
+      },
+    });
+    await deleteIt(async () => true);
+    await waitFor(() =>
+      expect(checkLitterOrder).toHaveBeenCalledWith("G1", 2030),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("closes after a delete when the changed list no longer closes the gap", async () => {
+    vi.mocked(checkLitterOrder).mockClear();
+    vi.mocked(checkLitterOrder)
+      .mockResolvedValueOnce(gap())
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          consistent: false,
+          conflicts: [
+            {
+              breeding_id: 8,
+              current_litter_number: null,
+              suggested_litter_number: 4,
+              birth_date: "2030-06-01",
+            },
+          ],
+          digest: "d3",
+        },
+      });
+    vi.mocked(renumberLitters).mockResolvedValueOnce({
+      success: false,
+      error: "changed",
+      errorStatus: 409,
+      errorTitle: "renumber_changed",
+    });
+    await deleteIt(async () => true);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ja, numrera om" }),
+    );
+    await waitFor(() => expect(checkLitterOrder).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText("addRabbit.conflict.renumberChanged")).toBeNull();
+  });
+
   it("says so when the litter order could not be fetched", async () => {
     vi.mocked(checkLitterOrder).mockResolvedValueOnce({
       success: false,

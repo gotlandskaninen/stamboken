@@ -236,8 +236,15 @@ export function BreedingList({
             data.breedingId ?? undefined,
           ).catch(() => null)
         : null;
-    // Renumbered, or no longer blocked: go on with the registration the dialog stood before.
-    if (result?.success || (fresh?.success && fresh.data.consistent)) {
+    // Renumbered, or no longer blocked (after a delete: its gap no longer closes): go on with the registration
+    // the dialog stood before.
+    if (
+      result?.success ||
+      (fresh?.success &&
+        (fresh.data.consistent ||
+          (data.mode === "delete" &&
+            !closesGap(fresh.data.conflicts, data.deletedNumber))))
+    ) {
       if (data.mode === "register" && data.pendingBreedingId != null) {
         await openRegister(data.pendingBreedingId);
       }
@@ -269,6 +276,15 @@ export function BreedingList({
     });
   };
 
+  // After a delete, ask only when a later litter moves down to close its gap
+  const closesGap = (conflicts: LitterOrderConflict[], deleted?: number) =>
+    conflicts.some(
+      (c) =>
+        c.current_litter_number != null &&
+        c.current_litter_number > (deleted ?? 0) &&
+        c.suggested_litter_number < c.current_litter_number,
+    );
+
   // Asks about a whole year (no litter, gaps count) and opens the renumber dialog; from the year heading, a
   // consistent year says so.
   const askYear = async (
@@ -283,13 +299,7 @@ export function BreedingList({
       setRegisterError(t("addRabbit.conflict.flow.checkFailed"));
       return;
     }
-    // After a delete, ask only when later litters move up to close its gap
-    if (
-      mode === "delete" &&
-      !result.data.conflicts.some(
-        (c) => (c.current_litter_number ?? 0) > (deletedNumber ?? 0),
-      )
-    )
+    if (mode === "delete" && !closesGap(result.data.conflicts, deletedNumber))
       return;
     setRenumber({
       phase: "conflict",
