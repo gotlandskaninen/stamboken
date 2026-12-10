@@ -531,6 +531,11 @@ Rutan visar vad pappret säger, vad Stamboken säger och varför, till exempel v
 kull som redan har kullsiffran. Inget val är förvalt: ett kullnummer följer ordningen
 kullarna lades in, så vid en bortglömd kull är det ofta pappret som har rätt.
 
+- **Ja, ge kullen nummer 3** – finns bara när kullen inte finns i Stamboken än, pappret
+  har ett högre kullnummer än årets nästa och ingen numrerad kull är född senare. Rutan
+  frågar då till exempel "Pappret säger kull 3, men Stamboken har inga kullar 1–2 i år.
+  Ge kullen nummer 3?" Kullen skapas med pappersnumret, och kaninen får numret på
+  pappret.
 - **Pappret rättas** – kaninen registreras med Stambokens nummer. Stryk numret på
   pappret och skriv det rätta. Valet och numret du skrev in loggas för
   kaninen, så att det går att se i efterhand vad som hände.

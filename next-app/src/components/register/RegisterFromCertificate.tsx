@@ -633,6 +633,12 @@ export function RegisterFromCertificate({
               choice: "use_stamboken_number",
             })
           }
+          onUsePaperLitter={() =>
+            submit({
+              expected_number: conflict.paper_number,
+              choice: "use_paper_litter_number",
+            })
+          }
           onClose={() => setConflict(null)}
         />
       )}

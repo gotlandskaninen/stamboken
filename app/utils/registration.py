@@ -228,6 +228,7 @@ LITTER_REGISTERED_MEANWHILE = (
     "Kullen registrerades samtidigt. Öppna kullen och kontrollera den innan du registrerar igen."
 )
 MATING_CHANGED = "Parningen har ändrats sedan formuläret öppnades. Kontrollera uppgifterna och registrera igen."
+LITTER_NUMBERS_CHANGED = "Årets kullnummer har ändrats sedan du valde. Klicka Registrera igen."
 CERTIFICATE_UNUSABLE = "Intygsnumret kan inte användas. Kontakta genbanksansvarig."
 # The report's member never reads NO_LITTER_NUMBER: an older litter without a number that has rabbits (option 1).
 NO_LITTER_NUMBER_REPORT = (
@@ -461,13 +462,19 @@ def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
     }
 
 
-def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None):
+def _create_litter(
+    herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None, paper_litter=None
+):
     """
     Create the litter validated by _plan_new_litter, a count alive at 6 weeks of None as the count born, preliminary;
     or, with `mating`, write it as that mating's birth. Call inside the registration's transaction, which holds the
-    mother's litters (lock_mother_litters).
+    mother's litters (lock_mother_litters). `paper_litter`: the paper's higher litter number, which number_check
+    offered and the breeder chose (#490), checked again here under the herd/year lock.
     """
     litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating)
+    # number_check offered it before the herd/year lock: a litter numbered since may have taken its place
+    if paper_litter is not None and (litter_number is None or paper_litter < litter_number):
+        raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
     # Breeding rows before Individual rows (the global lock order); the parents re-read under their lock,
     # as "Ny parning" does (a sale or an unpromote may have changed them since the check).
     lock_individuals([mother.id, father.id])
@@ -494,7 +501,7 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
         "litter_size": litter_size,
         "litter_size6w": litter_size if litter_size6w is None else litter_size6w,
         "litter_size6w_preliminary": litter_size6w is None,
-        "litter_number": litter_number,
+        "litter_number": paper_litter or litter_number,
     }
     if mating is None:
         return Breeding.create(breeding_herd_id=herd, mother=mother, father=father, breed_date=breed_date, **birth)
@@ -735,7 +742,10 @@ def register_rabbit(
                     check = number_check(
                         actor, paper_number, paper_certificate=scope.certificate_to_check(paper_certificate), **parts
                     )
-                    position = parse_number(number_to_register(check, resolution))[3]
+                    registered = parse_number(number_to_register(check, resolution))
+                    position = registered[3]
+                    if (resolution or {}).get("choice") == "use_paper_litter_number":
+                        plan = {**plan, "paper_litter": registered[2]}
                 breeding = _create_litter(**plan)
                 litter_created = plan["mating"] is None
             else:

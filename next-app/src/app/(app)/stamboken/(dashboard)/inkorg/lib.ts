@@ -797,7 +797,7 @@ const count = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : undefined);
 
 export type NumberResolution = {
   expected_number: string | null;
-  choice: "use_stamboken_number";
+  choice: "use_stamboken_number" | "use_paper_litter_number";
 };
 
 /** The body of POST …/spara. Empty optional fields are left out. */

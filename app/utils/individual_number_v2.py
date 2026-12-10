@@ -971,7 +971,7 @@ PAPER_NUMBER_REQUIRED = "Skriv individnumret som det står på pappersintyget, t
 # A litter of the same mother this close is the same litter registered twice: closer than data_access's
 # MIN_DAYS_BETWEEN_LITTERS (26 days, a doe mated the day she kindles), which imports this module.
 DUPLICATE_LITTER_DAYS = 25
-CHOICES = ("use_stamboken_number", "paper_is_right")
+CHOICES = ("use_stamboken_number", "use_paper_litter_number", "paper_is_right")
 ONLY_PAPER_IS_RIGHT = {
     "litter_order",
     "litter_number_taken",
@@ -1245,7 +1245,7 @@ def number_check(
     if breeding is not None:
         herd, birth_date = breeding.breeding_herd_id, breeding.birth_date
         mother, father = breeding.mother, breeding.father
-    stamboken, reason, later_litter, unusable = None, None, None, False
+    stamboken, reason, later_litter, unusable, paper_litter = None, None, None, False, None
     # a litter added without a certificate (not an existing rabbit's: its check stays as it was)
     unnumbered = breeding is not None and individual is None and numbered_by_certificate(breeding)
     if (new_litter or unnumbered) and birth_date is not None:
@@ -1253,6 +1253,11 @@ def number_check(
             litter_number, later_litter = number_from_certificate(breeding, paper_number)
         else:
             litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating)
+            # The paper says a higher number than the year's next, and no numbered litter is born later: the new
+            # litter may take it (#490), unless an open mating already has a number of its own.
+            own = getattr(mating, "litter_number", None)
+            if litter_number is not None and paper[2] > litter_number and own is None:
+                paper_litter = paper[2]
             if litter_number is None:
                 born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as new_litter_number counts
                 later_litter = (
@@ -1392,6 +1397,10 @@ def number_check(
         and not ONLY_PAPER_IS_RIGHT & {c["kind"] for c in conflicts}
     ):
         choices.insert(0, "use_stamboken_number")
+    # offered only when the litter is all that differs: the paper's number is then the whole number registered
+    offered = paper_litter is not None and [c["kind"] for c in conflicts] == ["litter_missing"]
+    if offered:
+        choices.insert(0, "use_paper_litter_number")
     litter_facts = {
         "herd": herd.herd if herd is not None else None,
         "birth_date": birth_date,
@@ -1404,15 +1413,20 @@ def number_check(
         "status": status,
         "conflicts": conflicts,
         "choices": choices,
-        "actions": [_action(c, canonical, stamboken, litter_facts) for c in conflicts],
+        "actions": [_action(c, canonical, stamboken, litter_facts, offered) for c in conflicts],
     }
     if reason is not None:
         result["reason"] = reason
+    if offered:
+        result["paper_litter_number"] = paper_litter
     return result
 
 
-def _action(conflict, paper, stamboken, litter):
-    """What the breeder must do when the paper is right, per kind: a text, a link and a message to the manager."""
+def _action(conflict, paper, stamboken, litter, offered=False):
+    """
+    What the breeder must do when the paper is right, per kind: a text, a link and a message to the manager.
+    `offered`: the dialog offers the new litter the paper's litter number (use_paper_litter_number).
+    """
     kind, held = conflict["kind"], conflict["holder"] or {}
     herd, born = litter["herd"], litter["birth_date"]
     litters = f"/stamboken/min-besattning?herd={herd}&tab=breeding"
@@ -1433,7 +1447,21 @@ def _action(conflict, paper, stamboken, litter):
         link = litters
         claim = f"kaninen är född i kull {conflict['paper']} år {born.year}; årets kullar behöver numreras om"
     elif kind == "litter_missing":
-        text, link = f"Kullen finns inte i Stamboken. Lägg in den så blir numret {stamboken}.", litters
+        wanted, given = int(conflict["paper"]), int(conflict["stamboken"])
+        if wanted > given:
+            none = f"ingen kull {given}" if wanted == given + 1 else f"inga kullar {given}–{wanted - 1}"
+            text = f"Pappret säger kull {wanted}, och Stamboken har {none} år {born.year}. "
+            if offered:
+                text += f"Klicka Registrera igen och välj Ja, ge kullen nummer {wanted}."
+            else:
+                text += "Skicka meddelandet till genbanksansvarig."
+                claim = f"kullen är kull {wanted} år {born.year}"
+        else:  # never the number Stamboken would give, which the paper contradicts
+            text = (
+                f"Pappret säger kull {wanted}, men kullar som är födda före den här har redan nummer upp till "
+                f"{given - 1} år {born.year}. Kontrollera födelsedatumen under Kullar och parningar."
+            )
+        link = litters
     elif kind == "litter_number_taken":
         number = held.get("litter_number")
         if number is None or number == int(conflict["paper"]):
@@ -1525,6 +1553,13 @@ def number_to_register(check, resolution):
         and chosen.get("expected_number") == check["stamboken_number"]
     ):
         return check["stamboken_number"]
+    # the new litter takes the paper's litter number (#490): the paper's whole number, as the breeder saw it
+    if (
+        chosen.get("choice") == "use_paper_litter_number"
+        and "use_paper_litter_number" in check["choices"]
+        and chosen.get("expected_number") == check["paper_number"]
+    ):
+        return check["paper_number"]
     raise RosterActionError(409, "number_conflict", NUMBER_CONFLICT, **conflict_extensions(check))
 
 

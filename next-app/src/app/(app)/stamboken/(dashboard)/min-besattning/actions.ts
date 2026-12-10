@@ -223,7 +223,13 @@ export interface NumberCheck {
     stamboken: string | null;
     holder: NumberCheckHolder | null;
   }[];
-  choices: ("use_stamboken_number" | "paper_is_right")[];
+  choices: (
+    | "use_stamboken_number"
+    | "use_paper_litter_number"
+    | "paper_is_right"
+  )[];
+  /** a new litter may take the paper's higher litter number (#490): offered with use_paper_litter_number */
+  paper_litter_number?: number;
   actions: {
     kind: string;
     text: string;
@@ -235,7 +241,7 @@ export interface NumberCheck {
 /** The breeder's choice after a number conflict, sent with the registration again. */
 export interface NumberResolution {
   expected_number: string | null;
-  choice: "use_stamboken_number" | "paper_is_right";
+  choice: "use_stamboken_number" | "use_paper_litter_number" | "paper_is_right";
 }
 
 // A 409 number_conflict carries the dry-run fields; its status is check_status.
