@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -61,7 +62,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
       // The renumber dialog's own texts are read from sv.json, with interpolation and plural
       if (
-        /^(addRabbit\.conflict\.flow\.|numberConflict\.|common\.close)/.test(
+        /^(addRabbit\.conflict\.flow\.|numberConflict\.|common\.close|common\.retry)/.test(
           key,
         )
       ) {
@@ -858,17 +859,52 @@ describe("BreedingList renumber from delete and year (#490)", () => {
     expect(screen.queryByText("addRabbit.conflict.renumberChanged")).toBeNull();
   });
 
-  it("says the litter is gone and where to try again when the check after a delete fails", async () => {
-    vi.mocked(checkLitterOrder).mockResolvedValueOnce({
-      success: false,
-      error: "unexpected_error",
-    });
+  it("says the litter is gone and checks again when the check after a delete fails", async () => {
+    vi.mocked(checkLitterOrder)
+      .mockResolvedValueOnce({ success: false, error: "unexpected_error" })
+      .mockResolvedValueOnce(gap());
     await deleteIt(async () => true);
     expect(
       await screen.findByText(
-        "Kullen är borttagen, men kullnumren kunde inte kontrolleras. Klicka Numrera om vid 2030 för att försöka igen.",
+        "Kullen är borttagen, men kullnumren kunde inte kontrolleras.",
       ),
     ).toBeTruthy();
+    // the year's heading may be gone with the litter: the retry is on the error
+    fireEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+    expect(await screen.findByText("Numrera om kullarna 2030?")).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "Kullen är borttagen, men kullnumren kunde inte kontrolleras.",
+      ),
+    ).toBeNull();
+  });
+
+  it("shows only the latest year asked when an earlier answer comes later", async () => {
+    let earlier: (v: any) => void = () => {};
+    vi.mocked(checkLitterOrder)
+      .mockReturnValueOnce(new Promise((r) => (earlier = r)))
+      .mockResolvedValueOnce(gap());
+    renderWithTheme(
+      <BreedingList
+        breedings={[
+          { ...numbered, id: 90, birth_date: "2029-03-01" },
+          numbered,
+        ]}
+        isLoading={false}
+        canEdit
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Numrera om kullarna 2029" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Numrera om kullarna 2030" }),
+    );
+    expect(await screen.findByText("Numrera om kullarna 2030")).toBeTruthy();
+    await act(async () => earlier(gap({ digest: "late" })));
+    expect(screen.queryByText("Numrera om kullarna 2029")).toBeNull();
+    expect(screen.getByText("Numrera om kullarna 2030")).toBeTruthy();
   });
 
   it("lets the year's button wait while the order is fetched", async () => {

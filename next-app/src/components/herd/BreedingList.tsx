@@ -97,6 +97,7 @@ export function BreedingList({
   const [openedFor, setOpenedFor] = useState(openId);
   // the year whose order is being fetched: its button waits
   const [checkingYear, setCheckingYear] = useState<number | null>(null);
+  const askRef = useRef(0);
   if (openId !== openedFor) {
     setOpenedFor(openId);
     if (openId != null) setExpandedId(openId);
@@ -131,6 +132,8 @@ export function BreedingList({
     hasNext?: boolean;
   } | null>(null);
   const [registerError, setRegisterError] = useState<string | null>(null);
+  // after a failed check following a delete: check that year again (its heading may be gone with the litter)
+  const [retryDelete, setRetryDelete] = useState<(() => void) | null>(null);
   // The error alert sits above the list: bring it into view, the click may have been far below (#490)
   const registerErrorRef = useRef<HTMLDivElement>(null);
   React.useEffect(() => {
@@ -171,6 +174,7 @@ export function BreedingList({
   // The same kit the litter list's Registrera takes; a litter without an open row is registered as a litter
   const openRegister = async (breedingId: number) => {
     setRegisterError(null);
+    setRetryDelete(null);
     const roster = await getLitterRoster(breedingId).catch(() => null);
     // An unread roster may hold open kits: never register beside it
     if (!roster?.success) {
@@ -194,6 +198,7 @@ export function BreedingList({
 
   const handleRegisterClick = async (b: any) => {
     setRegisterError(null);
+    setRetryDelete(null);
     if (!herdId || !b.birth_date) return;
     const year = Number(b.birth_date.substring(0, 4));
     // The server decides whether registering here waits for a renumber, and then answers the renumber's own list:
@@ -296,16 +301,19 @@ export function BreedingList({
   ) => {
     if (!herdId) return;
     setRegisterError(null);
+    setRetryDelete(null);
+    // only the latest check opens the dialog: an earlier one answering later would put another year under Ja
+    const ask = ++askRef.current;
     setCheckingYear(year);
     const result = await checkLitterOrder(herdId, year).catch(() => null);
+    if (ask !== askRef.current) return;
     setCheckingYear(null);
     if (!result?.success) {
-      // after a delete the litter is gone already: say so, and where to try again
-      setRegisterError(
-        mode === "delete"
-          ? t("addRabbit.conflict.flow.checkFailedDelete", { year })
-          : t("addRabbit.conflict.flow.checkFailed"),
-      );
+      if (mode === "delete") {
+        // the litter is gone already: say so, and offer the check again
+        setRegisterError(t("addRabbit.conflict.flow.checkFailedDelete"));
+        setRetryDelete(() => () => askYear(year, mode, deletedNumber));
+      } else setRegisterError(t("addRabbit.conflict.flow.checkFailed"));
       return;
     }
     if (mode === "delete" && !closesGap(result.data.conflicts, deletedNumber))
@@ -1118,7 +1126,18 @@ export function BreedingList({
   return (
     <Box>
       {registerError && (
-        <Alert ref={registerErrorRef} severity="error" sx={{ mb: 2 }}>
+        <Alert
+          ref={registerErrorRef}
+          severity="error"
+          sx={{ mb: 2 }}
+          action={
+            retryDelete && (
+              <Button color="inherit" size="small" onClick={retryDelete}>
+                {t("common.retry")}
+              </Button>
+            )
+          }
+        >
           {registerError}
         </Alert>
       )}

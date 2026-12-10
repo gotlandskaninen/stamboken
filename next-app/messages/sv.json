@@ -717,7 +717,7 @@
         "rabbitPaper": " · pappersintyg: stryk det gamla numret och skriv det nya",
         "rabbitSold": " · i en annan besättning: den som har kaninen behöver få det nya numret",
         "checkFailed": "Kullarnas ordning kunde inte hämtas. Försök igen.",
-        "checkFailedDelete": "Kullen är borttagen, men kullnumren kunde inte kontrolleras. Klicka Numrera om vid {{year}} för att försöka igen.",
+        "checkFailedDelete": "Kullen är borttagen, men kullnumren kunde inte kontrolleras.",
         "copyFailed": "Det gick inte att kopiera. Markera texten och kopiera den själv.",
         "managerInfo": "Omnumreringen berör registrerade kaniner, så genbanksansvarig gör den.",
         "managerMessage": "Hej! Kan du numrera om kullarna {{year}} i besättning {{herd}} i födelseordning? {{changes}} Det berör registrerade kaniner: {{rabbits}}.",

@@ -669,7 +669,7 @@
         "rabbitPaper": " · Papierzertifikat: alte Nummer streichen und die neue eintragen",
         "rabbitSold": " · in einem anderen Bestand: Wer das Kaninchen hat, braucht die neue Nummer",
         "checkFailed": "Die Reihenfolge der Würfe konnte nicht geladen werden. Versuch es noch einmal.",
-        "checkFailedDelete": "Der Wurf ist gelöscht, aber die Wurfnummern konnten nicht geprüft werden. Klick bei {{year}} auf Neu nummerieren, um es noch einmal zu versuchen.",
+        "checkFailedDelete": "Der Wurf ist gelöscht, aber die Wurfnummern konnten nicht geprüft werden.",
         "copyFailed": "Kopieren ging nicht. Markiere den Text und kopiere ihn selbst.",
         "managerInfo": "Die Neunummerierung betrifft registrierte Kaninchen, daher führt sie der Genbankverantwortliche durch.",
         "managerMessage": "Hallo! Kannst du die Würfe {{year}} in Bestand {{herd}} nach Geburtsdatum neu nummerieren? {{changes}} Es betrifft registrierte Kaninchen: {{rabbits}}.",
