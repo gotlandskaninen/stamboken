@@ -216,4 +216,40 @@ describe("LitterNumberConflictDialog", () => {
       "Hej! Kan du numrera om kullarna 2030 i besättning G1 i födelseordning? Kull 3 blir 2, kull 4 blir 3, kull 5 blir 4. Det berör registrerade kaniner: G1-3031, G1-3032.",
     );
   });
+
+  it("tells the owner first, asks nothing and says when the copy failed", async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error("denied");
+    });
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(
+      <LitterNumberConflictDialog
+        {...base}
+        mode="delete"
+        deletedNumber={2}
+        year={2030}
+        herd="G1"
+        mayRenumber={false}
+        conflicts={gap}
+      />,
+    );
+    // no question the owner cannot answer
+    expect(screen.getByText("Numrera om kullarna 2030")).toBeTruthy();
+    // why there is no confirm, before the table
+    const info = screen.getByText(
+      "Omnumreringen berör registrerade kaniner, så genbanksansvarig gör den.",
+    );
+    expect(
+      info.compareDocumentPosition(screen.getByRole("table")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Kopiera meddelandet" }),
+    );
+    expect(
+      await screen.findByText(
+        "Det gick inte att kopiera. Markera texten och kopiera den själv.",
+      ),
+    ).toBeTruthy();
+  });
 });

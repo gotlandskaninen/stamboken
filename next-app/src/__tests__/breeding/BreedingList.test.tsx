@@ -858,6 +858,41 @@ describe("BreedingList renumber from delete and year (#490)", () => {
     expect(screen.queryByText("addRabbit.conflict.renumberChanged")).toBeNull();
   });
 
+  it("says the litter is gone and where to try again when the check after a delete fails", async () => {
+    vi.mocked(checkLitterOrder).mockResolvedValueOnce({
+      success: false,
+      error: "unexpected_error",
+    });
+    await deleteIt(async () => true);
+    expect(
+      await screen.findByText(
+        "Kullen är borttagen, men kullnumren kunde inte kontrolleras. Klicka Numrera om vid 2030 för att försöka igen.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("lets the year's button wait while the order is fetched", async () => {
+    let answer: (v: any) => void = () => {};
+    vi.mocked(checkLitterOrder).mockReturnValueOnce(
+      new Promise((r) => (answer = r)),
+    );
+    renderWithTheme(
+      <BreedingList
+        breedings={[numbered]}
+        isLoading={false}
+        canEdit
+        herdId="G1"
+      />,
+    );
+    const button = screen.getByRole("button", {
+      name: "Numrera om kullarna 2030",
+    }) as HTMLButtonElement;
+    fireEvent.click(button);
+    await waitFor(() => expect(button.disabled).toBe(true));
+    answer(gap());
+    await waitFor(() => expect(button.disabled).toBe(false));
+  });
+
   it("says so when the litter order could not be fetched", async () => {
     vi.mocked(checkLitterOrder).mockResolvedValueOnce({
       success: false,

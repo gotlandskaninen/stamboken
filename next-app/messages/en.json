@@ -671,6 +671,8 @@
         "rabbitPaper": " · paper certificate: cross out the old number and write the new one",
         "rabbitSold": " · in another herd: whoever has the rabbit needs the new number",
         "checkFailed": "The litter order could not be fetched. Try again.",
+        "checkFailedDelete": "The litter is deleted, but the litter numbers could not be checked. Click Renumber at {{year}} to try again.",
+        "copyFailed": "Could not copy. Select the text and copy it yourself.",
         "managerInfo": "The renumbering affects registered rabbits, so the genebank manager does it.",
         "managerMessage": "Hi! Could you renumber the {{year}} litters in herd {{herd}} in birth order? {{changes}} It affects registered rabbits: {{rabbits}}.",
         "changeFirst": "Litter {{from}} becomes {{to}}",

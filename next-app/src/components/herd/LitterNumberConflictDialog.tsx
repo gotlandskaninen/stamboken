@@ -55,7 +55,7 @@ export function LitterNumberConflictDialog({
   mayRenumber = true,
 }: LitterNumberConflictDialogProps) {
   const { t, i18n } = useTranslation();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
@@ -95,9 +95,9 @@ export function LitterNumberConflictDialog({
   const copyMessage = async () => {
     try {
       await navigator.clipboard.writeText(managerMessage);
-      setCopied(true);
+      setCopied("yes");
     } catch {
-      setCopied(false); // the text stays selectable in the field
+      setCopied("failed"); // the text stays selectable in the field
     }
   };
   // A year already in order: nothing to confirm
@@ -115,9 +115,13 @@ export function LitterNumberConflictDialog({
       <DialogTitle id="conflict-dialog-title">
         {isRegister
           ? t("addRabbit.conflict.title")
-          : t(`${FLOW}${mode === "delete" ? "titleDelete" : "titleYear"}`, {
-              year: shownYear,
-            })}
+          : // a question only to the one who may answer it
+            t(
+              `${FLOW}${mode === "delete" && mayRenumber ? "titleDelete" : "titleYear"}`,
+              {
+                year: shownYear,
+              },
+            )}
       </DialogTitle>
       <DialogContent>
         {error && (
@@ -144,6 +148,11 @@ export function LitterNumberConflictDialog({
                     )}
               </Typography>
             </Alert>
+            {!mayRenumber && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                {t(`${FLOW}managerInfo`)}
+              </Alert>
+            )}
 
             <Box sx={{ overflowX: "auto" }}>
               <Table size="small">
@@ -219,28 +228,19 @@ export function LitterNumberConflictDialog({
             )}
 
             {!mayRenumber && (
-              <Box
-                sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1 }}
-              >
-                <Alert severity="info">{t(`${FLOW}managerInfo`)}</Alert>
-                <TextField
-                  label={t("numberConflict.managerMessage")}
-                  value={managerMessage}
-                  multiline
-                  minRows={3}
-                  fullWidth
-                  slotProps={{ htmlInput: { readOnly: true } }}
-                />
-                <Button
-                  variant="outlined"
-                  onClick={copyMessage}
-                  sx={{ alignSelf: "flex-start" }}
-                >
-                  {copied
-                    ? t("numberConflict.copied")
-                    : t("numberConflict.copy")}
-                </Button>
-              </Box>
+              <TextField
+                sx={{ mt: 2 }}
+                label={t("numberConflict.managerMessage")}
+                value={managerMessage}
+                multiline
+                minRows={3}
+                fullWidth
+                helperText={
+                  copied === "failed" ? t(`${FLOW}copyFailed`) : undefined
+                }
+                error={copied === "failed"}
+                slotProps={{ htmlInput: { readOnly: true } }}
+              />
             )}
           </>
         )}
@@ -253,6 +253,13 @@ export function LitterNumberConflictDialog({
               ? t("common.cancel")
               : t(`${FLOW}keep`)}
         </Button>
+        {!consistent && !mayRenumber && (
+          <Button onClick={copyMessage} variant="contained">
+            {copied === "yes"
+              ? t("numberConflict.copied")
+              : t("numberConflict.copy")}
+          </Button>
+        )}
         {!consistent && mayRenumber && (
           <Button
             onClick={onConfirm}

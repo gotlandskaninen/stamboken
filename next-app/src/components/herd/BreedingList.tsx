@@ -95,6 +95,8 @@ export function BreedingList({
   const [expandedId, setExpandedId] = useState<number | null>(openId ?? null);
   // A new openId (Back to another to-do's link) opens that card, also while the tab is shown
   const [openedFor, setOpenedFor] = useState(openId);
+  // the year whose order is being fetched: its button waits
+  const [checkingYear, setCheckingYear] = useState<number | null>(null);
   if (openId !== openedFor) {
     setOpenedFor(openId);
     if (openId != null) setExpandedId(openId);
@@ -294,9 +296,16 @@ export function BreedingList({
   ) => {
     if (!herdId) return;
     setRegisterError(null);
+    setCheckingYear(year);
     const result = await checkLitterOrder(herdId, year).catch(() => null);
+    setCheckingYear(null);
     if (!result?.success) {
-      setRegisterError(t("addRabbit.conflict.flow.checkFailed"));
+      // after a delete the litter is gone already: say so, and where to try again
+      setRegisterError(
+        mode === "delete"
+          ? t("addRabbit.conflict.flow.checkFailedDelete", { year })
+          : t("addRabbit.conflict.flow.checkFailed"),
+      );
       return;
     }
     if (mode === "delete" && !closesGap(result.data.conflicts, deletedNumber))
@@ -1206,6 +1215,8 @@ export function BreedingList({
                 type="button"
                 className="sb-btn sb-btn-ghost sb-btn-sm"
                 aria-label={t("addRabbit.conflict.flow.titleYear", { year })}
+                disabled={checkingYear === Number(year)}
+                aria-busy={checkingYear === Number(year)}
                 onClick={() => askYear(Number(year), "year")}
               >
                 {t("addRabbit.conflict.flow.renumberYear")}

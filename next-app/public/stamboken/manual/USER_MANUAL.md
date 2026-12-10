@@ -578,7 +578,8 @@ Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
 Berör omnumreringen registrerade kaniner gör genbanksansvarig den. Dialogen säger då
 "Omnumreringen berör registrerade kaniner, så genbanksansvarig gör den." och visar ett
 färdigt **Meddelande till genbanksansvarig**. Klicka **Kopiera meddelandet** och skicka
-det till genbanksansvarig, se [del 2](#numrera-om-kullar-med-registrerade-kaniner).
+det till genbanksansvarig, se [del 2](#numrera-om-kullar-med-registrerade-kaniner). Går det
+inte att kopiera markerar du texten i rutan och kopierar den själv.
 
 ### Ladda upp ett foto
 
