@@ -968,6 +968,9 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
     return change
 
 
+MAX_LITTER_NUMBER = 32767  # Breeding.litter_number is a SmallIntegerField
+
+
 class LitterNumberOutOfOrder(Exception):
     """A litter number that would break its year's birth order (#490): `low`–`high` are the numbers it may take."""
 
@@ -976,28 +979,34 @@ class LitterNumberOutOfOrder(Exception):
         self.low, self.high = low, high
 
 
-def litter_number_range(breeding):
-    """
-    The litter numbers `breeding` may take and keep its year in birth order (#490), gaps allowed as a paper
-    certificate's number may skip (L4): above every numbered litter born before it, below every one born after,
-    ordered as check_litter_order orders them. (low, high): high None when no numbered litter is born after it, and
-    low > high when the year is out of order already, so only a renumber helps.
-    """
+def _born(litter):
+    """A litter's place in its year: its birth date (an open mating's mating date + 30 days), then its row id."""
+    return (litter.birth_date or litter.breed_date + timedelta(days=30), litter.id)
 
-    def born(litter):
-        return (litter.birth_date or litter.breed_date + timedelta(days=30), litter.id)
 
-    own = born(breeding)
+def _number_range(herd, own, exclude=None):
+    """
+    The litter numbers a litter at `own` ((date, row id), as _born) may take in `herd`'s year and keep it in birth
+    order (#490), gaps allowed: above every numbered litter born before it, below every one born after, ordered as
+    check_litter_order orders them. `exclude`: its own row. (low, high): high None when no numbered litter is born
+    after it; low > high when none fits (the neighbours' numbers follow each other, or the year is out of order).
+    Every number from low to high is free: the others are below low or above high.
+    """
     low, high = 1, None
-    others = herd_year(breeding.breeding_herd_id, own[0].year).where(
-        (Breeding.id != breeding.id) & Breeding.litter_number.is_null(False)
-    )
+    others = herd_year(herd, own[0].year).where(Breeding.litter_number.is_null(False))
+    if exclude is not None:
+        others = others.where(Breeding.id != exclude)
     for other in others:
-        if born(other) < own:
+        if _born(other) < own:
             low = max(low, other.litter_number + 1)
         else:
             high = other.litter_number - 1 if high is None else min(high, other.litter_number - 1)
     return low, high
+
+
+def litter_number_range(breeding):
+    """The litter numbers `breeding` may take and keep its year in birth order (_number_range)."""
+    return _number_range(breeding.breeding_herd_id, _born(breeding), exclude=breeding.id)
 
 
 # ---------------------------------------------------------------------------
@@ -1125,24 +1134,25 @@ def lock_litter(breeding_id):
     return locked
 
 
-def new_litter_number(herd, birth_date, *, lock, exclude=None):
-    """The number of a new litter born on `birth_date` in `herd`: the year's next, or None when a numbered litter
-    of that year is born later (litters are numbered by birth date; fitting one in needs a renumber).
+def new_litter_number(herd, birth_date, *, lock, exclude=None, wanted=None):
+    """
+    The number of a new litter born on `birth_date` in `herd`: `wanted` (a paper certificate's) when it is free and
+    keeps the year in birth order, else the lowest that does (_number_range), or None when none does. Litters may be
+    registered in any order, as in legacy (#490): born before kull 3, a litter gets 1, and one born between them 2.
+    A litter born after every numbered one gets max+1, never a number of a gap before it.
 
-    max+1 rather than suggest_litter_number's chronological position, which collides with an existing number
-    when the year has a gap (a deleted litter). With `lock`, the herd/year rows are locked first, so two
-    registrations cannot take the same number. `exclude`: the open mating that gets
-    the birth, not counted against itself (a renumber may have given it a number).
+    With `lock`, the herd/year is locked first, so two registrations cannot take the same number. `exclude`: the
+    litter's own row (an open mating that gets the birth, or a litter added without a number), not counted against
+    itself; it orders same-day litters by row id, as check_litter_order, and a new row comes after every one.
     """
     if lock:
         lock_herd_year(herd, birth_date.year)
-    rows = herd_year(herd, birth_date.year).order_by(Breeding.id)
-    numbered = [b for b in rows if b.litter_number is not None and b.id != exclude]
-    # born the same day: ordered by row id, as check_litter_order; a new row comes after every one
-    own = (birth_date, exclude if exclude is not None else float("inf"))
-    if any((b.birth_date or b.breed_date + timedelta(days=30), b.id) > own for b in numbered):
+    low, high = _number_range(herd, (birth_date, exclude if exclude is not None else float("inf")), exclude)
+    if high is not None and low > high:
         return None
-    return max((b.litter_number for b in numbered), default=0) + 1
+    if wanted is not None and low <= wanted <= min(high or MAX_LITTER_NUMBER, MAX_LITTER_NUMBER):
+        return wanted
+    return low
 
 
 def kept_litter_number(mating, birth_date):
@@ -1164,48 +1174,44 @@ def kept_litter_number(mating, birth_date):
     return number
 
 
-def birth_litter_number(herd, birth_date, *, lock, mating=None):
+def birth_litter_number(herd, birth_date, *, lock, mating=None, wanted=None):
     """
     new_litter_number for a litter born on `birth_date`; written on an open `mating` (#352), its own number when it
-    still fits (kept_litter_number), else the year's next without counting the mating itself. With `lock`, the herd/
+    still fits (kept_litter_number), else a fitting one without counting the mating itself. With `lock`, the herd/
     year rows are locked first.
     """
     if mating is not None and (kept := kept_litter_number(mating, birth_date)) is not None:
         if lock:
             lock_herd_year(herd, birth_date.year)
         return kept
-    return new_litter_number(herd, birth_date, lock=lock, exclude=mating.id if mating is not None else None)
+    exclude = mating.id if mating is not None else None
+    return new_litter_number(herd, birth_date, lock=lock, exclude=exclude, wanted=wanted)
 
 
 def number_from_certificate(breeding, paper_number):
     """
-    The litter number an unnumbered litter takes from the paper certificate's individual number (spec 5.8, L4): the
-    paper's own, not max+1. Returns (number, None), or (None, the litter that blocks it) when a numbered litter of
-    the herd's year has that number or a higher one, or is born later (its lower number would break the birth order):
-    a renumber the genebank manager does, so the certificate goes to them and nothing is written. A number below 1
-    (G1-2501) is no litter number: (None, None). Call under the herd/year lock (lock_litter) when writing.
+    The litter number an unnumbered litter takes from its first paper certificate (spec 5.8, L4): the paper's own
+    when it is free and keeps the year in birth order, else the lowest that does (new_litter_number), which the
+    number check then shows against the paper. Returns (number, None), or (None, the numbered litter born next
+    after it) when no number fits: a renumber, so nothing is written. A number below 1 (G1-2501) is no litter
+    number: (None, None). Call under the herd/year lock (lock_litter) when writing.
     """
     wanted = parse_number(paper_number)[2]
     if wanted < 1:
         return None, None
-    born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as new_litter_number counts
+    herd, birth_date = breeding.breeding_herd_id, breeding.birth_date
+    number = new_litter_number(herd, birth_date, lock=False, exclude=breeding.id, wanted=wanted)
+    if number is not None:
+        return number, None
+    born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as _born counts
+    later = (born > birth_date) | ((born == birth_date) & (Breeding.id > breeding.id))  # same day: by id
     blocker = (
-        herd_year(breeding.breeding_herd_id, breeding.birth_date.year)
-        .where(
-            Breeding.litter_number.is_null(False)
-            & (
-                (Breeding.litter_number >= wanted)
-                | (born > breeding.birth_date)
-                | (
-                    (born == breeding.birth_date) & (Breeding.id > breeding.id)
-                )  # same day: by id, as check_litter_order
-            )
-            & (Breeding.id != breeding.id)
-        )
-        .order_by(Breeding.litter_number, Breeding.id)
+        herd_year(herd, birth_date.year)
+        .where(Breeding.litter_number.is_null(False) & later & (Breeding.id != breeding.id))
+        .order_by(born, Breeding.id)
         .first()
     )
-    return (None, blocker) if blocker is not None else (wanted, None)
+    return None, blocker
 
 
 NO_LITTER_NUMBER = "Breeding record has no litter_number. Assign one first."
@@ -1220,13 +1226,15 @@ def numbered_by_certificate(breeding):
 
 
 LITTER_BORN_BEFORE_NUMBERED = (
-    "Kullen är född före en kull som redan har kullnummer det året. Registrera den med "
-    "+ Ny kull under Kullar och parningar och numrera om kullarna."
+    "Inget ledigt kullnummer passar kullens födelsedatum: kullarna som är födda före och efter den har nummer i "
+    "följd det året. Registrera den med + Ny kull under Kullar och parningar och numrera om kullarna. Har kullarna "
+    "registrerade kaniner gör genbanksansvarig det."
 )
 # The same order conflict for a litter that exists: it is already under Kullar och parningar, only its number is missing
 EXISTING_LITTER_BEFORE_NUMBERED = (
-    "Kullen är född före, eller samma dag som, en kull som redan har kullnummer det året. Numrera om kullarna "
-    "under Kullar och parningar och försök igen. Har kullarna registrerade kaniner gör genbanksansvarig det."
+    "Inget ledigt kullnummer passar kullens födelsedatum: kullarna som är födda före och efter den (eller samma dag) "
+    "har nummer i följd det året. Numrera om kullarna under Kullar och parningar och försök igen. Har kullarna "
+    "registrerade kaniner gör genbanksansvarig det."
 )
 
 
@@ -1306,11 +1314,12 @@ def number_check(
             litter_number, later_litter = number_from_certificate(breeding, paper_number)
         else:
             litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating)
-            # The paper says a higher number than the year's next, and no numbered litter is born later: the new
-            # litter may take it (#490), unless an open mating already has a number of its own.
+            # The paper's litter number is free and fits the birth order too, but it is not the lowest that does:
+            # the new litter may take it (#490), unless an open mating already has a number of its own.
             own = getattr(mating, "litter_number", None)
-            if litter_number is not None and paper[2] > litter_number and own is None:
-                paper_litter = paper[2]
+            if litter_number is not None and paper[2] != litter_number and own is None:
+                fits = birth_litter_number(herd, birth_date, lock=False, mating=mating, wanted=paper[2])
+                paper_litter = paper[2] if fits == paper[2] else None
             if litter_number is None:
                 born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as new_litter_number counts
                 later_litter = (
@@ -1368,8 +1377,8 @@ def number_check(
             if paper[i] == ours[i]:
                 continue
             found = None
-            if kind == "litter":
-                kind = "litter_missing" if new_litter else "litter"
+            if kind == "litter":  # a litter without a number in Stamboken yet, or one that has its own
+                kind = "litter_missing" if new_litter or unnumbered else "litter"
                 other = herd_year(herd, birth_date.year).where(Breeding.litter_number == paper[2]).first()
                 found = holder(litter=other) if other is not None else None
             elif kind == "position":
@@ -1501,43 +1510,41 @@ def _action(conflict, paper, stamboken, litter, offered=False):
         claim = f"kaninen är född i kull {conflict['paper']} år {born.year}; årets kullar behöver numreras om"
     elif kind == "litter_missing":
         wanted, given = int(conflict["paper"]), int(conflict["stamboken"])
-        if wanted > given:
-            none = f"ingen kull {given}" if wanted == given + 1 else f"inga kullar {given}–{wanted - 1}"
-            text = f"Pappret säger kull {wanted}, och Stamboken har {none} år {born.year}. "
-            if offered:
-                text += f"Klicka Registrera igen och välj Ja, ge kullen nummer {wanted}."
-            else:
-                text += "Skicka meddelandet till genbanksansvarig."
-                claim = f"kullen är kull {wanted} år {born.year}"
-        else:  # never the number Stamboken would give, which the paper contradicts
+        if offered:  # the choice is in the dialog itself
+            text = f"Pappret säger kull {wanted}. Klicka Registrera igen och välj Ja, ge kullen nummer {wanted}."
+            link = None
+        elif wanted < given:  # litters born earlier have it already: a birth date is wrong, the breeder checks it
             text = (
                 f"Pappret säger kull {wanted}, men kullar som är födda före den här har redan nummer upp till "
                 f"{given - 1} år {born.year}. Kontrollera födelsedatumen under Kullar och parningar."
             )
-        link = None if offered and wanted > given else litters  # the offered choice is in the dialog itself
-    elif kind == "litter_number_taken":
-        number = held.get("litter_number")
-        if number is None or number == int(conflict["paper"]):
-            text = f"Kullnummer {conflict['paper']} finns redan för {born.year}. Genbanksansvarig rättar numret."
-        elif number > int(conflict["paper"]):
+            link = litters
+        else:
+            taken = f" Kull {wanted} finns redan ({held['litter']})." if held.get("litter") else ""
             text = (
-                f"Kull {number} finns redan för {born.year} och har ett högre nummer än "
-                f"{conflict['paper']}. Genbanksansvarig rättar numret."
+                f"Pappret säger kull {wanted}, men Stamboken ger kullen kull {given} år {born.year}, så att årets "
+                f"kullar står i födelseordning.{taken} Stämmer pappret behöver årets kullar numreras om under "
+                "Kullar och parningar. Har kullarna registrerade kaniner gör genbanksansvarig det: skicka "
+                "meddelandet."
             )
-        else:  # a litter born later with a lower number (number_from_certificate)
-            text = (
-                f"Kull {number} finns redan för {born.year} och är född efter den här kullen, men har ett lägre "
-                f"nummer än {conflict['paper']}. Genbanksansvarig rättar numret."
-            )
-        link = litters
+            link, claim = litters, f"kullen är kull {wanted} år {born.year}; årets kullar behöver numreras om"
+    elif kind == "litter_number_taken":  # no number fits the litter (number_from_certificate)
+        later = f"kull {held['litter_number']}" if held.get("litter_number") else "en kull som har nummer"
+        text = (
+            f"Inget ledigt kullnummer passar: kullen är född före {later}, och numren före den är upptagna år "
+            f"{born.year}. Årets kullar behöver numreras om under Kullar och parningar. Har kullarna registrerade "
+            "kaniner gör genbanksansvarig det: skicka meddelandet."
+        )
+        link, claim = litters, f"kullen är kull {conflict['paper']} år {born.year}; årets kullar behöver numreras om"
     elif kind == "litter_number_invalid":
         text = "Kullnumret på intyget måste vara 1 eller högre. Kontakta genbanksansvarig."
         link = litters
-    elif kind == "litter_order":
-        later = f"kull {held['litter_number']}" if held else "en kull"
+    elif kind == "litter_order":  # no number fits the new litter
+        later = f"kull {held['litter_number']}" if held else "en kull som har nummer"
         text = (
-            f"Kullen är född före {later} som redan har nummer. Lägg in kullen, skicka sedan meddelandet så "
-            "numrerar genbanksansvarig om året."
+            f"Inget ledigt kullnummer passar: kullen är född före {later}, och numren före den är upptagna år "
+            f"{born.year}. Lägg in kullen med + Ny kull och numrera om årets kullar under Kullar och parningar. "
+            "Har kullarna registrerade kaniner gör genbanksansvarig det: skicka meddelandet."
         )
         link, claim = litters, f"kullen är kull {conflict['paper']} år {born.year}; året behöver numreras om"
     elif kind == "position":

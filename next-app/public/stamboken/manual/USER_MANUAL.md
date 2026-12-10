@@ -512,15 +512,15 @@ utfärdas det direkt.
    **Lägg till en till i kullen** för ett syskon.
 
 En ny kull får parningsdatum 31 dagar före födseln, eller samma dag som honans förra
-kull om den föddes närmare, och årets nästa kullnummer. Den syns
+kull om den föddes närmare, och ett kullnummer som passar födelsedatumet (se
+[När kullnumren inte stämmer](#när-kullnumren-inte-stämmer)). Den syns
 sedan under **Kullar och parningar** som andra kullar.
 
 Meddelanden som stoppar registreringen:
 
 | Text | Betyder |
 | --- | --- |
-| Kullen är född före en kull som redan har kullnummer det året… | Kullnumren följer födelsedatumen. Registrera kullen med **+ Ny kull** och numrera om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer). |
-| Kullen är född före, eller samma dag som, en kull som redan har kullnummer det året… | Kullen finns redan men har inget kullnummer. Numrera om kullarna, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer). |
+| Inget ledigt kullnummer passar kullens födelsedatum… | Kullarna som är födda före och efter den nya kullen har nummer i följd, till exempel 1 och 2. Registrera kullen med **+ Ny kull** och numrera om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer). |
 | Honan har en kull som föddes …. Kullar av samma hona måste födas med minst 26 dagars mellanrum. | Honan har en annan kull nära det datumet. Kontrollera datumet, eller registrera kaninen från den kullen under **Kullar och parningar**. |
 | Fadern måste vara registrerad i samma genbank som modern. | Välj en hane av samma ras. |
 | Modern finns inte i en besättning där du får registrera kaniner. | Honan har sålts eller finns i en annan besättning. |
@@ -556,22 +556,27 @@ kullarna lades in, så vid en bortglömd kull är det ofta pappret som har rätt
 - **Tillbaka** – du kommer tillbaka till formuläret med allt du har fyllt i, till exempel
   om du skrev fel nummer. Telefonens bakåtknapp gör samma sak.
 
-Är besättningen eller året på pappret ett annat än kullens, eller är kullen född före en
-kull som redan har nummer, går bara **Pappret stämmer**.
+Är besättningen eller året på pappret ett annat än kullens, eller passar inget ledigt
+kullnummer kullen, går bara **Pappret stämmer**.
 
 ### När kullnumren inte stämmer
 
-Kullnumren följer födelsedatumen: årets första kull är kull 1, nästa kull 2 och så
-vidare. Stamboken frågar om kullarna ska numreras om i tre lägen:
+Kullnumren följer födelsedatumen: en kull som är född tidigare har ett lägre nummer.
+Du kan registrera kullarna i vilken ordning som helst. Finns kull 3 från augusti och du
+registrerar en kull från mars, får den ett ledigt lägre nummer: numret på pappret om
+det passar, annars det lägsta som passar, här kull 1. En kull från maj får sedan kull 2.
+Ett nummer som passar behöver ingen omnumrering. Stamboken frågar om kullarna ska
+numreras om i tre lägen:
 
 - **Du tar bort en kull som har kullnummer.** Står kullarna sedan till exempel 1, 3, 4
   frågar Stamboken direkt **Numrera om kullarna 2026?**, med raden "Kull 2 är borttagen.
   Kullarna 3 och 4 blir 2 och 3."
 - **Du vill numrera om själv.** Klicka **Numrera om** vid årtalet i listan. Står kullarna
   redan i födelseordning står det "Kullarna 2026 står redan i födelseordning."
-- **Du registrerar en kull som föddes före en redan numrerad kull.** Dialogen
-  **Numrera om kullarna 2026?** visas när du försöker registrera en unge, med raden
-  "Innan ungen kan registreras behöver kullarna numreras i födelseordning."
+- **Inget ledigt kullnummer passar kullen du registrerar,** till exempel en kull från
+  april när kull 1 är från mars och kull 2 från maj. Dialogen **Numrera om kullarna
+  2026?** visas när du försöker registrera en unge, med raden "Innan ungen kan
+  registreras behöver kullarna numreras i födelseordning."
 
 Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
 **Mor × Far**, med föräldrarnas namn och individnumren under. Under tabellen står vad

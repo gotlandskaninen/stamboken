@@ -771,9 +771,9 @@
     "stambokenNone": "Stamboken kann für den Wurf keine Individualnummer berechnen.",
     "why": {
       "litter": "Die Wurfziffer weicht ab: das Papier sagt Wurf {{paper}}, Stamboken Wurf {{stamboken}}. Wurf {{paper}} in Stamboken: {{litter}}.",
-      "litter_missing": "Der Wurf ist noch nicht in Stamboken. Auf dem Papier steht Wurf {{paper}}, die nächste Wurfnummer in Stamboken dieses Jahres ist {{stamboken}}.",
-      "litter_order": "Der Wurf ist vor Wurf {{litterNumber}} geboren, der bereits eine Nummer hat. Stamboken kann dem Wurf keine Nummer geben.",
-      "litter_number_taken": "Wurfnummer {{paper}} ist bereits vergeben oder liegt vor einem Wurf, der schon eine Nummer hat (Wurf {{litterNumber}}). Die Genbankverantwortliche korrigiert die Nummer.",
+      "litter_missing": "Auf dem Papier steht Wurf {{paper}}. Stamboken gibt dem Wurf die Nummer {{stamboken}}, die zur Geburtsreihenfolge des Jahres passt.",
+      "litter_order": "Keine freie Wurfnummer passt: Der Wurf ist vor Wurf {{litterNumber}} geboren, und die Nummern davor sind vergeben.",
+      "litter_number_taken": "Keine freie Wurfnummer passt: Der Wurf ist vor Wurf {{litterNumber}} geboren, und die Nummern davor sind vergeben.",
       "litter_number_invalid": "Die Wurfnummer auf dem Zertifikat muss 1 oder höher sein. Bitte die Genbankverantwortliche kontaktieren.",
       "position": "Die Position weicht ab: das Papier sagt Position {{paper}}, Stamboken Position {{stamboken}}. Position {{paper}} hat {{holder}}.",
       "year": "Das Jahr weicht ab: das Papier sagt {{paper}}, das Geburtsjahr des Wurfs ergibt {{stamboken}}.",

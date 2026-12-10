@@ -468,12 +468,12 @@ def _create_litter(
     """
     Create the litter validated by _plan_new_litter, a count alive at 6 weeks of None as the count born, preliminary;
     or, with `mating`, write it as that mating's birth. Call inside the registration's transaction, which holds the
-    mother's litters (lock_mother_litters). `paper_litter`: the paper's higher litter number, which number_check
+    mother's litters (lock_mother_litters). `paper_litter`: the paper's litter number, which number_check
     offered and the breeder chose (#490), checked again here under the herd/year lock.
     """
-    litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating)
-    # number_check offered it before the herd/year lock: a litter numbered since may have taken its place
-    if paper_litter is not None and (litter_number is None or paper_litter < litter_number):
+    litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating, wanted=paper_litter)
+    # a guard: number_check offered it under the same lock, so it still fits
+    if paper_litter is not None and litter_number != paper_litter:
         raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
     # Breeding rows before Individual rows (the global lock order); the parents re-read under their lock,
     # as "Ny parning" does (a sale or an unpromote may have changed them since the check).
@@ -501,7 +501,7 @@ def _create_litter(
         "litter_size": litter_size,
         "litter_size6w": litter_size if litter_size6w is None else litter_size6w,
         "litter_size6w_preliminary": litter_size6w is None,
-        "litter_number": paper_litter or litter_number,
+        "litter_number": litter_number,
     }
     if mating is None:
         return Breeding.create(breeding_herd_id=herd, mother=mother, father=father, breed_date=breed_date, **birth)
