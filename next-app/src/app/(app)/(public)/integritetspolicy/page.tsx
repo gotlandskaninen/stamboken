@@ -362,15 +362,16 @@ export default function IntegritetspolicyPage() {
               ägarbytet är registrerat och berättar vad vi har sparat.
             </p>
             <p>
-              Står du som köpare på ett äldre intyg i stället för på ett
-              försäljningsbevis, nu eller efter 2027, sparar vi dig bara om din
-              e-postadress står på intyget. Vi mejlar dig inom en månad vad vi
-              har sparat och varför, och e-postadressen sparar vi inte efter
-              det. En kopia av mejlet finns kvar i föreningens e-post i högst 31
+              Såldes kaninen senast 2027 på ett äldre intyg i stället för på ett
+              försäljningsbevis, sparar vi dig bara om vi får din e-postadress,
+              på intyget eller från säljaren. Det gäller också om köpet
+              registreras senare. Vi mejlar dig inom en månad vad vi har sparat
+              och varför, och e-postadressen sparar vi inte efter det. En kopia
+              av mejlet finns kvar i föreningens e-post, normalt i högst 31
               dagar till. Namn och postadress sparar vi lika länge som ovan.
-              Kommer mejlet inte fram tar vi bort dina uppgifter. Står det ingen
-              e-postadress till dig sparar vi inget om dig, bara att kaninen är
-              såld utanför genbanken.
+              Kommer mejlet inte fram tar vi bort dina uppgifter. Får vi ingen
+              e-postadress till dig registrerar vi dig inte som köpare, bara att
+              kaninen är såld utanför genbanken.
             </p>
             <p>
               Du kan när som helst ta tillbaka ditt ja, och du kan invända mot
