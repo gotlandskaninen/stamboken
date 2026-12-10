@@ -1844,9 +1844,10 @@ upp på sidan.
 ### Hitta en användare
 
 1. Klicka fliken **Användare**.
-2. Skriv i sökfältet (kontonummer, användarnamn, e-post eller namn) och klicka **Filtrera**.
+2. Skriv i sökfältet (kontonummer, användarnamn, e-post eller namn). Listan visar
+   träffarna medan du skriver, och varje ord ska finnas med, i vilken ordning som helst.
    Rullgardinerna **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs** avgränsar
-   listan.
+   listan direkt.
 3. Klicka användarnamnet för att öppna kontot.
 
 Kolumnen **Status och åtkomst** visar märkena **Webbkurs** (validerad),
@@ -2095,8 +2096,8 @@ får "Sidan kunde inte hittas".
 
 <!-- route: /stamboken/admin/anvandare -->
 
-Sökfält, filtren **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs**, knappen
-**Filtrera** och tabellen **Nr** (kontonumret), **Användarnamn**, **Namn**, **E-post**,
+Sökfält, filtren **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs**, och
+tabellen **Nr** (kontonumret), **Användarnamn**, **Namn**, **E-post**,
 **Roller**, **Status och åtkomst** och **Senast aktiv**. Saknar ett konto med en roll
 namn står det "Namn saknas". Sidstorlek väljs längst ned.
 
@@ -2146,8 +2147,10 @@ sidan.
 <!-- route: /stamboken/admin/besattningar -->
 
 Knappen **Ny besättning**, sökfält, filtren **Genbank**, **Status** och **Ägare**, och
-tabellen **Besättning**, **Namn**, **Genbank**, **Ägare**, **Status**. Klicka
-besättningsnumret för att redigera.
+tabellen **Besättning**, **Namn**, **Genbank**, **Ägare**, **Status**. Listan visar
+träffarna medan du skriver. Varje ord ska finnas i besättningsnumret, besättningens namn
+eller kontaktens namn, i vilken ordning som helst. Klicka besättningsnumret för att
+redigera.
 
 ![Besättningar](admin-besattningar-desktop.png)
 
