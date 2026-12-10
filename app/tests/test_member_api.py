@@ -105,6 +105,19 @@ class TestMembershipList(MatrikelApiTest):
             data = self.client.get("/api/v2/members", query_string={"search": search}).get_json()
             self.assertEqual([i["member_number"] for i in data["items"]], numbers, search)
 
+    def test_search_words_match_an_organization_in_any_order(self):
+        _mk_membership(number=30, organization_name="Kaninföreningen Norr")
+        self.login()
+        data = self.client.get("/api/v2/members", query_string={"search": "norr kaninföreningen"}).get_json()
+        self.assertEqual([i["member_number"] for i in data["items"]], [30])
+
+    def test_search_wildcards_match_themselves(self):
+        """% and _ are characters to find, not LIKE wildcards that match every row."""
+        self.login()
+        for search in ("%", "_", "\\"):
+            data = self.client.get("/api/v2/members", query_string={"search": search}).get_json()
+            self.assertEqual(data["total"], 0, search)
+
     def test_search_matches_member_number(self):
         self.login()
         data = self.client.get("/api/v2/members?search=7").get_json()

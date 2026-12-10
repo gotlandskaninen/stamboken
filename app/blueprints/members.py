@@ -9,11 +9,9 @@ Member row and address/consent on the Membership. See ADR-0007 and ADR-0008.
 
 import csv
 import io
-import operator
 import re
 import secrets
 from datetime import date
-from functools import reduce
 
 import utils.settings as settings
 from flask import Blueprint, Response, jsonify, request, session
@@ -68,6 +66,7 @@ from utils.members import (
     stored_consent,
 )
 from utils.membership_lifecycle import Status, TransitionRefused
+from utils.search import every_word, search_words
 
 from blueprints.common import (
     DEMO_EXPORT_REFUSED,
@@ -167,15 +166,13 @@ def list_members():
     q = Membership.select()
 
     search = request.args.get("search", "").strip()
-    if search:
-        like = f"%{search}%"
+    words = search_words(search)
+    if words:
         # Every word must match the same person, so "Anna Lindqvist" finds first name Anna, last name Lindqvist.
-        person_terms = [
-            (Member.first_name ** f"%{t}%") | (Member.last_name ** f"%{t}%") | (Member.email ** f"%{t}%")
-            for t in search.split()
-        ]
-        person_match = Member.select(Member.membership).where(reduce(operator.and_, person_terms))
-        match = Membership.id.in_(person_match) | (Membership.organization_name**like)
+        person_match = Member.select(Member.membership).where(
+            every_word(words, Member.first_name, Member.last_name, Member.email)
+        )
+        match = Membership.id.in_(person_match) | every_word(words, Membership.organization_name)
         # A purely numeric search also matches on member number. ASCII-only:
         # isdigit() alone accepts characters int() rejects (e.g. "²"), and the
         # length cap bounds the value to int4 before conversion.
