@@ -52,6 +52,8 @@ export default async function HerdListPage({
     )
   ).genebanks.filter((gb) => user.is_admin || user.is_manager?.includes(gb.id));
   // A genebank the user cannot choose is dropped, not sent: the API says 403.
+  // A repeated key counts with its first value, here and in the filter fields.
+  sp.genebank_id = firstParam(sp.genebank_id);
   if (!genebanks.some((gb) => String(gb.id) === sp.genebank_id)) {
     delete sp.genebank_id;
   }

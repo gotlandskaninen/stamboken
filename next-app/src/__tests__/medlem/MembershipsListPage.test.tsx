@@ -24,7 +24,7 @@ vi.mock("@/app/(app)/medlem/matrikel/MembershipsGridClient", () => ({
 afterEach(cleanup);
 
 it.each([
-  [["G", "M"], ""],
+  [["G", "M"], "G"], // a repeated key counts with its first value (#467)
   ["X", ""],
   ["M", "M"],
 ])(

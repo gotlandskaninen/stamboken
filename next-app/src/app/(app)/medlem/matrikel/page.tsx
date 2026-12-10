@@ -52,9 +52,9 @@ export default async function MembershipsListPage({
   const status = offered(firstParam(sp.status), STATUS_OPTIONS);
   if (search) qs.set("search", search);
   if (status) qs.set("status", status);
-  // Only a single G or M reaches the API and the select (?active_herd=G&active_herd=M is an array).
-  const activeHerd =
-    sp.active_herd === "G" || sp.active_herd === "M" ? sp.active_herd : "";
+  // Only a single G or M reaches the API and the select; a repeated key counts with its first.
+  const herdParam = firstParam(sp.active_herd);
+  const activeHerd = herdParam === "G" || herdParam === "M" ? herdParam : "";
   if (activeHerd) qs.set("active_herd", activeHerd);
   qs.set("per_page", String(perPage));
   qs.set("page", String(requestedPage));

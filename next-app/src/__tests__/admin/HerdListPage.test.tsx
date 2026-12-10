@@ -117,6 +117,13 @@ describe("herd list page (#214)", () => {
     expect(screen.getByLabelText("Genbank")).toBeInTheDocument();
   });
 
+  it("takes the first of a repeated genebank (#467)", async () => {
+    requireHerdAdmin.mockResolvedValue({ id: 4, is_manager: [1, 2] });
+    await renderPage({ genebank_id: ["2", "1"] as unknown as string });
+
+    expect(herdCall().searchParams.get("genebank_id")).toBe("2");
+  });
+
   it("offers a manager of two genebanks both, from /genebanks", async () => {
     requireHerdAdmin.mockResolvedValue({ id: 4, is_manager: [1, 2] });
     await renderPage({ genebank_id: "2" });
