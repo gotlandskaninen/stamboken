@@ -948,6 +948,10 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
 
         ref_date = breeding.birth_date or (breeding.breed_date + timedelta(days=30) if breeding.breed_date else None)
         if ref_date is not None:
+            # read without the year's lock: a litter renumbered meanwhile shows in the year's own check
+            low, high = litter_number_range(breeding)
+            if not low <= new_litter_number <= (new_litter_number if high is None else high):
+                raise LitterNumberOutOfOrder(low, high)
             herd_identifier = breeding.breeding_herd_id.herd
             change = _litter_change(herd_identifier, str(ref_date.year)[2:4], breeding, new_litter_number)
 
@@ -959,6 +963,38 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
             breeding.save(only=[Breeding.litter_number])
 
     return change
+
+
+class LitterNumberOutOfOrder(Exception):
+    """A litter number that would break its year's birth order (#490): `low`–`high` are the numbers it may take."""
+
+    def __init__(self, low, high):
+        super().__init__(f"{low}–{high}")
+        self.low, self.high = low, high
+
+
+def litter_number_range(breeding):
+    """
+    The litter numbers `breeding` may take and keep its year in birth order (#490), gaps allowed as a paper
+    certificate's number may skip (L4): above every numbered litter born before it, below every one born after,
+    ordered as check_litter_order orders them. (low, high): high None when no numbered litter is born after it, and
+    low > high when the year is out of order already, so only a renumber helps.
+    """
+
+    def born(litter):
+        return (litter.birth_date or litter.breed_date + timedelta(days=30), litter.id)
+
+    own = born(breeding)
+    low, high = 1, None
+    others = herd_year(breeding.breeding_herd_id, own[0].year).where(
+        (Breeding.id != breeding.id) & Breeding.litter_number.is_null(False)
+    )
+    for other in others:
+        if born(other) < own:
+            low = max(low, other.litter_number + 1)
+        else:
+            high = other.litter_number - 1 if high is None else min(high, other.litter_number - 1)
+    return low, high
 
 
 # ---------------------------------------------------------------------------

@@ -79,6 +79,14 @@ const LitterNumberConflictDialog = dynamic(
   { ssr: false },
 );
 
+const LitterNumberUnlockDialog = dynamic(
+  () =>
+    import("./LitterNumberUnlockDialog").then(
+      (m) => m.LitterNumberUnlockDialog,
+    ),
+  { ssr: false },
+);
+
 interface Breeding {
   id: number;
   mother?: string | null;
@@ -284,6 +292,7 @@ export function RegisterRabbitDialog({
   const [isLoadingSuggestion, setIsLoadingSuggestion] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
+  const [litterUnlockOpen, setLitterUnlockOpen] = useState(false);
   const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
   const [renumber, setRenumber] = useState<RenumberFlow<ConflictState>>({
     phase: "closed",
@@ -767,6 +776,7 @@ export function RegisterRabbitDialog({
     else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
     else if (renumber.phase === "done") closeRenumber();
     else if (unlockDialogOpen) setUnlockDialogOpen(false);
+    else if (litterUnlockOpen) setLitterUnlockOpen(false);
     else if (infoAnchor) setInfoAnchor(null);
     else if (colorOpen.current) colorOpen.current();
     else {
@@ -806,6 +816,27 @@ export function RegisterRabbitDialog({
     }
     return suggestion.suggested;
   })();
+
+  // "Lås upp kullnumret" (#490): a litter that exists and has a number, as the position's lock (not on paper or a row)
+  const litterId = breedingId ?? suggestion?.breeding_id ?? null;
+  const shownPosition =
+    showUnlocked && selectedPosition != null
+      ? selectedPosition
+      : (suggestion?.suggested_position ?? null);
+  const litterPrefix =
+    suggestion?.suggested &&
+    suggestion.litter_number != null &&
+    suggestion.suggested_position != null
+      ? suggestion.suggested.slice(
+          0,
+          -(
+            String(suggestion.litter_number).length +
+            String(suggestion.suggested_position).length
+          ),
+        )
+      : null;
+  const canUnlockLitter =
+    !paper && !rowMode && litterId != null && litterPrefix != null;
 
   // With a row the title names the kit, so it is clear which one is registered
   const kit = { position: position ?? bunny?.slot_order, label: bunny?.label };
@@ -1167,6 +1198,18 @@ export function RegisterRabbitDialog({
                   </Tooltip>
                 )}
               </Box>
+            )}
+
+            {canUnlockLitter && suggestion?.can_register && (
+              <Button
+                variant="text"
+                size="small"
+                startIcon={<LockIcon fontSize="small" />}
+                onClick={() => setLitterUnlockOpen(true)}
+                sx={{ alignSelf: "flex-start", mt: -1 }}
+              >
+                {t("addRabbit.litterUnlock")}
+              </Button>
             )}
 
             {/* Capacity warning if litter is full */}
@@ -1572,6 +1615,20 @@ export function RegisterRabbitDialog({
           </Button>
         </DialogActions>
       </Dialog>
+
+      {litterUnlockOpen && litterId != null && litterPrefix != null && (
+        <LitterNumberUnlockDialog
+          breedingId={litterId}
+          prefix={litterPrefix}
+          position={shownPosition}
+          onChanged={() => {
+            setLitterUnlockOpen(false);
+            handleRelock();
+            void fetchSuggestion();
+          }}
+          onClose={() => setLitterUnlockOpen(false)}
+        />
+      )}
 
       {/* Global info-popover for per-field help texts */}
       <Popover

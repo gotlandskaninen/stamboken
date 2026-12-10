@@ -12,17 +12,26 @@ import {
 import "@/i18n";
 import { RegisterRabbitDialog } from "@/components/herd/RegisterRabbitDialog";
 
-const { registerIndividual, suggestIndividualNumber, checkIndividualNumber } =
-  vi.hoisted(() => ({
-    registerIndividual: vi.fn(),
-    suggestIndividualNumber: vi.fn(),
-    checkIndividualNumber: vi.fn(),
-  }));
+const {
+  registerIndividual,
+  suggestIndividualNumber,
+  checkIndividualNumber,
+  getLitterNumber,
+  changeLitterNumber,
+} = vi.hoisted(() => ({
+  registerIndividual: vi.fn(),
+  suggestIndividualNumber: vi.fn(),
+  checkIndividualNumber: vi.fn(),
+  getLitterNumber: vi.fn(),
+  changeLitterNumber: vi.fn(),
+}));
 
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   registerIndividual,
   suggestIndividualNumber,
   checkIndividualNumber,
+  getLitterNumber,
+  changeLitterNumber,
   getColors: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
@@ -577,6 +586,56 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
         options.getByRole("option", { name }).getAttribute("aria-disabled"),
       ).toBeNull();
     expect(screen.queryByText(/Kommer när digitala intyg/)).toBeNull();
+  });
+
+  it("unlocks the litter number of a digital registration, and reads the new number after (#490)", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, breeding_id: 4 },
+    });
+    getLitterNumber.mockResolvedValue({
+      success: true,
+      data: {
+        litter_number: 1,
+        low: 1,
+        high: null,
+        registered: 0,
+        may_change: true,
+      },
+    });
+    changeLitterNumber.mockResolvedValue({
+      success: true,
+      data: { litter_number: 3 },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={{ id: 4, birth_date: "2025-05-10", litter_number: 1 }}
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Lås upp kullnumret" }),
+    );
+    const unlock = within(
+      await screen.findByRole("dialog", { name: "Lås upp kullnumret?" }),
+    );
+    fireEvent.change(await unlock.findByLabelText("Kullnummer"), {
+      target: { value: "3" },
+    });
+    expect(screen.getByText("Kaninen får numret G1-2531.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ändra kullnumret" }));
+    await waitFor(() =>
+      expect(suggestIndividualNumber).toHaveBeenCalledTimes(2),
+    );
+    expect(changeLitterNumber).toHaveBeenCalledWith(4, 3, "prod");
+    expect(screen.queryByText("Lås upp kullnumret?")).toBeNull();
+    // on paper the number comes from the paper, as for the position
+    choosePaper();
+    expect(
+      screen.queryByRole("button", { name: "Lås upp kullnumret" }),
+    ).toBeNull();
   });
 
   it("sends a registration_key with the registration", async () => {

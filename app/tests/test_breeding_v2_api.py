@@ -520,7 +520,7 @@ class TestUpdateLitterNumberCascade(DatabaseTest):
         self._login()
         response = self.client.patch(f"/api/v2/breeding/{b.id}/litter-number", json={"litter_number": 2})
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.get_json()["title"], "Conflict")
+        self.assertEqual(response.get_json()["title"], "litter_order")  # a taken number is out of order too
         self.assertEqual(db.Breeding.get_by_id(b.id).litter_number, 1)
 
     def test_viewer_gets_403(self):
@@ -528,6 +528,42 @@ class TestUpdateLitterNumberCascade(DatabaseTest):
         self._login(username="spec", password="pass")
         response = self.client.patch(f"/api/v2/breeding/{b.id}/litter-number", json={"litter_number": 2})
         self.assertEqual(response.status_code, 403)
+
+    def test_a_number_out_of_birth_order_is_refused(self):
+        """#490: the litter may take a number between its neighbours in birth order, gaps allowed."""
+        herd = self.herds[0]
+        first = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 3, 1), litter_number=1, litter_size=3)
+        middle = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 5, 1), litter_number=2, litter_size=3)
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 8, 1), litter_number=5, litter_size=3)
+        self._login()
+        url = f"/api/v2/breeding/{middle.id}/litter-number"
+        self.assertEqual(
+            self.client.get(url).get_json(),
+            {"litter_number": 2, "low": 2, "high": 4, "registered": 0, "may_change": True},
+        )
+        for number, status in ((1, 409), (5, 409), (4, 200)):
+            with self.subTest(number=number):
+                response = self.client.patch(url, json={"litter_number": number})
+                self.assertEqual(response.status_code, status, response.get_json())
+        self.assertIn("från 2 till 4", self.client.patch(url, json={"litter_number": 5}).get_json()["detail"])
+        self.assertEqual((db.Breeding.get_by_id(middle.id).litter_number, first.litter_number), (4, 1))
+
+    def test_may_change_reads_the_patch_rule(self):
+        """B (#490): with a registered rabbit only the genebank manager or admin may change the litter number."""
+        herd = self.herds[0]
+        b = self._make_breeding()
+        url = f"/api/v2/breeding/{b.id}/litter-number"
+        self._login(username="owner", password="pass")
+        self.assertTrue(self.client.get(url).get_json()["may_change"])
+        db.Individual.create(number=f"{herd.herd}-3011", origin_herd=herd, breeding=b, sex="female")
+        data = self.client.get(url).get_json()
+        self.assertEqual((data["may_change"], data["registered"], data["high"]), (False, 1, None))
+        self.client = APP.test_client(use_cookies=True)
+        self._login(username="man", password="pass")
+        self.assertTrue(self.client.get(url).get_json()["may_change"])
+        self.client = APP.test_client(use_cookies=True)
+        self._login(username="spec", password="pass")
+        self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_owner_can_update_when_no_individuals(self):
         """Owner happy path: no Individuals in the litter → 200 and number changed."""
@@ -1160,6 +1196,8 @@ class TestRenumberMovesCertificate(DatabaseTest):
         self.assertEqual(got_a.data[:6], b"%PDF-A", f"rabbit A ({new_a}) download -> {got_a.status_code}")
 
     def test_single_litter_renumber_keeps_certificate_reachable(self):
+        # the setUp's litters are out of birth order (for the swap); a single number keeps the order (#490)
+        db.Breeding.update(birth_date=date(2030, 1, 1)).where(db.Breeding.id == self.b1.id).execute()
         resp = self.client.patch(f"/api/v2/breeding/{self.b2.id}/litter-number", json={"litter_number": 3})
         self.assertEqual(resp.status_code, 200, resp.get_json())
         new_b = db.Individual.get_by_id(self.b.id).number

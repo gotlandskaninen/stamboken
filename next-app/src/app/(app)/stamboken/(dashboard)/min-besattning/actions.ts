@@ -103,6 +103,51 @@ export async function updateBreeding(
   }
 }
 
+/** What "Lås upp kullnumret" shows (#490): the numbers that keep the year in birth order, and who may change it. */
+export interface LitterNumberInfo {
+  litter_number: number | null;
+  low: number;
+  high: number | null;
+  registered: number;
+  may_change: boolean;
+}
+
+export async function getLitterNumber(
+  breedingId: number,
+): Promise<ActionResult<LitterNumberInfo>> {
+  try {
+    const info = await fetchApi<LitterNumberInfo>(
+      `/v2/breeding/${breedingId}/litter-number`,
+    );
+    return { success: true, data: info };
+  } catch (e) {
+    if (e instanceof ApiError) return { success: false, error: e.detail };
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
+export async function changeLitterNumber(
+  breedingId: number,
+  litterNumber: number,
+  env: Mode,
+): Promise<ActionResult<{ litter_number: number }>> {
+  try {
+    const result = await fetchApi<{ litter_number: number }>(
+      `/v2/breeding/${breedingId}/litter-number`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ litter_number: litterNumber }),
+        expectedMode: env,
+      },
+    );
+    revalidatePath("/stamboken/min-besattning");
+    return { success: true, data: result };
+  } catch (e) {
+    if (e instanceof ApiError) return { success: false, error: e.detail };
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
 // "Bekräfta antalet": clears "preliminärt" on a litter added from the yearly report.
 export async function confirmLitterCount(
   breedingId: number,

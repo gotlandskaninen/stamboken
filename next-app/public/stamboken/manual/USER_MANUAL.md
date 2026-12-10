@@ -456,6 +456,14 @@ sådan unge registreras kaninen direkt i kullen.
 7. Klicka **Visa intyg** för att öppna PDF:en i en ny flik, **Visa kanin** för kaninens
    sida eller **Registrera en till i kullen** för nästa unge.
 
+Har kullen ett annat kullnummer, till exempel på pappersintyget, kan du ändra det när
+du registrerar direkt i kullen med digitalt intyg (inte från en rad i kullistan). Klicka
+**Lås upp kullnumret** under individnumret. Rutan **Lås upp kullnumret?** visar vilka
+nummer kullen kan få så att årets kullar står i födelseordning, och vilket
+individnummer kaninen då får. Klicka **Ändra kullnumret** för att spara, eller
+**Nej, behåll kull 1** för att låta det vara. Har kullen registrerade kaniner får de
+nya individnummer, och då kan bara genbanksansvarig ändra kullnumret.
+
 Den som utfärdar ett digitalt intyg står som intygare med sitt eget namn, och intygar
 att uppgifterna stämmer med kaninen. Därför kan bara de som har tillgång till kaninens
 ursprungsbesättning utfärda och uppdatera digitala intyg. Genbanksansvarig utfärdar

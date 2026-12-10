@@ -10,13 +10,15 @@ import logging
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from peewee import DoesNotExist, IntegrityError
-from utils.database import Breeding, Herd
+from utils.database import Breeding, Herd, Individual
 from utils.individual_number_v2 import (
     IndividualNumberConflict,
     IndividualRenumberNotAllowed,
+    LitterNumberOutOfOrder,
     RenumberChanged,
     check_litter_order,
     explain_renumber,
+    litter_number_range,
     litter_year,
     registration_blocked,
     renumber_litters,
@@ -160,6 +162,44 @@ def renumber():
     return jsonify(result), 200
 
 
+@breeding_v2_bp.route("/v2/breeding/<int:breeding_id>/litter-number", methods=["GET"])
+@json_login_required
+def litter_number(breeding_id):
+    """
+    What "Lås upp kullnumret" shows before a change (#490): the numbers the litter may take (litter_number_range),
+    how many registered rabbits would get new numbers, and whether this user may change it, by PATCH's own rule.
+    """
+    breeding = Breeding.get_or_none(Breeding.id == breeding_id)
+    if breeding is None:
+        return problem(404, "Not Found", f"Breeding {breeding_id} not found")
+    herd = breeding.breeding_herd_id
+    if not _can_manage_herd(current_user, herd):
+        return problem(403, "Forbidden", "Åtkomst nekad")
+    if breeding.birth_date is None and breeding.breed_date is None:
+        return problem(409, "Conflict", "Kullen har inget datum.")
+    low, high = litter_number_range(breeding)
+    live = Individual.select().where((Individual.breeding == breeding) & (Individual.voided == False))  # noqa: E712
+    registered = live.count()
+    return jsonify(
+        {
+            "litter_number": breeding.litter_number,
+            "low": low,
+            "high": high,
+            "registered": registered,
+            "may_change": check_genebank_access(herd.genebank_id) is None or registered == 0,
+        }
+    ), 200
+
+
+def _range_text(low, high):
+    """Why a litter number is refused: the numbers that keep the year in birth order."""
+    if high is None:
+        return f"Kullnumret måste vara {low} eller högre, så att årets kullar står i födelseordning."
+    if low > high:
+        return "Årets kullar står inte i födelseordning. Numrera om dem under Kullar och parningar först."
+    return f"Kullnumret måste vara från {low} till {high}, så att årets kullar står i födelseordning."
+
+
 @breeding_v2_bp.route("/v2/breeding/<int:breeding_id>/litter-number", methods=["PATCH"])
 @json_login_required
 def update_litter_number(breeding_id):
@@ -197,6 +237,8 @@ def update_litter_number(breeding_id):
         return problem(404, "Not Found", f"Breeding {breeding_id} not found")
     except IndividualRenumberNotAllowed:
         return problem(403, "Forbidden", _RENUMBER_MANAGER_REQUIRED)
+    except LitterNumberOutOfOrder as exc:
+        return problem(409, "litter_order", _range_text(exc.low, exc.high))
     except IndividualNumberConflict as exc:
         return problem(409, "Conflict", f"Individual number(s) already in use: {', '.join(exc.conflicts)}")
     except IntegrityError:

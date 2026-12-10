@@ -1,0 +1,163 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useTranslation } from "react-i18next";
+import { useMode } from "@/lib/mode-context";
+import {
+  changeLitterNumber,
+  getLitterNumber,
+  type LitterNumberInfo,
+} from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+
+interface LitterNumberUnlockDialogProps {
+  breedingId: number;
+  /** The individual number up to the litter number, e.g. "G1274-25". */
+  prefix: string;
+  /** The position the rabbit gets, for the preview. */
+  position: number | null;
+  onChanged: () => void;
+  onClose: () => void;
+}
+
+/**
+ * "Lås upp kullnumret" (#490): a warning, the numbers that keep the year in birth order and a preview of the
+ * rabbit's new number. The change is saved here, before the registration; with registered rabbits in the litter
+ * only the genebank manager or admin may make it (the PATCH's rule, read from the server).
+ */
+export function LitterNumberUnlockDialog({
+  breedingId,
+  prefix,
+  position,
+  onChanged,
+  onClose,
+}: LitterNumberUnlockDialogProps) {
+  const { t } = useTranslation();
+  const env = useMode();
+  const [info, setInfo] = useState<LitterNumberInfo | null>(null);
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    getLitterNumber(breedingId).then((r) => {
+      if (!live) return;
+      if (r.success) {
+        setInfo(r.data);
+        setValue(String(r.data.litter_number ?? ""));
+      } else setError(r.error);
+    });
+    return () => {
+      live = false;
+    };
+  }, [breedingId]);
+
+  const wanted = /^\d+$/.test(value) ? Number(value) : null;
+  const fits =
+    info != null &&
+    wanted != null &&
+    wanted >= info.low &&
+    (info.high == null || wanted <= info.high);
+  const changes = fits && wanted !== info.litter_number;
+  const range = !info
+    ? ""
+    : info.high == null
+      ? t("addRabbit.litterRangeFrom", { low: info.low })
+      : info.low > info.high
+        ? t("addRabbit.litterRangeNone")
+        : t("addRabbit.litterRange", { low: info.low, high: info.high });
+
+  const save = async () => {
+    if (wanted == null) return;
+    setSaving(true);
+    setError(null);
+    const r = await changeLitterNumber(breedingId, wanted, env);
+    setSaving(false);
+    if (r.success) onChanged();
+    else setError(r.error);
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={saving ? undefined : onClose}
+      aria-labelledby="unlock-litter-number-title"
+    >
+      <DialogTitle id="unlock-litter-number-title">
+        {t("addRabbit.litterUnlockTitle")}
+      </DialogTitle>
+      <DialogContent>
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <DialogContentText>
+            {t("addRabbit.litterUnlockBody")}
+          </DialogContentText>
+          {!info && !error && <CircularProgress size={24} />}
+          {info && !info.may_change && (
+            <Alert severity="info">{t("addRabbit.litterUnlockManager")}</Alert>
+          )}
+          {info?.may_change && (
+            <>
+              <TextField
+                label={t("addRabbit.litterNumberLabel")}
+                value={value}
+                onChange={(e) => setValue(e.target.value.trim())}
+                helperText={range}
+                error={value !== "" && !fits}
+                size="small"
+                slotProps={{ htmlInput: { inputMode: "numeric" } }}
+                sx={{ maxWidth: 200 }}
+              />
+              {fits && position != null && (
+                <Typography variant="body2">
+                  {t("addRabbit.litterPreview", {
+                    number: `${prefix}${wanted}${position}`,
+                  })}
+                </Typography>
+              )}
+              {changes && info.registered > 0 && (
+                <Alert severity="warning">
+                  {t("addRabbit.litterRabbitsMove", {
+                    count: info.registered,
+                  })}
+                </Alert>
+              )}
+            </>
+          )}
+          {error && <Alert severity="error">{error}</Alert>}
+        </Box>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving} variant="contained">
+          {info?.may_change && info.litter_number != null
+            ? t("addRabbit.litterKeep", { number: info.litter_number })
+            : t("common.close")}
+        </Button>
+        {info?.may_change && (
+          <Button
+            onClick={save}
+            color="warning"
+            disabled={!changes || saving}
+            startIcon={
+              saving ? <CircularProgress size={16} color="inherit" /> : null
+            }
+          >
+            {t("addRabbit.litterChange")}
+          </Button>
+        )}
+      </DialogActions>
+    </Dialog>
+  );
+}
