@@ -317,13 +317,16 @@ export default function IntegritetspolicyPage() {
             </p>
             <ul>
               <li>
-                Ditt namn och din postadress sparar vi i fem år från köpet, så
-                att genbankskaninerna går att spåra, till exempel vid ett
-                utbrott av en smittsam djursjukdom, och så att kaninerna följer
-                med om du startar en egen besättning (berättigat intresse). Vet
-                vi att kaninen har dött tar vi bort dem tidigare. Uppgifterna
-                kan komma från dig eller från säljaren. Utan namn och postadress
-                skrivs inget bevis.
+                Ditt namn och din postadress sparar vi tills kaninen är åtta år,
+                och minst fem år från köpet (berättigat intresse). Med dem vet
+                vi var genbankens kaniner finns och kan nå dig, till exempel när
+                en kanin med viktiga gener behövs tillbaka i en
+                genbanksbesättning, eller när smitta behöver spåras vid ett
+                utbrott av en smittsam djursjukdom. De gör också att kaninerna
+                följer med om du startar en egen besättning. Vet vi att kaninen
+                har dött tar vi bort dem tidigare. Uppgifterna kan komma från
+                dig eller från säljaren. Utan namn och postadress skrivs inget
+                bevis.
               </li>
               <li>
                 Din e-postadress och ditt telefonnummer sparar vi bara om du har
@@ -359,12 +362,12 @@ export default function IntegritetspolicyPage() {
               ägarbytet är registrerat och berättar vad vi har sparat.
             </p>
             <p>
-              Till och med 2027 säljs en del kaniner utan försäljningsbevis,
-              till exempel på ett äldre intyg. Då sparar vi dig bara om säljaren
-              har din e-postadress. Vi mejlar dig inom en månad vad vi har
-              sparat och varför, och e-postadressen sparar vi inte efter det.
-              Namn och postadress sparar vi i fem år, som ovan. Kommer mejlet
-              inte fram tar vi bort dina uppgifter. Har säljaren ingen
+              Står du som köpare på ett äldre intyg i stället för på ett
+              försäljningsbevis, nu eller efter 2027, sparar vi dig bara om din
+              e-postadress står på intyget. Vi mejlar dig inom en månad vad vi
+              har sparat och varför, och e-postadressen sparar vi inte efter
+              det. Namn och postadress sparar vi lika länge som ovan. Kommer
+              mejlet inte fram tar vi bort dina uppgifter. Står det ingen
               e-postadress till dig sparar vi inget om dig, bara att kaninen är
               såld utanför genbanken.
             </p>
@@ -562,7 +565,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 24 november 2026.
+            ändrades senast den 10 december 2026.
           </p>
         </Box>
       </Box>
