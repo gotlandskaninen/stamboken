@@ -867,8 +867,10 @@ def anonymize_person(member, actor, deferred_originals=None, deferred_accounts=N
         if user is not None:  # her name leaves the public certificate check page too (stamboken #6)
             User.update(name_on_check_page=False).where(User.id == user.id).execute()
         redact_person_from_audits(person)
-        # the old and new e-mail of each change (Fable 8); a queued mail to one finds no address and is cancelled
-        MemberChangeRequest.delete().where(MemberChangeRequest.member == person.id).execute()
+        # the old and new e-mail of each change (Fable 8); the queue forgets the notice to the old one (#455)
+        changes = MemberChangeRequest.delete().where(MemberChangeRequest.member == person.id)
+        for change in changes.returning(MemberChangeRequest.id):
+            forget_recipient("email_change_old", change.id)
         now = datetime.now()
         HerdAccessGrant.update(revoked_at=now, updated_at=now).where(
             HerdAccessGrant.member == person,

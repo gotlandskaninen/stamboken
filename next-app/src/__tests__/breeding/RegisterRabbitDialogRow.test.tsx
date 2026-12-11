@@ -202,6 +202,13 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     await screen.findByRole("dialog", {
       name: "Individnumret på pappret stämmer inte med Stamboken",
     });
+    // the dry run asks for the row's number
+    await waitFor(() =>
+      expect(checkIndividualNumber).toHaveBeenCalledWith(
+        expect.objectContaining({ bunny_id: 9 }),
+        "prod",
+      ),
+    );
     expect(promoteBunny).toHaveBeenCalledWith(
       9,
       expect.objectContaining({ paper_number: "G1-2512", litter_size6w: 2 }),
@@ -508,11 +515,12 @@ describe("RegisterRabbitDialog after a registration", () => {
     }
   }, 20000);
 
-  it("closes on Avbryt after an out-of-order refusal", async () => {
+  it("sends the number it showed, and a number_changed refusal leaves the dialog open", async () => {
     promoteBunny.mockResolvedValue({
       success: false,
-      error: "Promote bunnies in slot order (lowest keeper first)",
-      errorTitle: "out_of_order",
+      error: "Radens nummer har ändrats, det är nu G1-2512.",
+      errorTitle: "number_changed",
+      errorNumber: "G1-2512",
     });
     const onClose = vi.fn();
     render(
@@ -525,7 +533,25 @@ describe("RegisterRabbitDialog after a registration", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
-    await screen.findByText("Måste registreras i ordning");
+    await screen.findByText("Radens nummer har ändrats, det är nu G1-2512.");
+    expect(promoteBunny).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ expected_number: "G1-2511" }),
+      "prod",
+    );
+    // the retry sends the row's current number, not the stale one
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Registrera",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(promoteBunny.mock.calls[1][1].expected_number).toBe("G1-2512");
     const cancel = screen.getAllByRole("button", {
       name: "Avbryt",
     })[0] as HTMLButtonElement;

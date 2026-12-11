@@ -141,6 +141,58 @@ test("the contact page's old address /styrelsen leads to /kontakt", async ({
   await expect(page).toHaveURL(/\/kontakt$/);
 });
 
+test("the first Tab offers a skip link that moves focus past the menu", async ({
+  page,
+}) => {
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Hoppa till innehållet" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main#innehall")).toBeFocused();
+});
+
+test("the contact page shows its photo on a desktop but not on a phone", async ({
+  page,
+  request,
+}) => {
+  // CI's CMS is empty; the page exists only where the content is seeded,
+  // and the seeded page has a photo.
+  const cms = await request.get(
+    "/cms-api/pages?where[slug][equals]=kontakt&depth=1&limit=1",
+  );
+  expect(cms.ok()).toBe(true);
+  const { docs } = await cms.json();
+  expect(Array.isArray(docs)).toBe(true);
+  test.skip(docs.length === 0, "CMS-sidan kontakt är inte seedad");
+  const url = docs[0].featuredImage?.url;
+  expect(typeof url === "string" && url.length > 0).toBe(true);
+  const photoPath = new URL(url, "http://x").pathname;
+
+  const fetched: string[] = [];
+  page.on("request", (r) => fetched.push(new URL(r.url()).pathname));
+  await page.setViewportSize({ width: 375, height: 812 });
+  const res = await page.goto("/kontakt", { waitUntil: "networkidle" });
+  expect(res?.ok()).toBe(true);
+  const photo = page.locator("main header img");
+  await expect(photo).toBeHidden();
+  // A phone never downloads the hidden photo.
+  expect(fetched).not.toContain(photoPath);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(photo).toBeVisible();
+  // The CMS photo itself has loaded, not only a box where it should be.
+  await expect
+    .poll(() =>
+      photo.evaluate((img: HTMLImageElement) => ({
+        src: new URL(img.currentSrc).pathname,
+        loaded: img.complete && img.naturalWidth > 1,
+      })),
+    )
+    .toEqual({ src: photoPath, loaded: true });
+});
+
 test.describe("Landing page CTA above fold", () => {
   for (const viewport of VIEWPORTS) {
     test(`Bli medlem visible above fold at ${viewport.name} (${viewport.width}px)`, async ({

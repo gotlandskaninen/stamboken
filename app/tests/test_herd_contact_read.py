@@ -180,6 +180,12 @@ class TestAdminReads(HerdContactReadTest):
         self.assertEqual([h["id"] for h in result["herds"]], [self.herd.id])
         self.assertEqual(result["herds"][0]["name"], "Anna Exempel")
 
+    def test_admin_search_words_match_in_any_order_and_across_fields(self):
+        """#467: every word must match the herd, in any order: name words and the herd code together."""
+        for search, found in (("exempel anna", True), (f"anna {self.herd.herd}", True), ("anna bengtsson", False)):
+            result = da.list_all_herds(self.admin, search=search)
+            self.assertEqual(self.herd.id in [h["id"] for h in result["herds"]], found, search)
+
     def test_get_herd_for_admin_resolves_and_has_contact(self):
         data = da.get_herd_for_admin(self.admin, db.Herd.get_by_id(self.herd.id))
         self.assertEqual(data["name"], "Anna Exempel")

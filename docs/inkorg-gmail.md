@@ -21,7 +21,7 @@ uppfödaren) och `app/cli/gmail.py` (godkännandet).
 
 | Variabel | |
 |---|---|
-| `INLASNING_GMAIL` | `on` eller `off` (standard). Med `on` läser jobbet `inbox_gmail` brevlådan var femte minut i schemaläggarens ledare. |
+| `INLASNING_GMAIL` | `on` eller `off` (standard). Med `on` läser jobbet `inbox_gmail` brevlådan var femte minut i schemaläggarens ledare, och jobbet `sent_copy_trash` gallrar kopiorna av utskicken i Skickat varje natt ([mejl.md](mejl.md#kopian-i-skickat)). |
 | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | OAuth-klienten i föreningens Google Cloud-projekt. |
 | `GMAIL_REFRESH_TOKEN` | Uppdateringstoken från `flask gmail consent`, med behörigheten `gmail.modify`. |
 | `LINK_SECRET` | Krävs. Ett svar kopplas till sin fråga genom frågans `Message-ID`, som bygger på samma hemlighet ([mejl.md](mejl.md)). |

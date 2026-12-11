@@ -111,6 +111,16 @@ class TestAuditTrigger(DatabaseTest):
         # Should be empty since only last_active changed
         self.assertEqual(len(entries), 0)
 
+    def test_the_bevis_contact_choice_is_neither_tracked_nor_copied(self):
+        """A change of only hbuser.contact_on_bevis writes no row, and a row copy of the account leaves it out."""
+        db.User.update(contact_on_bevis=True).where(db.User.id == self.admin.id).execute()
+        self.assertEqual(self._get_audit_entries("hbuser", self.admin.id), [])
+        user = da.register_user("bevis", "pass")
+        db.User.update(contact_on_bevis=True, fullname="Ny").where(db.User.id == user.id).execute()
+        for entry in self._get_audit_entries("hbuser", user.id):  # the INSERT and the name's UPDATE
+            for copy in (entry.old_data, entry.new_data):
+                self.assertNotIn("contact_on_bevis", copy or {})
+
     def test_changed_fields_lists_only_modified_columns(self):
         """changed_fields should only contain columns that actually changed."""
         individual = self.individuals[0]

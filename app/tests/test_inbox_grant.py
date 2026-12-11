@@ -192,8 +192,9 @@ class TestSaveEndpoint(GrantTest):
         litter = db.Breeding.get_by_id(resp.get_json()["breeding"]["id"])
         self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (5, 4, False))
 
-    def test_rows_with_a_sex_set_are_not_taken_by_a_rabbit_registered_without_one(self):
-        """Five roster rows with the sex observed and one dead: the certificate's rabbit takes none of them."""
+    def test_the_row_holding_the_certificates_number_takes_the_rabbit(self):
+        """Five roster rows with the sex observed and one dead: the row with the certificate's number takes the
+        rabbit, as the certificate trumps the kullista (#454); the inbox links it without asking."""
         litter = db.Breeding.create(
             breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.parents[1],
             birth_date=date(2025, 5, 10), litter_number=1, litter_size=5, litter_size6w=4,
@@ -208,8 +209,11 @@ class TestSaveEndpoint(GrantTest):
         resp = self.save(item, document, **NEW_RABBIT)
         self.assertEqual(resp.status_code, 201, resp.get_json())
         self.assertEqual(resp.get_json()["breeding"]["id"], litter.id)
-        rows = list(db.Bunny.select().where(db.Bunny.breeding == litter))
-        self.assertEqual((len(rows), [row.individual_id for row in rows]), (5, [None] * 5))
+        rows = list(db.Bunny.select().where(db.Bunny.breeding == litter).order_by(db.Bunny.slot_order))
+        number = resp.get_json()["individual"]["number"]
+        holder = rows[int(number[-1]) - 1]
+        self.assertEqual(holder.individual.number, number)
+        self.assertEqual(sum(row.individual_id is not None for row in rows), 1)
 
     def test_the_coat_from_the_certificate(self):
         item, document = self.taken(self.helper)

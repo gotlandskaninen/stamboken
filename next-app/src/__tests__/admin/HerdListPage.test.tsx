@@ -6,7 +6,14 @@ const { fetchApi, requireHerdAdmin } = vi.hoisted(() => ({
   fetchApi: vi.fn(),
   requireHerdAdmin: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+// The page's search params, as the client filters read them from the URL.
+let urlParams = new URLSearchParams();
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/x",
+  useSearchParams: () => urlParams,
+}));
 vi.mock("@/lib/api", () => ({ fetchApi }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/admin/_lib/requireAdmin", () => ({
   requireHerdAdmin,
@@ -26,8 +33,10 @@ vi.mock(
 
 import HerdListPage from "@/app/(app)/stamboken/(dashboard)/admin/besattningar/page";
 
-const renderPage = async (sp: Record<string, string> = {}) =>
-  render(await HerdListPage({ searchParams: Promise.resolve(sp) }));
+const renderPage = async (sp: Record<string, string> = {}) => {
+  urlParams = new URLSearchParams(sp);
+  return render(await HerdListPage({ searchParams: Promise.resolve(sp) }));
+};
 
 const genebanks = [
   { id: 1, name: "Gotlandskanin" },
@@ -83,6 +92,14 @@ describe("herd list page (#214)", () => {
     expect(url.searchParams.get("active")).toBe("true");
   });
 
+  it("sends no choice the filters cannot show (#467)", async () => {
+    requireHerdAdmin.mockResolvedValue({ id: 3, is_manager: [1] });
+    await renderPage({ active: "xyz", has_owner: "true" });
+
+    expect(herdCall().searchParams.has("active")).toBe(false);
+    expect(herdCall().searchParams.get("has_owner")).toBe("true");
+  });
+
   it("drops a genebank the manager cannot choose", async () => {
     requireHerdAdmin.mockResolvedValue({ id: 3, is_manager: [1] });
     await renderPage({ genebank_id: "2" });
@@ -98,6 +115,13 @@ describe("herd list page (#214)", () => {
       screen.getByRole("textbox", { name: "Sök besättningsnummer eller namn" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Genbank")).toBeInTheDocument();
+  });
+
+  it("takes the first of a repeated genebank (#467)", async () => {
+    requireHerdAdmin.mockResolvedValue({ id: 4, is_manager: [1, 2] });
+    await renderPage({ genebank_id: ["2", "1"] as unknown as string });
+
+    expect(herdCall().searchParams.get("genebank_id")).toBe("2");
   });
 
   it("offers a manager of two genebanks both, from /genebanks", async () => {

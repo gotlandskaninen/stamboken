@@ -81,7 +81,7 @@ för de kontona.
 
 Du hamnar på Min besättning i riktiga stamboken. Saknar ditt konto tillgång
 till riktiga stamboken hamnar du i [testmiljön](#testmiljön-och-riktiga-stamboken):
-mejla då <admin@gotlandskaninen.se>.
+mejla då <stamboken@gotlandskaninen.se>.
 
 ![Inloggningssidan](logga-in-desktop.png)
 
@@ -96,7 +96,7 @@ mejla då <admin@gotlandskaninen.se>.
 
 Saknar matrikeln din adress, eller är du familjemedlem eller skötare och har
 någon annan i matrikeln samma adress, kommer inget mejl. Mejla då
-<admin@gotlandskaninen.se>. Huvudmedlemmen lägger till familjemedlemmar och skötare
+<stamboken@gotlandskaninen.se>. Huvudmedlemmen lägger till familjemedlemmar och skötare
 med deras egna adresser, se
 [Lägg till en familjemedlem eller skötare](#lägg-till-en-familjemedlem-eller-skötare).
 
@@ -143,9 +143,8 @@ sidan [Regler för ditt konto](https://gotlandskaninen.se/kontoregler).
 
 Glömt lösenordet till föreningskontot? Använd Googles återställning, och mejla
 administratören om den inte fungerar. Glömt lösenordet till Stamboken? Logga in
-med en kod i stället, eller klicka på länken **administratören** under
-lösenordsfältet. Den öppnar ett mejl till <admin@gotlandskaninen.se>, och du
-får ett nytt tillfälligt lösenord.
+med en kod i stället, eller mejla <stamboken@gotlandskaninen.se>. Adressen står
+också under lösenordsfältet. Du får ett nytt tillfälligt lösenord.
 
 Under formuläret leder länken **Kom igång** till introduktionen för nya användare och
 **Bli medlem** till ansökan om medlemskap.
@@ -159,13 +158,13 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 | Ett annat konto är inloggat i den här webbläsaren. Vill du byta konto? | Klicka **Byt konto och logga in**, eller gå tillbaka med **Till inloggningen**. |
 | Tiden för att skapa kontot har gått ut. … | Mer än 15 minuter har gått sedan koden. Be om en ny kod. |
 | Reglerna har uppdaterats. … | Reglerna ändrades medan du läste. Läs dem igen och kryssa i rutan. |
-| Det finns redan ett konto som kan vara ditt. … | Logga in med det kontot, eller mejla <admin@gotlandskaninen.se>. |
+| Det finns redan ett konto som kan vara ditt. … | Logga in med det kontot, eller mejla <stamboken@gotlandskaninen.se>. |
 | Tjänsten är tillfälligt otillgänglig. Försök igen senare. | Tillfälligt fel i tjänsten. |
 | Felaktigt användarnamn eller lösenord | Kontrollera stavning och versaler. Är du genbanksansvarig, genbankshjälpare, matrikeladministratör eller administratör fungerar bara föreningskontot. |
 | För många inloggningsförsök. Vänta en minut och försök igen. | Fem försök per minut är gränsen. |
 | Inloggning misslyckades. Försök igen senare. | Tillfälligt fel i tjänsten. |
 | Endast @gotlandskaninen.se-konton kan användas för Google-inloggning. … | Du valde ett privat Google-konto. Välj föreningskontot. |
-| Ditt föreningskonto är inte kopplat till Stamboken än. Kontakta administratören. | Föreningskontot finns men har inget konto i Stamboken. Mejla <admin@gotlandskaninen.se>. |
+| Ditt föreningskonto är inte kopplat till Stamboken än. Kontakta administratören. | Föreningskontot finns men har inget konto i Stamboken. Mejla <stamboken@gotlandskaninen.se>. |
 
 ### Hitta i Stamboken
 
@@ -399,8 +398,20 @@ Kullistan är ungarnas lista från födsel till registrering. Fäll ut kullens k
   **Behålls oreg.**, **Såld utan intyg** (såld som sällskapsdjur utan intyg, kan inte
   registreras senare), **Slaktad** och **Död**. Ungar med Slaktad eller Död kan inte
   registreras.
-- **Ändra ordning**: dra i handtaget ⋮⋮. Ordningen styr vilket individnummer ungen
-  får; numret står som "(förslag)" tills ungen registreras.
+- **Individnumret hör till raden.** Det slutar med radens nummer: rad 4 får …4. Numret
+  ligger fast när ungen är registrerad. En unge med ett annat öde än Obestämd
+  registreras inte, och dess nummer står överstruket med "används inte". Det blir då
+  ett hål i numreringen, och det går bra.
+- **Ändra ordning**: dra i handtaget ⋮⋮. En unge som flyttas till en annan rad byter
+  individnummer. Har ungen redan uppgifter (namn, kön, färg eller anteckning) frågar
+  Stamboken **Individnumret ändras** och visar vilka nummer som byts. Klicka **Ja,
+  flytta** eller **Nej, behåll ordningen**. Registrerade ungar står kvar där de är.
+- **Byt nummer med**: öppna pennan och välj en annan oregistrerad unge i **Byt nummer
+  med**. När du klickar **Spara** byter de två ungarna plats, och därmed nummer.
+- **När en unge får ett öde** (till exempel Död) frågar Stamboken **Flytta upp ungarna
+  under?** om det skulle ändra numret på någon öppen unge under. Klicka **Ja, flytta
+  upp** om du inte märkt ungarna än. Har du redan märkt dem med numren de har klickar du
+  **Nej, behåll numren**. Stamboken frågar varje gång.
 - **Ta bort en unge**: öppna pennan och klicka **Ta bort ungen**, bekräfta med
   **Ja, ta bort**. Du har sex sekunder på dig att klicka **Ångra** i meddelandet
   "Ungen togs bort".
@@ -425,14 +436,16 @@ kort och **+ Lägg till kanin** för en kanin vars kull inte finns i Stamboken (
 [Lägga till en kanin utan registrerad kull](#lägga-till-en-kanin-utan-registrerad-kull)).
 Digitalt intyg kan utfärdas från alla tre. Knappen på kullens kort öppnar dialogen för
 kullens första unge som inte är registrerad och inte har fått något öde; finns ingen
-sådan unge registreras kaninen direkt i kullen.
+sådan unge registreras kaninen direkt i kullen. **Registrera** på ungens rad finns på
+varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
 
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut kullens kort
    med **Detaljer**.
 2. I kullistan: klicka **Registrera** på ungens rad, eller **Registrera kanin** på
    kullens kort. Dialogen öppnas med ungens nummer i kullistan i rubriken, till
-   exempel **Registrera unge 2 – Lilla**, och ungens preliminära individnummer visas
-   i dialogen. Ungar registreras i kullistans ordning.
+   exempel **Registrera unge 2 – Lilla**, och ungens individnummer visas i dialogen. Har
+   numret hunnit ändras när du klickar **Registrera** (till exempel för att någon flyttat
+   raden) svarar Stamboken att numret har ändrats, och dialogen står kvar.
 3. Välj **Kön** (Hona eller Hane) och **Färg** ur genbankens färglista. I listan står
    färgens nummer före namnet, och under namnet ibland en kommentar, till exempel andra
    namn på färgen. Sökningen träffar också kommentaren. Saknas färgen i listan kontaktar du genbanksansvarig. Välj **Päls**:
@@ -510,6 +523,13 @@ utfärdas det direkt.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
 7. Klicka **Visa intyg** för att öppna PDF:en, **Visa kanin** för kaninens sida eller
    **Lägg till en till i kullen** för ett syskon.
+
+Numret kan du byta med **Lås upp** vid individnumret. Välj ett annat nummer bara om
+kaninen redan är märkt med det. Nummer som redan är registrerade går inte att välja.
+Hör numret till en rad i kullens kullista läggs kaninen på den raden. Har raden andra
+uppgifter (ett annat kön eller en annan färg, eller ett öde som Död) frågar Stamboken
+**Raden i kullistan har andra uppgifter**. Klicka **Registrera ändå** om kaninen ska
+ersätta radens kön och färg, annars **Avbryt**.
 
 En ny kull får parningsdatum 31 dagar före födseln, eller samma dag som honans förra
 kull om den föddes närmare, och årets nästa kullnummer. Den syns
@@ -859,7 +879,7 @@ e-postadress och en kod, och kan sköta besättningen när du har gett personen
    **Besättning** och klickar **Ge åtkomst**. Personen får då redigera den valda
    besättningen. Kontrollera under **Besättningsåtkomst** på personens rad att
    åtkomsten står där. Saknas knappen **Ge åtkomst** är ingen besättning kopplad
-   till medlemskapet: mejla <admin@gotlandskaninen.se>. Finns bara en besättning
+   till medlemskapet: mejla <stamboken@gotlandskaninen.se>. Finns bara en besättning
    är den redan vald.
 7. Be personen gå till inloggningen och logga in med sin e-postadress och koden i
    mejlet, se [Logga in med kod](#logga-in-med-kod). Kontot skapas första gången
@@ -874,14 +894,14 @@ som skickas dit loggar in den andra personen. Ta bort personen med **Ta bort** o
 lägg till den igen med en egen adress. Finns adressen i ett annat medlemskap eller
 på ett befintligt konto varnar inte formuläret, men personen får ändå ingen kod.
 Mejlet om medlemskapet går till adressen du skrev, så skriv den rätt. Kommer det
-ingen kod, mejla <admin@gotlandskaninen.se>.
+ingen kod, mejla <stamboken@gotlandskaninen.se>.
 
 Förnya en skötares åtkomst med **Förnya** och dra tillbaka den med **Återkalla**.
 **Ta bort** tar personen ur medlemskapet och återkallar personens besättningsåtkomst.
 Var personen kontaktperson för besättningen blir huvudmedlemmen kontaktperson.
 Har personen en äldre ägarroll på sitt konto kan administratören behöva ta bort den.
 Är du inte huvudmedlem saknas knappen **Lägg till person**: be huvudmedlemmen lägga
-till personen. Fungerar något inte, mejla <admin@gotlandskaninen.se>.
+till personen. Fungerar något inte, mejla <stamboken@gotlandskaninen.se>.
 
 ![Lägg till person på mobilen](lagg-till-person-mobil.png)
 
@@ -1857,9 +1877,10 @@ upp på sidan.
 ### Hitta en användare
 
 1. Klicka fliken **Användare**.
-2. Skriv i sökfältet (kontonummer, användarnamn, e-post eller namn) och klicka **Filtrera**.
+2. Skriv i sökfältet (kontonummer, användarnamn, e-post eller namn). Listan visar
+   träffarna medan du skriver, och varje ord ska finnas med, i vilken ordning som helst.
    Rullgardinerna **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs** avgränsar
-   listan.
+   listan direkt.
 3. Klicka användarnamnet för att öppna kontot.
 
 Kolumnen **Status och åtkomst** visar märkena **Webbkurs** (validerad),
@@ -2108,8 +2129,8 @@ får "Sidan kunde inte hittas".
 
 <!-- route: /stamboken/admin/anvandare -->
 
-Sökfält, filtren **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs**, knappen
-**Filtrera** och tabellen **Nr** (kontonumret), **Användarnamn**, **Namn**, **E-post**,
+Sökfält, filtren **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs**, och
+tabellen **Nr** (kontonumret), **Användarnamn**, **Namn**, **E-post**,
 **Roller**, **Status och åtkomst** och **Senast aktiv**. Saknar ett konto med en roll
 namn står det "Namn saknas". Sidstorlek väljs längst ned.
 
@@ -2159,8 +2180,10 @@ sidan.
 <!-- route: /stamboken/admin/besattningar -->
 
 Knappen **Ny besättning**, sökfält, filtren **Genbank**, **Status** och **Ägare**, och
-tabellen **Besättning**, **Namn**, **Genbank**, **Ägare**, **Status**. Klicka
-besättningsnumret för att redigera.
+tabellen **Besättning**, **Namn**, **Genbank**, **Ägare**, **Status**. Listan visar
+träffarna medan du skriver. Varje ord ska finnas i besättningsnumret, besättningens namn
+eller kontaktens namn, i vilken ordning som helst. Klicka besättningsnumret för att
+redigera.
 
 ![Besättningar](admin-besattningar-desktop.png)
 
@@ -2224,7 +2247,9 @@ så en filtrerad lista går att länka. Tabellen visar **Skapad**, **Typ**, **Mo
 **Nästa** för fler rader. På en telefon blir varje rad ett kort. **Försök igen** finns
 på misslyckade, studsade och loggade utskick (ett loggat utskick skickades aldrig) och
 **Stoppa** på köade. Har utskicket hunnit
-ändra status visas felet från servern. Genbanksansvariga ser bara sin genbanks utskick.
+ändra status visas felet från servern. Admin har dessutom **Visa i Gmail** på skickade och
+studsade utskick: länken öppnar kopian i föreningens brevlåda, som mottagaren fick den, för
+den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks utskick.
 
 #### System
 
@@ -2290,7 +2315,6 @@ funktion (inloggning, lösenordsåterställning, redigera kanin med flera). Bara
 | Honan var dräktig från parningen … tills kullen föddes … | Ny parning | Parningen ligger inom en tidigare dräktighet. Tidigast samma dag som kullen föddes. |
 | Kullar av samma hona måste födas med minst 26 dagars mellanrum | Ny kull, Registrera födsel | Kontrollera födelsedatumet. Två kullar kan inte födas närmare än en dräktighet (26 dagar). |
 | Födseln är redan registrerad | Registrera födsel | Kullen finns redan på kortet. |
-| Måste registreras i ordning | Registrera kanin | Registrera ungarna i kullistans ordning. |
 | Datumet får inte vara tidigare än … | Sälj individ | Kaninen är yngre än 43 dagar eller såldes nyligen. |
 | Försäljningen registrerades för mer än 7 dagar sedan | Ångra försäljning | Kontakta genbanksansvarig. |
 | Texten innehåller en e-postadress eller ett telefonnummer | Ångra, korrigera | Ta bort personuppgiften ur anledningen. |
@@ -2301,7 +2325,7 @@ funktion (inloggning, lösenordsåterställning, redigera kanin med flera). Bara
 
 ### Kontakt
 
-Frågor om ditt konto, inloggning och roller: <admin@gotlandskaninen.se>.
+Frågor om ditt konto, inloggning och roller: <stamboken@gotlandskaninen.se>.
 Frågor om registrering, färger och intyg: din genbanksansvarig.
 
 ### Vad är på gång?
@@ -2315,7 +2339,7 @@ Fel och önskemål lämnar du med **Tyck till** i Stamboken, se [Tyck till](#tyc
 Väljer du **Alla** läggs texten ut öppet som ett ärende (issue) i
 [gotlandskaninen/stamboken](https://github.com/gotlandskaninen/stamboken/issues) på GitHub,
 och då syns den på projekttavlan. Väljer du **Bara föreningen** läser bara föreningen den.
-Du kan också mejla <admin@gotlandskaninen.se>. Allt på GitHub är offentligt, så skriv
+Du kan också mejla <stamboken@gotlandskaninen.se>. Allt på GitHub är offentligt, så skriv
 inga personuppgifter där: inga namn, adresser eller besättningsnummer.
 
 ### Om manualen

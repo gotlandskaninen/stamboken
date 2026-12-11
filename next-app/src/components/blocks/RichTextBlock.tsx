@@ -86,7 +86,8 @@ export function RichTextBlockComponent({ content, first = false }: Props) {
               "& ul": { mt: 0, mb: 2, pl: 5 },
               "& li": { mb: 1 },
               "& > :last-child": { mb: 0 },
-              "& a": { color: "primary.main" },
+              // A long e-mail address breaks instead of widening a phone screen.
+              "& a": { color: "primary.main", overflowWrap: "anywhere" },
             }}
           >
             <RichText

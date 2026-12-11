@@ -50,6 +50,7 @@ from utils.matrikel import (
 )
 from utils.membership_lifecycle import Status, TransitionRefused
 from utils.organization import OrganizationValidationError, parse_organization_fields
+from utils.search import every_word, search_words
 
 from blueprints.common import (
     EMAIL_RE,
@@ -857,12 +858,11 @@ def search_users():
     q = (request.args.get("q") or "").strip().lower()
     if len(q) < 2:
         return problem(400, "För kort sökning", "Ange minst två tecken")
-    pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     rows = (
         User.select(User.id, User.username, User.email)
         .where(
             User.is_active == True,  # noqa: E712
-            (fn.LOWER(User.username) % pattern) | (fn.LOWER(User.email) % pattern),
+            every_word(search_words(q), User.username, User.email),
         )
         # COLLATE "C": byte order, so the test's Python sort agrees with PostgreSQL
         .order_by(User.username.collate('"C"'), User.id)

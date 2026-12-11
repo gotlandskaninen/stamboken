@@ -1,9 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { MenuItem, TextField } from "@mui/material";
 import { fetchApi } from "@/lib/api";
 import { requireHerdAdmin } from "../_lib/requireAdmin";
 import ds from "@/styles/ds-admin.module.css";
+import { firstParam, offered } from "@/lib/listParams";
+import {
+  ListFilters,
+  ListResults,
+  ListSearch,
+  ListSelect,
+  ListToolbar,
+} from "@/components/admin/ListFilters";
 import { HerdListGrid, type HerdListRow } from "./HerdListGrid";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +23,14 @@ interface HerdListResponse {
 }
 
 const PAGE_SIZE = 50;
+const ACTIVE_OPTIONS = [
+  { value: "true", label: "Aktiva" },
+  { value: "false", label: "Inaktiva" },
+];
+const OWNER_OPTIONS = [
+  { value: "true", label: "Har ägare" },
+  { value: "false", label: "Saknar ägare" },
+];
 
 export default async function HerdListPage({
   searchParams,
@@ -37,6 +52,8 @@ export default async function HerdListPage({
     )
   ).genebanks.filter((gb) => user.is_admin || user.is_manager?.includes(gb.id));
   // A genebank the user cannot choose is dropped, not sent: the API says 403.
+  // A repeated key counts with its first value, here and in the filter fields.
+  sp.genebank_id = firstParam(sp.genebank_id);
   if (!genebanks.some((gb) => String(gb.id) === sp.genebank_id)) {
     delete sp.genebank_id;
   }
@@ -46,9 +63,13 @@ export default async function HerdListPage({
     page_size: String(PAGE_SIZE),
   });
   if (sp.genebank_id) qs.set("genebank_id", sp.genebank_id);
-  if (sp.active) qs.set("active", sp.active);
-  if (sp.has_owner) qs.set("has_owner", sp.has_owner);
-  if (sp.q) qs.set("q", sp.q);
+  // A repeated key counts with its first value, here and in the filter fields.
+  const active = offered(firstParam(sp.active), ACTIVE_OPTIONS);
+  const hasOwner = offered(firstParam(sp.has_owner), OWNER_OPTIONS);
+  const search = firstParam(sp.q);
+  if (active) qs.set("active", active);
+  if (hasOwner) qs.set("has_owner", hasOwner);
+  if (search) qs.set("q", search);
   // The API scopes a manager to the genebanks they manage (#214).
   const { herds, total } = await fetchApi<HerdListResponse>(
     `/manage/herd?${qs.toString()}`,
@@ -58,8 +79,13 @@ export default async function HerdListPage({
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageHref = (p: number) => {
     const qs = new URLSearchParams();
-    for (const k of ["genebank_id", "active", "has_owner", "q"]) {
-      if (sp[k]) qs.set(k, sp[k] as string);
+    for (const [k, v] of Object.entries({
+      genebank_id: sp.genebank_id,
+      active,
+      has_owner: hasOwner,
+      q: search,
+    })) {
+      if (v) qs.set(k, v);
     }
     qs.set("page", String(p));
     return `/stamboken/admin/besattningar?${qs.toString()}`;
@@ -83,90 +109,74 @@ export default async function HerdListPage({
         </Link>
       </div>
       <div className={`sb-card ${ds["ad-grid"]}`}>
-        <form method="get" className={ds["ad-grid-toolbar"]}>
-          <input
-            type="text"
-            name="q"
-            defaultValue={sp.q ?? ""}
-            placeholder="Sök besättningsnummer eller namn…"
-            aria-label="Sök besättningsnummer eller namn"
-            className={`sb-input ${ds["ad-search"]}`}
-          />
-          {genebanks.length > 1 && (
-            <TextField
-              select
-              name="genebank_id"
-              label="Genbank"
-              defaultValue={sp.genebank_id ?? ""}
-              size="small"
-              sx={{ minWidth: 150 }}
-            >
-              <MenuItem value="">Alla</MenuItem>
-              {genebanks.map((gb) => (
-                <MenuItem key={gb.id} value={String(gb.id)}>
-                  {gb.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          )}
-          <TextField
-            select
-            name="active"
-            label="Status"
-            defaultValue={sp.active ?? ""}
-            size="small"
-            sx={{ minWidth: 110 }}
-          >
-            <MenuItem value="">Alla</MenuItem>
-            <MenuItem value="true">Aktiva</MenuItem>
-            <MenuItem value="false">Inaktiva</MenuItem>
-          </TextField>
-          <TextField
-            select
-            name="has_owner"
-            label="Ägare"
-            defaultValue={sp.has_owner ?? ""}
-            size="small"
-            sx={{ minWidth: 130 }}
-          >
-            <MenuItem value="">Alla</MenuItem>
-            <MenuItem value="true">Har ägare</MenuItem>
-            <MenuItem value="false">Saknar ägare</MenuItem>
-          </TextField>
-          <button type="submit" className="sb-btn sb-btn-secondary sb-btn-sm">
-            Filtrera
-          </button>
-        </form>
-        <HerdListGrid rows={herds} pageSize={PAGE_SIZE} rowCount={total} />
-        <div className={ds["ad-grid-foot"]}>
-          <span className="sb-meta">
-            {total} {total === 1 ? "besättning" : "besättningar"}
-          </span>
-          <span className={ds["ad-grid-spacer"]} />
-          {totalPages > 1 && (
-            <>
+        <ListFilters>
+          <ListToolbar>
+            <ListSearch
+              param="q"
+              value={search}
+              placeholder="Sök besättningsnummer eller namn…"
+              label="Sök besättningsnummer eller namn"
+            />
+            {genebanks.length > 1 && (
+              <ListSelect
+                param="genebank_id"
+                value={sp.genebank_id ?? ""}
+                label="Genbank"
+                width={150}
+                options={genebanks.map((gb) => ({
+                  value: String(gb.id),
+                  label: gb.name,
+                }))}
+              />
+            )}
+            <ListSelect
+              param="active"
+              value={active}
+              label="Status"
+              width={110}
+              options={ACTIVE_OPTIONS}
+            />
+            <ListSelect
+              param="has_owner"
+              value={hasOwner}
+              label="Ägare"
+              width={140}
+              options={OWNER_OPTIONS}
+            />
+          </ListToolbar>
+          <ListResults>
+            <HerdListGrid rows={herds} pageSize={PAGE_SIZE} rowCount={total} />
+            <div className={ds["ad-grid-foot"]}>
               <span className="sb-meta">
-                Sida {page} av {totalPages}
+                {total} {total === 1 ? "besättning" : "besättningar"}
               </span>
-              {page > 1 && (
-                <Link
-                  href={pageHref(page - 1)}
-                  className="sb-btn sb-btn-secondary sb-btn-sm"
-                >
-                  Föregående
-                </Link>
+              <span className={ds["ad-grid-spacer"]} />
+              {totalPages > 1 && (
+                <>
+                  <span className="sb-meta">
+                    Sida {page} av {totalPages}
+                  </span>
+                  {page > 1 && (
+                    <Link
+                      href={pageHref(page - 1)}
+                      className="sb-btn sb-btn-secondary sb-btn-sm"
+                    >
+                      Föregående
+                    </Link>
+                  )}
+                  {page < totalPages && (
+                    <Link
+                      href={pageHref(page + 1)}
+                      className="sb-btn sb-btn-secondary sb-btn-sm"
+                    >
+                      Nästa
+                    </Link>
+                  )}
+                </>
               )}
-              {page < totalPages && (
-                <Link
-                  href={pageHref(page + 1)}
-                  className="sb-btn sb-btn-secondary sb-btn-sm"
-                >
-                  Nästa
-                </Link>
-              )}
-            </>
-          )}
-        </div>
+            </div>
+          </ListResults>
+        </ListFilters>
       </div>
     </>
   );

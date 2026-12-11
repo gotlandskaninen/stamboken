@@ -265,41 +265,40 @@ class TestRosterRow(RegistrationTest):
         self.assertIsNone(db.Bunny.get_by_id(second.id).individual_id)
         self.assertEqual(db.Bunny.select().where(db.Bunny.breeding == litter).count(), 3)
 
-    def test_one_open_row_with_notes_means_no_row(self):
+    def test_the_row_holding_the_papers_number_is_linked_whatever_its_details(self):
+        """The certificate's number decides the row (#454): no longer only when every open row is empty."""
         litter = self._litter(litter_size=3, litter_size6w=3)
-        self._rows(litter, a={}, b={"notes": "svart nos"}, c={})
+        _, noted, _ = self._rows(litter, a={}, b={"notes": "svart nos"}, c={})
         self._login()
-        response = self.client.post(URL, json=self._body(litter))
+        response = self.client.post(URL, json=self._body(litter, position=2))
         self.assertEqual(response.status_code, 201, response.get_json())
-        rows = db.Bunny.select().where(db.Bunny.breeding == litter)
-        self.assertEqual([(row.individual_id, row.fate) for row in rows], [(None, "undecided")] * 3)
+        self.assertEqual(db.Bunny.get_by_id(noted.id).individual.number, "G1-2512")
 
-    def test_five_rows_with_sex_set_and_one_dead_register_without_a_row_and_add_none(self):
+    def test_five_rows_with_sex_set_and_one_dead_link_the_row_of_the_number(self):
         litter = self._litter(litter_size=6, litter_size6w=5)
-        self._rows(litter, **{str(n): {"observed_sex": "female"} for n in range(5)}, dead={"fate": "died"})
+        rows = self._rows(litter, **{str(n): {"observed_sex": "female"} for n in range(5)}, dead={"fate": "died"})
         self._login()
         response = self.client.post(URL, json=self._body(litter))
         self.assertEqual(response.status_code, 201, response.get_json())
-        rows = list(db.Bunny.select().where(db.Bunny.breeding == litter))
-        self.assertEqual((len(rows), [row.individual_id for row in rows if row.individual_id]), (6, []))
+        linked = [row.id for row in db.Bunny.select().where(db.Bunny.breeding == litter) if row.individual_id]
+        self.assertEqual((db.Bunny.select().where(db.Bunny.breeding == litter).count(), linked), (6, [rows[0].id]))
 
-    def test_a_named_row_must_be_the_first_open_keeper_and_is_linked(self):
+    def test_a_named_row_gets_its_own_number_and_its_details(self):
+        """Any open row may be registered, not only the first (#454); sex and colour come from the row."""
         litter = self._litter(litter_size=3, litter_size6w=3)
-        first, second, _ = self._rows(
+        _, second, _ = self._rows(
             litter,
             a={"observed_sex": "female", "observed_color": "bleighe"},
             b={"observed_sex": "male", "observed_color": "bleighe"},
             c={},
         )
         self._login()
-        promote = f"/api/v2/bunny/{second.id}/promote"
-        paper = {"certificate_type": "paper", "paper_certificate": "ROW-1", "paper_number": "G1-2511"}
-        response = self.client.post(promote, json=paper)
-        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "out_of_order"))
-        response = self.client.post(f"/api/v2/bunny/{first.id}/promote", json=paper)
+        paper = {"certificate_type": "paper", "paper_certificate": "ROW-1", "paper_number": "G1-2512"}
+        response = self.client.post(f"/api/v2/bunny/{second.id}/promote", json=paper)
         self.assertEqual(response.status_code, 201, response.get_json())
-        linked = db.Bunny.get_by_id(first.id)  # sex and colour come from the row the caller named
-        self.assertEqual((linked.fate, linked.individual.sex), ("registered", "female"))
+        linked = db.Bunny.get_by_id(second.id)
+        details = (linked.fate, linked.individual.sex, linked.individual.number)
+        self.assertEqual(details, ("registered", "male", "G1-2512"))
 
 
 class TestRollback(RegistrationTest):
