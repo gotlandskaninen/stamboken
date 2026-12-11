@@ -14,6 +14,7 @@ import utils.database as db  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
+from tests.paper_photo import use_photo_client  # noqa: E402
 
 limiter.enabled = False
 
@@ -24,6 +25,7 @@ class RegistrationTest(DatabaseTest):
     def setUp(self):
         # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
         APP.config["TESTING"] = True
+        use_photo_client(self)
         self.client = APP.test_client(use_cookies=True)
         super().setUp()
 

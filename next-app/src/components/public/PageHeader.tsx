@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Box, Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import { LinkButton } from "./LinkButton";
 import styles from "./PageHeader.module.css";
 
@@ -22,13 +22,25 @@ interface PageHeaderProps {
   lede?: string;
   /** Optional middle breadcrumb step between "Hem" and the section. */
   parent?: { label: string; href: string };
-  /** Optional button under the lede, for a page whose point is one action. */
-  action?: { label: string; href: string };
+  /**
+   * Optional button under the lede, for a page whose point is one action.
+   * `file` makes it a plain link: next/link would prefetch a PDF, and the
+   * server would log a download nobody made.
+   */
+  action?: { label: string; href: string; file?: boolean };
   /** Optional photo behind the header — same look as the CMS pages' hero. */
   image?: PageHeaderImage;
   /** Leave the photo out on phones, so the page's content starts higher. */
   hideImageOnPhone?: boolean;
 }
+
+// Light on dark: the theme's green button would vanish on the header.
+const ACTION_SX = {
+  mt: 6,
+  bgcolor: "paper.main",
+  color: "skog.main",
+  "&:hover": { bgcolor: "paper.2" },
+};
 
 export function PageHeader({
   section,
@@ -178,21 +190,21 @@ export function PageHeader({
             {lede}
           </Typography>
         )}
-        {action && (
-          // Light on dark: the theme's green button would vanish on the header.
-          <LinkButton
-            href={action.href}
-            variant="contained"
-            sx={{
-              mt: 6,
-              bgcolor: "paper.main",
-              color: "skog.main",
-              "&:hover": { bgcolor: "paper.2" },
-            }}
-          >
-            {action.label}
-          </LinkButton>
-        )}
+        {action &&
+          (action.file ? (
+            <Button
+              component="a"
+              href={action.href}
+              variant="contained"
+              sx={ACTION_SX}
+            >
+              {action.label}
+            </Button>
+          ) : (
+            <LinkButton href={action.href} variant="contained" sx={ACTION_SX}>
+              {action.label}
+            </LinkButton>
+          ))}
         {image?.caption && (
           <Typography
             variant="mono"

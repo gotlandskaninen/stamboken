@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
@@ -84,6 +90,7 @@ export function PhotoViewer({
   onFindPaper,
   busy = false,
   mask,
+  onReady,
 }: {
   src: string;
   rotation: number;
@@ -97,6 +104,8 @@ export function PhotoViewer({
   onFindPaper?: () => void;
   busy?: boolean;
   mask?: MaskLayer;
+  /** The original is drawn (true) or could not be fetched (false): a masking is confirmed on a drawn photo only. */
+  onReady?: (drawn: boolean) => void;
 }) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -119,11 +128,18 @@ export function PhotoViewer({
   const [contrast, setContrast] = useState(100);
   const [pencil, setPencil] = useState(false);
 
+  const ready = useEffectEvent((drawn: boolean) => onReady?.(drawn));
   // One fetch per document: every fetch of an original is logged by the API.
   useEffect(() => {
     const img = new Image();
-    img.onload = () => setImage(img);
-    img.onerror = () => setFailed(true);
+    img.onload = () => {
+      setImage(img);
+      ready(true);
+    };
+    img.onerror = () => {
+      setFailed(true);
+      ready(false);
+    };
     img.src = src;
   }, [src]);
 

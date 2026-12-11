@@ -6,6 +6,8 @@ export type InskickStatus =
   | "under_arbete"
   | "fragat"
   | "klart"
+  | "avfardat"
+  | "delvis_avfardat"
   | "avslutat";
 
 export interface Inskick {
@@ -20,6 +22,8 @@ export interface Inskick {
   exchange?: InskickMessage[];
   /** We wait for the sender's answer: the item is incomplete, or the last question went to them. */
   waiting_for_you?: boolean;
+  /** The sender's documents dismissed, numbered as they came in, with the API's words ("Intyg 2: Avfärdat. …"). */
+  dismissed?: { n: number; doc_type: string; digital: boolean; text: string }[];
 }
 
 /** One mail of ours to the sender (`fraga`) or one of the sender's answers (`svar`; null text: none, e.g. only photos). */
@@ -55,6 +59,8 @@ export interface Notice {
   item_id: number | null;
   individual_number: string | null;
   herd?: string | null; // #374: the herd a sale request's notice is about
+  /** "klar" when a photo of the sender's was dismissed: which one, as Mina inskick says it */
+  lines?: string[];
   created_at: string;
   read_at: string | null;
 }
@@ -79,6 +85,8 @@ export const STATUS_TEXT: Record<InskickStatus, string> = {
   under_arbete: "Under arbete",
   fragat: "Vi har frågat dig något",
   klart: "Klart",
+  avfardat: "Avfärdat",
+  delvis_avfardat: "Delvis avfärdat",
   avslutat: "Avslutat",
 };
 
@@ -87,6 +95,8 @@ export const STATUS_BADGE: Record<InskickStatus, string> = {
   under_arbete: "sb-badge-himmel",
   fragat: "sb-badge-lera",
   klart: "sb-badge-mossa",
+  avfardat: "sb-badge-lera",
+  delvis_avfardat: "sb-badge-lera",
   avslutat: "",
 };
 
@@ -105,6 +115,10 @@ export function warningText(code: string): string {
   return WARNING_TEXT[code] ?? "Bilden kan vara svår att läsa. Ta om den?";
 }
 
+// The server's limit for one certificate photo, checked before it is sent. nginx lets 26 MB through only on the
+// report's pages (/stamboken/arsrapport/…, /rapport) and on Min besättning (the registration dialog): a new page
+// with a photo upload needs a location there.
+export const MAX_BYTES = 25 * 1024 * 1024;
 export const MAX_SIDE = 3000;
 
 export type ImagePlan =

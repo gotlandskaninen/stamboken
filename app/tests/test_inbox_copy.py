@@ -334,6 +334,8 @@ class TestCopy(CopyTest):
             {"rotation": 0, "mask_rects": rects, "straighten": 15.1},
             {"rotation": 0, "mask_rects": rects, "straighten": True},
             {"rotation": 0, "mask_rects": rects, "straighten": "2"},
+            {"rotation": 0, "mask_rects": [{"x": 1, "y": 0, "w": 0.0001, "h": 1}]},  # at the edge: no pixel
+            {"rotation": 0, "mask_rects": [{"x": 0, "y": 1, "w": 1, "h": 0.0001}]},
         ):
             with self.subTest(body=body):
                 resp = self.post(f"/{item.id}/dokument/{document.id}/maskning", **body)
@@ -477,6 +479,208 @@ class TestCopyIsFixed(CopyTest):
             [(self.helper.id, 0), (self.manager.id, 180), (self.admin.id, 180)],
         )
         self.assertEqual(self.reload(item).state, "klar")
+
+
+class TestNewAndOldFormats(CopyTest):
+    """A new certificate's copy is the whole photo; an old one, or one without a format, is masked (#463)."""
+
+    BOTTOM_HALF = [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}]
+
+    def patch(self, item, document, **body):
+        return self.client.patch(f"/api/v2/inkorg/{item.id}/dokument/{document.id}", json=body)
+
+    def served(self):
+        """The bottom of the copy the rabbit's page shows: BLUE when whole, black when masked."""
+        self.login("man")
+        resp = self.client.get("/api/v2/individual/G1-2112/paper-certificate")
+        self.assertEqual(resp.status_code, 200)
+        return Image.open(io.BytesIO(resp.data)).convert("RGB").getpixel((600, 1200))
+
+    def test_only_a_new_certificate_is_copied_whole_without_a_mask(self):
+        item, document = self.saved_document()
+        for fmt in (None, "handskrivet", "datorskrivet"):
+            with self.subTest(fmt):
+                self.assertEqual(self.patch(item, document, cert_format=fmt).status_code, 200)
+                self.assertEqual(self.mask(item, document, mask_rects=[]).status_code, 400)
+        self.assertIsNone(db.InboxDocument.get_by_id(document.id).public_path)
+        self.assertEqual(self.patch(item, document, cert_format="intyg_b").status_code, 200)
+        resp = self.mask(item, document, mask_rects=[])
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertTrue(close(self.served(), BLUE))
+        event = self.reload(item).events.where(db.InboxEvent.kind == "kopia").get()
+        self.assertEqual(event.detail["format"], "intyg_b")
+
+    def test_the_format_the_masking_names_decides_and_is_stored_with_the_copy(self):
+        item, document = self.saved_document()
+        self.patch(item, document, cert_format="intyg_b")  # another tab sets it new; this one names it old
+        self.assertEqual(self.mask(item, document, mask_rects=[], cert_format="handskrivet").status_code, 400)
+        self.assertEqual(self.mask(item, document, mask_rects=[], cert_format="nytt").status_code, 400)
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(db.InboxDocument.get_by_id(document.id).cert_format, "handskrivet")
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+
+    def test_a_format_crossing_old_and_new_after_the_copy_is_refused_and_redone_by_the_masking(self):
+        item, document = self.saved_document()
+        self.login("man")
+        self.post(f"/{item.id}/ta-over")
+        self.patch(item, document, cert_format="intyg_b")
+        self.assertEqual(self.mask(item, document, mask_rects=[]).status_code, 200)
+        self.post(f"/{item.id}/lage", state="tagen")  # reopened: its handler again
+
+        def refused(fmt):
+            resp = self.patch(item, document, cert_format=fmt)
+            self.assertEqual(resp.status_code, 409, resp.get_json())
+            self.assertIn("Gör om maskningen", resp.get_json()["detail"])
+
+        refused("handskrivet")
+        refused(None)
+        self.assertEqual(db.InboxDocument.get_by_id(document.id).cert_format, "intyg_b")
+        self.assertTrue(close(self.served(), BLUE))
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+        self.post(f"/{item.id}/lage", state="tagen")
+        refused("intyg_b")
+        resp = self.patch(item, document, cert_format="nytt")
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        resp = self.patch(item, document, cert_format="datorskrivet")  # both old; the done item closes again
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+
+    def test_a_view_showing_another_format_than_the_stored_one_masks_nothing(self):
+        item, document = self.saved_document()
+        self.patch(item, document, cert_format="intyg_b")
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.login("man")  # a tab loaded while it was Intyg B, with a box over something else
+        envelope = [{"x": 0, "y": 0, "w": 0.1, "h": 0.1}]
+        resp = self.mask(item, document, mask_rects=envelope, seen_cert_format="intyg_b")
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertTrue(close(self.served(), (0, 0, 0)))  # the corrected copy stays
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, seen_cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+
+    def test_a_manager_redoing_a_closed_copy_names_the_old_format_with_it(self):
+        item, document = self.saved_document()
+        self.patch(item, document, cert_format="intyg_b")
+        self.assertEqual(self.mask(item, document, mask_rects=[]).status_code, 200)
+        self.assertEqual(self.reload(item).state, "klar")
+        self.login("man")
+        self.assertEqual(self.mask(item, document, mask_rects=[], cert_format=None).status_code, 400)
+        resp = self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format=None)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNone(db.InboxDocument.get_by_id(document.id).cert_format)
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+
+
+class TestDigitalCertificatePhoto(CopyTest):
+    """A digital certificate is in Stamboken already: a photo of one is never a copy, whole or masked (#463, #446)."""
+
+    BOTTOM_HALF = TestNewAndOldFormats.BOTTOM_HALF
+    patch, served = TestNewAndOldFormats.patch, TestNewAndOldFormats.served
+    MASKINGS = (
+        {"mask_rects": []},
+        {"mask_rects": TestNewAndOldFormats.BOTTOM_HALF},
+        {"mask_rects": [], "no_personal_data": True},
+        {"mask_rects": [], "copy_frame": {"x": 0, "y": 0, "w": 1, "h": 0.5}},
+    )
+
+    def refused(self, resp):
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("digitalt intyg blir ingen kopia", resp.get_json()["detail"])
+
+    def test_no_masking_makes_a_copy_and_the_handler_dismisses_the_photo(self):
+        item, document = self.saved_document()
+        for fmt in ("digitalt_v2", "v1_pdf"):
+            for body in self.MASKINGS:
+                with self.subTest(fmt=fmt, body=body):
+                    self.refused(self.mask(item, document, cert_format=fmt, **body))  # named by the masking card
+                    self.assertEqual(self.patch(item, document, cert_format=fmt).status_code, 200)
+                    self.refused(self.mask(item, document, **body))  # stored
+                    self.patch(item, document, cert_format=None)
+        self.assertIsNone(db.InboxDocument.get_by_id(document.id).public_path)
+        self.assertFalse(self.reload(item).events.where(db.InboxEvent.kind == "kopia").exists())
+        resp = self.patch(item, document, cert_format="digitalt_v2", dismissed=True)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["document"]["status"], "avfardad")
+        self.assertEqual(self.reload(item).state, "klar")
+        self.login("man")
+        self.assertEqual(self.client.get("/api/v2/individual/G1-2112/paper-certificate").status_code, 404)
+
+    def test_a_copy_made_is_neither_redone_nor_marked_as_a_digital_certificate(self):
+        item, document = self.saved_document()
+        self.assertEqual(self.mask(item, document, mask_rects=self.BOTTOM_HALF).status_code, 200)
+        path = db.InboxDocument.get_by_id(document.id).public_path
+        self.login("man")
+        self.post(f"/{item.id}/lage", state="tagen")  # reopened: its handler again
+        for fmt in ("digitalt_v2", "v1_pdf"):
+            with self.subTest(fmt):
+                self.refused(self.mask(item, document, mask_rects=self.BOTTOM_HALF, cert_format=fmt))
+                resp = self.patch(item, document, cert_format=fmt)
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertIn("med Ta bort kopian", resp.get_json()["detail"])
+        stored = db.InboxDocument.get_by_id(document.id)
+        self.assertEqual((stored.public_path, stored.cert_format), (path, None))  # the copy before stays as it was
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+
+    def test_a_tab_that_saw_another_format_dismisses_nothing(self):
+        """Codex r5: Avfärda in a stale tab does not undo a format corrected meanwhile, nor close the item."""
+        item, document = self.saved_document()
+        self.patch(item, document, cert_format="handskrivet")  # corrected in another tab
+        resp = self.patch(item, document, cert_format="digitalt_v2", dismissed=True, seen_cert_format=None)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        stored = db.InboxDocument.get_by_id(document.id)
+        self.assertEqual((stored.cert_format, stored.done_at), ("handskrivet", None))
+        self.assertEqual(self.reload(item).state, "tagen")
+        self.assertEqual(self.patch(item, document, seen_cert_format="handskrivet").status_code, 400)  # nothing to do
+        resp = self.patch(item, document, cert_format="digitalt_v2", dismissed=True, seen_cert_format="handskrivet")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.reload(item).state, "klar")
+
+    def test_a_manager_takes_the_copy_off_and_the_sender_sees_which_photo_was_dismissed(self):
+        """Jonas 2026-12-09: "Ta bort kopian", and in Mina inskick each dismissed certificate by its number."""
+        self.login("owner")
+        photos = ("1.jpg", encoded(red_over_blue())), ("2.jpg", encoded(paper_photos.paper()))
+        resp = self.upload(*photos, accept_warnings="1")
+        item = db.InboxItem.get_by_id(resp.get_json()["item"]["id"])
+        first, second = item.documents.order_by(db.InboxDocument.id)
+        self.login("hjalp")
+        self.post(f"/{item.id}/ta")
+        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "P-1"}
+        body["paper_number"] = "G1-2112"
+        self.assertEqual(self.post(f"/{item.id}/dokument/{first.id}/spara", **body).status_code, 200)
+        self.assertEqual(self.mask(item, first, mask_rects=self.BOTTOM_HALF).status_code, 200)
+        self.assertEqual(self.patch(item, second, cert_format="v1_pdf", dismissed=True).status_code, 200)
+        self.assertEqual(self.reload(item).state, "klar")
+
+        def mine():
+            self.login("owner")
+            (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+            return shown["status"], shown["dismissed"], shown["individuals"]
+
+        digital = "Intyget finns redan digitalt i Stamboken, så fotot behövs inte."
+        dismissed = {"n": 2, "doc_type": "intyg", "digital": True, "text": f"Intyg 2: Avfärdat. {digital}"}
+        self.assertEqual(mine(), ("delvis_avfardat", [dismissed], ["G1-2112"]))
+
+        url = f"/api/v2/inkorg/{item.id}/dokument/{first.id}/kopia"
+        self.login("hjalp")
+        self.assertEqual(self.client.delete(url, json={"cert_format": "digitalt_v2"}).status_code, 403)
+        self.login("man")
+        self.assertEqual(self.client.delete(url, json={"cert_format": "handskrivet"}).status_code, 400)
+        # Codex r6: a tab that saw another format (corrected and copied again since) removes nothing
+        stale = {"cert_format": "digitalt_v2", "seen_cert_format": "handskrivet"}
+        self.assertEqual(self.client.delete(url, json=stale).status_code, 409)
+        self.assertIsNotNone(db.InboxDocument.get_by_id(first.id).public_path)
+        resp = self.client.delete(url, json={"cert_format": "digitalt_v2"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        stored = db.InboxDocument.get_by_id(first.id)
+        self.assertEqual((stored.public_path, stored.cert_format), (None, "digitalt_v2"))
+        self.assertEqual(resp.get_json()["document"]["status"], "avfardad")
+        event = self.reload(item).events.where(db.InboxEvent.kind == "kopia_borttagen").get()
+        self.assertEqual(event.detail, {"document": first.id, "format": "digitalt_v2"})
+        self.assertEqual(self.client.get("/api/v2/individual/G1-2112/paper-certificate").status_code, 404)
+        first = {**dismissed, "n": 1, "text": f"Intyg 1: Avfärdat. {digital}"}
+        self.assertEqual(mine(), ("avfardat", [first, dismissed], ["G1-2112"]))
 
 
 def old_turn(image, rotation, straighten=0):

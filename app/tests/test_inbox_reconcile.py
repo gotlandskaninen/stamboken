@@ -105,10 +105,11 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(self.row(answer, "litter_size6w"), ("skiljer", 3))  # 4 typed
 
     def test_a_number_its_litter_does_not_give_differs(self):
-        answer = self.answer(paper_number="G9001-2521")  # the year's first litter, not its second
-        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "Stamboken ger G9001-2511"))
+        self.litter("G9001", "G9004-2112", "G9004-2011", date(2025, 3, 1), [])  # kull 1, born before (#490)
+        answer = self.answer()  # the paper says kull 1
+        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "Stamboken ger G9001-2521"))
         self.assertEqual(self.note(answer, "paper_number"), "passar inte kullen")
-        self.assertIn("Individnumret stämmer inte med kullen. Stamboken ger G9001-2511.", self.texts(answer, False))
+        self.assertIn("Individnumret stämmer inte med kullen. Stamboken ger G9001-2521.", self.texts(answer, False))
 
     def test_a_number_already_in_stamboken_differs(self):
         answer = self.answer(paper_number="G9003-2312")
@@ -142,8 +143,8 @@ class TestNewRabbit(ReconcileTest):
     def test_a_number_a_voided_rabbit_had_is_used_not_misfitting(self):
         other = self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 6, 1), [], size=1)[0]
         db.Individual.create(origin_herd=self.h["G9001"], breeding=other, number="G9001-2511", voided=True)
-        answer = self.answer()  # the new litter would give G9001-2511 itself
-        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "används redan"))
+        answer = self.answer()  # the new litter gives kull 1, and the first place no rabbit holds (#490)
+        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", "Stamboken ger G9001-2512"))
         self.assertEqual(self.note(answer, "paper_number"), "numret är redan använt")
         self.assertNotIn("existing", answer["rows"]["paper_number"])
         # As it usually is, in the very litter: Stamboken gives the next free place.

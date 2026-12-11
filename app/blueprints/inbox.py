@@ -64,6 +64,7 @@ from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
     PAPER_NUMBER_REQUIRED,
     RosterActionError,
+    digital_holder,
     parse_number,
 )
 from utils.legacy_compat import NOT_PROMOTED
@@ -197,6 +198,41 @@ def _each_image(file, room, handle, too_many=None):
     finally:
         image.close()
     return 1
+
+
+def hold_photo(file, herd, sender, member, held, too_many, recheck=None, **named):
+    """
+    One certificate photo (an image, or a PDF of one page) stored as a held `kontroll` item of `herd`, for the report's
+    …/foto and the registration dialog's …/intygsfoto; `recheck()` runs in the transaction, before the item is made.
+    Returns (item, documents); a refusal (_Refused, or the problem of `too_many`) removes what was stored.
+    """
+    encoded, stored = [], []
+
+    def keep(image):
+        encoded.append((inbox.jpeg_bytes(image), inbox.measure(image)))
+
+    try:
+        # shortcut: one certificate per photo, a PDF of one page; several pages wait for a flow of several documents
+        _each_image(file, 1, keep, too_many)  # refused before page 2
+        for data, quality in encoded:
+            stored.append((*inbox.write_jpeg(data, "original"), quality))
+        with DB_PROXY.atomic():
+            if recheck is not None:
+                recheck()
+            return inbox.create_upload(
+                sender,
+                herd,
+                None,
+                stored,
+                kind="kontroll",
+                ref_type="individual",
+                held=held,
+                member=member,  # the person, so an erasure finds a held photo at once
+                **named,
+            )
+    except BaseException:
+        inbox.remove_files(path for path, _, _ in stored)
+        raise
 
 
 @inbox_bp.errorhandler(413)
@@ -694,7 +730,7 @@ def find_paper(item_id, document_id):
     return jsonify(found)
 
 
-# [Next.js] A report photo compared with its rabbit (4b): "Stämmer" or "Rättat" closes it.
+# [Next.js] A report photo compared with its rabbit (4b): "Stämmer" or "Rättat" is logged, the masking closes it.
 @inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>/kontrollerad", methods=["POST"])
 @json_login_required
 @_queue_worker
@@ -1011,7 +1047,7 @@ def _save(item_id, document_id, body, user):
     if (marked := inbox_reconcile.digital_format(document)) is not None:
         raise inbox.InboxError(409, marked)
     certificate = body.get("paper_certificate")
-    if (holder := inbox_reconcile.digital_holder(certificate)) is not None:
+    if (holder := digital_holder(certificate)) is not None:
         # A printed digital certificate is never a paper one: AssignPaperCertificate would replace it (IR-20).
         raise inbox.InboxError(409, inbox_reconcile.digital_photo(inbox_reconcile.View(user), certificate, holder))
     if action == "ny_kanin":
@@ -1274,6 +1310,8 @@ def confirm_mask(item_id, document_id):
                 body.get("matches_registry"),
                 body.get("copy_frame"),
                 body.get("straighten"),
+                body.get("cert_format", ...),
+                body.get("seen_cert_format", ...),
             )
         ]
         return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document])[0]})
@@ -1317,7 +1355,10 @@ def remove_copy(item_id, document_id):
     try:
         with DB_PROXY.atomic():
             item = inbox.lock_item(item_id)
-            path = inbox.remove_copy(item, inbox.document_of(item, document_id), current_user)
+            body = _body()  # a photo of a digital certificate: its format comes along, and what the view saw
+            seen = body["seen_cert_format"] if "seen_cert_format" in body else ...
+            document = inbox.document_of(item, document_id)
+            path = inbox.remove_copy(item, document, current_user, body.get("cert_format"), seen)
             document = inbox.document_of(item, document_id)
             # The rabbit's manager may not work the item's genebank.
             shown = inbox.documents_json([document], user=current_user)[0]

@@ -16,6 +16,8 @@ describe("statusText", () => {
     ["under_arbete", "Under arbete"],
     ["fragat", "Vi har frågat dig något"],
     ["klart", "Klart"],
+    ["avfardat", "Avfärdat"],
+    ["delvis_avfardat", "Delvis avfärdat"],
     ["avslutat", "Avslutat"],
   ])("%s -> %s", (status, text) => {
     expect(statusText(status)).toBe(text);
