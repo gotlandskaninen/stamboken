@@ -29,13 +29,13 @@ describe("buyerModes", () => {
     expect(buyerModes(2025)).toEqual(["epost", "utan"]);
     expect(buyerModes(2026)).toEqual(["bevis", "epost", "utan"]);
     expect(buyerModes(2027)).toEqual(["bevis", "epost", "utan"]);
-    expect(buyerModes(2028)).toEqual(["bevis"]);
+    expect(buyerModes(2028)).toEqual(["bevis", "epost", "utan"]); // the way stays open (#501)
   });
 
   it("starts the bevis a year later in the yearly report", () => {
     expect(buyerModes(2026, true)).toEqual(["epost", "utan"]);
     expect(buyerModes(2027, true)).toEqual(["bevis", "epost", "utan"]);
-    expect(buyerModes(2028, true)).toEqual(["bevis"]);
+    expect(buyerModes(2028, true)).toEqual(["bevis", "epost", "utan"]);
   });
 });
 
@@ -72,8 +72,24 @@ describe("buyerPayload", () => {
     ).toMatchObject({ email: "anna@example.org", phone: "0700000000" });
   });
 
-  it("is bevis from 2028 without a chosen mode", () => {
+  it("is bevis without a chosen mode", () => {
     expect(buyerPayload(filled({}), 2028)).toHaveProperty("contact_consent");
+  });
+
+  it("sends the reason for a sale without bevis from 2027, never before (#501)", () => {
+    const utan = { ...EMPTY_BUYER, mode: "utan" as const };
+    expect(
+      buyerPayload({ ...utan, no_proof_reason: "aldre_intyg" }, 2028),
+    ).toEqual({ not_recorded: true, no_proof_reason: "aldre_intyg" });
+    expect(
+      buyerPayload(
+        { ...filled({ mode: "epost" }), no_proof_reason: "annan" },
+        2027,
+      ),
+    ).toMatchObject({ notice_only: true, no_proof_reason: "annan" });
+    expect(buyerPayload({ ...utan, no_proof_reason: "annan" }, 2026)).toEqual({
+      not_recorded: true,
+    });
   });
 });
 
@@ -85,6 +101,19 @@ describe("buyerComplete", () => {
       false,
     );
     expect(buyerComplete({ ...epost, email: "" }, false, 2026)).toBe(false);
+  });
+
+  it("needs the reason for a sale without bevis from 2027 (#501)", () => {
+    const utan = { ...EMPTY_BUYER, mode: "utan" as const };
+    expect(buyerComplete(utan, true, 2027)).toBe(false);
+    expect(
+      buyerComplete({ ...utan, no_proof_reason: "ville_inte" }, true, 2028),
+    ).toBe(true);
+    const epost = filled({ mode: "epost" });
+    expect(buyerComplete(epost, false, 2028)).toBe(false);
+    expect(
+      buyerComplete({ ...epost, no_proof_reason: "annan" }, false, 2028),
+    ).toBe(true);
   });
 
   it("is complete for utan, and incomplete before a choice in 2026", () => {
@@ -141,11 +170,39 @@ describe("BuyerFields", () => {
     expect(screen.getByRole("checkbox", { name: CONSENT })).toBeTruthy();
   });
 
-  it("shows no radio and the consent boxes in 2028", () => {
+  it("keeps the choice and the consent boxes in 2028 (#501)", () => {
     show(2028);
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(screen.getByRole("checkbox", { name: CONSENT })).toBeTruthy();
     expect(screen.getByText(/Ge köparen försäljningsbeviset/)).toBeTruthy();
+  });
+
+  it("asks why the bevis is missing from 2027, and offers 'Framgår inte' only when allowed (#501)", () => {
+    const reasons = (year: number, allow = false) => {
+      cleanup();
+      render(
+        <BuyerFields
+          value={{ ...EMPTY_BUYER, mode: "utan" }}
+          onChange={() => {}}
+          year={year}
+          allowUnknownReason={allow}
+        />,
+      );
+      return screen
+        .queryByTestId("sell-no-proof-reason")
+        ?.querySelectorAll("option");
+    };
+    expect(reasons(2026)).toBeUndefined();
+    expect([...reasons(2027)!].map((o) => o.textContent)).toEqual([
+      "Välj orsak",
+      "Sålde på ett äldre intyg",
+      "Köparen ville inte lämna uppgifter",
+      "Beviset skrevs aldrig",
+      "Annan orsak",
+    ]);
+    expect([...reasons(2028, true)!].pop()?.textContent).toBe(
+      "Framgår inte av underlaget",
+    );
   });
 
   it("never shows the proof note in the member variant", () => {

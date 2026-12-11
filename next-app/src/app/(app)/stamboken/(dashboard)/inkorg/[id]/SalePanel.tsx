@@ -108,7 +108,10 @@ export function SalePanel({
     } else if (read.buyer && !read.buyer_herd) {
       const { name, town, postal_address, email } = read.buyer;
       // The e-mail only in the years that have the notice; never a yes for the buyer.
-      const notice = !!email && buyerModes(saleYear(date)).includes("epost");
+      const notice =
+        !!email &&
+        saleYear(date) <= 2027 &&
+        buyerModes(saleYear(date)).includes("epost");
       set({ outside: true, date });
       setPhotoEmail(notice ? email : null);
       setBuyer({
@@ -284,6 +287,7 @@ export function SalePanel({
                   year={year}
                   size="small"
                   addressRequired={addressRequired}
+                  allowUnknownReason
                 />
               )}
             </>

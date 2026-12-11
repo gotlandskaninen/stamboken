@@ -122,6 +122,11 @@ export function SalesDialog({
               {" · "}
               {fmtDayOrMonth(p.sale_date, p.day_known)}
             </p>
+            {p.no_proof_reason && (
+              <p className={inkorg.muted} style={{ margin: "0 0 4px" }}>
+                Försäljningsbevis saknas: {p.no_proof_reason}
+              </p>
+            )}
             {(p.buyer_notified_at || p.kopanmalan) && (
               <p className={inkorg.muted} style={{ margin: "0 0 4px" }}>
                 Köparen har anmält köpet

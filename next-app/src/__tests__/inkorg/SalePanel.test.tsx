@@ -60,7 +60,7 @@ const sale = {
 const found = (...sales: object[]) => ({ ok: true, data: { sales } });
 const registered = found(sale);
 
-// 2026 and 2027 ask "Fick köparen försäljningsbeviset?"; before 2026 "Har köparen e-post?"; from 2028 only the bevis (#273).
+// From 2026 the form asks "Fick köparen försäljningsbeviset?" (the way without one stays open after 2027, #501); before 2026 "Har köparen e-post?".
 const BEVIS_DATE = "2028-03-05";
 const QUESTION = "Fick köparen försäljningsbeviset?";
 const EPOST_QUESTION = "Har köparen e-post?";
@@ -105,6 +105,8 @@ const typeEpostBuyer = () => {
   type(/^Postadress/, "Väg 1");
   type(/^E-post/, "anna@example.org");
 };
+const gotBevis = () =>
+  fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
 const save = () =>
   screen.getByRole("button", { name: "Spara och nästa" }) as HTMLButtonElement;
 
@@ -118,7 +120,8 @@ describe("SalePanel with a buyer outside the association", () => {
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
     );
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    gotBevis();
     expect(screen.getByLabelText(/Köparens namn/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Ort/)).toBeInTheDocument();
     expect(screen.getByTestId("sell-buyer").className).not.toContain(
@@ -154,6 +157,7 @@ describe("SalePanel with a buyer outside the association", () => {
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
     );
+    gotBevis();
     type(/Köparens namn/, "Anna Köpare");
     type(/^Ort/, "Visby");
     await new Promise((r) => setTimeout(r, 400)); // the lookup that says it is a new sale
@@ -168,6 +172,7 @@ describe("SalePanel with a buyer outside the association", () => {
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
     );
+    gotBevis();
     expect(save().disabled).toBe(true);
     type(/Köparens namn/, "Anna Köpare");
     type(/^Ort/, "Visby");
@@ -456,10 +461,12 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
     );
+    gotBevis();
     fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));
     type(/^Telefon/, "0700000000");
     type(/^E-post/, "annan@example.org");
     fireEvent.click(fillButton());
+    gotBevis();
     expect(screen.getByRole("checkbox", { name: CONSENT })).not.toBeChecked();
     fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));
     expect(value(/^Telefon/)).toBe("");
@@ -478,7 +485,7 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     expect(value(/^E-post/)).toBe(""); // gone, not kept aside
   });
 
-  it("clears the read e-mail when the date moves to a year without the notice", () => {
+  it("keeps the read e-mail for the notice when the date moves to 2028 (#501)", () => {
     livedUntil(BEVIS_DATE);
     readPanel();
     fireEvent.click(fillButton());
@@ -489,8 +496,8 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
         target: { value: BEVIS_DATE },
       },
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));
-    expect(value(/^E-post/)).toBe("");
+    expect(value(/^E-post/)).toBe("kopa@example.com");
+    expect(screen.queryByRole("checkbox", { name: CONSENT })).toBeNull();
   });
 
   it("clears what the photo filled once that reading changes or goes", () => {
@@ -611,7 +618,8 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     readPanel({ date: BEVIS_DATE });
     fireEvent.click(fillButton());
-    expect(screen.queryByRole("radio")).toBeNull(); // the bevis is the only way
+    expect(screen.getAllByRole("radio")).toHaveLength(3); // nothing preselected: the e-mail is only offered to 2027
+    gotBevis();
     expect(screen.getByRole("checkbox", { name: CONSENT })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: OPTIN })).not.toBeChecked();
     fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));

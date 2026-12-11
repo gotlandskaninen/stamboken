@@ -14,6 +14,11 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import report from "@/app/(app)/stamboken/(dashboard)/arsrapport/arsrapport.module.css";
+import {
+  NO_PROOF_REASONS,
+  NO_PROOF_REASON_FROM_YEAR,
+  type NoProofReason,
+} from "@/lib/noProofReason";
 import { stockholmToday } from "@/utils/saleRules";
 
 /**
@@ -37,20 +42,22 @@ export type SaleBuyer =
       postal_address: string;
       email: string;
       notice_only: true;
+      no_proof_reason?: NoProofReason;
     }
-  | { not_recorded: true };
+  | { not_recorded: true; no_proof_reason?: NoProofReason };
+
+export { NO_PROOF_REASONS, NO_PROOF_REASON_FROM_YEAR, type NoProofReason };
 
 /** bevis: the buyer got the försäljningsbevis; epost: no bevis, an e-mail; utan: såld utanför genbanken. */
 export type BuyerMode = "bevis" | "epost" | "utan";
 
 /**
  * The choices a sale's year has (#273), by its date, not the day it is entered: the bevis from 2026 (the yearly
- * report from 2027, Jonas 2026-11-26), the transition until the end of 2027.
+ * report from 2027, Jonas 2026-11-26). The way without a bevis stays open after 2027 (Jonas 2026-12-10, #501).
  */
 export function buyerModes(year: number, inReport = false): BuyerMode[] {
   if (year < (inReport ? 2027 : 2026)) return ["epost", "utan"];
-  if (year <= 2027) return ["bevis", "epost", "utan"];
-  return ["bevis"];
+  return ["bevis", "epost", "utan"];
 }
 
 export interface BuyerDraft {
@@ -62,6 +69,8 @@ export interface BuyerDraft {
   phone: string;
   contact_consent: boolean;
   membership_optin: boolean;
+  /** "" until chosen; only for a sale without bevis from 2027 (#501). */
+  no_proof_reason: NoProofReason | "";
 }
 
 export const EMPTY_BUYER: BuyerDraft = {
@@ -73,6 +82,7 @@ export const EMPTY_BUYER: BuyerDraft = {
   phone: "",
   contact_consent: false,
   membership_optin: false,
+  no_proof_reason: "",
 };
 
 /** A typed sale date's year (YYYY-MM-DD), or this year in Stockholm while there is none. */
@@ -95,9 +105,19 @@ export function buyerMode(
 /** A buyer the report or the form already holds, as a draft. */
 export function buyerDraft(buyer?: SaleBuyer | null): BuyerDraft {
   if (!buyer) return EMPTY_BUYER;
-  if ("not_recorded" in buyer) return { ...EMPTY_BUYER, mode: "utan" };
+  if ("not_recorded" in buyer)
+    return {
+      ...EMPTY_BUYER,
+      mode: "utan",
+      no_proof_reason: buyer.no_proof_reason ?? "",
+    };
   if ("notice_only" in buyer)
-    return { ...EMPTY_BUYER, ...buyer, mode: "epost" };
+    return {
+      ...EMPTY_BUYER,
+      ...buyer,
+      no_proof_reason: buyer.no_proof_reason ?? "",
+      mode: "epost",
+    };
   return { ...EMPTY_BUYER, ...buyer, mode: "bevis" };
 }
 
@@ -109,9 +129,10 @@ export function buyerComplete(
 ) {
   const mode = buyerMode(d, year, inReport);
   const named = !!d.name.trim() && !!d.town.trim();
-  if (mode === "utan") return true;
+  const reasoned = year < NO_PROOF_REASON_FROM_YEAR || !!d.no_proof_reason;
+  if (mode === "utan") return reasoned;
   if (mode === "epost")
-    return named && !!d.postal_address.trim() && !!d.email.trim();
+    return named && !!d.postal_address.trim() && !!d.email.trim() && reasoned;
   return (
     mode === "bevis" && named && (!addressRequired || !!d.postal_address.trim())
   );
@@ -124,7 +145,11 @@ export function buyerPayload(
   inReport = false,
 ): SaleBuyer {
   const mode = buyerMode(d, year, inReport);
-  if (mode === "utan") return { not_recorded: true };
+  const reason =
+    year >= NO_PROOF_REASON_FROM_YEAR && d.no_proof_reason
+      ? { no_proof_reason: d.no_proof_reason }
+      : {};
+  if (mode === "utan") return { not_recorded: true, ...reason };
   if (mode === "epost")
     return {
       name: d.name.trim(),
@@ -132,6 +157,7 @@ export function buyerPayload(
       postal_address: d.postal_address.trim(),
       email: d.email.trim(),
       notice_only: true,
+      ...reason,
     };
   const kept = (field: "postal_address" | "email" | "phone", ok: boolean) =>
     ok && d[field].trim() ? { [field]: d[field].trim() } : {};
@@ -161,6 +187,7 @@ export function BuyerFields({
   addressRequired = false,
   errors,
   variant,
+  allowUnknownReason = false,
 }: {
   value: BuyerDraft;
   onChange: (value: BuyerDraft) => void;
@@ -172,10 +199,18 @@ export function BuyerFields({
   addressRequired?: boolean;
   /** The yearly report's member: the report's larger fields, labels above (RegisterFromCertificate's too). */
   variant?: "member";
+  /** The genebank manager enters a sale from a paper that does not say why the bevis is missing (#501). */
+  allowUnknownReason?: boolean;
   /** A refusal beside its field: aria-invalid, and the text as the field's description. */
   errors?: Partial<
     Record<
-      "mode" | "name" | "town" | "postal_address" | "phone" | "email",
+      | "mode"
+      | "name"
+      | "town"
+      | "postal_address"
+      | "phone"
+      | "email"
+      | "reason",
       string
     >
   >;
@@ -217,6 +252,38 @@ export function BuyerFields({
       label={label}
     />
   );
+  const reasonField = () =>
+    year >= NO_PROOF_REASON_FROM_YEAR && (
+      <TextField
+        select
+        label={t("individual.sell.buyerNoProofReason")}
+        value={value.no_proof_reason}
+        onChange={(e) =>
+          set({ no_proof_reason: e.target.value as NoProofReason | "" })
+        }
+        required
+        error={!!errors?.reason}
+        helperText={errors?.reason}
+        fullWidth
+        size={size}
+        slotProps={{
+          select: { native: true },
+          inputLabel: { shrink: true },
+        }}
+        data-testid="sell-no-proof-reason"
+      >
+        <option value="">
+          {t("individual.sell.buyerNoProofReasonChoose")}
+        </option>
+        {NO_PROOF_REASONS.filter(
+          (r) => allowUnknownReason || r !== "framgar_inte",
+        ).map((r) => (
+          <option key={r} value={r}>
+            {t(`individual.sell.buyerReason_${r}`)}
+          </option>
+        ))}
+      </TextField>
+    );
   const note = (text: string) => (
     <Box
       sx={{
@@ -277,9 +344,15 @@ export function BuyerFields({
           {field("postal_address", t("individual.sell.buyerAddress"), true)}
           {field("email", t("individual.sell.buyerEmail"), true)}
           {note(t("individual.sell.buyerNoticeNote"))}
+          {reasonField()}
         </>
       )}
-      {mode === "utan" && note(t("individual.sell.buyerNotRecordedNote"))}
+      {mode === "utan" && (
+        <>
+          {note(t("individual.sell.buyerNotRecordedNote"))}
+          {reasonField()}
+        </>
+      )}
       {mode === "bevis" && (
         <>
           {field("name", t("individual.sell.buyerName"), true)}

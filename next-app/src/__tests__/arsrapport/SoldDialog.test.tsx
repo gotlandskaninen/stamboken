@@ -146,7 +146,7 @@ describe("SoldDialog", () => {
     expect(screen.getByTestId("sell-buyer").className).toContain(
       "memberFields",
     ); // the member's larger fields
-    expect(screen.queryByRole("radio", { name: "Ja" })).toBeNull(); // no choice from 2028
+    fireEvent.click(screen.getByRole("radio", { name: "Ja" })); // the way without a bevis stays open (#501)
     expect(screen.getByText(ON_SEND_TEXT)).toBeTruthy();
     expect(screen.queryByText(/Ge köparen försäljningsbeviset/)).toBeNull(); // the sale has happened
     expect(screen.queryByLabelText(/E-post/)).toBeNull(); // only with a yes

@@ -31,6 +31,8 @@ export interface HerdTrackingRow {
   notes: string | null;
   /** The buyer outside the association, name and town: only for admin and the genebank's managers and helpers. */
   buyer: { id: number; name: string; town: string } | null;
+  /** Why the sale has no försäljningsbevis (#501), in words; same viewers as the buyer. */
+  no_proof_reason?: string | null;
   can_void: boolean;
   can_undo_sale: boolean;
   can_undo_operation: boolean;

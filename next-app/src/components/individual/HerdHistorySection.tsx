@@ -125,6 +125,11 @@ export function HerdHistorySection({
                       Köpare: {row.buyer.name}, {row.buyer.town}
                     </span>
                   )}
+                  {row.no_proof_reason && (
+                    <span className="sb-meta">
+                      Försäljningsbevis saknas: {row.no_proof_reason}
+                    </span>
+                  )}
                   {row.voided_reason && (
                     <span className="sb-meta">{row.voided_reason}</span>
                   )}
