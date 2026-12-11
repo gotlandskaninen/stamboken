@@ -555,6 +555,9 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     expect(promoteBunny).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Klar" }));
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    // the row's number from before the renumber would be refused as changed
+    expect(promoteBunny.mock.calls[0][1].expected_number).toBe("G1-2511");
+    expect(promoteBunny.mock.calls[1][1]).not.toHaveProperty("expected_number");
   }, 20000);
 
   it("shows the new list when it changed, and registers when nothing blocks any more", async () => {

@@ -910,11 +910,17 @@ export function RegisterRabbitDialog({
     });
   };
 
+  // Renumbered: the registration the dialog stood before goes on
+  const resumeRegistration = () => {
+    setRenumber({ phase: "closed" });
+    afterRenumber.current = true;
+    handleSubmit(undefined, true);
+  };
+
   // From the list of what to do after a renumber, the registration goes on; otherwise back to the form
   const closeRenumber = () => {
-    const done = renumber.phase === "done";
-    setRenumber({ phase: "closed" });
-    if (done) handleSubmit();
+    if (renumber.phase === "done") resumeRegistration();
+    else setRenumber({ phase: "closed" });
   };
 
   const handleRenumberConfirm = async () => {
@@ -959,9 +965,7 @@ export function RegisterRabbitDialog({
       // registered rabbits moved: the dialog lists what to do now, and Klar goes on with the registration
       setRenumber({ phase: "done", data });
     } else if (result?.success || (fresh?.success && fresh.data.consistent)) {
-      setRenumber({ phase: "closed" });
-      afterRenumber.current = true;
-      handleSubmit(undefined, true);
+      resumeRegistration();
     } else if (fresh?.success) {
       // The new list, renumbered on the next confirm
       setRenumber({
