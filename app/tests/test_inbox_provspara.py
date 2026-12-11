@@ -52,7 +52,7 @@ class TestNothingIsKept(TrialTest):
         bodies = {
             "a new litter": self.body(),
             "a refusal": self.body(litter_size6w=6),
-            "the number dialog": self.body(paper_number="G9001-2521"),
+            "the number dialog": self.body(paper_number="G9001-2421"),  # another year: kull 2 would fit (#490)
             "a paper certificate": {
                 "action": "pappersintyg",
                 "individual": "G9001-2411",

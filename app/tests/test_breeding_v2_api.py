@@ -729,7 +729,7 @@ class TestCheckOrderConsequences(DatabaseTest):
         self.assertEqual((third["mother"], third["father"]), (self.individuals[0].number,) * 2)
         self.assertEqual((third["mother_name"], third["father_name"]), ("Vilda", "Vilda"))  # names first in the dialog
         fourth = next(c for c in data["conflicts"] if c["breeding_id"] == self.fourth.id)
-        self.assertEqual(fourth["open_kits"], 1)  # neither the dead kit nor the kept one shows a number
+        self.assertEqual(fourth["open_kits"], 3)  # every row shows a number that follows the litter (#454)
         self.assertTrue(data["may_renumber"])
 
     def test_registered_rabbits_name_their_certificates_and_sale(self):

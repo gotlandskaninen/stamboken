@@ -359,6 +359,7 @@ describe("RegisterRabbitDialog litter renumbering", () => {
       { target: { value: "G1-2521" } },
     );
     await screen.findByText("G1-25101");
+    await attachCertificatePhoto();
     checkIndividualNumber.mockResolvedValue(check("G1-2521"));
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
     fireEvent.click(
