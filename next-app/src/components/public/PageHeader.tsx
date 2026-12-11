@@ -40,6 +40,7 @@ const ACTION_SX = {
   bgcolor: "paper.main",
   color: "skog.main",
   "&:hover": { bgcolor: "paper.2" },
+  "&.Mui-focusVisible": { outlineColor: "var(--sb-paper)" },
 };
 
 export function PageHeader({
