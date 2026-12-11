@@ -51,6 +51,7 @@ from flask_talisman import Talisman
 from limits import parse as parse_limit
 from peewee import fn
 from utils.cert_acess import (
+    certificate_filename,
     create_pdf_response,
     current_certificate_pdf,
     current_row,
@@ -2854,7 +2855,7 @@ def issue_certificate(i_number):
         return jsonify({"response": "Error processing your request"}), 400
     if cert is None:
         return jsonify({"response": "Inget intyg finns"}), 404
-    return create_pdf_response(pdf_bytes=cert, obj_name=f"{i_number}_certificate.pdf")
+    return create_pdf_response(pdf_bytes=cert, obj_name=certificate_filename(individual))
 
 
 @APP.route("/api/certificates/preview/<i_number>", methods=["POST", "GET"])

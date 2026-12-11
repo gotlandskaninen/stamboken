@@ -198,7 +198,13 @@ export function SalesCertificateDialog({
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = `forsaljningsbevis-${herd}.pdf`; // as the server names it: two herds, two names
+      // as the server names it (filename* keeps å, ä and ö)
+      const named = /filename\*=UTF-8''([^;]+)/i.exec(
+        res.headers.get("Content-Disposition") ?? "",
+      );
+      a.download = named
+        ? decodeURIComponent(named[1])
+        : "forsaljningsbevis.pdf";
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000); // some browsers read the file after click() returns
     } catch {
