@@ -189,6 +189,12 @@ export const stambokenTheme = createTheme({
           transition:
             "transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1), background 200ms cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 200ms cubic-bezier(0.2, 0.7, 0.2, 1)",
           "&:active": { transform: "translateY(1px)" },
+          // ButtonBase sets outline: 0, which hides the focus ring from
+          // tokens.css; give buttons the same ring as links.
+          "&.Mui-focusVisible": {
+            outline: "2px solid var(--sb-skog)",
+            outlineOffset: "3px",
+          },
         },
         text: {
           color: "#1F1B16",

@@ -35,6 +35,16 @@ test.describe("Landing page sections", () => {
     ).toBeVisible();
   });
 
+  test("buttons show the focus ring on keyboard focus", async ({ page }) => {
+    const join = page.locator('.landing-hero a[href="/bli-medlem"]');
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press("Tab");
+      if (await join.evaluate((el) => el === document.activeElement)) break;
+    }
+    await expect(join).toBeFocused();
+    await expect(join).toHaveCSS("outline-style", "solid");
+  });
+
   test("mission section explains the gene bank and links on", async ({
     page,
   }) => {
