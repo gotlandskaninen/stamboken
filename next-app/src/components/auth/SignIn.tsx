@@ -202,8 +202,10 @@ function SignIn({ codeEnabled }: { codeEnabled: boolean }) {
             <Box
               sx={{
                 display: "flex",
+                flexWrap: "wrap",
                 alignItems: "center",
                 justifyContent: "space-between",
+                columnGap: 3,
                 mt: "-2px",
                 mb: "22px",
               }}
@@ -224,6 +226,7 @@ function SignIn({ codeEnabled }: { codeEnabled: boolean }) {
                 label="Kom ihåg mig"
                 sx={{
                   m: 0,
+                  whiteSpace: "nowrap",
                   "& .MuiFormControlLabel-label": {
                     fontFamily: FONT_BODY,
                     fontSize: 13.5,
