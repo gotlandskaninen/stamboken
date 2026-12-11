@@ -37,6 +37,7 @@ ROW_KEYS = {
     "confirmed",
     "notes",
     "buyer",
+    "no_proof_reason",
     "can_void",
     "reason_replaced",
     "can_undo_sale",
