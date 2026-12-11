@@ -1789,7 +1789,7 @@ class TestDatabaseMigration(DatabaseTest):
 
         db.check_migrations()
 
-        self.assertEqual(self._max_schema_version(), 67)
+        self.assertEqual(self._max_schema_version(), db.CURRENT_SCHEMA_VERSION)
         self.assertEqual(shape(), fresh)
         rewind_migrations(67)  # idempotent: the columns are there already
         db.check_migrations()

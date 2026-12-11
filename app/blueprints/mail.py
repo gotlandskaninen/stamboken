@@ -7,8 +7,10 @@ now, never as an address.
 """
 
 from datetime import date, datetime, time, timedelta, timezone
+from urllib.parse import quote
 
 import utils.mail as mail
+import utils.settings as settings
 from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
@@ -75,7 +77,23 @@ def list_messages():
     limit = min(_int_arg("limit") or 100, 500)
     offset = _int_arg("offset") or 0
     page = rows.order_by(MailMessage.id.desc()).limit(limit).offset(offset)
-    return jsonify({**mail.sender_alarms(), "items": [mail.message_view(row) for row in page]})
+    return jsonify({**mail.sender_alarms(), "items": [{**mail.message_view(row), **_gmail_url(row)} for row in page]})
+
+
+def _gmail_url(row):
+    """
+    For admin, a mail that went out: a search for its copy in the mailbox, also in the trash for its 30 days
+    (docs/mejl.md, "Kopian i Skickat"). Gmail lets in only those who may read the mailbox; every @ is encoded, as
+    nothing in this API carries an address. Without LINK_SECRET (log mode) there is no Message-ID to search for.
+    """
+    if not current_user.is_admin or row.status not in ("sent", "bounced") or not settings.mail.link_secret:
+        return {}
+    ids = [f"rfc822msgid:{mid}" for mid in mail.message_ids(row.id)]  # also under an earlier host name
+    search = quote(f"in:anywhere {ids[0] if len(ids) == 1 else '(' + ' OR '.join(ids) + ')'}", safe="")
+    # authuser picks the signed-in account by address; Gmail refuses an encoded @ in a /u/<address>/ path
+    return {
+        "gmail_url": f"https://mail.google.com/mail/?authuser={quote(settings.mail.sender, safe='')}#search/{search}"
+    }
 
 
 def _transition(message_id, from_statuses, fields, refused):

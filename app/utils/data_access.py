@@ -5127,14 +5127,21 @@ def purge_member_applications(now) -> int:
     # One day of margin: the job runs nightly, so a normal run keeps every row within its 12 months (the policy's
     # upper bound); a missed run can still leave one a day too long.
     cutoff = now.astimezone().replace(tzinfo=None) + timedelta(days=1)  # a calendar day in the local clock
-    cursor = DATABASE.execute_sql(
-        """
-        DELETE FROM member_application
-        WHERE status IN ('rejected', 'pending') AND created_at + %s::interval <= %s
-        """,
-        (APPLICATION_RETENTION, cutoff),
-    )
-    return cursor.rowcount or 0
+    from utils.mail import forget_recipient  # pylint: disable=import-outside-toplevel  # utils.mail imports this
+
+    with DATABASE.atomic():
+        cursor = DATABASE.execute_sql(
+            """
+            DELETE FROM member_application
+            WHERE status IN ('rejected', 'pending') AND created_at + %s::interval <= %s
+            RETURNING member_application_id
+            """,
+            (APPLICATION_RETENTION, cutoff),
+        )
+        ids = [row_id for (row_id,) in cursor.fetchall()]
+        for row_id in ids:  # the receipt's address goes from the queue and its copy from Sent
+            forget_recipient("application", row_id)
+    return len(ids)
 
 
 # Session-store counter of mass logouts. Outside 'session:*', so the sweep never
