@@ -243,7 +243,7 @@ informeras enligt art. 14 på beviset. Det kan ha kommit med enstaka
 försäljningar redan 2026. En försäljning utan bevis kan inte spara köparen
 som ovan.
 Jonas beslutade 2026-11-26, efter arbetsgruppens förslag 5 b och 6, en
-övergång för försäljningar till och med 2027 (`TRANSITION_UNTIL`):
+övergång för försäljningar utan bevis, som Jonas 2026-12-10 gjorde permanent (#501, se nedan):
 
 * Har köparen e-post skriver säljaren namn, ort, postadress och e-post.
   Föreningen mejlar köparen (`kopare.information`) vad som sparas och varför,
@@ -265,8 +265,12 @@ Jonas beslutade 2026-11-26, efter arbetsgruppens förslag 5 b och 6, en
   rättelser om köparen fick beviset. Valet följer försäljningsdatumet, inte
   dagen då försäljningen matas in. Årsrapporten frågar om beviset först för
   försäljningar 2027, eftersom nästan ingen sålde med bevis 2026. Den som gjorde
-  det registrerar försäljningen under Sälj (Jonas 2026-11-26). Från 2028
-  gäller bara beviset, tills ett nytt beslut flyttar `TRANSITION_UNTIL`.
+  det registrerar försäljningen under Sälj (Jonas 2026-11-26). Vägen utan bevis
+  stängs inte efter 2027 (Jonas 2026-12-10, #501): köp på gamla intyg fortsätter
+  komma in. Från 2027-01-01 anger säljaren varför beviset saknas, ett av fem fasta
+  val (`NO_PROOF_REASONS`, `herd_tracking.no_proof_reason`). Orsaken är inte
+  fritext, så den innehåller inga personuppgifter och gallras inte med köparen;
+  den följer försäljningen och visas för genbanksansvarig.
 * Raderingslänken i mejlet tar bort köparen för det köpet. Utan avtryck
   hittar länken inte köparens andra köp när deras e-post är gallrad, så
   mejlet hänvisar den som köpt flera kaniner till dataskyddsadressen (Jonas

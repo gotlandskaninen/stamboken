@@ -605,7 +605,7 @@ def record_herd_tracking(
     reject_contact_details(notes)
     if buyer_removed and (buyer is not None or holder_contact is not None):
         raise HerdTrackingConflict(BUYER_REMOVED)
-    if buyer == NOT_RECORDED and holder_contact is not None:  # såld utanför genbanken keeps no buyer (#273)
+    if is_not_recorded(buyer) and holder_contact is not None:  # såld utanför genbanken keeps no buyer (#273)
         raise HerdTrackingInvalid("En försäljning utan köpare kan inte behålla en sparad köpare.")
     if (buyer is not None or holder_contact is not None or buyer_removed) and (
         kind != "TRANSFER" or target.herd not in OUTSIDE_GENEBANK_HERDS
@@ -674,6 +674,7 @@ def record_herd_tracking(
                     transfer_id=transfer_id,
                     holder_contact=contact,
                     buyer_removed=buyer_removed or (bool(contact_fields) and contact is None),
+                    no_proof_reason=no_proof_reason_of(buyer),
                 )
         except IntegrityError as exc:
             if _violated_constraint(exc) != "idx_herdtracking_report_attestation":
@@ -1123,6 +1124,7 @@ def _parse_events(events, individual):
                 "notes": notes,
                 "buyer": fields,
                 "not_recorded": buyer is not None and fields is None,  # såld utanför genbanken (#273)
+                "no_proof_reason": no_proof_reason_of(buyer),
             }
         )
         previous = when
@@ -1290,6 +1292,13 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                         holder_contact=contact,
                         buyer_removed=(index in pairs and pairs[index].buyer_removed)
                         or (event["buyer"] is not None and contact is None),
+                        # a corrected sale keeps the reason it had, unless the event says its own
+                        no_proof_reason=event["no_proof_reason"]
+                        or (
+                            pairs[index].no_proof_reason
+                            if index in pairs and event["buyer"] is None and not event["not_recorded"]
+                            else None
+                        ),
                     )
             except IntegrityError as exc:  # the carried buyer went (a purge or an erasure) after it was read
                 if _violated_constraint(exc) != "herd_tracking_holder_contact_id_fkey":
@@ -1357,9 +1366,9 @@ def attach_buyer(row, buyer, user):
     if row.voided_at is not None or row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
         raise HerdTrackingInvalid("Köparens namn och ort registreras bara vid försäljning utanför genbanken.")
     contact = _buyer_for_sale(fields, user, row.herd_tracking_date)
-    HerdTracking.update(holder_contact=contact, buyer_removed=contact is None).where(
-        HerdTracking.id == row.id, HerdTracking.holder_contact.is_null(True)
-    ).execute()
+    HerdTracking.update(
+        holder_contact=contact, buyer_removed=contact is None, no_proof_reason=no_proof_reason_of(buyer)
+    ).where(HerdTracking.id == row.id, HerdTracking.holder_contact.is_null(True)).execute()
     queue_buyer_mails(contact, row)
     return contact
 
@@ -1570,12 +1579,22 @@ CONTACT_OR_MEMBERSHIP_NEEDED = (
 
 
 # The försäljningsbevis informs the buyer (ADR-0016): it may have come with a sale from 2026 (Jonas 2026-11-26; the
-# yearly report asks of it from 2027 only). A sale without one, until the end of 2027 for now (#273), keeps its
-# buyer only with an e-mail the notice goes to, or nothing about the buyer.
+# yearly report asks of it from 2027 only). A sale without one (#273) keeps its buyer only with an e-mail the
+# notice goes to, or nothing about the buyer; from 2027 the seller also says why (#501).
 BEVIS_FROM = datetime(2026, 1, 1).date()
 REPORT_BEVIS_FROM = datetime(2027, 1, 1).date()  # the yearly report and its proposals
-TRANSITION_UNTIL = datetime(2027, 12, 31).date()
+NO_PROOF_REASON_FROM = datetime(2027, 1, 1).date()  # from here the seller says why there is no bevis (#501)
 NOT_RECORDED = {"not_recorded": True}  # "såld utanför genbanken": nothing about the buyer is kept
+# Why a sale has no försäljningsbevis (#501): a fixed choice stored on the sale, never text, so nothing to purge.
+# "framgar_inte" is for the genebank manager, who enters a sale from a paper that does not say; the form offers it.
+NO_PROOF_REASONS = {
+    "aldre_intyg": "Sålde på ett äldre intyg",
+    "ville_inte": "Köparen ville inte lämna uppgifter",
+    "aldrig_skrivet": "Beviset skrevs aldrig",
+    "annan": "Annan orsak",
+    "framgar_inte": "Framgår inte av underlaget",
+}
+NO_PROOF_REASON_NEEDED = "Ange varför försäljningsbeviset saknas."
 BEVIS_NOT_YET = (
     "Före 2026 fanns inget försäljningsbevis. Skriv köparens e-post, så mejlar föreningen köparen, "
     "eller välj såld utanför genbanken."
@@ -1584,7 +1603,18 @@ REPORT_BEVIS_NOT_YET = (
     "Årsrapporten tar emot köparen från ett försäljningsbevis för försäljningar från 2027. Skriv köparens e-post, "
     "så mejlar föreningen köparen, eller välj såld utanför genbanken."
 )
-TRANSITION_OVER = "Från 2028 får köparen försäljningsbeviset. Skriv köparens uppgifter från beviset."
+
+
+def is_not_recorded(buyer):
+    """`buyer` is "såld utanför genbanken": NOT_RECORDED, with or without the reason the sale had no bevis."""
+    return isinstance(buyer, dict) and {k: v for k, v in buyer.items() if k != "no_proof_reason"} == NOT_RECORDED
+
+
+def no_proof_reason_of(buyer):
+    """The reason a buyer object gives for a sale without bevis (validated by buyer_contact_fields), else None."""
+    if isinstance(buyer, dict) and (buyer.get("notice_only") is True or is_not_recorded(buyer)):
+        return buyer.get("no_proof_reason")
+    return None
 
 
 def buyer_contact_fields(buyer, sale_date, address_required=False, new_sale=False, report=False):
@@ -1592,8 +1622,8 @@ def buyer_contact_fields(buyer, sale_date, address_required=False, new_sale=Fals
     The BuyerContact columns from a sale's `buyer` object: name and town required, postal_address too when
     `address_required`; email and phone only with contact_consent or membership_optin (ADR-0016). Swedish 400s.
     Without a försäljningsbevis (#273): `notice_only` needs name, town, postal address and e-mail, and takes no
-    phone or yes; NOT_RECORDED gives None. Both only for a sale until TRANSITION_UNTIL, and a `new_sale` before
-    BEVIS_FROM (REPORT_BEVIS_FROM for the yearly `report` and its proposals) takes nothing else.
+    phone or yes; NOT_RECORDED gives None. Both need a `no_proof_reason` from NO_PROOF_REASON_FROM (#501), and a
+    `new_sale` before BEVIS_FROM (REPORT_BEVIS_FROM for the yearly `report` and its proposals) takes nothing else.
     """
     if not isinstance(buyer, dict):
         raise HerdTrackingInvalid("Köparens uppgifter ska skickas som ett objekt.")
@@ -1601,12 +1631,17 @@ def buyer_contact_fields(buyer, sale_date, address_required=False, new_sale=Fals
     if not isinstance(notice_only, bool) or not isinstance(not_recorded, bool) or (notice_only and not_recorded):
         raise HerdTrackingInvalid("Välj om köparen har e-post eller om kaninen är såld utanför genbanken.")
     day = coerce_date(sale_date)
-    if (notice_only or not_recorded) and day > TRANSITION_UNTIL:
-        raise HerdTrackingInvalid(TRANSITION_OVER)
+    reason = buyer.get("no_proof_reason")
+    if reason is not None and not (notice_only or not_recorded):
+        raise HerdTrackingInvalid("Orsaken hör bara till en försäljning utan försäljningsbevis.")
+    if reason is not None and (not isinstance(reason, str) or reason not in NO_PROOF_REASONS):
+        raise HerdTrackingInvalid("Välj en av orsakerna till att försäljningsbeviset saknas.")
+    if (notice_only or not_recorded) and reason is None and day >= NO_PROOF_REASON_FROM:
+        raise HerdTrackingInvalid(NO_PROOF_REASON_NEEDED)
     if new_sale and not (notice_only or not_recorded) and day < (REPORT_BEVIS_FROM if report else BEVIS_FROM):
         raise HerdTrackingInvalid(REPORT_BEVIS_NOT_YET if report else BEVIS_NOT_YET)
     if not_recorded:
-        if buyer != NOT_RECORDED:
+        if not is_not_recorded(buyer):
             raise HerdTrackingInvalid("Skicka inga uppgifter om köparen när kaninen är såld utanför genbanken.")
         return None
     fields = {}
@@ -1876,6 +1911,10 @@ def herd_tracking_history(individual, user, include_voided=None):
                 "confirmed": None if row.transfer_id is None else _transfer_confirmed(row.transfer_id),
                 "notes": row.notes,
                 "buyer": resolve_buyer(row, user, row_genebank, buyer_keys),
+                # the genebank manager's to see, as the buyer is (#501)
+                "no_proof_reason": NO_PROOF_REASONS.get(row.no_proof_reason)
+                if can_see_buyer(user, row_genebank)
+                else None,
                 "can_void": can_void,
                 # void_herd_tracking would put its system reason in place of this user's: the page asks for none
                 "reason_replaced": holds_buyer and not can_see_buyer(user, row_genebank),

@@ -15,9 +15,9 @@ from peewee import IntegrityError  # noqa: E402
 from utils import buyer_contact, herd_tracking, sale_proposal  # noqa: E402
 from utils.herd_tracking import (  # noqa: E402
     BEVIS_NOT_YET,
+    NO_PROOF_REASON_NEEDED,
     NOT_RECORDED,
     REPORT_BEVIS_NOT_YET,
-    TRANSITION_OVER,
     HerdTrackingInvalid,
     attach_buyer,
     buyer_contact_fields,
@@ -92,11 +92,47 @@ class TestFields(NoticeOnlyTest):
                 sale_proposal._stored_buyer(BUYER, at, "2026-06-01")  # pylint: disable=protected-access
             buyer_contact_fields(BUYER, "2027-01-01", new_sale=True, report=True)
 
-    def test_the_transition_ends_with_2027(self):
-        buyer_contact_fields(NOTICE, "2027-12-31")
+    def test_the_reason_is_needed_from_2027_and_the_way_stays_open_after_2027(self):  # #501
         for buyer in (NOTICE, NOT_RECORDED):
-            with self.subTest(buyer=buyer), self.assertRaisesRegex(HerdTrackingInvalid, TRANSITION_OVER):
-                buyer_contact_fields(buyer, "2028-01-01")
+            reasoned = {**buyer, "no_proof_reason": "aldre_intyg"}
+            with self.subTest(buyer=buyer):
+                buyer_contact_fields(buyer, "2026-12-31")  # 2026: no reason asked
+                with self.assertRaisesRegex(HerdTrackingInvalid, NO_PROOF_REASON_NEEDED):
+                    buyer_contact_fields(buyer, "2027-01-01")
+                with self.assertRaisesRegex(HerdTrackingInvalid, NO_PROOF_REASON_NEEDED):
+                    buyer_contact_fields(buyer, "2028-01-01")
+                for day in ("2026-12-31", "2027-01-01", "2028-01-01", "2030-06-01"):
+                    buyer_contact_fields(reasoned, day)
+                for bad in ("fritext", "", 7, ["annan"]):
+                    with self.assertRaises(HerdTrackingInvalid):
+                        buyer_contact_fields({**buyer, "no_proof_reason": bad}, "2028-01-01")
+        with self.assertRaises(HerdTrackingInvalid):  # a buyer with the bevis gives no reason
+            buyer_contact_fields({**BUYER, "no_proof_reason": "annan"}, "2028-01-01")
+
+    def sold_with_reason(self, buyer, key):
+        row = record_herd_tracking(
+            self.rabbit, self.gx1, "2028-02-01", "TRANSFER", self.manager, buyer={**buyer, "no_proof_reason": key}
+        )
+        return db.HerdTracking.get_by_id(row.id)
+
+    def test_the_reason_is_stored_with_the_sale_sold_outside(self):  # #501
+        self.assertEqual(self.sold_with_reason(NOT_RECORDED, "ville_inte").no_proof_reason, "ville_inte")
+
+    def test_the_reason_outlives_the_notice_buyer(self):  # #501
+        row = self.sold_with_reason(NOTICE, "aldrig_skrivet")
+        db.BuyerContact.delete().execute()
+        self.assertEqual(db.HerdTracking.get_by_id(row.id).no_proof_reason, "aldrig_skrivet")
+
+    def test_a_pending_proposal_keeps_its_reason_when_the_notice_buyer_goes(self):  # #501
+        at = datetime.now(timezone.utc)
+        stored = sale_proposal._stored_buyer(  # pylint: disable=protected-access
+            {**NOTICE, "no_proof_reason": "annan"}, at, "2027-03-01"
+        )
+        self.assertEqual((stored["notice_only"], stored["no_proof_reason"]), (True, "annan"))
+        out = sale_proposal._stored_buyer({**NOT_RECORDED, "no_proof_reason": "annan"}, at, "2027-03-01")  # pylint: disable=protected-access
+        self.assertEqual(out, {**NOT_RECORDED, "no_proof_reason": "annan"})
+        self.assertTrue(herd_tracking.is_not_recorded(out))
+        self.assertEqual(herd_tracking.no_proof_reason_of(stored), "annan")
 
     def test_before_2026_a_new_sale_takes_no_buyer_the_bevis_would_inform(self):
         with mock.patch.object(herd_tracking, "BEVIS_FROM", REAL_BEVIS_FROM):

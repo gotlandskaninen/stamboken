@@ -88,7 +88,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # sales certificate, hbuser.contact_on_bevis, and the main member's yes for the family,
 # membership.bevis_family_allowed_by (67) + the mark that a mail's copy in the mailbox's Sent is to be trashed,
 # mail_message.trash_sent_copy (68).
-CURRENT_SCHEMA_VERSION = 68
+CURRENT_SCHEMA_VERSION = 69
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -1976,6 +1976,9 @@ class HerdTracking(BaseModel):
     )
     # The sale's buyer was removed (erasure, purge, void): never asked for or registered again. No personal data.
     buyer_removed = BooleanField(default=False, constraints=[SQL("DEFAULT false")])
+    # Why a sale outside the association has no försäljningsbevis (#501): a key of herd_tracking.NO_PROOF_REASONS.
+    # A fixed choice, no personal data, so it stays with the sale when the buyer is purged.
+    no_proof_reason = CharField(max_length=20, null=True)
     # The yearly report link as actor and voider; FKs to report_access_code from _create_arsrapport_schema.
     access_code_id = IntegerField(null=True)
     voided_by_access_code_id = IntegerField(null=True)
@@ -5527,6 +5530,16 @@ def migrate_67_to_68():
         ).execute()
 
 
+def migrate_68_to_69():
+    """herd_tracking.no_proof_reason (#501): why a sale outside the association has no försäljningsbevis."""
+    with DATABASE.atomic():
+        if "no_proof_reason" not in {c.name for c in DATABASE.get_columns("herd_tracking")}:
+            DATABASE.execute_sql("ALTER TABLE herd_tracking ADD COLUMN no_proof_reason VARCHAR(20)")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=69, comment="herd_tracking.no_proof_reason", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6066,6 +6079,7 @@ MIGRATIONS = {
     (65, 66): migrate_65_to_66,  # individual.registration_key
     (66, 67): migrate_66_to_67,  # hbuser.contact_on_bevis, membership.bevis_family_allowed_by
     (67, 68): migrate_67_to_68,  # mail_message.trash_sent_copy
+    (68, 69): migrate_68_to_69,  # herd_tracking.no_proof_reason
 }
 
 

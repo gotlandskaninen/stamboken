@@ -29,12 +29,15 @@ from utils.database import (
 from utils.herd_tracking import (
     BUYER_REMOVED,
     BUYER_TEXT_FIELDS,
+    NO_PROOF_REASONS,
     NOT_RECORDED,
     HerdTrackingError,
     HerdTrackingInvalid,
     _audit_user,
     _reject_buyer_name,
     buyer_contact_fields,
+    is_not_recorded,
+    no_proof_reason_of,
 )
 from utils.individual_commands import IndividualRefused, lock_individual_for_edit, record_sale
 
@@ -53,9 +56,11 @@ def _stored_buyer(buyer, at, sale_date):
     e-mail with notice_only.
     """
     fields = buyer_contact_fields(buyer, sale_date, address_required=True, new_sale=True, report=True)
+    reason = {"no_proof_reason": buyer["no_proof_reason"]} if buyer.get("no_proof_reason") else {}
     if fields is None:
-        return dict(NOT_RECORDED)
+        return {**NOT_RECORDED, **reason}
     return {
+        **reason,
         **{key: fields[key] for key in BUYER_TEXT_FIELDS},
         "contact_consent": buyer.get("contact_consent", False),
         "membership_optin": buyer.get("membership_optin", False),
@@ -324,9 +329,12 @@ def decisions(report) -> list[dict]:
             "name": proposal.individual.name,
             "to_herd": proposal.to_herd.herd if proposal.to_herd_id else None,
             "buyer": {"name": proposal.buyer.get("name"), "town": proposal.buyer.get("town")}
-            if proposal.buyer and proposal.buyer != NOT_RECORDED
+            if proposal.buyer and not is_not_recorded(proposal.buyer)
             else None,
-            "buyer_not_recorded": proposal.buyer == NOT_RECORDED,  # såld utanför genbanken (#273)
+            "buyer_not_recorded": is_not_recorded(proposal.buyer),
+            "no_proof_reason": NO_PROOF_REASONS.get(
+                no_proof_reason_of(proposal.buyer)
+            ),  # såld utanför genbanken (#273)
             "sale_date": proposal.sale_date.isoformat(),
             # without its day in the report (5.3): the date is the month's last day, or the day it was sent
             "day_known": not arsrapport.dayless(proposal.submission.data, proposal.individual_id, "sald"),

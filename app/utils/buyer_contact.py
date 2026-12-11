@@ -13,7 +13,11 @@ from peewee import JOIN, SQL, Case, fn
 
 import utils.sale_proposal as sale_proposal
 from utils import settings
-from utils.buyer_mail import _membership_current, lock_buyer_addresses, queue_buyer_mails  # pylint: disable=protected-access
+from utils.buyer_mail import (  # pylint: disable=protected-access
+    _membership_current,
+    lock_buyer_addresses,
+    queue_buyer_mails,
+)
 from utils.database import (
     DB_PROXY,
     MEMBERSHIP_OPTIN_FOR,
@@ -43,6 +47,7 @@ from utils.herd_tracking import (
     is_manager_of,
     log_buyer_contact,
     log_buyer_read,
+    no_proof_reason_of,
     sold_on,
 )
 from utils.inbox_purge import remove_originals
@@ -226,6 +231,7 @@ def review_buyer_email(contact_id, body, user):
                     "membership_optin": bool(contact.membership_optin_at),
                     "notice_only": contact.email_notice_only,
                     **({"postal_address": contact.postal_address} if contact.email_notice_only else {}),
+                    **({"no_proof_reason": sale.no_proof_reason} if sale.no_proof_reason else {}),
                 },
                 sale.herd_tracking_date,
             )
@@ -532,7 +538,13 @@ def purge_uninformed(now):
 
     found = SaleProposal.select().where(SaleProposal.state == "foreslagen", waiting(None)).order_by(SaleProposal.id)
     count = sum(
-        sale_proposal.clear_buyer(proposal, "ej_informerad", still=waiting, to=dict(NOT_RECORDED)) for proposal in found
+        sale_proposal.clear_buyer(
+            proposal,
+            "ej_informerad",
+            still=waiting,
+            to={**NOT_RECORDED, **({"no_proof_reason": r} if (r := no_proof_reason_of(proposal.buyer)) else {})},
+        )
+        for proposal in found
     )
 
     # the month runs from when the association got the address: a proposal's submission, else the sale's entry
