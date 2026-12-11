@@ -131,12 +131,7 @@ export default function MinBesattningContent({
     number | null
   >(null);
 
-  // Derive genebank ID from herd prefix
-  const genebankId = userHerdId?.startsWith("G")
-    ? 1
-    : userHerdId?.startsWith("M")
-      ? 2
-      : null;
+  const genebankId: number | null = herdData?.genebank ?? null;
 
   const handleLitterSubmit = async (data: {
     mother: string;
