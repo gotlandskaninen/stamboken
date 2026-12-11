@@ -299,12 +299,13 @@ export default function MinBesattningContent({
     }
   };
 
-  const handleDeleteBreeding = async (breedingId: number) => {
+  const handleDeleteBreeding = async (breedingId: number): Promise<boolean> => {
     setDeletingBreedingId(breedingId);
     try {
       const result = await deleteBreedingAction(breedingId, env);
       if (result.success) {
         showSnackbar(t("breeding.breedingDeleted"), "success");
+        return true;
       } else {
         showBreedingError(
           result.error || t("breeding.couldNotDelete"),
@@ -316,6 +317,7 @@ export default function MinBesattningContent({
     } finally {
       setDeletingBreedingId(null);
     }
+    return false;
   };
 
   // The former inline onRegisterBirth/onUpdate lambdas on <BreedingList> become

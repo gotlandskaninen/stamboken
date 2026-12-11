@@ -229,6 +229,7 @@ LITTER_REGISTERED_MEANWHILE = (
     "Kullen registrerades samtidigt. Öppna kullen och kontrollera den innan du registrerar igen."
 )
 MATING_CHANGED = "Parningen har ändrats sedan formuläret öppnades. Kontrollera uppgifterna och registrera igen."
+LITTER_NUMBERS_CHANGED = "Årets kullnummer har ändrats sedan du valde. Klicka Registrera igen."
 CERTIFICATE_UNUSABLE = "Intygsnumret kan inte användas. Kontakta genbanksansvarig."
 DIGITAL_AS_PAPER = "Numret är ett digitalt intygs nummer. Ett digitalt intyg registreras inte som pappersintyg."
 # The report's member never reads NO_LITTER_NUMBER: an older litter without a number that has rabbits (option 1).
@@ -474,13 +475,19 @@ def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
     }
 
 
-def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None):
+def _create_litter(
+    herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None, paper_litter=None
+):
     """
     Create the litter validated by _plan_new_litter, a count alive at 6 weeks of None as the count born, preliminary;
     or, with `mating`, write it as that mating's birth. Call inside the registration's transaction, which holds the
-    mother's litters (lock_mother_litters).
+    mother's litters (lock_mother_litters). `paper_litter`: the litter number the paper registration settled on
+    (number_check under the same herd/year lock: the paper's when it fits, #490), which the litter takes.
     """
-    litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating)
+    litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating, wanted=paper_litter)
+    # a guard: number_check offered it under the same lock, so it still fits
+    if paper_litter is not None and litter_number != paper_litter:
+        raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
     # Breeding rows before Individual rows (the global lock order); the parents re-read under their lock,
     # as "Ny parning" does (a sale or an unpromote may have changed them since the check).
     lock_individuals([mother.id, father.id])
@@ -784,7 +791,9 @@ def register_rabbit(
                     check = number_check(
                         actor, paper_number, paper_certificate=scope.certificate_to_check(paper_certificate), **parts
                     )
-                    position = parse_number(number_to_register(check, resolution))[3]
+                    registered = parse_number(number_to_register(check, resolution))
+                    position = registered[3]
+                    plan = {**plan, "paper_litter": registered[2]}
                 breeding = _create_litter(**plan)
                 litter_created = plan["mating"] is None
             else:

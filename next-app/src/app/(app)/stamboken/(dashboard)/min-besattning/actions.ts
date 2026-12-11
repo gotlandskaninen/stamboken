@@ -103,6 +103,58 @@ export async function updateBreeding(
   }
 }
 
+/** What "Lås upp kullnumret" shows (#490): the numbers that keep the year in birth order, and who may change it. */
+export interface LitterNumberInfo {
+  litter_number: number | null;
+  low: number;
+  high: number | null;
+  registered: number;
+  /** The registered rabbits whose numbers follow the litter: one moved in keeps its own. */
+  renumbered: number;
+  may_change: boolean;
+}
+
+export async function getLitterNumber(
+  breedingId: number,
+): Promise<ActionResult<LitterNumberInfo>> {
+  try {
+    const info = await fetchApi<LitterNumberInfo>(
+      `/v2/breeding/${breedingId}/litter-number`,
+    );
+    return { success: true, data: info };
+  } catch (e) {
+    if (e instanceof ApiError) return { success: false, error: e.detail };
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
+export async function changeLitterNumber(
+  breedingId: number,
+  litterNumber: number,
+  env: Mode,
+  // the rabbits the warning named: a rabbit registered since is a 409, nothing changed
+  expectedRenumbered?: number,
+): Promise<ActionResult<{ litter_number: number }>> {
+  try {
+    const result = await fetchApi<{ litter_number: number }>(
+      `/v2/breeding/${breedingId}/litter-number`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          litter_number: litterNumber,
+          expected_renumbered: expectedRenumbered,
+        }),
+        expectedMode: env,
+      },
+    );
+    revalidatePath("/stamboken/min-besattning");
+    return { success: true, data: result };
+  } catch (e) {
+    if (e instanceof ApiError) return { success: false, error: e.detail };
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
 // "Bekräfta antalet": clears "preliminärt" on a litter added from the yearly report.
 export async function confirmLitterCount(
   breedingId: number,
@@ -422,6 +474,8 @@ export interface IndividualNumberSuggestion {
   /** The litter the number belongs to; null for a litter not created yet. */
   breeding_id: number | null;
   litter_number: number | null;
+  /** The number the litter would get: it has none yet, and its first certificate gives it (#490). */
+  litter_number_pending?: boolean;
   /** Lägg till kanin: the parents' open mating that will get the birth (#352). */
   open_mating?: { id: number; breed_date: string };
   /** The kullista's open rows that hold a number; `row` is the row's Nr */
@@ -473,6 +527,38 @@ export async function suggestIndividualNumber(
   }
 }
 
+export interface LitterOrderConflict {
+  breeding_id: number;
+  current_litter_number: number | null; // null: a litter the renumber gives its first number
+  suggested_litter_number: number;
+  birth_date: string;
+  mother?: string | null;
+  father?: string | null;
+  mother_name?: string | null;
+  father_name?: string | null;
+  affected_individuals?: string[];
+  /** registered rabbits whose individual number changes */
+  rabbits?: {
+    number: string;
+    new_number: string;
+    digital: boolean;
+    paper: boolean;
+    sold: boolean;
+  }[];
+  /** unregistered kullista kits whose shown number changes */
+  open_kits?: number;
+}
+
+export interface LitterOrderResult {
+  consistent: boolean;
+  conflicts: LitterOrderConflict[];
+  digest: string;
+  // with breedingId: the litter's own year, which the confirm renumbers
+  year?: number;
+  // whether this user may confirm the renumber (missing: yes)
+  may_renumber?: boolean;
+}
+
 // `allowGaps`: before a registration, the rule promotion applies, where a paper certificate's litter number may skip
 // ahead (litter 6 after litter 1); without it, the renumber view's consecutive rule.
 /**
@@ -484,22 +570,9 @@ export async function checkLitterOrder(
   year: number,
   allowGaps = false,
   breedingId?: number,
-): Promise<
-  ActionResult<{
-    consistent: boolean;
-    conflicts: Record<string, unknown>[];
-    digest: string;
-    // with breedingId: the litter's own year, which the confirm renumbers
-    year?: number;
-  }>
-> {
+): Promise<ActionResult<LitterOrderResult>> {
   try {
-    const result = await fetchApi<{
-      consistent: boolean;
-      conflicts: Record<string, unknown>[];
-      digest: string;
-      year?: number;
-    }>(
+    const result = await fetchApi<LitterOrderResult>(
       `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}`,
     );
     return { success: true, data: result };

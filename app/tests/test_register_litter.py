@@ -652,19 +652,26 @@ class TestLaterCertificate(LitterTest):
         self.assertEqual(response.get_json()["breeding"], {"id": self.litter.id, "litter_number": 5, "created": False})
         self.assertEqual(self.state()[0], 5)
 
-    def test_taken_number_goes_to_manager(self):
+    def test_a_taken_paper_number_offers_the_lowest_that_fits(self):
+        """#490: kull 5 is born before ours, so the paper's 5 is taken; Stamboken's is 6, against the paper."""
         self.numbered(5)
         response = self.register(litter_size6w=3)
-        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "number_conflict"))
-        self.assertEqual({c["kind"] for c in response.get_json()["conflicts"]}, {"litter_number_taken"})
+        problem = response.get_json()
+        self.assertEqual((response.status_code, problem["title"]), (409, "number_conflict"))
+        self.assertEqual(
+            ({c["kind"] for c in problem["conflicts"]}, problem["stamboken_number"]), ({"litter_missing"}, "G1-2561")
+        )
         self.assertEqual(self.state(), (None, 5, True, 0))  # nothing written: not the number, not the count
 
-    def test_a_higher_number_goes_to_manager(self):
+    def test_a_paper_number_below_an_earlier_litter_offers_the_lowest_that_fits(self):
         """Birth order (M1): kull 6 is born before our May litter, whose paper says the lower kull 5."""
         self.numbered(6)
         response = self.register()
-        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "number_conflict"))
-        self.assertEqual([c["kind"] for c in response.get_json()["conflicts"]], ["litter_number_taken"])
+        problem = response.get_json()
+        self.assertEqual((response.status_code, problem["title"]), (409, "number_conflict"))
+        self.assertEqual(
+            ([c["kind"] for c in problem["conflicts"]], problem["stamboken_number"]), (["litter_missing"], "G1-2571")
+        )
         self.assertEqual(self.state(), (None, 5, True, 0))
 
     def test_number_check_handles_an_unnumbered_litter(self):
@@ -676,13 +683,15 @@ class TestLaterCertificate(LitterTest):
         )
         self.numbered(5, born=date(2025, 2, 1))
         taken = self.client.post(f"{URL}/number-check", json={"breeding_id": self.litter.id, "paper_number": "G1-2551"})
-        self.assertEqual((taken.get_json()["status"], taken.get_json()["stamboken_number"]), ("conflict", None))
+        self.assertEqual((taken.get_json()["status"], taken.get_json()["stamboken_number"]), ("conflict", "G1-2561"))
         self.assertEqual(self.state()[0], None)  # a dry run
 
     def test_number_from_certificate(self):
         self.numbered(1)
         self.assertEqual(number_from_certificate(self.litter, "G1-2551"), (5, None))
-        blocker = self.numbered(5, born=date(2025, 2, 1))
+        self.numbered(5, born=date(2025, 2, 1))  # born before ours: the paper's 5 is taken, 6 is the lowest that fits
+        self.assertEqual(number_from_certificate(self.litter, "G1-2551"), (6, None))
+        blocker = self.numbered(6, born=date(2025, 8, 1))  # born after ours: 5 and 6 follow each other, none fits
         self.assertEqual(number_from_certificate(self.litter, "G1-2551"), (None, blocker))
 
     def test_digital_certificate_before_a_numbered_litter_is_refused(self):
@@ -690,6 +699,21 @@ class TestLaterCertificate(LitterTest):
         response = self.register(certificate_type="digital", paper_certificate=None, paper_number=None, litter_size6w=5)
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "litter_order_conflict"))
         self.assertEqual(self.state(), (None, 5, True, 0))
+
+    def test_a_litter_born_before_a_numbered_one_takes_a_free_lower_number(self):
+        """#490: kull 3 is born after ours; ours takes 1 without a paper, the paper's 2 when it fits."""
+        self.numbered(3, born=date(2025, 8, 1))
+        suggestion = self.client.get(f"{URL}/suggest-number", query_string={"breeding_id": self.litter.id})
+        self.assertEqual((suggestion.status_code, suggestion.get_json()["suggested"]), (200, "G1-2511"))
+        response = self.register(certificate_type="digital", paper_certificate=None, paper_number=None, litter_size6w=5)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual((response.get_json()["individual"]["number"], self.state()[0]), ("G1-2511", 1))
+
+    def test_a_paper_number_that_fits_before_a_numbered_litter_is_taken(self):
+        self.numbered(3, born=date(2025, 8, 1))
+        response = self.register(paper_number="G1-2521", litter_size6w=5)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual((response.get_json()["individual"]["number"], self.state()[0]), ("G1-2521", 2))
 
     def test_suggest_number_for_an_unnumbered_litter(self):
         self.numbered(1)
@@ -714,15 +738,20 @@ class TestLaterCertificate(LitterTest):
         self.numbered(5)
         check = self.client.post(f"{URL}/number-check", json={"breeding_id": self.litter.id, "paper_number": "G1-2551"})
         action = check.get_json()["actions"][0]
-        self.assertEqual(action["text"], "Kullnummer 5 finns redan för 2025. Genbanksansvarig rättar numret.")
-        self.numbered(7, born=date(2025, 2, 1))
-        higher = self.client.post(
-            f"{URL}/number-check", json={"breeding_id": self.litter.id, "paper_number": "G1-2561"}
-        )
         self.assertEqual(
-            higher.get_json()["actions"][0]["text"],
-            "Kull 7 finns redan för 2025 och har ett högre nummer än 6. Genbanksansvarig rättar numret.",
+            action["text"],
+            "Pappret säger kull 5, men kullar som är födda före den här har redan nummer upp till 5 år 2025. "
+            "Kontrollera födelsedatumen under Kullar och parningar.",
         )
+        self.assertIsNone(action["manager_message"])  # the breeder checks the birth dates
+        self.numbered(7, born=date(2025, 8, 1))  # born after ours: the paper's 7 is taken, 6 fits
+        higher = self.client.post(
+            f"{URL}/number-check", json={"breeding_id": self.litter.id, "paper_number": "G1-2571"}
+        )
+        text = higher.get_json()["actions"][0]["text"]
+        self.assertIn("Pappret säger kull 7, men Stamboken ger kullen kull 6 år 2025", text)
+        self.assertIn("Kull 7 finns redan", text)
+        self.assertIn("kull 7 år 2025", higher.get_json()["actions"][0]["manager_message"])
 
     def test_a_paper_litter_number_of_zero_is_refused(self):
         """G1-2501 reads as litter 0: no match, nothing written (the litter numbers start at 1)."""
@@ -746,8 +775,9 @@ class TestLaterCertificate(LitterTest):
         self.assertEqual([c["kind"] for c in problem["conflicts"]], ["litter_number_taken"])
         self.assertEqual(
             problem["actions"][0]["text"],
-            "Kull 2 finns redan för 2025 och är född efter den här kullen, men har ett lägre nummer än 3. "
-            "Genbanksansvarig rättar numret.",
+            "Inget ledigt kullnummer passar: kullen är född före kull 2, och numren före den är upptagna år 2025. "
+            "Årets kullar behöver numreras om under Kullar och parningar. Har kullarna registrerade kaniner gör "
+            "genbanksansvarig det: skicka meddelandet.",
         )
         self.assertEqual(self.state(), (None, 5, True, 0))
 

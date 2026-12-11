@@ -92,6 +92,12 @@ class AddRabbitTest(ArsrapportTest):
         }
         return (client or self.client).post(f"/api/v2/arsrapport{path}/kanin", json=body, query_string=query_string)
 
+    def march_litter(self):
+        """G9001's kull 1 of 2025, born before the kit: Stamboken gives the kit G9001-2521, not the paper's 2511."""
+        db.Breeding.create(
+            breeding_herd_id=self.h, mother=self.doe2, father=self.buck, birth_date=date(2025, 3, 1), litter_number=1
+        )
+
     def kits(self):
         return db.Individual.select().where(db.Individual.origin_herd << [self.h.id, self.h2.id]).count() - 4
 
@@ -315,10 +321,11 @@ class TestRegister(AddRabbitTest):
     def test_main_member_receives_a_named_receipt_for_a_managers_rabbit(self):
         db.User.update(fullname="Maja Test").where(db.User.id == self.manager.id).execute()
         self.login("man")
+        self.march_litter()
         item_id = self.photo_item()
-        self.assertEqual(self.kit(item_id, paper_number="G9001-2521").status_code, 409)  # nothing written, no mail
+        self.assertEqual(self.kit(item_id).status_code, 409)  # nothing written, no mail
         self.assertFalse(db.MailMessage.select().where(db.MailMessage.kind == "arsrapport.ny_kanin").exists())
-        kit_id = self.kit(item_id).get_json()["id"]
+        kit_id = self.kit(item_id, paper_number="G9001-2521").get_json()["id"]
         (row,) = db.MailMessage.select().where(db.MailMessage.kind == "arsrapport.ny_kanin")
         self.assertEqual(
             (
@@ -332,9 +339,9 @@ class TestRegister(AddRabbitTest):
         )
         self.assertEqual(row.dedupe_key, f"arsrapport.ny_kanin:{kit_id}")
         subject, body = mail.render("arsrapport.ny_kanin", mail.MAIL_KINDS["arsrapport.ny_kanin"].build(row.params))
-        self.assertEqual(subject, "Maja Test har lagt till G9001-2511 i G9001")
+        self.assertEqual(subject, "Maja Test har lagt till G9001-2521 i G9001")
         self.assertIn(
-            "Maja Test har lagt till kaninen G9001-2511 i besättning G9001 i årsrapporten. "
+            "Maja Test har lagt till kaninen G9001-2521 i besättning G9001 i årsrapporten. "
             "Den finns kvar även om du drar tillbaka rapporten.",
             body,
         )
@@ -382,18 +389,15 @@ class TestRegister(AddRabbitTest):
         """The paper's number is checked before anything is saved: a conflict writes nothing, and Stamboken's
         number once chosen is in the rabbit's change history under the link."""
         self.open_link()
+        self.march_litter()
         item_id = self.photo_item()
-        conflict = self.kit(item_id, paper_number="G9001-2521")
+        conflict = self.kit(item_id)
         self.assertEqual(conflict.status_code, 409, conflict.get_data(as_text=True))
         problem = conflict.get_json()
-        self.assertEqual((problem["title"], problem["stamboken_number"]), ("number_conflict", "G9001-2511"))
+        self.assertEqual((problem["title"], problem["stamboken_number"]), ("number_conflict", "G9001-2521"))
         self.assertEqual((self.kits(), db.Breeding.select().where(db.Breeding.mother == self.doe).count()), (0, 0))
         self.assertIsNone(self.reload(item_id).ref_id)
-        chosen = self.kit(
-            item_id,
-            paper_number="G9001-2521",
-            resolution={"expected_number": "G9001-2511", "choice": "use_stamboken_number"},
-        )
+        chosen = self.kit(item_id, resolution={"expected_number": "G9001-2521", "choice": "use_stamboken_number"})
         self.assertEqual(chosen.status_code, 201, chosen.get_data(as_text=True))
         command = db.IndividualCommand.get(db.IndividualCommand.command == "UseStambokenNumber")
         self.assertEqual((command.actor_id, command.access_code_id), (None, self.code.id))
@@ -456,13 +460,14 @@ class TestRegister(AddRabbitTest):
     def test_number_routes_for_a_code_session(self):
         """FC1: the number check and the suggestion answer a link for its own herd, and refuse another herd's litter."""
         self.open_link()
+        self.march_litter()
         litter = {"mother": self.doe.number, "father": self.buck.number, "birth_date": "2025-05-10"}
         suggestion = self.client.get(f"/api/v2/arsrapport{REPORT}/nummerforslag", query_string=litter)
         self.assertEqual(suggestion.status_code, 200, suggestion.get_data(as_text=True))
-        self.assertEqual(suggestion.get_json()["suggested"], "G9001-2511")
-        check = self.api("POST", f"{REPORT}/nummerkontroll", paper_number="G9001-2521", **litter)
+        self.assertEqual(suggestion.get_json()["suggested"], "G9001-2521")
+        check = self.api("POST", f"{REPORT}/nummerkontroll", paper_number="G9001-2511", **litter)
         self.assertEqual(check.status_code, 200, check.get_data(as_text=True))
-        self.assertEqual((check.get_json()["status"], check.get_json()["stamboken_number"]), ("conflict", "G9001-2511"))
+        self.assertEqual((check.get_json()["status"], check.get_json()["stamboken_number"]), ("conflict", "G9001-2521"))
         self.open_link(self.code2)
         refused = self.api("POST", f"{OTHER}/nummerkontroll", paper_number="G9001-2511", **litter)
         self.assertEqual(refused.status_code, 403)

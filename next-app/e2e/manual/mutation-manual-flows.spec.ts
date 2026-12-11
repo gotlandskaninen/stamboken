@@ -60,12 +60,14 @@ async function typeDate(page: Page, label: RegExp, isoDate: string) {
   await group.press("Tab");
 }
 
-/** "Kullnumren stämmer inte" kan dyka upp när kullar inte registrerats i datumordning. */
+/** "Numrera om kullarna 2026?" kan dyka upp när kullar inte registrerats i datumordning. */
 async function renumberIfAsked(page: Page) {
-  const dialog = page.getByRole("dialog", { name: "Kullnumren stämmer inte" });
+  const dialog = page.getByRole("dialog", {
+    name: /^Numrera om kullarna \d{4}\?$/,
+  });
   if (await dialog.isVisible({ timeout: 3000 }).catch(() => false)) {
     await dialog
-      .getByRole("button", { name: "Numrera om kullar automatiskt" })
+      .getByRole("button", { name: "Ja, numrera om och registrera" })
       .click();
     await expect(dialog).toBeHidden({ timeout: 15000 });
   }

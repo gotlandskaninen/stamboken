@@ -230,6 +230,40 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         right = self._check(**body, paper_number="G1-2542").get_json()
         self.assertEqual((right["status"], right["stamboken_number"]), ("match", "G1-2542"))
 
+    def test_a_new_litter_takes_the_papers_higher_litter_number(self):
+        """No litter of the year in Stamboken, the paper says kull 3: 3 is free and fits, so it matches (#490)."""
+        self._login()
+        body = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2024-05-10"}
+        data = self._check(**body, paper_number="G1-2431").get_json()
+        self.assertEqual((data["status"], data["stamboken_number"], data["conflicts"]), ("match", "G1-2431", []))
+
+    def test_an_open_mating_takes_the_papers_litter_number_over_its_own(self):
+        mating = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2024, 4, 9), **self._parents())
+        self._login()
+        body = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2024-05-10"}
+        data = self._check(**body, paper_number="G1-2431").get_json()
+        self.assertEqual((data["status"], data["stamboken_number"]), ("match", "G1-2431"))
+        # a renumber gave the mating a number of its own: the paper's still wins when it is free and fits (#490)
+        db.Breeding.update(litter_number=1).where(db.Breeding.id == mating.id).execute()
+        data = self._check(**body, paper_number="G1-2431").get_json()
+        self.assertEqual((data["status"], data["stamboken_number"]), ("match", "G1-2431"))
+        # a kull 2 born later: the paper's 3 does not fit, the mating keeps its 1, the manager is told
+        self._litter(date(2024, 8, 1), 2)
+        data = self._check(**body, paper_number="G1-2431").get_json()
+        self.assertEqual((data["stamboken_number"], self._kinds(data)), ("G1-2411", ["litter_missing"]))
+        self.assertIn("skicka meddelandet", data["actions"][0]["text"])
+        self.assertIn("kull 3 år 2024", data["actions"][0]["manager_message"])
+
+    def test_a_taken_or_another_years_paper_number_is_a_conflict(self):
+        self._litter(date(2024, 1, 5), 1)
+        self._litter(date(2024, 2, 1), 2)
+        self._login()
+        body = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2024-05-10"}
+        for paper, kind in (("G1-2421", "litter_missing"), ("G1-2551", "year")):  # kull 2 is taken; another year
+            with self.subTest(paper=paper):
+                data = self._check(**body, paper_number=paper).get_json()
+                self.assertEqual((data["status"], kind in self._kinds(data)), ("conflict", True))
+
     def test_missing_litter_born_before_a_numbered_one_is_litter_order(self):
         self._litter(date(2025, 8, 1), 1)
         self._login()
@@ -451,6 +485,57 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
             ("G1-2532", 3),
         )
 
+    def test_a_new_litter_takes_the_papers_litter_number(self):
+        """The paper says kull 3 and the year has none: the litter gets 3 and the rabbit the paper's number."""
+        self._login()
+        body = {**self._body(), "breeding_id": None, "birth_date": "2024-06-20", "litter_size": 5}
+        body.update(mother="G1-1911", father="G2-1711", paper_number="G1-2433")
+        response = self.client.post(CREATE, json=body)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(
+            (response.get_json()["individual"]["number"], response.get_json()["breeding"]["litter_number"]),
+            ("G1-2433", 3),
+        )
+        # the gap 1–2 does not hold up the litter's next registration; the year's own check still lists it
+        litter = response.get_json()["breeding"]["id"]
+        order = "/api/v2/breeding/check-order?herd=G1&year=2024"
+        self.assertTrue(self.client.get(f"{order}&breeding_id={litter}").get_json()["consistent"])
+        self.assertTrue(self.client.get(f"{order}&allow_gaps=1").get_json()["consistent"])
+        self.assertFalse(self.client.get(order).get_json()["consistent"])
+
+    def test_an_open_mating_is_born_with_the_papers_litter_number(self):
+        mating = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2024, 5, 20), **self._parents())
+        self._login()
+        body = {**self._body(), "breeding_id": None, "birth_date": "2024-06-20", "litter_size": 5}
+        body.update(mother="G1-1911", father="G2-1711", paper_number="G1-2433")
+        response = self.client.post(CREATE, json=body)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        born = (response.get_json()["breeding"]["id"], db.Breeding.get_by_id(mating.id).litter_number)
+        self.assertEqual(born, (mating.id, 3))
+
+    def test_the_papers_litter_number_is_checked_again_under_the_lock(self):
+        """A litter numbered after the check took the place: refused, nothing written (#490)."""
+        from utils.registration import _create_litter
+
+        plan = {
+            "herd": self.herds[0],
+            "birth_date": date(2024, 5, 10),
+            "breed_date": date(2024, 4, 9),
+            "litter_size": 5,
+            "litter_size6w": None,
+            "paper_litter": 3,
+            **self._parents(),
+        }
+        for born, number in ((date(2024, 8, 1), 1), (date(2024, 2, 1), 3)):  # born later; the number taken
+            with self.subTest(number=number):
+                other = self._litter(born, number)
+                before = self._written()
+                with self.assertRaises(RosterActionError) as caught, DATABASE.atomic():
+                    _create_litter(**plan)
+                self.assertEqual((caught.exception.status, caught.exception.title), (409, "litter_numbers_changed"))
+                self.assertEqual(self._written(), before)
+                other.delete_instance()
+
     def test_missing_litter_born_before_a_numbered_one(self):
         self._login()
         body = {**self._body(), "breeding_id": None, "birth_date": "2025-03-20", "litter_size": 5}
@@ -530,16 +615,100 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
         self.assertEqual(response.get_json()["individual"]["number"], "G1-2561")
         self.assertEqual(db.Breeding.get_by_id(self.litter.id).litter_number, 6)
 
-    def test_promote_in_a_litter_without_litter_number_goes_to_the_manager_when_it_is_taken(self):
+    def test_promote_in_a_litter_without_litter_number_offers_the_lowest_that_fits_when_it_is_taken(self):
+        """#490: kull 6 is born before ours, so the paper's 6 is taken; Stamboken's is the lowest that fits, 7."""
         bunny = self._unnumbered()
         self._litter(date(2025, 2, 1), 6)
         self._login()
         before = self._written()
         response = self._promote(bunny, paper_number="G1-2561")
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "number_conflict"))
-        self.assertEqual(self._kinds(response.get_json()), ["litter_number_taken"])
+        self.assertEqual(
+            (self._kinds(response.get_json()), response.get_json()["stamboken_number"]), (["litter_missing"], "G1-2571")
+        )
         self.assertEqual(self._written(), before)
         self.assertIsNone(db.Breeding.get_by_id(self.litter.id).litter_number)
+
+
+class TestLittersInAnyOrder(NumberCheckMixin, DatabaseTest):
+    """
+    #490: litters are registered in any order, as in legacy. Kull 3 (born in August) is in first; a litter born
+    before it takes a free lower number, the paper's when it fits, and one born between them the next. A conflict
+    only when no free number fits.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._litter(date(2024, 8, 1), 3)
+        db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()  # a digital issuer
+        self._login()
+
+    def _register(self, born, paper=None, **fields):
+        body = {"breeding_id": None, "mother": "G1-1911", "father": "G2-1711", "birth_date": born, "litter_size": 5}
+        body.update(litter_size6w=4, sex="female", color="bleighe", certificate_type="digital")
+        if paper is not None:
+            body.update(certificate_type="paper", paper_certificate=f"P-{paper}", paper_number=paper)
+        response = self.client.post(CREATE, json={**body, **fields})
+        return response.status_code, response.get_json()
+
+    def _registered(self, born, paper=None, **fields):
+        status, data = self._register(born, paper, **fields)
+        self.assertEqual(status, 201, data)
+        return data["individual"]["number"], data["breeding"]["litter_number"]
+
+    def _none_fits(self):
+        """Born between kull 1 and kull 2: no free number fits, so the renumber as before."""
+        data = self._check(mother="G1-1911", father="G2-1711", birth_date="2024-04-15", paper_number="G1-2491")
+        self.assertEqual((data.get_json()["status"], self._kinds(data.get_json())), ("conflict", ["litter_order"]))
+        status, problem = self._register("2024-04-15")
+        self.assertEqual((status, problem["title"]), (409, "litter_order_conflict"), problem)
+
+    def test_with_paper(self):
+        self.assertEqual(self._registered("2024-03-01", "G1-2411"), ("G1-2411", 1))
+        self.assertEqual(self._registered("2024-06-01", "G1-2421"), ("G1-2421", 2))
+        self._none_fits()
+
+    def test_without_paper(self):
+        self.assertEqual(self._registered("2024-03-01"), ("G1-2411", 1))
+        self.assertEqual(self._registered("2024-06-01"), ("G1-2421", 2))
+        self._none_fits()
+
+    def test_a_paper_that_does_not_fit_gets_the_lowest_number_that_does(self):
+        status, problem = self._register("2024-03-01", "G1-2441")
+        self.assertEqual(
+            (status, problem["stamboken_number"], self._kinds(problem)), (409, "G1-2411", ["litter_missing"])
+        )
+        self.assertIn("Stamboken ger kullen kull 1 år 2024", problem["actions"][0]["text"])
+        chosen = {"expected_number": "G1-2411", "choice": "use_stamboken_number"}
+        self.assertEqual(self._registered("2024-03-01", "G1-2441", resolution=chosen), ("G1-2411", 1))
+
+    def test_a_lower_number_skips_positions_retired_rabbits_hold(self):
+        """A lower number may be one a deleted litter had: its voided rabbits' numbers are never reissued."""
+        self._rabbit("G1-2411", self._litter(date(2023, 5, 1), 1), voided=True)
+        self.assertEqual(self._registered("2024-03-01"), ("G1-2412", 1))
+        status, problem = self._register("2024-06-01", "G1-2411")
+        self.assertEqual((status, "number_taken" in self._kinds(problem)), (409, True), problem)
+
+    def test_the_suggestion_for_a_new_litter_skips_a_held_position(self):
+        self._rabbit("G1-2411", self._litter(date(2023, 5, 1), 1), voided=True)
+        litter = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2024-03-01"}
+        data = self.client.get("/api/v2/individual/suggest-number", query_string=litter).get_json()
+        self.assertEqual((data["suggested"], data["suggested_position"]), ("G1-2412", 2), data)
+        self.assertNotIn(1, data["available_positions"])
+
+    def test_a_paper_of_another_year_does_not_choose_the_litter_number(self):
+        """Kull 2 of 2023 on the paper of a rabbit born in 2024: Stamboken gives the lowest that fits, kull 1."""
+        data = self._check(mother="G1-1911", father="G2-1711", birth_date="2024-03-01", paper_number="G1-2321")
+        self.assertEqual(data.get_json()["stamboken_number"], "G1-2411", data.get_json())
+
+    def test_stamboken_offers_a_number_no_rabbit_holds(self):
+        """The lowest number that fits is a gap whose G1-2411 a voided rabbit holds: Stamboken offers G1-2412."""
+        self._rabbit("G1-2411", self._litter(date(2023, 5, 1), 1), voided=True)
+        status, problem = self._register("2024-03-01", "G1-2441")
+        self.assertEqual((status, problem["stamboken_number"]), (409, "G1-2412"), problem)
+        self.assertIn("use_stamboken_number", problem["choices"])
+        chosen = {"expected_number": "G1-2412", "choice": "use_stamboken_number"}
+        self.assertEqual(self._registered("2024-03-01", "G1-2441", resolution=chosen), ("G1-2412", 1))
 
 
 class TestConcurrentRegistrations(NumberCheckMixin, DatabaseTest):
@@ -582,6 +751,24 @@ class TestConcurrentRegistrations(NumberCheckMixin, DatabaseTest):
         for thread in threads:
             thread.join(timeout=60)
         self.assertEqual(results, {"G1-2511": "G1-2511", "G1-2521": "G1-2521"})
+
+    def test_a_year_without_litters_is_locked_too(self):
+        """#490: no row to lock in an empty year, so two writers would both read it empty; the advisory lock holds."""
+        if not _USE_POSTGRES:
+            self.skipTest("advisory locks need PostgreSQL")
+        from utils import individual_number_v2 as inv2
+
+        herd = self.herds[0]
+        self.assertFalse(inv2.herd_year(herd, 2031).exists())
+        with DATABASE.atomic():
+            inv2.lock_herd_year(herd, 2031)
+            held = DATABASE.execute_sql(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND granted"
+                " AND classid = %s AND objsubid = 2"
+                " AND objid::bigint = (hashtext(%s)::bigint + 4294967296) %% 4294967296",
+                (inv2._HERD_YEAR_LOCK, f"{herd.id}/2031"),
+            ).fetchone()[0]
+        self.assertEqual(held, 1)
 
 
 class TestFirstPaperCertificateOnAnExistingRabbit(NumberCheckMixin, DatabaseTest):

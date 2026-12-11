@@ -581,7 +581,7 @@ export function AddRabbitDialog({
               canSave
               beforeSubmit={photoReady}
               submitLabel="Spara"
-              conflictHint="Numret finns redan i Stamboken för en annan kanin. Kontrollera att du har skrivit av det rätt. Stämmer det med intyget, kontakta genbanksansvarig, så reder vi ut det."
+              conflictHint="Kontrollera att du har skrivit av numret rätt. Stämmer det med intyget, kontakta genbanksansvarig, så reder vi ut det."
               photo={photo}
               where={top.where}
               onWhere={(where) => {

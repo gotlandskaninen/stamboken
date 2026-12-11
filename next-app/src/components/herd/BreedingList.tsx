@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -20,9 +20,11 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { useSnackbar } from "@/components/SnackbarProvider";
 import {
   checkLitterOrder,
   getLitterRoster,
+  type LitterOrderConflict,
   type RosterBunny,
   renumberLitters,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
@@ -46,7 +48,8 @@ const LitterNumberConflictDialog = dynamic(
 interface BreedingListProps {
   breedings: any[];
   isLoading: boolean;
-  onDelete?: (breedingId: number) => void;
+  /** true when the breeding was deleted */
+  onDelete?: (breedingId: number) => Promise<boolean>;
   isDeletingId?: number | null;
   onRegisterFirst?: () => void;
   onRegisterBirth?: (data: {
@@ -89,10 +92,14 @@ export function BreedingList({
   openId,
 }: BreedingListProps) {
   const { t } = useTranslation();
+  const { showSnackbar } = useSnackbar();
   const env = useMode();
   const [expandedId, setExpandedId] = useState<number | null>(openId ?? null);
   // A new openId (Back to another to-do's link) opens that card, also while the tab is shown
   const [openedFor, setOpenedFor] = useState(openId);
+  // the year whose order is being fetched: its button waits
+  const [checkingYear, setCheckingYear] = useState<number | null>(null);
+  const askRef = useRef(0);
   if (openId !== openedFor) {
     setOpenedFor(openId);
     if (openId != null) setExpandedId(openId);
@@ -127,14 +134,26 @@ export function BreedingList({
     hasNext?: boolean;
   } | null>(null);
   const [registerError, setRegisterError] = useState<string | null>(null);
+  // after a failed check following a delete: check that year again (its heading may be gone with the litter)
+  const [retryDelete, setRetryDelete] = useState<(() => void) | null>(null);
+  // The error alert sits above the list: bring it into view, the click may have been far below (#490)
+  const registerErrorRef = useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (registerError)
+      registerErrorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [registerError]);
   const [renumber, setRenumber] = useState<
     RenumberFlow<{
-      conflicts: any[];
+      conflicts: LitterOrderConflict[];
+      // register: before a registration; delete: after a litter was deleted; year: from the year heading
+      mode: "register" | "delete" | "year";
+      deletedNumber?: number;
+      mayRenumber: boolean;
       // null when the conflict was detected right after a birth registration —
       // there is no pending rabbit registration to resume after renumbering.
       pendingBreedingId: number | null;
-      // the litter the server was asked about, asked again when the list changed before the confirm
-      breedingId: number;
+      // the litter the server was asked about, asked again when the list changed before the confirm (null: the whole year)
+      breedingId: number | null;
       // the year checked, renumbered on confirm (a mating's date in a conflict may be the year before)
       year: number;
       // the list shown, as check-order's digest: the confirm renumbers only that list
@@ -157,6 +176,7 @@ export function BreedingList({
   // The same kit the litter list's Registrera takes; a litter without an open row is registered as a litter
   const openRegister = async (breedingId: number) => {
     setRegisterError(null);
+    setRetryDelete(null);
     const roster = await getLitterRoster(breedingId).catch(() => null);
     // An unread roster may hold open kits: never register beside it
     if (!roster?.success) {
@@ -179,16 +199,22 @@ export function BreedingList({
   };
 
   const handleRegisterClick = async (b: any) => {
+    setRegisterError(null);
+    setRetryDelete(null);
     if (!herdId || !b.birth_date) return;
     const year = Number(b.birth_date.substring(0, 4));
     // The server decides whether registering here waits for a renumber, and then answers the renumber's own list:
     // an unnumbered litter born before a numbered one, an open mating counted from its date + 30 days (#397).
+    const ask = ++askRef.current;
     const result = await checkLitterOrder(herdId, year, false, b.id);
+    if (ask !== askRef.current) return; // a later check answers instead
     if (result.success && !result.data.consistent) {
       setRenumber({
         phase: "conflict",
         data: {
-          conflicts: result.data.conflicts as any[],
+          conflicts: result.data.conflicts,
+          mode: "register",
+          mayRenumber: result.data.may_renumber ?? true,
           pendingBreedingId: b.id,
           breedingId: b.id,
           year: result.data.year ?? year,
@@ -198,6 +224,16 @@ export function BreedingList({
     } else {
       await openRegister(b.id);
     }
+  };
+
+  // Closed, and a registration the dialog stood before goes on
+  const closeRenumber = async (data: {
+    mode: string;
+    pendingBreedingId: number | null;
+  }) => {
+    setRenumber({ phase: "closed" });
+    if (data.mode === "register" && data.pendingBreedingId != null)
+      await openRegister(data.pendingBreedingId);
   };
 
   const handleRenumberConfirm = async () => {
@@ -218,15 +254,32 @@ export function BreedingList({
             herdId,
             data.year,
             false,
-            data.breedingId,
+            data.breedingId ?? undefined,
           ).catch(() => null)
         : null;
-    // Renumbered, or no longer blocked: go on with the registration the dialog stood before.
-    if (result?.success || (fresh?.success && fresh.data.consistent)) {
-      if (data.pendingBreedingId != null) {
-        await openRegister(data.pendingBreedingId);
+    // Renumbered, or no longer blocked (after a delete: its gap no longer closes): go on with the registration
+    // the dialog stood before.
+    if (
+      result?.success ||
+      (fresh?.success &&
+        (fresh.data.consistent ||
+          (data.mode === "delete" &&
+            !closesGap(fresh.data.conflicts, data.deletedNumber))))
+    ) {
+      // registered rabbits moved: the dialog stays as the list of what to do now
+      if (
+        result?.success &&
+        data.conflicts.some((c) => (c.rabbits ?? []).length > 0)
+      ) {
+        setRenumber({ phase: "done", data });
+        return;
       }
-      setRenumber({ phase: "closed" });
+      if (result?.success)
+        showSnackbar(
+          t("addRabbit.conflict.flow.doneSnackbar", { year: data.year }),
+          "success",
+        );
+      await closeRenumber(data);
       return;
     }
     if (fresh?.success) {
@@ -235,7 +288,8 @@ export function BreedingList({
         phase: "conflict",
         data: {
           ...data,
-          conflicts: fresh.data.conflicts as any[],
+          conflicts: fresh.data.conflicts,
+          mayRenumber: fresh.data.may_renumber ?? true,
           year: fresh.data.year ?? data.year,
           digest: fresh.data.digest,
         },
@@ -251,6 +305,70 @@ export function BreedingList({
           ? t("addRabbit.conflict.renumberManagerRequired")
           : t("addRabbit.conflict.renumberFailed"),
     });
+  };
+
+  // After a delete, ask only when a later litter moves down to close its gap
+  const closesGap = (conflicts: LitterOrderConflict[], deleted?: number) =>
+    conflicts.some(
+      (c) =>
+        c.current_litter_number != null &&
+        c.current_litter_number > (deleted ?? 0) &&
+        c.suggested_litter_number < c.current_litter_number,
+    );
+
+  // Asks about a whole year (no litter, gaps count) and opens the renumber dialog; from the year heading, a
+  // consistent year says so.
+  const askYear = async (
+    year: number,
+    mode: "delete" | "year",
+    deletedNumber?: number,
+  ) => {
+    if (!herdId) return;
+    setRegisterError(null);
+    setRetryDelete(null);
+    // only the latest check opens the dialog: an earlier one answering later would put another year under Ja
+    const ask = ++askRef.current;
+    setCheckingYear(year);
+    const result = await checkLitterOrder(herdId, year).catch(() => null);
+    setCheckingYear((c) => (c === year ? null : c)); // this year's button waits no longer, another year's still may
+    if (ask !== askRef.current) return;
+    if (!result?.success) {
+      if (mode === "delete") {
+        // the litter is gone already: say so, and offer the check again
+        setRegisterError(t("addRabbit.conflict.flow.checkFailedDelete"));
+        setRetryDelete(() => () => askYear(year, mode, deletedNumber));
+      } else setRegisterError(t("addRabbit.conflict.flow.checkFailed"));
+      return;
+    }
+    if (mode === "delete" && !closesGap(result.data.conflicts, deletedNumber))
+      return;
+    setRenumber({
+      phase: "conflict",
+      data: {
+        conflicts: result.data.conflicts,
+        mode,
+        deletedNumber,
+        mayRenumber: result.data.may_renumber ?? true,
+        pendingBreedingId: null,
+        breedingId: null,
+        year,
+        digest: result.data.digest,
+      },
+    });
+  };
+
+  // A deleted litter leaves a gap: ask right away whether to close it.
+  const handleDelete = async (b: any) => {
+    if (!onDelete || !(await onDelete(b.id)) || b.litter_number == null) return;
+    if (!b.birth_date && !b.breed_date) return;
+    // an open mating counts from its date + 30 days, as the server does
+    const year = b.birth_date
+      ? Number(b.birth_date.substring(0, 4))
+      : new Date(
+          new Date(b.breed_date).getTime() + 30 * 86400000,
+        ).getUTCFullYear();
+    if (!year) return;
+    await askYear(year, "delete", b.litter_number);
   };
 
   const startEdit = (b: any) => {
@@ -325,15 +443,18 @@ export function BreedingList({
     }
     if (success) {
       resetBirthForm();
-      // An out-of-order birth is appended at the end of the number series;
-      // surface the renumber dialog right away instead of at register time.
+      // A birth that no free litter number fits (#490): surface the renumber
+      // dialog right away instead of at register time.
       if (herdId) {
         const check = await checkLitterOrder(herdId, yyyy, false, breedingId);
         if (check.success && !check.data.consistent) {
           setRenumber({
             phase: "conflict",
             data: {
-              conflicts: check.data.conflicts as any[],
+              conflicts: check.data.conflicts,
+              // no registration waits on it: the year's own wording, not "… och registrera"
+              mode: "year",
+              mayRenumber: check.data.may_renumber ?? true,
               pendingBreedingId: null,
               breedingId,
               year: check.data.year ?? yyyy,
@@ -984,7 +1105,7 @@ export function BreedingList({
                       style={{ color: "var(--sb-danger)" }}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onDelete(b.id);
+                        handleDelete(b);
                       }}
                       disabled={isDeleting}
                     >
@@ -1030,7 +1151,18 @@ export function BreedingList({
   return (
     <Box>
       {registerError && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert
+          ref={registerErrorRef}
+          severity="error"
+          sx={{ mb: 2 }}
+          action={
+            retryDelete && (
+              <Button color="inherit" size="small" onClick={retryDelete}>
+                {t("common.retry")}
+              </Button>
+            )
+          }
+        >
           {registerError}
         </Alert>
       )}
@@ -1122,6 +1254,18 @@ export function BreedingList({
             <span className="sb-meta">
               {items.length} {items.length === 1 ? "kull" : "kullar"}
             </span>
+            {canEdit && herdId && (
+              <button
+                type="button"
+                className="sb-btn sb-btn-ghost sb-btn-sm"
+                aria-label={t("addRabbit.conflict.flow.titleYear", { year })}
+                disabled={checkingYear === Number(year)}
+                aria-busy={checkingYear === Number(year)}
+                onClick={() => askYear(Number(year), "year")}
+              >
+                {t("addRabbit.conflict.flow.renumberYear")}
+              </button>
+            )}
           </div>
           <div className={styles["mb-stack"]} style={{ gap: 10 }}>
             {items.map(renderBreedingCard)}
@@ -1155,9 +1299,18 @@ export function BreedingList({
       {renumber.phase !== "closed" && (
         <LitterNumberConflictDialog
           conflicts={renumber.data.conflicts}
+          mode={renumber.data.mode}
+          year={renumber.data.year}
+          herd={herdId}
+          deletedNumber={renumber.data.deletedNumber}
+          mayRenumber={renumber.data.mayRenumber}
           open
           onConfirm={handleRenumberConfirm}
-          onClose={() => setRenumber({ phase: "closed" })}
+          onClose={() =>
+            renumber.phase === "done"
+              ? closeRenumber(renumber.data)
+              : setRenumber({ phase: "closed" })
+          }
           {...renumberView(renumber)}
         />
       )}
