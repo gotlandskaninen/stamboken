@@ -15,6 +15,14 @@ const heroLinkSx = {
   textUnderlineOffset: "3px",
 } as const;
 
+// Members' errands from the first screen: log in (the same target as the
+// menu's button), the forum, and contact for intyg and questions.
+const MEMBER_LINKS = [
+  { href: "/stamboken/min-besattning", label: "Logga in" },
+  { href: "/medlemsforum", label: "Medlemsforum" },
+  { href: "/kontakt", label: "Kontakt" },
+];
+
 const italicSx = {
   fontFamily: "'Source Serif 4', Georgia, serif",
   fontStyle: "italic",
@@ -92,6 +100,31 @@ function HeroSection() {
             200 kr om året, för hela familjen
           </Typography>
         </Box>
+        <Box
+          sx={{
+            mt: 5,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            columnGap: 3,
+            fontSize: "var(--sb-fs-base)",
+            color: "ink.2",
+          }}
+        >
+          <Box
+            component="span"
+            sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" } }}
+          >
+            Redan medlem?
+          </Box>
+          {MEMBER_LINKS.map((l) => (
+            <Link key={l.href} href={l.href} style={{ textDecoration: "none" }}>
+              <Box component="span" sx={heroLinkSx}>
+                {l.label}
+              </Box>
+            </Link>
+          ))}
+        </Box>
         <Typography
           sx={{
             mt: 5.5,
@@ -106,34 +139,6 @@ function HeroSection() {
           genbanksbesättningar. Du behöver inte föda upp kaniner själv för att
           vara med.
         </Typography>
-        <Box
-          sx={{
-            mt: 2,
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            columnGap: 3,
-            fontSize: "15px",
-            color: "ink.2",
-          }}
-        >
-          <Box
-            component="span"
-            sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" } }}
-          >
-            Redan medlem?
-          </Box>
-          <Link href="/stamboken-online" style={{ textDecoration: "none" }}>
-            <Box component="span" sx={heroLinkSx}>
-              Stamboken Online
-            </Box>
-          </Link>
-          <Link href="/medlemsforum" style={{ textDecoration: "none" }}>
-            <Box component="span" sx={heroLinkSx}>
-              Medlemsforum
-            </Box>
-          </Link>
-        </Box>
       </Box>
       <Box
         sx={{
@@ -165,6 +170,7 @@ function HeroSection() {
 const MISSION_LINKS = [
   { href: "/foreningen", label: "Så fungerar genbanken" },
   { href: "/bli-genbanksbesattning", label: "Bli genbanksbesättning" },
+  { href: "/kontakt", label: "Köpa kanin" },
 ];
 
 function MissionSection() {
@@ -419,13 +425,13 @@ const MEMBER_BENEFITS: {
     title: "Medlemsforum",
     text: "Fråga och jämför med andra uppfödare.",
     href: "/medlemsforum",
-    cta: "Till forumet",
+    cta: "Läs mer",
   },
   {
     title: "Stamboken Online",
     text: "Registrera kaniner, kullar och härstamning.",
     href: "/stamboken-online",
-    cta: "Till Stamboken",
+    cta: "Läs mer",
   },
 ];
 
@@ -516,7 +522,11 @@ function MemberSection() {
                   </Typography>
                 </Box>
                 {b.href && (
-                  <Link href={b.href} style={{ textDecoration: "none" }}>
+                  <Link
+                    href={b.href}
+                    aria-label={`${b.cta} om ${b.title}`}
+                    style={{ textDecoration: "none" }}
+                  >
                     <Box
                       component="span"
                       sx={{

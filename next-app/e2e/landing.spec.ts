@@ -20,15 +20,18 @@ test.describe("Landing page sections", () => {
 
     const hero = page.locator(".landing-hero");
     await expect(hero.getByText(/200 kr om året/)).toBeVisible();
-    await expect(
-      hero.getByRole("link", { name: "Medlemsforum" }),
-    ).toHaveAttribute("href", "/medlemsforum");
+    for (const [name, href] of [
+      ["Logga in", "/stamboken/min-besattning"],
+      ["Medlemsforum", "/medlemsforum"],
+      ["Kontakt", "/kontakt"],
+    ]) {
+      await expect(
+        hero.getByRole("link", { name, exact: true }),
+      ).toHaveAttribute("href", href);
+    }
 
     await expect(
       page.getByRole("link", { name: /bli medlem/i }).first(),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: /stamboken online/i }).first(),
     ).toBeVisible();
   });
 
@@ -41,6 +44,18 @@ test.describe("Landing page sections", () => {
     await expect(
       page.getByRole("link", { name: /Så fungerar genbanken/ }),
     ).toHaveAttribute("href", "/foreningen");
+    await expect(
+      page.getByRole("link", { name: /Köpa kanin/ }),
+    ).toHaveAttribute("href", "/kontakt");
+  });
+
+  test("member list links say where they lead", async ({ page }) => {
+    await expect(
+      page.getByRole("link", { name: "Läs mer om Medlemsforum" }),
+    ).toHaveAttribute("href", "/medlemsforum");
+    await expect(
+      page.getByRole("link", { name: "Läs mer om Stamboken Online" }),
+    ).toHaveAttribute("href", "/stamboken-online");
   });
 
   test("breeds section renders with both breeds", async ({ page }) => {
