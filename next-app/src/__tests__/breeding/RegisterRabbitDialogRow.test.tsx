@@ -274,6 +274,86 @@ describe("RegisterRabbitDialog litter renumbering", () => {
     ).toBe(false);
   }, 20000);
 
+  // #490: after the renumber the paper's number is checked again, so the dialog shows the litter's new number
+  it("checks the paper's number again after the renumber", async () => {
+    const check = (stamboken: string) => ({
+      success: true,
+      data: {
+        stamboken_number: stamboken,
+        paper_number: "G1-2521",
+        status: stamboken === "G1-2521" ? "match" : "conflict",
+        conflicts: [],
+        choices: [],
+        actions: [],
+      },
+    });
+    checkIndividualNumber.mockResolvedValue(check("G1-25101"));
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "litter_order_conflict",
+    });
+    checkLitterOrder.mockResolvedValue({
+      success: true,
+      data: {
+        consistent: false,
+        conflicts: [
+          {
+            breeding_id: 4,
+            current_litter_number: 10,
+            suggested_litter_number: 2,
+            birth_date: "2025-02-15",
+          },
+        ],
+      },
+    });
+    renumberLitters.mockResolvedValue({ success: true, data: {} });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        bunny={{
+          id: 9,
+          breeding_id: 4,
+          slot_order: 1,
+          observed_sex: "female",
+          observed_color: "Viltgrå",
+          label: null,
+          notes: null,
+          fate: "undecided",
+          provisional_number: "G1-25101",
+          individual: null,
+        }}
+        breeding={{
+          id: 4,
+          litter_size: 4,
+          litter_size6w: 4,
+          birth_date: "2025-02-15",
+        }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.mouseDown(screen.getByText("Digitalt"));
+    fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2521" } },
+    );
+    await screen.findByText("G1-25101");
+    checkIndividualNumber.mockResolvedValue(check("G1-2521"));
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Ja, numrera om och registrera",
+      }),
+    );
+    await waitFor(() => expect(checkIndividualNumber).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("G1-2521")).toBeTruthy();
+  }, 20000);
+
   // #490: the dialog from a registration knows the herd and leaves registered rabbits to the genebank manager
   it("leaves the renumber to the genebank manager when the owner may not confirm", async () => {
     promoteBunny.mockResolvedValue({

@@ -701,6 +701,12 @@ export function RegisterRabbitDialog({
             () => null,
           )
         : null;
+    if (result?.success) {
+      // the litter's number changed: the paper's check and the suggestion are read again, as after an unlock
+      setNumberCheck(null);
+      setLitterVersion((v) => v + 1);
+      void fetchSuggestion();
+    }
     if (
       result?.success &&
       data.conflicts.some((c) => (c.rabbits ?? []).length > 0)
