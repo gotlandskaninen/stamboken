@@ -7,11 +7,18 @@ interface Props {
   content: any;
   /** The first block on the page starts without a rule above it. */
   first?: boolean;
+  /** Section ids unique on the whole page, from sectionIds() in RenderBlocks. */
+  ids?: Array<string | undefined>;
 }
 
 export interface TextSection {
   title: string | null;
   children: any[];
+}
+
+// The text of a node with its nested inline nodes, such as a link.
+function textOf(node: any): string {
+  return node.text ?? (node.children ?? []).map(textOf).join("");
 }
 
 // One section per h2. What stands before the first h2 is a section without
@@ -21,7 +28,7 @@ export function splitSections(content: any): TextSection[] {
   for (const node of content?.root?.children ?? []) {
     if (node.type === "heading" && node.tag === "h2") {
       sections.push({
-        title: (node.children ?? []).map((c: any) => c.text ?? "").join(""),
+        title: textOf(node),
         children: [],
       });
     } else {
@@ -32,19 +39,56 @@ export function splitSections(content: any): TextSection[] {
   return sections;
 }
 
+// An id from the heading, so that a link can jump to the section:
+// "När du köper en kanin" gives "nar-du-koper-en-kanin".
+export function sectionId(title: string): string {
+  return title
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+// Ids for the h2s of a page in order. A repeated heading gets "-2", "-3",
+// and a heading of only "?" or an emoji gets none rather than id="".
+export function sectionIds(
+  titles: Array<string | null>,
+  used: Set<string>,
+): Array<string | undefined> {
+  return titles.map((title) => {
+    const base = title ? sectionId(title) : "";
+    if (!base) return undefined;
+    let id = base;
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+    used.add(id);
+    return id;
+  });
+}
+
 // Each section is a ruled row: on desktop the heading stands in the margin
 // column and the text beside it, on phones the heading sits above the text.
-export function RichTextBlockComponent({ content, first = false }: Props) {
+export function RichTextBlockComponent({ content, first = false, ids }: Props) {
   if (!content) return null;
+  const sections = splitSections(content);
+  const sectionIdList =
+    ids ??
+    sectionIds(
+      sections.map((s) => s.title),
+      new Set(),
+    );
 
   return (
     <>
-      {splitSections(content).map((section, i) => (
+      {sections.map((section, i) => (
         <Box
           key={i}
           component="section"
+          id={sectionIdList[i]}
           sx={{
             ...TEXT_ROW,
+            // Clears the sticky site header when a link jumps here.
+            scrollMarginTop: "72px",
             rowGap: 3,
             py: { xs: 7, md: 9 },
             ...(first && i === 0
@@ -83,10 +127,11 @@ export function RichTextBlockComponent({ content, first = false }: Props) {
                 lineHeight: 1.7,
                 fontSize: { xs: "1rem", md: "1.05rem" },
               },
-              "& ul": { mt: 0, mb: 2, pl: 5 },
+              "& ul, & ol": { mt: 0, mb: 2, pl: 5 },
               "& li": { mb: 1 },
               "& > :last-child": { mb: 0 },
-              "& a": { color: "primary.main" },
+              // A long e-mail address breaks instead of widening a phone screen.
+              "& a": { color: "primary.main", overflowWrap: "anywhere" },
             }}
           >
             <RichText

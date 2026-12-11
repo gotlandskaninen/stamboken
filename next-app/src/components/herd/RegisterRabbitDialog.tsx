@@ -189,6 +189,17 @@ const storage = {
   },
 };
 
+interface RowAsk {
+  entry: NonNullable<IndividualNumberSuggestion["rows"]>[number];
+  sexDiff: boolean;
+  colorDiff: boolean;
+  fateDiff: boolean;
+  /** The answer to a number conflict that the question interrupts */
+  resolution?: NumberResolution;
+  /** The individual number the registration will send, shown in the question */
+  number: string;
+}
+
 const isSex = (s: string | null | undefined): s is "male" | "female" =>
   s === "male" || s === "female";
 
@@ -273,6 +284,8 @@ export function RegisterRabbitDialog({
   // What the paper says, typed by the breeder before Stamboken's number is shown; never prefilled
   const [paperNumber, setPaperNumber] = useState("");
   const [numberCheck, setNumberCheck] = useState<NumberCheck | null>(null);
+  // Row mode: the number the dialog shows and sends; a number_changed refusal brings the row's current one
+  const [rowNumber, setRowNumber] = useState(bunny?.provisional_number ?? null);
   const [conflict, setConflict] = useState<NumberCheck | null>(null);
   const [litterSize6w, setLitterSize6w] = useState("");
   const paper = certificateType === "paper";
@@ -295,6 +308,10 @@ export function RegisterRabbitDialog({
   const [litterUnlockOpen, setLitterUnlockOpen] = useState(false);
   // Bumped when the litter number changes: the paper's check is asked again
   const [litterVersion, setLitterVersion] = useState(0);
+  // The kullista row that holds the number has other details: asked before it is replaced
+  const [rowAsk, setRowAsk] = useState<RowAsk | null>(null);
+  // The row and number the user already said yes to: not asked again after a number conflict
+  const confirmedRow = useRef<string | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<number | null>(null);
   const [renumber, setRenumber] = useState<RenumberFlow<ConflictState>>({
     phase: "closed",
@@ -402,7 +419,8 @@ export function RegisterRabbitDialog({
   }, [open, herdId]);
 
   // Paper: Stamboken's number for what the paper says (the dry run), shown once it is typed
-  useEffect(() => {
+  const checkReq = useRef(0);
+  const runNumberCheck = useCallback(async () => {
     const litter = breedingId
       ? { breeding_id: breedingId }
       : motherNumber && fatherNumber && birthDateIso
@@ -412,24 +430,19 @@ export function RegisterRabbitDialog({
             birth_date: birthDateIso,
           }
         : null;
-    if (!open || !paper || !paperNumberReady || litter === null) return;
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      const result = await checkIndividualNumber(
-        {
-          ...litter,
-          paper_number: paperNumber.trim(),
-        },
-        mode,
-      );
-      if (!cancelled) setNumberCheck(result.success ? result.data : null);
-    }, 400);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    if (!paper || !paperNumberReady || litter === null) return;
+    const req = ++checkReq.current;
+    const result = await checkIndividualNumber(
+      {
+        ...litter,
+        paper_number: paperNumber.trim(),
+        ...(bunny ? { bunny_id: bunny.id } : {}),
+      },
+      mode,
+    );
+    if (req === checkReq.current)
+      setNumberCheck(result.success ? result.data : null);
   }, [
-    open,
     paper,
     paperNumber,
     paperNumberReady,
@@ -437,9 +450,18 @@ export function RegisterRabbitDialog({
     motherNumber,
     fatherNumber,
     birthDateIso,
+    bunny,
     mode,
     litterVersion,
   ]);
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(runNumberCheck, 400);
+    return () => {
+      clearTimeout(timer);
+      checkReq.current++; // an answer still on its way is for an older paper number
+    };
+  }, [open, runNumberCheck]);
 
   // A litter's count alive at 6 weeks is asked for when missing or only preliminary: the certificate's replaces it
   const needsCount =
@@ -482,6 +504,9 @@ export function RegisterRabbitDialog({
     setSelectedPosition(null);
   };
 
+  // Captured once at mount, as the litter list does: the age in a refusal needs no clock tick
+  const [nowMs] = useState(Date.now);
+
   // What the server's refusal says: its Swedish sentence where nothing here words it better
   const translateError = (raw: string, title?: string): string => {
     switch (title || raw) {
@@ -496,14 +521,12 @@ export function RegisterRabbitDialog({
         if (!Number.isNaN(birthMs)) {
           const days = Math.max(
             0,
-            42 - Math.floor((Date.now() - birthMs) / 86400000),
+            42 - Math.floor((nowMs - birthMs) / 86400000),
           );
           return t("litterRoster.registerDisabledAge", { days });
         }
         return t("litterRoster.registerTooYoung");
       }
-      case "out_of_order":
-        return t("litterRoster.registerOutOfOrder");
       case "sex_required":
         return t("addRabbit.errorSexRequired");
       case "color_required":
@@ -519,9 +542,33 @@ export function RegisterRabbitDialog({
     }
   };
 
+  // The number that would be assigned right now (suggested or manually picked);
+  // on paper Stamboken's number for what the paper says, never before it is typed
+  const showUnlocked = unlocked && !paper;
+  const previewNumber = (() => {
+    if (bunny)
+      return paper ? (numberCheck?.stamboken_number ?? null) : rowNumber;
+    if (!suggestion) return null;
+    if (paper) return numberCheck?.stamboken_number ?? null;
+    if (showUnlocked && selectedPosition != null) {
+      // Compose locally from prefix knowledge: suggestion.suggested has format "{prefix}{pos}"
+      // but if no suggested position exists we have no prefix. Strip last digit from any used position number.
+      const sample = suggestion.suggested;
+      if (sample) {
+        return sample.slice(0, -1) + selectedPosition;
+      }
+      return null;
+    }
+    return suggestion.suggested;
+  })();
+
+  // The resubmit after "Numrera om": the litter's number changed, so the number shown before it is not checked
+  const afterRenumber = useRef(false);
   const doRegister = async (
     resolution?: NumberResolution,
   ): Promise<boolean> => {
+    const checkNumber = !afterRenumber.current;
+    afterRenumber.current = false;
     setError(null);
     setExistingNumber(null);
     // One key per registration, saved before the call: a retry after a lost answer reuses it, so the server
@@ -551,6 +598,7 @@ export function RegisterRabbitDialog({
             bunny.id,
             {
               ...fields,
+              ...(checkNumber ? { expected_number: rowNumber } : {}),
               sex: sex || undefined,
               litter_size: needsBorn ? Number(litterSize) : undefined,
             },
@@ -575,6 +623,15 @@ export function RegisterRabbitDialog({
               sex: sex || null,
               // A paper certificate takes the paper's position (the API decides)
               position: unlocked && !paper ? selectedPosition : undefined,
+              // the row and, for a digital certificate, the number the dialog showed
+              ...(suggestion
+                ? { expected_row: targetRow(resolution)?.id ?? 0 }
+                : {}),
+              ...(suggestion && !paper && previewNumber
+                ? checkNumber
+                  ? { expected_number: previewNumber }
+                  : {}
+                : {}),
               without_photo_reason: withoutPhotoReason,
             },
             mode,
@@ -617,6 +674,16 @@ export function RegisterRabbitDialog({
     setConflict(null);
     // the mating changed since it was named: show the current one before the user saves again
     if (result.errorTitle === "mating_changed") await fetchSuggestion();
+    if (result.errorTitle === "row_changed") {
+      await fetchSuggestion();
+      await runNumberCheck(); // the paper's answer may have named the row that moved
+    }
+    if (!rowMode && result.errorTitle === "number_changed")
+      await fetchSuggestion();
+    if (rowMode && result.errorTitle === "number_changed") {
+      if (result.errorNumber) setRowNumber(result.errorNumber);
+      await runNumberCheck();
+    }
     if (result.errorTitle === "litter_order_conflict" && breeding?.birth_date) {
       const year = Number(String(breeding.birth_date).substring(0, 4));
       // The server answers the renumber's own list for this litter, in the litter's own year (#397)
@@ -664,7 +731,70 @@ export function RegisterRabbitDialog({
     return false;
   };
 
-  const handleSubmit = (resolution?: NumberResolution) => {
+  // Without a named row: the row that holds the number the rabbit will get, if its details differ
+  // The kullista row (if any) that holds the position the rabbit will get
+  const targetRow = (resolution?: NumberResolution) => {
+    const stamboken = numberCheck?.stamboken_number;
+    const paperPos = Number(paperNumber.trim().slice(-1));
+    // A number conflict was answered: the row is the one that number stands on
+    const accepted = resolution
+      ? resolution.choice === "use_stamboken_number"
+        ? resolution.expected_number
+        : paperNumber.trim()
+      : null;
+    const pos = accepted
+      ? Number(accepted.slice(-1))
+      : showUnlocked && selectedPosition != null
+        ? selectedPosition
+        : paper
+          ? stamboken
+            ? Number(stamboken.slice(-1))
+            : suggestion?.available_positions.includes(paperPos)
+              ? paperPos
+              : suggestion?.suggested_position
+          : suggestion?.suggested_position;
+    return suggestion?.rows?.find((r) => r.position === pos);
+  };
+
+  const rowMismatch = (resolution?: NumberResolution): RowAsk | null => {
+    const entry = targetRow(resolution);
+    if (!entry) return null;
+    const sexDiff = !!entry.observed_sex && entry.observed_sex !== sex;
+    const colorDiff =
+      !!entry.observed_color &&
+      entry.observed_color.trim().toLowerCase() !== color.trim().toLowerCase();
+    const fateDiff = entry.fate !== "undecided";
+    // The number the registration sends: the accepted one, the paper check's, or the row's in this litter
+    // (before the paper check has answered, the paper's own number: an unnumbered litter takes its litter from it)
+    const paperNo = paperNumber.trim();
+    const number =
+      (resolution?.choice === "use_stamboken_number"
+        ? resolution.expected_number
+        : resolution
+          ? paperNo
+          : paper
+            ? (numberCheck?.stamboken_number ??
+              (paperNo.slice(-1) === String(entry.position) ? paperNo : null))
+            : null) ??
+      (suggestion?.suggested ?? previewNumber ?? "").slice(0, -1) +
+        entry.position;
+    return sexDiff || colorDiff || fateDiff
+      ? { entry, sexDiff, colorDiff, fateDiff, resolution, number }
+      : null;
+  };
+
+  const handleSubmit = (resolution?: NumberResolution, rowChecked = false) => {
+    if (!rowMode && !rowChecked) {
+      const mismatch = rowMismatch(resolution);
+      if (
+        mismatch &&
+        confirmedRow.current !==
+          `${mismatch.entry.id}:${mismatch.number}:${sex}:${color}`
+      ) {
+        setRowAsk(mismatch);
+        return;
+      }
+    }
     startTransition(async () => {
       await doRegister(resolution);
     });
@@ -704,7 +834,7 @@ export function RegisterRabbitDialog({
     if (result?.success || (fresh?.success && fresh.data.consistent)) {
       // the litter's number changed: the paper's check and the suggestion are read again, as after an unlock,
       // and the position the user chose stays when the litter still has it free
-      const kept = showUnlocked ? selectedPosition : null;
+      const kept = unlocked && !paper ? selectedPosition : null;
       setNumberCheck(null);
       setLitterVersion((v) => v + 1);
       const next = await fetchSuggestion(); // before the registration goes on: it would replace its error
@@ -720,7 +850,8 @@ export function RegisterRabbitDialog({
       setRenumber({ phase: "done", data });
     } else if (result?.success || (fresh?.success && fresh.data.consistent)) {
       setRenumber({ phase: "closed" });
-      handleSubmit();
+      afterRenumber.current = true;
+      handleSubmit(undefined, true);
     } else if (fresh?.success) {
       // The new list, renumbered on the next confirm
       setRenumber({
@@ -787,7 +918,8 @@ export function RegisterRabbitDialog({
   // Back on a phone: from a question to the form, with what was typed; from the form out
   const leave = useBackStep(() => {
     if (isPending || renumber.phase === "renumbering") return true;
-    if (conflict) setConflict(null);
+    if (rowAsk) setRowAsk(null);
+    else if (conflict) setConflict(null);
     else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
     else if (renumber.phase === "done") closeRenumber();
     else if (unlockDialogOpen) setUnlockDialogOpen(false);
@@ -809,28 +941,6 @@ export function RegisterRabbitDialog({
     breeding?.mother_name || breeding?.mother || t("pedigree.unknown");
   const fatherDisplay =
     breeding?.father_name || breeding?.father || t("pedigree.unknown");
-
-  // The number that would be assigned right now (suggested or manually picked);
-  // on paper Stamboken's number for what the paper says, never before it is typed
-  const showUnlocked = unlocked && !paper;
-  const previewNumber = (() => {
-    if (bunny)
-      return paper
-        ? (numberCheck?.stamboken_number ?? null)
-        : bunny.provisional_number;
-    if (!suggestion) return null;
-    if (paper) return numberCheck?.stamboken_number ?? null;
-    if (showUnlocked && selectedPosition != null) {
-      // Compose locally from prefix knowledge: suggestion.suggested has format "{prefix}{pos}"
-      // but if no suggested position exists we have no prefix. Strip last digit from any used position number.
-      const sample = suggestion.suggested;
-      if (sample) {
-        return sample.slice(0, -1) + selectedPosition;
-      }
-      return null;
-    }
-    return suggestion.suggested;
-  })();
 
   // "Lås upp kullnumret" (#490): a litter that exists and has a number, not from a row. Also on paper: the
   // genebank manager registers on paper in a member's herd, and only they may change it once rabbits are registered.
@@ -1153,9 +1263,7 @@ export function RegisterRabbitDialog({
                     letterSpacing: 0.5,
                   }}
                 >
-                  {rowMode && !paper
-                    ? t("litterRoster.provisionalNumber")
-                    : t("addRabbit.individualNumber")}
+                  {t("addRabbit.individualNumber")}
                 </Typography>
                 <Typography
                   variant="body1"
@@ -1653,6 +1761,72 @@ export function RegisterRabbitDialog({
           }}
           onClose={() => setLitterUnlockOpen(false)}
         />
+      )}
+
+      {/* Another row's details: Registrera ändå replaces its sex and colour */}
+      {rowAsk && (
+        <Dialog
+          open
+          onClose={() => setRowAsk(null)}
+          aria-labelledby="row-ask-title"
+        >
+          <DialogTitle id="row-ask-title">
+            {t("addRabbit.rowTitle")}
+          </DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              {t("addRabbit.rowHolds", {
+                number: rowAsk.number,
+                row: rowAsk.entry.row,
+                kit: rowAsk.entry.label || t("addRabbit.rowKit"),
+                sex: rowAsk.entry.observed_sex
+                  ? ` (${t(rowAsk.entry.observed_sex === "male" ? "litterRoster.kitMale" : "litterRoster.kitFemale")})`
+                  : "",
+              })}
+            </DialogContentText>
+            {rowAsk.sexDiff && (
+              <DialogContentText>
+                {t(
+                  sex === "male"
+                    ? "addRabbit.rowSexMale"
+                    : "addRabbit.rowSexFemale",
+                )}
+              </DialogContentText>
+            )}
+            {rowAsk.colorDiff && (
+              <DialogContentText>
+                {t("addRabbit.rowColor", { color })}
+              </DialogContentText>
+            )}
+            {rowAsk.fateDiff && (
+              <DialogContentText>
+                {t("addRabbit.rowFate", {
+                  row: rowAsk.entry.row,
+                  fate: t(`bunny.fate.${rowAsk.entry.fate}`).toLowerCase(),
+                })}
+              </DialogContentText>
+            )}
+            <DialogContentText>
+              {t("addRabbit.rowReplace", { row: rowAsk.entry.row })}
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setRowAsk(null)} variant="outlined">
+              {t("addRabbit.cancel")}
+            </Button>
+            <Button
+              variant="contained"
+              onClick={() => {
+                const { resolution } = rowAsk;
+                confirmedRow.current = `${rowAsk.entry.id}:${rowAsk.number}:${sex}:${color}`;
+                setRowAsk(null);
+                handleSubmit(resolution, true);
+              }}
+            >
+              {t("addRabbit.rowYes")}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
 
       {/* Global info-popover for per-field help texts */}

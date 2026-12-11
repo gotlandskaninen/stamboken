@@ -565,29 +565,31 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
         response = self._promote(bunny, paper_number="G1-2512", litter_size6w=4)
         self.assertEqual((response.status_code, response.get_json()["title"]), (409, "number_conflict"))
         self._assert_nothing_written(before)  # litter_size6w still unset
-        resolution = {"expected_number": "G1-2522", "choice": "use_stamboken_number"}
+        resolution = {"expected_number": "G1-2521", "choice": "use_stamboken_number"}  # the row's own (#454)
         response = self._promote(bunny, paper_number="G1-2512", litter_size6w=4, resolution=resolution)
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(db.Breeding.get_by_id(self.litter.id).litter_size6w, 4)
 
-    def test_promote_takes_the_papers_free_position(self):
+    def test_promote_with_another_free_position_on_the_paper_is_a_conflict(self):
+        """A named row's Stamboken number is its own (#454), not the paper's free position."""
         first, _second = self._roster()
         self._login()
         response = self._promote(first, paper_number="G1-2523")
-        self.assertEqual(response.status_code, 201, response.get_json())
-        self.assertEqual(response.get_json()["individual"]["number"], "G1-2523")
+        problem = response.get_json()
+        self.assertEqual((response.status_code, problem["stamboken_number"]), (409, "G1-2521"))
+        self.assertEqual(self._kinds(problem), ["position"])
 
     def test_promote_conflict_writes_nothing_then_the_choice_registers(self):
         first, _second = self._roster()
         self._login()
         before = self._written()
         response = self._promote(first, paper_number="G1-2512")
-        self.assertEqual((response.status_code, self._kinds(response.get_json())), (409, ["litter"]))
+        self.assertEqual((response.status_code, self._kinds(response.get_json())), (409, ["litter", "position"]))
         self.assertEqual(self._written(), before)
         self.assertEqual(db.Bunny.get_by_id(first.id).fate, "undecided")
-        resolution = {"expected_number": "G1-2522", "choice": "use_stamboken_number"}
+        resolution = {"expected_number": "G1-2521", "choice": "use_stamboken_number"}
         response = self._promote(first, paper_number="G1-2512", resolution=resolution)
-        self.assertEqual((response.status_code, response.get_json()["individual"]["number"]), (201, "G1-2522"))
+        self.assertEqual((response.status_code, response.get_json()["individual"]["number"]), (201, "G1-2521"))
         self.assertEqual(db.IndividualCommand.get().before, {"paper_number": "G1-2512"})
 
     def test_promote_a_taken_paper_position_is_position(self):

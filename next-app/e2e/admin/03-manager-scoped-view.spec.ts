@@ -47,8 +47,7 @@ test.describe("manager scoped herd view", () => {
     });
     await expect(search).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
-    await search.fill("G");
-    await page.getByRole("button", { name: "Filtrera" }).click();
+    await search.fill("G"); // the list follows the typing (#467)
     await expect(page).toHaveURL(/[?&]q=G/);
     await expect(
       page.getByRole("link", { name: /^G\d+/ }).first(),

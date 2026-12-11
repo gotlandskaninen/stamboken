@@ -189,7 +189,7 @@ class TestKeptUnregisteredNotAKeeper(DatabaseTest):
         )
 
     def test_unregistered_fates_do_not_block_higher_slot_promote(self):
-        """A slot_1 kept_/sold_unregistered must NOT cause a 409 when promoting slot_2."""
+        """A slot_1 kept_/sold_unregistered must NOT cause a 409 when promoting slot_2, which keeps its own number."""
         self._check_promote_slot2("kept_unregistered")
 
     def test_sold_unregistered_does_not_block_higher_slot_promote(self):
@@ -208,17 +208,17 @@ class TestKeptUnregisteredNotAKeeper(DatabaseTest):
             paper_certificate="PAP-1",
             paper_number=paper_number_for(b2.id),
         )
-        self.assertEqual(ind.number, f"{self.herds[0].herd}-2511")
+        self.assertEqual(ind.number, f"{self.herds[0].herd}-2512")
 
-    def test_kept_unregistered_does_not_consume_provisional_slot(self):
-        """slot_1 kept_unregistered → slot_2 provisional must be prefix+1, not prefix+2."""
+    def test_kept_unregistered_keeps_its_number_and_slot_2_its_own(self):
+        """slot_1 kept_unregistered holds prefix+1 unused, so slot_2 keeps prefix+2 (#454)."""
         from utils.individual_number_v2 import provisional_number
 
         litter = self._litter()
         db.Bunny.create(breeding=litter, slot_order=1, fate="kept_unregistered")
         b2 = db.Bunny.create(breeding=litter, slot_order=2)
         prov = provisional_number(litter, b2)
-        self.assertEqual(prov, f"{self.herds[0].herd}-2511")
+        self.assertEqual(prov, f"{self.herds[0].herd}-2512")
 
 
 class TestPromoteConcurrency(DatabaseTest):

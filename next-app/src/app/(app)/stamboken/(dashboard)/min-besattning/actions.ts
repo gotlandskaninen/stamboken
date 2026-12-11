@@ -263,6 +263,10 @@ export interface NumberCheckHolder {
   litter_number: number | null;
   litter: string | null;
   contactable?: boolean;
+  /** A position no rabbit has: the kullista row that holds it (its Nr), or free */
+  row?: number;
+  label?: string | null;
+  free?: boolean;
 }
 
 export interface NumberCheck {
@@ -304,7 +308,12 @@ export async function checkIndividualNumber(
   data: (
     | { breeding_id: number }
     | { mother: string; father: string; birth_date: string }
-  ) & { paper_number: string; paper_certificate?: string },
+  ) & {
+    paper_number: string;
+    paper_certificate?: string;
+    /** A row of the litter list: Stamboken's number is that row's */
+    bunny_id?: number;
+  },
   env: Mode,
 ): Promise<ActionResult<NumberCheck>> {
   try {
@@ -345,6 +354,10 @@ export async function registerIndividual(
     open_mating_id?: number | null;
     /** One per registration: a retry after a lost answer finds its rabbit instead of making another */
     registration_key?: string;
+    /** The kullista row (bunny id, 0 for none) the dialog thinks holds the number: another one is a 409 row_changed */
+    expected_row?: number;
+    /** A digital certificate: the number the dialog showed; another one is a 409 number_changed */
+    expected_number?: string;
   },
   env: Mode,
 ): Promise<
@@ -434,6 +447,17 @@ export interface IndividualNumberSuggestion {
   litter_number_pending?: boolean;
   /** Lägg till kanin: the parents' open mating that will get the birth (#352). */
   open_mating?: { id: number; breed_date: string };
+  /** The kullista's open rows that hold a number; `row` is the row's Nr */
+  rows?: {
+    /** The bunny id of the row */
+    id: number;
+    position: number;
+    row: number;
+    label: string | null;
+    observed_sex: string | null;
+    observed_color: string | null;
+    fate: RosterBunny["fate"];
+  }[];
 }
 
 export async function suggestIndividualNumber(
@@ -593,17 +617,24 @@ export interface RosterBunny {
 }
 
 // unlisted: the litter's rabbits without a roster row (migrated, or added with "Lägg till kanin")
-export async function getLitterRoster(
-  breedingId: number,
-): Promise<
-  ActionResult<RosterBunny[]> & { unlisted?: Record<string, unknown>[] }
+export async function getLitterRoster(breedingId: number): Promise<
+  ActionResult<RosterBunny[]> & {
+    unlisted?: Record<string, unknown>[];
+    full?: boolean;
+  }
 > {
   try {
     const result = await fetchApi<{
       roster: RosterBunny[];
       unlisted: Record<string, unknown>[];
+      full?: boolean;
     }>(`/v2/breeding/${breedingId}/roster`);
-    return { success: true, data: result.roster, unlisted: result.unlisted };
+    return {
+      success: true,
+      data: result.roster,
+      unlisted: result.unlisted,
+      full: !!result.full,
+    };
   } catch (e) {
     if (e instanceof ApiError) {
       return { success: false, error: e.detail };
@@ -680,13 +711,21 @@ export async function reorderRoster(
   breedingId: number,
   order: number[],
   env: Mode,
-): Promise<ActionResult<RosterBunny[] | null>> {
+  /** The ids of the registered rows the client shows: another set is a 409 roster_changed */
+  seenRegistered?: number[],
+  /** Apply the order as sent: registered rows are not pinned (undo of a delete) */
+  restore?: boolean,
+): Promise<ActionResult<RosterBunny[] | null> & { errorTitle?: string }> {
   try {
     const result = await fetchApi<{ roster: RosterBunny[] }>(
       `/v2/breeding/${breedingId}/roster/reorder`,
       {
         method: "POST",
-        body: JSON.stringify({ order }),
+        body: JSON.stringify({
+          order,
+          seen_registered: seenRegistered,
+          ...(restore ? { restore: true } : {}),
+        }),
         expectedMode: env,
       },
     );
@@ -696,7 +735,7 @@ export async function reorderRoster(
     };
   } catch (e) {
     if (e instanceof ApiError) {
-      return { success: false, error: e.detail };
+      return { success: false, error: e.detail, errorTitle: e.title };
     }
     return { success: false, error: "unexpected_error" };
   }
@@ -739,6 +778,8 @@ export async function patchBunny(
 }
 
 export interface PromotePayload {
+  /** The number the dialog showed: the server refuses (number_changed) if the row's number moved */
+  expected_number?: string | null;
   certificate_type: "paper" | "digital";
   paper_certificate?: string;
   paper_number?: string;

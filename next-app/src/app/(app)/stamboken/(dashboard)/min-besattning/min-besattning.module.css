@@ -462,8 +462,9 @@
   color: var(--sb-skog);
   font-weight: 500;
 }
-.mb-ledger-num.is-provisional em {
-  color: var(--sb-ink-4);
+.mb-ledger-num.is-unused {
+  text-decoration: line-through;
+  text-decoration-color: var(--sb-lera);
 }
 .mb-ledger-name {
   display: flex;

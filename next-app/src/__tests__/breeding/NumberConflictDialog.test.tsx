@@ -46,3 +46,23 @@ describe("NumberConflictDialog litter number conflicts", () => {
     ).toBeTruthy();
   });
 });
+
+describe("NumberConflictDialog position held by a kullista row (#454)", () => {
+  afterEach(cleanup);
+
+  it("names the kit whose row holds the paper's position", () => {
+    show(check("position", { row: 3, label: "Bo" }));
+    expect(screen.getByText(/Plats 5 hör till Bo i kullistan/)).toBeTruthy();
+    expect(screen.queryByText(/genbank du inte har åtkomst till/)).toBeNull();
+  });
+
+  it("names an unnamed kit by its Nr, and says when no kit has the position", () => {
+    show(check("position", { row: 4, label: null }));
+    expect(
+      screen.getByText(/Plats 5 hör till unge 4 i kullistan/),
+    ).toBeTruthy();
+    cleanup();
+    show(check("position", { free: true }));
+    expect(screen.getByText(/Plats 5 har ingen unge i kullistan/)).toBeTruthy();
+  });
+});
