@@ -57,6 +57,7 @@ from utils.database import ht_order_desc  # isort: skip
 from utils.database import latest_ht_per_individual  # isort: skip
 from utils.herd_contact import ContactConflict, apply_contact_patch, check_flat_fields, check_place_shown  # isort: skip
 from utils.herd_contact import contact_field, herd_contact, herd_contacts, legacy_contact_form, lock_herd  # isort: skip
+from utils.search import every_word, every_word_in, search_words, words_or_number  # isort: skip
 from utils.database import lock_individuals  # isort: skip
 from utils.database import not_voided  # isort: skip
 from utils.database import snapshot_read  # isort: skip
@@ -1549,15 +1550,9 @@ def list_all_herds(user, *also, genebank_id=None, active=None, has_owner=None, s
     owners = _herd_owner_map()
     if has_owner is not None:
         herds = [h for h in herds if (h.id in owners) == has_owner]
-    if search:
-        needle = search.strip().lower()
-        herds = [
-            h
-            for h in herds
-            if needle in (h.herd or "").lower()
-            or needle in (h.herd_name or "").lower()
-            or needle in (contact_name(h) or "").lower()
-        ]
+    words = search_words(search)
+    if words:
+        herds = [h for h in herds if every_word_in(words, h.herd, h.herd_name, contact_name(h))]
     total = len(herds)
     page = max(page, 1)
     page_size = min(max(page_size, 1), 200)
@@ -4421,10 +4416,11 @@ def list_admin_users(
         q = q.where(User.v2_prod_access == v2_prod_access)
     if active_since is not None:
         q = q.where(User.last_active >= active_since)
-    if search:
-        s = f"%{search}%"
-        match = (User.username**s) | (User.email**s) | (User.fullname**s)
-        # The account number, as "174" or "Konto 174" (what the inbox shows). ASCII digits, bounded to int4.
+    words = search_words(search)
+    if words:
+        # A word that is a number may be the account number: "174", "Anna 174".
+        match = words_or_number(words, lambda ws: every_word(ws, User.username, User.email, User.fullname), User.id)
+        # "Konto 174" and "konto174", as the inbox names an account. ASCII digits, bounded to int4.
         number = re.fullmatch(r"(?:konto\s*)?([0-9]{1,10})", search.strip(), re.IGNORECASE)
         if number and int(number[1]) <= 2_147_483_647:
             match = match | (User.id == int(number[1]))

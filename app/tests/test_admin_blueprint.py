@@ -309,6 +309,26 @@ class TestAdminUsersList(DatabaseTest):
         rows = resp.get_json()["users"]
         self.assertEqual([r["id"] for r in rows], [self.owner.id])
 
+    def test_admin_users_list_search_words_match_in_any_order(self):
+        """#467: every word must match the account, in any order and in different fields."""
+        user = da.register_user("anna.lind@example.com", "pass", username="alind")
+        user.fullname = "Anna Lind"
+        user.save()
+        self.login("admin", "pass")
+        cases = (
+            ("lind anna", True),
+            ("alind example", True),
+            ("anna bengtsson", False),
+            (f"anna {user.id}", True),  # a number word may be the account number
+            (f"{user.id} lind", True),
+            (f"anna {self.owner.id}", False),
+        )
+        for search, found in cases:
+            with self.subTest(search=search):
+                resp = self.client.get("/api/v2/admin/users", query_string={"search": search})
+                self.assertEqual(resp.status_code, 200, resp.data)
+                self.assertEqual(user.id in [r["id"] for r in resp.get_json()["users"]], found)
+
     def test_admin_users_list_search_matches_account_number(self):
         """#192: the inbox names an account without a name "Konto <id>"; both forms find it."""
         self.login("admin", "pass")

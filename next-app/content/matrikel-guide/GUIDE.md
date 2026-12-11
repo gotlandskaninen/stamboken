@@ -108,13 +108,14 @@ och **M** står medlemskapets aktiva besättningar i genbanken för gotlandskani
 och för mellerudskanin. För en organisation står organisationens namn under
 **Huvudmedlem**. **Personer** räknar dem som inte är avslutade.
 
-- **Söka:** skriv namn, e-post eller medlemsnummer i sökrutan och klicka
-  **Filtrera**.
-- **Status:** välj en status i listan och klicka **Filtrera**. **Alla** visar
+- **Söka:** skriv namn, e-post eller medlemsnummer i sökrutan. Listan visar
+  träffarna medan du skriver. Varje ord ska finnas med, i vilken ordning som
+  helst, så du kan skriva för- och efternamn tillsammans.
+- **Status:** välj en status i listan. Listan ändras direkt. **Alla** visar
   alla.
 - **Aktiv besättning:** välj **G – Gotlandskanin** eller **M –
-  Mellerudskanin** och klicka **Filtrera**. Då visas bara medlemskap med en
-  aktiv besättning i den genbanken. **Alla** visar alla.
+  Mellerudskanin**. Då visas bara medlemskap med en aktiv besättning i den
+  genbanken. **Alla** visar alla.
 - **Bläddra:** **Föregående** och **Nästa** längst ner.
 - **Öppna ett medlemskap:** klicka på raden.
 
@@ -321,9 +322,9 @@ Med **Koppla besättning** knyter du en besättning till medlemskapet. Knappen
 finns under **Besättningar** överst på medlemskapets sida.
 
 1. Klicka **Koppla besättning** och välj **Genbank**.
-2. Välj besättningen i listan. Du kan skriva en del av numret i **Filtrera på
-   besättningsnummer**. En besättning som redan är kopplad till ett medlemskap
-   går inte att välja.
+2. Välj besättningen i listan. Du kan skriva en del av numret eller namnet i
+   **Sök besättningsnummer eller namn**. En besättning som redan är kopplad
+   till ett medlemskap går inte att välja.
 3. Klicka **Visa vad kopplingen ger**. Stamboken visar vad som händer:
    - **Åtkomst som tillkommer:** till exempel att huvudmedlemmens konto blir
      besättningens innehavare och får ändra, sälja och flytta kaniner.

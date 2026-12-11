@@ -9,7 +9,14 @@ const { fetchApi, getUser } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api", () => ({ fetchApi }));
 vi.mock("@/lib/auth", () => ({ getUser }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+// The page's search params, as the client filters read them from the URL.
+let urlParams = new URLSearchParams();
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/x",
+  useSearchParams: () => urlParams,
+}));
 vi.mock("@/app/(app)/medlem/matrikel/MembershipsGridClient", () => ({
   MembershipsGridClient: () => null,
 }));
@@ -17,7 +24,7 @@ vi.mock("@/app/(app)/medlem/matrikel/MembershipsGridClient", () => ({
 afterEach(cleanup);
 
 it.each([
-  [["G", "M"], ""],
+  [["G", "M"], "G"], // a repeated key counts with its first value (#467)
   ["X", ""],
   ["M", "M"],
 ])(
@@ -25,6 +32,9 @@ it.each([
   async (raw, expected) => {
     fetchApi.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 25 });
     getUser.mockResolvedValue({ is_admin: false });
+    urlParams = new URLSearchParams(
+      [raw].flat().map((v) => ["active_herd", v as string]),
+    );
     const { container } = render(
       await MembershipsListPage({
         // A repeated ?active_herd= arrives as an array.
@@ -41,3 +51,28 @@ it.each([
     ).toBe(expected);
   },
 );
+
+it("sends no status the filter cannot show, and the field shows Alla (#467)", async () => {
+  fetchApi.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 25 });
+  getUser.mockResolvedValue({ is_admin: false });
+  urlParams = new URLSearchParams("status=okand&search=Anna&search=Bo");
+  const { container } = render(
+    await MembershipsListPage({
+      searchParams: Promise.resolve({
+        status: "okand",
+        search: ["Anna", "Bo"] as unknown as string,
+      }),
+    }),
+  );
+  const url = new URL(fetchApi.mock.calls.at(-1)![0], "http://x");
+  expect(url.searchParams.has("status")).toBe(false);
+  expect(url.searchParams.get("search")).toBe("Anna");
+  expect(
+    container.querySelector<HTMLInputElement>('input[name="status"]')!.value,
+  ).toBe("");
+  expect(
+    container.querySelector<HTMLInputElement>(
+      'form[role="search"] input[type="text"]',
+    )!.value,
+  ).toBe("Anna");
+});
