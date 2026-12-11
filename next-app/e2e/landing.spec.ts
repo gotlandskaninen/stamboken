@@ -222,7 +222,8 @@ test("the contact page shows its photo on a desktop but not on a phone", async (
   await expect
     .poll(() =>
       photo.evaluate((img: HTMLImageElement) => ({
-        src: new URL(img.currentSrc).pathname,
+        // currentSrc is empty until the browser has picked a source.
+        src: img.currentSrc ? new URL(img.currentSrc).pathname : "",
         loaded: img.complete && img.naturalWidth > 1,
       })),
     )
