@@ -425,13 +425,6 @@ button.confirmDanger:hover:not(:disabled) {
   gap: 12px;
   align-items: flex-end;
 }
-.photoThumb {
-  display: block;
-  max-width: 100%;
-  max-height: 200px;
-  border: 1px solid var(--sb-ink-3);
-  border-radius: 6px;
-}
 /* Choices with long labels, one to a line at every width (Jag avslutar min besättning) */
 .stacked .choice {
   flex: 1 1 100%;

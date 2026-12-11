@@ -23,7 +23,8 @@ import {
   type PurchasePhotosBody,
 } from "./lib";
 import { HerdPicker } from "./SoldDialog";
-import { MAX_BYTES, PhotoThumb } from "./AddRabbit";
+import { PhotoThumb } from "@/components/register/PhotoThumb";
+import { MAX_BYTES } from "./AddRabbit";
 import { prepare } from "../inskick/ny/prepare";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";

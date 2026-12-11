@@ -1,0 +1,121 @@
+import { describe, it, expect, afterEach, vi, beforeEach } from "vitest";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import "@/i18n";
+import { LitterNumberUnlockDialog } from "@/components/herd/LitterNumberUnlockDialog";
+import {
+  changeLitterNumber,
+  getLitterNumber,
+} from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+
+vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  getLitterNumber: vi.fn(),
+  changeLitterNumber: vi.fn(),
+}));
+
+const info = (over = {}) => ({
+  success: true as const,
+  data: {
+    litter_number: 1,
+    low: 1,
+    high: null,
+    registered: 0,
+    renumbered: 0,
+    may_change: true,
+    ...over,
+  },
+});
+
+const show = (onChanged = vi.fn()) =>
+  render(
+    <LitterNumberUnlockDialog
+      breedingId={7}
+      prefix="G1-24"
+      position={2}
+      onChanged={onChanged}
+      onClose={() => {}}
+    />,
+  );
+
+// "Lås upp kullnumret" (#490)
+describe("LitterNumberUnlockDialog", () => {
+  beforeEach(() => vi.mocked(changeLitterNumber).mockReset());
+  afterEach(cleanup);
+
+  it("previews the new number and saves it", async () => {
+    vi.mocked(getLitterNumber).mockResolvedValue(info());
+    vi.mocked(changeLitterNumber).mockResolvedValue({
+      success: true,
+      data: { litter_number: 3 },
+    });
+    const onChanged = vi.fn();
+    show(onChanged);
+    const field = await screen.findByLabelText("Kullnummer");
+    expect(
+      screen.getByText(
+        "1 eller högre, så att årets kullar står i födelseordning.",
+      ),
+    ).toBeTruthy();
+    const change = screen.getByRole("button", { name: "Ändra kullnumret" });
+    expect(change).toBeDisabled(); // the number it has
+    fireEvent.change(field, { target: { value: "3" } });
+    expect(screen.getByText("Kaninen får numret G1-2432.")).toBeTruthy();
+    fireEvent.click(change);
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(changeLitterNumber).toHaveBeenCalledWith(7, 3, "prod", 0);
+  });
+
+  it("refuses a number out of birth order and warns about registered rabbits", async () => {
+    vi.mocked(getLitterNumber).mockResolvedValue(
+      info({ litter_number: 2, low: 2, high: 4, registered: 2, renumbered: 2 }),
+    );
+    show();
+    const field = await screen.findByLabelText("Kullnummer");
+    fireEvent.change(field, { target: { value: "5" } });
+    expect(
+      screen.getByRole("button", { name: "Ändra kullnumret" }),
+    ).toBeDisabled();
+    fireEvent.change(field, { target: { value: "4" } });
+    expect(
+      screen.getByText(
+        "2 registrerade kaniner i kullen får nya individnummer. Uppdatera deras intyg.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Ändra kullnumret" }),
+    ).toBeEnabled();
+  });
+
+  it("names the one number that keeps the order", async () => {
+    vi.mocked(getLitterNumber).mockResolvedValue(info({ low: 1, high: 1 }));
+    show();
+    expect(
+      await screen.findByText(
+        "Bara 1, så att årets kullar står i födelseordning.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("tells an owner that the genebank manager changes it once rabbits are registered", async () => {
+    vi.mocked(getLitterNumber).mockResolvedValue(
+      info({ registered: 1, may_change: false }),
+    );
+    show();
+    expect(
+      await screen.findByText(
+        "Kullen har registrerade kaniner. Då kan bara genbanksansvarig ändra kullnumret.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Kullnummer")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Ändra kullnumret" }),
+    ).toBeNull();
+  });
+});

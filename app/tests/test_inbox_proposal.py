@@ -361,10 +361,15 @@ class TestOwnNumber(ProposalTest):
         proposal = self.propose(reading())
         self.assertEqual(self.source(proposal, "paper_number"), ("läst", "G9001-2511"))
 
+    def test_a_free_litter_number_that_fits_is_read(self):  # #490: litters in any order
+        proposal = self.propose(reading(ar_kull_individ="2521"))  # the year's first litter, numbered 2 on paper
+        self.assertEqual(self.source(proposal, "paper_number"), ("läst", "G9001-2521"))
+
     def test_a_number_its_litter_does_not_give_deviates(self):
-        proposal = self.propose(reading(ar_kull_individ="2521"))  # the year's first litter, not its second
+        self.litter("G9001", "G9004-2112", "G9004-2011", date(2025, 3, 1), [])  # kull 1, born before
+        proposal = self.propose(reading())  # the paper says kull 1
         self.assertEqual(self.source(proposal, "paper_number"), ("avviker", None))
-        self.assertEqual(proposal["fields"]["paper_number"]["registry"], "G9001-2511")
+        self.assertEqual(proposal["fields"]["paper_number"]["registry"], "G9001-2521")
 
     def test_year_digits_against_the_birth_date(self):
         proposal = self.propose(reading(ar_kull_individ="2411"))

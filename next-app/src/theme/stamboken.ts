@@ -17,6 +17,13 @@ const bodyFont =
   "'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 const monoFont = "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 
+// ButtonBase sets outline: 0, which hides the focus ring from tokens.css;
+// buttons get the same ring as links.
+const buttonFocusRing = {
+  outline: "2px solid var(--sb-skog)",
+  outlineOffset: "3px",
+};
+
 export const stambokenTheme = createTheme({
   spacing: 4,
   palette: {
@@ -189,6 +196,7 @@ export const stambokenTheme = createTheme({
           transition:
             "transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1), background 200ms cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 200ms cubic-bezier(0.2, 0.7, 0.2, 1)",
           "&:active": { transform: "translateY(1px)" },
+          "&.Mui-focusVisible": buttonFocusRing,
         },
         text: {
           color: "#1F1B16",
@@ -208,6 +216,7 @@ export const stambokenTheme = createTheme({
         // ADR-0010, 375-px-kravet: 44px tap target on touch screens.
         root: {
           "@media (pointer: coarse)": { minWidth: "44px", minHeight: "44px" },
+          "&.Mui-focusVisible": buttonFocusRing,
         },
       },
     },

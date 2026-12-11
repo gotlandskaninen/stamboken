@@ -84,7 +84,7 @@ export async function PublicNav() {
         >
           <Image
             src="/stamboken/logo.png"
-            alt="Föreningen Gotlandskaninen"
+            alt=""
             width={44}
             height={44}
             priority

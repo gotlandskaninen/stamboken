@@ -43,7 +43,7 @@ from utils.registration import finish_registration, register_rabbit
 from utils.report_code import CodeActor, actor_key
 
 from .common import check_genebank_access, json_login_required, manager_required, problem
-from .inbox import REGISTRATION_FIELDS, _each_image, _Refused, certificate_upload_refusal
+from .inbox import REGISTRATION_FIELDS, _Refused, certificate_upload_refusal, hold_photo
 from .individual_v2_create import (
     may_register_in,
     number_suggestion,
@@ -760,39 +760,25 @@ def upload_photo(herd, year):
     # held for a purchase notice, never read by the model, or for sending a bought rabbit's photos, read once sent (S7);
     # else for "Lägg till kanin": read and the queue's once Spara registers the rabbit, purged a day later if not
     held = request.args.get("syfte") if request.args.get("syfte") in inbox.PURPOSES else inbox.HELD_RABBIT
-    encoded, stored = [], []
+    # a link has no account: the item names its code, as an account would be named
+    sender, named = (None, {"access_code_id": access.code.id}) if access.code else (_actor(access), {})
 
-    def keep(image):
-        encoded.append((inbox.jpeg_bytes(image), inbox.measure(image)))
+    def recheck():  # the round row under its lock: a round closed while the photo was read is seen here
+        arsrapport.require_round_open(herd, arsrapport._lock_round(round_), access)  # pylint: disable=protected-access
 
     try:
-        # shortcut: one certificate per photo, a PDF of one page; several pages wait for a flow of several documents
-        _each_image(file, 1, keep, lambda: problem(400, "Ogiltig begäran", ONE_PAGE))  # refused before page 2
-        for data, quality in encoded:
-            stored.append((*inbox.write_jpeg(data, "original"), quality))
-        # a link has no account: the item names its code, as an account would be named
-        sender, named = (None, {"access_code_id": access.code.id}) if access.code else (_actor(access), {})
-        with DATABASE.atomic():
-            # the round row under its lock: a round closed while the photo was read is seen here
-            arsrapport.require_round_open(herd, arsrapport._lock_round(round_), access)  # pylint: disable=protected-access
-            item, documents = inbox.create_upload(
-                sender,
-                herd,
-                None,
-                stored,
-                kind="kontroll",
-                ref_type="individual",
-                held=held,
-                # the person, so an erasure finds a held photo at once
-                member=access.code.member_id if access.code else resolve_own_membership(sender),
-                **named,
-            )
+        item, documents = hold_photo(
+            file,
+            herd,
+            sender,
+            access.code.member_id if access.code else resolve_own_membership(sender),
+            held,
+            lambda: problem(400, "Ogiltig begäran", ONE_PAGE),
+            recheck,
+            **named,
+        )
     except _Refused as refused:
-        inbox.remove_files(path for path, _, _ in stored)
         return refused.response
-    except BaseException:
-        inbox.remove_files(path for path, _, _ in stored)
-        raise
     # A new list, not an append: the session saves on assignment (as open_link's)
     session["rapport_foton"] = ((session.get("rapport_foton") or []) + [[item.id, *_photo_key(access)]])[-PHOTOS_KEPT:]
     return jsonify({"item_id": item.id, "document_id": documents[0].id}), 201
@@ -827,7 +813,9 @@ def add_rabbit(herd, year):
         document = arsrapport.report_photo_document(item, herd)
 
         def bind(individual):  # in the registration's transaction: the photo, the rabbit and its receipt together
-            inbox.bind_report_photo(item, document, None if access.code else actor, individual)
+            inbox.bind_report_photo(
+                item, document, None if access.code else actor, individual, paper_number=form.get("paper_number")
+            )
             arsrapport.mail_added(herd, access, current_user, "individual", individual.id)
             created.append(individual)
 

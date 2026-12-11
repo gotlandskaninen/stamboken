@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // Manualens "Lägga till en kanin utan registrerad kull" (next-app/public/stamboken/manual/USER_MANUAL.md, del 1)
 // mot den seedade e2e-stacken. Filnamnet matchar inget mutation-/public-mönster, så
@@ -8,6 +9,8 @@ import { test, expect, type Page } from "@playwright/test";
 // (kullnumren följer födelsedatum). En ny körning mot samma seed hittar kullen från
 // första körningen och lägger nästa kanin i den: nio körningar, sedan färsk seed.
 test.setTimeout(120000);
+// a certificate photo is uploaded only by an account with v2_prod_access (#463): the same herd, promoted
+test.use({ storageState: "e2e/.auth/gk-owner-promoted.json" });
 
 const KANINER = "/stamboken/min-besattning?tab=individuals";
 const MOTHER = { name: "Visby Vera", number: "G1274-2113" };
@@ -91,6 +94,7 @@ test("Lägga till en kanin utan registrerad kull", async ({ page }) => {
       .fill(`E2E-${Date.now() % 1e10}`);
     // A paper that agrees with Stamboken: no number conflict
     await dialog.getByLabel(/Individnummer på pappret/).fill(suggested);
+    await attachCertificatePhoto(page, dialog);
   });
   await test.step('6. Klicka "Registrera"', async () => {
     await dialog

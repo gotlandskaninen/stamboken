@@ -20,6 +20,7 @@ from utils.genetics_service import fetch_pedigree_rows  # noqa: E402
 from utils.individual_number_v2 import provisional_number  # noqa: E402
 
 from tests.database_test import _USE_POSTGRES, DatabaseTest  # noqa: E402
+from tests.paper_photo import use_photo_client  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
 
 limiter.enabled = False
@@ -523,6 +524,7 @@ class TestBunnyPromote(DatabaseTest):
     def setUp(self):
         # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
         APP.config["TESTING"] = True
+        use_photo_client(self)
         self.client = APP.test_client(use_cookies=True)
         super().setUp()
 

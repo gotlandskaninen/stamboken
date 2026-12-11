@@ -20,16 +20,40 @@ test.describe("Landing page sections", () => {
 
     const hero = page.locator(".landing-hero");
     await expect(hero.getByText(/200 kr om året/)).toBeVisible();
-    await expect(
-      hero.getByRole("link", { name: "Medlemsforum" }),
-    ).toHaveAttribute("href", "/medlemsforum");
+    for (const [name, href] of [
+      ["Logga in", "/stamboken/min-besattning"],
+      ["Medlemsforum", "/medlemsforum"],
+      ["Kontakt", "/kontakt"],
+    ]) {
+      await expect(
+        hero.getByRole("link", { name, exact: true }),
+      ).toHaveAttribute("href", href);
+    }
 
     await expect(
       page.getByRole("link", { name: /bli medlem/i }).first(),
     ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: /stamboken online/i }).first(),
-    ).toBeVisible();
+  });
+
+  test("buttons show the focus ring on keyboard focus", async ({ page }) => {
+    const join = page.locator('.landing-hero a[href="/bli-medlem"]');
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press("Tab");
+      if (await join.evaluate((el) => el === document.activeElement)) break;
+    }
+    await expect(join).toBeFocused();
+    await expect(join).toHaveCSS("outline-style", "solid");
+  });
+
+  test("the menu button shows the focus ring on phones", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const menu = page.getByRole("button", { name: "Meny" });
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press("Tab");
+      if (await menu.evaluate((el) => el === document.activeElement)) break;
+    }
+    await expect(menu).toBeFocused();
+    await expect(menu).toHaveCSS("outline-style", "solid");
   });
 
   test("mission section explains the gene bank and links on", async ({
@@ -41,6 +65,18 @@ test.describe("Landing page sections", () => {
     await expect(
       page.getByRole("link", { name: /Så fungerar genbanken/ }),
     ).toHaveAttribute("href", "/foreningen");
+    await expect(
+      page.getByRole("link", { name: /Köpa kanin/ }),
+    ).toHaveAttribute("href", "/kontakt");
+  });
+
+  test("member list links say where they lead", async ({ page }) => {
+    await expect(
+      page.getByRole("link", { name: "Läs mer om Medlemsforum" }),
+    ).toHaveAttribute("href", "/medlemsforum");
+    await expect(
+      page.getByRole("link", { name: "Läs mer om Stamboken Online" }),
+    ).toHaveAttribute("href", "/stamboken-online");
   });
 
   test("breeds section renders with both breeds", async ({ page }) => {
@@ -186,7 +222,8 @@ test("the contact page shows its photo on a desktop but not on a phone", async (
   await expect
     .poll(() =>
       photo.evaluate((img: HTMLImageElement) => ({
-        src: new URL(img.currentSrc).pathname,
+        // currentSrc is empty until the browser has picked a source.
+        src: img.currentSrc ? new URL(img.currentSrc).pathname : "",
         loaded: img.complete && img.naturalWidth > 1,
       })),
     )

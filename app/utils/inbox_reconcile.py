@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
 from utils.database import AuditLog, Breeding, Herd, Individual
-from utils.inbox import can_handle, manages, paper_certificate
+from utils.inbox import DIGITAL_FORMATS, can_handle, manages, paper_certificate
 from utils.inbox_proposal import (
     _PARENTS,
     _SEXES,
@@ -42,7 +42,7 @@ from utils.inbox_proposal import (
     _Registry,
     _sex,
 )
-from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
+from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
 
 MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
 # A row's `note`: what its status was checked against, for the status column (Jonas 2026-11-30: "stämmer med vad
@@ -58,8 +58,6 @@ HIDDEN = "en kanin i en annan genbank"
 DIGITAL = "digitalt intyg"
 # A photo of a printed digital certificate: its number is a digital one, never a paper certificate (Jonas 2026-12-06).
 DIGITAL_PHOTO = "Ett foto av ett digitalt intyg sparas inte som pappersintyg: avfärda dokumentet."
-# The formats of a printed digital certificate: the old app's PDF carries the rabbit's digital number (cert_v1.py).
-DIGITAL_FORMATS = {"v1_pdf": "Utskriven PDF", "digitalt_v2": "Digitalt med QR-kod"}
 NOT_SEARCHED = (
     "Posten har ingen genbank, och individnumret pekar inte ut en genbank du arbetar i. Inget jämförs med registret."
 )
@@ -564,16 +562,6 @@ def digital_format(document):
     """Why …/spara refuses a document the handler has marked as a digital certificate, whatever is typed; or None."""
     label = DIGITAL_FORMATS.get(document.cert_format)
     return f"Formatet är {label}. {DIGITAL_PHOTO}" if label else None
-
-
-def digital_holder(value):
-    """The rabbit whose digital certificate `value` is, or None. An integer column: 0100533 and 100 533 are 100533."""
-    value = re.sub(r"\s", "", value).lstrip("0") if isinstance(value, str) else ""  # 0000100533 too
-    return (
-        Individual.get_or_none(Individual.digital_certificate == int(value))
-        if re.fullmatch(r"[0-9]{1,9}", value)
-        else None
-    )
 
 
 def digital_photo(view, value, holder):

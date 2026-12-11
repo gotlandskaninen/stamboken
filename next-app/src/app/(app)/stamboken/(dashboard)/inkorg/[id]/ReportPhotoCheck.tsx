@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { ProposalChecks } from "@/components/register/RegisterFromCertificate";
-import type { CertForm, InboxDetail, InboxDocument } from "../lib";
+import {
+  DIGITAL_FORMATS,
+  type CertForm,
+  type InboxDetail,
+  type InboxDocument,
+} from "../lib";
 import styles from "../inkorg.module.css";
 
 // The fields a report photo is checked on, in the certificate form's order and words.
@@ -38,7 +43,7 @@ const shown = (key: keyof CertForm, value: unknown) =>
  * registered, field by field, and marks where they differ: the reading's own
  * avviker against the rabbit, or a value read before the rabbit was saved
  * that is not the registered one. What was unsure says so, and the reading's
- * checks follow. The item's handler closes it with "Stämmer" or "Rättat", and
+ * checks follow. The item's handler logs "Stämmer" or "Rättat" (the masking follows), and
  * can have the photo read again.
  */
 export function ReportPhotoCheck({
@@ -49,6 +54,7 @@ export function ReportPhotoCheck({
   angleUnsaved = false,
   onCheck,
   onReinterpret,
+  onDismiss,
 }: {
   doc: InboxDocument;
   registered: NonNullable<InboxDetail["registered"]>;
@@ -59,7 +65,10 @@ export function ReportPhotoCheck({
   angleUnsaved?: boolean;
   onCheck?: (outcome: "stammer" | "rattat") => void;
   onReinterpret?: () => void;
+  /** Avfärda a photo whose stored format is a digital certificate: no check, no copy (Jonas 2026-12-08). */
+  onDismiss?: () => void;
 }) {
+  const digital = DIGITAL_FORMATS.includes(doc.cert_format ?? "");
   const fields = doc.proposal?.fields ?? {};
   const number = String(registered.paper_number ?? "");
   return (
@@ -70,7 +79,7 @@ export function ReportPhotoCheck({
         <Link href={`/stamboken/individ/${encodeURIComponent(number)}`}>
           {number}
         </Link>{" "}
-        från fotot i årsrapporten. Jämför fotot och tolkningen med det som
+        från fotot av intyget. Jämför fotot och tolkningen med det som
         registrerades.
       </p>
       {doc.interpretation_status === "vantar" && (
@@ -168,8 +177,22 @@ export function ReportPhotoCheck({
           </div>
           <p className={styles.muted}>
             Rättat: du har ändrat kaninen i Stamboken så att den stämmer med
-            intyget. Båda stänger ärendet.
+            intyget. Därefter maskar du fotot.
           </p>
+          {digital && onDismiss && (
+            <p className={styles.muted}>
+              Formatet är ett digitalt intyg, som redan finns i Stamboken. Fotot
+              blir ingen kopia.{" "}
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary sb-btn-sm"
+                disabled={pending}
+                onClick={onDismiss}
+              >
+                Avfärda
+              </button>
+            </p>
+          )}
         </>
       )}
     </div>

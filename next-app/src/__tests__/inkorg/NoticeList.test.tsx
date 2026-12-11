@@ -32,6 +32,34 @@ describe("NoticeList", () => {
     expect(screen.getByText("2026-11-15 00:30:00")).toBeInTheDocument();
   });
 
+  it("lists which photo was dismissed under a handled upload's notice (Jonas 2026-12-09)", () => {
+    const line =
+      "Intyg 2: Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte.";
+    render(
+      <NoticeList
+        unread={1}
+        notices={[
+          {
+            id: 2,
+            kind: "klar",
+            text: "Ditt inskick är behandlat",
+            lines: [line],
+            item_id: 7,
+            individual_number: null,
+            created_at: "2026-12-09T10:00:00Z",
+            read_at: null,
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole("link", {
+        name: "Ditt inskick är behandlat (ärende 7)",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
   it("opens the address review from the manager's notice", () => {
     const text =
       "E-postadressen till köparen av G1-2111 finns redan hos en annan köpare. Kontrollera adressen.";

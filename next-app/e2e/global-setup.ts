@@ -5,6 +5,15 @@ setup("authenticate as owner", async ({ page, context }) => {
   await loginAndSaveState(page, context, "owner", "e2e/.auth/gk-owner.json");
 });
 
+setup("authenticate as promoted owner", async ({ page, context }) => {
+  await loginAndSaveState(
+    page,
+    context,
+    "ownerPromoted",
+    "e2e/.auth/gk-owner-promoted.json",
+  );
+});
+
 setup("authenticate as admin", async ({ page, context }) => {
   await loginAndSaveState(page, context, "admin", "e2e/.auth/admin.json");
 });

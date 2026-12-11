@@ -38,7 +38,7 @@ export interface KullarTabProps {
     breedNotes: string;
     breedingHerd: string;
   }) => Promise<boolean>;
-  onDeleteBreeding: (id: number) => void;
+  onDeleteBreeding: (id: number) => Promise<boolean>;
   onRegisterBirth: (data: {
     breedingId: number;
     date: string;
