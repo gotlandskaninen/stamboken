@@ -22,6 +22,20 @@ const JOIN_SLUG = "bli-medlem";
 const NO_PHONE_IMAGE = new Set(["kontakt"]);
 const JOIN_ACTION = { label: "Ansök om medlemskap", href: "/ansok" };
 
+// The sales page is mostly read, but the one thing to take from it is the
+// blank bevis, so it gets the button too.
+const PAGE_ACTIONS: Record<
+  string,
+  { label: string; href: string; file?: boolean }
+> = {
+  [JOIN_SLUG]: JOIN_ACTION,
+  "kopa-och-salja": {
+    label: "Ladda ner försäljningsbeviset (PDF)",
+    href: "/api/v2/blanketter/publik/forsaljningsbevis.pdf",
+    file: true,
+  },
+};
+
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -81,7 +95,9 @@ export default async function CmsPage({ params }: Props) {
             ? BREADCRUMB_PARENTS[slug]
             : undefined
         }
-        action={slug === JOIN_SLUG ? JOIN_ACTION : undefined}
+        action={
+          Object.hasOwn(PAGE_ACTIONS, slug) ? PAGE_ACTIONS[slug] : undefined
+        }
         hideImageOnPhone={NO_PHONE_IMAGE.has(slug)}
         image={
           hasImage

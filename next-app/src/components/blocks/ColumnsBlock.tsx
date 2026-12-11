@@ -82,7 +82,13 @@ export function ColumnsBlockComponent({
             {col.content && (
               <Box
                 sx={{
-                  "& p": { mb: 1.5, lineHeight: 1.7 },
+                  // Same size as the running text in RichTextBlock.
+                  "& p, & li": {
+                    mb: 1.5,
+                    lineHeight: 1.7,
+                    fontSize: { xs: "1rem", md: "1.05rem" },
+                  },
+                  "& li": { mb: 1 },
                   // Same face and size as the section headings in RichTextBlock.
                   "& h2": {
                     mt: 6,
