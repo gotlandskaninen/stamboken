@@ -569,8 +569,9 @@ numreras om i tre lägen:
 - **Du vill numrera om själv.** Klicka **Numrera om** vid årtalet i listan. Står kullarna
   redan i födelseordning står det "Kullarna 2026 står redan i födelseordning."
 - **Inget ledigt kullnummer passar kullen du registrerar,** till exempel en kull från
-  april när kull 1 är från mars och kull 2 från maj. Dialogen **Numrera om kullarna
-  2026?** visas när du försöker registrera en unge, med raden "Innan ungen kan
+  april när kull 1 är från mars och kull 2 från maj. Med **Registrera födsel** eller
+  **+ Ny kull** sparas kullen ändå, med numret efter årets sista. Dialogen **Numrera om
+  kullarna 2026?** visas när du försöker registrera en unge, med raden "Innan ungen kan
   registreras behöver kullarna numreras i födelseordning."
 
 Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
