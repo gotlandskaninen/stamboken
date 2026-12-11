@@ -19,6 +19,7 @@ from herdbook import APP, limiter  # noqa: E402
 from utils.database import DATABASE  # noqa: E402
 
 from tests.database_test import _USE_POSTGRES, DatabaseTest  # noqa: E402
+from tests.paper_photo import use_photo_client  # noqa: E402
 
 limiter.enabled = False
 
@@ -30,6 +31,7 @@ class NumberCheckMixin:
     def setUp(self):
         # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
         APP.config["TESTING"] = True
+        use_photo_client(self)
         self.client = APP.test_client(use_cookies=True)
         super().setUp()
 

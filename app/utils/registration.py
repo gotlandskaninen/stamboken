@@ -43,6 +43,7 @@ from utils.individual_number_v2 import (
     birth_litter_number,
     check_litter_order,
     default_position,
+    digital_holder,
     lock_herd_year,
     lock_litter,
     number_check,
@@ -230,6 +231,7 @@ LITTER_REGISTERED_MEANWHILE = (
 MATING_CHANGED = "Parningen har ändrats sedan formuläret öppnades. Kontrollera uppgifterna och registrera igen."
 LITTER_NUMBERS_CHANGED = "Årets kullnummer har ändrats sedan du valde. Klicka Registrera igen."
 CERTIFICATE_UNUSABLE = "Intygsnumret kan inte användas. Kontakta genbanksansvarig."
+DIGITAL_AS_PAPER = "Numret är ett digitalt intygs nummer. Ett digitalt intyg registreras inte som pappersintyg."
 # The report's member never reads NO_LITTER_NUMBER: an older litter without a number that has rabbits (option 1).
 NO_LITTER_NUMBER_REPORT = (
     "Kullen har inget kullnummer än och redan registrerade kaniner. Välj Annan kull, eller kontakta genbanksansvarig."
@@ -820,7 +822,12 @@ def register_rabbit(
                 if known is not None:
                     return Registered(known, breeding, False, None, True)
 
-            # 5. Digital: again on the locked litter, and not on a litter count that is still preliminary
+            # 5. Digital: again on the locked litter, and not on a litter count that is still preliminary. A paper
+            # number is never a digital certificate's (IR-20): told only after the right and a retry are decided
+            if certificate_type == "paper" and digital_holder(paper_certificate) is not None:
+                if genebank is not None:
+                    raise scope.unusable("paper")
+                raise RosterActionError(409, "Conflict", DIGITAL_AS_PAPER, field="paper_certificate")
             if certificate_type == "digital":
                 if refusal := digital_certificate_refusal(actor, herd):
                     raise RosterActionError(*refusal)

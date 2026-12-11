@@ -27,6 +27,7 @@ from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
 from tests.ht_helpers import ht_row, make_individual
+from tests.paper_photo import use_photo_client
 
 BORN = date(2025, 5, 10)
 URL = "/api/v2/individual"
@@ -34,6 +35,7 @@ URL = "/api/v2/individual"
 
 class LitterTest(ArsrapportTest):
     def setUp(self):
+        use_photo_client(self)  # a member's paper registration binds a photo (#463)
         super().setUp()
         self.g1, self.g2, self.m3 = self.herds
         self.doe = self.adult(self.g1, "G1-2411", "female")

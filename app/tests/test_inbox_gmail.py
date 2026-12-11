@@ -1387,6 +1387,7 @@ class TestAskBreeder(GmailTest):
                 self.assertEqual(item.state, "tagen")
                 answer = item.events.where(db.InboxEvent.kind == "svar").get().detail
                 self.assertEqual((answer["text"], answer["question"]), ("2025.", event.id))  # by its In-Reply-To
+                self.assertIs(answer.get("uploader"), True)  # the sender's own, also without an account (#463)
 
     def test_the_history_shows_whom_each_question_went_to_and_how_far_its_mail_got_never_the_address(self):
         self.assertEqual(self.ask(text="Vilken färg?").status_code, 200)

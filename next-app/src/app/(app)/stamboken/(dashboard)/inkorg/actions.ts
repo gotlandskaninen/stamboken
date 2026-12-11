@@ -5,6 +5,7 @@ import type { Mode } from "@/lib/mode";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { fetchApi, ApiError } from "@/lib/api";
 import { crops, toApiFrame } from "./image";
+import { CERT_FORMAT_LABEL, DIGITAL_FORMATS, UNMASKED_FORMATS } from "./lib";
 import type {
   InboxDocument,
   InboxItem,
@@ -44,6 +45,8 @@ const DOCUMENT_FIELDS = [
   "rotation",
   "straighten",
   "dismissed",
+  // the format the view showed as stored: changed since, the API changes nothing (409)
+  "seen_cert_format",
 ];
 
 const refused = (detail: string): ActionResult<never> => ({
@@ -204,6 +207,23 @@ export async function updateDocument(
     Object.entries(changes ?? {}).filter(([k]) => DOCUMENT_FIELDS.includes(k)),
   );
   return call<DocResult>(id, `/${id}/dokument/${doc}`, "PATCH", env, body);
+}
+
+/** "Ta bort kopian" (Jonas 2026-12-09): a photo of a digital certificate comes off the rabbit, with its format. */
+export async function removeCopy(
+  id: number,
+  doc: number,
+  format: string,
+  env: Mode,
+  // the format the view showed as stored: corrected since, the API removes nothing (409)
+  seen: string | null = null,
+) {
+  if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
+  if (!DIGITAL_FORMATS.includes(format)) return refused("Ogiltigt format.");
+  return call<DocResult>(id, `/${id}/dokument/${doc}/kopia`, "DELETE", env, {
+    cert_format: format,
+    seen_cert_format: seen,
+  });
 }
 
 /** "Väntar på förälder": the parent's number on the document, then the state. */
@@ -400,6 +420,9 @@ export async function confirmMask(
   env: Mode,
   noPersonalData = false,
   matchesRegistry = false,
+  // The format the view showed as stored, and the one the masking card names if it changed it: the API
+  // refuses a stale view, stores the named format with the copy, and copies a new certificate whole
+  format?: { stored: string | null; chosen?: string | null },
 ) {
   if (!isId(id) || !isId(doc) || !Array.isArray(rects))
     return refused("Ogiltig maskning.");
@@ -407,14 +430,21 @@ export async function confirmMask(
     return refused("Ogiltig vridning.");
   if (!Number.isFinite(straighten) || Math.abs(straighten) > 15)
     return refused("Ogiltig vinkel.");
-  if (rects.length === 0 && !crops(frame) && noPersonalData !== true)
+  const named = format?.chosen !== undefined ? format.chosen : format?.stored;
+  if (named != null && !Object.hasOwn(CERT_FORMAT_LABEL, named))
+    return refused("Ogiltigt format.");
+  const empty = rects.length === 0 && !crops(frame);
+  const whole = UNMASKED_FORMATS.includes(named ?? "");
+  if (empty && noPersonalData !== true && !whole)
     return refused("Bekräfta att fotot inte visar några uppgifter.");
   return call<DocResult>(id, `/${id}/dokument/${doc}/maskning`, "POST", env, {
     rotation,
     straighten,
     mask_rects: rects,
     copy_frame: frame && toApiFrame(frame),
-    ...(rects.length === 0 && !crops(frame) ? { no_personal_data: true } : {}),
+    ...(empty && noPersonalData === true ? { no_personal_data: true } : {}),
+    ...(format ? { seen_cert_format: format.stored } : {}),
+    ...(format?.chosen !== undefined ? { cert_format: format.chosen } : {}),
     matches_registry: matchesRegistry === true,
   });
 }

@@ -131,6 +131,8 @@ class TestPhoto(AddRabbitTest):
         item_id = self.photo_item()
         self.assertFalse(db.Notice.select().where(db.Notice.item == item_id).exists())
         self.assertEqual(self.kit(item_id).status_code, 201)
+        # what the paper shows, so the handler can give "Intyget kontrollerat" (…/maskning matches_registry)
+        self.assertEqual(db.InboxDocument.get(db.InboxDocument.item == item_id).saved_number, "G9001-2511")
         noticed = [
             row.user_id for row in db.Notice.select().where(db.Notice.item == item_id, db.Notice.kind == "ny_post")
         ]
@@ -1016,7 +1018,7 @@ class TestHeldPhoto(TestReportPhotoReading):
 
 
 class TestReportPhotoCheck(AddRabbitTest):
-    """A report photo is closed in the queue: a worker of its genebank takes it, compares and closes it."""
+    """A report photo is closed in the queue: a worker of its genebank takes it, compares it and masks it."""
 
     def setUp(self):
         super().setUp()
@@ -1032,21 +1034,37 @@ class TestReportPhotoCheck(AddRabbitTest):
     def check(self, outcome):
         return self.queue(f"/dokument/{self.document.id}/kontrollerad", outcome=outcome)
 
-    def test_a_helper_takes_it_and_closes_it_as_stammer(self):
+    def mask(self):
+        return self.queue(f"/dokument/{self.document.id}/maskning", rotation=0, mask_rects=[], no_personal_data=True)
+
+    def test_a_helper_checks_it_and_the_masking_makes_the_copy_and_closes_it(self):
         self.login("hjalp")
         self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertIsNone(inbox.item_detail(self.reload(self.item_id), self.helper)["documents"][0]["checked"])
         response = self.check("stammer")
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         item = self.reload(self.item_id)
-        self.assertEqual((item.state, item.ref_id is not None), ("klar", True))
-        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document.id).done_at)
-        self.assertEqual(response.get_json()["document"]["status"], "klar")  # checked, not dismissed
-        self.assertEqual(inbox.item_detail(item, self.helper)["documents"][0]["status"], "klar")
+        self.assertEqual((item.state, item.ref_id is not None), ("tagen", True))  # not closed by the check
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertEqual((document.done_at, document.public_path), (None, None))
+        shown = response.get_json()["document"]
+        self.assertEqual((shown["status"], shown["checked"]), ("sparad", "stammer"))
+        self.assertEqual(inbox.item_detail(item, self.helper)["documents"][0]["checked"], "stammer")
         checked = item.events.where(db.InboxEvent.kind == "kontrollerad").get()
         self.assertEqual((checked.user_id, checked.detail["outcome"]), (self.helper.id, "stammer"))
+        self.assertEqual(self.check("rattat").get_json()["document"]["checked"], "rattat")  # the latest counts
+        masked = self.mask()
+        self.assertEqual(masked.status_code, 200, masked.get_data(as_text=True))
+        item = self.reload(self.item_id)
+        self.assertEqual(item.state, "klar")
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertIsNotNone(document.done_at)
+        self.assertIsNotNone(document.public_path)
+        shown = inbox.item_detail(item, self.helper)["documents"][0]
+        self.assertEqual((shown["status"], shown["checked"]), ("klar", "rattat"))
         closed = item.events.where(db.InboxEvent.kind == "lage").order_by(db.InboxEvent.id.desc()).first()
         self.assertEqual((closed.detail["from"], closed.detail["to"]), ("tagen", "klar"))
-        self.assertEqual(self.check("stammer").status_code, 409)  # closed: once
+        self.assertEqual(self.check("stammer").status_code, 409)  # done: no more checks
 
     def test_rattat_and_nothing_else(self):
         self.login("man")
@@ -1077,20 +1095,132 @@ class TestReportPhotoCheck(AddRabbitTest):
         self.login("man")
         self.assertEqual(self.queue("/ta").status_code, 200)
         self.assertEqual(self.check("stammer").status_code, 200)
+        self.assertEqual(self.mask().status_code, 200)
         self.assertEqual(self.reload(self.item_id).state, "klar")
         self.assertEqual(self.queue("/lage", state="tagen").status_code, 200)
         shown = inbox.item_detail(self.reload(self.item_id), self.manager)["documents"][0]
-        self.assertEqual((shown["status"], shown["done_at"]), ("sparad", None))  # Stämmer and Rättat are back
-        turned = self.client.patch(f"/api/v2/inkorg/{self.item_id}/dokument/{self.document.id}", json={"rotation": 90})
-        self.assertEqual(turned.status_code, 200, turned.get_data(as_text=True))
+        # the masking is back, with the check kept
+        self.assertEqual((shown["status"], shown["done_at"], shown["checked"]), ("sparad", None, "stammer"))
         self.assertEqual(self.reload(self.item_id).state, "tagen")
         with mock.patch.object(settings.interpretation, "interpreter", "gemma"):
             self.assertEqual(self.queue(f"/dokument/{self.document.id}/tolka-igen").status_code, 200)
         self.assertEqual(self.check("rattat").status_code, 200)
+        self.assertEqual(self.reload(self.item_id).state, "tagen")
+        self.assertEqual(self.mask().status_code, 200)
         item = self.reload(self.item_id)
         self.assertEqual(item.state, "klar")
         outcomes = [e.detail["outcome"] for e in item.events.where(db.InboxEvent.kind == "kontrollerad")]
         self.assertEqual(outcomes, ["stammer", "rattat"])
+
+    def test_the_masking_waits_for_a_check_that_still_counts(self):
+        """Codex r2 (#463): the server masks a report photo only once checked; #429's correction or undo resets that."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        refused = self.mask()
+        self.assertEqual(refused.status_code, 409, refused.get_data(as_text=True))
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).public_path)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        for kind in inbox.CHECK_UNDONE_BY:
+            with self.subTest(kind=kind):
+                inbox.log_event(self.reload(self.item_id), self.manager, kind)
+                shown = inbox.item_detail(self.reload(self.item_id), self.manager)["documents"][0]
+                self.assertIsNone(shown["checked"])
+                self.assertEqual(self.mask().status_code, 409)
+                self.assertEqual(self.check("rattat").status_code, 200)
+        self.assertEqual(self.mask().status_code, 200)
+        self.assertEqual(self.reload(self.item_id).state, "klar")
+
+    def test_a_photo_of_a_digital_certificate_is_dismissed_and_never_copied(self):
+        """Jonas 2026-12-08 (#463, as #446): the format a report photo is given decides; it is dismissed, not copied."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        for fmt in ("digitalt_v2", "v1_pdf"):
+            with self.subTest(fmt=fmt):
+                path = f"/dokument/{self.document.id}/maskning"
+                refused = self.queue(path, rotation=0, mask_rects=[], cert_format=fmt)
+                self.assertEqual(refused.status_code, 409, refused.get_data(as_text=True))
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).public_path)
+        url = f"/api/v2/inkorg/{self.item_id}/dokument/{self.document.id}"
+        dismissed = self.client.patch(url, json={"cert_format": "v1_pdf", "dismissed": True})
+        self.assertEqual(dismissed.status_code, 200, dismissed.get_data(as_text=True))
+        self.assertEqual(self.reload(self.item_id).state, "klar")
+        document = db.InboxDocument.get_by_id(self.document.id)
+        self.assertEqual((document.public_path, document.cert_format), (None, "v1_pdf"))
+        self.assertIsNotNone(document.done_at)
+        shown = inbox.item_detail(self.reload(self.item_id), self.manager)["documents"][0]
+        self.assertEqual(shown["status"], "avfardad")  # not "klar": a report photo is done once copied
+
+    def test_taking_a_reopened_photos_copy_off_as_digital_closes_it(self):
+        """Codex r6: "Ta bort kopian" on a reopened report photo leaves nothing to do, so it closes the item."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        self.assertEqual(self.mask().status_code, 200)
+        self.assertEqual(self.queue("/lage", state="tagen").status_code, 200)  # reopened: done_at cleared
+        url = f"/api/v2/inkorg/{self.item_id}/dokument/{self.document.id}/kopia"
+        resp = self.client.delete(url, json={"cert_format": "v1_pdf"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        item = self.reload(self.item_id)
+        self.assertEqual(item.state, "klar")
+        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document.id).done_at)
+        self.assertEqual(inbox.item_detail(item, self.manager)["documents"][0]["status"], "avfardad")
+
+    def test_a_photo_is_dismissed_without_a_check_and_an_old_one_closed_at_its_check_stays_klar(self):
+        """Codex r5: Avfärda before Stämmer or Rättat; a photo closed at its check before #463 was not dismissed."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        url = f"/api/v2/inkorg/{self.item_id}/dokument/{self.document.id}"
+        dismissed = self.client.patch(url, json={"cert_format": "digitalt_v2", "dismissed": True})
+        self.assertEqual(dismissed.status_code, 200, dismissed.get_data(as_text=True))
+        item = self.reload(self.item_id)
+        self.assertEqual(item.state, "klar")
+        self.assertFalse(item.events.where(db.InboxEvent.kind == "kontrollerad").exists())
+        self.assertEqual(inbox.item_detail(item, self.manager)["documents"][0]["status"], "avfardad")
+        db.InboxEvent.delete().where(db.InboxEvent.kind == "dokument").execute()  # as the check closed it before #463
+        self.assertEqual(inbox.item_detail(item, self.manager)["documents"][0]["status"], "klar")
+
+    def test_a_photo_whose_original_is_gone_is_not_reopened(self):
+        """Codex r2 (#463): only the masking closes a report photo, and it needs the original: the item stays closed."""
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        self.assertEqual(self.mask().status_code, 200)
+        db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == self.document.id).execute()
+        refused = self.queue("/lage", state="tagen")
+        self.assertEqual(refused.status_code, 409, refused.get_data(as_text=True))
+        self.assertEqual(self.reload(self.item_id).state, "klar")
+        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document.id).done_at)
+
+    def test_a_reopened_older_copy_does_not_replace_the_newest_on_the_rabbit(self):
+        """Codex r2 (#463): "Öppna igen" clears done_at; the rabbit keeps showing its newest copy meanwhile."""
+        rabbit = db.Individual.get_by_id(self.reload(self.item_id).ref_id)
+        db.InboxDocument.update(public_path="inkorg/kopia/old.jpg", done_at=None).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        stored = [("inkorg/original/n.jpg", "4".rjust(64, "0"), QUALITY)]
+        _, (newer,) = inbox.create_upload(self.owner, self.h, None, stored)
+        db.InboxDocument.update(
+            individual=rabbit.id, doc_type="intyg", public_path="inkorg/kopia/new.jpg", done_at=datetime.now()
+        ).where(db.InboxDocument.id == newer.id).execute()
+        self.assertEqual(inbox.paper_certificate(rabbit).id, newer.id)
+
+    def test_a_photo_saved_without_its_number_is_masked_but_not_marked_checked(self):
+        """Codex r2 (#463): a report photo bound before #463 kept no paper number to hold "Intyget kontrollerat" to."""
+        db.InboxDocument.update(saved_number=None).where(db.InboxDocument.id == self.document.id).execute()
+        self.login("man")
+        self.assertEqual(self.queue("/ta").status_code, 200)
+        self.assertEqual(self.check("stammer").status_code, 200)
+        marked = self.queue(
+            f"/dokument/{self.document.id}/maskning",
+            rotation=0,
+            mask_rects=[],
+            no_personal_data=True,
+            matches_registry=True,
+        )
+        self.assertEqual(marked.status_code, 409)
+        self.assertIn("innan Stamboken sparade intygets nummer", marked.get_data(as_text=True))
+        self.assertEqual(self.mask().status_code, 200)
 
     def test_only_the_bound_rabbit_is_checked(self):
         """Codex r4: a photo that registered no rabbit, or another than the item's, cannot be checked."""

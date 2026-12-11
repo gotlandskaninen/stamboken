@@ -10,6 +10,13 @@ import {
 } from "@testing-library/react";
 import "@/i18n";
 import { RegisterRabbitDialog } from "@/components/herd/RegisterRabbitDialog";
+import {
+  attachCertificatePhoto,
+  chooseCertificatePhoto,
+  PHOTO_ITEM_ID,
+  tickAttestation,
+  uploadedPhoto,
+} from "./certificatePhoto";
 import { getColors } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 const {
@@ -36,6 +43,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   checkLitterOrder,
   renumberLitters,
   getColors: vi.fn().mockResolvedValue(null),
+  uploadCertificatePhoto: () => uploadedPhoto(),
 }));
 const modeNow = vi.hoisted(() => ({ value: "prod" }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => modeNow.value }));
@@ -171,6 +179,7 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     );
     fireEvent.mouseDown(screen.getByText("Digitalt"));
     fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+    await attachCertificatePhoto();
     fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
       target: { value: "P-77" },
     });
@@ -891,6 +900,7 @@ describe("RegisterRabbitDialog and the phone's Back", () => {
     );
     fireEvent.mouseDown(screen.getByText("Digitalt"));
     fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+    await attachCertificatePhoto();
     const certificate = screen.getByRole("textbox", { name: /^Intygsnummer/ });
     const paperNumber = screen.getByRole("textbox", {
       name: /^Individnummer på pappret/,
@@ -985,6 +995,40 @@ describe("RegisterRabbitDialog with a roster row", () => {
       true,
     );
   });
+
+  it("sends photo_item_id and attested with a paper certificate, and refuses without them (#463)", async () => {
+    promoteBunny.mockResolvedValue(promoted());
+    renderRow(undecidedKit);
+    fireEvent.mouseDown(screen.getByText("Digitalt"));
+    fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2511" } },
+    );
+    fireEvent.click(save());
+    expect(
+      await screen.findByText("Ladda upp fotot av intyget först."),
+    ).toBeTruthy();
+    await chooseCertificatePhoto();
+    fireEvent.click(save());
+    expect(
+      await screen.findByText(
+        "Bekräfta att uppgifterna stämmer med pappersintyget.",
+      ),
+    ).toBeTruthy();
+    expect(promoteBunny).not.toHaveBeenCalled();
+    tickAttestation();
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
+    expect(promoteBunny.mock.calls[0][1]).toMatchObject({
+      certificate_type: "paper",
+      photo_item_id: PHOTO_ITEM_ID,
+      attested: true,
+    });
+  }, 20000);
 
   it("offers no digital certificate in a herd the user does not belong to, such as the genebank manager's view of a member's herd", () => {
     userNow.is_owner = ["G2"];

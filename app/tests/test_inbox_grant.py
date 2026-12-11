@@ -24,6 +24,7 @@ from utils.individual_policy import Role  # noqa: E402
 
 from tests.ht_helpers import ht_row  # noqa: E402
 from tests.inbox_fixtures import InboxTest  # noqa: E402
+from tests.paper_photo import use_photo_client  # noqa: E402
 
 # G1-1911 is a G1 doe and G2-1711 a Gotland buck; the paper agrees with Stamboken (the year's first litter).
 NEW_RABBIT = {
@@ -799,6 +800,10 @@ class TestTransferEndpoint(GrantTest):
 
 
 class TestWaitingForAParent(GrantTest):
+    def setUp(self):
+        use_photo_client(self)  # a member's paper registration binds a photo (#463)
+        super().setUp()
+
     def waiting(self, number="G1-2431"):
         item, document = self.taken(self.helper)
         inbox.update_document(item, document, self.helper, {"waiting_for": [number]})

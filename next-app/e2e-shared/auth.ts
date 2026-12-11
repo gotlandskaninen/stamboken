@@ -5,6 +5,11 @@ const API_URL = process.env.E2E_API_URL ?? "http://localhost:9090";
 
 export const TEST_USERS = {
   owner: { username: "test-gk-owner", password: "test-gk-owner-pass" },
+  // the same herd, with v2_prod_access: a certificate photo is uploaded only by a promoted account (#463)
+  ownerPromoted: {
+    username: "test-gk-owner-promoted",
+    password: "test-gk-owner-promoted-pass",
+  },
   admin: { username: "test-admin", password: "test-admin-pass" },
   manager: { username: "test-gk-manager", password: "test-gk-pass" },
   helper: { username: "test-gk-helper", password: "test-gk-helper-pass" },
