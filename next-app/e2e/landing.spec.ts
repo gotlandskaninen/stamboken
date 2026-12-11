@@ -45,6 +45,17 @@ test.describe("Landing page sections", () => {
     await expect(join).toHaveCSS("outline-style", "solid");
   });
 
+  test("the menu button shows the focus ring on phones", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const menu = page.getByRole("button", { name: "Meny" });
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press("Tab");
+      if (await menu.evaluate((el) => el === document.activeElement)) break;
+    }
+    await expect(menu).toBeFocused();
+    await expect(menu).toHaveCSS("outline-style", "solid");
+  });
+
   test("mission section explains the gene bank and links on", async ({
     page,
   }) => {
