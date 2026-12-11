@@ -11,6 +11,7 @@ import {
   reconcileDocument,
   releaseItem,
   saveCertificate,
+  removeCopy,
   takeItem,
   undoAssignment,
   updateDocument,
@@ -116,6 +117,25 @@ describe("the queue's server actions", () => {
     expect(body(0)).toEqual({ rotation: 90, straighten: 2.5 });
   });
 
+  it("send the format the view saw with a dismissal, and take a copy off only with a digital format", async () => {
+    await updateDocument(
+      12,
+      31,
+      { dismissed: true, seen_cert_format: "handskrivet" },
+      "prod",
+    );
+    expect(body(0)).toEqual({
+      dismissed: true,
+      seen_cert_format: "handskrivet",
+    });
+    expect((await removeCopy(12, 31, "handskrivet", "prod")).ok).toBe(false);
+    expect(api).toHaveBeenCalledTimes(1);
+    await removeCopy(12, 31, "v1_pdf", "prod");
+    expect(api.mock.calls[1][0]).toBe("/v2/inkorg/12/dokument/31/kopia");
+    expect(api.mock.calls[1][1]!.method).toBe("DELETE");
+    expect(body(1)).toEqual({ cert_format: "v1_pdf", seen_cert_format: null });
+  });
+
   it("pass the tab's environment to fetchApi, which refuses it when the cookie differs", async () => {
     await updateDocument(12, 31, { dismissed: true }, "demo");
     expect(api.mock.calls[0][1]?.expectedMode).toBe("demo");
@@ -204,6 +224,57 @@ describe("the queue's server actions", () => {
       copy_frame: null,
       no_personal_data: true,
       matches_registry: false,
+    });
+  });
+
+  it("copy a new certificate whole without the tick, and send the format the view saw and the one it names", async () => {
+    await confirmMask(12, 31, 0, 0, [], null, "prod", false, false, {
+      stored: "intyg_b",
+    });
+    expect(body(0)).toEqual({
+      rotation: 0,
+      straighten: 0,
+      mask_rects: [],
+      copy_frame: null,
+      seen_cert_format: "intyg_b",
+      matches_registry: false,
+    });
+    // Named old in the card: the empty mask needs the tick again
+    const old = { stored: "intyg_b", chosen: "handskrivet" };
+    const refusedOld = await confirmMask(
+      12,
+      31,
+      0,
+      0,
+      [],
+      null,
+      "prod",
+      false,
+      false,
+      old,
+    );
+    expect(refusedOld.ok).toBe(false);
+    for (const chosen of ["toString", "nytt"]) {
+      const res = await confirmMask(
+        12,
+        31,
+        0,
+        0,
+        [],
+        null,
+        "prod",
+        true,
+        false,
+        { stored: null, chosen },
+      );
+      expect(res.ok).toBe(false);
+    }
+    expect(api).toHaveBeenCalledTimes(1);
+    await confirmMask(12, 31, 0, 0, [], null, "prod", true, false, old);
+    expect(body(1)).toMatchObject({
+      no_personal_data: true,
+      seen_cert_format: "intyg_b",
+      cert_format: "handskrivet",
     });
   });
 

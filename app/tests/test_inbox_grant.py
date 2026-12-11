@@ -24,6 +24,7 @@ from utils.individual_policy import Role  # noqa: E402
 
 from tests.ht_helpers import ht_row  # noqa: E402
 from tests.inbox_fixtures import InboxTest  # noqa: E402
+from tests.paper_photo import use_photo_client  # noqa: E402
 
 # G1-1911 is a G1 doe and G2-1711 a Gotland buck; the paper agrees with Stamboken (the year's first litter).
 NEW_RABBIT = {
@@ -191,8 +192,9 @@ class TestSaveEndpoint(GrantTest):
         litter = db.Breeding.get_by_id(resp.get_json()["breeding"]["id"])
         self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (5, 4, False))
 
-    def test_rows_with_a_sex_set_are_not_taken_by_a_rabbit_registered_without_one(self):
-        """Five roster rows with the sex observed and one dead: the certificate's rabbit takes none of them."""
+    def test_the_row_holding_the_certificates_number_takes_the_rabbit(self):
+        """Five roster rows with the sex observed and one dead: the row with the certificate's number takes the
+        rabbit, as the certificate trumps the kullista (#454); the inbox links it without asking."""
         litter = db.Breeding.create(
             breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.parents[1],
             birth_date=date(2025, 5, 10), litter_number=1, litter_size=5, litter_size6w=4,
@@ -207,8 +209,11 @@ class TestSaveEndpoint(GrantTest):
         resp = self.save(item, document, **NEW_RABBIT)
         self.assertEqual(resp.status_code, 201, resp.get_json())
         self.assertEqual(resp.get_json()["breeding"]["id"], litter.id)
-        rows = list(db.Bunny.select().where(db.Bunny.breeding == litter))
-        self.assertEqual((len(rows), [row.individual_id for row in rows]), (5, [None] * 5))
+        rows = list(db.Bunny.select().where(db.Bunny.breeding == litter).order_by(db.Bunny.slot_order))
+        number = resp.get_json()["individual"]["number"]
+        holder = rows[int(number[-1]) - 1]
+        self.assertEqual(holder.individual.number, number)
+        self.assertEqual(sum(row.individual_id is not None for row in rows), 1)
 
     def test_the_coat_from_the_certificate(self):
         item, document = self.taken(self.helper)
@@ -225,7 +230,11 @@ class TestSaveEndpoint(GrantTest):
         self.login("hjalp")
         for name, body, status in [
             ("no parents", {**NEW_RABBIT, "mother": None, "father": None}, 400),
-            ("paper number conflict", {**NEW_RABBIT, "paper_number": "G1-2531"}, 409),
+            (
+                "paper number conflict",
+                {**NEW_RABBIT, "paper_number": "G1-2411"},
+                409,
+            ),  # another year: kull 3 fits (#490)
             ("no paper number", {**NEW_RABBIT, "paper_number": None}, 400),
             ("unknown action", {**NEW_RABBIT, "action": "radera"}, 400),
         ]:
@@ -393,6 +402,9 @@ class TestSaveEndpoint(GrantTest):
     def test_a_paper_overruled_by_stambokens_number_is_never_checked(self):
         item, document = self.taken(self.manager)
         self.login("man")
+        db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2025, 1, 5), litter_number=2
+        )  # kull 2 is taken
         first = self.save(item, document, **{**NEW_RABBIT, "paper_number": "G1-2521"})
         self.assertEqual(first.get_json()["title"], "number_conflict", first.get_json())
         right = first.get_json()["stamboken_number"]
@@ -461,7 +473,7 @@ class TestSaveEndpoint(GrantTest):
             ("no paper number", {**NEW_RABBIT, "paper_number": "x"}, "paper_number"),
             ("unknown mother", {**NEW_RABBIT, "mother": "G1-9999"}, "mother"),
             ("no litter size", {**NEW_RABBIT, "litter_size": None}, "litter_size"),
-            ("the paper disagrees", {**NEW_RABBIT, "paper_number": "G1-2521"}, "paper_number"),
+            ("the paper disagrees", {**NEW_RABBIT, "paper_number": "G1-2411"}, "paper_number"),
         ]:
             with self.subTest(name):
                 resp = self.save(item, document, **body)
@@ -788,6 +800,10 @@ class TestTransferEndpoint(GrantTest):
 
 
 class TestWaitingForAParent(GrantTest):
+    def setUp(self):
+        use_photo_client(self)  # a member's paper registration binds a photo (#463)
+        super().setUp()
+
     def waiting(self, number="G1-2431"):
         item, document = self.taken(self.helper)
         inbox.update_document(item, document, self.helper, {"waiting_for": [number]})

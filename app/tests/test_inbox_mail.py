@@ -40,7 +40,9 @@ class InboxMailTest(InboxTest, MailTest):
 class TestItemDoneMail(InboxMailTest):
     def test_queued_with_the_last_document_and_sent_to_the_uploader(self):
         item, document = self.done_but_last()
-        inbox.update_document(item, document, self.helper, {"dismissed": True})
+        document.done_at = inbox.now()  # saved, as …/spara does: nothing dismissed
+        document.save()
+        inbox.close_if_done(self.reload(item), self.helper)
         (row,) = self.mails("inlasning.klar")
         self.assertEqual(
             (row.recipient_kind, row.recipient_id, row.params), ("user", self.owner.id, {"item_id": item.id})
@@ -55,6 +57,68 @@ class TestItemDoneMail(InboxMailTest):
         self.assertEqual(msg["Subject"], f"G1-2112 är inlagd i Stamboken (ärende {item.id})")
         self.assertIn("G1-2112", msg.get_content())
         self.assertIn("/stamboken/inskick", msg.get_content())
+
+    def test_a_dismissed_photo_makes_it_handled_and_names_the_photo_in_the_mail_and_the_notice(self):
+        """Jonas 2026-12-09: "Ditt inskick är behandlat" and the lines Mina inskick shows; without one, "klart"."""
+        item = self.item(0, documents=2)
+        inbox.take(item, self.helper, over=False)
+        saved, digital = item.documents.order_by(db.InboxDocument.id)
+        saved.individual = db.Individual.get(db.Individual.number == "G1-2112")
+        saved.done_at = inbox.now()
+        saved.save()
+        inbox.update_document(self.reload(item), digital, self.helper, {"cert_format": "v1_pdf", "dismissed": True})
+        self.assertEqual(self.reload(item).state, "klar")
+        line = "Intyg 2: Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte."
+        relay = self.relay()
+        mail.send_pending()
+        ((msg, _, to),) = relay.sent
+        self.assertEqual(msg["Subject"], f"Ditt inskick är behandlat (ärende {item.id})")
+        body = msg.get_content()
+        self.assertIn("Inlagt i Stamboken:\n\nG1-2112", body)
+        self.assertIn(line, body)
+        (notice,) = inbox.notices_json(self.owner, unread_only=False, limit=10, offset=0)
+        self.assertEqual((notice["text"], notice["lines"]), ("Ditt inskick är behandlat", [line]))
+
+        done, _ = self.done_but_last()  # nothing dismissed: the notice keeps its words
+        (document,) = done.documents
+        document.done_at = inbox.now()
+        document.save()
+        inbox.close_if_done(self.reload(done), self.helper)
+        notices = inbox.notices_json(self.owner, unread_only=False, limit=10, offset=0)
+        (kept,) = [n for n in notices if n["item_id"] == done.id]
+        self.assertEqual((kept["text"], kept["lines"]), ("Ditt inskick är klart", []))
+
+    def test_only_an_answer_marked_the_senders_counts_also_on_a_mailed_item_and_after_its_purge(self):
+        """Codex r7/r8: the Gmail reader marks the sender's own answer (`uploader`); a purged or unknown one is not."""
+        item = self.item(0, documents=4)
+        db.InboxItem.update(sender_user=None).where(db.InboxItem.id == item.id).execute()  # mailed: no account
+        _, theirs, purged, unknown = item.documents.order_by(db.InboxDocument.id)
+        inbox.log_event(item, None, "svar", text="Här är den.", documents=[theirs.id], uploader=True)
+        inbox.log_event(item, None, "svar", documents=[purged.id])  # its text and marks purged
+        inbox.log_event(item, None, "svar", text="Från samma adress.", documents=[unknown.id])  # not to our mail
+        inbox.take(self.reload(item), self.helper, over=False)
+        for document in (theirs, purged, unknown):
+            inbox.update_document(self.reload(item), document, self.helper, {"dismissed": True})
+        self.assertEqual(inbox.dismissed_lines([self.reload(item)]), {item.id: ["Intyg 2: Avfärdat."]})
+
+    def test_only_rabbits_from_the_uploaders_own_documents_are_mailed_and_shown(self):
+        """Jonas 2026-12-09: a rabbit saved from someone else's answer on the item is not the uploader's to see."""
+        item = self.item(0, documents=2)
+        own, breeders = item.documents.order_by(db.InboxDocument.id)
+        inbox.log_event(item, None, "svar", text="Modern.", documents=[breeders.id], sender_user=self.manager.id)
+        inbox.take(item, self.helper, over=False)
+        for document, number in ((own, "G1-2112"), (breeders, "G1-2111")):
+            document.individual = db.Individual.get(db.Individual.number == number)
+            document.done_at = inbox.now()
+            document.save()
+        inbox.close_if_done(self.reload(item), self.helper)
+        relay = self.relay()
+        mail.send_pending()
+        ((msg, _, _),) = relay.sent
+        self.assertEqual(msg["Subject"], f"G1-2112 är inlagd i Stamboken (ärende {item.id})")
+        self.assertNotIn("G1-2111", msg.get_content())
+        (shown,) = inbox.my_uploads(self.owner)
+        self.assertEqual((shown["status"], shown["individuals"]), ("klart", ["G1-2112"]))
 
     def test_a_rolled_back_write_queues_nothing(self):
         item, document = self.done_but_last()

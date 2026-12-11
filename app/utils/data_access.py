@@ -57,6 +57,7 @@ from utils.database import ht_order_desc  # isort: skip
 from utils.database import latest_ht_per_individual  # isort: skip
 from utils.herd_contact import ContactConflict, apply_contact_patch, check_flat_fields, check_place_shown  # isort: skip
 from utils.herd_contact import contact_field, herd_contact, herd_contacts, legacy_contact_form, lock_herd  # isort: skip
+from utils.search import every_word, every_word_in, search_words, words_or_number  # isort: skip
 from utils.database import lock_individuals  # isort: skip
 from utils.database import not_voided  # isort: skip
 from utils.database import snapshot_read  # isort: skip
@@ -75,7 +76,12 @@ from utils.herd_tracking import HerdTrackingError  # isort:skip
 from utils.herd_tracking import record_herd_tracking, replace_birth_row  # isort:skip
 from utils.herd_tracking import is_manager_of  # isort:skip
 from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, LITTER_SIZE6W_NEGATIVE, RosterAliveExceeds6w  # isort:skip
-from utils.individual_number_v2 import suggest_litter_number, validate_first_certificate  # isort:skip
+from utils.individual_number_v2 import (  # isort:skip
+    MAX_LITTER_NUMBER,
+    birth_litter_number,
+    suggest_litter_number,
+    validate_first_certificate,
+)
 from utils.individual_number_v2 import litter_mismatch, parse_number  # isort:skip
 from utils.individual_number_v2 import IndividualNumberConflict, litter_year, lock_herd_year, save_moved_litter  # isort:skip
 from utils.individual_number_v2 import LitterMoveRefused  # isort:skip
@@ -1549,15 +1555,9 @@ def list_all_herds(user, *also, genebank_id=None, active=None, has_owner=None, s
     owners = _herd_owner_map()
     if has_owner is not None:
         herds = [h for h in herds if (h.id in owners) == has_owner]
-    if search:
-        needle = search.strip().lower()
-        herds = [
-            h
-            for h in herds
-            if needle in (h.herd or "").lower()
-            or needle in (h.herd_name or "").lower()
-            or needle in (contact_name(h) or "").lower()
-        ]
+    words = search_words(search)
+    if words:
+        herds = [h for h in herds if every_word_in(words, h.herd, h.herd_name, contact_name(h))]
     total = len(herds)
     page = max(page, 1)
     page_size = min(max(page_size, 1), 200)
@@ -3437,14 +3437,13 @@ def register_birth(form, user_uuid):
     # Assign the stored Breeding.litter_number at birth registration. The mint helper only
     # backfills existing litters in the migration; a brand-new litter would stay
     # NULL and be unpromotable (create/promote require a non-null litter_number).
-    # suggest_litter_number gives the chronological position; when that collides
-    # with a later litter (an out-of-order birth) we append at the end so the birth
-    # still registers, and surface the conflict for an explicit renumber.
+    # The litter takes a free number that keeps its year in birth order, as every way in (#490,
+    # birth_litter_number); when none does (an out-of-order birth) we append at the end so the
+    # birth still registers, and surface the conflict for an explicit renumber.
     #
-    # Fix 1: compute AND save the litter_number INSIDE the transaction, after taking a
-    # FOR UPDATE over this herd/year's Breeding rows (mirroring renumber_litters), so
-    # two concurrent register_birth for the same herd/year are serialised and can't
-    # compute the same number → collide on idx_breeding_herd_year_litter (→ 500).
+    # Fix 1: compute AND save the litter_number INSIDE the transaction, under the herd/year
+    # lock (lock_herd_year), so two concurrent register_birth for the same herd/year are
+    # serialised and can't compute the same number → collide on idx_breeding_herd_year_litter (→ 500).
     birth_date_only = birth_date.date() if isinstance(birth_date, datetime) else birth_date
     herd_identifier = breeding.breeding_herd_id.herd
 
@@ -3467,24 +3466,9 @@ def register_birth(form, user_uuid):
         # The mother's litters first, as RegisterLitter: the dates are decided again under it below.
         if breeding.mother_id is not None:
             lock_mother_litters(breeding.mother_id)
-        # Serialise the herd/year litter-number space before reading it,
-        # deterministic order to avoid deadlocks — mirrors renumber_litters.
+        # Serialise the herd/year litter-number space before reading it, in the global lock order.
         # This litter is in the same ascending lock call even when its breed date falls in another year.
-        list(
-            Breeding.select()
-            .where(
-                (
-                    (Breeding.breeding_herd_id == breeding.breeding_herd_id)
-                    & (
-                        DATABASE.extract_date("year", fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30))
-                        == birth_date_only.year
-                    )
-                )
-                | (Breeding.id == breeding.id)
-            )
-            .order_by(Breeding.id)
-            .for_update()
-        )
+        lock_herd_year(breeding.breeding_herd_id, birth_date_only.year, also=breeding.id)
         # Then both parents in ONE ascending call, re-read, and the ownership check again:
         # a seller's undo-sale locks the doe and checks for a dependent birth.
         locked = Breeding.get_by_id(breeding.id)
@@ -3511,9 +3495,19 @@ def register_birth(form, user_uuid):
         if date_errors:
             return {"status": "error", "message": ", ".join(date_errors)}
 
-        suggestion = suggest_litter_number(herd_identifier, birth_date_only, exclude_breeding_id=breeding.id)
-        litter_conflicts = suggestion["conflicts"]
-        assigned_litter_number = (_max_litter_number() + 1) if litter_conflicts else suggestion["suggested"]
+        assigned_litter_number = birth_litter_number(
+            locked.breeding_herd_id, birth_date_only, lock=False, mating=locked
+        )  # under the lock above
+        litter_conflicts = []
+        if assigned_litter_number is None:  # no free number fits: the renumber the UI offers puts it in order
+            assigned_litter_number = _max_litter_number() + 1
+            if assigned_litter_number > MAX_LITTER_NUMBER:
+                return {
+                    "status": "error",
+                    "message": "Inget kullnummer under 32768 passar kullen. Numrera om kullarna.",
+                }
+            suggestion = suggest_litter_number(herd_identifier, birth_date_only, exclude_breeding_id=breeding.id)
+            litter_conflicts = suggestion["conflicts"] or [{"reason": "litter_order"}]
 
         breeding = locked
         birth_columns = [
@@ -3537,6 +3531,11 @@ def register_birth(form, user_uuid):
             # serialised by the FOR UPDATE above, so a simultaneous first birth may have
             # claimed our number. Append max+1 and retry, surfacing it as a conflict.
             assigned_litter_number = _max_litter_number() + 1
+            if assigned_litter_number > MAX_LITTER_NUMBER:
+                return {
+                    "status": "error",
+                    "message": "Inget kullnummer under 32768 passar kullen. Numrera om kullarna.",
+                }
             breeding.litter_number = assigned_litter_number
             breeding.save(only=birth_columns)
             litter_conflicts = litter_conflicts or [{"reason": "litter_number_taken"}]
@@ -4421,10 +4420,11 @@ def list_admin_users(
         q = q.where(User.v2_prod_access == v2_prod_access)
     if active_since is not None:
         q = q.where(User.last_active >= active_since)
-    if search:
-        s = f"%{search}%"
-        match = (User.username**s) | (User.email**s) | (User.fullname**s)
-        # The account number, as "174" or "Konto 174" (what the inbox shows). ASCII digits, bounded to int4.
+    words = search_words(search)
+    if words:
+        # A word that is a number may be the account number: "174", "Anna 174".
+        match = words_or_number(words, lambda ws: every_word(ws, User.username, User.email, User.fullname), User.id)
+        # "Konto 174" and "konto174", as the inbox names an account. ASCII digits, bounded to int4.
         number = re.fullmatch(r"(?:konto\s*)?([0-9]{1,10})", search.strip(), re.IGNORECASE)
         if number and int(number[1]) <= 2_147_483_647:
             match = match | (User.id == int(number[1]))
@@ -5131,14 +5131,21 @@ def purge_member_applications(now) -> int:
     # One day of margin: the job runs nightly, so a normal run keeps every row within its 12 months (the policy's
     # upper bound); a missed run can still leave one a day too long.
     cutoff = now.astimezone().replace(tzinfo=None) + timedelta(days=1)  # a calendar day in the local clock
-    cursor = DATABASE.execute_sql(
-        """
-        DELETE FROM member_application
-        WHERE status IN ('rejected', 'pending') AND created_at + %s::interval <= %s
-        """,
-        (APPLICATION_RETENTION, cutoff),
-    )
-    return cursor.rowcount or 0
+    from utils.mail import forget_recipient  # pylint: disable=import-outside-toplevel  # utils.mail imports this
+
+    with DATABASE.atomic():
+        cursor = DATABASE.execute_sql(
+            """
+            DELETE FROM member_application
+            WHERE status IN ('rejected', 'pending') AND created_at + %s::interval <= %s
+            RETURNING member_application_id
+            """,
+            (APPLICATION_RETENTION, cutoff),
+        )
+        ids = [row_id for (row_id,) in cursor.fetchall()]
+        for row_id in ids:  # the receipt's address goes from the queue and its copy from Sent
+            forget_recipient("application", row_id)
+    return len(ids)
 
 
 # Session-store counter of mass logouts. Outside 'session:*', so the sweep never

@@ -440,14 +440,14 @@ def download_certificate(i_number):
         return problem(403, "Forbidden", "Bara ägaren, uppfödaren och genbanksansvarig kan hämta intyget")
 
     if settings.service.demo_instance:  # never a stored certificate (stamboken-drift #117 p3)
-        from utils.cert_acess import create_pdf_response, current_row
+        from utils.cert_acess import certificate_filename, create_pdf_response, current_row
         from utils.cert_service_v2 import demo_certificate_pdf
 
         if individual.digital_certificate is None and current_row(individual) is None:
             return problem(404, "Not Found", "Inget certifikat finns")
 
         pdf_bytes = demo_certificate_pdf(individual, ind_dict, user_id)
-        return create_pdf_response(pdf_bytes, f"{i_number}_certificate.pdf")
+        return create_pdf_response(pdf_bytes, certificate_filename(individual))
 
     try:
         cert = (
@@ -465,11 +465,11 @@ def download_certificate(i_number):
         if individual.digital_certificate is None:
             return problem(404, "Not Found", "Inget certifikat finns")
 
-        from utils.cert_acess import create_pdf_response, download_certificate_s3
+        from utils.cert_acess import certificate_filename, create_pdf_response, download_certificate_s3
 
         try:
             cert_bytes = download_certificate_s3(i_number)
-            return create_pdf_response(cert_bytes, f"{i_number}_certificate.pdf")
+            return create_pdf_response(cert_bytes, certificate_filename(individual))
         except Exception:
             logger.exception("S3 certificate download failed for %s", i_number)
             return problem(404, "Not Found", "Inget certifikat finns")
@@ -477,11 +477,11 @@ def download_certificate(i_number):
     full_path = os.path.join("uppladdningar", cert.file_path)
     if not os.path.exists(full_path):
         # Disk copy lost — try the token-named S3 copy before giving up.
-        from utils.cert_acess import create_pdf_response, download_certificate_v2
+        from utils.cert_acess import certificate_filename, create_pdf_response, download_certificate_v2
 
         try:
             pdf_bytes = download_certificate_v2(cert.verification_token)
-            return create_pdf_response(pdf_bytes, f"{i_number}_certificate.pdf")
+            return create_pdf_response(pdf_bytes, certificate_filename(individual))
         except Exception:
             logger.exception("S3 v2 certificate fallback failed for %s", i_number)
             return problem(404, "Not Found", "Certifikatfil saknas")
@@ -489,9 +489,9 @@ def download_certificate(i_number):
     with open(full_path, "rb") as f:
         pdf_bytes = f.read()
 
-    from utils.cert_acess import create_pdf_response
+    from utils.cert_acess import certificate_filename, create_pdf_response
 
-    return create_pdf_response(pdf_bytes, f"{i_number}_certificate.pdf")
+    return create_pdf_response(pdf_bytes, certificate_filename(individual))
 
 
 @certificates_bp.route("/v2/certificates/preview/<i_number>")  # [Next.js]

@@ -17,6 +17,7 @@ const actions = vi.hoisted(() => ({
   confirmMask: vi.fn(),
   findPaper: vi.fn(),
   reinterpretDocument: vi.fn(),
+  removeCopy: vi.fn(),
   takeItem: vi.fn(),
   undoAssignment: vi.fn(),
   updateDocument: vi.fn(),
@@ -27,49 +28,64 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // The canvas needs a browser: a stub that shows the rotation and the angle and
 // can turn and straighten, and a button per rectangle on the photo that selects
 // it (Delete removes it).
-vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer", () => ({
-  PhotoViewer: ({
-    rotation,
-    onRotate,
-    straighten,
-    onStraighten,
-    straightenLocked,
-    onFindPaper,
-    mask,
-  }: {
-    rotation: number;
-    onRotate: (q: number) => void;
-    straighten: number;
-    onStraighten: (d: number) => void;
-    straightenLocked: boolean;
-    onFindPaper?: () => void;
-    mask?: MaskLayer;
-  }) => (
-    <div>
-      <span data-testid="rotation">{rotation}</span>
-      <span data-testid="straighten">{straighten}</span>
-      <button onClick={() => onRotate(1)}>Vrid</button>
-      <button disabled={straightenLocked} onClick={() => onStraighten(4)}>
-        Räta
-      </button>
-      {onFindPaper && <button onClick={onFindPaper}>Hitta pappret</button>}
-      {mask?.rects.map((_, i) => (
-        <button
-          key={i}
-          aria-pressed={mask.selected === i}
-          onClick={() => mask.onSelect(i)}
-          onKeyDown={(e) =>
-            e.key === "Delete"
-              ? mask.onRemove(i)
-              : e.key === "m" && mask.onChange(i, MOVED)
-          }
-        >
-          {i === mask.frameAt ? "Ramen" : `Ruta ${i}`}
-        </button>
-      ))}
-    </div>
-  ),
-}));
+// photo.drawn: what the viewer reports once it has fetched the original (onReady)
+const photo = vi.hoisted(() => ({ drawn: true }));
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer",
+  async () => {
+    const { useEffect } = await import("react");
+    return {
+      PhotoViewer: ({
+        rotation,
+        onRotate,
+        straighten,
+        onStraighten,
+        straightenLocked,
+        onFindPaper,
+        mask,
+        onReady,
+      }: {
+        rotation: number;
+        onRotate: (q: number) => void;
+        straighten: number;
+        onStraighten: (d: number) => void;
+        straightenLocked: boolean;
+        onFindPaper?: () => void;
+        mask?: MaskLayer;
+        onReady?: (drawn: boolean) => void;
+      }) => {
+        useEffect(() => onReady?.(photo.drawn), [onReady]);
+        return (
+          <div>
+            <span data-testid="rotation">{rotation}</span>
+            <span data-testid="straighten">{straighten}</span>
+            <button onClick={() => onRotate(1)}>Vrid</button>
+            <button disabled={straightenLocked} onClick={() => onStraighten(4)}>
+              Räta
+            </button>
+            {onFindPaper && (
+              <button onClick={onFindPaper}>Hitta pappret</button>
+            )}
+            {mask?.rects.map((_, i) => (
+              <button
+                key={i}
+                aria-pressed={mask.selected === i}
+                onClick={() => mask.onSelect(i)}
+                onKeyDown={(e) =>
+                  e.key === "Delete"
+                    ? mask.onRemove(i)
+                    : e.key === "m" && mask.onChange(i, MOVED)
+                }
+              >
+                {i === mask.frameAt ? "Ramen" : `Ruta ${i}`}
+              </button>
+            ))}
+          </div>
+        );
+      },
+    };
+  },
+);
 // "m" on a rectangle moves it here: the handler's own frame.
 const MOVED = { x: 0.2, y: 0.1, w: 0.6, h: 0.5 };
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
@@ -294,6 +310,310 @@ describe("WorkView: mail", () => {
 });
 
 describe("WorkView: masking", () => {
+  it("copies a new certificate whole, and masks one whose format is old or not set (Jonas 2026-12-08)", async () => {
+    const { unmount } = render(
+      view(item({ documents: [doc({ cert_format: "intyg_b" })] })),
+    );
+    expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Lägg till ram" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ta bort ramen" })).toBeNull();
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta kopian och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    // No tick on the handler's behalf: the API copies it whole only if the stored format is new
+    expect(actions.confirmMask).toHaveBeenLastCalledWith(
+      12,
+      31,
+      0,
+      0,
+      [],
+      null,
+      "prod",
+      false,
+      false,
+      { stored: "intyg_b", chosen: undefined },
+    );
+    unmount();
+    for (const cert_format of ["handskrivet", "datorskrivet", null]) {
+      const { unmount } = render(
+        view(item({ documents: [doc({ cert_format })] })),
+      );
+      expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Bekräfta maskningen och nästa" }),
+      ).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("makes no copy of a digital certificate's photo: it is dismissed with its format (Jonas 2026-12-08)", async () => {
+    for (const cert_format of ["digitalt_v2", "v1_pdf"]) {
+      const { unmount } = render(
+        view(item({ documents: [doc({ cert_format })] })),
+      );
+      expect(
+        screen.getByText("Foto av ett digitalt intyg"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/blir ingen kopia på kaninen/),
+      ).toBeInTheDocument();
+      for (const name of [
+        "Bekräfta maskningen och nästa",
+        "Bekräfta kopian och nästa",
+        "Lägg till ruta",
+        "Ta bort ramen",
+      ])
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Avfärda" }));
+      await waitFor(() =>
+        expect(actions.updateDocument).toHaveBeenLastCalledWith(
+          12,
+          31,
+          { cert_format, dismissed: true, seen_cert_format: cert_format },
+          "prod",
+        ),
+      );
+      unmount();
+    }
+    // Chosen in the card: the card follows it, and the format goes with the dismissal
+    render(view(item({ documents: [doc({ cert_format: "handskrivet" })] })));
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "digitalt_v2" },
+    });
+    expect(screen.getByText("Foto av ett digitalt intyg")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Avfärda" }));
+    await waitFor(() =>
+      expect(actions.updateDocument).toHaveBeenLastCalledWith(
+        12,
+        31,
+        {
+          cert_format: "digitalt_v2",
+          dismissed: true,
+          seen_cert_format: "handskrivet",
+        },
+        "prod",
+      ),
+    );
+    expect(actions.confirmMask).not.toHaveBeenCalled();
+  });
+
+  it("dismisses a new photo with the format it saw, so that a tab that saw another changes nothing (Codex r6)", async () => {
+    const fresh = doc({
+      status: "ny",
+      individual: null,
+      cert_format: "digitalt_v2",
+    });
+    render(view(item({ documents: [fresh] })));
+    fireEvent.click(screen.getByRole("button", { name: "Avfärda" }));
+    await waitFor(() =>
+      expect(actions.updateDocument).toHaveBeenCalledWith(
+        12,
+        31,
+        { dismissed: true, seen_cert_format: "digitalt_v2" },
+        "prod",
+      ),
+    );
+  });
+
+  it("lets a manager take a copy made before off, asked on the page, and tells a helper whom to ask", async () => {
+    actions.removeCopy.mockResolvedValue(ok(doc({ status: "avfardad" })));
+    const done = doc({ status: "klar", has_copy: true, mask_rects: [] });
+    const { unmount } = render(
+      view(
+        item({ state: "klar", assigned_to: other, documents: [done] }),
+        boss,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "v1_pdf" },
+    });
+    expect(
+      screen.getByText(/Ta bort kopian som redan ligger på kaninen/),
+    ).toBeInTheDocument();
+    for (const name of ["Avfärda", "Bekräfta maskningen och nästa"])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort kopian" }));
+    expect(actions.removeCopy).not.toHaveBeenCalled(); // asked first, not with a browser dialog
+    expect(
+      screen.getByText(/Kopian tas bort från kaninsidan/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Behåll kopian" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort kopian" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ja, ta bort kopian" }));
+    await waitFor(() =>
+      expect(actions.removeCopy).toHaveBeenCalledWith(
+        12,
+        31,
+        "v1_pdf",
+        "prod",
+        null,
+      ),
+    );
+    expect(actions.removeCopy).toHaveBeenCalledTimes(1);
+    unmount();
+    // the handler, a helper, may redo the copy but not take it off
+    render(view(item({ documents: [{ ...done, status: "sparad" }] })));
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "digitalt_v2" },
+    });
+    expect(
+      screen.getByText(/Be genbanksansvarig ta bort kopian/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ta bort kopian" })).toBeNull();
+  });
+
+  it("keeps the black boxes stored on a new certificate's copy, and draws no frame", async () => {
+    const box = { x: 0.1, y: 0.8, w: 0.3, h: 0.1 };
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              cert_format: "intyg_b",
+              mask_rects: [box],
+              copy_frame: null,
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "Lägg till ram" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Lägg till ruta" }),
+    ).toBeInTheDocument();
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta kopian och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(actions.confirmMask).toHaveBeenLastCalledWith(
+      12,
+      31,
+      0,
+      0,
+      [box],
+      null,
+      "prod",
+      false,
+      false,
+      { stored: "intyg_b", chosen: undefined },
+    );
+  });
+
+  it("masks a certificate the card says is old, and sends that format with the copy", async () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({ cert_format: "intyg_b", frame_suggestion: UPPER_TWO_THIRDS }),
+          ],
+        }),
+      ),
+    );
+    expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "handskrivet" },
+    });
+    expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ta bort ramen" }),
+    ).toBeInTheDocument();
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta maskningen och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(actions.confirmMask).toHaveBeenLastCalledWith(
+      12,
+      31,
+      0,
+      0,
+      [],
+      UPPER_TWO_THIRDS,
+      "prod",
+      false,
+      false,
+      { stored: "intyg_b", chosen: "handskrivet" },
+    );
+  });
+
+  it("lets a manager redoing a closed item's copy name its format in the card, from the usual frame", async () => {
+    // A whole copy is stored with no boxes and no frame
+    const done = doc({
+      status: "klar",
+      has_copy: true,
+      cert_format: "intyg_b",
+      mask_rects: [],
+    });
+    render(
+      view(
+        item({ state: "klar", assigned_to: other, documents: [done] }),
+        boss,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+    expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "" },
+    });
+    expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ta bort ramen" }),
+    ).toBeInTheDocument();
+    const confirm = screen.getByRole("button", {
+      name: "Bekräfta maskningen och nästa",
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(actions.confirmMask).toHaveBeenLastCalledWith(
+      12,
+      31,
+      0,
+      0,
+      [],
+      UPPER_TWO_THIRDS,
+      "prod",
+      false,
+      false,
+      { stored: "intyg_b", chosen: null },
+    );
+  });
+
+  it("starts each redo without the tick a cancelled one left", () => {
+    const done = doc({ status: "klar", has_copy: true, mask_rects: [] });
+    render(
+      view(
+        item({ state: "klar", assigned_to: other, documents: [done] }),
+        boss,
+      ),
+    );
+    const tick = () =>
+      screen.getByLabelText("Fotot visar inga säljar- eller köparuppgifter");
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+    fireEvent.click(tick());
+    expect(tick()).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+    expect(tick()).not.toBeChecked();
+  });
+
+  it("drops the card's format when another is stored meanwhile", () => {
+    const fresh = doc({ cert_format: "handskrivet" });
+    const { rerender } = render(view(item({ documents: [fresh] })));
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "intyg_b" },
+    });
+    expect(screen.getByText("Kopian på kaninen")).toBeInTheDocument();
+    rerender(
+      view(item({ documents: [{ ...fresh, cert_format: "datorskrivet" }] })),
+    );
+    expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+    expect(screen.getByLabelText("Format")).toHaveValue("datorskrivet");
+  });
+
   it("sends the rotation of the turned view with its frame and rectangles in one call", async () => {
     const handwritten = doc({
       cert_format: "handskrivet",
@@ -321,6 +641,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -370,6 +691,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -405,6 +727,7 @@ describe("WorkView: masking", () => {
       "prod",
       true,
       false,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -437,6 +760,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -480,6 +804,7 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       true,
+      expect.objectContaining({ chosen: undefined }),
     );
     unmount();
     // No proposal when the reading names another rabbit, only derives it, or a check failed.
@@ -622,6 +947,7 @@ describe("WorkView: straightening the photo", () => {
       "prod",
       false,
       false,
+      expect.objectContaining({ chosen: undefined }),
     );
     rerender(view(item({ assigned_to: other, documents: [doc()] })));
     expect(screen.getByTestId("straighten")).toHaveTextContent("0"); // another handler: the stored angle
@@ -667,6 +993,7 @@ describe("WorkView: straightening the photo", () => {
       "prod",
       false,
       false,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -704,6 +1031,7 @@ describe("WorkView: straightening the photo", () => {
       "prod",
       false,
       false,
+      expect.objectContaining({ chosen: undefined }),
     );
   });
 
@@ -775,6 +1103,7 @@ describe("WorkView: straightening the photo", () => {
         "prod",
         false,
         false,
+        expect.objectContaining({ chosen: undefined }),
       );
     });
 
@@ -811,6 +1140,7 @@ describe("WorkView: straightening the photo", () => {
         "prod",
         false,
         false,
+        expect.objectContaining({ chosen: undefined }),
       );
     });
   });
@@ -1030,6 +1360,18 @@ describe("WorkView on a report photo", () => {
     expect(screen.queryByRole("list", { name: "Kontroller" })).toBeNull();
   });
 
+  it("confirms a masking only on a photo the viewer has drawn", () => {
+    photo.drawn = false; // "Fotot kunde inte hämtas", or still loading
+    try {
+      render(view(item({ registered: null })));
+      expect(
+        screen.getByRole("button", { name: "Bekräfta maskningen och nästa" }),
+      ).toBeDisabled();
+    } finally {
+      photo.drawn = true;
+    }
+  });
+
   it("an ordinary saved certificate still opens the masking", () => {
     render(view(item({ registered: null })));
     expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
@@ -1037,9 +1379,46 @@ describe("WorkView on a report photo", () => {
       screen.queryByRole("table", { name: "Tolkningen och registreringen" }),
     ).toBeNull();
   });
+
+  it("once checked it is masked like any certificate, with the check's outcome kept", () => {
+    const checked = photoItem({ fields: {}, checks: [] });
+    checked.documents[0] = { ...checked.documents[0], checked: "stammer" };
+    render(view({ ...checked, state: "tagen", assigned_to: me }));
+    expect(screen.getByText("Dölj säljare och köpare")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", { name: "Tolkningen och registreringen" }),
+    ).toBeNull();
+  });
+
+  it("while not checked it shows the comparison, not the masking", () => {
+    render(view(photoItem({ fields: {}, checks: [] })));
+    expect(
+      screen.getByRole("table", { name: "Tolkningen och registreringen" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Dölj säljare och köpare")).toBeNull();
+  });
+
+  it("says that whoever registered the rabbit attested the data, a manager too", () => {
+    const attested = photoItem({ fields: {}, checks: [] });
+    attested.events = [
+      {
+        id: 3,
+        kind: "sparad",
+        at: "2026-12-07T10:00:00Z",
+        user: null,
+        detail: { individual: "G9001-2511", attested: true },
+      },
+    ];
+    render(view(attested));
+    expect(
+      screen.getByText(
+        /Den som registrerade kaninen intygade att uppgifterna stämmer med intyget/,
+      ),
+    ).toBeInTheDocument();
+  });
 });
 
-// Closing a report photo: its handler compares and closes it, or has it read again (4b).
+// Checking a report photo: its handler compares it (the masking closes it), or has it read again (4b).
 describe("ReportPhotoCheck's buttons", () => {
   const photoItem = (changes: Partial<InboxDetail> = {}) =>
     item({
@@ -1055,7 +1434,50 @@ describe("ReportPhotoCheck's buttons", () => {
     actions.reinterpretDocument.mockResolvedValue({ ok: true, data: {} });
   });
 
-  it("for the handler: Stämmer and Rättat close it, Tolka igen reads it again", async () => {
+  it("dismisses a photo whose format is a digital certificate without a check (Codex r5)", async () => {
+    const plain = photoItem();
+    render(view(plain));
+    expect(screen.queryByRole("button", { name: "Avfärda" })).toBeNull();
+    cleanup();
+    const digital = photoItem();
+    digital.documents[0] = { ...digital.documents[0], cert_format: "v1_pdf" };
+    render(view(digital));
+    expect(
+      screen.getByText(/Formatet är ett digitalt intyg/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Avfärda" }));
+    await waitFor(() =>
+      expect(actions.updateDocument).toHaveBeenCalledWith(
+        12,
+        31,
+        { dismissed: true, seen_cert_format: "v1_pdf" },
+        "prod",
+      ),
+    );
+    expect(actions.checkReportPhoto).not.toHaveBeenCalled();
+  });
+
+  it("Kontrollera igen in the masking brings the comparison back for a new outcome", async () => {
+    const checkReportPhoto = vi.mocked(actions.checkReportPhoto);
+    checkReportPhoto.mockResolvedValue({ ok: true, data: {} });
+    const checked = photoItem();
+    checked.documents[0] = { ...checked.documents[0], checked: "stammer" };
+    render(view(checked));
+    expect(screen.getByText(/Kontrollerat: Stämmer/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Kontrollera igen" }));
+    expect(
+      screen.getByRole("table", { name: "Tolkningen och registreringen" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Rättat" }));
+    await waitFor(() =>
+      expect(checkReportPhoto).toHaveBeenCalledWith(12, 31, "rattat", "prod"),
+    );
+    expect(
+      await screen.findByText("Dölj säljare och köpare"),
+    ).toBeInTheDocument();
+  });
+
+  it("for the handler: Stämmer and Rättat log the check and bring the masking, Tolka igen reads it again", async () => {
     const checkReportPhoto = vi.mocked(actions.checkReportPhoto);
     checkReportPhoto.mockResolvedValue({ ok: true, data: {} });
     render(view(photoItem()));

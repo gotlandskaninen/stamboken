@@ -103,6 +103,58 @@ export async function updateBreeding(
   }
 }
 
+/** What "Lås upp kullnumret" shows (#490): the numbers that keep the year in birth order, and who may change it. */
+export interface LitterNumberInfo {
+  litter_number: number | null;
+  low: number;
+  high: number | null;
+  registered: number;
+  /** The registered rabbits whose numbers follow the litter: one moved in keeps its own. */
+  renumbered: number;
+  may_change: boolean;
+}
+
+export async function getLitterNumber(
+  breedingId: number,
+): Promise<ActionResult<LitterNumberInfo>> {
+  try {
+    const info = await fetchApi<LitterNumberInfo>(
+      `/v2/breeding/${breedingId}/litter-number`,
+    );
+    return { success: true, data: info };
+  } catch (e) {
+    if (e instanceof ApiError) return { success: false, error: e.detail };
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
+export async function changeLitterNumber(
+  breedingId: number,
+  litterNumber: number,
+  env: Mode,
+  // the rabbits the warning named: a rabbit registered since is a 409, nothing changed
+  expectedRenumbered?: number,
+): Promise<ActionResult<{ litter_number: number }>> {
+  try {
+    const result = await fetchApi<{ litter_number: number }>(
+      `/v2/breeding/${breedingId}/litter-number`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          litter_number: litterNumber,
+          expected_renumbered: expectedRenumbered,
+        }),
+        expectedMode: env,
+      },
+    );
+    revalidatePath("/stamboken/min-besattning");
+    return { success: true, data: result };
+  } catch (e) {
+    if (e instanceof ApiError) return { success: false, error: e.detail };
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
 // "Bekräfta antalet": clears "preliminärt" on a litter added from the yearly report.
 export async function confirmLitterCount(
   breedingId: number,
@@ -211,6 +263,10 @@ export interface NumberCheckHolder {
   litter_number: number | null;
   litter: string | null;
   contactable?: boolean;
+  /** A position no rabbit has: the kullista row that holds it (its Nr), or free */
+  row?: number;
+  label?: string | null;
+  free?: boolean;
 }
 
 export interface NumberCheck {
@@ -252,7 +308,12 @@ export async function checkIndividualNumber(
   data: (
     | { breeding_id: number }
     | { mother: string; father: string; birth_date: string }
-  ) & { paper_number: string; paper_certificate?: string },
+  ) & {
+    paper_number: string;
+    paper_certificate?: string;
+    /** A row of the litter list: Stamboken's number is that row's */
+    bunny_id?: number;
+  },
   env: Mode,
 ): Promise<ActionResult<NumberCheck>> {
   try {
@@ -267,6 +328,28 @@ export async function checkIndividualNumber(
       return { success: false, error: e.detail };
     }
     console.error("checkIndividualNumber failed:", e);
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
+/** The photo of a paper certificate (POST /v2/individual/intygsfoto, field `file`): it goes to the genebank
+ *  manager's queue, and the registration names it by `photo_item_id`. */
+export async function uploadCertificatePhoto(
+  herd: string,
+  data: FormData,
+  env: Mode,
+): Promise<ActionResult<{ item_id: number; document_id: number }>> {
+  try {
+    const result = await fetchApi<{ item_id: number; document_id: number }>(
+      `/v2/individual/intygsfoto?herd=${encodeURIComponent(herd)}`,
+      { method: "POST", body: data, timeout: 60000, expectedMode: env },
+    );
+    return { success: true, data: result };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      return { success: false, error: e.detail, status: e.status };
+    }
+    console.error("uploadCertificatePhoto failed:", e);
     return { success: false, error: "unexpected_error" };
   }
 }
@@ -289,10 +372,17 @@ export async function registerIndividual(
     litter_size6w?: number | null;
     position?: number | null;
     without_photo_reason?: string;
+    /** Papper (#463): the uploaded photo of the certificate, and that the member has checked the entries against it */
+    photo_item_id?: number;
+    attested?: boolean;
     /** Lägg till kanin: the open mating the dialog named, null for none (#352) */
     open_mating_id?: number | null;
     /** One per registration: a retry after a lost answer finds its rabbit instead of making another */
     registration_key?: string;
+    /** The kullista row (bunny id, 0 for none) the dialog thinks holds the number: another one is a 409 row_changed */
+    expected_row?: number;
+    /** A digital certificate: the number the dialog showed; another one is a 409 number_changed */
+    expected_number?: string;
   },
   env: Mode,
 ): Promise<
@@ -315,6 +405,8 @@ export async function registerIndividual(
       errorStatus?: number;
       /** registration_key_reused: the number of the rabbit the key already made */
       errorNumber?: string;
+      /** The field a refusal is about ("photo", "attested", "without_photo_reason") */
+      errorField?: string;
     }
 > {
   try {
@@ -351,6 +443,10 @@ export async function registerIndividual(
           typeof e.extensions.number === "string"
             ? e.extensions.number
             : undefined,
+        errorField:
+          typeof e.extensions.field === "string"
+            ? e.extensions.field
+            : undefined,
       };
     }
     console.error("registerIndividual failed:", e);
@@ -378,8 +474,21 @@ export interface IndividualNumberSuggestion {
   /** The litter the number belongs to; null for a litter not created yet. */
   breeding_id: number | null;
   litter_number: number | null;
+  /** The number the litter would get: it has none yet, and its first certificate gives it (#490). */
+  litter_number_pending?: boolean;
   /** Lägg till kanin: the parents' open mating that will get the birth (#352). */
   open_mating?: { id: number; breed_date: string };
+  /** The kullista's open rows that hold a number; `row` is the row's Nr */
+  rows?: {
+    /** The bunny id of the row */
+    id: number;
+    position: number;
+    row: number;
+    label: string | null;
+    observed_sex: string | null;
+    observed_color: string | null;
+    fate: RosterBunny["fate"];
+  }[];
 }
 
 export async function suggestIndividualNumber(
@@ -418,6 +527,38 @@ export async function suggestIndividualNumber(
   }
 }
 
+export interface LitterOrderConflict {
+  breeding_id: number;
+  current_litter_number: number | null; // null: a litter the renumber gives its first number
+  suggested_litter_number: number;
+  birth_date: string;
+  mother?: string | null;
+  father?: string | null;
+  mother_name?: string | null;
+  father_name?: string | null;
+  affected_individuals?: string[];
+  /** registered rabbits whose individual number changes */
+  rabbits?: {
+    number: string;
+    new_number: string;
+    digital: boolean;
+    paper: boolean;
+    sold: boolean;
+  }[];
+  /** unregistered kullista kits whose shown number changes */
+  open_kits?: number;
+}
+
+export interface LitterOrderResult {
+  consistent: boolean;
+  conflicts: LitterOrderConflict[];
+  digest: string;
+  // with breedingId: the litter's own year, which the confirm renumbers
+  year?: number;
+  // whether this user may confirm the renumber (missing: yes)
+  may_renumber?: boolean;
+}
+
 // `allowGaps`: before a registration, the rule promotion applies, where a paper certificate's litter number may skip
 // ahead (litter 6 after litter 1); without it, the renumber view's consecutive rule.
 /**
@@ -429,22 +570,9 @@ export async function checkLitterOrder(
   year: number,
   allowGaps = false,
   breedingId?: number,
-): Promise<
-  ActionResult<{
-    consistent: boolean;
-    conflicts: Record<string, unknown>[];
-    digest: string;
-    // with breedingId: the litter's own year, which the confirm renumbers
-    year?: number;
-  }>
-> {
+): Promise<ActionResult<LitterOrderResult>> {
   try {
-    const result = await fetchApi<{
-      consistent: boolean;
-      conflicts: Record<string, unknown>[];
-      digest: string;
-      year?: number;
-    }>(
+    const result = await fetchApi<LitterOrderResult>(
       `/v2/breeding/check-order?herd=${encodeURIComponent(herd)}&year=${year}${allowGaps ? "&allow_gaps=1" : ""}${breedingId != null ? `&breeding_id=${breedingId}` : ""}`,
     );
     return { success: true, data: result };
@@ -520,17 +648,24 @@ export interface RosterBunny {
 }
 
 // unlisted: the litter's rabbits without a roster row (migrated, or added with "Lägg till kanin")
-export async function getLitterRoster(
-  breedingId: number,
-): Promise<
-  ActionResult<RosterBunny[]> & { unlisted?: Record<string, unknown>[] }
+export async function getLitterRoster(breedingId: number): Promise<
+  ActionResult<RosterBunny[]> & {
+    unlisted?: Record<string, unknown>[];
+    full?: boolean;
+  }
 > {
   try {
     const result = await fetchApi<{
       roster: RosterBunny[];
       unlisted: Record<string, unknown>[];
+      full?: boolean;
     }>(`/v2/breeding/${breedingId}/roster`);
-    return { success: true, data: result.roster, unlisted: result.unlisted };
+    return {
+      success: true,
+      data: result.roster,
+      unlisted: result.unlisted,
+      full: !!result.full,
+    };
   } catch (e) {
     if (e instanceof ApiError) {
       return { success: false, error: e.detail };
@@ -607,13 +742,21 @@ export async function reorderRoster(
   breedingId: number,
   order: number[],
   env: Mode,
-): Promise<ActionResult<RosterBunny[] | null>> {
+  /** The ids of the registered rows the client shows: another set is a 409 roster_changed */
+  seenRegistered?: number[],
+  /** Apply the order as sent: registered rows are not pinned (undo of a delete) */
+  restore?: boolean,
+): Promise<ActionResult<RosterBunny[] | null> & { errorTitle?: string }> {
   try {
     const result = await fetchApi<{ roster: RosterBunny[] }>(
       `/v2/breeding/${breedingId}/roster/reorder`,
       {
         method: "POST",
-        body: JSON.stringify({ order }),
+        body: JSON.stringify({
+          order,
+          seen_registered: seenRegistered,
+          ...(restore ? { restore: true } : {}),
+        }),
         expectedMode: env,
       },
     );
@@ -623,7 +766,7 @@ export async function reorderRoster(
     };
   } catch (e) {
     if (e instanceof ApiError) {
-      return { success: false, error: e.detail };
+      return { success: false, error: e.detail, errorTitle: e.title };
     }
     return { success: false, error: "unexpected_error" };
   }
@@ -666,6 +809,8 @@ export async function patchBunny(
 }
 
 export interface PromotePayload {
+  /** The number the dialog showed: the server refuses (number_changed) if the row's number moved */
+  expected_number?: string | null;
   certificate_type: "paper" | "digital";
   paper_certificate?: string;
   paper_number?: string;
@@ -673,6 +818,8 @@ export interface PromotePayload {
   litter_size?: number;
   litter_size6w?: number;
   registration_key?: string;
+  photo_item_id?: number;
+  attested?: boolean;
   sex?: string;
   name?: string;
   color?: string;
@@ -699,6 +846,7 @@ export type PromoteActionResult =
       numberCheck?: NumberCheck;
       errorStatus?: number;
       errorNumber?: string;
+      errorField?: string;
     };
 
 export async function promoteBunny(
@@ -740,6 +888,10 @@ export async function promoteBunny(
         errorNumber:
           typeof e.extensions.number === "string"
             ? e.extensions.number
+            : undefined,
+        errorField:
+          typeof e.extensions.field === "string"
+            ? e.extensions.field
             : undefined,
       };
     }

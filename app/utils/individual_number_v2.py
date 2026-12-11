@@ -20,9 +20,11 @@ from utils.database import (
     Breeding,
     Bunny,
     Color,
+    DigitalCertificateV2,
     Herd,
     Individual,
     IndividualCommand,
+    current_holder_row,
     lock_individuals,
     not_voided,
 )
@@ -278,7 +280,7 @@ def suggest_individual_number(herd_identifier: str, breeding: Breeding) -> dict:
 
     # The cap counts (used ∪ retired): retired slots are gone for good.
     can_register = state["blocked_count"] < state["max_count"] and len(state["available_positions"]) > 0
-    suggested_position = state["available_positions"][0] if can_register else None
+    suggested_position = default_position(breeding, state) if can_register else None
     suggested = f"{state['prefix']}{suggested_position}" if suggested_position is not None else None
 
     # Certificate eligibility: requires litter_size6w set, and quota not exceeded
@@ -347,7 +349,7 @@ class RosterAliveExceeds6w(ValueError):
         )
 
 
-def validate_first_certificate(breeding: Breeding) -> None:
+def validate_first_certificate(breeding: Breeding, reviving: int = 0) -> None:
     """The rules for a rabbit's FIRST certificate, on every route that issues one.
 
     Call under the Breeding lock, with the litter read after any litter-size update, before the
@@ -362,7 +364,8 @@ def validate_first_certificate(breeding: Breeding) -> None:
     if breeding.litter_size6w is None:
         raise ValueError("litter_size6w_required")
     # Which kits died only the breeder knows: refuse until the roster agrees, never mark one here.
-    alive = Bunny.select().where((Bunny.breeding == breeding) & Bunny.fate.not_in(DEAD_FATES)).count()
+    # `reviving`: a dead row the registration takes (#454) is alive from now on
+    alive = Bunny.select().where((Bunny.breeding == breeding) & Bunny.fate.not_in(DEAD_FATES)).count() + reviving
     if alive > breeding.litter_size6w:
         raise RosterAliveExceeds6w(alive, breeding.litter_size6w)
     validate_certificate_allowed(breeding.breeding_herd_id.herd, breeding)
@@ -413,8 +416,7 @@ def generate_individual_number(
             raise ValueError("position_taken")
         return f"{state['prefix']}{position}"
 
-    # Auto: lowest available (1..9 minus used ∪ retired)
-    return f"{state['prefix']}{state['available_positions'][0]}"
+    return f"{state['prefix']}{default_position(breeding, state)}"
 
 
 def _create_individual_record(
@@ -495,53 +497,67 @@ def _create_individual_record(
     return individual
 
 
-def provisional_number(breeding: Breeding, bunny: Bunny) -> str | None:
-    """Preview ("blir prel. …") number for an unpromoted Bunny.
-
-    Simulates promoting, in ``slot_order``, the unpromoted non-``died``/``culled``
-    Bunnies ahead of this one over ``available_positions`` (1..9 minus used ∪
-    retired), then takes the next free slot. This equals the number
-    ``generate_individual_number`` would mint, because promotion is order-
-    constrained (the lowest-``slot_order`` keeper is promoted first).
-
-    A ``count + rank`` shortcut is deliberately avoided: it breaks once an
-    unpromote retires an early slot while the live ``used`` set starts higher.
-
-    Returns ``None`` when no provisional number can be formed: the litter has no
-    confirmed ``litter_number``/``birth_date``, the Bunny is already promoted or
-    ``died``/``culled``, or the litter is full.
-    """
-    if breeding.litter_number is None or breeding.birth_date is None:
-        return None
-    # kept_/sold_unregistered will never be promoted — no provisional number (mirrors order gate).
-    if bunny.individual_id is not None or bunny.fate in (
-        "registered",
-        "died",
-        "culled",
-        "kept_unregistered",
-        "sold_unregistered",
-    ):
-        return None
-
-    herd_identifier = breeding.breeding_herd_id.herd
-    state = _get_litter_state(herd_identifier, breeding)
-    available = state["available_positions"]
-
-    ahead_count = (
-        Bunny.select()
-        .where(
-            (Bunny.breeding == breeding)
-            & (Bunny.individual.is_null())
-            & (Bunny.fate.not_in(["registered", "died", "culled", "kept_unregistered", "sold_unregistered"]))
-            & (Bunny.slot_order < bunny.slot_order)
-        )
-        .count()
+def row_positions(breeding: Breeding, state: dict | None = None) -> dict:
+    """The position each kullista row without a rabbit holds (#454): the litter's free positions dealt out in the
+    list's order to every such row, whatever its fate. A kit that dies or is not registered leaves its number unused,
+    and the rows below keep theirs; a row past the free positions holds None. {bunny id: position}. A litter added
+    without a certificate has no rabbit yet (numbered_by_certificate): every position is free."""
+    if breeding.birth_date is None:
+        return {}
+    if breeding.litter_number is None:
+        free = iter(range(1, HARD_CEILING + 1))
+    else:
+        state = state or _get_litter_state(breeding.breeding_herd_id.herd, breeding)
+        free = iter(state["available_positions"])
+    rows = (
+        Bunny.select(Bunny.id)
+        .where((Bunny.breeding == breeding) & Bunny.individual.is_null())
+        .order_by(Bunny.slot_order, Bunny.id)
     )
+    return {row.id: next(free, None) for row in rows}
 
-    # Full as generate_individual_number refuses: no free position, or the cap counts (used ∪ retired) and ahead
-    if ahead_count >= len(available) or state["blocked_count"] + ahead_count >= state["max_count"]:
-        return None
-    return f"{state['prefix']}{available[ahead_count]}"
+
+def default_position(breeding: Breeding, state: dict | None = None) -> int | None:
+    """The position a registration that names no position takes: the first open row's (#454), else the lowest free
+    one no row holds, else the lowest free one (a row with a fate then takes the rabbit)."""
+    if breeding.litter_number is None:  # added without a certificate: no rabbit, every position free
+        state = {"available_positions": list(range(1, HARD_CEILING + 1))}
+    state = state or _get_litter_state(breeding.breeding_herd_id.herd, breeding)
+    held = row_positions(breeding, state)
+    open_rows = Bunny.select(Bunny.id).where(Bunny.id.in_(list(held)) & (Bunny.fate == "undecided"))
+    first_open = [held[row.id] for row in open_rows if held[row.id] is not None]
+    unheld = [p for p in state["available_positions"] if p not in held.values()]
+    candidates = first_open or unheld or state["available_positions"]
+    return min(candidates) if candidates else None
+
+
+def row_numbers(breeding: Breeding) -> dict:
+    """The number the kullista shows on each row without a rabbit (row_positions): {bunny id: number or None}. An open
+    kit shows none once the litter may take no more registrations (litter size, retired slots), as generate refuses
+    them; while it may, every open kit can be the one registered."""
+    if breeding.litter_number is None or breeding.birth_date is None:
+        return {}
+    state = _get_litter_state(breeding.breeding_herd_id.herd, breeding)
+    positions = row_positions(breeding, state)
+    full = state["blocked_count"] >= state["max_count"]
+    numbers = {}
+    for row in Bunny.select(Bunny.id, Bunny.fate).where(Bunny.id.in_(list(positions))):
+        position = None if full and row.fate == "undecided" else positions[row.id]
+        numbers[row.id] = None if position is None else f"{state['prefix']}{position}"
+    return numbers
+
+
+def litter_full(breeding: Breeding) -> bool:
+    """The litter takes no more registrations (litter size or nine, retired slots counted), as row_numbers shows it."""
+    if breeding.litter_number is None or breeding.birth_date is None:
+        return False
+    state = _get_litter_state(breeding.breeding_herd_id.herd, breeding)
+    return state["blocked_count"] >= state["max_count"]
+
+
+def provisional_number(breeding: Breeding, bunny: Bunny) -> str | None:
+    """The number the kullista shows for one row without a rabbit, or None."""
+    return row_numbers(breeding).get(bunny.id)
 
 
 def _renumbered():
@@ -619,6 +635,54 @@ def check_litter_order(herd_identifier: "str | Herd", year: int, allow_gaps: boo
 
     digest = hashlib.sha256(json.dumps(bound).encode()).hexdigest()
     return {"consistent": len(conflicts) == 0, "conflicts": conflicts, "digest": digest}
+
+
+def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
+    """
+    What the renumber in `order` (check_litter_order's answer for `herd`'s `year`) means for the breeder (#490), added
+    to each conflict: the father, the parents' names, each registered rabbit's new number, certificate and whether it
+    is held elsewhere, and the kullista's unregistered kits whose shown numbers follow the litter number (maybe
+    tattooed). For the dialog only: registration and the renumber's own check read the order without it.
+    """
+    for conflict in order["conflicts"]:
+        litter = Breeding.get_by_id(conflict["breeding_id"])
+        moved = _litter_change(herd.herd, str(year)[2:4], litter, conflict["suggested_litter_number"])["individuals"]
+        conflict["father"] = litter.father.number if litter.father else None
+        # names first in the dialog, the numbers under them (#490)
+        conflict["mother_name"] = litter.mother.name if litter.mother else None
+        conflict["father_name"] = litter.father.name if litter.father else None
+        conflict["rabbits"] = [
+            {
+                "number": c["old_number"],
+                "new_number": c["new_number"],
+                **_certificates(c["individual_id"]),
+                "sold": _held_elsewhere(c["individual_id"], herd),
+            }
+            for c in moved
+            if not c["voided"]
+        ]
+        # the kits the kullista shows a number for: only theirs follow the litter number
+        conflict["open_kits"] = sum(
+            provisional_number(litter, kit) is not None for kit in Bunny.select().where(Bunny.breeding == litter.id)
+        )
+    return order
+
+
+def _certificates(individual_id):
+    """The rabbit's certificates as state_for counts them: an empty paper number is none, and a current PDF whose
+    number was lost (37→38) is a digital one."""
+    rabbit = Individual.get_by_id(individual_id)
+    current = DigitalCertificateV2.select().where(
+        DigitalCertificateV2.individual == individual_id, DigitalCertificateV2.is_current
+    )
+    return {"digital": rabbit.digital_certificate is not None or current.exists(), "paper": bool(rabbit.certificate)}
+
+
+def _held_elsewhere(individual_id, herd):
+    """Whether the rabbit is now held in another herd than its litter's (sold, or with a keeper): they need the
+    new number."""
+    row = current_holder_row(individual_id)
+    return row is not None and row.herd_id is not None and row.herd_id != herd.id
 
 
 def registration_blocked(herd_identifier: str, year: int, litter: Breeding) -> bool:
@@ -855,10 +919,16 @@ def renumber_litters(
 
 
 @number_assets.finishing
-def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual_changes: bool = True) -> dict:
+def set_litter_number(
+    breeding_id: int,
+    new_litter_number: int,
+    allow_individual_changes: bool = True,
+    expected_rabbits: int | None = None,
+    herd_id: int | None = None,
+) -> dict:
     """Set the litter number for a single breeding, moving its Individuals with it.
 
-    Locks the Breeding row FOR UPDATE and re-reads it, then reuses the same
+    Locks the herd/year and then the Breeding row (lock_litter) and re-reads it, then reuses the same
     change/apply machinery as ``renumber_litters``: every Individual whose number
     carries the old prefix moves to the new prefix — voided ones too — and
     certificate flags are carried in the change set.
@@ -869,17 +939,25 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
         allow_individual_changes: When False and any LIVE (non-voided) Individual
             belongs to the breeding, raise ``IndividualRenumberNotAllowed`` inside
             the lock (aborts the transaction) — the renumber gate.
+        expected_rabbits: the live rabbits whose numbers follow the litter, as the
+            caller showed them (#490); another count under the lock raises
+            ``RenumberChanged`` and nothing is written.
+        herd_id: the herd the caller checked its rights against; the litter locked in another raises 409.
 
     Returns:
         One change dict (same shape as the ``renumber_litters`` changes entries).
 
     Raises:
         DoesNotExist: the breeding disappeared before the lock was taken.
+        RosterActionError: the litter moved to another herd or year before its lock (409, lock_litter), or is
+            not in `herd_id`.
         IndividualRenumberNotAllowed: renumber gate (see ``allow_individual_changes``).
         IndividualNumberConflict: a target number is held outside the change set.
     """
     with DATABASE.atomic():
-        breeding = Breeding.select().where(Breeding.id == breeding_id).for_update().get()
+        breeding = lock_litter(breeding_id)  # the year first: the range below reads its other litters
+        if herd_id is not None and breeding.breeding_herd_id_id != herd_id:  # moved before the caller's check held
+            raise RosterActionError(409, "Conflict", "Kullen ändrades samtidigt. Försök igen.")
 
         change = {
             "breeding_id": breeding.id,
@@ -901,8 +979,14 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
 
         ref_date = breeding.birth_date or (breeding.breed_date + timedelta(days=30) if breeding.breed_date else None)
         if ref_date is not None:
+            low, high = litter_number_range(breeding)
+            if not low <= new_litter_number <= (new_litter_number if high is None else high):
+                raise LitterNumberOutOfOrder(low, high)
             herd_identifier = breeding.breeding_herd_id.herd
             change = _litter_change(herd_identifier, str(ref_date.year)[2:4], breeding, new_litter_number)
+        live = sum(1 for moved in change["individuals"] if not moved["voided"])
+        if expected_rabbits is not None and live != expected_rabbits:  # a rabbit registered since it was shown
+            raise RenumberChanged()
 
         if change["individuals"]:
             _check_number_conflicts([change])
@@ -912,6 +996,47 @@ def set_litter_number(breeding_id: int, new_litter_number: int, allow_individual
             breeding.save(only=[Breeding.litter_number])
 
     return change
+
+
+MAX_LITTER_NUMBER = 32767  # Breeding.litter_number is a SmallIntegerField
+
+
+class LitterNumberOutOfOrder(Exception):
+    """A litter number that would break its year's birth order (#490): `low`–`high` are the numbers it may take."""
+
+    def __init__(self, low, high):
+        super().__init__(f"{low}–{high}")
+        self.low, self.high = low, high
+
+
+def _born(litter):
+    """A litter's place in its year: its birth date (an open mating's mating date + 30 days), then its row id."""
+    return (litter.birth_date or litter.breed_date + timedelta(days=30), litter.id)
+
+
+def _number_range(herd, own, exclude=None):
+    """
+    The litter numbers a litter at `own` ((date, row id), as _born) may take in `herd`'s year and keep it in birth
+    order (#490), gaps allowed: above every numbered litter born before it, below every one born after, ordered as
+    check_litter_order orders them. `exclude`: its own row. (low, high): high None when no numbered litter is born
+    after it; low > high when none fits (the neighbours' numbers follow each other, or the year is out of order).
+    Every number from low to high is free: the others are below low or above high.
+    """
+    low, high = 1, None
+    others = herd_year(herd, own[0].year).where(Breeding.litter_number.is_null(False))
+    if exclude is not None:
+        others = others.where(Breeding.id != exclude)
+    for other in others:
+        if _born(other) < own:
+            low = max(low, other.litter_number + 1)
+        else:
+            high = other.litter_number - 1 if high is None else min(high, other.litter_number - 1)
+    return low, high
+
+
+def litter_number_range(breeding):
+    """The litter numbers `breeding` may take and keep its year in birth order (_number_range)."""
+    return _number_range(breeding.breeding_herd_id, _born(breeding), exclude=breeding.id)
 
 
 # ---------------------------------------------------------------------------
@@ -932,6 +1057,16 @@ ONLY_PAPER_IS_RIGHT = {
     "prefix",
     "year",
 }  # facts the breeder must correct, not the paper
+
+
+def digital_holder(value):
+    """The rabbit whose digital certificate `value` is, or None. An integer column: 0100533 and 100 533 are 100533."""
+    value = re.sub(r"\s", "", value).lstrip("0") if isinstance(value, str) else ""  # 0000100533 too
+    return (
+        Individual.get_or_none(Individual.digital_certificate == int(value))
+        if re.fullmatch(r"[0-9]{1,9}", value)
+        else None
+    )
 
 
 def parse_number(number):
@@ -961,12 +1096,25 @@ def herd_year(herd, year):
     return Breeding.select().where(_in_herd_year(herd, year))
 
 
+_HERD_YEAR_LOCK = 0x48424859  # "HBHY": classid of the advisory lock on a herd's year of litter numbers
+
+
 def lock_herd_year(herd, year, also=None, other=None):
     """
     Lock the herd's litters of `year` in id order: the litter-number space, locked before any own litter. `also`: a
     litter id locked in the same ascending call (an open mating whose mating date counts in another year). `other`:
     a second (herd, year) locked in the same call (a litter moved between them, save_moved_litter).
+
+    An advisory lock per herd/year comes first, in sorted order: a year without litters has no row to lock, and two
+    writers that each read it empty would both take numbers from it (#490).
     """
+    years = {(getattr(herd, "id", herd), year)}
+    if other is not None:
+        years.add((getattr(other[0], "id", other[0]), other[1]))
+    for herd_id, key_year in sorted(years):
+        DATABASE.execute_sql(
+            "SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (_HERD_YEAR_LOCK, f"{herd_id}/{key_year}")
+        )
     query = herd_year(herd, year)
     if other is not None:
         query = query.orwhere(_in_herd_year(*other))
@@ -1026,23 +1174,25 @@ def lock_litter(breeding_id):
     return locked
 
 
-def new_litter_number(herd, birth_date, *, lock, exclude=None):
-    """The number of a new litter born on `birth_date` in `herd`: the year's next, or None when a numbered litter
-    of that year is born later (litters are numbered by birth date; fitting one in needs a renumber).
-
-    max+1 rather than suggest_litter_number's chronological position, which collides with an existing number
-    when the year has a gap (a deleted litter). With `lock`, the herd/year rows are locked first, so two
-    registrations cannot take the same number. `exclude`: the open mating that gets
-    the birth, not counted against itself (a renumber may have given it a number).
+def new_litter_number(herd, birth_date, *, lock, exclude=None, wanted=None):
     """
-    query = herd_year(herd, birth_date.year).order_by(Breeding.id)
-    rows = query.for_update() if lock else query
-    numbered = [b for b in rows if b.litter_number is not None and b.id != exclude]
-    # born the same day: ordered by row id, as check_litter_order; a new row comes after every one
-    own = (birth_date, exclude if exclude is not None else float("inf"))
-    if any((b.birth_date or b.breed_date + timedelta(days=30), b.id) > own for b in numbered):
+    The number of a new litter born on `birth_date` in `herd`: `wanted` (a paper certificate's) when it is free and
+    keeps the year in birth order, else the lowest that does (_number_range), or None when none does. Litters may be
+    registered in any order, as in legacy (#490): born before kull 3, a litter gets 1, and one born between them 2.
+    A litter born after every numbered one gets max+1, never a number of a gap before it.
+
+    With `lock`, the herd/year is locked first, so two registrations cannot take the same number. `exclude`: the
+    litter's own row (an open mating that gets the birth, or a litter added without a number), not counted against
+    itself; it orders same-day litters by row id, as check_litter_order, and a new row comes after every one.
+    """
+    if lock:
+        lock_herd_year(herd, birth_date.year)
+    low, high = _number_range(herd, (birth_date, exclude if exclude is not None else float("inf")), exclude)
+    if (high is not None and low > high) or low > MAX_LITTER_NUMBER:
         return None
-    return max((b.litter_number for b in numbered), default=0) + 1
+    if wanted is not None and low <= wanted <= min(high or MAX_LITTER_NUMBER, MAX_LITTER_NUMBER):
+        return wanted
+    return low
 
 
 def kept_litter_number(mating, birth_date):
@@ -1064,48 +1214,45 @@ def kept_litter_number(mating, birth_date):
     return number
 
 
-def birth_litter_number(herd, birth_date, *, lock, mating=None):
+def birth_litter_number(herd, birth_date, *, lock, mating=None, wanted=None):
     """
-    new_litter_number for a litter born on `birth_date`; written on an open `mating` (#352), its own number when it
-    still fits (kept_litter_number), else the year's next without counting the mating itself. With `lock`, the herd/
-    year rows are locked first.
+    new_litter_number for a litter born on `birth_date`; written on an open `mating` (#352), the paper's `wanted`
+    when it fits (#490), else the mating's own number when it still fits (kept_litter_number), else a fitting one,
+    never counting the mating itself. With `lock`, the herd/year rows are locked first.
     """
-    if mating is not None and (kept := kept_litter_number(mating, birth_date)) is not None:
-        if lock:
-            lock_herd_year(herd, birth_date.year)
+    if lock:
+        lock_herd_year(herd, birth_date.year)
+    exclude = mating.id if mating is not None else None
+    number = new_litter_number(herd, birth_date, lock=False, exclude=exclude, wanted=wanted)
+    if mating is not None and number != wanted and (kept := kept_litter_number(mating, birth_date)) is not None:
         return kept
-    return new_litter_number(herd, birth_date, lock=lock, exclude=mating.id if mating is not None else None)
+    return number
 
 
 def number_from_certificate(breeding, paper_number):
     """
-    The litter number an unnumbered litter takes from the paper certificate's individual number (spec 5.8, L4): the
-    paper's own, not max+1. Returns (number, None), or (None, the litter that blocks it) when a numbered litter of
-    the herd's year has that number or a higher one, or is born later (its lower number would break the birth order):
-    a renumber the genebank manager does, so the certificate goes to them and nothing is written. A number below 1
-    (G1-2501) is no litter number: (None, None). Call under the herd/year lock (lock_litter) when writing.
+    The litter number an unnumbered litter takes from its first paper certificate (spec 5.8, L4): the paper's own
+    when it is free and keeps the year in birth order, else the lowest that does (new_litter_number), which the
+    number check then shows against the paper. Returns (number, None), or (None, the numbered litter born next
+    after it) when no number fits: a renumber, so nothing is written. A number below 1 (G1-2501) is no litter
+    number: (None, None). Call under the herd/year lock (lock_litter) when writing.
     """
     wanted = parse_number(paper_number)[2]
     if wanted < 1:
         return None, None
-    born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as new_litter_number counts
+    herd, birth_date = breeding.breeding_herd_id, breeding.birth_date
+    number = new_litter_number(herd, birth_date, lock=False, exclude=breeding.id, wanted=wanted)
+    if number is not None:
+        return number, None
+    born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as _born counts
+    later = (born > birth_date) | ((born == birth_date) & (Breeding.id > breeding.id))  # same day: by id
     blocker = (
-        herd_year(breeding.breeding_herd_id, breeding.birth_date.year)
-        .where(
-            Breeding.litter_number.is_null(False)
-            & (
-                (Breeding.litter_number >= wanted)
-                | (born > breeding.birth_date)
-                | (
-                    (born == breeding.birth_date) & (Breeding.id > breeding.id)
-                )  # same day: by id, as check_litter_order
-            )
-            & (Breeding.id != breeding.id)
-        )
-        .order_by(Breeding.litter_number, Breeding.id)
+        herd_year(herd, birth_date.year)
+        .where(Breeding.litter_number.is_null(False) & later & (Breeding.id != breeding.id))
+        .order_by(born, Breeding.id)
         .first()
     )
-    return (None, blocker) if blocker is not None else (wanted, None)
+    return None, blocker
 
 
 NO_LITTER_NUMBER = "Breeding record has no litter_number. Assign one first."
@@ -1120,17 +1267,21 @@ def numbered_by_certificate(breeding):
 
 
 LITTER_BORN_BEFORE_NUMBERED = (
-    "Kullen är född före en kull som redan har kullnummer det året. Registrera den med "
-    "+ Ny kull under Kullar och parningar och numrera om kullarna."
+    "Inget ledigt kullnummer passar kullens födelsedatum: kullarna som är födda före och efter den har nummer i "
+    "följd det året. Registrera den med + Ny kull under Kullar och parningar och numrera om kullarna. Har kullarna "
+    "registrerade kaniner gör genbanksansvarig det."
 )
 # The same order conflict for a litter that exists: it is already under Kullar och parningar, only its number is missing
 EXISTING_LITTER_BEFORE_NUMBERED = (
-    "Kullen är född före, eller samma dag som, en kull som redan har kullnummer det året. Numrera om kullarna "
-    "under Kullar och parningar och försök igen. Har kullarna registrerade kaniner gör genbanksansvarig det."
+    "Inget ledigt kullnummer passar kullens födelsedatum: kullarna som är födda före och efter den (eller samma dag) "
+    "har nummer i följd det året. Numrera om kullarna under Kullar och parningar och försök igen. Har kullarna "
+    "registrerade kaniner gör genbanksansvarig det."
 )
 
 
-def number_unnumbered_litter(user, breeding, certificate_type, paper_number, paper_certificate, resolution):
+def number_unnumbered_litter(
+    user, breeding, certificate_type, paper_number, paper_certificate, resolution, row_position=None
+):
     """
     The first certificate of a litter added without one numbers it (spec 5.8, L4), under lock_litter and in the
     caller's transaction: a paper one from the paper's individual number (number_check, then number_to_register:
@@ -1142,7 +1293,9 @@ def number_unnumbered_litter(user, breeding, certificate_type, paper_number, pap
         raise RosterActionError(400, "Bad Request", NO_LITTER_NUMBER)
     check = position = None
     if certificate_type == "paper":
-        check = number_check(user, paper_number, breeding=breeding, paper_certificate=paper_certificate)
+        check = number_check(
+            user, paper_number, breeding=breeding, paper_certificate=paper_certificate, position=row_position
+        )
         _, number, position = parse_number(number_to_register(check, resolution))[1:]
     else:
         # the litter's own row, ordered among same-day litters by id as check_litter_order
@@ -1177,6 +1330,7 @@ def number_check(
     father=None,
     paper_certificate=None,
     mating=None,
+    position=None,
 ):
     """Compare the individual number a paper certificate says with the one Stamboken gives (the dry run).
 
@@ -1185,7 +1339,8 @@ def number_check(
     `birth_date`, `mother`, `father`) the litter new_litter_number creates, at the paper's position; for an
     existing `individual` (the write commands) its own number under its litter's prefix. A pure read: callers
     that write lock the herd/year rows first. `paper_number` must parse (parse_number). `mating`: the open mating
-    a new litter is written on (#352).
+    a new litter is written on (#352). `position`: the kullista row the registration names holds it, and Stamboken's
+    number is that row's (#454).
 
     Returns {stamboken_number, paper_number, status (match | conflict | uncomputable), conflicts, choices,
     actions}, plus reason (generate_individual_number's error key) when the litter has no slot to give.
@@ -1205,7 +1360,10 @@ def number_check(
         if unnumbered:
             litter_number, later_litter = number_from_certificate(breeding, paper_number)
         else:
-            litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating)
+            # the paper's litter number when it is free and keeps the year in birth order (#490): then no conflict
+            same_year = paper[:2] == (herd.herd.upper(), f"{birth_date:%y}")  # another's says nothing of this year
+            wanted = paper[2] if same_year else None
+            litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating, wanted=wanted)
             if litter_number is None:
                 born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as new_litter_number counts
                 later_litter = (
@@ -1214,10 +1372,11 @@ def number_check(
                     .order_by(born, Breeding.id)
                     .first()
                 )
-        if litter_number is not None:
-            position = paper[3] if 1 <= paper[3] <= HARD_CEILING else 1
+        if litter_number is not None and position is None:  # the kullista row's when one is named (#454)
+            position = _free_position(herd, birth_date, litter_number, paper[3])
+        if litter_number is not None and position is not None:
             stamboken = f"{herd.herd}-{birth_date:%y}{litter_number}{position}"
-        elif unnumbered:
+        elif unnumbered or litter_number is not None:
             unusable = True
     elif breeding is not None and breeding.litter_number is not None and birth_date is not None:
         if individual is not None:
@@ -1226,11 +1385,10 @@ def number_check(
                 stamboken = f"{herd.herd}-{birth_date:%y}{breeding.litter_number}{own[3]}"
         else:
             state = _get_litter_state(herd.herd, breeding)
-            free = paper[3] in state["available_positions"]
+            if position is None and paper[3] in state["available_positions"]:
+                position = paper[3]
             try:
-                stamboken = generate_individual_number(
-                    herd.herd, breeding, position=paper[3] if free else None, state=state
-                )
+                stamboken = generate_individual_number(herd.herd, breeding, position=position, state=state)
             except ValueError as exc:
                 reason = str(exc)
 
@@ -1263,13 +1421,13 @@ def number_check(
             if paper[i] == ours[i]:
                 continue
             found = None
-            if kind == "litter":
-                kind = "litter_missing" if new_litter else "litter"
+            if kind == "litter":  # a litter without a number in Stamboken yet, or one that has its own
+                kind = "litter_missing" if new_litter or unnumbered else "litter"
                 other = herd_year(herd, birth_date.year).where(Breeding.litter_number == paper[2]).first()
                 found = holder(litter=other) if other is not None else None
             elif kind == "position":
                 sibling = Individual.get_or_none(Individual.number == f"{stamboken[:-1]}{paper[3]}")
-                found = holder(rabbit=sibling) if sibling is not None else None
+                found = holder(rabbit=sibling) if sibling is not None else _kullista_holder(breeding, paper[3])
             conflicts.append({"kind": kind, "paper": str(paper[i]), "stamboken": str(ours[i]), "holder": found})
     elif unusable:  # a litter that has no number takes the paper's, and cannot (L4)
         kind = "litter_number_taken" if later_litter is not None else "litter_number_invalid"
@@ -1365,7 +1523,9 @@ def number_check(
 
 
 def _action(conflict, paper, stamboken, litter):
-    """What the breeder must do when the paper is right, per kind: a text, a link and a message to the manager."""
+    """
+    What the breeder must do when the paper is right, per kind: a text, a link and a message to the manager.
+    """
     kind, held = conflict["kind"], conflict["holder"] or {}
     herd, born = litter["herd"], litter["birth_date"]
     litters = f"/stamboken/min-besattning?herd={herd}&tab=breeding"
@@ -1386,32 +1546,56 @@ def _action(conflict, paper, stamboken, litter):
         link = litters
         claim = f"kaninen är född i kull {conflict['paper']} år {born.year}; årets kullar behöver numreras om"
     elif kind == "litter_missing":
-        text, link = f"Kullen finns inte i Stamboken. Lägg in den så blir numret {stamboken}.", litters
-    elif kind == "litter_number_taken":
-        number = held.get("litter_number")
-        if number is None or number == int(conflict["paper"]):
-            text = f"Kullnummer {conflict['paper']} finns redan för {born.year}. Genbanksansvarig rättar numret."
-        elif number > int(conflict["paper"]):
+        wanted, given = int(conflict["paper"]), int(conflict["stamboken"])
+        if wanted < given:  # litters born earlier have it already: a birth date is wrong, the breeder checks it
             text = (
-                f"Kull {number} finns redan för {born.year} och har ett högre nummer än "
-                f"{conflict['paper']}. Genbanksansvarig rättar numret."
+                f"Pappret säger kull {wanted}, men kullar som är födda före den här har redan nummer upp till "
+                f"{given - 1} år {born.year}. Kontrollera födelsedatumen under Kullar och parningar."
             )
-        else:  # a litter born later with a lower number (number_from_certificate)
+            link = litters
+        else:
+            taken = f" Kull {wanted} finns redan ({held['litter']})." if held.get("litter") else ""
             text = (
-                f"Kull {number} finns redan för {born.year} och är född efter den här kullen, men har ett lägre "
-                f"nummer än {conflict['paper']}. Genbanksansvarig rättar numret."
+                f"Pappret säger kull {wanted}, men Stamboken ger kullen kull {given} år {born.year}, så att årets "
+                f"kullar står i födelseordning.{taken} Stämmer pappret behöver årets kullar numreras om under "
+                "Kullar och parningar. Har kullarna registrerade kaniner gör genbanksansvarig det: skicka "
+                "meddelandet."
             )
-        link = litters
+            link, claim = litters, f"kullen är kull {wanted} år {born.year}; årets kullar behöver numreras om"
+    elif kind == "litter_number_taken":  # no number fits the litter (number_from_certificate)
+        later = f"kull {held['litter_number']}" if held.get("litter_number") else "en kull som har nummer"
+        text = (
+            f"Inget ledigt kullnummer passar: kullen är född före {later}, och numren före den är upptagna år "
+            f"{born.year}. Årets kullar behöver numreras om under Kullar och parningar. Har kullarna registrerade "
+            "kaniner gör genbanksansvarig det: skicka meddelandet."
+        )
+        link, claim = litters, f"kullen är kull {conflict['paper']} år {born.year}; årets kullar behöver numreras om"
     elif kind == "litter_number_invalid":
         text = "Kullnumret på intyget måste vara 1 eller högre. Kontakta genbanksansvarig."
         link = litters
-    elif kind == "litter_order":
-        later = f"kull {held['litter_number']}" if held else "en kull"
+    elif kind == "litter_order":  # no number fits the new litter
+        later = f"kull {held['litter_number']}" if held else "en kull som har nummer"
         text = (
-            f"Kullen är född före {later} som redan har nummer. Lägg in kullen, skicka sedan meddelandet så "
-            "numrerar genbanksansvarig om året."
+            f"Inget ledigt kullnummer passar: kullen är född före {later}, och numren före den är upptagna år "
+            f"{born.year}. Lägg in kullen med + Ny kull och numrera om årets kullar under Kullar och parningar. "
+            "Har kullarna registrerade kaniner gör genbanksansvarig det: skicka meddelandet."
         )
         link, claim = litters, f"kullen är kull {conflict['paper']} år {born.year}; året behöver numreras om"
+    elif kind == "position" and held.get("row"):  # a kullista row holds it, no rabbit (#454)
+        kit = held.get("label") or f"unge {held['row']}"
+        text = (
+            f"Plats {conflict['paper']} hör till {kit} på rad {held['row']} i kullistan. Är pappret den ungens: "
+            "registrera på dess rad i stället. Annars byter du nummer mellan ungarna i kullistan, med pennan eller "
+            "genom att dra raderna."
+        )
+        link = litters
+    elif kind == "position" and held.get("free"):
+        # not Lägg till kanin: the kit's own row would stay open and the litter would count it twice
+        text = (  # no button named: with another conflict "Pappret rättas" may not be offered
+            f"Ingen unge i kullistan har plats {conflict['paper']}. Är pappret fel: rätta det. Är det rätt: skicka "
+            "meddelandet till genbanksansvarig."
+        )
+        link, claim = None, f"kaninen har plats {conflict['paper']} i kullen"
     elif kind == "position":
         text = (
             f"Plats {conflict['paper']} är upptagen av {held.get('number') or 'en annan kanin'} (eller annullerad). "
@@ -1453,12 +1637,44 @@ def _action(conflict, paper, stamboken, litter):
     return {"kind": kind, "text": text, "self_service": link, "manager_message": message}
 
 
+def _kullista_holder(breeding, position):
+    """No rabbit has the paper's position: the kullista row that holds it (#454), as {row: its Nr, label}, or
+    {free: True}. The Nr counts the litter's rabbits without a row first, as the list shows them."""
+    if breeding is None:
+        return None
+    rows = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
+    held = row_positions(breeding)
+    listed = Bunny.select().where((Bunny.individual == Individual.id) & (Bunny.breeding == breeding))
+    first = Individual.select().where((Individual.breeding == breeding) & not_voided() & ~fn.EXISTS(listed)).count() + 1
+    for n, row in enumerate(rows):
+        if held.get(row.id) == position:
+            return {"row": first + n, "label": row.label}
+    return {"free": True}
+
+
 def conflict_extensions(check):
     """The dry-run fields as RFC 9457 extensions: its status as check_status, since status is the HTTP code."""
     return {**{key: value for key, value in check.items() if key != "status"}, "check_status": check["status"]}
 
 
 NUMBER_CONFLICT = "Individnumret på pappersintyget stämmer inte med Stambokens. Inget sparas förrän du väljer."
+
+
+def free_positions(herd, birth_date, litter_number):
+    """
+    The positions of a new litter's numbers no rabbit holds, in order. A lower litter number may be a gap's (#490),
+    whose numbers a voided or moved rabbit still holds.
+    """
+    own = (herd.herd.upper(), f"{birth_date:%y}", litter_number)
+    held = Individual.select(Individual.number).where(Individual.number.startswith(f"{herd.herd}-{birth_date:%y}"))
+    taken = {parsed[3] for (number,) in held.tuples() if (parsed := parse_number(number)) and parsed[:3] == own}
+    return [p for p in range(1, HARD_CEILING + 1) if p not in taken]
+
+
+def _free_position(herd, birth_date, litter_number, wanted):
+    """The position a new litter's first rabbit takes: the paper's when it is free, else the first free one, or None."""
+    free = free_positions(herd, birth_date, litter_number)
+    return wanted if wanted in free else next(iter(free), None)
 
 
 def number_to_register(check, resolution):

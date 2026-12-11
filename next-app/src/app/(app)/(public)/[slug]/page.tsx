@@ -17,7 +17,24 @@ const BREADCRUMB_PARENTS: Record<string, { label: string; href: string }> = {
 // the lede, and the three steps of /ansok follow the CMS text, so how to join
 // is written in one place.
 const JOIN_SLUG = "bli-medlem";
+// On a phone the contact page starts with the addresses; the photo shows
+// from md (Jonas 2026-12-09).
+const NO_PHONE_IMAGE = new Set(["kontakt"]);
 const JOIN_ACTION = { label: "Ansök om medlemskap", href: "/ansok" };
+
+// The sales page is mostly read, but the one thing to take from it is the
+// blank bevis, so it gets the button too.
+const PAGE_ACTIONS: Record<
+  string,
+  { label: string; href: string; file?: boolean }
+> = {
+  [JOIN_SLUG]: JOIN_ACTION,
+  "kopa-och-salja": {
+    label: "Ladda ner försäljningsbeviset (PDF)",
+    href: "/api/v2/blanketter/publik/forsaljningsbevis.pdf",
+    file: true,
+  },
+};
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -78,7 +95,10 @@ export default async function CmsPage({ params }: Props) {
             ? BREADCRUMB_PARENTS[slug]
             : undefined
         }
-        action={slug === JOIN_SLUG ? JOIN_ACTION : undefined}
+        action={
+          Object.hasOwn(PAGE_ACTIONS, slug) ? PAGE_ACTIONS[slug] : undefined
+        }
+        hideImageOnPhone={NO_PHONE_IMAGE.has(slug)}
         image={
           hasImage
             ? {

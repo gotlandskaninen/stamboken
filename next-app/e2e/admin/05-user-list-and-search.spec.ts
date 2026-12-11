@@ -21,8 +21,8 @@ test.describe("user list, search, filter, edit profile", () => {
     await page.goto("/stamboken/admin/anvandare");
     // A real prod dump paginates (25/page) — nothing guarantees test-admin
     // on page 1, so visibility is asserted through search from the start.
-    // §2.6: plain GET form — Enter submits and puts search in the URL, so
-    // each step waits on the URL instead of racing the live-filter debounce.
+    // Enter searches at once and puts the search in the URL (#467), so each
+    // step waits on the URL instead of on the 300 ms pause after typing.
     const search = page.getByRole("textbox", { name: SEARCH_FIELD });
     await search.fill("test-admin");
     await search.press("Enter");

@@ -181,7 +181,7 @@ Kod: `Individual` · Legacy-manual: "kanin", "individ" · Legacy: samma · Nytt 
 **Individnummer**\
 Kaninens unika nummer, till exempel G1274-2312: besättningen där den föddes (G1274), födelseåret (23),
 kullnumret (1) och platsen i kullen (2). Numret står på intyget och ändras inte när kaninen säljs.
-En unge i kullistan har bara ett preliminärt nummer tills den registreras.\
+En unge i kullistan har ett nummer som hör till raden. Numret ligger fast när ungen registreras.\
 Kod: `Individual.number` · Legacy-manual: "individnummer", "genbanksnummer" · Legacy: samma, "Nummer" · Nytt UI: samma
 
 **Intyg**\

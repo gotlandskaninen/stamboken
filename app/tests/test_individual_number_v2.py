@@ -11,12 +11,15 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
 from utils.individual_number_v2 import (  # noqa: E402
+    RosterActionError,
     _create_individual_record,
     _get_litter_state,
     check_litter_order,
     generate_individual_number,
+    new_litter_number,
     provisional_number,
     renumber_litters,
+    set_litter_number,
     suggest_individual_number,
     suggest_litter_number,
     validate_certificate_allowed,
@@ -705,30 +708,12 @@ class TestProvisionalNumber(DatabaseTest):
         bn = db.Bunny.create(breeding=b, slot_order=1)
         self.assertIsNone(provisional_number(b, bn))
 
-    def test_provisional_none_for_died_bunny(self):
-        """A died/culled Bunny has no provisional number."""
+    def test_a_kit_with_a_fate_keeps_its_number_and_the_next_kit_its_own(self):
+        """Every row without a rabbit holds its number whatever its fate, so the rows below never move (#454)."""
         herd, b = self._litter()
-        bn = db.Bunny.create(breeding=b, slot_order=1, fate="died")
-        self.assertIsNone(provisional_number(b, bn))
-
-    def test_provisional_none_for_unregistered_fates(self):
-        """A kept_/sold_unregistered Bunny has no provisional number."""
-        herd, b = self._litter()
-        for slot, fate in enumerate(("kept_unregistered", "sold_unregistered"), start=1):
-            bn = db.Bunny.create(breeding=b, slot_order=slot, fate=fate)
-            self.assertIsNone(provisional_number(b, bn))
-
-    def test_kept_unregistered_does_not_shift_provisional_of_later_bunny(self):
-        """A low-slot kept_unregistered bunny must NOT consume a provisional slot.
-
-        slot_1 = kept_unregistered (will never be promoted)
-        slot_2 = undecided → provisional should be prefix+1, not prefix+2.
-        """
-        herd, b = self._litter()
-        db.Bunny.create(breeding=b, slot_order=1, fate="kept_unregistered")
-        bn2 = db.Bunny.create(breeding=b, slot_order=2, fate="undecided")
-        prov = provisional_number(b, bn2)
-        self.assertEqual(prov, f"{herd.herd}-3011")
+        fates = ("died", "culled", "kept_unregistered", "sold_unregistered", "undecided")
+        kits = [db.Bunny.create(breeding=b, slot_order=slot, fate=fate) for slot, fate in enumerate(fates, start=1)]
+        self.assertEqual([provisional_number(b, kit) for kit in kits], [f"G1-301{n}" for n in range(1, 6)])
 
     def test_provisional_none_when_the_retired_slot_fills_litter_size(self):
         """Born 3: kit 1 unpromoted (slot 1 retired), two registered at 2 and 3. The third has no number (#397)."""
@@ -743,11 +728,11 @@ class TestProvisionalNumber(DatabaseTest):
         self.assertEqual(str(ctx.exception), "litter_size")
         self.assertIsNone(provisional_number(b, third))
 
-    def test_provisional_none_for_a_kit_past_litter_size(self):
-        """Born 2, nothing registered yet: the first two kits get a number, a third row none."""
+    def test_every_open_kit_shows_its_number_while_the_litter_may_register(self):
+        """Born 2, nothing registered yet: any of the three kits may be one of the two registered (#454)."""
         herd, b = self._litter(litter_size=2)
         kits = [db.Bunny.create(breeding=b, slot_order=slot) for slot in (1, 2, 3)]
-        self.assertEqual([provisional_number(b, kit) for kit in kits], ["G1-3011", "G1-3012", None])
+        self.assertEqual([provisional_number(b, kit) for kit in kits], ["G1-3011", "G1-3012", "G1-3013"])
 
 
 class TestNumberHeldElsewhere(DatabaseTest):
@@ -1034,6 +1019,59 @@ class TestRegisterBirthAssignsLitterNumber(DatabaseTest):
         self.assertEqual(result["status"], "success", result)
         self.assertFalse(check_litter_order(herd.herd, 2024)["consistent"])
         self.assertIn("litter_number_conflicts", result)
+
+
+class TestRegisterBirthInAnyOrder(DatabaseTest):
+    """#490: a birth (+ Ny kull, Registrera födsel) takes a free number that keeps the year in birth order."""
+
+    def test_a_birth_before_a_numbered_litter_takes_a_free_lower_number(self):
+        herd = self.herds[0]
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 8, 1), litter_number=3, litter_size=4)
+        march, may = db.Breeding.create(breeding_herd_id=herd), db.Breeding.create(breeding_herd_id=herd)
+        r1 = da.register_birth({"id": march.id, "date": "2025-03-01", "litter_size": 4}, self.admin.uuid)
+        r2 = da.register_birth({"id": may.id, "date": "2025-05-01", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual((r1["litter_number"], r2["litter_number"]), (1, 2))
+        self.assertNotIn("litter_number_conflicts", r1)
+        self.assertNotIn("litter_number_conflicts", r2)
+        self.assertTrue(check_litter_order(herd.herd, 2025, allow_gaps=True)["consistent"])
+
+    def test_a_birth_in_a_gap_takes_its_lowest_number(self):
+        herd = self.herds[0]
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 3, 1), litter_number=1, litter_size=4)
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 9, 1), litter_number=6, litter_size=4)
+        june = db.Breeding.create(breeding_herd_id=herd)
+        result = da.register_birth({"id": june.id, "date": "2025-06-01", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual(result["litter_number"], 2)
+        self.assertNotIn("litter_number_conflicts", result)
+
+    def test_a_mating_numbered_by_a_renumber_keeps_its_number_when_it_fits(self):
+        herd = self.herds[0]
+        mating = db.Breeding.create(breeding_herd_id=herd, breed_date=date(2025, 2, 1), litter_number=4)
+        result = da.register_birth({"id": mating.id, "date": "2025-03-03", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual(result["litter_number"], 4)
+
+
+class TestLitterNumberLimits(DatabaseTest):
+    def test_no_number_past_the_column_fits(self):
+        """Kull 32767 born before: the next would be 32768, which a SmallIntegerField cannot hold (#490)."""
+        herd = self.herds[0]
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 3, 1), litter_number=32767)
+        self.assertIsNone(new_litter_number(herd, date(2025, 4, 1), lock=False))
+
+    def test_a_birth_past_the_column_is_refused_not_a_500(self):
+        herd = self.herds[0]
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 5, 1), litter_number=32767)
+        june = db.Breeding.create(breeding_herd_id=herd)
+        result = da.register_birth({"id": june.id, "date": "2025-06-01", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual(result["status"], "error", result)
+        self.assertIsNone(db.Breeding.get_by_id(june.id).litter_number)
+
+    def test_a_litter_in_another_herd_than_the_callers_is_refused(self):
+        """The route checked its rights against one herd; the litter locked is in another: 409, nothing written."""
+        litter = db.Breeding.create(breeding_herd_id=self.herds[0], birth_date=date(2025, 3, 1), litter_number=1)
+        with self.assertRaises(RosterActionError) as refused:
+            set_litter_number(litter.id, 2, herd_id=self.herds[1].id)
+        self.assertEqual((refused.exception.status, db.Breeding.get_by_id(litter.id).litter_number), (409, 1))
 
 
 class TestCreateIndividualRecord(DatabaseTest):

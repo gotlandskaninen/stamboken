@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import "@/i18n";
 import { NumberConflictDialog } from "@/components/herd/NumberConflictDialog";
 import type { NumberCheck } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
@@ -30,12 +30,13 @@ const show = (c: NumberCheck) =>
 describe("NumberConflictDialog litter number conflicts", () => {
   afterEach(cleanup);
 
-  it("explains a taken or too low paper litter number", () => {
+  it("says no free litter number fits before the next numbered litter (#490)", () => {
     show(check("litter_number_taken", { litter_number: 6 }));
     expect(
-      screen.getByText(/Kullnummer 5 finns redan eller ligger före/),
+      screen.getByText(
+        "Inget ledigt kullnummer passar: kullen är född före kull 6, och numren före den är upptagna.",
+      ),
     ).toBeTruthy();
-    expect(screen.getByText(/kull 6/)).toBeTruthy();
   });
 
   it("explains a paper litter number below 1", () => {
@@ -43,5 +44,25 @@ describe("NumberConflictDialog litter number conflicts", () => {
     expect(
       screen.getByText(/Kullnumret på intyget måste vara 1 eller högre/),
     ).toBeTruthy();
+  });
+});
+
+describe("NumberConflictDialog position held by a kullista row (#454)", () => {
+  afterEach(cleanup);
+
+  it("names the kit whose row holds the paper's position", () => {
+    show(check("position", { row: 3, label: "Bo" }));
+    expect(screen.getByText(/Plats 5 hör till Bo i kullistan/)).toBeTruthy();
+    expect(screen.queryByText(/genbank du inte har åtkomst till/)).toBeNull();
+  });
+
+  it("names an unnamed kit by its Nr, and says when no kit has the position", () => {
+    show(check("position", { row: 4, label: null }));
+    expect(
+      screen.getByText(/Plats 5 hör till unge 4 i kullistan/),
+    ).toBeTruthy();
+    cleanup();
+    show(check("position", { free: true }));
+    expect(screen.getByText(/Plats 5 har ingen unge i kullistan/)).toBeTruthy();
   });
 });

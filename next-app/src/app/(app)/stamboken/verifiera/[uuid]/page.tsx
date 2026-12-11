@@ -85,7 +85,7 @@ export default async function VerifieraPage({
           <div className="actions">
             <a
               className="btn btn-secondary"
-              href="mailto:admin@gotlandskaninen.se"
+              href="mailto:stamboken@gotlandskaninen.se"
             >
               Kontakta Föreningen Gotlandskaninen
             </a>

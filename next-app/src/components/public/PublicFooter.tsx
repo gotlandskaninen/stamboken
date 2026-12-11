@@ -3,6 +3,7 @@ import { appVersion } from "@/lib/appVersion";
 import Image from "next/image";
 import { Box, Typography } from "@mui/material";
 import { EUFundingBadge } from "./EUFundingBadge";
+import { PAYMENT } from "./MembershipSteps";
 
 type FooterLink = {
   label: string;
@@ -11,11 +12,6 @@ type FooterLink = {
 };
 
 const CONTACT_EMAIL = "info@gotlandskaninen.se";
-
-const PAYMENT = [
-  { label: "Plusgiro", value: "35 03 44-8" },
-  { label: "Swish", value: "123 095 70 50" },
-];
 
 const FOOTER_ROWS: Array<{ heading: string; links: FooterLink[] }> = [
   {

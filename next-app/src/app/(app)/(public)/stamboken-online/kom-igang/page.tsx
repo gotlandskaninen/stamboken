@@ -36,7 +36,7 @@ const STEPS: Array<{
   },
   {
     title: "Ditt konto",
-    text: "Har du redan ett konto loggar du in med det, med föreningskontot eller lösenord. Med kod kommer du in på kontot när det är kopplat till din rad i matrikeln. Har du inget konto skapar du det själv första gången du loggar in med kod. Du godkänner reglerna för kontot och kommer sedan direkt in i riktiga stamboken. Kommer det ingen kod, eller säger sidan att det redan finns ett konto som kan vara ditt, skriv till admin@gotlandskaninen.se.",
+    text: "Har du redan ett konto loggar du in med det, med föreningskontot eller lösenord. Med kod kommer du in på kontot när det är kopplat till din rad i matrikeln. Har du inget konto skapar du det själv första gången du loggar in med kod. Du godkänner reglerna för kontot och kommer sedan direkt in i riktiga stamboken. Kommer det ingen kod, eller säger sidan att det redan finns ett konto som kan vara ditt, skriv till stamboken@gotlandskaninen.se.",
     link: {
       href: "/kontoregler",
       label: "Läs reglerna för användarkonton",
@@ -44,7 +44,7 @@ const STEPS: Array<{
   },
   {
     title: "Logga in",
-    text: "Klicka på Stamboken uppe till höger och sedan på Logga in i Stamboken. Skriv e-postadressen i matrikeln och klicka Skicka kod. Du får ett mejl med en kod på åtta siffror. Du kan också logga in med föreningskontot (Google) eller med användarnamn och lösenord. Är du genbanksansvarig, genbankshjälpare, matrikeladministratör eller administratör använder du föreningskontot.",
+    text: "Klicka på Logga in uppe till höger, på mobilen i menyn. Skriv e-postadressen i matrikeln och klicka Skicka kod. Du får ett mejl med en kod på åtta siffror. Du kan också logga in med föreningskontot (Google) eller med användarnamn och lösenord. Är du genbanksansvarig, genbankshjälpare, matrikeladministratör eller administratör använder du föreningskontot.",
     link: { href: `${MANUAL_PATH}#logga-in`, label: "Logga in steg för steg" },
   },
   {
@@ -190,8 +190,8 @@ export default function KomIgangPage() {
               mellerudskanin@gotlandskaninen.se
             </a>
             . Frågor om konto och inloggning går till{" "}
-            <a href="mailto:admin@gotlandskaninen.se" style={linkStyle}>
-              admin@gotlandskaninen.se
+            <a href="mailto:stamboken@gotlandskaninen.se" style={linkStyle}>
+              stamboken@gotlandskaninen.se
             </a>
             .
           </Typography>

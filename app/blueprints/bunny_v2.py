@@ -24,7 +24,8 @@ from utils.herd_tracking import HerdTrackingError, lock_buyer_items, void_all_fo
 from utils.inbox_purge import remove_originals
 from utils.individual_number_v2 import (
     RosterActionError,
-    provisional_number,
+    litter_full,
+    row_numbers,
 )
 from utils.registration import (
     certificate_choice_problem,
@@ -34,6 +35,7 @@ from utils.registration import (
     register_rabbit,
     unlisted_individuals,
 )
+from utils.registration_photo import registration_photo
 from utils.sex_request import open_request
 
 from .common import check_genebank_access, json_login_required, problem, rex_problem
@@ -41,6 +43,8 @@ from .common import check_genebank_access, json_login_required, problem, rex_pro
 logger = logging.getLogger(__name__)
 
 bunny_v2_bp = Blueprint("bunny_v2", __name__, url_prefix="/api")
+
+ROSTER_CHANGED = "Kullistan har ändrats sedan du öppnade den. Kontrollera ordningen och försök igen."
 
 _VALID_FATES = {"undecided", "kept_unregistered", "sold_unregistered", "culled", "died"}
 _PATCHABLE_FIELDS = {"observed_sex", "observed_color", "label", "notes", "fate"}
@@ -108,27 +112,34 @@ def add_bunnies(breeding, count=1, **fields) -> list:
 def get_litter_roster(breeding) -> list:
     """Return the litter roster ordered by slot_order.
 
-    Injects ``provisional_number`` into each unlinked bunny's dict so that
-    database.py stays import-free of individual_number_v2.
+    Injects ``provisional_number``, the number the row holds (row_numbers, #454), into each unlinked bunny's dict
+    so that database.py stays import-free of individual_number_v2.
     """
-    bunnies = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order))
+    bunnies = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
+    numbers = row_numbers(breeding)
     result = []
     for bunny in bunnies:
         d = bunny.as_dict()
         if bunny.individual_id is None:
-            d["provisional_number"] = provisional_number(breeding, bunny)
+            d["provisional_number"] = numbers.get(bunny.id)
         result.append(d)
     return result
 
 
-def reorder_roster(breeding, ordered_ids) -> None:
-    """Reassign slot_order 1..N in the order given by ``ordered_ids``.
+def reorder_roster(breeding, ordered_ids, seen_registered=None, restore=False) -> None:
+    """Reassign slot_order 1..N in the order given by ``ordered_ids``. A registered row keeps its place, as its
+    number is its rabbit's (#454); the others fill the remaining places in the order given.
 
-    Raises ValueError if ``ordered_ids`` doesn't match this breeding's bunny set exactly.
+    Raises ValueError if ``ordered_ids`` doesn't match this breeding's bunny set exactly, and RosterActionError 409
+    when ``seen_registered`` (the registered rows the caller saw) is not the set now: a kit registered meanwhile
+    would stay put and move another kit's number. ``restore``: an undone delete puts its row back where it was, in
+    front of a registered row too; no number depends on a registered row's place.
     """
     with DATABASE.atomic():
         Breeding.select().where(Breeding.id == breeding.id).for_update().get()
-        locked = list(Bunny.select().where(Bunny.breeding == breeding).for_update())
+        locked = list(
+            Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id).for_update()
+        )
         existing_ids = {b.id for b in locked}
         if (
             len(ordered_ids) != len(existing_ids)
@@ -136,6 +147,12 @@ def reorder_roster(breeding, ordered_ids) -> None:
             or set(ordered_ids) != existing_ids
         ):
             raise ValueError("ordered_ids must be exactly the set of this breeding's bunny ids with no duplicates")
+        registered = {b.id for b in locked if b.individual_id is not None}
+        if seen_registered is not None and set(seen_registered) != registered:
+            raise RosterActionError(409, "roster_changed", ROSTER_CHANGED)
+        if not restore:
+            rest = iter(i for i in ordered_ids if i not in registered)
+            ordered_ids = [b.id if b.id in registered else next(rest) for b in locked]
         for slot, bunny_id in enumerate(ordered_ids, start=1):
             Bunny.update(slot_order=slot).where(Bunny.id == bunny_id).execute()
 
@@ -215,35 +232,42 @@ def promote_registered(
     hair_notes=None,
     rex=False,
     registration_key=None,
+    photo_body=None,
+    expected_number=None,
 ):
     """Register a roster row's rabbit: register_rabbit with the row named (the owner of the herd, or the genebank's
     manager or admin, may). The certificate follows after the commit, in its own transaction, so a cert failure
     can never roll back the registration itself.
 
     Returns ``(registered, certificate_filename, certificate_error)``, `registered.replayed` for a retry that
-    found its rabbit by `registration_key`. Raises ``RosterActionError`` for any gate failure.
+    found its rabbit by `registration_key`. Raises ``RosterActionError`` for any gate failure. `photo_body`: the
+    request body of the dialog, whose paper certificate photo registration_photo checks and binds with the rabbit.
     """
-    registered = register_rabbit(
-        user,
-        lambda herd: may_register(user, herd),
-        bunny_id=bunny_id,
-        litter_size=litter_size,
-        litter_size6w=litter_size6w,
-        sex=sex,
-        color=color,
-        name=name,
-        color_note=color_note,
-        eye_color=eye_color,
-        claw_color=claw_color,
-        belly_color=belly_color,
-        hair_notes=hair_notes,
-        rex=rex,
-        certificate_type=certificate_type,
-        paper_certificate=paper_certificate,
-        paper_number=paper_number,
-        resolution=resolution,
-        registration_key=registration_key,
-    )
+    with DATABASE.atomic():  # the photo's item locked before the litter's rows
+        created = registration_photo(user, photo_body) if photo_body is not None else None
+        registered = register_rabbit(
+            user,
+            lambda herd: may_register(user, herd),
+            bunny_id=bunny_id,
+            litter_size=litter_size,
+            litter_size6w=litter_size6w,
+            sex=sex,
+            color=color,
+            name=name,
+            color_note=color_note,
+            eye_color=eye_color,
+            claw_color=claw_color,
+            belly_color=belly_color,
+            hair_notes=hair_notes,
+            rex=rex,
+            certificate_type=certificate_type,
+            paper_certificate=paper_certificate,
+            paper_number=paper_number,
+            resolution=resolution,
+            registration_key=registration_key,
+            created=created,
+            expected_number=expected_number,
+        )
     certificate_filename, certificate_error = finish_registration(
         registered.individual, certificate_type, user_id, registered.replayed
     )
@@ -327,6 +351,9 @@ def unpromote_bunny(bunny_id):
 
         bunny.individual = None
         bunny.fate = "undecided"
+        # Its number stays retired: last in the list, so the rows below keep theirs (#454)
+        last = Bunny.select(fn.MAX(Bunny.slot_order)).where(Bunny.breeding == bunny.breeding_id).scalar() or 0
+        bunny.slot_order = last + 1
         bunny.save()
 
     remove_originals(files)
@@ -377,7 +404,8 @@ def get_roster(bid):
 
     roster = get_litter_roster(breeding)
     unlisted = [{"id": i.id, "number": i.number, "name": i.name} for i in unlisted_individuals(breeding)]
-    return jsonify({"roster": roster, "unlisted": unlisted}), 200
+    # full: the litter takes no more registrations, so the open kits show no number and a move changes none (#454)
+    return jsonify({"roster": roster, "unlisted": unlisted, "full": litter_full(breeding)}), 200
 
 
 @bunny_v2_bp.route("/v2/breeding/<int:bid>/bunnies", methods=["POST"])
@@ -469,8 +497,16 @@ def reorder_roster_route(bid):
     ):
         return problem(400, "Bad Request", "order must be a list of bunny ids")
 
+    seen = body.get("seen_registered")  # the registered rows the caller saw (#454); absent: not checked
+    if seen is not None and (
+        not isinstance(seen, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in seen)
+    ):
+        return problem(400, "Bad Request", "seen_registered must be a list of bunny ids")
+
     try:
-        reorder_roster(breeding, ordered_ids)
+        reorder_roster(breeding, ordered_ids, seen, restore=body.get("restore") is True)
+    except RosterActionError as exc:
+        return problem(exc.status, exc.title, exc.detail)
     except ValueError as exc:
         return problem(400, "Bad Request", str(exc))
 
@@ -531,6 +567,9 @@ def promote_bunny_route(id):
             litter_size = int(litter_size)
         except (TypeError, ValueError):
             return problem(400, "Bad Request", "litter_size must be an integer")
+    expected_number = body.get("expected_number")  # the number the dialog showed (#454)
+    if expected_number is not None and not isinstance(expected_number, str):
+        return problem(400, "Bad Request", "expected_number must be a string")
 
     try:
         registered, certificate_filename, certificate_error = promote_registered(
@@ -553,6 +592,8 @@ def promote_bunny_route(id):
             hair_notes=body.get("hair_notes"),
             rex=body.get("rex", False),
             registration_key=body.get("registration_key"),
+            photo_body=dict(body),  # a copy: the helper pops the photo's fields
+            expected_number=expected_number,
         )
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)

@@ -11,6 +11,7 @@ import {
 import { reconcileDocument, saveCertificate, trySave } from "../actions";
 import {
   buildSavePayload,
+  DIGITAL_FORMATS,
   initialCertForm,
   initialGrandparents,
   initialSaveMode,
@@ -30,9 +31,6 @@ import { missingRows, ReconcileTable } from "./ReconcileTable";
 import { SaleRequestFromItem } from "./SaleRequestFromItem";
 
 import styles from "../inkorg.module.css";
-
-/** A digital certificate, on screen or printed: the rabbit is registered, so most likely bought. */
-const DIGITAL_FORMATS = ["digitalt_v2", "v1_pdf"];
 
 const RECOMPUTE_MS = 250; // after the last keystroke
 // The table looks the registry up through …/avstamning, not number by number.
@@ -107,7 +105,8 @@ export function CertificateForm({
   );
   const [rex, setRex] = useState(false);
   // "Köpt kanin" (#374): first when the rabbit is in another herd, or the photo is of a digital certificate
-  // (as PR #446 reads the formats), until the handler chooses or types; a reading that comes later counts too.
+  // (as PR #446 reads the formats: the rabbit is registered, so most likely bought), until the handler chooses or
+  // types; a reading that comes later counts too.
   const [choice, setChoice] = useState<boolean | null>(null);
   const buying =
     canBuy &&

@@ -10,6 +10,13 @@ import {
 } from "@testing-library/react";
 import "@/i18n";
 import { RegisterRabbitDialog } from "@/components/herd/RegisterRabbitDialog";
+import {
+  attachCertificatePhoto,
+  chooseCertificatePhoto,
+  PHOTO_ITEM_ID,
+  tickAttestation,
+  uploadedPhoto,
+} from "./certificatePhoto";
 import { getColors } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 const {
@@ -36,6 +43,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   checkLitterOrder,
   renumberLitters,
   getColors: vi.fn().mockResolvedValue(null),
+  uploadCertificatePhoto: () => uploadedPhoto(),
 }));
 const modeNow = vi.hoisted(() => ({ value: "prod" }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => modeNow.value }));
@@ -171,6 +179,7 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     );
     fireEvent.mouseDown(screen.getByText("Digitalt"));
     fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+    await attachCertificatePhoto();
     fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
       target: { value: "P-77" },
     });
@@ -193,6 +202,13 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     await screen.findByRole("dialog", {
       name: "Individnumret på pappret stämmer inte med Stamboken",
     });
+    // the dry run asks for the row's number
+    await waitFor(() =>
+      expect(checkIndividualNumber).toHaveBeenCalledWith(
+        expect.objectContaining({ bunny_id: 9 }),
+        "prod",
+      ),
+    );
     expect(promoteBunny).toHaveBeenCalledWith(
       9,
       expect.objectContaining({ paper_number: "G1-2512", litter_size6w: 2 }),
@@ -252,7 +268,7 @@ describe("RegisterRabbitDialog litter renumbering", () => {
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Numrera om kullar automatiskt",
+        name: "Ja, numrera om och registrera",
       }),
     );
 
@@ -261,14 +277,174 @@ describe("RegisterRabbitDialog litter renumbering", () => {
     expect(
       (
         screen.getByRole("button", {
-          name: "Numrera om kullar automatiskt",
+          name: "Ja, numrera om och registrera",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false);
     expect(
-      (screen.getByRole("button", { name: "Avbryt" }) as HTMLButtonElement)
-        .disabled,
+      (
+        screen.getByRole("button", {
+          name: "Nej, avbryt",
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(false);
+  }, 20000);
+
+  // #490: after the renumber the paper's number is checked again, so the dialog shows the litter's new number
+  it("checks the paper's number again after the renumber", async () => {
+    const check = (stamboken: string) => ({
+      success: true,
+      data: {
+        stamboken_number: stamboken,
+        paper_number: "G1-2521",
+        status: stamboken === "G1-2521" ? "match" : "conflict",
+        conflicts: [],
+        choices: [],
+        actions: [],
+      },
+    });
+    checkIndividualNumber.mockResolvedValue(check("G1-25101"));
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "litter_order_conflict",
+    });
+    checkLitterOrder.mockResolvedValue({
+      success: true,
+      data: {
+        consistent: false,
+        conflicts: [
+          {
+            breeding_id: 4,
+            current_litter_number: 10,
+            suggested_litter_number: 2,
+            birth_date: "2025-02-15",
+          },
+        ],
+      },
+    });
+    renumberLitters.mockResolvedValue({ success: true, data: {} });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        bunny={{
+          id: 9,
+          breeding_id: 4,
+          slot_order: 1,
+          observed_sex: "female",
+          observed_color: "Viltgrå",
+          label: null,
+          notes: null,
+          fate: "undecided",
+          provisional_number: "G1-25101",
+          individual: null,
+        }}
+        breeding={{
+          id: 4,
+          litter_size: 4,
+          litter_size6w: 4,
+          birth_date: "2025-02-15",
+        }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.mouseDown(screen.getByText("Digitalt"));
+    fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2521" } },
+    );
+    await screen.findByText("G1-25101");
+    await attachCertificatePhoto();
+    checkIndividualNumber.mockResolvedValue(check("G1-2521"));
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Ja, numrera om och registrera",
+      }),
+    );
+    await waitFor(() => expect(checkIndividualNumber).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("G1-2521")).toBeTruthy();
+  }, 20000);
+
+  // #490: the dialog from a registration knows the herd and leaves registered rabbits to the genebank manager
+  it("leaves the renumber to the genebank manager when the owner may not confirm", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "litter_order_conflict",
+    });
+    checkLitterOrder.mockResolvedValue({
+      success: true,
+      data: {
+        consistent: false,
+        year: 2025,
+        digest: "d",
+        may_renumber: false,
+        conflicts: [
+          {
+            breeding_id: 4,
+            current_litter_number: 3,
+            suggested_litter_number: 2,
+            birth_date: "2025-05-01",
+            open_kits: 1,
+            rabbits: [
+              {
+                number: "G1-2532",
+                new_number: "G1-2522",
+                digital: false,
+                paper: true,
+                sold: false,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        bunny={{
+          id: 9,
+          breeding_id: 4,
+          slot_order: 1,
+          observed_sex: "female",
+          observed_color: "Viltgrå",
+          label: null,
+          notes: null,
+          fate: "undecided",
+          provisional_number: "G1-2531",
+          individual: null,
+        }}
+        breeding={{
+          id: 4,
+          litter_size: 4,
+          litter_size6w: 2,
+          birth_date: "2025-05-01",
+        }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await screen.findByText(
+      "Omnumreringen berör registrerade kaniner, så genbanksansvarig gör den.",
+    );
+    expect(
+      screen.getByText(/G1-253… blir G1-252…/), // the herd code, not "-253…"
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Ja, numrera om och registrera" }),
+    ).toBeNull();
+    // no "väljer du Avbryt": the owner has no button to choose
+    expect(screen.queryByText(/Har du redan märkt ungarna/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Kopiera meddelandet" }),
+    ).toBeTruthy();
   }, 20000);
 });
 
@@ -309,7 +485,7 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Numrera om kullar automatiskt",
+        name: "Ja, numrera om och registrera",
       }),
     );
   };
@@ -343,6 +519,44 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     );
   }, 20000);
 
+  it("lists what to do when registered rabbits moved, and registers on Klar", async () => {
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "litter_order_conflict",
+    });
+    checkLitterOrder.mockResolvedValue({
+      success: true,
+      data: {
+        consistent: false,
+        conflicts: [
+          {
+            ...conflict,
+            rabbits: [
+              {
+                number: "G1-2531",
+                new_number: "G1-2521",
+                digital: true,
+                paper: false,
+                sold: false,
+              },
+            ],
+          },
+        ],
+        digest: "d1",
+      },
+    });
+    renumberLitters.mockResolvedValue({ success: true, data: { changes: [] } });
+    renderDialog();
+    await confirm();
+    expect(
+      await screen.findByText("G1-2531 blir G1-2521 (digitalt intyg)"),
+    ).toBeTruthy();
+    expect(promoteBunny).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Klar" }));
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+  }, 20000);
+
   it("shows the new list when it changed, and registers when nothing blocks any more", async () => {
     promoteBunny.mockResolvedValue({
       success: false,
@@ -373,7 +587,7 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     await screen.findByText(/Kullarna har ändrats sedan listan visades/);
     expect(promoteBunny).toHaveBeenCalledTimes(1);
     fireEvent.click(
-      screen.getByRole("button", { name: "Numrera om kullar automatiskt" }),
+      screen.getByRole("button", { name: "Ja, numrera om och registrera" }),
     );
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
     expect(renumberLitters).toHaveBeenLastCalledWith(
@@ -499,11 +713,12 @@ describe("RegisterRabbitDialog after a registration", () => {
     }
   }, 20000);
 
-  it("closes on Avbryt after an out-of-order refusal", async () => {
+  it("sends the number it showed, and a number_changed refusal leaves the dialog open", async () => {
     promoteBunny.mockResolvedValue({
       success: false,
-      error: "Promote bunnies in slot order (lowest keeper first)",
-      errorTitle: "out_of_order",
+      error: "Radens nummer har ändrats, det är nu G1-2512.",
+      errorTitle: "number_changed",
+      errorNumber: "G1-2512",
     });
     const onClose = vi.fn();
     render(
@@ -516,7 +731,25 @@ describe("RegisterRabbitDialog after a registration", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
-    await screen.findByText("Måste registreras i ordning");
+    await screen.findByText("Radens nummer har ändrats, det är nu G1-2512.");
+    expect(promoteBunny).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ expected_number: "G1-2511" }),
+      "prod",
+    );
+    // the retry sends the row's current number, not the stale one
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Registrera",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    expect(promoteBunny.mock.calls[1][1].expected_number).toBe("G1-2512");
     const cancel = screen.getAllByRole("button", {
       name: "Avbryt",
     })[0] as HTMLButtonElement;
@@ -668,6 +901,7 @@ describe("RegisterRabbitDialog and the phone's Back", () => {
     );
     fireEvent.mouseDown(screen.getByText("Digitalt"));
     fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+    await attachCertificatePhoto();
     const certificate = screen.getByRole("textbox", { name: /^Intygsnummer/ });
     const paperNumber = screen.getByRole("textbox", {
       name: /^Individnummer på pappret/,
@@ -762,6 +996,40 @@ describe("RegisterRabbitDialog with a roster row", () => {
       true,
     );
   });
+
+  it("sends photo_item_id and attested with a paper certificate, and refuses without them (#463)", async () => {
+    promoteBunny.mockResolvedValue(promoted());
+    renderRow(undecidedKit);
+    fireEvent.mouseDown(screen.getByText("Digitalt"));
+    fireEvent.click(screen.getByRole("option", { name: /Papper/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2511" } },
+    );
+    fireEvent.click(save());
+    expect(
+      await screen.findByText("Ladda upp fotot av intyget först."),
+    ).toBeTruthy();
+    await chooseCertificatePhoto();
+    fireEvent.click(save());
+    expect(
+      await screen.findByText(
+        "Bekräfta att uppgifterna stämmer med pappersintyget.",
+      ),
+    ).toBeTruthy();
+    expect(promoteBunny).not.toHaveBeenCalled();
+    tickAttestation();
+    fireEvent.click(save());
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
+    expect(promoteBunny.mock.calls[0][1]).toMatchObject({
+      certificate_type: "paper",
+      photo_item_id: PHOTO_ITEM_ID,
+      attested: true,
+    });
+  }, 20000);
 
   it("offers no digital certificate in a herd the user does not belong to, such as the genebank manager's view of a member's herd", () => {
     userNow.is_owner = ["G2"];

@@ -20,6 +20,7 @@ from utils.genetics_service import fetch_pedigree_rows  # noqa: E402
 from utils.individual_number_v2 import provisional_number  # noqa: E402
 
 from tests.database_test import _USE_POSTGRES, DatabaseTest  # noqa: E402
+from tests.paper_photo import use_photo_client  # noqa: E402
 from tests.test_certificates_v2_api import CertV2Mixin  # noqa: E402
 
 limiter.enabled = False
@@ -523,6 +524,7 @@ class TestBunnyPromote(DatabaseTest):
     def setUp(self):
         # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
         APP.config["TESTING"] = True
+        use_photo_client(self)
         self.client = APP.test_client(use_cookies=True)
         super().setUp()
 
@@ -650,14 +652,15 @@ class TestBunnyPromote(DatabaseTest):
         self.assertEqual(resp.get_json()["title"], "litter_order_conflict")
         self.assertIn("conflicts", resp.get_json())
 
-    def test_promote_out_of_order_returns_409(self):
+    def test_promote_any_open_kit_gets_its_rows_number(self):
+        """No order rule since #454: the second kit registered first gets the second number."""
         litter = _old_litter(self.herds[0])
-        db.Bunny.create(breeding=litter, slot_order=1)
-        b2 = db.Bunny.create(breeding=litter, slot_order=2)
+        db.Bunny.create(breeding=litter, slot_order=1, observed_sex="female", observed_color="bleighe")
+        b2 = db.Bunny.create(breeding=litter, slot_order=2, observed_sex="male", observed_color="bleighe")
         self._login()
-        resp = self._promote(b2.id)  # skip the lowest keeper
-        self.assertEqual(resp.status_code, 409)
-        self.assertEqual(resp.get_json()["title"], "out_of_order")
+        resp = self._promote(b2.id)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(resp.get_json()["individual"]["number"], "G1-2512")
 
     def test_a_tenth_rabbit_is_refused_not_500(self):
         """No litter holds more than nine: the certificate quota (alive at 6 weeks, at most the born) stops it first."""

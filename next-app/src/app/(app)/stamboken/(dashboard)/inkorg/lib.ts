@@ -83,6 +83,8 @@ export interface InboxDocument {
   has_copy: boolean;
   /** The copy was checked against the registry (the rabbit's badge), or null. */
   verified_at?: string | null;
+  /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
+  checked?: "stammer" | "rattat" | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */
   individual_genebank_id?: number | null;
   /** "Fråga uppfödaren": the herd of the rabbit's breeder, as the item detail tells it (docs/inkorg.md). */
@@ -371,6 +373,18 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
   arsblankett: "Årsblankett",
   annat: "Annat",
 };
+
+/**
+ * The new certificate has no boxes for the seller and the buyer: its copy is the whole photo, never masked
+ * (Jonas 2026-12-08). An old one, or one whose format is not set, is masked. The API's WHOLE_COPY_FORMATS decides.
+ */
+export const UNMASKED_FORMATS = ["intyg_b"];
+
+/**
+ * A digital certificate, on screen or printed: the rabbit is in Stamboken already, so a photo of one is never saved
+ * (#446) nor copied onto the rabbit, but dismissed (Jonas 2026-12-08). The API's DIGITAL_FORMATS decides.
+ */
+export const DIGITAL_FORMATS = ["digitalt_v2", "v1_pdf"];
 
 export const CERT_FORMAT_LABEL: Record<string, string> = {
   handskrivet: "Handskrivet (grönt)",

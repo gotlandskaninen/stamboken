@@ -1,10 +1,17 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FormControl, MenuItem, Select } from "@mui/material";
 import { fetchApi } from "@/lib/api";
 import { getUser } from "@/lib/auth";
 import { MEMBERSHIP_STATUS, MEMBERSHIP_STATUSES } from "@/lib/membershipStatus";
 import { Masthead } from "@/components/shell/Masthead";
+import { firstParam, offered } from "@/lib/listParams";
+import {
+  ListFilters,
+  ListResults,
+  ListSearch,
+  ListSelect,
+  ListToolbar,
+} from "@/components/admin/ListFilters";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../medlem.module.css";
 import { MembershipsGridClient } from "./MembershipsGridClient";
@@ -24,6 +31,10 @@ type ListResponse = {
   per_page: number;
 };
 const LIST_PATH = "/medlem/matrikel";
+const STATUS_OPTIONS = MEMBERSHIP_STATUSES.map((s) => ({
+  value: s,
+  label: MEMBERSHIP_STATUS[s].label,
+}));
 
 export default async function MembershipsListPage({
   searchParams,
@@ -36,11 +47,14 @@ export default async function MembershipsListPage({
   const perPage = Math.min(100, positiveInt(sp.per_page) ?? MEMBERS_PAGE_SIZE);
   const requestedPage = positiveInt(sp.page) ?? 1;
   const qs = new URLSearchParams();
-  if (sp.search) qs.set("search", sp.search);
-  if (sp.status) qs.set("status", sp.status);
-  // Only a single G or M reaches the API and the select (?active_herd=G&active_herd=M is an array).
-  const activeHerd =
-    sp.active_herd === "G" || sp.active_herd === "M" ? sp.active_herd : "";
+  // A repeated key counts with its first value, here and in the filter fields.
+  const search = firstParam(sp.search);
+  const status = offered(firstParam(sp.status), STATUS_OPTIONS);
+  if (search) qs.set("search", search);
+  if (status) qs.set("status", status);
+  // Only a single G or M reaches the API and the select; a repeated key counts with its first.
+  const herdParam = firstParam(sp.active_herd);
+  const activeHerd = herdParam === "G" || herdParam === "M" ? herdParam : "";
   if (activeHerd) qs.set("active_herd", activeHerd);
   qs.set("per_page", String(perPage));
   qs.set("page", String(requestedPage));
@@ -77,97 +91,75 @@ export default async function MembershipsListPage({
       />
       <div className={styles.container}>
         <section className={`sb-card ${ds["ad-grid"]}`} data-tour="matrikel">
-          {/* Plain GET form → URL params → server-rendered result. */}
-          <form
-            method="get"
-            action={LIST_PATH}
-            className={ds["ad-grid-toolbar"]}
-          >
-            <input
-              type="text"
-              name="search"
-              defaultValue={sp.search ?? ""}
-              className={`sb-input ${ds["ad-search"]}`}
-              placeholder="Sök namn, e-post eller medlemsnr"
-              aria-label="Sök namn, e-post eller medlemsnummer"
-            />
-            <FormControl size="small" className={ds["ad-filter"]}>
-              <span className={ds["ad-filter-label"]} id="mat-f-status">
-                Status
-              </span>
-              <Select
-                name="status"
-                defaultValue={sp.status ?? ""}
-                aria-labelledby="mat-f-status"
-                className={styles.statusSelect}
-              >
-                <MenuItem value="">Alla</MenuItem>
-                {MEMBERSHIP_STATUSES.map((s) => (
-                  <MenuItem key={s} value={s}>
-                    {MEMBERSHIP_STATUS[s].label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <FormControl size="small" className={ds["ad-filter"]}>
-              <span className={ds["ad-filter-label"]} id="mat-f-herd">
-                Aktiv besättning
-              </span>
-              <Select
-                name="active_herd"
-                defaultValue={activeHerd}
-                aria-labelledby="mat-f-herd"
-                sx={{ width: 190 }}
-              >
-                <MenuItem value="">Alla</MenuItem>
-                <MenuItem value="G">G – Gotlandskanin</MenuItem>
-                <MenuItem value="M">M – Mellerudskanin</MenuItem>
-              </Select>
-            </FormControl>
-            <input type="hidden" name="per_page" value={perPage} />
-            <button type="submit" className="sb-btn sb-btn-sm">
-              Filtrera
-            </button>
-            {canEdit && <ExportButtons />}
-          </form>
-          <MembershipsGridClient rows={body.items} total={body.total} />
-          <div className={ds["ad-grid-foot"]}>
-            <span className="sb-meta">{body.total} medlemskap</span>
-            <span className={ds["ad-grid-spacer"]} />
-            <span className="sb-meta">
-              Sida {body.page} av {lastPage}
-            </span>
-            {body.page > 1 ? (
-              <Link
-                href={pageHref(body.page - 1)}
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-              >
-                Föregående
-              </Link>
-            ) : (
-              <span
-                className={`sb-btn sb-btn-secondary sb-btn-sm ${ds["ad-btn-disabled"]}`}
-                aria-disabled="true"
-              >
-                Föregående
-              </span>
-            )}
-            {body.page < lastPage ? (
-              <Link
-                href={pageHref(body.page + 1)}
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-              >
-                Nästa
-              </Link>
-            ) : (
-              <span
-                className={`sb-btn sb-btn-secondary sb-btn-sm ${ds["ad-btn-disabled"]}`}
-                aria-disabled="true"
-              >
-                Nästa
-              </span>
-            )}
-          </div>
+          {/* The URL holds the filters; the server renders the result. */}
+          <ListFilters>
+            <ListToolbar>
+              <ListSearch
+                param="search"
+                value={search}
+                placeholder="Sök namn, e-post eller medlemsnr"
+                label="Sök namn, e-post eller medlemsnummer"
+              />
+              <ListSelect
+                param="status"
+                value={status}
+                label="Status"
+                width={150}
+                options={STATUS_OPTIONS}
+              />
+              <ListSelect
+                param="active_herd"
+                value={activeHerd}
+                label="Aktiv besättning"
+                width={190}
+                options={[
+                  { value: "G", label: "G – Gotlandskanin" },
+                  { value: "M", label: "M – Mellerudskanin" },
+                ]}
+              />
+              {canEdit && <ExportButtons />}
+            </ListToolbar>
+            <ListResults>
+              <MembershipsGridClient rows={body.items} total={body.total} />
+              <div className={ds["ad-grid-foot"]}>
+                <span className="sb-meta">{body.total} medlemskap</span>
+                <span className={ds["ad-grid-spacer"]} />
+                <span className="sb-meta">
+                  Sida {body.page} av {lastPage}
+                </span>
+                {body.page > 1 ? (
+                  <Link
+                    href={pageHref(body.page - 1)}
+                    className="sb-btn sb-btn-secondary sb-btn-sm"
+                  >
+                    Föregående
+                  </Link>
+                ) : (
+                  <span
+                    className={`sb-btn sb-btn-secondary sb-btn-sm ${ds["ad-btn-disabled"]}`}
+                    aria-disabled="true"
+                  >
+                    Föregående
+                  </span>
+                )}
+                {body.page < lastPage ? (
+                  <Link
+                    href={pageHref(body.page + 1)}
+                    className="sb-btn sb-btn-secondary sb-btn-sm"
+                  >
+                    Nästa
+                  </Link>
+                ) : (
+                  <span
+                    className={`sb-btn sb-btn-secondary sb-btn-sm ${ds["ad-btn-disabled"]}`}
+                    aria-disabled="true"
+                  >
+                    Nästa
+                  </span>
+                )}
+              </div>
+            </ListResults>
+          </ListFilters>
         </section>
       </div>
     </>

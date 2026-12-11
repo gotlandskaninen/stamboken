@@ -20,7 +20,9 @@ import {
   type Where,
 } from "@/components/register/RegisterFromCertificate";
 import { initialCertForm, type CertForm } from "../inkorg/lib";
+import { PhotoThumb } from "@/components/register/PhotoThumb";
 import { prepare } from "../inskick/ny/prepare";
+import { MAX_BYTES } from "@/lib/inkorg";
 import {
   findRabbit,
   getFormSetup,
@@ -37,9 +39,7 @@ export const ADD_FROM_CERTIFICATE =
   "Saknas en kanin? Lägg till den från intyget.";
 export const RABBIT_SAVED =
   "Kaninen är registrerad i Stamboken nu. Den finns kvar även om du drar tillbaka rapporten.";
-// The server's limit, checked before the photo is sent. nginx lets 26 MB through only on the
-// report's pages (/stamboken/arsrapport/…, /rapport): a new page with this form needs a location there.
-export const MAX_BYTES = 25 * 1024 * 1024;
+export { MAX_BYTES }; // PurchaseDialog reads it from here
 export const PHOTO_FIRST = "Ladda upp fotot av intyget först.";
 const PHOTO_SENDING = "Fotot laddas upp. Spara när det är klart.";
 const INTRO: Record<Parent, string> = {
@@ -581,7 +581,7 @@ export function AddRabbitDialog({
               canSave
               beforeSubmit={photoReady}
               submitLabel="Spara"
-              conflictHint="Numret finns redan i Stamboken för en annan kanin. Kontrollera att du har skrivit av det rätt. Stämmer det med intyget, kontakta genbanksansvarig, så reder vi ut det."
+              conflictHint="Kontrollera att du har skrivit av numret rätt. Stämmer det med intyget, kontakta genbanksansvarig, så reder vi ut det."
               photo={photo}
               where={top.where}
               onWhere={(where) => {
@@ -615,38 +615,6 @@ export function AddRabbitDialog({
         )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-// The uploaded photo, from the member's own copy: its object URL is freed when the photo is replaced or the form
-// goes (made in the effect, so StrictMode's second run makes a new one). A PDF, or an image the browser cannot
-// show (HEIC), is named instead.
-export function PhotoThumb({
-  file,
-  alt = "Fotot av intyget",
-}: {
-  file: File;
-  alt?: string;
-}) {
-  const img = React.useRef<HTMLImageElement>(null);
-  const [broken, setBroken] = React.useState<File | null>(null);
-  const shown = file.type.startsWith("image/") && broken !== file;
-  React.useEffect(() => {
-    if (!shown || !img.current) return;
-    const url = URL.createObjectURL(file);
-    img.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [file, shown]);
-  return shown ? (
-    // eslint-disable-next-line @next/next/no-img-element -- a local blob, not an optimisable image
-    <img
-      ref={img}
-      className={styles.photoThumb}
-      alt={alt}
-      onError={() => setBroken(file)}
-    />
-  ) : (
-    <p className={styles.meta}>{file.name}</p>
   );
 }
 

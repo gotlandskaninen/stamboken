@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // Pappersintygets individnummer mot Stambokens (spec 2026-10-30), mot den seedade
 // e2e-stacken som gk-owner (äger G1274). Lägg till kanin med Papper och en
@@ -9,6 +10,8 @@ import { test, expect, type Page } from "@playwright/test";
 // En ny körning hittar kullen från första körningen: pappret har ändå fel
 // kullsiffra, så samma flöde gäller. Inte körd i CI-lokalt (--quick).
 test.setTimeout(120000);
+// a certificate photo is uploaded only by an account with v2_prod_access (#463): the same herd, promoted
+test.use({ storageState: "e2e/.auth/gk-owner-promoted.json" });
 
 const KANINER = "/stamboken/min-besattning?tab=individuals";
 const BIRTH_DATE = "2024-12-01";
@@ -27,7 +30,7 @@ async function pickParent(page: Page, label: RegExp, name: string) {
   await page.getByRole("option").filter({ hasText: name }).first().click();
 }
 
-/** Fills Lägg till kanin with a paper whose litter digit is one too high; returns Stamboken's number. */
+/** Fills Lägg till kanin with a paper whose litter digit is one too low; returns Stamboken's number. */
 async function fillWrongPaper(page: Page) {
   const dialog = page.getByRole("dialog", {
     name: /Lägg till kanin|Registrera kanin/,
@@ -51,9 +54,10 @@ async function fillWrongPaper(page: Page) {
     (await page.locator("#register-rabbit-title").textContent())?.match(
       /G1274-\d+/,
     )?.[0] ?? "";
-  // G1274-24 + litter + place: the paper says the next litter
+  // G1274-24 + litter + place: the paper says the litter before, which a litter born earlier has. A higher number
+  // is free and fits a new litter born after every other, so it would be taken without a question (#490).
   const litter = Number(stamboken.slice(8, -1));
-  const paper = `G1274-24${litter + 1}${stamboken.slice(-1)}`;
+  const paper = `G1274-24${litter - 1}${stamboken.slice(-1)}`;
 
   await dialog.getByRole("combobox").filter({ hasText: "Hona" }).click();
   await page.getByRole("option", { name: "Hona" }).click();
@@ -69,6 +73,7 @@ async function fillWrongPaper(page: Page) {
     .getByRole("textbox", { name: /^Intygsnummer/ })
     .fill(`E2E-PN-${Date.now() % 1e10}`);
   await dialog.getByLabel(/Individnummer på pappret/).fill(paper);
+  await attachCertificatePhoto(page, dialog);
   await expect(
     page.getByRole("dialog", { name: `Registrera kanin — ${stamboken}` }),
   ).toBeVisible({ timeout: 15000 });

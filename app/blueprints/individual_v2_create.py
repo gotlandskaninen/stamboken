@@ -8,15 +8,12 @@ See ADR-0007 for blueprint conventions.
 import logging
 from functools import wraps
 
+import utils.inbox as inbox
+from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
-from utils.database import Breeding, Individual, not_voided
-from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
-from utils.individual_commands import (
-    mating_elsewhere,
-    open_mating,
-    record_without_photo,
-)
+from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, not_voided
+from utils.individual_commands import mating_elsewhere, open_mating
 from utils.individual_number_v2 import (
     EXISTING_LITTER_BEFORE_NUMBERED,
     HARD_CEILING,
@@ -25,12 +22,16 @@ from utils.individual_number_v2 import (
     PAPER_NUMBER_REQUIRED,
     RosterActionError,
     birth_litter_number,
+    default_position,
+    free_positions,
     new_litter_number,
     number_check,
     numbered_by_certificate,
     parse_number,
+    row_positions,
     suggest_individual_number,
 )
+from utils.matrikel import resolve_own_membership
 from utils.registration import (
     NO_LITTER_NUMBER_REPORT,
     _as_int,
@@ -42,9 +43,12 @@ from utils.registration import (
     new_litter_refusal,
     paper_outside,
     register_rabbit,
+    unlisted_individuals,
 )
+from utils.registration_photo import registration_photo
 
 from .common import REX_MUST_BE_BOOLEAN, json_login_required, problem
+from .uploads import MAX_FILE_REQUEST
 
 logger = logging.getLogger(__name__)
 
@@ -59,25 +63,46 @@ def create_individual():
     form = request.get_json(silent=True)
     if not form or not isinstance(form, dict):
         return problem(400, "Bad Request", "Request body must be a JSON object")
-    if "without_photo_reason" not in form:
-        return register_individual(form)
-    # Registrera utan foto (#334): why the certificate is not photographed, kept with the registration.
-    reason = form.pop("without_photo_reason")
-    reason = reason.strip() if isinstance(reason, str) else ""
-    if not reason or len(reason) > MAX_WITHOUT_PHOTO_REASON:
-        detail = f"Skriv varför det inte finns något foto av intyget, högst {MAX_WITHOUT_PHOTO_REASON} tecken."
-        return problem(400, "Bad Request", detail, field="without_photo_reason")
-    try:  # the change history shows it to the genebank's managers: no one's e-mail or phone number
-        reject_contact_details(reason, links=True)
-    except HerdTrackingInvalid:
-        detail = "Skriv inte e-postadresser, telefonnummer eller länkar i anledningen."
-        return problem(400, "Bad Request", detail, field="without_photo_reason")
-    return register_individual(
-        form, created=lambda individual: record_without_photo(individual, current_user.id, reason)
-    )
+    return register_individual(form)
 
 
-MAX_WITHOUT_PHOTO_REASON = 500
+@individual_v2_create_bp.errorhandler(413)
+def too_large(_exc):
+    """A photo over MAX_FILE_REQUEST (werkzeug's 413 is HTML) as problem+json, as the queue's upload."""
+    return problem(413, "Payload Too Large", "Filen är för stor. Max 25 MB.")
+
+
+@individual_v2_create_bp.route("/v2/individual/intygsfoto", methods=["POST"])
+@json_login_required
+# Every request counts, refused or not: a refused upload is decoded all the same.
+@limiter.limit("60 per hour", key_func=lambda: str(current_user.id))
+def upload_certificate_photo():
+    """The dialog's photo of the paper certificate (#463): a held `kontroll` item the registration binds."""
+    from .inbox import _Refused, certificate_upload_refusal, hold_photo  # inbox imports this module
+
+    if (refusal := certificate_upload_refusal()) is not None:
+        return refusal
+    request.max_content_length = MAX_FILE_REQUEST  # before the body is read: one photo
+    herd = Herd.get_or_none(Herd.herd == request.args.get("herd"))
+    if herd is None:
+        return problem(404, "Not Found", "Besättningen finns inte.")
+    if not may_register(current_user, herd):
+        return problem(403, "Forbidden", "Du får inte registrera kaniner i den här besättningen.")
+    file = request.files.get("file")
+    if file is None or not file.filename:
+        return problem(400, "Bad Request", "Ingen fil bifogad.")
+    try:
+        item, documents = hold_photo(
+            file,
+            herd,
+            current_user,
+            resolve_own_membership(current_user),
+            inbox.HELD_RABBIT,
+            lambda: problem(400, "Bad Request", "Ett foto av ett intyg i taget: en bild, eller en PDF med en sida."),
+        )
+    except _Refused as refused:
+        return refused.response
+    return jsonify({"item_id": item.id, "document_id": documents[0].id}), 201
 
 
 def _no_litter_number(genebank):
@@ -99,12 +124,16 @@ def registration_args(form):
             args["breeding_id"] = int(form["breeding_id"])
         except (TypeError, ValueError):
             raise RosterActionError(400, "Bad Request", "breeding_id måste vara ett heltal.") from None
-    for name in ("position", "litter_size6w"):
+    for name in ("position", "litter_size6w", "expected_row"):
         if form.get(name) is not None:
             try:
                 args[name] = int(form[name])
             except (TypeError, ValueError):
                 raise RosterActionError(400, "Bad Request", f"{name} måste vara ett heltal.", field=name) from None
+    if form.get("expected_number") is not None:  # the number the dialog showed (#454)
+        if not isinstance(form["expected_number"], str):
+            raise RosterActionError(400, "Bad Request", "expected_number måste vara text.", field="expected_number")
+        args["expected_number"] = form["expected_number"]
     if "rex" in form and not isinstance(form["rex"], bool):
         raise RosterActionError(400, "Bad Request", REX_MUST_BE_BOOLEAN, field="rex")
     keys = ("sex", "color", "name", "color_note", "eye_color", "claw_color", "belly_color", "hair_notes", "rex")
@@ -145,17 +174,19 @@ def _as_problem(answer):
     return wrapper
 
 
-def register_individual(form, created=None):
+def register_individual(form):
     """POST /v2/individual's registration; returns its response."""
     try:
-        registered = register_rabbit(
-            current_user,
-            lambda herd: may_register(current_user, herd),
-            created=created,
-            # only the app's dialog sends a key (the queue and the report are guarded by their document)
-            registration_key=form.get("registration_key"),
-            **registration_args(form),
-        )
+        with DATABASE.atomic():  # the photo's item locked before the litter's rows
+            created = registration_photo(current_user, form)
+            registered = register_rabbit(
+                current_user,
+                lambda herd: may_register(current_user, herd),
+                created=created,
+                # only the app's dialog sends a key (the queue and the report are guarded by their document)
+                registration_key=form.get("registration_key"),
+                **registration_args(form),
+            )
     except RosterActionError as exc:
         return _problem(exc)
     # The certificate after the commit: a failed digital issuance keeps the rabbit and comes back as certificate_error.
@@ -232,14 +263,41 @@ def number_suggestion(args, may, genebank=None):
         litter_number = new_litter_number(herd, breeding.birth_date, lock=False, exclude=breeding.id)
         if litter_number is None:
             return problem(409, "litter_order_conflict", EXISTING_LITTER_BEFORE_NUMBERED)
-        return jsonify(_first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)), 200
+        suggestion = _first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)
+        position = default_position(breeding)  # the first open row's, as the registration takes (#454)
+        if suggestion["suggested"] is not None and position is not None:  # None: no free position (#490)
+            suggestion.update(suggested=suggestion["suggested"][:-1] + str(position), suggested_position=position)
+        return jsonify({**suggestion, "rows": _rows_by_position(breeding)}), 200
 
     try:
         result = suggest_individual_number(herd.herd, breeding)
     except ValueError as e:
         return problem(400, "Bad Request", str(e))
 
-    return jsonify({**result, "breeding_id": breeding.id, "litter_number": breeding.litter_number}), 200
+    rows = _rows_by_position(breeding)
+    return jsonify({**result, "rows": rows, "breeding_id": breeding.id, "litter_number": breeding.litter_number}), 200
+
+
+def _rows_by_position(breeding):
+    """The kullista rows without a rabbit, with the position each holds (#454): a registration with that number takes
+    the row, so the dialog asks first when the row's details differ. Each: position, its Nr in the list, name,
+    observed sex and colour, fate."""
+    rows = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
+    first = unlisted_individuals(breeding).count() + 1  # the list shows the rabbits without a row first
+    held = row_positions(breeding)
+    return [
+        {
+            "id": row.id,
+            "position": held[row.id],
+            "row": first + n,
+            "label": row.label,
+            "observed_sex": row.observed_sex,
+            "observed_color": row.observed_color,
+            "fate": row.fate,
+        }
+        for n, row in enumerate(rows)
+        if held.get(row.id) is not None
+    ]
 
 
 @individual_v2_create_bp.route("/v2/individual/number-check", methods=["POST"])
@@ -275,6 +333,8 @@ def paper_number_check(form, actor, may, genebank=None):
         if breeding is None:
             return problem(404, "Not Found", f"Breeding {form['breeding_id']} not found")
         litter, herd = {"breeding": breeding}, breeding.breeding_herd_id
+        if form.get("bunny_id") is not None:  # a kullista row's registration: Stamboken's number is the row's (#454)
+            litter["position"] = row_positions(breeding).get(_as_int(form["bunny_id"]))
     else:
         mother, father, birth_date = litter_key(form, genebank)
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
@@ -330,15 +390,17 @@ def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):
             if certified >= breeding.litter_size6w
             else None
         )
+    free = free_positions(herd, birth_date, litter_number)  # a gap's number a voided or moved rabbit holds (#490)
+    position = next(iter(free), None)
     return {
-        "suggested": f"{herd.herd}-{birth_date:%y}{litter_number}1",
-        "suggested_position": 1,
+        "suggested": f"{herd.herd}-{birth_date:%y}{litter_number}{position}" if position is not None else None,
+        "suggested_position": position,
         "used_positions": [],
-        "available_positions": list(range(1, HARD_CEILING + 1)),
+        "available_positions": free,
         "current_count": 0,
         "max_count": HARD_CEILING,
         "limited_by": "ceiling",
-        "can_register": True,
+        "can_register": position is not None,
         "certified_count": certified,
         "certified_max_count": breeding.litter_size6w if breeding is not None else None,
         "past_6w": True,
@@ -346,4 +408,5 @@ def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):
         "certificate_blocked_reason": blocked,
         "breeding_id": breeding.id if breeding is not None else None,
         "litter_number": litter_number,
+        "litter_number_pending": True,  # the number it would get: the first certificate gives it (#490)
     }

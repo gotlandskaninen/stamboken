@@ -9,11 +9,10 @@ import {
 } from "../statistik/exportUrl";
 
 // Two call sites: the matrikel page and the statistik Masthead. On the
-// matrikel page the buttons live inside the filter `<form method="get">`,
-// where a native `<button>` defaults to type="submit" — that would navigate
-// the filter form instead of (or racing with) the download. The explicit
-// type="button" is load-bearing there and harmless in the
-// Masthead, which has no form.
+// matrikel page the buttons live inside the filter form (ListToolbar), where
+// a native `<button>` defaults to type="submit". The explicit type="button"
+// keeps them from submitting it there and is harmless in the Masthead, which
+// has no form.
 export function ExportButtons() {
   // The tab's environment, the one the page shows; routing as in exportUrl.ts.
   const env = useMode();

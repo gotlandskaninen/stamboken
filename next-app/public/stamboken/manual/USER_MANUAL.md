@@ -64,8 +64,8 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
 
 <!-- route: /auth/sign-in -->
 
-Klicka på **Stamboken** uppe till höger på föreningens webbplats och sedan på
-**Logga in i Stamboken**. Är du inte inloggad kommer du till inloggningssidan.
+Klicka på **Logga in** uppe till höger på föreningens webbplats, på mobilen i menyn. Är
+du inte inloggad kommer du till inloggningssidan.
 Där finns tre sätt att logga in:
 
 - **Med en kod i ett mejl.** Du skriver den e-postadress som står i föreningens
@@ -81,7 +81,7 @@ för de kontona.
 
 Du hamnar på Min besättning i riktiga stamboken. Saknar ditt konto tillgång
 till riktiga stamboken hamnar du i [testmiljön](#testmiljön-och-riktiga-stamboken):
-mejla då <admin@gotlandskaninen.se>.
+mejla då <stamboken@gotlandskaninen.se>.
 
 ![Inloggningssidan](logga-in-desktop.png)
 
@@ -96,7 +96,7 @@ mejla då <admin@gotlandskaninen.se>.
 
 Saknar matrikeln din adress, eller är du familjemedlem eller skötare och har
 någon annan i matrikeln samma adress, kommer inget mejl. Mejla då
-<admin@gotlandskaninen.se>. Huvudmedlemmen lägger till familjemedlemmar och skötare
+<stamboken@gotlandskaninen.se>. Huvudmedlemmen lägger till familjemedlemmar och skötare
 med deras egna adresser, se
 [Lägg till en familjemedlem eller skötare](#lägg-till-en-familjemedlem-eller-skötare).
 
@@ -143,9 +143,8 @@ sidan [Regler för ditt konto](https://gotlandskaninen.se/kontoregler).
 
 Glömt lösenordet till föreningskontot? Använd Googles återställning, och mejla
 administratören om den inte fungerar. Glömt lösenordet till Stamboken? Logga in
-med en kod i stället, eller klicka på länken **administratören** under
-lösenordsfältet. Den öppnar ett mejl till <admin@gotlandskaninen.se>, och du
-får ett nytt tillfälligt lösenord.
+med en kod i stället, eller mejla <stamboken@gotlandskaninen.se>. Adressen står
+också under lösenordsfältet. Du får ett nytt tillfälligt lösenord.
 
 Under formuläret leder länken **Kom igång** till introduktionen för nya användare och
 **Bli medlem** till ansökan om medlemskap.
@@ -159,13 +158,13 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 | Ett annat konto är inloggat i den här webbläsaren. Vill du byta konto? | Klicka **Byt konto och logga in**, eller gå tillbaka med **Till inloggningen**. |
 | Tiden för att skapa kontot har gått ut. … | Mer än 15 minuter har gått sedan koden. Be om en ny kod. |
 | Reglerna har uppdaterats. … | Reglerna ändrades medan du läste. Läs dem igen och kryssa i rutan. |
-| Det finns redan ett konto som kan vara ditt. … | Logga in med det kontot, eller mejla <admin@gotlandskaninen.se>. |
+| Det finns redan ett konto som kan vara ditt. … | Logga in med det kontot, eller mejla <stamboken@gotlandskaninen.se>. |
 | Tjänsten är tillfälligt otillgänglig. Försök igen senare. | Tillfälligt fel i tjänsten. |
 | Felaktigt användarnamn eller lösenord | Kontrollera stavning och versaler. Är du genbanksansvarig, genbankshjälpare, matrikeladministratör eller administratör fungerar bara föreningskontot. |
 | För många inloggningsförsök. Vänta en minut och försök igen. | Fem försök per minut är gränsen. |
 | Inloggning misslyckades. Försök igen senare. | Tillfälligt fel i tjänsten. |
 | Endast @gotlandskaninen.se-konton kan användas för Google-inloggning. … | Du valde ett privat Google-konto. Välj föreningskontot. |
-| Ditt föreningskonto är inte kopplat till Stamboken än. Kontakta administratören. | Föreningskontot finns men har inget konto i Stamboken. Mejla <admin@gotlandskaninen.se>. |
+| Ditt föreningskonto är inte kopplat till Stamboken än. Kontakta administratören. | Föreningskontot finns men har inget konto i Stamboken. Mejla <stamboken@gotlandskaninen.se>. |
 
 ### Hitta i Stamboken
 
@@ -257,7 +256,13 @@ När du loggar in hamnar du i riktiga stamboken. Vill du prova något utan att
 bekräfta med **Ja, byt till testmiljön**. Där kan du klicka runt fritt. Samma väg
 tillbaka: **Byt till riktiga stamboken**.
 
-Ett konto som skapats i dag finns i testmiljön först efter nattens kopia.
+Testmiljön har en egen adress, sb.gotlandskaninen.se. Där hamnar du alltid i
+testmiljön, och **Byt till riktiga stamboken** tar dig till gotlandskaninen.se.
+
+Ett nytt konto läggs in i testmiljön automatiskt första gången du går dit, med läsrätt och
+din koppling till medlemskapet som i riktiga stamboken, men utan andra roller. Är dina medlemsuppgifter nyare än testmiljöns kopia går
+det inte, och sidan "Ditt konto finns inte i testmiljön ännu" visas. Kontakta då
+<stamboken@gotlandskaninen.se>.
 
 Intyg som du laddar upp i testmiljön stannar där och läses inte in i Stamboken, och
 **Mina inskick** i testmiljön visar inte det du har skickat in i riktiga stamboken. Båda
@@ -298,7 +303,8 @@ utfärdar; den har en QR-kod som vem som helst kan skanna för att kontrollera �
 till någon som håller kanin som sällskapsdjur. GX1 för gotlandskanin, MX1 för mellerudskanin.
 
 **Aktiv kanin** – registrerad, levande och årsrapporterad de senaste 13 månaderna i en
-aktiv besättning. **Inaktiv** – allt annat som inte är dött.
+aktiv besättning. Har kaninen fått sitt första intyg i Stamboken, på papper eller
+digitalt, under samma 13 månader räknas den också som aktiv. **Inaktiv** – allt annat som inte är dött.
 
 **Årsrapport** – den årliga bekräftelsen att kaninen finns kvar hos dig. När föreningen
 öppnar en runda gör du den under **Årsrapport** i menyn, se [Årsrapport](#årsrapport),
@@ -381,26 +387,52 @@ senare. Knappen **Registrera kull** är grå tills mor, far, datum och antal är
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
 
+Ändrar du födelsedatumet till ett annat år för en kull som har kullnummer, får kullen
+numret efter årets sista kull och kaninerna får nya individnummer; ska den stå i
+födelseordning numrerar du om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer).
+Har någon kanin i
+kullen intyg gör genbanksansvarig eller administratör ändringen. Bara genbanksansvarig
+(inom sin genbank) eller administratör kan flytta en kull till en annan besättning, och
+då byts numren på samma sätt. **Antal födda** kan inte sättas lägre än antalet ungar i
+kullistan och registrerade kaniner, och antal levande vid sex veckor inte lägre än
+antalet registrerade kaniner som levde då.
+
 ![Registrera ny kull](ny-kull-mobil.png)
 
 ### Föra kullistan
 
 Kullistan är ungarnas lista från födsel till registrering. Fäll ut kullens kort med
 **Detaljer** så ligger den under rubriken **Kullista** med antalet
-"(tillagda av födda)".
+"(tillagda av födda)". Listan har en rad per född unge, med kolumnerna **Nr**,
+**Nummer**, **Namn** och **Öde**. En registrerad kanin har sitt nummer som länk till
+kaninens sida och ödet **Registrerad**. Raden har ingen penna eller meny och går inte
+att flytta.
 
-- **Lägga till ungar** till en äldre kull utan lista: skriv antal i fältet **Antal** och
-  klicka **+ Lägg till ungar**. Texten "N kvar av M rapporterade" visar hur många
-  platser som återstår. Högst nio ungar kan registreras per kull.
+- **Lägga till ungar**: ungar som inte lagts till i listan står som rader med texten
+  "Inte tillagd i kullistan". Klicka **+ Lägg till N** på den första raden. Saknar
+  kullen uppgift om antal födda finns i stället fältet **Antal** och knappen **+ Lägg
+  till ungar**. Högst nio ungar kan registreras per kull.
 - **Fylla i uppgifter**: klicka pennan **Redigera ungens uppgifter**. I dialogen
   **Redigera unge** finns **Namn/märkning**, **Kön** (Okänt, Hona, Hane),
   **Färg (observerad)**, **Anteckningar** och **Öde**. Klicka **Spara**.
-- **Markera öde** direkt i listan: rullgardinen **Öde** har valen **Obestämd**,
-  **Behålls oreg.**, **Såld utan intyg** (såld som sällskapsdjur utan intyg, kan inte
-  registreras senare), **Slaktad** och **Död**. Ungar med Slaktad eller Död kan inte
-  registreras.
-- **Ändra ordning**: dra i handtaget ⋮⋮. Ordningen styr vilket individnummer ungen
-  får; numret står som "(förslag)" tills ungen registreras.
+- **Markera öde**: öppna pennan och välj **Öde** i dialogen **Redigera unge**. Valen är
+  **Obestämd**, **Behålls oreg.**, **Såld utan intyg** (såld som sällskapsdjur utan
+  intyg, kan inte registreras senare), **Slaktad** och **Död**. Ungar med Slaktad eller
+  Död kan inte registreras. Listan visar ödet som text.
+- **Individnumret hör till raden.** Det slutar med radens nummer: rad 4 får …4. Numret
+  ligger fast när ungen är registrerad. En unge med ett annat öde än Obestämd
+  registreras inte, och dess nummer står överstruket med "används inte". Det blir då
+  ett hål i numreringen, och det går bra.
+- **Ändra ordning**: dra i handtaget ⋮⋮. En unge som flyttas till en annan rad byter
+  individnummer. Har ungen redan uppgifter (namn, kön, färg eller anteckning) frågar
+  Stamboken **Individnumret ändras** och visar vilka nummer som byts. Klicka **Ja,
+  flytta** eller **Nej, behåll ordningen**. Registrerade ungar står kvar där de är.
+- **Byt nummer med**: öppna pennan och välj en annan oregistrerad unge i **Byt nummer
+  med**. När du klickar **Spara** byter de två ungarna plats, och därmed nummer.
+- **När en unge får ett öde** (till exempel Död) frågar Stamboken **Flytta upp ungarna
+  under?** om det skulle ändra numret på någon öppen unge under. Klicka **Ja, flytta
+  upp** om du inte märkt ungarna än. Har du redan märkt dem med numren de har klickar du
+  **Nej, behåll numren**. Stamboken frågar varje gång.
 - **Ta bort en unge**: öppna pennan och klicka **Ta bort ungen**, bekräfta med
   **Ja, ta bort**. Du har sex sekunder på dig att klicka **Ångra** i meddelandet
   "Ungen togs bort".
@@ -425,14 +457,18 @@ kort och **+ Lägg till kanin** för en kanin vars kull inte finns i Stamboken (
 [Lägga till en kanin utan registrerad kull](#lägga-till-en-kanin-utan-registrerad-kull)).
 Digitalt intyg kan utfärdas från alla tre. Knappen på kullens kort öppnar dialogen för
 kullens första unge som inte är registrerad och inte har fått något öde; finns ingen
-sådan unge registreras kaninen direkt i kullen.
+sådan unge registreras kaninen direkt i kullen. **Registrera** på ungens rad finns på
+varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
 
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut kullens kort
    med **Detaljer**.
 2. I kullistan: klicka **Registrera** på ungens rad, eller **Registrera kanin** på
    kullens kort. Dialogen öppnas med ungens nummer i kullistan i rubriken, till
-   exempel **Registrera unge 2 – Lilla**, och ungens preliminära individnummer visas
-   i dialogen. Ungar registreras i kullistans ordning.
+   exempel **Registrera unge 2 – Lilla**, och ungens individnummer visas i dialogen. Har
+   numret hunnit ändras när du klickar **Registrera** (till exempel för att någon flyttat
+   raden) svarar Stamboken att numret har ändrats, och dialogen står kvar. Har kullen
+   inga fler nummer visar en obestämd unges rad **Kullen är full** i stället för ett
+   nummer.
 3. Välj **Kön** (Hona eller Hane) och **Färg** ur genbankens färglista. I listan står
    färgens nummer före namnet, och under namnet ibland en kommentar, till exempel andra
    namn på färgen. Sökningen träffar också kommentaren. Saknas färgen i listan kontaktar du genbanksansvarig. Välj **Päls**:
@@ -447,6 +483,11 @@ sådan unge registreras kaninen direkt i kullen.
      individnumret som står på pappret i **Individnummer på pappret**. Först då visar
      rubriken Stambokens individnummer. Är de olika, se
      [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
+     Fotografera också pappersintyget med **Ta foto av intyget** (eller **Välj en fil**)
+     och bocka i **Uppgifterna jag har fyllt i stämmer med pappersintyget**; utan
+     foto och bock kan du inte registrera. Genbanksansvarig kontrollerar intyget mot
+     fotot, och kopian visas på kaninen när kontrollen är gjord. Kan du inte
+     fotografera intyget skickar du det med post.
 5. Saknar kullen uppgift om antal levande vid sex veckor visas fältet **Levande i
    kullen efter 6 veckor**, och saknas antal födda visas **Antal födda**. Fyll i dem;
    uppgifterna sparas på kullen först när registreringen lyckas.
@@ -455,6 +496,14 @@ sådan unge registreras kaninen direkt i kullen.
    kaninen som redan registrerades i stället för att skapa en till.
 7. Klicka **Visa intyg** för att öppna PDF:en i en ny flik, **Visa kanin** för kaninens
    sida eller **Registrera en till i kullen** för nästa unge.
+
+Har kullen ett annat kullnummer, till exempel på pappersintyget, kan du ändra det när
+du registrerar direkt i kullen (inte från en rad i kullistan). Klicka
+**Lås upp kullnumret** under individnumret. Rutan **Lås upp kullnumret?** visar vilka
+nummer kullen kan få så att årets kullar står i födelseordning, och vilket
+individnummer kaninen då får. Klicka **Ändra kullnumret** för att spara, eller
+**Nej, behåll kull 1** för att låta det vara. Har kullen registrerade kaniner får de
+nya individnummer, och då kan bara genbanksansvarig ändra kullnumret.
 
 Den som utfärdar ett digitalt intyg står som intygare med sitt eget namn, och intygar
 att uppgifterna stämmer med kaninen. Därför kan bara de som har tillgång till kaninens
@@ -499,20 +548,30 @@ utfärdas det direkt.
 5. Välj **Intyg**. **Digitalt** är förvalt och utfärdas direkt. Väljer du **Papper**
    skriver du numret från det tryckta intyget i **Intygsnummer** och individnumret som
    står på pappret i **Individnummer på pappret**.
+   Fotografera pappersintyget med **Ta foto av intyget** och bocka i **Uppgifterna jag
+   har fyllt i stämmer med pappersintyget**. Genbanksansvarig kontrollerar intyget mot
+   fotot, och kopian visas på kaninen när kontrollen är gjord.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
 7. Klicka **Visa intyg** för att öppna PDF:en, **Visa kanin** för kaninens sida eller
    **Lägg till en till i kullen** för ett syskon.
 
+Numret kan du byta med **Lås upp** vid individnumret. Välj ett annat nummer bara om
+kaninen redan är märkt med det. Nummer som redan är registrerade går inte att välja.
+Hör numret till en rad i kullens kullista läggs kaninen på den raden. Har raden andra
+uppgifter (ett annat kön eller en annan färg, eller ett öde som Död) frågar Stamboken
+**Raden i kullistan har andra uppgifter**. Klicka **Registrera ändå** om kaninen ska
+ersätta radens kön och färg, annars **Avbryt**.
+
 En ny kull får parningsdatum 31 dagar före födseln, eller samma dag som honans förra
-kull om den föddes närmare, och årets nästa kullnummer. Den syns
+kull om den föddes närmare, och ett kullnummer som passar födelsedatumet (se
+[När kullnumren inte stämmer](#när-kullnumren-inte-stämmer)). Den syns
 sedan under **Kullar och parningar** som andra kullar.
 
 Meddelanden som stoppar registreringen:
 
 | Text | Betyder |
 | --- | --- |
-| Kullen är född före en kull som redan har kullnummer det året… | Kullnumren följer födelsedatumen. Registrera kullen med **+ Ny kull** och numrera om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer). |
-| Kullen är född före, eller samma dag som, en kull som redan har kullnummer det året… | Kullen finns redan men har inget kullnummer. Numrera om kullarna, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer). |
+| Inget ledigt kullnummer passar kullens födelsedatum… | Kullarna som är födda före och efter den nya kullen har nummer i följd, till exempel 1 och 2. Registrera kullen med **+ Ny kull** och numrera om, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer). |
 | Honan har en kull som föddes …. Kullar av samma hona måste födas med minst 26 dagars mellanrum. | Honan har en annan kull nära det datumet. Kontrollera datumet, eller registrera kaninen från den kullen under **Kullar och parningar**. |
 | Fadern måste vara registrerad i samma genbank som modern. | Välj en hane av samma ras. |
 | Modern finns inte i en besättning där du får registrera kaniner. | Honan har sålts eller finns i en annan besättning. |
@@ -527,9 +586,9 @@ platsen i kullen. Ett pappersintyg skrivs för hand och kan ha en annan siffra. 
 sig numret på pappret från Stambokens visas rutan **Individnumret på pappret stämmer
 inte med Stamboken** när du klickar **Registrera**. Inget sparas förrän du väljer.
 
-Rutan visar vad pappret säger, vad Stamboken säger och varför, till exempel vilken
-kull som redan har kullsiffran. Inget val är förvalt: ett kullnummer följer ordningen
-kullarna lades in, så vid en bortglömd kull är det ofta pappret som har rätt.
+En ny kull får kullnumret på pappret när det är ledigt och passar födelseordningen, så
+då visas ingen ruta. Rutan visar vad pappret säger, vad Stamboken säger och varför, till
+exempel vilken kull som redan har kullsiffran. Inget val är förvalt.
 
 - **Pappret rättas** – kaninen registreras med Stambokens nummer. Stryk numret på
   pappret och skriv det rätta. Valet och numret du skrev in loggas för
@@ -543,24 +602,61 @@ kullarna lades in, så vid en bortglömd kull är det ofta pappret som har rätt
 - **Tillbaka** – du kommer tillbaka till formuläret med allt du har fyllt i, till exempel
   om du skrev fel nummer. Telefonens bakåtknapp gör samma sak.
 
-Är besättningen eller året på pappret ett annat än kullens, eller är kullen född före en
-kull som redan har nummer, går bara **Pappret stämmer**.
+Är besättningen eller året på pappret ett annat än kullens, eller passar inget ledigt
+kullnummer kullen, går bara **Pappret stämmer**.
 
 ### När kullnumren inte stämmer
 
-Kullnumren följer födelsedatumen. Registrerar du en kull som fötts före en redan
-numrerad kull visas dialogen **Kullnumren stämmer inte** när du försöker registrera
-en unge. Tabellen visar **Kullnummer**, **Mor**, **Födelsedatum** och
-**Kullnummer (ny)**.
+Kullnumren följer födelsedatumen: en kull som är född tidigare har ett lägre nummer.
+Du kan registrera kullarna i vilken ordning som helst. Finns kull 3 från augusti och du
+registrerar en kull från mars, får den ett ledigt lägre nummer: numret på pappret om
+det passar, annars det lägsta som passar, här kull 1. En kull från maj får sedan kull 2.
+Ett nummer som passar behöver ingen omnumrering. Stamboken frågar om kullarna ska
+numreras om i tre lägen:
 
-1. Kontrollera att födelsedatumen är rätt. Är de fel: klicka **Avbryt**, rätta datumet
-   med **Redigera** på kortet och försök igen.
-2. Är datumen rätt: klicka **Numrera om kullar automatiskt**. Därefter öppnas
-   registreringsdialogen igen.
+- **Du tar bort en kull som har kullnummer.** Står kullarna sedan till exempel 1, 3, 4
+  frågar Stamboken direkt **Numrera om kullarna 2026?**, med raden "Kull 2 är borttagen.
+  Kullarna 3 och 4 blir 2 och 3."
+- **Du vill numrera om själv.** Klicka **Numrera om** vid årtalet i listan. Står kullarna
+  redan i födelseordning står det "Kullarna 2026 står redan i födelseordning."
+- **Inget ledigt kullnummer passar kullen du registrerar,** till exempel en kull från
+  april när kull 1 är från mars och kull 2 från maj. Med **Registrera födsel** eller
+  **+ Ny kull** sparas kullen ändå, med numret efter årets sista. Dialogen **Numrera om
+  kullarna 2026?** visas när du försöker registrera en unge, med raden "Innan ungen kan
+  registreras behöver kullarna numreras i födelseordning."
 
-Påverkar omnumreringen kullar där kaniner redan registrerats får du
-"Omnumrering som påverkar registrerade kaniner kräver genbanksansvarig". Kontakta
-då genbanksansvarig, se [del 2](#numrera-om-kullar-med-registrerade-kaniner).
+Tabellen visar varje kull som får nytt nummer: **Nu**, **Blir**, **Född** och
+**Mor × Far**, med föräldrarnas namn och individnumren under. Under tabellen står vad
+omnumreringen betyder:
+
+- Ungar i kullistan som inte är registrerade får nya nummer, till exempel
+  "G1-263… blir G1-262…". Har du redan märkt ungarna väljer du **Nej, behåll numren**.
+- Registrerade kaniner får nya individnummer. Varje kanin står på en rad, till exempel
+  "G1-2631 blir G1-2621 (pappersintyg)". Under **När kullarna är omnumrerade:** står en
+  gång vad som ska göras: ett digitalt intyg uppdateras med **Uppdatera intyget** på
+  kaninens sida, på ett pappersintyg stryker du det gamla numret och skriver det nya, och
+  finns kaninen i en annan besättning, till exempel för att den är såld, behöver den som
+  har kaninen få det nya numret.
+
+1. Kontrollera att födelsedatumen är rätt. Är de fel: klicka **Nej, behåll numren**
+   (**Nej, avbryt** när du registrerar en unge), rätta datumet med **Redigera** på
+   kortet och försök igen.
+2. Är datumen rätt: klicka **Ja, numrera om**. När du registrerar en unge heter knappen
+   **Ja, numrera om och registrera**, och sedan fortsätter registreringen.
+
+Fick registrerade kaniner nya nummer står dialogen kvar med rubriken **Kullarna 2026 är
+omnumrerade** och listan under **Gör nu så här:**. **Kopiera listan** kopierar den, och
+**Klar** stänger dialogen (när du registrerar en unge fortsätter registreringen). Berördes
+inga registrerade kaniner stängs dialogen och Stamboken säger "Kullarna 2026 är
+omnumrerade."
+
+Berör omnumreringen registrerade kaniner gör genbanksansvarig den. Dialogen säger då
+"Omnumreringen berör registrerade kaniner, så genbanksansvarig gör den." och visar ett
+färdigt **Meddelande till genbanksansvarig**. Klicka **Mejla genbanksansvarig**: ditt
+mejlprogram öppnar ett mejl till <stamboken@gotlandskaninen.se> med meddelandet ifyllt.
+Du kan också klicka **Kopiera meddelandet** och skicka det på annat sätt, se
+[del 2](#numrera-om-kullar-med-registrerade-kaniner). Går det inte att kopiera markerar du
+texten i rutan och kopierar den själv.
 
 ### Ladda upp ett foto
 
@@ -671,13 +767,31 @@ flyttar utan att säljas.
    Har du sålt kaninen till någon utanför genbanken väljer du **GX1** (gotlandskanin)
    eller **MX1** (mellerudskanin), som ligger först i listan under "Utanför genbanken".
    En kanin utan intyg kan bara säljas utanför genbanken, till GX1/MX1.
-   Väljer du GX1 eller MX1 frågar dialogen efter köparen:
-   - Skriv **Köparens namn**, **Ort** och **Postadress**. Alla tre måste fyllas i.
-   - Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och telefon så länge
-     köparen har kaninen** och **Köparen har kryssat ja: föreningen får kontakta köparen
-     om medlemskap** bara om köparen har sagt ja. Först då visas **E-post** och
-     **Telefon**. De är frivilliga.
-   - Ge köparen försäljningsbeviset. Där står föreningens information till köparen.
+   Överst i dialogen står att försäljningsbeviset skrivs ut före försäljningen och fylls
+   i medan köparen är hos dig, och att köparen som använder Stamboken inte behöver
+   något bevis. Knappen **Skriv ut försäljningsbevis** öppnar
+   dialogen **Försäljningsbevis**, se nedan.
+   Väljer du GX1 eller MX1 frågar dialogen efter köparen. Vilka val du får beror på
+   året för **Säljdatum**.
+   - För en försäljning 2026 och 2027 frågar dialogen **Fick köparen
+     försäljningsbeviset?** Du väljer **Ja**, **Nej, men köparen har e-post** eller
+     **Nej, och köparen har ingen e-post: såld utanför genbanken**. Före 2026 frågar
+     den i stället **Har köparen e-post?** med **Ja** eller **Nej, såld utanför
+     genbanken**, och från 2028 finns bara försäljningsbeviset och ingen fråga.
+   - **Ja** på **Fick köparen försäljningsbeviset?** (och alltid från 2028): skriv
+     **Köparens namn**, **Ort** och **Postadress**. Namn och ort måste fyllas i, och
+     postadressen också om du inte är administratör eller genbanksansvarig för
+     kaninens genbank. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
+     telefon så länge köparen har kaninen** och **Köparen har kryssat ja: föreningen får
+     kontakta köparen om medlemskap** bara om köparen har sagt ja. Först då visas
+     **E-post** och **Telefon**. De är frivilliga. Ge köparen försäljningsbeviset.
+     Där står föreningens information till köparen.
+   - **Nej, men köparen har e-post** (eller **Ja** på **Har köparen e-post?**):
+     fyll i **Köparens namn**, **Ort**, **Postadress** och **E-post**. Alla fyra måste
+     fyllas i. Föreningen mejlar köparen vad som sparas och varför, och e-postadressen
+     sparas inte efter det.
+   - **Nej, och köparen har ingen e-post: såld utanför genbanken**: inget mer fylls i.
+     Föreningen sparar inget om köparen.
 3. Kontrollera **Säljdatum**. Dagens datum är förvalt. Datumet får inte ligga
    i framtiden och inte före "Tidigast …" som står under fältet (43 dagar efter
    födseln, eller dagen efter senaste försäljningen).
@@ -697,6 +811,32 @@ Efter sju dagar hjälper genbanksansvarig dig.
 Menyvalet **Sälj individ** är grått när du inte får sälja: kaninen är död, du har inte
 åtkomst till besättningen den står i, eller kaninen står redan i GX1/MX1. En familjemedlem
 eller skötare med åtkomst säljer på samma sätt som huvudmedlemmen.
+
+**Skriva ut försäljningsbeviset.** Beviset skrivs ut före försäljningen och fylls i
+medan köparen är hos dig. Du kan öppna dialogen **Försäljningsbevis** med **Skriv ut
+försäljningsbevis** i säljdialogen eller under **Fler åtgärder** på kaninens sida. Knappen
+finns när du får sälja kaninen och den inte står i GX1/MX1.
+
+1. Kryssa i kaninerna köparen tar under **Kaniner på beviset**. Kaninen du kom från är
+   förvald. Du kan ta med högst 30 av besättningens levande kaniner med nummer. Varje
+   bevis rymmer två kaniner, fler blir fler bevis. Skriv ut alla sidor i PDF:en.
+2. Står dina kontaktuppgifter på beviset? Har du inte valt under **Min profil** frågar
+   dialogen **Vill du att dina kontaktuppgifter står med på det här beviset?** Svara
+   **Ja** eller **Nej**. Är medlemmen en organisation står dess kontaktuppgifter alltid
+   med. Säljer en familjemedlem från hushållets besättning avgör huvudmedlemmen.
+3. Svara på **Vet du köparens namn och adress?** Med **Ja** fyller du i **Köparens
+   namn**, **Postadress (gata, postnummer och ort)** och, om det finns, **Medl./bes.nr,
+   om sådant finns**. Med **Nej** blir det rutor att skriva i för hand.
+4. Svara på **Vet du säljdagen?** Med **Ja** fyller du i **Säljdatum**, med **Nej**
+   skriver ni datumet för hand.
+5. Klicka **Ladda ner försäljningsbevis (PDF)** och skriv ut. Köparen kryssar själv i
+   de rutor hen vill och skriver e-post och telefon bara om hen har kryssat ja. Ni
+   skriver båda under.
+
+Säljer du till köparens besättning i genbanken behövs inget bevis; då registrerar du bara
+försäljningen. En försäljning till GX1/MX1 följer reglerna för säljåret ovan.
+Beviset går inte att skriva ut i testmiljön. Där står "Skriv ut försäljningsbeviset i den
+riktiga Stamboken, inte i testmiljön."
 
 ![Sälj individ](salj-individ-mobil.png)
 
@@ -815,6 +955,12 @@ medlemskapets uppgifter.
 - **Notiser**: slå på eller av **Skicka notiser per e-post en gång om dagen**. Notiserna
   syns i Stamboken oavsett. Inställningen stänger inte av mejlet om att ditt eget inskick
   är klart; det skickas ändå.
+- **Försäljningsbevis**: välj om dina kontaktuppgifter ska stå på de försäljningsbevis
+  du skriver ut. **Alltid med** eller **Aldrig med** gäller varje gång; har du inte valt
+  frågar Stamboken vid varje bevis. Huvudmedlemmen som har familjemedlemmar kan också
+  välja om de får skriva ut besättningens kontaktuppgifter. Valet gäller dina riktiga
+  bevis, också när du gör det i testmiljön. Kortet visas för den som sköter en
+  besättning, är genbanksansvarig eller administratör.
 - **Intygens kontrollsida**: välj om ditt namn ska stå som **Intygas av** på
   [kontrollsidan](#verifiera-intyg) för intyg som du har utfärdat. Annars står din roll
   där, till exempel "Uppfödaren". Har du inte valt än väljer du med **Visa mitt namn**
@@ -851,7 +997,7 @@ e-postadress och en kod, och kan sköta besättningen när du har gett personen
    **Besättning** och klickar **Ge åtkomst**. Personen får då redigera den valda
    besättningen. Kontrollera under **Besättningsåtkomst** på personens rad att
    åtkomsten står där. Saknas knappen **Ge åtkomst** är ingen besättning kopplad
-   till medlemskapet: mejla <admin@gotlandskaninen.se>. Finns bara en besättning
+   till medlemskapet: mejla <stamboken@gotlandskaninen.se>. Finns bara en besättning
    är den redan vald.
 7. Be personen gå till inloggningen och logga in med sin e-postadress och koden i
    mejlet, se [Logga in med kod](#logga-in-med-kod). Kontot skapas första gången
@@ -866,14 +1012,14 @@ som skickas dit loggar in den andra personen. Ta bort personen med **Ta bort** o
 lägg till den igen med en egen adress. Finns adressen i ett annat medlemskap eller
 på ett befintligt konto varnar inte formuläret, men personen får ändå ingen kod.
 Mejlet om medlemskapet går till adressen du skrev, så skriv den rätt. Kommer det
-ingen kod, mejla <admin@gotlandskaninen.se>.
+ingen kod, mejla <stamboken@gotlandskaninen.se>.
 
 Förnya en skötares åtkomst med **Förnya** och dra tillbaka den med **Återkalla**.
 **Ta bort** tar personen ur medlemskapet och återkallar personens besättningsåtkomst.
 Var personen kontaktperson för besättningen blir huvudmedlemmen kontaktperson.
 Har personen en äldre ägarroll på sitt konto kan administratören behöva ta bort den.
 Är du inte huvudmedlem saknas knappen **Lägg till person**: be huvudmedlemmen lägga
-till personen. Fungerar något inte, mejla <admin@gotlandskaninen.se>.
+till personen. Fungerar något inte, mejla <stamboken@gotlandskaninen.se>.
 
 ![Lägg till person på mobilen](lagg-till-person-mobil.png)
 
@@ -906,7 +1052,7 @@ under rubriken. Sidan har fyra flikar.
   hanar), **Utfärdade intyg** och **Kullar i år**.
 - **Pågående dräktigheter** – parningar utan registrerad födsel, med stapel
   "dag N av 31" och beräknat datum. **Alla parningar →** öppnar fliken Kullar och parningar.
-- **Senaste kaninerna** – de fem senast registrerade. **Alla kaniner →** öppnar fliken
+- **Senaste kaninerna** – upp till fem av besättningens aktiva kaniner, de yngsta först. **Alla kaniner →** öppnar fliken
   Kaniner.
 - **Att göra** – påminnelser: årsrapporten när en runda är öppen och du inte har skickat
   den (märke **Årsrapport**, med året och sista dagen; raden öppnar rapporten), kullar
@@ -952,6 +1098,9 @@ Varje kort visar föräldrarna, "Född datum" eller "Parning datum" och märkena
 ut kortet med avkommor, kullistan och knapparna **Registrera födsel** (bara parningar),
 **Registrera kanin**, **Redigera** och **Ta bort**. Ta bort går bara när inga kaniner
 registrerats i kullen; annars står det "Kan inte ta bort — N registrerade individer".
+Tar du bort en kull med kullnummer frågar Stamboken direkt om de senare kullarna ska
+numreras om. Vid varje årtal finns **Numrera om**, som numrerar om årets kullar i
+födelseordning, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer).
 
 En kull som lagts till i årsrapporten utan antal vid sex veckor har antalet födda som
 gissning: märket visar "(preliminärt)" efter "vid 6 v". Stämmer antalet klickar du
@@ -976,13 +1125,19 @@ Allt om en kanin. Adressen är /stamboken/individ/ följt av individnumret.
 - **Kortet** till vänster (överst på mobilen): foto med kameraknappen **Ladda upp
   foto**, nummer och namn, knappen **Redigera**, menyn **Fler åtgärder** (**Redigera**,
   **Provpara**, **Rapportera död** / **Ångra dödsrapportering** eller **Ändra i
-  årsrapporten**, **Sälj individ**, **Årsrapportera** – kommer snart), märken för kön, ålder, status, intyg, kastrering
+  årsrapporten**, **Sälj individ**, **Skriv ut försäljningsbevis**, **Årsrapportera** – kommer snart), märken för kön, ålder, status, intyg, kastrering
   och **Köpt**, genetikbandet A–E med **F** (inavelsgrad) och knappen **Om genetiken**,
   samt föräldrarnas nummer (M och F).
 - **Intyget** – under märkena i kortet, när kaninen har ett digitalt intyg. Kaninens
   ägare, uppfödaren och genbanksansvarig klickar **Visa intyg** för att öppna PDF:en i
   en ny flik. Andra ser vem som kan hämta intyget. **Kontrollera intyget** leder till
   [Verifiera intyg](#verifiera-intyg) för intyg som utfärdats i nya Stamboken.
+- **Utfärda digitalt intyg** – under märkena i kortet, för en kanin som varken har
+  digitalt intyg eller pappersintyg, om du får utfärda intyg för den. Klicka knappen. Saknar
+  kullen ett bekräftat antal levande vid sex veckor frågar kortet **Levande i kullen efter
+  6 veckor**, också när ett preliminärt tal redan visas. Antalet gäller hela kullen och trycks på intyget. Skriv det och klicka
+  **Spara och utfärda intyget**. Är kaninen redan såld finns ingen knapp, för
+  intyget skapas före försäljningen. Knappen finns inte i testmiljön.
 - **Identitet** – färg, ögonfärg, klofärg, bukfärg, päls, hårlag och färganteckning.
 - **Släktträd** – tre generationer med länkar till varje förfader; okända visas som
   "Okänd". Under trädet "Kullstorlek: N (vid 6v: M)".
@@ -1080,9 +1235,11 @@ adress går blanketterna inte att hämta.
 Korten **Konto** (bild, namn, e-post, märken för dina roller, **Fullständigt namn**,
 **Inloggning** och länken **Regler för ditt konto**),
 **Medlemskap** (medlemsnummer, medlem sedan, huvudmedlem, din roll, besättningar),
-**Kontaktuppgifter**, **Publicering i Koharen**, **Personer i medlemskapet**, **Notiser**
-och **Intygens kontrollsida**. **Intygens kontrollsida** visas för den som äger en
-besättning, är genbanksansvarig eller administratör, eller redan visar sitt namn.
+**Kontaktuppgifter**, **Publicering i Koharen**, **Personer i medlemskapet**, **Notiser**,
+**Intygens kontrollsida** och **Försäljningsbevis**. **Intygens kontrollsida** visas för
+den som äger en besättning, är genbanksansvarig eller administratör, eller redan visar sitt namn.
+**Försäljningsbevis** visas för den som sköter en besättning, är genbanksansvarig eller
+administratör.
 Saknar kontot medlemspost visas **Konto** och texten "Du har ingen medlemspost
 kopplad till ditt konto." Se [Uppdatera din profil](#uppdatera-din-profil).
 
@@ -1125,14 +1282,16 @@ kommer du direkt till rapporten. Är ingen runda öppen säger sidan det.
 
 Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin väljer du
 **Finns kvar** (med vikt eller **Ej vägd**, och hull: mager, normal eller fet), **Död**
-(med månad, och om kaninen slaktades) eller **Såld** (till en besättning i genbanken,
-eller köparens namn och ort utanför genbanken). Har du 15 kaniner eller fler kan du söka
-med **Hitta en kanin**. Knapparna **Inte klara** (med antal), **Finns kvar**, **Döda**,
+(med år och om kaninen slaktades; månad och dag är frivilliga) eller **Såld** (till en
+besättning i genbanken, eller köparens namn och ort utanför genbanken). Har du 15
+kaniner eller fler kan du söka med **Hitta en kanin**. Knapparna **Inte klara** (med antal), **Finns kvar**, **Döda**,
 **Sålda**, **Köpta** och **Alla** visar en del av listan. Har du fler än 30 kaniner finns
 **Markera resten som finns kvar** när du har kommit till slutet av listan; vuxna kaniner
 behöver ändå vikt eller **Ej vägd**. Under **Hälsa** svarar du **Inga sjukdomsfall eller
-defekter** eller **Ja, fyll i**. Avslutar du besättningen kryssar du **Jag avslutar min
-besättning** och väljer vad som händer med medlemskapet; då behöver kaninerna inget val.
+defekter** eller **Ja, fyll i**; skador på grund av olycksfall eller liknande behöver inte
+redovisas. Avslutar du besättningen kryssar du **Jag avslutar min besättning**; då behöver
+kaninerna inget val. Är du huvudmedlem, och har medlemskapet ingen annan aktiv besättning,
+väljer du också vad som händer med medlemskapet.
 Vill du lämna föreningen, se [Avsluta ett medlemskap](#avsluta-ett-medlemskap).
 
 Under listan:
@@ -1152,15 +1311,21 @@ Under listan:
   antalet**. Minst en kull krävs för stödet.
 - **Sålda under** året – försäljningarna som finns i Stamboken.
 
-Rapporterar du via länken i inbjudan och säljer en kanin, väntar försäljningen på
-genbanksansvarig. Raden visar "Försäljningen väntar på genbanksansvarig. Kaninen står
-kvar hos dig tills den är godkänd." Är du inloggad som familjemedlem eller skötare säljer
-du direkt, som huvudmedlemmen.
+Är du inloggad och säljer en kanin innan besättningens rapport är skickad, registreras
+försäljningen direkt. I dialogen fyller du i köparen, kryssar i rutan för att ta bort
+kaninen från din besättning och klickar **Spara försäljningen**. Det gäller huvudmedlem,
+familjemedlem och skötare. Inom 7 dagar kan du klicka **Ångra** vid försäljningen, om inget
+annat har registrerats på kaninen efteråt. Efter sista dagen, eller när du ändrar en
+skickad rapport, registreras försäljningen först när du skickar. Rapporterar du via länken i inbjudan och säljer en kanin, väntar
+försäljningen på genbanksansvarig.
+Raden visar "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills
+den är godkänd."
 
 **Dina uppgifter** står sist före Skicka. Är ditt konto kopplat till huvudmedlemmen i
 besättningens medlemskap ser du adress, telefon, kontot för stödet (bara de fyra sista
-siffrorna) och svaret om Koharen. Det du ändrar sparas när du skickar rapporten, och ändras
-kontot får du ett mejl om det. **Byt e-postadress** skickar en kod till den nya adressen;
+siffrorna) och svaret om Koharen. Adress, telefon och Koharen sparas direkt i matrikeln,
+också om du inte skickar rapporten. Ett nytt konto för stödet sparas med **Spara kontot**,
+och du får ett mejl om det. **Byt e-postadress** skickar en kod till den nya adressen;
 när adressen är bytt loggas du ut, så skicka rapporten först. Är du ägare eller skötare
 men inte huvudmedlem står bara att huvudmedlemmen ändrar uppgifterna.
 
@@ -1181,10 +1346,14 @@ på, står **Skapa konto**: du loggar in med en kod som mejlas till din adress, 
 skapas som är kopplat till ditt medlemskap.
 
 Det du fyller i sparas medan du skriver. **Skicka årsrapporten** visar ett kvitto.
-Därefter kan du **Ändra** och skicka ändringarna, eller klicka **Dra tillbaka** (det
+Under **Det här rapporterades** står vad du rapporterade: **Finns kvar 31 december**,
+**Döda**, **Sålda** (med läge), **Ej angivna på blanketten**, **Hälsa** och om besättningen
+avslutas. Därefter kan du **Ändra** och skicka ändringarna, eller klicka **Dra tillbaka** (det
 går till och med det datum som står bredvid knappen). Rutan **Dra tillbaka rapporten**
 säger vad som händer: kaninerna räknas inte som levande 31 december förrän du skickar
-igen, försäljningar som väntar tas bort, och det du fyllt i finns kvar. Säger rutan
+igen, försäljningar som väntar tas bort, och det du fyllt i finns kvar. Är du inloggad ångras
+också försäljningar som registrerades när rapporten skickades; en försäljning som
+genbanksansvarig har godkänt står kvar. Säger rutan
 **Rapporten kan inte skickas** listar den vad som saknas, med länkar till kaninerna.
 
 **Från blankett.** Genbanksansvarig och genbankshjälpare matar in en pappersblankett
@@ -1201,7 +1370,7 @@ nuvarande värdena, bara de två sista siffrorna i kontot. Har medlemmen påbör
 frågar sidan om du vill fortsätta på utkastet eller börja från blanketten. Är besättningen
 redan rapporterad kan du **Arkivera blanketten** eller **Ändra rapporten** med en orsak.
 Orsak krävs också när blanketten kommer efter sista dagen. **Skicka och nästa blankett**
-går tillbaka till inkorgen; kvittot stannar kvar när matrikeln ändrades eller när en
+öppnar nästa tillgängliga pappersblankett, eller inkorgen om det inte finns någon; kvittot stannar kvar när matrikeln ändrades eller när en
 ändring hoppades över för att matrikeln ändrats efter blankettens datum.
 
 #### Status för årsrapporten
@@ -1210,9 +1379,11 @@ går tillbaka till inkorgen; kvittot stannar kvar när matrikeln ändrades eller
 
 Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en genbank; länken
 **Status för genbanken** finns på **Årsrapport** för genbanksansvariga. Överst väljer du
-genbank (om du har flera) och kan **Skriv ut tom blankett**. Är rundan inte aktiverad för
-genbanken visar sidan de tre datumen (**Öppnar**, **Sista dag för stödet**, **Stänger**) och
-**Aktivera**; datumen gäller alla genbanker. Under datumen står hur många besättningar
+genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
+blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
+genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
+genbanken visar sidan de tre datumen (**Öppnar**, **Sista dag för stödet**, **Stänger**),
+ifyllda på förhand, och **Aktivera**; datumen gäller alla genbanker. Under datumen står hur många besättningar
 inbjudan går till och hur många som saknar e-post och får blanketten med post, och
 **Skicka provmejl till mig** skickar inbjudan till din egen adress. I provmejlet finns länken
 `/rapport#prov`, som bara visar att länken fungerar; den riktiga länken skapas först i det
@@ -1231,7 +1402,7 @@ sidan "Länken gäller inte längre. Har du fått ett nyare mejl från Stamboken
 länken i det.", och under den, när de finns inlagda, namn och telefonnummer att ringa
 för varje ras.
 
-Under det står filtren med antal: **Att ringa**, ett filter för varje läge som har
+Under det står filtren med antal: **Att ringa**, **Ej svarat** (aktiva besättningar utan skickad rapport), ett filter för varje läge som har
 besättningar (**Påbörjade**, **Ej rapporterade**, **Ingen e-post**, **Blankett inkommen**,
 **Blankett väntar på svar**, **Inskickade**, **Avslutar**) och **Alla**. Valet ligger i
 adressen. **Att ringa** är påbörjade rapporter från två dagar före sista dag för stödet,
@@ -1255,7 +1426,18 @@ på en rad med rapport. Väntar en försäljning från länken finns
 **Försäljningar**. Det öppnar **Försäljningar från** besättningen, där genbanksansvarig
 klickar **Godkänn** eller **Avvisa …**. Avvisar du skriver du en **Orsak** (medlemmen får
 den i ett mejl; skriv inte köparens namn) och väljer om kaninen **Finns kvar 31
-december** eller **Låt medlemmen välja igen**. **Ny länk** på en besättning med e-post frågar
+december** eller **Låt medlemmen välja igen**.
+
+**Skicka påminnelse** mejlar en påminnelse till huvudmedlemmen. Knappen finns bara för en
+besättning som har en giltig länk och inte har rapporterat, och raden visar när
+påminnelsen skickades. Stamboken skickar också upp till två påminnelser själv, 11 och 2
+dagar före sista dag för stödet, och efter sista dagen får genbanksansvariga en lista
+över besättningar utan rapport. Saknar en inmatad pappersblankett svar för några kaniner
+får huvudmedlemmen ett mejl med en länk till en sida med bara de kaninerna, om
+besättningen har en giltig länk och e-post. En besättning utan e-post följer du upp på
+annat sätt. **Ny länk** och
+**Skicka påminnelse** visas först när besättningen har fått en länk. **Ny länk** på en
+besättning med e-post frågar
 **Den gamla länken slutar gälla. Skicka en ny länk till huvudmedlemmen?**; svarar du ja
 får huvudmedlemmen ett mejl med en ny länk, och den gamla slutar fungera. Det du eller
 medlemmen redan fyllt i finns kvar, och en medlem som redan rapporterat behöver den nya
@@ -1415,13 +1597,18 @@ Ungarnas ändringar ser du på samma sätt i dialogen **Redigera unge** under
 
 ### Numrera om kullar med registrerade kaniner
 
-En uppfödare som får "Omnumrering som påverkar registrerade kaniner kräver
-genbanksansvarig" behöver din hjälp. Öppna samma kull under **Kullar och parningar** på
-uppfödarens besättning (välj besättningen via **Alla kaniner** eller adressen
-/stamboken/min-besattning?herd=G1274), klicka **Registrera kanin** så att dialogen
-**Kullnumren stämmer inte** öppnas, och klicka **Numrera om kullar automatiskt**.
-Kontrollera sedan att individnumren på de berörda kaninerna stämmer med eventuella
-pappersintyg; de byts ut för hand.
+En omnumrering som berör registrerade kaniner gör du åt uppfödaren. Uppfödaren skickar
+då ett meddelande som Stamboken har skrivit, oftast till <stamboken@gotlandskaninen.se>,
+till exempel "Kan du numrera om kullarna 2026 i besättning G1274 i födelseordning? Kull 3
+blir 2, kull 4 blir 3."
+
+1. Öppna uppfödarens besättning under **Kullar och parningar** (välj besättningen via
+   **Alla kaniner** eller adressen /stamboken/min-besattning?herd=G1274).
+2. Klicka **Numrera om** vid årtalet. Dialogen visar samma lista som uppfödaren såg och
+   vilka registrerade kaniner som får nya individnummer.
+3. Klicka **Ja, numrera om**. Dialogen står kvar med rubriken **Kullarna 2026 är
+   omnumrerade** och listan över kaninerna under **Gör nu så här:**.
+4. Klicka **Kopiera listan** och skicka den till uppfödaren. Klicka sedan **Klar**.
 
 ### Använda genetiksidan
 
@@ -1485,9 +1672,11 @@ genbank) och **Genbanker**. Här skapar du nya besättningar och rättar
 kontaktuppgifter; stegen är samma som för administratör, se
 [Skapa en besättning](#skapa-en-besättning) och [Besättning – redigera](#besättning--redigera).
 En besättning kan ha flera ägare: huvudmedlemmen i medlemskapet som besättningen hör
-till, och konton med rollen Besättningsägare. Administratören eller
+till, och konton med rollen Besättningsägare. Administratören och
 matrikeladministratören kopplar besättningen till ett medlemskap i matrikeln med
-**Koppla besättning**. Rollen ger administratören, se
+**Koppla besättning**, genbanksansvarig bara i sin egen genbank. Administratören och
+genbanksansvarig kan också skapa en ny besättning där med **Ny besättning**; den
+kopplas direkt. Rollen ger administratören, se
 [Byta ägare på en besättning](#byta-ägare-på-en-besättning).
 
 ### Arbeta i inkorgen
@@ -1513,7 +1702,8 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    tolkningen och utsnittet till uppfödaren görs av fotot med den sparade vinkeln. Klicka
    **Tolka igen** efteråt om fotot ska läsas om. **Nollställ** sätter vinkeln till 0.
    Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Med musens
-   rullhjul zoomar du in och ut där pekaren står. Ange **Typ**
+   rullhjul zoomar du in och ut där pekaren står, och på en pekskärm zoomar du med två
+   fingrar. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
    pappret i tabellen. Varje rad har kolumnerna **Inläst** (det bildtolkningen läste),
@@ -1549,7 +1739,7 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    står kontrollerna, till exempel "Mor och far finns i Stamboken", "Numret stämmer med kullen"
    och "Intygsnumret är ledigt". De räknas också om medan du skriver.
    Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
-   själv, individnumret och intygsnumret på pappret, kön (**Hona**, **Hane** eller **Okänt**),
+   själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
    födda), mor och far. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
    intyget inte att läsa letar du fram uppgifterna innan kaninen sparas: **Spara och nästa** går
@@ -1581,7 +1771,11 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    Det du har skrivit skrivs aldrig över: har du redan börjat fylla i när tolkningen blir klar
    står "Bildtolkningen har läst fotot", och först när du klickar **Fyll i det inlästa** läggs
    det in.
-4. Dölj säljaren och köparen. Kopian på kaninen är det som syns innanför ramen; fotot
+4. Dölj säljaren och köparen. Kortet har en egen väljare för **Format**, och formatet sparas med
+   kopian. Det nya intyget (formatet **Intyg B (nytt, tomt)**) har inga rutor för säljare och köpare
+   och maskas inte: kortet heter **Kopian på kaninen**, kopian blir hela fotot och du klickar
+   **Bekräfta kopian och nästa**. Syns något annat än intyget på fotot, till exempel ett kuvert,
+   täcker du det med en svart ruta. Alla andra intyg, och ett utan angivet format, maskas så här. Kopian på kaninen är det som syns innanför ramen; fotot
    utanför är dämpat. Ramen finns redan och behåller intygets övre två tredjedelar, ned till
    säljaren och köparen. Dra ramens kant eller hörn så att säljarens och köparens uppgifter
    hamnar utanför, eller välj den och använd piltangenterna (Skift ändrar storleken, Delete
@@ -1822,7 +2016,8 @@ bredvid rapportformuläret, se [Årsrapport för en besättning](#årsrapport-f�
 - **Intyget mot registreringen** – uppfödaren har registrerat en kanin från ett foto i
   årsrapporten. Jämför fotot och tolkningen med det som registrerades och klicka
   **Stämmer**, eller **Rättat** när du har ändrat kaninen så att den stämmer med intyget.
-  Båda stänger ärendet.
+  Därefter visas maskningen av fotot. Med **Kontrollera igen** ändrar du Stämmer eller Rättat
+  innan du maskar. När du har bekräftat maskningen hamnar kopian på kaninen och ärendet stängs.
 - En försäljning från länken i inbjudan – ärendet säger "Avgörs i
   årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller
   avvisar den, se [Status för årsrapporten](#status-för-årsrapporten).
@@ -1844,9 +2039,10 @@ upp på sidan.
 ### Hitta en användare
 
 1. Klicka fliken **Användare**.
-2. Skriv i sökfältet (kontonummer, användarnamn, e-post eller namn) och klicka **Filtrera**.
+2. Skriv i sökfältet (kontonummer, användarnamn, e-post eller namn). Listan visar
+   träffarna medan du skriver, och varje ord ska finnas med, i vilken ordning som helst.
    Rullgardinerna **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs** avgränsar
-   listan.
+   listan direkt.
 3. Klicka användarnamnet för att öppna kontot.
 
 Kolumnen **Status och åtkomst** visar märkena **Webbkurs** (validerad),
@@ -1946,7 +2142,8 @@ Koppla sedan ägaren, se nästa avsnitt.
 
 En besättning kan ha flera ägare: huvudmedlemmen i medlemskapet som besättningen hör
 till, och konton med rollen Besättningsägare. Huvudmedlemmen ändras i matrikeln, och där
-kopplar du också besättningen till ett medlemskap med **Koppla besättning**. Rollen
+kopplar du också besättningen till ett medlemskap med **Koppla besättning** (eller skapar
+den med **Ny besättning**). Rollen
 Besättningsägare byter du så här:
 
 1. Öppna besättningen under **Besättningar**. Under **Ägare** står nuvarande ägare som
@@ -2095,8 +2292,8 @@ får "Sidan kunde inte hittas".
 
 <!-- route: /stamboken/admin/anvandare -->
 
-Sökfält, filtren **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs**, knappen
-**Filtrera** och tabellen **Nr** (kontonumret), **Användarnamn**, **Namn**, **E-post**,
+Sökfält, filtren **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs**, och
+tabellen **Nr** (kontonumret), **Användarnamn**, **Namn**, **E-post**,
 **Roller**, **Status och åtkomst** och **Senast aktiv**. Saknar ett konto med en roll
 namn står det "Namn saknas". Sidstorlek väljs längst ned.
 
@@ -2146,8 +2343,10 @@ sidan.
 <!-- route: /stamboken/admin/besattningar -->
 
 Knappen **Ny besättning**, sökfält, filtren **Genbank**, **Status** och **Ägare**, och
-tabellen **Besättning**, **Namn**, **Genbank**, **Ägare**, **Status**. Klicka
-besättningsnumret för att redigera.
+tabellen **Besättning**, **Namn**, **Genbank**, **Ägare**, **Status**. Listan visar
+träffarna medan du skriver. Varje ord ska finnas i besättningsnumret, besättningens namn
+eller kontaktens namn, i vilken ordning som helst. Klicka besättningsnumret för att
+redigera.
 
 ![Besättningar](admin-besattningar-desktop.png)
 
@@ -2211,7 +2410,9 @@ så en filtrerad lista går att länka. Tabellen visar **Skapad**, **Typ**, **Mo
 **Nästa** för fler rader. På en telefon blir varje rad ett kort. **Försök igen** finns
 på misslyckade, studsade och loggade utskick (ett loggat utskick skickades aldrig) och
 **Stoppa** på köade. Har utskicket hunnit
-ändra status visas felet från servern. Genbanksansvariga ser bara sin genbanks utskick.
+ändra status visas felet från servern. Admin har dessutom **Visa i Gmail** på skickade och
+studsade utskick: länken öppnar kopian i föreningens brevlåda, som mottagaren fick den, för
+den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks utskick.
 
 #### System
 
@@ -2277,7 +2478,6 @@ funktion (inloggning, lösenordsåterställning, redigera kanin med flera). Bara
 | Honan var dräktig från parningen … tills kullen föddes … | Ny parning | Parningen ligger inom en tidigare dräktighet. Tidigast samma dag som kullen föddes. |
 | Kullar av samma hona måste födas med minst 26 dagars mellanrum | Ny kull, Registrera födsel | Kontrollera födelsedatumet. Två kullar kan inte födas närmare än en dräktighet (26 dagar). |
 | Födseln är redan registrerad | Registrera födsel | Kullen finns redan på kortet. |
-| Måste registreras i ordning | Registrera kanin | Registrera ungarna i kullistans ordning. |
 | Datumet får inte vara tidigare än … | Sälj individ | Kaninen är yngre än 43 dagar eller såldes nyligen. |
 | Försäljningen registrerades för mer än 7 dagar sedan | Ångra försäljning | Kontakta genbanksansvarig. |
 | Texten innehåller en e-postadress eller ett telefonnummer | Ångra, korrigera | Ta bort personuppgiften ur anledningen. |
@@ -2288,7 +2488,7 @@ funktion (inloggning, lösenordsåterställning, redigera kanin med flera). Bara
 
 ### Kontakt
 
-Frågor om ditt konto, inloggning och roller: <admin@gotlandskaninen.se>.
+Frågor om ditt konto, inloggning och roller: <stamboken@gotlandskaninen.se>.
 Frågor om registrering, färger och intyg: din genbanksansvarig.
 
 ### Vad är på gång?
@@ -2302,7 +2502,7 @@ Fel och önskemål lämnar du med **Tyck till** i Stamboken, se [Tyck till](#tyc
 Väljer du **Alla** läggs texten ut öppet som ett ärende (issue) i
 [gotlandskaninen/stamboken](https://github.com/gotlandskaninen/stamboken/issues) på GitHub,
 och då syns den på projekttavlan. Väljer du **Bara föreningen** läser bara föreningen den.
-Du kan också mejla <admin@gotlandskaninen.se>. Allt på GitHub är offentligt, så skriv
+Du kan också mejla <stamboken@gotlandskaninen.se>. Allt på GitHub är offentligt, så skriv
 inga personuppgifter där: inga namn, adresser eller besättningsnummer.
 
 ### Om manualen
