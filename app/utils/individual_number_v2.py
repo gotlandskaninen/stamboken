@@ -1361,7 +1361,9 @@ def number_check(
             litter_number, later_litter = number_from_certificate(breeding, paper_number)
         else:
             # the paper's litter number when it is free and keeps the year in birth order (#490): then no conflict
-            litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating, wanted=paper[2])
+            same_year = paper[:2] == (herd.herd.upper(), f"{birth_date:%y}")  # another's says nothing of this year
+            wanted = paper[2] if same_year else None
+            litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating, wanted=wanted)
             if litter_number is None:
                 born = fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30)  # as new_litter_number counts
                 later_litter = (

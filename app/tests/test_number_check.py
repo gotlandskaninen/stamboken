@@ -696,6 +696,11 @@ class TestLittersInAnyOrder(NumberCheckMixin, DatabaseTest):
         self.assertEqual((data["suggested"], data["suggested_position"]), ("G1-2412", 2), data)
         self.assertNotIn(1, data["available_positions"])
 
+    def test_a_paper_of_another_year_does_not_choose_the_litter_number(self):
+        """Kull 2 of 2023 on the paper of a rabbit born in 2024: Stamboken gives the lowest that fits, kull 1."""
+        data = self._check(mother="G1-1911", father="G2-1711", birth_date="2024-03-01", paper_number="G1-2321")
+        self.assertEqual(data.get_json()["stamboken_number"], "G1-2411", data.get_json())
+
     def test_stamboken_offers_a_number_no_rabbit_holds(self):
         """The lowest number that fits is a gap whose G1-2411 a voided rabbit holds: Stamboken offers G1-2412."""
         self._rabbit("G1-2411", self._litter(date(2023, 5, 1), 1), voided=True)
