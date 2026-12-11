@@ -302,10 +302,10 @@ def _delete_under_locks(candidates, eligible, action):
 
 def _follow_birth_dates(contact_ids=None, *, later_only=False):
     """
-    A birth date added or corrected after the sale moves purge_at (of `contact_ids`, or of every buyer; `later_only`: never earlier). Done here,
-    not in every writer of a litter's birth date. A buyer no active sale holds keeps its purge_at (kept across Dra
-    tillbaka). One row at a time and only while purge_at is as read: no two buyer locks are taken against the
-    writers' order, and a correction that committed in between wins.
+    A birth date added or corrected after the sale moves purge_at (of `contact_ids`, or of every buyer; `later_only`:
+    never earlier). Done here, not in every writer of a litter's birth date. A buyer no active sale holds keeps its
+    purge_at (kept across Dra tillbaka). One row at a time and only while purge_at is as read: no two buyer locks are
+    taken against the writers' order, and a correction that committed in between wins.
     """
     sales = (
         HerdTracking.select(
