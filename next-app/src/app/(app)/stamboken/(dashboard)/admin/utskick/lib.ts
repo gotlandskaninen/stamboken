@@ -16,6 +16,8 @@ export type MailMessage = {
   attempts: number;
   last_error: string | null;
   created_at: string;
+  /** Admin only, on a mail that went out: its copy in the mailbox's Sent. */
+  gmail_url?: string;
 };
 
 export type MailAlarm = { code: string; message: string };

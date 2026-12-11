@@ -24,6 +24,7 @@ from playhouse.shortcuts import model_to_dict
 from utils.matrikel import anonymize_person, set_member_email, swap_main_member
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.database_test import rewind_migrations
 from tests.inbox_fixtures import QUALITY
 
 NOW = datetime.combine(date(2026, 1, 15), clock(12), arsrapport.STOCKHOLM)
@@ -725,14 +726,42 @@ class KontaktTest(PaperTest):
             ),
         )
 
+    def test_migration_68_forgets_the_old_address_of_a_change_purged_before_it(self):
+        """Codex and Opus r3 (#455): the purge blanked `value` without forget_recipient before version 68."""
+        if not isinstance(db.DATABASE, db.PostgresqlDatabase):
+            self.skipTest("column introspection requires PostgreSQL")
+        self.addCleanup(db.check_migrations)
+        item = self.form(self.manager)
+        self.login("man")
+        self.ok(item, self.paper(item, matrikel(epost="ny@example.invalid", telefon=NEW_PHONE)))
+        (request,) = db.MemberChangeRequest.select()
+        (notice,) = self.a23()
+        db.MailMessage.update(status="sent", sent_at=NOW, address_hash="h").where(
+            db.MailMessage.id == notice.id
+        ).execute()
+
+        def replay():
+            db.DATABASE.execute_sql("ALTER TABLE mail_message DROP COLUMN trash_sent_copy")
+            rewind_migrations(68)
+            db.check_migrations()
+            return db.MailMessage.get_by_id(notice.id)
+
+        row = replay()
+        self.assertEqual((row.trash_sent_copy, row.address_hash), (False, "h"))  # its request is still there
+        db.MemberChangeRequest.update(value={}).where(db.MemberChangeRequest.id == request.id).execute()
+        row = replay()
+        self.assertEqual((row.trash_sent_copy, row.address_hash), (True, None))
+
     def test_erasure_deletes_change_requests(self):  # Fable 8
         item = self.form(self.manager)
         self.login("man")
         self.ok(item, self.paper(item, matrikel(epost="ny@example.invalid", telefon=NEW_PHONE)))
         (request,) = db.MemberChangeRequest.select()
+        notice = mail.enqueue_mail(arsrapport.A23, "email_change_old", request.id, {})  # the old address's notice
         anonymize_person(db.Member.get_by_id(self.member.id), db.User.get_by_id(self.admin.id))
         self.assertEqual(db.MemberChangeRequest.select().count(), 0)
         self.assertIsNone(mail.RECIPIENT_KINDS["email_change_old"](request.id))  # a queued Å23 is cancelled
+        self.assertTrue(db.MailMessage.get_by_id(notice).trash_sent_copy)  # #455: and its copy in Sent goes
         (audit,) = self.contact_audits()
         self.assertEqual(
             (audit.payload["before"], audit.payload["after"]), ({"email": "[borttagen]"}, {"email": "[borttagen]"})
@@ -783,6 +812,7 @@ class KontaktTest(PaperTest):
         self.ok(item, self.paper(item, matrikel(epost="ny@example.invalid")))
         (request,) = db.MemberChangeRequest.select()
         self.assertEqual(request.confirmed_at, NOW)
+        notice = mail.enqueue_mail(arsrapport.A23, "email_change_old", request.id, {})  # the old address's notice
         rule = inbox_purge.purge_change_requests
         self.assertIn(rule, inbox_purge.RULES)  # the nightly inbox_purge runs it
         self.assertEqual(rule(NOW + timedelta(days=30)), 0)
@@ -792,6 +822,7 @@ class KontaktTest(PaperTest):
         self.assertEqual((purged.value, purged.kind, purged.confirmed_at), ({}, "epost", NOW))
         self.assertEqual(rule(NOW + timedelta(days=31)), 0)
         self.assertIsNone(mail.RECIPIENT_KINDS["email_change_old"](request.id))  # a queued Å23 finds no address
+        self.assertTrue(db.MailMessage.get_by_id(notice).trash_sent_copy)  # #455: its copy in Sent goes too
 
     def test_address_writes_all_three_fields(self):  # Codex 13
         item = self.form(self.manager)

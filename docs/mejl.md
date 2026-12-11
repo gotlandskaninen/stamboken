@@ -50,7 +50,8 @@ mejlet går då till den adress som är aktuell just då.
   gick till, så att en studs kan kopplas till adressen. Jobb som raderar en
   mottagares rad anropar `forget_recipient(kind, id)`, som tömmer fältet och
   `dedupe_key` och avbryter mejl till mottagaren som inte har gått (`cancelled`,
-  "mottagaren är raderad"). Ett mejl som håller på att byggas eller skickas
+  "mottagaren är raderad"), och den märker raderna så att kopiorna i Skickat
+  tas bort ([Kopian i Skickat](#kopian-i-skickat)). Ett mejl som håller på att byggas eller skickas
   just då förlorar sitt anspråk på raden, så sändaren skickar det inte och
   skriver inte tillbaka någon adresshash. Sändaren frågar efter anspråket när
   anslutningen till reläet är uppe, omedelbart före själva mejlet. Raderas
@@ -61,7 +62,8 @@ mejlet går då till den adress som är aktuell just då.
 - Den publika ansökan tar emot vilken adress som helst, så kvittot
   `ansokan.mottagen` går högst en gång per adress och dag: `dedupe_key` är
   adressens HMAC och datumet, aldrig adressen.
-- Raderna raderas efter 396 dagar (`purge_old_mail`, nattjobbet kl. 03:30).
+- Raderna raderas efter 396 dagar (`purge_old_mail`, nattjobbet kl. 03:30),
+  och kopiorna i Skickat går till papperskorgen vid samma ålder.
 
 ## Lägga till en mejltyp
 
@@ -451,6 +453,50 @@ förblir `failed` ("Försök igen" skickar dem). Ett mejl som går fram nollstä
 räkningen. Får samma rad `systemic` en tredje gång och annan post har gått fram
 mellan gångerna, är felet mejlets eget och raden blir `failed`. "Försök igen"
 börjar räkningen om.
+
+## Kopian i Skickat
+
+Google lägger en kopia av varje mejl som reläet tar emot i avsändarens Skickat, alltså
+brevlådan i `MAIL_FROM` (inställningen Comprehensive mail storage i Google Admin under
+Gmail → Compliance, påslagen 2026-12-09). Där syns mejlet som mottagaren fick det, med
+länkar och koder. Spärrade och loggade mejl går aldrig till reläet och har ingen kopia.
+I **Admin → Utskick** har admin länken **Visa i Gmail** på ett skickat eller studsat mejl.
+Den söker fram mejlets `Message-ID` (`rfc822msgid:`, också med värdnamnen i
+`LINK_HOSTS`) i hela brevlådan, också i papperskorgen, och Gmail släpper bara in den som
+får läsa brevlådan. Genbanksansvariga får
+ingen länk. Utan `LINK_SECRET` finns inget `Message-ID` att söka på och ingen länk.
+
+Jobbet `sent_copy_trash` kl. 04:10 lägger kopior i Gmails papperskorg, som töms efter 30
+dagar. Jobbet finns bara med `INLASNING_GMAIL=on` ([inkorg-gmail.md](inkorg-gmail.md)).
+
+- **När kön glömmer en mottagare** (`forget_recipient`) tas kopiorna av alla mejl till
+  mottagaren bort natten efter. Det gäller köpare som raderas eller vars adress gallras,
+  personer som anonymiseras, den som mejlat inläsningen när posten släpper adressen,
+  kodmejl när koden gallras efter ett dygn, ansökningar som gallras efter tolv månader och
+  den gamla adressen i en ändring från årsrapporten när ändringens värden gallras eller
+  personen anonymiseras. Raderna
+  märks med `trash_sent_copy` i samma transaktion, och jobbet söker fram kopian på radens
+  `Message-ID`, med dagens värdnamn och värdnamnen i `LINK_HOSTS`. Jobbet söker igen varje
+  natt tills ett dygn har gått sedan mejlet senast lämnades till reläet (`sent_at`), eller
+  sedan mottagaren glömdes om mejlet då låg i kön eller var på väg (då sparas inget
+  `sent_at`). Har mejlet lämnats just när mottagaren
+  glömdes kan kopian, eller den senaste kopian, saknas i sökningen den första natten. Med Gmail påslaget väntar
+  `purge_old_mail` med en märkt rad tills kopian är borta. Mejl som gick ut och glömde sin
+  mottagare före version 68 märktes vid uppgraderingen. Mejl till en ansökan eller en gammal
+  adress vars källa gallringen eller en radering redan hade tagit glömdes då också. Ett mejl
+  till en medlems tidigare adress märktes bara om medlemmen är raderad.
+- **Efter 396 dagar**, som raderna i kön, tas varje mejl i Skickat bort som har ett
+  `Message-ID` av formen `<mail-<id>.<hmac>@<värd>>`, oavsett miljö. Skickar testmiljön
+  från samma adress gallras dess kopior också. Mejl som någon har skrivit i brevlådan har
+  inget sådant `Message-ID` och rörs aldrig.
+
+Byts `LINK_SECRET` hittar jobbet inte längre kopiorna av glömda mottagares mejl på radens
+`Message-ID`. De ligger då kvar tills de är 396 dagar. Appens nyckel har `gmail.modify`,
+som inte kan radera för gott, och därför går kopiorna till papperskorgen. Att radera
+direkt kräver behörigheten `https://mail.google.com/`, och de 30 dagarna gör det möjligt
+att kontrollera ett mejl som någon säger inte var till dem.
+Ett anrop som misslyckas loggas, och det som återstår görs nästa natt. Utan Gmail (demon,
+dev) ligger märkningen kvar tills raden gallras.
 
 ## Studsar och statusvy
 

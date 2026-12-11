@@ -1,7 +1,10 @@
 import Link from "next/link";
-import { Box, Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import { LinkButton } from "./LinkButton";
 import styles from "./PageHeader.module.css";
+
+const BLANK_PIXEL =
+  "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 interface PageHeaderImage {
   /** Path under /public, e.g. "/stamboken/hero-kustvandring.jpg". */
@@ -19,11 +22,25 @@ interface PageHeaderProps {
   lede?: string;
   /** Optional middle breadcrumb step between "Hem" and the section. */
   parent?: { label: string; href: string };
-  /** Optional button under the lede, for a page whose point is one action. */
-  action?: { label: string; href: string };
+  /**
+   * Optional button under the lede, for a page whose point is one action.
+   * `file` makes it a plain link: next/link would prefetch a PDF, and the
+   * server would log a download nobody made.
+   */
+  action?: { label: string; href: string; file?: boolean };
   /** Optional photo behind the header — same look as the CMS pages' hero. */
   image?: PageHeaderImage;
+  /** Leave the photo out on phones, so the page's content starts higher. */
+  hideImageOnPhone?: boolean;
 }
+
+// Light on dark: the theme's green button would vanish on the header.
+const ACTION_SX = {
+  mt: 6,
+  bgcolor: "paper.main",
+  color: "skog.main",
+  "&:hover": { bgcolor: "paper.2" },
+};
 
 export function PageHeader({
   section,
@@ -32,7 +49,25 @@ export function PageHeader({
   parent,
   action,
   image,
+  hideImageOnPhone = false,
 }: PageHeaderProps) {
+  const phoneImage = Boolean(image) && !hideImageOnPhone;
+  const photo = (src: string) => (
+    <Box
+      component="img"
+      fetchPriority="high"
+      src={src}
+      alt={image?.alt}
+      sx={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        objectPosition: image?.position ?? "50% 50%",
+      }}
+    />
+  );
   return (
     <Box
       component="header"
@@ -55,25 +90,22 @@ export function PageHeader({
         // From md it is the backdrop behind the text, as on the CMS pages.
         <Box
           sx={{
+            display: hideImageOnPhone ? { xs: "none", md: "block" } : undefined,
             position: { xs: "relative", md: "absolute" },
             inset: { md: 0 },
             aspectRatio: { xs: "16 / 9", md: "auto" },
           }}
         >
-          <Box
-            component="img"
-            fetchPriority="high"
-            src={image.src}
-            alt={image.alt}
-            sx={{
-              position: "absolute",
-              inset: 0,
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              objectPosition: image.position ?? "50% 50%",
-            }}
-          />
+          {hideImageOnPhone ? (
+            // A phone gets the blank pixel and never downloads the photo.
+            <picture>
+              {/* MUI's md breakpoint, where the photo shows. */}
+              <source media="(min-width: 900px)" srcSet={image.src} />
+              {photo(BLANK_PIXEL)}
+            </picture>
+          ) : (
+            photo(image.src)
+          )}
           <Box
             aria-hidden
             sx={{
@@ -92,7 +124,7 @@ export function PageHeader({
       <Box
         sx={{
           position: "relative",
-          py: { xs: image ? 8 : 12, md: 14 },
+          py: { xs: phoneImage ? 8 : 12, md: 14 },
           px: { xs: 6, md: 14 },
           // Over a photo the text stays on the dark part of the overlay, so
           // it keeps its contrast whatever the photo; a long title wraps.
@@ -158,26 +190,34 @@ export function PageHeader({
             {lede}
           </Typography>
         )}
-        {action && (
-          // Light on dark: the theme's green button would vanish on the header.
-          <LinkButton
-            href={action.href}
-            variant="contained"
-            sx={{
-              mt: 6,
-              bgcolor: "paper.main",
-              color: "skog.main",
-              "&:hover": { bgcolor: "paper.2" },
-            }}
-          >
-            {action.label}
-          </LinkButton>
-        )}
+        {action &&
+          (action.file ? (
+            <Button
+              component="a"
+              href={action.href}
+              variant="contained"
+              sx={ACTION_SX}
+            >
+              {action.label}
+            </Button>
+          ) : (
+            <LinkButton href={action.href} variant="contained" sx={ACTION_SX}>
+              {action.label}
+            </LinkButton>
+          ))}
         {image?.caption && (
           <Typography
             variant="mono"
             component="p"
-            sx={{ mt: 6, mb: 0, color: "rgba(244,241,234,0.75)" }}
+            sx={{
+              // The caption goes with the photo it names.
+              display: hideImageOnPhone
+                ? { xs: "none", md: "block" }
+                : undefined,
+              mt: 6,
+              mb: 0,
+              color: "rgba(244,241,234,0.75)",
+            }}
           >
             Bild: {image.caption}
           </Typography>

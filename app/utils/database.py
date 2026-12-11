@@ -86,8 +86,10 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # + the queue item a request was made from, sale_request.inbox_item_id (65) + the key that lets a retry of a
 # registration find its rabbit, individual.registration_key (66) + the seller's choice to print their contact on a
 # sales certificate, hbuser.contact_on_bevis, and the main member's yes for the family,
-# membership.bevis_family_allowed_by (67).
-CURRENT_SCHEMA_VERSION = 68
+# membership.bevis_family_allowed_by (67) + the mark that a mail's copy in the mailbox's Sent is to be trashed,
+# mail_message.trash_sent_copy (68) + the buyers
+# already stored marked as kept five years, buyer_contact.eight_year_rule (69).
+CURRENT_SCHEMA_VERSION = 69
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2471,6 +2473,8 @@ class MailMessage(BaseModel):
     last_error = TextField(null=True)
     created_at = TimestampTZField(default=_utcnow)
     created_by = ForeignKeyField(User, null=True, on_delete="SET NULL", column_name="created_by")
+    # forget_recipient: the copy in the mailbox's Sent goes to the trash in the next night (mail.trash_sent_copies)
+    trash_sent_copy = BooleanField(default=False, constraints=[SQL("DEFAULT false")])
 
     class Meta:
         table_name = "mail_message"
@@ -5501,6 +5505,43 @@ def migrate_66_to_67():
 
 
 def migrate_67_to_68():
+    """
+    mail_message.trash_sent_copy: forget_recipient marks the mails whose copy in Sent is to be trashed. The copies
+    have been kept since 2026-12-09, so a mail that went out and lost its address hash before this version is marked
+    once. First, as forget_recipient would have, the mails to an application or an old address whose source a purge
+    or an erasure took before they called it lose their hash. A member's mail to an earlier address has no hash
+    either: marked only when the member was erased (the name pair anonymize_person writes).
+    """
+    with DATABASE.atomic():
+        if "trash_sent_copy" not in {c.name for c in DATABASE.get_columns("mail_message")}:
+            DATABASE.execute_sql("ALTER TABLE mail_message ADD COLUMN trash_sent_copy BOOLEAN NOT NULL DEFAULT false")
+        orphans = [
+            "recipient_kind = 'application' AND NOT EXISTS"
+            " (SELECT 1 FROM member_application WHERE member_application_id = recipient_id)"
+        ]
+        if "member_change_request" in DATABASE.get_tables():  # an early dev 51 gets it from the repair after this
+            orphans.append(
+                "recipient_kind = 'email_change_old' AND NOT EXISTS"
+                " (SELECT 1 FROM member_change_request WHERE id = recipient_id AND CAST(value AS TEXT) <> '{}')"
+            )
+        DATABASE.execute_sql(
+            "UPDATE mail_message SET address_hash = NULL, dedupe_key = NULL WHERE "
+            + " OR ".join(f"({orphan})" for orphan in orphans)
+        )
+        # sent_at: also one sent, then retried and cancelled; the reason: one the forgetting cut off in flight,
+        # which may have reached the relay without its sent_at
+        DATABASE.execute_sql(
+            "UPDATE mail_message SET trash_sent_copy = true WHERE (status IN ('sent', 'bounced')"
+            " OR sent_at IS NOT NULL OR last_error = 'mottagaren är raderad') AND address_hash IS NULL"
+            " AND NOT (recipient_kind = 'member' AND EXISTS (SELECT 1 FROM member WHERE member_id = recipient_id"
+            " AND NOT (first_name = 'Borttagen' AND last_name = 'person')))"
+        )
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=68, comment="mail_message.trash_sent_copy", applied=datetime.now()
+        ).execute()
+
+
+def migrate_68_to_69():
     """buyer_contact.eight_year_rule: false on every buyer already stored, true on the ones stored from now (#338)."""
     with DATABASE.atomic():
         # SQLite (some tests) creates the table from the model and has no ALTER COLUMN.
@@ -5511,7 +5552,7 @@ def migrate_67_to_68():
             if not isinstance(DATABASE, SqliteDatabase):
                 DATABASE.execute_sql("ALTER TABLE buyer_contact ALTER COLUMN eight_year_rule SET DEFAULT true")
         SchemaHistory.insert(  # pylint: disable=E1120
-            version=68, comment="buyer_contact.eight_year_rule", applied=datetime.now()
+            version=69, comment="buyer_contact.eight_year_rule", applied=datetime.now()
         ).execute()
 
 
@@ -6053,7 +6094,8 @@ MIGRATIONS = {
     (64, 65): migrate_64_to_65,  # sale_request.inbox_item_id
     (65, 66): migrate_65_to_66,  # individual.registration_key
     (66, 67): migrate_66_to_67,  # hbuser.contact_on_bevis, membership.bevis_family_allowed_by
-    (67, 68): migrate_67_to_68,  # buyer_contact.eight_year_rule
+    (67, 68): migrate_67_to_68,  # mail_message.trash_sent_copy
+    (68, 69): migrate_68_to_69,  # buyer_contact.eight_year_rule
 }
 
 

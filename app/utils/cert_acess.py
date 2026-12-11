@@ -1,9 +1,11 @@
 import datetime
 import hashlib
 import os
+import re
+import unicodedata
+from urllib.parse import quote
 
 from flask import abort, make_response
-from werkzeug.utils import secure_filename
 
 import utils.data_access as da  # isort:skip
 import utils.database as db  # isort:skip
@@ -12,15 +14,39 @@ import utils.s3 as s3  # isort:skip
 import utils.settings as settings  # isort:skip
 
 
+def filename_part(text):
+    """A name as one part of a file name: spaces become hyphens, apostrophes go, other characters that are not
+    letters, digits or hyphens go, repeated hyphens merge. Å, ä and ö stay (#492)."""
+    text = unicodedata.normalize("NFC", text or "")
+    text = re.sub(r"['’`´]", "", text)
+    text = re.sub(r"\s+", "-", text.strip())
+    text = re.sub(r"[^\w-]|_", "", text)
+    return re.sub(r"-{2,}", "-", text).strip("-")
+
+
+def download_filename(*parts):
+    """The parts that are not empty, each cleaned and joined with underscores: G1-1_genbanksintyg_Namn.pdf."""
+    return "_".join(c for c in (filename_part(p) for p in parts) if c) + ".pdf"
+
+
+def certificate_filename(individual):
+    return download_filename(individual.number, "genbanksintyg", individual.name)
+
+
+def content_disposition(filename, disposition="inline"):
+    """An ASCII `filename` for old clients and `filename*` with the real name for the rest (RFC 6266)."""
+    ascii_name = unicodedata.normalize("NFKD", filename).encode("ascii", "ignore").decode()
+    return f"{disposition}; filename={ascii_name}; filename*=UTF-8''{quote(filename)}"
+
+
 def create_pdf_response(pdf_bytes, obj_name):
     """
-    Returns a http response containing the pdf as body.
+    Returns a http response containing the pdf as body. `obj_name` is a finished file name, see download_filename.
     """
     # nosemgrep: python.flask.security.audit.xss.make-response-with-unknown-content.make-response-with-unknown-content
     response = make_response(pdf_bytes)
     response.headers["Content-Type"] = "application/pdf"
-    safe_name = secure_filename(obj_name)
-    response.headers["Content-Disposition"] = f"inline; filename={safe_name}"
+    response.headers["Content-Disposition"] = content_disposition(obj_name)
     return response
 
 

@@ -299,6 +299,9 @@ class TestUserSearch(LinkApiBase):
         self.assertEqual([u["username"] for u in body["users"]], sorted(u["username"] for u in body["users"]))
         body = self.client.get("/api/v2/users/search?q=erik@ex").get_json()
         self.assertEqual([u["username"] for u in body["users"]], ["erik.lindqvist"])
+        # #467: every word must match, in any order
+        body = self.client.get("/api/v2/users/search?q=lindqvist erik").get_json()
+        self.assertEqual([u["username"] for u in body["users"]], ["erik.lindqvist"])
 
     def test_search_denies_plain_members(self):
         """Only admin/matrikel_admin may search accounts — a linked

@@ -1800,7 +1800,7 @@ class TestDatabaseMigration(DatabaseTest):
         ).fetchone()[0]
         self.assertIn("contact_on_bevis", trigger)  # left out of the row copy and of change detection again
 
-    def test_replay_67_to_68_marks_the_stored_buyers_as_five_years_only(self):
+    def test_replay_68_to_69_marks_the_stored_buyers_as_five_years_only(self):
         """#338: a buyer stored before the migration is not under the eight-year rule; one stored after it is."""
         if not isinstance(db.DATABASE, db.PostgresqlDatabase):
             self.skipTest("column introspection requires PostgreSQL")
@@ -1820,14 +1820,14 @@ class TestDatabaseMigration(DatabaseTest):
             "VALUES ('Köpare', 'Visby', %s, '2031-01-01') RETURNING id",
             (self.admin.id,),
         ).fetchone()[0]
-        rewind_migrations(68)
+        rewind_migrations(69)
 
         db.check_migrations()
 
-        self.assertEqual(self._max_schema_version(), 68)
+        self.assertEqual(self._max_schema_version(), db.CURRENT_SCHEMA_VERSION)
         self.assertFalse(rule(stored))
         self.assertTrue(rule(buyer()))
-        rewind_migrations(68)  # idempotent: the column is there already, and the rows keep their mark
+        rewind_migrations(69)  # idempotent: the column is there already, and the rows keep their mark
         db.check_migrations()
         self.assertFalse(rule(stored))
 
