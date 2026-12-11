@@ -27,7 +27,7 @@ async function pickParent(page: Page, label: RegExp, name: string) {
   await page.getByRole("option").filter({ hasText: name }).first().click();
 }
 
-/** Fills Lägg till kanin with a paper whose litter digit is one too high; returns Stamboken's number. */
+/** Fills Lägg till kanin with a paper whose litter digit is one too low; returns Stamboken's number. */
 async function fillWrongPaper(page: Page) {
   const dialog = page.getByRole("dialog", {
     name: /Lägg till kanin|Registrera kanin/,
@@ -51,9 +51,10 @@ async function fillWrongPaper(page: Page) {
     (await page.locator("#register-rabbit-title").textContent())?.match(
       /G1274-\d+/,
     )?.[0] ?? "";
-  // G1274-24 + litter + place: the paper says the next litter
+  // G1274-24 + litter + place: the paper says the litter before, which a litter born earlier has. A higher number
+  // is free and fits a new litter born after every other, so it would be taken without a question (#490).
   const litter = Number(stamboken.slice(8, -1));
-  const paper = `G1274-24${litter + 1}${stamboken.slice(-1)}`;
+  const paper = `G1274-24${litter - 1}${stamboken.slice(-1)}`;
 
   await dialog.getByRole("combobox").filter({ hasText: "Hona" }).click();
   await page.getByRole("option", { name: "Hona" }).click();
