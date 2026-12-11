@@ -19,7 +19,7 @@ Bilderna är tagna med påhittade personer.
 - **Riktiga stamboken.** När du loggar in hamnar du i riktiga stamboken, om
   ditt konto har tillgång till den. Ser du en gul rad överst med "TESTMILJÖ" är
   du i testmiljön: ändra inget där, utan be administratören om tillgång till
-  riktiga stamboken. Vill du öva väljer du **Byt till testmiljön** i
+  riktiga stamboken. Adressen sb.gotlandskaninen.se är alltid testmiljön. Vill du öva väljer du **Byt till testmiljön** i
   kontomenyn, knappen med ditt namn uppe till höger (på mobilen i menyn). Allt
   du gör i testmiljön försvinner nästa natt.
 - **Hitta sidorna.** Klicka på **Administrera** i menyn högst upp. Där finns
@@ -110,7 +110,9 @@ och för mellerudskanin. För en organisation står organisationens namn under
 
 - **Söka:** skriv namn, e-post eller medlemsnummer i sökrutan. Listan visar
   träffarna medan du skriver. Varje ord ska finnas med, i vilken ordning som
-  helst, så du kan skriva för- och efternamn tillsammans.
+  helst, så du kan skriva för- och efternamn tillsammans. Träffen är
+  medlemskapets rad, som visar huvudmedlemmens namn; den sökta personen står under
+  **Personer** när du öppnar medlemskapet.
 - **Status:** välj en status i listan. Listan ändras direkt. **Alla** visar
   alla.
 - **Aktiv besättning:** välj **G – Gotlandskanin** eller **M –
@@ -178,7 +180,8 @@ konto i Stamboken (**Kopplade konton**).
 Varje besättning står med nummer, namn och om den är aktiv eller inaktiv, till
 exempel "G1274 — Namn · aktiv". Är du administratör, eller genbanksansvarig för
 besättningens genbank, kan du klicka på den och komma till besättningens sida i
-adminpanelen. Under besättningarna finns knappen **Koppla besättning** (se
+adminpanelen. Under besättningarna finns knappen **Koppla besättning**, och för
+administratör och genbanksansvarig också **Ny besättning** (se
 [Koppla en besättning](#koppla-en-besättning)).
 
 Därunder finns **Personer**, **Medlemskap** och **Historik**. **Historik** visar
@@ -318,10 +321,19 @@ till sin rad i matrikeln av sig själv.
 
 ### Koppla en besättning
 
-Med **Koppla besättning** knyter du en besättning till medlemskapet. Knappen
-finns under **Besättningar** överst på medlemskapets sida.
+Med **Koppla besättning** knyter du en besättning som redan finns till
+medlemskapet. Med **Ny besättning** skapar du en ny och kopplar den direkt.
+Knapparna finns under **Besättningar** överst på medlemskapets sida. Medlemskapet måste
+ha en huvudmedlem, annars kopplas eller skapas ingen besättning.
 
-1. Klicka **Koppla besättning** och välj **Genbank**.
+| Roll | Koppla besättning | Ny besättning |
+| --- | --- | --- |
+| Administratör | alla genbanker | alla genbanker |
+| Matrikeladministratör | alla genbanker | nej |
+| Genbanksansvarig | den egna genbanken | den egna genbanken |
+
+1. Klicka **Koppla besättning** och välj **Genbank**. Får du bara använda en genbank
+   väljs den åt dig.
 2. Välj besättningen i listan. Du kan skriva en del av numret eller namnet i
    **Sök besättningsnummer eller namn**. En besättning som redan är kopplad
    till ett medlemskap går inte att välja.
@@ -333,6 +345,19 @@ finns under **Besättningar** överst på medlemskapets sida.
    - **Kontaktuppgifter:** vad som händer med besättningens namn, e-post,
      mobil och adress när de jämförs med matrikeln.
 4. Läs igenom och klicka **Koppla**. Stamboken visar "Besättning kopplad".
+
+**Ny besättning** fungerar på samma sätt, men i stället för att välja i listan
+fyller du i:
+
+1. Klicka **Ny besättning**. Har du bara en genbank väljs den åt dig, annars
+   väljer du **Genbank**.
+2. Skriv **Besättningsnummer**: bara siffrorna, högst nio och utan nolla först.
+   Genbankens bokstav läggs till automatiskt. Skriv gärna **Besättningsnamn** och
+   **Startdatum**.
+3. Klicka **Visa vad kopplingen ger**, läs igenom och klicka **Skapa och koppla**.
+   Stamboken visar "Besättning skapad". Besättningen blir aktiv, och
+   kontaktuppgifterna hämtas från matrikeln. Finns numret redan skapas ingen
+   besättning.
 
 Är medlemskapet inte aktivt börjar åtkomsten först när det blir aktivt. Har
 något ändrats medan du läste visar Stamboken "Underlaget har ändrats. Granska

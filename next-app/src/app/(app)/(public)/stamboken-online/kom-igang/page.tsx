@@ -44,7 +44,7 @@ const STEPS: Array<{
   },
   {
     title: "Logga in",
-    text: "Klicka på Stamboken uppe till höger och sedan på Logga in i Stamboken. Skriv e-postadressen i matrikeln och klicka Skicka kod. Du får ett mejl med en kod på åtta siffror. Du kan också logga in med föreningskontot (Google) eller med användarnamn och lösenord. Är du genbanksansvarig, genbankshjälpare, matrikeladministratör eller administratör använder du föreningskontot.",
+    text: "Klicka på Logga in uppe till höger, på mobilen i menyn. Skriv e-postadressen i matrikeln och klicka Skicka kod. Du får ett mejl med en kod på åtta siffror. Du kan också logga in med föreningskontot (Google) eller med användarnamn och lösenord. Är du genbanksansvarig, genbankshjälpare, matrikeladministratör eller administratör använder du föreningskontot.",
     link: { href: `${MANUAL_PATH}#logga-in`, label: "Logga in steg för steg" },
   },
   {
