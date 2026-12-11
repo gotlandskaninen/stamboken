@@ -15,6 +15,7 @@ import utils.inbox as inbox
 import utils.settings as settings
 from flask import Blueprint, current_app, jsonify, make_response, request, send_file
 from flask_login import current_user
+from utils.cert_acess import content_disposition, download_filename
 from utils.cert_service_v2 import _breed_for  # pylint: disable=protected-access  # the certificate's breed line
 from utils.database import (
     DB_PROXY,
@@ -151,7 +152,12 @@ def forsaljningsbevis_pdf():
     # nosemgrep: python.flask.security.audit.xss.make-response-with-unknown-content.make-response-with-unknown-content
     response = make_response(pdf)
     response.headers["Content-Type"] = "application/pdf"
-    response.headers["Content-Disposition"] = f"attachment; filename=forsaljningsbevis-{herd}.pdf"
+    name = (
+        download_filename(rabbits[0].number, "forsaljningsbevis")
+        if len(rabbits) == 1
+        else download_filename(herd, "forsaljningsbevis", day or date.today().isoformat())
+    )
+    response.headers["Content-Disposition"] = content_disposition(name, "attachment")
     response.headers["Cache-Control"] = "no-store, private"
     return response
 

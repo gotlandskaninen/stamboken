@@ -92,6 +92,12 @@
   flex-direction: column;
   gap: 3px;
 }
+/* A new result is on its way (components/admin/ListFilters.tsx). The short
+   delay keeps a fast answer from flickering. */
+.ad-pending {
+  opacity: 0.55;
+  transition: opacity 120ms 150ms;
+}
 .ad-filter-label {
   font-family: var(--sb-mono);
   font-size: 10px;

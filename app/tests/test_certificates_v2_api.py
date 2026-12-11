@@ -11,6 +11,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import date, datetime
 from unittest.mock import patch
+from urllib.parse import quote
 
 import blueprints.certificates as certificates
 import utils.cert_service_v2 as cert_service_v2
@@ -992,6 +993,10 @@ class TestCertificateV2Download(CertV2Mixin, FlaskTest):
             response = context.get(f"/api/v2/certificates/{individual.number}")
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response.data.startswith(b"%PDF-fake-cert"))
+            # #492: number first, kind, then the name; filename* keeps å, ä and ö
+            name = db.Individual.get_by_id(individual.id).name
+            stem = f"{individual.number}_genbanksintyg" + (f"_{name}" if name else "")
+            self.assertIn(f"filename*=UTF-8''{quote(stem)}.pdf", response.headers["Content-Disposition"])
 
     def test_download_404_for_uncertified_even_with_orphaned_s3_object(self):
         """No v2 row AND no v1 number → 404 even if a legacy S3 object exists.

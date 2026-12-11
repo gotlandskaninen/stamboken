@@ -230,9 +230,14 @@ def one_time_code(row_id, nonce):
     return f"{int.from_bytes(digest[:8], 'big') % 10**8:08d}"
 
 
-def message_id(row_id):
+def message_id(row_id, host=None):
     """Unguessable, the same on every attempt, and different per environment (the hostname)."""
-    return f"<mail-{row_id}.{_mac(f'msgid:{row_id}').hexdigest()[:16]}@{_hostname()}>"
+    return f"<mail-{row_id}.{_mac(f'msgid:{row_id}').hexdigest()[:16]}@{host or _hostname()}>"
+
+
+def message_ids(row_id):
+    """The row's Message-ID without its brackets, under this host name and each earlier one (LINK_HOSTS)."""
+    return [message_id(row_id, host)[1:-1] for host in dict.fromkeys([_hostname(), *settings.mail.link_hosts])]
 
 
 def address_hash(address):
@@ -805,22 +810,77 @@ def forget_recipient(kind, recipient_id):
     """
     Called by the jobs that delete a recipient source: no trace of the address stays in the queue, and mail not
     yet sent is cancelled. One being built or sent right now loses its claim, so the sender does not send it
-    (_renew) and does not write the address hash back (_finish). Returns the number of rows.
+    (_renew) and does not write the address hash back (_finish). The copies in the mailbox's Sent go to the trash
+    the next night (trash_sent_copies). Returns the number of rows.
     """
     rows = (MailMessage.recipient_kind == kind) & (MailMessage.recipient_id == recipient_id)
-    MailMessage.update(status="cancelled", claim_token=None, claimed_at=None, last_error="mottagaren är raderad").where(
-        rows & MailMessage.status.in_(("queued", "sending"))
-    ).execute()
-    # a dedupe_key may hold the address's HMAC
-    return MailMessage.update(address_hash=None, dedupe_key=None).where(rows).execute()
+    # next_attempt_at now: one in flight may have reached the relay without its sent_at, and trash_sent_copies
+    # looks for its copy for a day from then
+    MailMessage.update(
+        status="cancelled",
+        claim_token=None,
+        claimed_at=None,
+        last_error="mottagaren är raderad",
+        next_attempt_at=_utcnow(),
+    ).where(rows & MailMessage.status.in_(("queued", "sending"))).execute()
+    # a dedupe_key may hold the address's HMAC; every row is marked, as one cancelled just now may have gone out
+    return MailMessage.update(address_hash=None, dedupe_key=None, trash_sent_copy=True).where(rows).execute()
 
 
 def purge_old_mail(now):
-    """Deletes rows older than 13 months; their attempts follow (ON DELETE CASCADE)."""
+    """
+    Deletes rows older than 13 months; their attempts follow (ON DELETE CASCADE). Where the nightly job trashes the
+    copies in Sent, a row waits until its copy is gone: a mail sent late may have a copy younger than its row.
+    """
     with DB_PROXY.atomic():
         cutoff = now - RETENTION
         BuyerInvitation.delete().where(BuyerInvitation.created_at < cutoff).execute()
-        return MailMessage.delete().where(MailMessage.created_at < cutoff).execute()
+        old = MailMessage.created_at < cutoff
+        if settings.gmail.mode == "on":
+            old &= ~MailMessage.trash_sent_copy
+        return MailMessage.delete().where(old).execute()
+
+
+def trash_sent_copies(gmail, now):
+    """
+    Google keeps a copy of every mail the relay takes in the mailbox's Sent (comprehensive mail storage, #455). The
+    nightly job moves ours to Gmail's trash, which empties itself after 30 days: a forgotten recipient's
+    (forget_recipient) the night after, and every one once it is as old as the queue keeps its rows (RETENTION).
+    Only our Message-ID (message_id), from any environment, says a copy is ours: mail a person wrote in the mailbox
+    is never touched. A row whose call fails keeps its mark for the next night and stops neither the other rows
+    nor the sweep by age; the first error is raised at the end, for the log. Returns the number trashed.
+    """
+    trashed, errors = 0, []
+    marked = MailMessage.select(MailMessage.id, MailMessage.next_attempt_at, MailMessage.sent_at).where(
+        MailMessage.trash_sent_copy
+    )
+    for row in list(marked.order_by(MailMessage.id)):
+        try:
+            found = [  # every attempt's copy, also one sent under an earlier host name
+                copy for mid in message_ids(row.id) for copy in gmail.labelled("SENT", f"rfc822msgid:{mid}")
+            ]
+            for copy in found:
+                gmail.trash(copy, missing_ok=True)
+        except Exception as exc:  # pylint: disable=broad-except
+            errors.append(exc)
+            continue
+        trashed += len(found)
+        # A mail handed to the relay just as its recipient was forgotten may not have its copy, or its latest one,
+        # yet: look again for a day after the last handoff (or after it was due, if it never went).
+        if max(row.sent_at or row.next_attempt_at, row.next_attempt_at) < now - timedelta(days=1):
+            MailMessage.update(trash_sent_copy=False).where(MailMessage.id == row.id).execute()
+    try:
+        # shortcut: what a person wrote in the mailbox and is that old is read again every night; add a date window
+        # (newer_than) if Sent fills up with it.
+        for copy in gmail.labelled("SENT", f"older_than:{RETENTION.days}d"):
+            if _MESSAGE_ID.fullmatch(gmail.header(copy, "Message-ID") or ""):
+                gmail.trash(copy, missing_ok=True)
+                trashed += 1
+    except Exception as exc:  # pylint: disable=broad-except
+        errors.append(exc)
+    if errors:
+        raise errors[0]
+    return trashed
 
 
 # --- Status views ---

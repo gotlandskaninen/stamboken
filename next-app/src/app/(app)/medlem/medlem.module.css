@@ -194,9 +194,6 @@
    aldrig sx-layout i ny kod). Klassen dubbleras för specificitet 0,2,0 så att
    den vinner över MUI:s egna emotion-klasser oavsett injektionsordning —
    samma grepp som :global(.sb-btn).btnXs ovan. */
-.statusSelect.statusSelect {
-  width: 150px;
-}
 /* MUI:s sx mt: 1 = 1 × 8px spacing: luft mellan DialogTitle och den flytande
    etiketten i avslagsdialogens textfält. */
 .dialogField.dialogField {

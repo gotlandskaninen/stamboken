@@ -166,6 +166,8 @@ def _information_mail(params, attempt=1):
     The buyer's notice (GDPR art. 14) with the erase link and the certificate; none once the buyer is erased. A
     certificate that cannot be fetched is tried again, and from the third attempt the notice goes without it.
     """
+    from utils.cert_acess import download_filename  # pylint: disable=import-outside-toplevel  # see _certificate_pdf
+
     contact = BuyerContact.get_or_none(BuyerContact.id == params["buyer_contact_id"])
     rabbit = Individual.get_or_none(Individual.id == params["individual_id"])
     if contact is None or rabbit is None or not contact.email or contact.email_review_pending:
@@ -180,9 +182,11 @@ def _information_mail(params, attempt=1):
             raise
         logger.exception("Certificate for mail to buyer %s unavailable; sent without it", contact.id)
         pdf, note = None, "skickat utan bilaga: intyget kunde inte hämtas"
+    name = _rabbit_name(rabbit)  # empty when the name holds contact details: so in the text and the file name
+    filename = download_filename(rabbit.number, "genbanksintyg", name)
     return {
         "buyer": _one_line(contact.name),
-        "name": _rabbit_name(rabbit),
+        "name": name,
         "number": rabbit.number,
         "until": _last_kept_date(contact.purge_at),
         "address": bool(contact.postal_address),  # kept with the name since #111; an older buyer has only a town
@@ -192,7 +196,7 @@ def _information_mail(params, attempt=1):
         "notice_only": contact.email_notice_only,  # no försäljningsbevis (#273): the e-mail only for this mail
         "certificate": pdf is not None,
         "sent_note": note,
-        "attachments": [(f"genbanksintyg-{rabbit.number}.pdf", "application/pdf", pdf)] if pdf else [],
+        "attachments": [(filename, "application/pdf", pdf)] if pdf else [],
     }
 
 

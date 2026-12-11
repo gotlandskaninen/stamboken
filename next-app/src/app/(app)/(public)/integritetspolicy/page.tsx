@@ -317,13 +317,16 @@ export default function IntegritetspolicyPage() {
             </p>
             <ul>
               <li>
-                Ditt namn och din postadress sparar vi i fem år från köpet, så
-                att genbankskaninerna går att spåra, till exempel vid ett
-                utbrott av en smittsam djursjukdom, och så att kaninerna följer
-                med om du startar en egen besättning (berättigat intresse). Vet
-                vi att kaninen har dött tar vi bort dem tidigare. Uppgifterna
-                kan komma från dig eller från säljaren. Utan namn och postadress
-                skrivs inget bevis.
+                Ditt namn och din postadress sparar vi tills kaninen är åtta år,
+                och minst fem år från köpet (berättigat intresse). Med dem vet
+                vi var genbankens kaniner finns och kan nå dig, till exempel när
+                en kanin med viktiga gener behövs tillbaka i en
+                genbanksbesättning, eller när smitta behöver spåras vid ett
+                utbrott av en smittsam djursjukdom. De gör också att kaninerna
+                följer med om du startar en egen besättning. Vet vi att kaninen
+                har dött tar vi bort dem tidigare. Uppgifterna kan komma från
+                dig eller från säljaren. Utan namn och postadress skrivs inget
+                bevis.
               </li>
               <li>
                 Din e-postadress och ditt telefonnummer sparar vi bara om du har
@@ -359,14 +362,16 @@ export default function IntegritetspolicyPage() {
               ägarbytet är registrerat och berättar vad vi har sparat.
             </p>
             <p>
-              Till och med 2027 säljs en del kaniner utan försäljningsbevis,
-              till exempel på ett äldre intyg. Då sparar vi dig bara om säljaren
-              har din e-postadress. Vi mejlar dig inom en månad vad vi har
-              sparat och varför, och e-postadressen sparar vi inte efter det.
-              Namn och postadress sparar vi i fem år, som ovan. Kommer mejlet
-              inte fram tar vi bort dina uppgifter. Har säljaren ingen
-              e-postadress till dig sparar vi inget om dig, bara att kaninen är
-              såld utanför genbanken.
+              Såldes kaninen senast 2027 utan försäljningsbevis, till exempel på
+              ett äldre intyg, registrerar vi dig som köpare bara om vi får din
+              e-postadress, på intyget eller från säljaren. Det gäller också om
+              köpet registreras senare. Vi mejlar dig inom en månad vad vi har
+              sparat och varför, och e-postadressen sparar vi inte efter det. En
+              kopia av mejlet finns kvar i föreningens e-post i ungefär en månad
+              till. Namn och postadress sparar vi lika länge som ovan. Kommer
+              mejlet inte fram tar vi bort dina uppgifter. Får vi ingen
+              e-postadress till dig registrerar vi dig inte som köpare, bara att
+              kaninen är såld utanför genbanken.
             </p>
             <p>
               Du kan när som helst ta tillbaka ditt ja, och du kan invända mot
@@ -388,9 +393,11 @@ export default function IntegritetspolicyPage() {
               Du kan logga in med e-postadressen i medlemsregistret. Då får du
               en engångskod och en länk. Båda gäller i tio minuter och fungerar
               bara i den webbläsare där du bad om dem. Själva koden sparar vi
-              aldrig. Enligt föreningens beslut får uppgifterna om en kod sparas
-              i högst ett dygn. I dag raderas de vid den första nattliga
-              gallringen efter det dygnet.
+              aldrig i Stamboken Online, men mejlet med koden finns kvar som
+              kopia i föreningens e-post i ungefär en månad (se Föreningskonto,
+              e-post och forum). Enligt föreningens beslut får uppgifterna om en
+              kod sparas i högst ett dygn. I dag raderas de vid den första
+              nattliga gallringen efter det dygnet.
             </p>
             <p>
               När du byter e-postadress skickar vi ett besked till den tidigare
@@ -449,6 +456,26 @@ export default function IntegritetspolicyPage() {
               ersättas av en motsvarande funktion i Stamboken Online. Vi
               berättar i förväg om konton och inlägg flyttas dit eller tas bort.
             </p>
+            <p>
+              Mejl som Stamboken Online skickar sparas som en kopia i
+              föreningens e-post hos Google, med mottagarens adress, ämne och
+              text, också länkar, koder och bilagor. Stamboken Online loggar
+              dessutom vilken sorts mejl som gick till vem och när, men inte
+              texten. Kopiorna ses bara av den som har tillgång till Stambokens
+              brevlåda, i dag föreningens systemansvarig. Loggen ses av
+              systemansvarig och genbanksansvariga. Mejl som hör till ett ärende
+              i föreningens gemensamma inkorg syns också för dem som arbetar i
+              inkorgen. Vi använder dem för att kunna se vad vi har skickat och
+              när, till exempel om någon säger att ett mejl inte var till dem
+              (berättigat intresse). Loggen tas bort 13 månader efter det
+              senaste försöket att skicka. Kopian flyttas till papperskorgen
+              efter 13 månader, och i regel tidigare när Stamboken Online
+              glömmer mottagarens adress: kodmejl natten efter det första
+              dygnet, mejl till en köpare när köparens e-postadress tas bort,
+              och mejl till den som anonymiseras, vars ansökan gallras eller som
+              har mejlat inläsningen. I papperskorgen ligger kopian i 30 dagar
+              innan den raderas.
+            </p>
           </Section>
 
           <Section title="När du tycker till om Stamboken">
@@ -467,7 +494,8 @@ export default function IntegritetspolicyPage() {
               föreningen, så att vi kan se vilket konto som hade problemet och
               svara dig. Mejlet sparas i tolv månader efter att vi har svarat
               eller avslutat ärendet, och kopian på vår server tas bort efter 30
-              dagar. Ärendena på GitHub sparas som en del av Stambokens
+              dagar. Kopian i Stambokens skickade mejl tas bort efter 13
+              månader. Ärendena på GitHub sparas som en del av Stambokens
               historik. Vi gör detta för att kunna rätta fel och förbättra
               Stamboken (berättigat intresse).
             </p>
@@ -562,7 +590,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 24 november 2026.
+            ändrades senast den 10 december 2026.
           </p>
         </Box>
       </Box>

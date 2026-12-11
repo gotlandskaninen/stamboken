@@ -705,30 +705,12 @@ class TestProvisionalNumber(DatabaseTest):
         bn = db.Bunny.create(breeding=b, slot_order=1)
         self.assertIsNone(provisional_number(b, bn))
 
-    def test_provisional_none_for_died_bunny(self):
-        """A died/culled Bunny has no provisional number."""
+    def test_a_kit_with_a_fate_keeps_its_number_and_the_next_kit_its_own(self):
+        """Every row without a rabbit holds its number whatever its fate, so the rows below never move (#454)."""
         herd, b = self._litter()
-        bn = db.Bunny.create(breeding=b, slot_order=1, fate="died")
-        self.assertIsNone(provisional_number(b, bn))
-
-    def test_provisional_none_for_unregistered_fates(self):
-        """A kept_/sold_unregistered Bunny has no provisional number."""
-        herd, b = self._litter()
-        for slot, fate in enumerate(("kept_unregistered", "sold_unregistered"), start=1):
-            bn = db.Bunny.create(breeding=b, slot_order=slot, fate=fate)
-            self.assertIsNone(provisional_number(b, bn))
-
-    def test_kept_unregistered_does_not_shift_provisional_of_later_bunny(self):
-        """A low-slot kept_unregistered bunny must NOT consume a provisional slot.
-
-        slot_1 = kept_unregistered (will never be promoted)
-        slot_2 = undecided → provisional should be prefix+1, not prefix+2.
-        """
-        herd, b = self._litter()
-        db.Bunny.create(breeding=b, slot_order=1, fate="kept_unregistered")
-        bn2 = db.Bunny.create(breeding=b, slot_order=2, fate="undecided")
-        prov = provisional_number(b, bn2)
-        self.assertEqual(prov, f"{herd.herd}-3011")
+        fates = ("died", "culled", "kept_unregistered", "sold_unregistered", "undecided")
+        kits = [db.Bunny.create(breeding=b, slot_order=slot, fate=fate) for slot, fate in enumerate(fates, start=1)]
+        self.assertEqual([provisional_number(b, kit) for kit in kits], [f"G1-301{n}" for n in range(1, 6)])
 
     def test_provisional_none_when_the_retired_slot_fills_litter_size(self):
         """Born 3: kit 1 unpromoted (slot 1 retired), two registered at 2 and 3. The third has no number (#397)."""
@@ -743,11 +725,11 @@ class TestProvisionalNumber(DatabaseTest):
         self.assertEqual(str(ctx.exception), "litter_size")
         self.assertIsNone(provisional_number(b, third))
 
-    def test_provisional_none_for_a_kit_past_litter_size(self):
-        """Born 2, nothing registered yet: the first two kits get a number, a third row none."""
+    def test_every_open_kit_shows_its_number_while_the_litter_may_register(self):
+        """Born 2, nothing registered yet: any of the three kits may be one of the two registered (#454)."""
         herd, b = self._litter(litter_size=2)
         kits = [db.Bunny.create(breeding=b, slot_order=slot) for slot in (1, 2, 3)]
-        self.assertEqual([provisional_number(b, kit) for kit in kits], ["G1-3011", "G1-3012", None])
+        self.assertEqual([provisional_number(b, kit) for kit in kits], ["G1-3011", "G1-3012", "G1-3013"])
 
 
 class TestNumberHeldElsewhere(DatabaseTest):

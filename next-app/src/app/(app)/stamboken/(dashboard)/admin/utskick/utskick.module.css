@@ -22,6 +22,12 @@
   max-width: 320px;
   color: var(--sb-ink-3);
 }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
 .date {
   display: flex;
   gap: 6px;

@@ -342,9 +342,12 @@ export function KopplaBesattningDialog({
     });
   };
 
-  const filtered = herds?.filter((h) =>
-    h.herd.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  // Every word must match the number or the name, in any order (#467).
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const filtered = herds?.filter((h) => {
+    const text = `${h.herd} ${h.herd_name ?? ""}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
   return (
     <Dialog
       open
@@ -465,7 +468,7 @@ export function KopplaBesattningDialog({
               <>
                 <div>
                   <label className="sb-label" htmlFor="herd-link-filter">
-                    Filtrera på besättningsnummer
+                    Sök besättningsnummer eller namn
                   </label>
                   <input
                     className="sb-input"
