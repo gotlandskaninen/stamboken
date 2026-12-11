@@ -120,6 +120,13 @@ class TestProofNeedsNoReason(ErasureTest):
                 buyer=buyer,
             )
         self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNone(
+            db.HerdTracking.select()
+            .where(db.HerdTracking.kind == "TRANSFER")
+            .order_by(db.HerdTracking.id.desc())
+            .first()
+            .no_proof_reason
+        )
 
 
 class TestErasePerson(ErasureTest):

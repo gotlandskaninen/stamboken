@@ -1203,10 +1203,12 @@ def transfer(item_id, document_id):
             item = inbox.lock_item(item_id)
             document = inbox.document_of(item, document_id)
             inbox.require_saving(item, document, user)
+            placeholder = False
             if document.doc_type == "bevis" and isinstance(buyer, dict):
                 # the proof is at hand, so the seller is not asked why there is none (#501)
                 if (buyer.get("notice_only") or is_not_recorded(buyer)) and not buyer.get("no_proof_reason"):
-                    buyer = {**buyer, "no_proof_reason": "framgar_inte"}
+                    buyer = {**buyer, "no_proof_reason": "framgar_inte"}  # only to pass the check, cleared below
+                    placeholder = True
             # A buyer the form filled from the photo (rule 5 b): only while that reading is still the document's.
             if body.get("from_photo") is True and "sale" not in (document.proposal or {}):
                 raise inbox.InboxError(409, "Läsningen har ändrats, fyll i köparen igen.")
@@ -1263,6 +1265,8 @@ def transfer(item_id, document_id):
                     raise _Refused(problem(400, "Ogiltig försäljning", error))
                 record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant)
                 row = current_holder_row(individual.id)
+            if placeholder and row.no_proof_reason == "framgar_inte" and (proven is None or proven.id == row.id):
+                set_no_proof_reason(row, None)  # the bevis exists, so the history does not say it is missing
             inbox.transferred(item, document, user, individual, row, linked=proven is not None)
             if proven is not None and proven.buyer_removed:  # the proof shows a buyer that was erased or purged
                 paths = inbox_purge.erase_buyer_from_document(document.id)  # its other documents went with the buyer
