@@ -83,10 +83,15 @@ def _sale_midnight(sale_date):
     return datetime.combine(coerce_date(sale_date), datetime.min.time(), ZoneInfo("Europe/Stockholm"))
 
 
-def _set_buyer_sale_date(contact_id, sale_date):
+def born_on(individual):
+    return individual.breeding.birth_date if individual.breeding_id else None
+
+
+def _set_buyer_sale_date(contact_id, sale_date, born):
     optin = BuyerContact.membership_optin_at
+    five, eight = BuyerContact.purge_at_for(sale_date), BuyerContact.purge_at_for(sale_date, born)
     BuyerContact.update(
-        purge_at=BuyerContact.purge_at_for(sale_date),
+        purge_at=Case(None, [(BuyerContact.eight_year_rule, eight)], five),
         membership_optin_at=Case(None, [(optin.is_null(False), _sale_midnight(sale_date))], optin),
     ).where(BuyerContact.id == contact_id).execute()
     resume_buyer_mails(contact_id)
@@ -120,24 +125,29 @@ def _same_contact_fields(contact, fields):
     return all(bool(getattr(contact, key)) == bool(fields[key]) for key in ticks)
 
 
-def _buyer_for_sale(fields, user, sale_date, *, replaces=None):
+def _buyer_for_sale(fields, user, sale_date, born, *, replaces=None):
     """
-    The BuyerContact of a sale outside, five years from its date; None when those have passed: such a buyer is
-    never stored (nor mailed), and the sale is written as one whose buyer was removed.
+    The BuyerContact of a sale outside, kept as purge_at_for says; None when that time has passed: such a buyer is
+    never stored (nor mailed), and the sale is written as one whose buyer was removed. A buyer replacing one stored
+    before the eight-year rule keeps that one's five years.
     """
-    purge_at = BuyerContact.purge_at_for(sale_date)
-    if purge_at <= _now_utc():
-        return None
     with DB_PROXY.atomic():
         email = fields["email"]
         lock_buyer_addresses([email])
+        previous = None
         if replaces is not None:
             previous = BuyerContact.select().where(BuyerContact.id == replaces).for_update().first()
-            if previous and _same_contact_fields(previous, fields):
-                _set_buyer_sale_date(previous.id, sale_date)
-                return previous
+        eight = previous is None or previous.eight_year_rule
+        purge_at = BuyerContact.purge_at_for(sale_date, born if eight else None)
+        if purge_at <= _now_utc():
+            return None
+        if previous and _same_contact_fields(previous, fields):
+            _set_buyer_sale_date(previous.id, sale_date, born)
+            return previous
         held = bool(email and buyer_address_conflicts(email, fields["name"], replaces=replaces))
-        return BuyerContact.create(**fields, email_review_pending=held, created_by_user=user, purge_at=purge_at)
+        return BuyerContact.create(
+            **fields, email_review_pending=held, created_by_user=user, purge_at=purge_at, eight_year_rule=eight
+        )
 
 
 def new_operation_id(value=None):
@@ -656,9 +666,9 @@ def record_herd_tracking(
             if contact is None or held.exists():
                 raise HerdTrackingInvalid(KEPT_BUYER_GONE)
             if contact_fields is None:
-                _set_buyer_sale_date(contact.id, when)
+                _set_buyer_sale_date(contact.id, when, born_on(ind))
         if contact_fields:
-            contact = _buyer_for_sale(contact_fields, user, when, replaces=holder_contact)
+            contact = _buyer_for_sale(contact_fields, user, when, born_on(ind), replaces=holder_contact)
         try:
             with DB_PROXY.atomic():
                 row = HerdTracking.create(
@@ -1277,7 +1287,7 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
             contact = carried.get(index)
             replaces = pairs[index].holder_contact_id if index in pairs else None
             if event["buyer"]:
-                contact = _buyer_for_sale(event["buyer"], user, event["date"], replaces=replaces)
+                contact = _buyer_for_sale(event["buyer"], user, event["date"], born_on(ind), replaces=replaces)
             try:
                 with DB_PROXY.atomic():
                     row = HerdTracking.create(
@@ -1306,8 +1316,8 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                 raise HerdTrackingConflict(BUYER_GONE) from exc
             if event["buyer"] and row.holder_contact_id != replaces:
                 queue_buyer_mails(row.holder_contact, row)
-            if index in carried:  # a corrected sale's buyer: five years from the sale's corrected date
-                _set_buyer_sale_date(carried[index], event["date"])
+            if index in carried:  # a corrected sale's buyer: counted from the sale's corrected date
+                _set_buyer_sale_date(carried[index], event["date"], born_on(ind))
             written.append(row)
             current.append(row)
         # Admin only (rolled back). An event's herd is in the origin genebank, but the holder before it may
@@ -1365,7 +1375,7 @@ def attach_buyer(row, buyer, user):
         raise HerdTrackingConflict(BUYER_REMOVED)
     if row.voided_at is not None or row.herd.herd not in OUTSIDE_GENEBANK_HERDS:
         raise HerdTrackingInvalid("Köparens namn och ort registreras bara vid försäljning utanför genbanken.")
-    contact = _buyer_for_sale(fields, user, row.herd_tracking_date)
+    contact = _buyer_for_sale(fields, user, row.herd_tracking_date, born_on(row.individual))
     HerdTracking.update(
         holder_contact=contact, buyer_removed=contact is None, no_proof_reason=no_proof_reason_of(buyer)
     ).where(HerdTracking.id == row.id, HerdTracking.holder_contact.is_null(True)).execute()
@@ -1487,9 +1497,11 @@ def undo_herd_tracking_operation(operation_id, user, reason, undo_operation_id=N
             with DB_PROXY.atomic():
                 voided = _void_rows(revoid, user, cleaned, undo_op)  # voids first: the unvoids may reuse a slot
                 _unvoid_rows(unvoid, undo_op)
-                for row in unvoid:  # a restored sale's buyer goes five years after that sale's date again
+                for row in unvoid:  # a restored sale's buyer is counted from that sale's date again
                     if row.holder_contact_id:
-                        _set_buyer_sale_date(row.holder_contact_id, row.herd_tracking_date)
+                        _set_buyer_sale_date(
+                            row.holder_contact_id, row.herd_tracking_date, born_on(individuals[row.individual_id])
+                        )
                 paths = _drop_orphan_buyers(voided, VOID_ACTION, user)
         except IntegrityError as exc:
             if _violated_constraint(exc) not in ("idx_herdtracking_one_birth", "idx_herdtracking_report_attestation"):

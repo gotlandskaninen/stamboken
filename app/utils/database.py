@@ -87,8 +87,10 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # registration find its rabbit, individual.registration_key (66) + the seller's choice to print their contact on a
 # sales certificate, hbuser.contact_on_bevis, and the main member's yes for the family,
 # membership.bevis_family_allowed_by (67) + the mark that a mail's copy in the mailbox's Sent is to be trashed,
-# mail_message.trash_sent_copy (68).
-CURRENT_SCHEMA_VERSION = 69
+# mail_message.trash_sent_copy (68) + the buyers
+# already stored marked as kept five years, buyer_contact.eight_year_rule (69) + why a sale
+# has no försäljningsbevis, herd_tracking.no_proof_reason (70).
+CURRENT_SCHEMA_VERSION = 70
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -1887,6 +1889,7 @@ class YearlyHerdReport(BaseModel):
 
 
 BUYER_CONTACT_YEARS = 5
+BUYER_RABBIT_AGE_YEARS = 8
 MEMBERSHIP_OPTIN_FOR = timedelta(days=365)  # at most 12 months from the sale
 
 
@@ -1922,17 +1925,29 @@ class BuyerContact(BaseModel):
     membership_optin_at = TimestampTZField(null=True)  # may be contacted about membership
     created_at = TimestampTZField(constraints=[SQL("DEFAULT now()")])
     created_by_user = ForeignKeyField(User, column_name="created_by_user_id", backref="+")
-    # Five years from the sale's date (purge_at_for), set by the writer and again when a correction moves the sale.
+    # purge_at_for the sale, set by the writer, again when a correction moves the sale, and nightly when the rabbit's
+    # birth date has changed (utils.buyer_contact).
     purge_at = TimestampTZField()
+    # False: stored before the eight-year rule (#338) and kept five years, also by a row that replaces it.
+    eight_year_rule = BooleanField(default=True, constraints=[SQL("DEFAULT true")])
 
     @staticmethod
-    def purge_at_for(sale_date):
-        """Midnight in Stockholm five years after `sale_date` (a 29 February sale goes on 28 February)."""
-        day = coerce_date(sale_date)
-        try:
-            day = day.replace(year=day.year + BUYER_CONTACT_YEARS)
-        except ValueError:
-            day = day.replace(year=day.year + BUYER_CONTACT_YEARS, day=28)
+    def purge_at_for(sale_date, born=None):
+        """
+        Midnight in Stockholm five years after `sale_date`, or the day the rabbit born `born` turns eight when that
+        is later (a 29 February goes on 28 February).
+        """
+
+        def after(day, years):
+            day = coerce_date(day)
+            try:
+                return day.replace(year=day.year + years)
+            except ValueError:
+                return day.replace(year=day.year + years, day=28)
+
+        day = after(sale_date, BUYER_CONTACT_YEARS)
+        if born:
+            day = max(day, after(born, BUYER_RABBIT_AGE_YEARS))
         return datetime(day.year, day.month, day.day, tzinfo=ZoneInfo("Europe/Stockholm"))
 
     class Meta:  # pylint: disable=too-few-public-methods
@@ -5531,12 +5546,27 @@ def migrate_67_to_68():
 
 
 def migrate_68_to_69():
+    """buyer_contact.eight_year_rule: false on every buyer already stored, true on the ones stored from now (#338)."""
+    with DATABASE.atomic():
+        # SQLite (some tests) creates the table from the model and has no ALTER COLUMN.
+        if "buyer_contact" in DATABASE.get_tables() and "eight_year_rule" not in {
+            c.name for c in DATABASE.get_columns("buyer_contact")
+        }:
+            DATABASE.execute_sql("ALTER TABLE buyer_contact ADD COLUMN eight_year_rule BOOLEAN NOT NULL DEFAULT false")
+            if not isinstance(DATABASE, SqliteDatabase):
+                DATABASE.execute_sql("ALTER TABLE buyer_contact ALTER COLUMN eight_year_rule SET DEFAULT true")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=69, comment="buyer_contact.eight_year_rule", applied=datetime.now()
+        ).execute()
+
+
+def migrate_69_to_70():
     """herd_tracking.no_proof_reason (#501): why a sale outside the association has no försäljningsbevis."""
     with DATABASE.atomic():
         if "no_proof_reason" not in {c.name for c in DATABASE.get_columns("herd_tracking")}:
             DATABASE.execute_sql("ALTER TABLE herd_tracking ADD COLUMN no_proof_reason VARCHAR(20)")
         SchemaHistory.insert(  # pylint: disable=E1120
-            version=69, comment="herd_tracking.no_proof_reason", applied=datetime.now()
+            version=70, comment="herd_tracking.no_proof_reason", applied=datetime.now()
         ).execute()
 
 
@@ -6079,7 +6109,8 @@ MIGRATIONS = {
     (65, 66): migrate_65_to_66,  # individual.registration_key
     (66, 67): migrate_66_to_67,  # hbuser.contact_on_bevis, membership.bevis_family_allowed_by
     (67, 68): migrate_67_to_68,  # mail_message.trash_sent_copy
-    (68, 69): migrate_68_to_69,  # herd_tracking.no_proof_reason
+    (68, 69): migrate_68_to_69,  # buyer_contact.eight_year_rule
+    (69, 70): migrate_69_to_70,  # herd_tracking.no_proof_reason
 }
 
 

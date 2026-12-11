@@ -98,7 +98,9 @@ class SellNowTest(ArsrapportTest):
             (sale.herd.herd, sale.herd_tracking_date, str(sale.operation_id)), ("GX1", SOLD_ON, answer["operation_id"])
         )
         contact = sale.holder_contact
-        self.assertEqual((contact.name, contact.purge_at), (BUYER["name"], db.BuyerContact.purge_at_for(SOLD_ON)))
+        self.assertEqual(
+            (contact.name, contact.purge_at), (BUYER["name"], db.BuyerContact.purge_at_for(SOLD_ON, date(2024, 5, 1)))
+        )
         self.assertEqual(self.buyer_mails(), ["kopare.information"])
         page = self.page()
         self.assertNotIn(self.a.id, [row["id"] for row in page["rabbits"]])  # sold in the year: off the list

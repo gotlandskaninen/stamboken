@@ -87,7 +87,7 @@ class ProposalTest(ArsrapportTest):
         self.assertEqual((row.kind, row.herd_tracking_date, row.herd.herd), ("TRANSFER", SALE, "GX1"))
         contact = row.holder_contact
         self.assertEqual((contact.name, contact.town), (BUYER["name"], BUYER["town"]))
-        self.assertEqual(contact.purge_at, db.BuyerContact.purge_at_for(SALE.isoformat()))
+        self.assertEqual(contact.purge_at, db.BuyerContact.purge_at_for(SALE.isoformat(), date(2024, 5, 1)))
         proposal = db.SaleProposal.get_by_id(proposal.id)
         self.assertEqual(
             (proposal.state, proposal.decided_by_id, proposal.herd_tracking_id), ("godkand", self.manager.id, row.id)

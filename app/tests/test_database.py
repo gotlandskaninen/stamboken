@@ -1800,6 +1800,37 @@ class TestDatabaseMigration(DatabaseTest):
         ).fetchone()[0]
         self.assertIn("contact_on_bevis", trigger)  # left out of the row copy and of change detection again
 
+    def test_replay_68_to_69_marks_the_stored_buyers_as_five_years_only(self):
+        """#338: a buyer stored before the migration is not under the eight-year rule; one stored after it is."""
+        if not isinstance(db.DATABASE, db.PostgresqlDatabase):
+            self.skipTest("column introspection requires PostgreSQL")
+        self.addCleanup(db.check_migrations)
+
+        def buyer():
+            return db.BuyerContact.create(
+                name="Köpare", town="Visby", created_by_user=self.admin, purge_at=datetime(2031, 1, 1)
+            ).id
+
+        def rule(contact_id):
+            return db.BuyerContact.get_by_id(contact_id).eight_year_rule
+
+        db.DATABASE.execute_sql("ALTER TABLE buyer_contact DROP COLUMN eight_year_rule")
+        stored = db.DATABASE.execute_sql(
+            "INSERT INTO buyer_contact (name, town, created_by_user_id, purge_at) "
+            "VALUES ('Köpare', 'Visby', %s, '2031-01-01') RETURNING id",
+            (self.admin.id,),
+        ).fetchone()[0]
+        rewind_migrations(69)
+
+        db.check_migrations()
+
+        self.assertEqual(self._max_schema_version(), db.CURRENT_SCHEMA_VERSION)
+        self.assertFalse(rule(stored))
+        self.assertTrue(rule(buyer()))
+        rewind_migrations(69)  # idempotent: the column is there already, and the rows keep their mark
+        db.check_migrations()
+        self.assertFalse(rule(stored))
+
     def test_registration_key_is_never_in_as_dict(self):
         """The key is stored, but Individual.as_dict (every API response) leaves it out."""
         ind = self.individuals[0]
