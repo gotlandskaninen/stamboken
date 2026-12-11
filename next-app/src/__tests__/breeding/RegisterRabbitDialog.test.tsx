@@ -255,6 +255,106 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     );
   }, 20000); // the full MUI dialog renders slowly under the parallel suite
 
+  async function fillLitterAndSave() {
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+      />,
+    );
+    pick(/^Mor/, /Saga/);
+    pick(/^Far/, /Storm/);
+    const birth = screen
+      .getByRole("group", { name: /Födelsedatum/ })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(birth, { target: { value: "2025-05-10" } });
+    await screen.findByRole("dialog", { name: "Registrera kanin — G1-2511" });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Antal födda/ }), {
+      target: { value: "5" },
+    });
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: /Levande i kullen/ }),
+      { target: { value: "4" } },
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+  }
+  const kitRow = (id: number, position: number) => ({
+    id,
+    position,
+    row: position,
+    label: null,
+    observed_sex: null,
+    observed_color: null,
+    fate: "undecided",
+  });
+
+  it("sends the id of the row that holds the number as expected_row", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, rows: [kitRow(55, 1), kitRow(56, 2)] },
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    await fillLitterAndSave();
+    expect(registerIndividual.mock.calls[0][0].expected_row).toBe(55);
+  }, 20000);
+
+  it("sends expected_row 0 when no row holds the number, and also when there are no rows", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, rows: [kitRow(56, 2)] },
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    await fillLitterAndSave();
+    expect(registerIndividual.mock.calls[0][0].expected_row).toBe(0);
+    cleanup();
+    vi.clearAllMocks();
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: suggestion,
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    await fillLitterAndSave();
+    expect(registerIndividual.mock.calls[0][0].expected_row).toBe(0);
+  }, 30000);
+
+  it("sends the number it showed for a digital certificate, and reloads on number_changed", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: suggestion,
+    });
+    registerIndividual.mockResolvedValue({
+      success: false,
+      error: "Numret har ändrats, det är nu G1-2512.",
+      errorTitle: "number_changed",
+      errorNumber: "G1-2512",
+    });
+    await fillLitterAndSave();
+    expect(registerIndividual.mock.calls[0][0].expected_number).toBe("G1-2511");
+    await screen.findByText(/Numret har ändrats/);
+    expect(suggestIndividualNumber).toHaveBeenCalledTimes(2);
+  }, 20000);
+
+  it("shows the server's text on row_changed and reads the rows again", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: { ...suggestion, rows: [kitRow(55, 1)] },
+    });
+    registerIndividual.mockResolvedValue({
+      success: false,
+      error: "Kullistan har ändrats sedan formuläret öppnades.",
+      errorTitle: "row_changed",
+    });
+    await fillLitterAndSave();
+    await screen.findByText(/Kullistan har ändrats/);
+    expect(suggestIndividualNumber).toHaveBeenCalledTimes(2);
+  }, 20000);
+
   it("says before saving that an open mating gets the birth (#352)", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,
@@ -1224,5 +1324,163 @@ describe("RegisterRabbitDialog Registrera en till", () => {
     expect(first).toBeTruthy();
     expect(second).toBeTruthy();
     expect(second).not.toBe(first);
+  }, 20000);
+});
+
+describe("RegisterRabbitDialog on a litter row that holds the number (no named row)", () => {
+  const open = async (rows: Record<string, unknown>[]) => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+        rows,
+      },
+    });
+    checkIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        stamboken_number: "G1-2511",
+        paper_number: "G1-2511",
+        status: "match",
+        conflicts: [],
+        choices: [],
+        actions: [],
+      },
+    });
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={{
+          id: 4,
+          birth_date: "2025-05-10",
+          litter_number: 1,
+          litter_size: 5,
+          litter_size6w: 3,
+        }}
+      />,
+    );
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    choosePaper();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2511" } },
+    );
+    await waitFor(() => expect(checkIndividualNumber).toHaveBeenCalled());
+    const save = screen.getByRole("button", { name: "Registrera" });
+    await waitFor(() =>
+      expect((save as HTMLButtonElement).disabled).toBe(false),
+    );
+    return save;
+  };
+
+  it("asks before replacing another sex, and registers on Registrera ändå", async () => {
+    const save = await open([
+      {
+        position: 1,
+        row: 3,
+        label: "Stina",
+        observed_sex: "male",
+        observed_color: "Viltgrå",
+        fate: "undecided",
+      },
+    ]);
+    fireEvent.click(save);
+    await screen.findByText("Raden i kullistan har andra uppgifter");
+    expect(
+      screen.getByText("G1-2511 hör till rad 3, Stina (hane)."),
+    ).toBeTruthy();
+    expect(screen.getByText("Kaninen du registrerar är en hona.")).toBeTruthy();
+    expect(
+      screen.getByText("Registrerar du den ersätts kön och färg på rad 3."),
+    ).toBeTruthy();
+    expect(registerIndividual).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Registrera ändå" }));
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledTimes(1));
+  }, 20000);
+
+  it("goes back to the form on Avbryt, and says the row's fate", async () => {
+    const save = await open([
+      {
+        position: 1,
+        row: 2,
+        label: null,
+        observed_sex: null,
+        observed_color: null,
+        fate: "died",
+      },
+    ]);
+    fireEvent.click(save);
+    await screen.findByText("G1-2511 hör till rad 2, en unge.");
+    expect(screen.getByText("Rad 2 är markerad som död.")).toBeTruthy();
+    const dialog = screen.getByRole("dialog", {
+      name: "Raden i kullistan har andra uppgifter",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Avbryt" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Raden i kullistan har andra uppgifter"),
+      ).toBeNull(),
+    );
+    expect(registerIndividual).not.toHaveBeenCalled();
+  }, 20000);
+
+  it("shows the paper's own number before the paper check has answered (an unnumbered litter's first paper)", async () => {
+    let answer: (v: unknown) => void = () => {};
+    const save = await open([
+      {
+        position: 2,
+        row: 2,
+        label: "Stina",
+        observed_sex: "male",
+        observed_color: "Viltgrå",
+        fate: "undecided",
+      },
+    ]);
+    // a new paper number whose check is still on its way: litter 7 on the paper, not the suggestion's 1
+    checkIndividualNumber.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2572" } },
+    );
+    fireEvent.click(save);
+    try {
+      expect(
+        await screen.findByText("G1-2572 hör till rad 2, Stina (hane)."),
+      ).toBeTruthy();
+    } finally {
+      answer({ success: false, error: "x" });
+    }
+  }, 20000);
+
+  it("asks nothing for an empty open row", async () => {
+    const save = await open([
+      {
+        position: 1,
+        row: 1,
+        label: null,
+        observed_sex: null,
+        observed_color: null,
+        fate: "undecided",
+      },
+    ]);
+    fireEvent.click(save);
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByText("Raden i kullistan har andra uppgifter"),
+    ).toBeNull();
   }, 20000);
 });

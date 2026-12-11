@@ -399,8 +399,20 @@ Kullistan är ungarnas lista från födsel till registrering. Fäll ut kullens k
   **Behålls oreg.**, **Såld utan intyg** (såld som sällskapsdjur utan intyg, kan inte
   registreras senare), **Slaktad** och **Död**. Ungar med Slaktad eller Död kan inte
   registreras.
-- **Ändra ordning**: dra i handtaget ⋮⋮. Ordningen styr vilket individnummer ungen
-  får; numret står som "(förslag)" tills ungen registreras.
+- **Individnumret hör till raden.** Det slutar med radens nummer: rad 4 får …4. Numret
+  ligger fast när ungen är registrerad. En unge med ett annat öde än Obestämd
+  registreras inte, och dess nummer står överstruket med "används inte". Det blir då
+  ett hål i numreringen, och det går bra.
+- **Ändra ordning**: dra i handtaget ⋮⋮. En unge som flyttas till en annan rad byter
+  individnummer. Har ungen redan uppgifter (namn, kön, färg eller anteckning) frågar
+  Stamboken **Individnumret ändras** och visar vilka nummer som byts. Klicka **Ja,
+  flytta** eller **Nej, behåll ordningen**. Registrerade ungar står kvar där de är.
+- **Byt nummer med**: öppna pennan och välj en annan oregistrerad unge i **Byt nummer
+  med**. När du klickar **Spara** byter de två ungarna plats, och därmed nummer.
+- **När en unge får ett öde** (till exempel Död) frågar Stamboken **Flytta upp ungarna
+  under?** om det skulle ändra numret på någon öppen unge under. Klicka **Ja, flytta
+  upp** om du inte märkt ungarna än. Har du redan märkt dem med numren de har klickar du
+  **Nej, behåll numren**. Stamboken frågar varje gång.
 - **Ta bort en unge**: öppna pennan och klicka **Ta bort ungen**, bekräfta med
   **Ja, ta bort**. Du har sex sekunder på dig att klicka **Ångra** i meddelandet
   "Ungen togs bort".
@@ -425,14 +437,16 @@ kort och **+ Lägg till kanin** för en kanin vars kull inte finns i Stamboken (
 [Lägga till en kanin utan registrerad kull](#lägga-till-en-kanin-utan-registrerad-kull)).
 Digitalt intyg kan utfärdas från alla tre. Knappen på kullens kort öppnar dialogen för
 kullens första unge som inte är registrerad och inte har fått något öde; finns ingen
-sådan unge registreras kaninen direkt i kullen.
+sådan unge registreras kaninen direkt i kullen. **Registrera** på ungens rad finns på
+varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
 
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut kullens kort
    med **Detaljer**.
 2. I kullistan: klicka **Registrera** på ungens rad, eller **Registrera kanin** på
    kullens kort. Dialogen öppnas med ungens nummer i kullistan i rubriken, till
-   exempel **Registrera unge 2 – Lilla**, och ungens preliminära individnummer visas
-   i dialogen. Ungar registreras i kullistans ordning.
+   exempel **Registrera unge 2 – Lilla**, och ungens individnummer visas i dialogen. Har
+   numret hunnit ändras när du klickar **Registrera** (till exempel för att någon flyttat
+   raden) svarar Stamboken att numret har ändrats, och dialogen står kvar.
 3. Välj **Kön** (Hona eller Hane) och **Färg** ur genbankens färglista. I listan står
    färgens nummer före namnet, och under namnet ibland en kommentar, till exempel andra
    namn på färgen. Sökningen träffar också kommentaren. Saknas färgen i listan kontaktar du genbanksansvarig. Välj **Päls**:
@@ -502,6 +516,13 @@ utfärdas det direkt.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
 7. Klicka **Visa intyg** för att öppna PDF:en, **Visa kanin** för kaninens sida eller
    **Lägg till en till i kullen** för ett syskon.
+
+Numret kan du byta med **Lås upp** vid individnumret. Välj ett annat nummer bara om
+kaninen redan är märkt med det. Nummer som redan är registrerade går inte att välja.
+Hör numret till en rad i kullens kullista läggs kaninen på den raden. Har raden andra
+uppgifter (ett annat kön eller en annan färg, eller ett öde som Död) frågar Stamboken
+**Raden i kullistan har andra uppgifter**. Klicka **Registrera ändå** om kaninen ska
+ersätta radens kön och färg, annars **Avbryt**.
 
 En ny kull får parningsdatum 31 dagar före födseln, eller samma dag som honans förra
 kull om den föddes närmare, och årets nästa kullnummer. Den syns
@@ -2277,7 +2298,6 @@ funktion (inloggning, lösenordsåterställning, redigera kanin med flera). Bara
 | Honan var dräktig från parningen … tills kullen föddes … | Ny parning | Parningen ligger inom en tidigare dräktighet. Tidigast samma dag som kullen föddes. |
 | Kullar av samma hona måste födas med minst 26 dagars mellanrum | Ny kull, Registrera födsel | Kontrollera födelsedatumet. Två kullar kan inte födas närmare än en dräktighet (26 dagar). |
 | Födseln är redan registrerad | Registrera födsel | Kullen finns redan på kortet. |
-| Måste registreras i ordning | Registrera kanin | Registrera ungarna i kullistans ordning. |
 | Datumet får inte vara tidigare än … | Sälj individ | Kaninen är yngre än 43 dagar eller såldes nyligen. |
 | Försäljningen registrerades för mer än 7 dagar sedan | Ångra försäljning | Kontakta genbanksansvarig. |
 | Texten innehåller en e-postadress eller ett telefonnummer | Ångra, korrigera | Ta bort personuppgiften ur anledningen. |
