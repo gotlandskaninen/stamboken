@@ -1670,6 +1670,27 @@ class TestKeptUntilTheRabbitIsEight(BuyerBase):
         self.assertEqual(buyer_contact.purge_expired(db.BuyerContact.purge_at_for(SALE)), 0)
         self.assertEqual(self._purge_day(), db.BuyerContact.purge_at_for(SALE, born).date())
 
+    def test_a_birth_date_corrected_to_an_earlier_one_moves_the_date_back(self):
+        self._born(SALE - timedelta(days=60))
+        self._sale()
+        self._born(date(SALE.year - 6, 3, 1))
+        self.assertEqual(buyer_contact.purge_expired(db.BuyerContact.purge_at_for(SALE) - timedelta(days=1)), 0)
+        self.assertEqual(self._purge_day(), db.BuyerContact.purge_at_for(SALE).date())
+
+    def test_a_birth_date_written_while_the_purge_waits_for_the_rabbit_keeps_the_buyer(self):
+        self._born(None)
+        self._sale()
+        real_lock = buyer_contact.lock_individuals
+
+        def birth_date_commits_first(ids):
+            self._born(SALE - timedelta(days=60))
+            return real_lock(ids)
+
+        with mock.patch("utils.buyer_contact.lock_individuals", side_effect=birth_date_commits_first) as lock:
+            self.assertEqual(buyer_contact.purge_expired(db.BuyerContact.purge_at_for(SALE)), 0)
+        lock.assert_called_once()
+        self.assertEqual(db.BuyerContact.select().count(), 1)
+
     def test_a_sale_more_than_five_years_old_of_a_young_rabbit_is_stored(self):
         self._born(date.fromisoformat(OLD) - timedelta(days=60))
         response = self._sell(buyer=BUYER, date=OLD)
