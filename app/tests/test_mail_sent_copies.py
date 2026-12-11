@@ -167,6 +167,16 @@ class TestSentCopies(MailTest):
         self.assertTrue(self.trashed(copy))
         self.assertFalse(db.MailMessage.get_by_id(row).trash_sent_copy)
 
+    def test_a_late_mail_cut_off_in_flight_is_looked_for_a_day_after_the_forgetting(self):
+        """Codex and Opus r4: the relay took it, but the forgetting took the claim before sent_at was written."""
+        row = self.queue()
+        db.MailMessage.update(status="sending", next_attempt_at=self.now - timedelta(days=2)).where(
+            db.MailMessage.id == row
+        ).execute()
+        self.forget(row)
+        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 0)
+        self.assertTrue(db.MailMessage.get_by_id(row).trash_sent_copy)
+
     def test_a_mail_sent_late_is_looked_for_a_day_after_it_went(self):
         """Codex and Opus r3: due two days before the relay took it, it still gets its next night."""
         row = self.queue()

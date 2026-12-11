@@ -814,9 +814,15 @@ def forget_recipient(kind, recipient_id):
     the next night (trash_sent_copies). Returns the number of rows.
     """
     rows = (MailMessage.recipient_kind == kind) & (MailMessage.recipient_id == recipient_id)
-    MailMessage.update(status="cancelled", claim_token=None, claimed_at=None, last_error="mottagaren är raderad").where(
-        rows & MailMessage.status.in_(("queued", "sending"))
-    ).execute()
+    # next_attempt_at now: one in flight may have reached the relay without its sent_at, and trash_sent_copies
+    # looks for its copy for a day from then
+    MailMessage.update(
+        status="cancelled",
+        claim_token=None,
+        claimed_at=None,
+        last_error="mottagaren är raderad",
+        next_attempt_at=_utcnow(),
+    ).where(rows & MailMessage.status.in_(("queued", "sending"))).execute()
     # a dedupe_key may hold the address's HMAC; every row is marked, as one cancelled just now may have gone out
     return MailMessage.update(address_hash=None, dedupe_key=None, trash_sent_copy=True).where(rows).execute()
 
