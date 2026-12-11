@@ -345,7 +345,9 @@ def purge_expired(now):
             _follow_birth_dates(ids, later_only=True)  # an earlier date waits for tomorrow's first pass
             return expired
 
-        count, paths = _delete_under_locks(candidates, due, "gallring_fem_ar")
+        count, paths = _delete_under_locks(
+            BuyerContact.select(BuyerContact.id).where(BuyerContact.id.in_(ids)), due, "gallring_fem_ar"
+        )  # the same set as recomputed: one that fell due meanwhile waits for tomorrow
     remove_originals(paths)
     return count
 
