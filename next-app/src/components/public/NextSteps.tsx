@@ -14,6 +14,8 @@ interface NextStepsContent {
   text: string;
   primary: Step;
   more: Step[];
+  // A question goes to a person: the address is shown, not hidden in a link.
+  ask?: { text: string; email: string; note: string };
 }
 
 const JOIN = {
@@ -87,13 +89,12 @@ const NEXT_STEPS: Record<string, NextStepsContent> = {
     title: "Redo att bli medlem?",
     text: "Fyll i ansökan, så hör vi av oss.",
     primary: { label: "Ansök om medlemskap", href: "/ansok" },
-    more: [
-      {
-        label: "Mejla kassören om medlemskap",
-        href: "mailto:info@gotlandskaninen.se",
-      },
-      { label: "Kontakt och styrelse", href: "/kontakt" },
-    ],
+    ask: {
+      text: "Frågor om medlemskap:",
+      email: "info@gotlandskaninen.se",
+      note: "(går till kassören)",
+    },
+    more: [{ label: "Kontakt och styrelse", href: "/kontakt" }],
   },
 };
 
@@ -163,11 +164,27 @@ export function NextSteps({ slug }: { slug: string }) {
           justifyContent: "center",
         }}
       >
+        {content.ask && (
+          <Typography component="li" sx={{ py: 3.5, fontSize: "15px" }}>
+            {content.ask.text}{" "}
+            <Box
+              component="a"
+              href={`mailto:${content.ask.email}`}
+              sx={{ color: "primary.main", overflowWrap: "anywhere" }}
+            >
+              {content.ask.email}
+            </Box>{" "}
+            {content.ask.note}
+          </Typography>
+        )}
         {content.more.map((step, i) => (
           <Box
             component="li"
             key={step.href}
-            sx={{ borderTop: i ? 1 : 0, borderColor: "line.main" }}
+            sx={{
+              borderTop: i || content.ask ? 1 : 0,
+              borderColor: "line.main",
+            }}
           >
             <Link
               href={step.href}
