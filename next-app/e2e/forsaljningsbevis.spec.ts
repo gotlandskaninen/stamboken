@@ -34,7 +34,9 @@ test.describe("Försäljningsbevis", () => {
         .getByRole("button", { name: "Ladda ner försäljningsbevis (PDF)" })
         .click(),
     ]);
-    expect(nedladdning.suggestedFilename()).toBe("forsaljningsbevis-G1274.pdf");
+    expect(nedladdning.suggestedFilename()).toBe(
+      "G1274-2311_forsaljningsbevis.pdf",
+    );
     const pdf = await readFile((await nedladdning.path())!);
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   });

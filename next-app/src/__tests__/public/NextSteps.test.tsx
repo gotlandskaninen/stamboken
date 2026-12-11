@@ -19,6 +19,12 @@ describe("NextSteps", () => {
     ).toBe("/rasram-gotlandskanin");
   });
 
+  it("shows the address for membership questions as text", () => {
+    render(<NextSteps slug="bli-medlem" />);
+    const mail = screen.getByRole("link", { name: "info@gotlandskaninen.se" });
+    expect(mail.getAttribute("href")).toBe("mailto:info@gotlandskaninen.se");
+  });
+
   it("renders nothing for a page without next steps", () => {
     for (const slug of ["okand-sida", "constructor", "toString"]) {
       const { container } = render(<NextSteps slug={slug} />);

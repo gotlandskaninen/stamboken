@@ -146,7 +146,19 @@ export default async function UtskickPage({
                       <td data-label="Försök">{m.attempts}</td>
                       <td className={styles.error}>{m.last_error ?? ""}</td>
                       <td>
-                        <RowActions id={m.id} status={m.status} />
+                        <div className={styles.actions}>
+                          {m.gmail_url && (
+                            <a
+                              href={m.gmail_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="sb-link sb-link-tap"
+                            >
+                              Visa i Gmail
+                            </a>
+                          )}
+                          <RowActions id={m.id} status={m.status} />
+                        </div>
                       </td>
                     </tr>
                   ))}

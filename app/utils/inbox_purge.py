@@ -340,12 +340,17 @@ def purge_change_requests(now):
     The values of the yearly report's member_change_request 30 days after it was confirmed, expired or revoked
     (spec 6): the addresses, phone, account and answer go, and the row stays with its kind, dates and revoked_reason,
     so the status view and the export still say "kontobyte förföll" or "det var inte jag" (U14). A mail still queued
-    to an old address finds none, as at an erasure.
+    to an old address finds none, as at an erasure, and the queue forgets the old address.
     """
     since = now - CHANGE_REQUEST_AFTER
     request = MemberChangeRequest
     closed = (request.confirmed_at < since) | (request.expires_at < since) | (request.revoked_at < since)
-    return request.update(value={}).where(closed & (request.value != {})).execute()
+    with DB_PROXY.atomic():
+        purged = request.update(value={}).where(closed & (request.value != {})).returning(request.id).tuples()
+        ids = [row_id for (row_id,) in purged]
+        for row_id in ids:
+            forget_recipient("email_change_old", row_id)
+    return len(ids)
 
 
 def mark_stalled(now):

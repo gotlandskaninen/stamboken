@@ -136,7 +136,7 @@ const ownerRights =
   /ge hushållet tillgång och utfärda intyg för kaniner med besättningen som ursprung\. Kontot får också se och ändra besättningens utbetalningskonto/;
 
 describe("KopplaBesattningDialog", () => {
-  it("filters by number, marks inactive herds and prevents selecting a linked herd", async () => {
+  it("searches number and name, marks inactive herds and prevents selecting a linked herd", async () => {
     const candidate = await chooseBank();
     expect(candidate).toHaveAccessibleName(/Inaktiv/);
     expect(screen.getByRole("radio", { name: /G25.*27/ })).toBeDisabled();
@@ -149,9 +149,14 @@ describe("KopplaBesattningDialog", () => {
     expect(button("Visa vad kopplingen ger")).toBeDisabled();
     fireEvent.click(candidate);
     expect(button("Visa vad kopplingen ger")).toBeEnabled();
-    fireEvent.change(screen.getByLabelText("Filtrera på besättningsnummer"), {
-      target: { value: "g25" },
-    });
+    const search = screen.getByLabelText("Sök besättningsnummer eller namn");
+    // #467: every word matches the number or the name, in any order
+    fireEvent.change(search, { target: { value: "testgården  G12" } });
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    expect(screen.getByRole("radio", { name: /G12/ })).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "testgården annan" } });
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    fireEvent.change(search, { target: { value: "g25" } });
     expect(
       screen.queryByRole("radio", { name: /G12/ }),
     ).not.toBeInTheDocument();

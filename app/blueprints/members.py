@@ -9,11 +9,9 @@ Member row and address/consent on the Membership. See ADR-0007 and ADR-0008.
 
 import csv
 import io
-import operator
 import re
 import secrets
 from datetime import date
-from functools import reduce
 
 import utils.settings as settings
 from flask import Blueprint, Response, jsonify, request, session
@@ -68,6 +66,7 @@ from utils.members import (
     stored_consent,
 )
 from utils.membership_lifecycle import Status, TransitionRefused
+from utils.search import every_word, search_words, words_or_number
 
 from blueprints.common import (
     DEMO_EXPORT_REFUSED,
@@ -167,23 +166,18 @@ def list_members():
     q = Membership.select()
 
     search = request.args.get("search", "").strip()
-    if search:
-        like = f"%{search}%"
-        # Every word must match the same person, so "Anna Lindqvist" finds first name Anna, last name Lindqvist.
-        person_terms = [
-            (Member.first_name ** f"%{t}%") | (Member.last_name ** f"%{t}%") | (Member.email ** f"%{t}%")
-            for t in search.split()
-        ]
-        person_match = Member.select(Member.membership).where(reduce(operator.and_, person_terms))
-        match = Membership.id.in_(person_match) | (Membership.organization_name**like)
-        # A purely numeric search also matches on member number. ASCII-only:
-        # isdigit() alone accepts characters int() rejects (e.g. "²"), and the
-        # length cap bounds the value to int4 before conversion.
-        if search.isascii() and search.isdigit() and len(search) <= 10:
-            number = int(search)
-            if number <= 2_147_483_647:
-                match = match | (Membership.member_number == number)
-        q = q.where(match)
+    words = search_words(search)
+    if words:
+
+        def text_match(ws):
+            # Every word must match the same person, so "Anna Lindqvist" finds first name Anna, last name Lindqvist.
+            person = Member.select(Member.membership).where(
+                every_word(ws, Member.first_name, Member.last_name, Member.email)
+            )
+            return Membership.id.in_(person) | every_word(ws, Membership.organization_name)
+
+        # A word that is a number may be the member number: "7", "Anna 6".
+        q = q.where(words_or_number(words, text_match, Membership.member_number))
 
     status = request.args.get("status")
     if status:

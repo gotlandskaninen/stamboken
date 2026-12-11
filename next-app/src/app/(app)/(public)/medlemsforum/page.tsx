@@ -41,7 +41,7 @@ export default function MedlemsforumPage() {
               föreningen skapar åt dig som medlem. Behöver du hjälp med kontot
               eller inloggningen? Mejla{" "}
               <Link
-                href="mailto:admin@gotlandskaninen.se"
+                href="mailto:stamboken@gotlandskaninen.se"
                 color="inherit"
                 sx={{
                   "@media (pointer: coarse)": {
@@ -51,7 +51,7 @@ export default function MedlemsforumPage() {
                   },
                 }}
               >
-                admin@gotlandskaninen.se
+                stamboken@gotlandskaninen.se
               </Link>
               .
             </Typography>

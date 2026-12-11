@@ -91,11 +91,16 @@ export function NumberConflictDialog({
                 ? c.holder.litter +
                   (c.holder.number ? ` (${c.holder.number})` : "")
                 : t("numberConflict.noLitter");
-              // A taken certificate number with the same parents is the same rabbit
+              // A taken certificate number with the same parents is the same rabbit;
+              // a position no rabbit has belongs to a kullista row or to nobody (#454)
               const kind =
                 c.kind === "duplicate_rabbit" && c.paper
                   ? "duplicate_rabbit_certificate"
-                  : c.kind;
+                  : c.kind === "position" && c.holder?.row
+                    ? "positionRow"
+                    : c.kind === "position" && c.holder?.free
+                      ? "positionFree"
+                      : c.kind;
               return (
                 <Typography component="li" variant="body2" key={i}>
                   {t(`numberConflict.why.${kind}`, {
@@ -104,6 +109,12 @@ export function NumberConflictDialog({
                     holder,
                     litter,
                     litterNumber: c.holder?.litter_number ?? "?",
+                    kit:
+                      c.holder?.label ||
+                      // mid-sentence: "hör till unge 4"
+                      t("litterRoster.kitName", {
+                        position: c.holder?.row,
+                      }).toLowerCase(),
                   })}
                 </Typography>
               );

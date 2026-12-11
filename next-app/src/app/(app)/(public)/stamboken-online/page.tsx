@@ -68,7 +68,7 @@ export default function StambokenOnlinePage() {
             matrikeladministratörer och administratörer loggar in med
             föreningskontot. Frågor om konton och inloggning besvaras på{" "}
             <Link
-              href="mailto:admin@gotlandskaninen.se"
+              href="mailto:stamboken@gotlandskaninen.se"
               color="inherit"
               sx={{
                 "@media (pointer: coarse)": {
@@ -78,7 +78,7 @@ export default function StambokenOnlinePage() {
                 },
               }}
             >
-              admin@gotlandskaninen.se
+              stamboken@gotlandskaninen.se
             </Link>
             .
           </Typography>

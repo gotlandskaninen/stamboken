@@ -10,7 +10,7 @@ from functools import wraps
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
-from utils.database import Breeding, Individual, not_voided
+from utils.database import Breeding, Bunny, Individual, not_voided
 from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
 from utils.individual_commands import (
     mating_elsewhere,
@@ -25,10 +25,12 @@ from utils.individual_number_v2 import (
     PAPER_NUMBER_REQUIRED,
     RosterActionError,
     birth_litter_number,
+    default_position,
     new_litter_number,
     number_check,
     numbered_by_certificate,
     parse_number,
+    row_positions,
     suggest_individual_number,
 )
 from utils.registration import (
@@ -42,6 +44,7 @@ from utils.registration import (
     new_litter_refusal,
     paper_outside,
     register_rabbit,
+    unlisted_individuals,
 )
 
 from .common import REX_MUST_BE_BOOLEAN, json_login_required, problem
@@ -99,12 +102,16 @@ def registration_args(form):
             args["breeding_id"] = int(form["breeding_id"])
         except (TypeError, ValueError):
             raise RosterActionError(400, "Bad Request", "breeding_id måste vara ett heltal.") from None
-    for name in ("position", "litter_size6w"):
+    for name in ("position", "litter_size6w", "expected_row"):
         if form.get(name) is not None:
             try:
                 args[name] = int(form[name])
             except (TypeError, ValueError):
                 raise RosterActionError(400, "Bad Request", f"{name} måste vara ett heltal.", field=name) from None
+    if form.get("expected_number") is not None:  # the number the dialog showed (#454)
+        if not isinstance(form["expected_number"], str):
+            raise RosterActionError(400, "Bad Request", "expected_number måste vara text.", field="expected_number")
+        args["expected_number"] = form["expected_number"]
     if "rex" in form and not isinstance(form["rex"], bool):
         raise RosterActionError(400, "Bad Request", REX_MUST_BE_BOOLEAN, field="rex")
     keys = ("sex", "color", "name", "color_note", "eye_color", "claw_color", "belly_color", "hair_notes", "rex")
@@ -232,14 +239,40 @@ def number_suggestion(args, may, genebank=None):
         litter_number = new_litter_number(herd, breeding.birth_date, lock=False, exclude=breeding.id)
         if litter_number is None:
             return problem(409, "litter_order_conflict", EXISTING_LITTER_BEFORE_NUMBERED)
-        return jsonify(_first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)), 200
+        suggestion = _first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)
+        position = default_position(breeding)  # the first open row's, as the registration takes (#454)
+        suggestion.update(suggested=suggestion["suggested"][:-1] + str(position), suggested_position=position)
+        return jsonify({**suggestion, "rows": _rows_by_position(breeding)}), 200
 
     try:
         result = suggest_individual_number(herd.herd, breeding)
     except ValueError as e:
         return problem(400, "Bad Request", str(e))
 
-    return jsonify({**result, "breeding_id": breeding.id, "litter_number": breeding.litter_number}), 200
+    rows = _rows_by_position(breeding)
+    return jsonify({**result, "rows": rows, "breeding_id": breeding.id, "litter_number": breeding.litter_number}), 200
+
+
+def _rows_by_position(breeding):
+    """The kullista rows without a rabbit, with the position each holds (#454): a registration with that number takes
+    the row, so the dialog asks first when the row's details differ. Each: position, its Nr in the list, name,
+    observed sex and colour, fate."""
+    rows = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
+    first = unlisted_individuals(breeding).count() + 1  # the list shows the rabbits without a row first
+    held = row_positions(breeding)
+    return [
+        {
+            "id": row.id,
+            "position": held[row.id],
+            "row": first + n,
+            "label": row.label,
+            "observed_sex": row.observed_sex,
+            "observed_color": row.observed_color,
+            "fate": row.fate,
+        }
+        for n, row in enumerate(rows)
+        if held.get(row.id) is not None
+    ]
 
 
 @individual_v2_create_bp.route("/v2/individual/number-check", methods=["POST"])
@@ -275,6 +308,8 @@ def paper_number_check(form, actor, may, genebank=None):
         if breeding is None:
             return problem(404, "Not Found", f"Breeding {form['breeding_id']} not found")
         litter, herd = {"breeding": breeding}, breeding.breeding_herd_id
+        if form.get("bunny_id") is not None:  # a kullista row's registration: Stamboken's number is the row's (#454)
+            litter["position"] = row_positions(breeding).get(_as_int(form["bunny_id"]))
     else:
         mother, father, birth_date = litter_key(form, genebank)
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
