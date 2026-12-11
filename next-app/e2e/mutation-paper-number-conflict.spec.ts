@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // Pappersintygets individnummer mot Stambokens (spec 2026-10-30), mot den seedade
 // e2e-stacken som gk-owner (äger G1274). Lägg till kanin med Papper och en
@@ -9,6 +10,8 @@ import { test, expect, type Page } from "@playwright/test";
 // En ny körning hittar kullen från första körningen: pappret har ändå fel
 // kullsiffra, så samma flöde gäller. Inte körd i CI-lokalt (--quick).
 test.setTimeout(120000);
+// a certificate photo is uploaded only by an account with v2_prod_access (#463): the same herd, promoted
+test.use({ storageState: "e2e/.auth/gk-owner-promoted.json" });
 
 const KANINER = "/stamboken/min-besattning?tab=individuals";
 const BIRTH_DATE = "2024-12-01";
@@ -69,6 +72,7 @@ async function fillWrongPaper(page: Page) {
     .getByRole("textbox", { name: /^Intygsnummer/ })
     .fill(`E2E-PN-${Date.now() % 1e10}`);
   await dialog.getByLabel(/Individnummer på pappret/).fill(paper);
+  await attachCertificatePhoto(page, dialog);
   await expect(
     page.getByRole("dialog", { name: `Registrera kanin — ${stamboken}` }),
   ).toBeVisible({ timeout: 15000 });

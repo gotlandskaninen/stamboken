@@ -13,6 +13,7 @@ import utils.database as db  # noqa: E402
 from herdbook import APP, limiter  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
+from tests.paper_photo import use_photo_client  # noqa: E402
 
 limiter.enabled = False
 
@@ -23,6 +24,7 @@ class TestCreateIndividualV2(DatabaseTest):
     def setUp(self):
         # nosemgrep: python.flask.security.audit.hardcoded-config.avoid_hardcoded_config_TESTING
         APP.config["TESTING"] = True
+        use_photo_client(self)
         self.client = APP.test_client(use_cookies=True)
         super().setUp()
         # Create a breeding with litter_number for registration tests.
@@ -458,8 +460,9 @@ class TestCreateIndividualV2(DatabaseTest):
             )
         litter = db.Breeding.get_by_id(self.test_breeding.id)
         kits = db.Individual.select().where(db.Individual.breeding == litter).count()
+        # the admin's move is made on this connection, so the request's outer transaction takes it back too: G1
         self.assertEqual(
-            (response.status_code, litter.breeding_herd_id.herd, litter.litter_size6w, kits), (403, "M3", None, 0)
+            (response.status_code, litter.breeding_herd_id.herd, litter.litter_size6w, kits), (403, "G1", None, 0)
         )
 
     def test_registration_requires_a_certificate(self):

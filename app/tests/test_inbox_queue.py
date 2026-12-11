@@ -683,11 +683,35 @@ class TestUploaderAndNotices(InboxTest):
                     "sex_change": None,
                     "exchange": [],
                     "waiting_for_you": False,
+                    "dismissed": [],
                 }
             ],
         )
         self.assertNotIn(other.id, [i["id"] for i in resp.get_json()["items"]])
         self.assertNotIn("assigned_to", resp.get_json()["items"][0])
+
+    def test_my_uploads_name_only_my_own_dismissed_photos(self):
+        """Codex r6: a photo in someone else's answer is not mine to see, and a form typed in is done, not dismissed."""
+        item = self.item(0, documents=3)
+        mine, theirs, form = item.documents.order_by(db.InboxDocument.id)
+        inbox.log_event(item, None, "svar", text="Här är kullen.", documents=[theirs.id])  # the breeder's answer
+        inbox.take(item, self.helper, over=False)
+        self.login("hjalp")
+        for document in (mine, theirs):
+            url = f"/api/v2/inkorg/{item.id}/dokument/{document.id}"
+            self.assertEqual(self.client.patch(url, json={"dismissed": True}).status_code, 200)
+        event = self.reload(item).events.where(db.InboxEvent.kind == "dokument").first()
+        self.assertEqual(event.detail["dismissed"], True)
+        db.InboxDocument.update(done_at=inbox.now(), doc_type="arsblankett").where(
+            db.InboxDocument.id == form.id
+        ).execute()  # typed in, as …/spara does
+        inbox.close_if_done(self.reload(item), self.helper)
+        self.login("owner")
+        (shown,) = self.client.get("/api/v2/inkorg/mina-inskick").get_json()["items"]
+        self.assertEqual(shown["status"], "delvis_avfardat")
+        self.assertEqual(
+            shown["dismissed"], [{"n": 1, "doc_type": "intyg", "digital": False, "text": "Intyg 1: Avfärdat."}]
+        )
 
     def test_my_uploads_show_the_questions_to_me_and_my_own_answers_and_nothing_else(self):
         mine = self.item(0)

@@ -1,11 +1,16 @@
 import { test, expect, type Page } from "@playwright/test";
+import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // drift #165: on a phone, Back while registering a rabbit lost everything typed. Back now steps back inside the
 // dialog: from the number conflict to the form as it was, from the form out, and never past Min besättning.
 // Nothing is saved: the conflict refuses the registration. The parents and date are those of
 // mutation-add-rabbit-shortcut; a litter it may have added changes nothing here, since the paper's year is wrong.
 test.setTimeout(120000);
-test.use({ viewport: { width: 375, height: 812 } });
+// a certificate photo is uploaded only by an account with v2_prod_access (#463): the same herd, promoted
+test.use({
+  viewport: { width: 375, height: 812 },
+  storageState: "e2e/.auth/gk-owner-promoted.json",
+});
 
 const KANINER = "/stamboken/min-besattning?tab=individuals";
 const MOTHER = { name: "Visby Vera", number: "G1274-2113" };
@@ -72,6 +77,7 @@ test("Tillbaka backar ett steg när numret på pappret är fel", async ({
     await page.getByRole("option", { name: "Papper" }).click();
     await certificate.fill("E2E-BACKA");
     await paperNumber.fill("G1274-2311"); // born 2024: the paper's 23 is the typo
+    await attachCertificatePhoto(page, dialog);
     await dialog
       .getByRole("button", { name: "Registrera", exact: true })
       .click();

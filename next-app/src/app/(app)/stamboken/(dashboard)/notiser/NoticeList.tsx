@@ -50,6 +50,11 @@ export function NoticeList({
                   n.kind !== "kopare_adresskontroll" &&
                   ` (${n.individual_number})`}
               </Link>
+              {n.lines?.map((line) => (
+                <p key={line} className={styles.individuals}>
+                  {line}
+                </p>
+              ))}
               <div className="sb-meta">{formatTime(n.created_at)}</div>
             </li>
           ))}

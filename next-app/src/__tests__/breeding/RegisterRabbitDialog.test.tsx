@@ -11,6 +11,13 @@ import {
 } from "@testing-library/react";
 import "@/i18n";
 import { RegisterRabbitDialog } from "@/components/herd/RegisterRabbitDialog";
+import {
+  attachCertificatePhoto,
+  chooseCertificatePhoto,
+  PHOTO_ITEM_ID,
+  tickAttestation,
+  uploadedPhoto,
+} from "./certificatePhoto";
 
 const { registerIndividual, suggestIndividualNumber, checkIndividualNumber } =
   vi.hoisted(() => ({
@@ -24,6 +31,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   suggestIndividualNumber,
   checkIndividualNumber,
   getColors: vi.fn().mockResolvedValue(null),
+  uploadCertificatePhoto: () => uploadedPhoto(),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 // The signed-in user: the herd's own by default, who may attest a digital certificate
@@ -624,6 +632,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
         name: /Papper/,
       }),
     );
+    await attachCertificatePhoto();
     fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
       target: { value: "P-77" },
     });
@@ -757,6 +766,28 @@ describe("RegisterRabbitDialog with a pending registration key", () => {
     fireEvent.click(save);
     await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
     expect(registerIndividual.mock.calls[0][0].registration_key).toBe(KEY);
+  }, 20000);
+
+  it("resends a paper registration without asking for the photo again: the server answers with the rabbit it made", async () => {
+    sessionStorage.setItem("registration-key:prod:G1:G1-1911:2025-05-10", KEY);
+    registerIndividual.mockResolvedValue({ success: false, error: "x" });
+    renderFull();
+    await typeColour();
+    choosePaper();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2521" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    const sent = registerIndividual.mock.calls[0][0];
+    expect(sent.registration_key).toBe(KEY);
+    expect(sent.certificate_type).toBe("paper");
+    expect(sent.photo_item_id).toBeUndefined();
+    expect(sent.attested).toBeUndefined();
   }, 20000);
 
   it("keeps both certificate choices and Registrera when no certificate is left, so the original can be sent again", async () => {
@@ -907,6 +938,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
     );
     await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
     choosePaper();
+    await attachCertificatePhoto();
     fireEvent.change(
       screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
       { target: { value: "G1-25012" } },
@@ -953,6 +985,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
     );
     await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
     choosePaper();
+    await attachCertificatePhoto();
     // The paper's number is typed before Stamboken's is shown
     expect(
       screen.getByRole("dialog", { name: "Registrera kanin" }),
@@ -1145,6 +1178,7 @@ describe("RegisterRabbitDialog on a litter with a preliminary count", () => {
     );
     await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
     choosePaper();
+    await attachCertificatePhoto();
     fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
       target: { value: "Viltgrå" },
     });
@@ -1214,6 +1248,7 @@ describe("RegisterRabbitDialog on a litter without a count born", () => {
     );
     await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
     choosePaper();
+    await attachCertificatePhoto();
     fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
       target: { value: "Viltgrå" },
     });
@@ -1378,6 +1413,7 @@ describe("RegisterRabbitDialog on a litter row that holds the number (no named r
       { target: { value: "G1-2511" } },
     );
     await waitFor(() => expect(checkIndividualNumber).toHaveBeenCalled());
+    await attachCertificatePhoto(); // #463: a member's paper has its photo and tick before Registrera asks
     const save = screen.getByRole("button", { name: "Registrera" });
     await waitFor(() =>
       expect((save as HTMLButtonElement).disabled).toBe(false),
@@ -1482,5 +1518,201 @@ describe("RegisterRabbitDialog on a litter row that holds the number (no named r
     expect(
       screen.queryByText("Raden i kullistan har andra uppgifter"),
     ).toBeNull();
+  }, 20000);
+});
+
+// #463: a paper certificate is photographed and attested, in every mode of the dialog
+describe("RegisterRabbitDialog with a photo of the paper certificate", () => {
+  const registered = {
+    success: true,
+    data: {
+      individual: { number: "G1-2521", name: null },
+      certificate: null,
+      certificate_error: null,
+    },
+  };
+  async function renderLitter(withoutPhotoReason?: string) {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        suggested: "G1-2521",
+        breeding_id: 4,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+      },
+    });
+    checkIndividualNumber.mockResolvedValue({ success: false, error: "x" });
+    registerIndividual.mockResolvedValue(registered);
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        withoutPhotoReason={withoutPhotoReason}
+        breeding={{
+          id: 4,
+          birth_date: "2025-05-10",
+          litter_number: 2,
+          litter_size: 5,
+          litter_size6w: 4,
+        }}
+      />,
+    );
+    await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+    choosePaper();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2521" } },
+    );
+  }
+  const save = () => screen.getByRole("button", { name: "Registrera" });
+
+  it("refuses Registrera without a photo at the photo field and moves the focus there", async () => {
+    await renderLitter();
+    tickAttestation();
+    fireEvent.click(save());
+    expect(
+      await screen.findByText("Ladda upp fotot av intyget först."),
+    ).toBeDefined();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText("Ta foto av intyget"),
+    );
+    expect(registerIndividual).not.toHaveBeenCalled();
+  }, 20000);
+
+  it("refuses Registrera without the tick at the checkbox and moves the focus there", async () => {
+    await renderLitter();
+    await chooseCertificatePhoto();
+    fireEvent.click(save());
+    expect(
+      await screen.findByText(
+        "Bekräfta att uppgifterna stämmer med pappersintyget.",
+      ),
+    ).toBeDefined();
+    expect(document.activeElement).toBe(
+      screen.getByRole("checkbox", { name: /stämmer med pappersintyget/ }),
+    );
+    expect(registerIndividual).not.toHaveBeenCalled();
+  }, 20000);
+
+  it("sends photo_item_id and attested from a litter", async () => {
+    await renderLitter();
+    await attachCertificatePhoto();
+    fireEvent.click(save());
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    expect(registerIndividual.mock.calls[0][0]).toMatchObject({
+      breeding_id: 4,
+      certificate_type: "paper",
+      photo_item_id: PHOTO_ITEM_ID,
+      attested: true,
+    });
+  }, 20000);
+
+  it("says a refused photo at the photo field", async () => {
+    await renderLitter();
+    await attachCertificatePhoto();
+    registerIndividual.mockResolvedValue({
+      success: false,
+      error: "Fotot finns inte längre.",
+      errorTitle: "photo_gone",
+      errorField: "photo",
+    });
+    fireEvent.click(save());
+    expect(await screen.findByText("Fotot finns inte längre.")).toBeDefined();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText("Ta foto av intyget"),
+    );
+  }, 20000);
+
+  it("sends photo_item_id and attested from Lägg till kanin", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: suggestion,
+    });
+    registerIndividual.mockResolvedValue(registered);
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        genebankId={1}
+      />,
+    );
+    pick(/^Mor/, /Saga/);
+    pick(/^Far/, /Storm/);
+    fireEvent.change(
+      screen
+        .getByRole("group", { name: /Födelsedatum/ })
+        .parentElement!.querySelector("input")!,
+      { target: { value: "2025-05-10" } },
+    );
+    await screen.findByRole("dialog", { name: "Registrera kanin — G1-2511" });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Antal födda/ }), {
+      target: { value: "5" },
+    });
+    // the count alive at 6 weeks lifts the certificate block
+    fireEvent.change(
+      screen.getByRole("spinbutton", { name: /Levande i kullen/ }),
+      { target: { value: "4" } },
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    choosePaper();
+    await attachCertificatePhoto();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Intygsnummer/ }), {
+      target: { value: "P-77" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Individnummer på pappret/ }),
+      { target: { value: "G1-2511" } },
+    );
+    fireEvent.click(save());
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    const payload = registerIndividual.mock.calls[0][0];
+    expect(payload).not.toHaveProperty("breeding_id");
+    expect(payload).toMatchObject({
+      certificate_type: "paper",
+      photo_item_id: PHOTO_ITEM_ID,
+      attested: true,
+    });
+  }, 20000);
+
+  it("asks for no photo when a manager registers without one (#334)", async () => {
+    await renderLitter("Pappret finns inte kvar");
+    expect(screen.queryByLabelText("Ta foto av intyget")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(save());
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    const payload = registerIndividual.mock.calls[0][0];
+    expect(payload.photo_item_id).toBeUndefined();
+    expect(payload.attested).toBeUndefined();
+    expect(payload.without_photo_reason).toBe("Pappret finns inte kvar");
+  }, 20000);
+
+  it("shows no photo field for Digitalt, and drops the photo when the source changes", async () => {
+    await renderLitter();
+    await attachCertificatePhoto();
+    fireEvent.mouseDown(select("Intyg"));
+    fireEvent.click(screen.getByRole("option", { name: /Digitalt/ }));
+    expect(screen.queryByLabelText("Ta foto av intyget")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    choosePaper();
+    expect(screen.getByLabelText("Ta foto av intyget")).toBeDefined();
+    expect(screen.queryByText("Fotot är uppladdat.")).toBeNull();
+    expect(
+      (
+        screen.getByRole("checkbox", {
+          name: /stämmer med pappersintyget/,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
   }, 20000);
 });

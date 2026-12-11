@@ -12,6 +12,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
@@ -19,8 +20,11 @@ import {
   DialogTitle,
   Divider,
   FormControl,
+  FormControlLabel,
+  FormHelperText,
   IconButton,
   InputLabel,
+  LinearProgress,
   MenuItem,
   Popover,
   Select,
@@ -51,6 +55,9 @@ import {
   NumberConflictDialog,
   PAPER_NUMBER,
 } from "@/components/herd/NumberConflictDialog";
+import { PhotoThumb } from "@/components/register/PhotoThumb";
+import { prepare } from "@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare";
+import { MAX_BYTES } from "@/lib/inkorg";
 import { CoatChoice } from "@/components/herd/CoatChoice";
 import { ColorPicker, colorsFor } from "@/components/herd/ColorPicker";
 import {
@@ -67,6 +74,7 @@ import {
   type NumberCheck,
   type NumberResolution,
   type RosterBunny,
+  uploadCertificatePhoto,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import { renumberView, type RenumberFlow } from "./renumberFlow";
 
@@ -185,6 +193,14 @@ const storage = {
   },
 };
 
+// The photo of the paper certificate: sent as soon as it is chosen, held until Registrera names it
+type Photo = {
+  status: "tom" | "skickar" | "klar" | "fel";
+  item_id?: number;
+  error?: string;
+};
+const noPhoto: Photo = { status: "tom" };
+
 interface RowAsk {
   entry: NonNullable<IndividualNumberSuggestion["rows"]>[number];
   sexDiff: boolean;
@@ -285,6 +301,21 @@ export function RegisterRabbitDialog({
   const [conflict, setConflict] = useState<NumberCheck | null>(null);
   const [litterSize6w, setLitterSize6w] = useState("");
   const paper = certificateType === "paper";
+  // #463: a paper certificate is photographed and attested, unless a manager registers without a photo (#334)
+  const needsPhoto = paper && !withoutPhotoReason;
+  const [photo, setPhoto] = useState<Photo>(noPhoto);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [attested, setAttested] = useState(false);
+  // Registrera without the photo or the tick says so at the field, which takes the focus
+  const [asked, setAsked] = useState<{ photo: boolean; attested: boolean }>({
+    photo: false,
+    attested: false,
+  });
+  const [askFocus, setAskFocus] = useState<"photo" | "attested" | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const attestedInput = useRef<HTMLInputElement>(null);
+  // An answer from an earlier choice of photo is dropped
+  const photoAttempt = useRef(0);
   // The server answers a retry with its rabbit, or refuses it: also when the numbers say the litter is full
   const pendingKey = storage.get(storeName) !== null;
   const paperNumberReady = PAPER_NUMBER.test(paperNumber.trim());
@@ -469,8 +500,71 @@ export function RegisterRabbitDialog({
     (suggestion?.certificate_blocked_reason === "litter_size6w_required" &&
       litterSize6w !== "");
 
+  const resetPhoto = () => {
+    photoAttempt.current++;
+    setPhoto(noPhoto);
+    setPhotoFile(null);
+    setAttested(false);
+    setAsked({ photo: false, attested: false });
+  };
+
+  const sendPhoto = async (file: File, attempt: number) => {
+    setPhotoFile(file);
+    let next: Photo;
+    if (file.size > MAX_BYTES) {
+      next = { status: "fel", error: t("addRabbit.photoTooBig") };
+    } else {
+      const data = new FormData();
+      data.set("file", file);
+      try {
+        const res = await uploadCertificatePhoto(herdId, data, mode);
+        next = res.success
+          ? { status: "klar", item_id: res.data.item_id }
+          : {
+              status: "fel",
+              error:
+                res.error === "unexpected_error"
+                  ? t("addRabbit.photoFailed")
+                  : res.error,
+            };
+      } catch {
+        next = { status: "fel", error: t("addRabbit.photoFailed") };
+      }
+    }
+    if (photoAttempt.current === attempt) setPhoto(next);
+  };
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    const attempt = ++photoAttempt.current;
+    setPhoto({ status: "skickar" });
+    const prepared = await prepare(file);
+    if (photoAttempt.current === attempt) await sendPhoto(prepared, attempt);
+  };
+  // after the render that shows the field's error
+  useEffect(() => {
+    if (!askFocus) return;
+    const el = (askFocus === "photo" ? photoInput : attestedInput).current;
+    el?.scrollIntoView?.({ block: "center" });
+    el?.focus();
+    setAskFocus(null);
+  }, [askFocus]);
+  // Registrera: the photo is uploaded and the tick is set, or the first missing one says so
+  const photoAndTickReady = () => {
+    // A retry after a lost answer: the server answers with the rabbit it made, or asks for the photo at the field
+    if (!needsPhoto || (pendingKey && photo.status === "tom")) return true;
+    const missing = {
+      photo: photo.status !== "klar",
+      attested: !attested,
+    };
+    if (!missing.photo && !missing.attested) return true;
+    setAsked(missing);
+    setAskFocus(missing.photo ? "photo" : "attested");
+    return false;
+  };
+
   // The rabbit's fields; a shortcut litter stays for "Lägg till en till i kullen"
   const resetForm = () => {
+    resetPhoto();
     setSex(initialSex);
     setColor(bunny?.observed_color || "");
     setName("");
@@ -561,6 +655,10 @@ export function RegisterRabbitDialog({
       resolution,
       litter_size6w: litterSize6w ? parseInt(litterSize6w, 10) : undefined,
       registration_key,
+      photo_item_id: needsPhoto ? photo.item_id : undefined,
+      // the box as it is now: the conflict dialogs send again without asking (the server refuses an unticked one)
+      attested:
+        needsPhoto && photo.item_id !== undefined ? attested : undefined,
     };
     let result;
     try {
@@ -675,6 +773,18 @@ export function RegisterRabbitDialog({
         });
         return false;
       }
+    }
+    // A refusal about the photo or the tick is said at that field
+    if (needsPhoto && result.errorField === "photo") {
+      setPhoto({ status: "fel", error: result.error });
+      setAskFocus("photo");
+      return false;
+    }
+    if (needsPhoto && result.errorField === "attested") {
+      setAttested(false);
+      setAsked((a) => ({ ...a, attested: true }));
+      setAskFocus("attested");
+      return false;
     }
     if (result.errorTitle === "registration_key_reused" && result.errorNumber)
       setExistingNumber(result.errorNumber);
@@ -914,6 +1024,43 @@ export function RegisterRabbitDialog({
       : shortcut
         ? t("addRabbit.shortcutTitle")
         : t("addRabbit.title");
+
+  // The photo field's error: from a refused Registrera, an upload that failed, or one the server refused
+  const photoAsk =
+    photo.status === "fel"
+      ? photo.error
+      : asked.photo && photo.status !== "klar"
+        ? photo.status === "skickar"
+          ? t("addRabbit.photoSending")
+          : t("addRabbit.photoFirst")
+        : null;
+  const attestedAsk = asked.attested && !attested;
+  const focusWithin = {
+    "&:focus-within": { outline: "2px solid", outlineOffset: 2 },
+  };
+  // A visually hidden input inside its label button: the label names it, a click or a tap opens the chooser
+  const fileInput = (
+    props: React.InputHTMLAttributes<HTMLInputElement> & {
+      ref?: React.Ref<HTMLInputElement>;
+    },
+  ) => (
+    <input
+      type="file"
+      accept="image/*,.heic,.pdf"
+      style={{
+        position: "absolute",
+        width: 1,
+        height: 1,
+        overflow: "hidden",
+        clipPath: "inset(50%)",
+      }}
+      onChange={(e) => {
+        pickPhoto(e.target.files?.[0]);
+        e.target.value = "";
+      }}
+      {...props}
+    />
+  );
 
   // Renders an info icon next to a field, opens touch-friendly Popover on click
   const FieldInfo = ({
@@ -1429,9 +1576,10 @@ export function RegisterRabbitDialog({
                   <Select
                     labelId={certificateLabelId}
                     value={certificateType}
-                    onChange={(e) =>
-                      setCertificateType(e.target.value as "paper" | "digital")
-                    }
+                    onChange={(e) => {
+                      setCertificateType(e.target.value as "paper" | "digital");
+                      if (e.target.value !== "paper") resetPhoto();
+                    }}
                     label={t("addRabbit.certificate")}
                   >
                     <MenuItem
@@ -1540,6 +1688,107 @@ export function RegisterRabbitDialog({
                 required
               />
             )}
+
+            {/* #463: the photo of the paper certificate, checked by the genebank manager, and the member's tick */}
+            {needsPhoto && (
+              <Box>
+                {photo.status === "klar" && photoFile ? (
+                  <Box
+                    sx={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 1.5,
+                      alignItems: "flex-end",
+                    }}
+                  >
+                    <PhotoThumb file={photoFile} />
+                    <Button
+                      variant="outlined"
+                      component="label"
+                      sx={focusWithin}
+                    >
+                      {t("addRabbit.photoChange")}
+                      {fileInput({})}
+                    </Button>
+                  </Box>
+                ) : (
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                    <Button
+                      variant="contained"
+                      component="label"
+                      sx={{ flex: "1 1 12em", ...focusWithin }}
+                    >
+                      {t("addRabbit.photoTake")}
+                      {/* the camera at once on a phone; a computer gets its file chooser */}
+                      {fileInput({
+                        ref: photoInput,
+                        accept: "image/*",
+                        capture: "environment",
+                        "aria-invalid": photoAsk !== null,
+                        "aria-describedby": photoAsk ? "photo-ask" : undefined,
+                      })}
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      component="label"
+                      sx={{ flex: "1 1 12em", ...focusWithin }}
+                    >
+                      {t("addRabbit.photoChoose")}
+                      {fileInput({})}
+                    </Button>
+                  </Box>
+                )}
+                {photo.status === "skickar" && (
+                  <LinearProgress
+                    aria-label={t("addRabbit.photoUploading")}
+                    sx={{ mt: 1 }}
+                  />
+                )}
+                {photo.status === "klar" && (
+                  <Typography
+                    variant="caption"
+                    role="status"
+                    sx={{ color: "text.secondary", display: "block", mt: 0.5 }}
+                  >
+                    {t("addRabbit.photoDone")}
+                  </Typography>
+                )}
+                {photoAsk && (
+                  <FormHelperText id="photo-ask" error role="alert">
+                    {photoAsk}
+                  </FormHelperText>
+                )}
+                <Typography
+                  variant="caption"
+                  sx={{ color: "text.secondary", display: "block", mt: 0.5 }}
+                >
+                  {t("addRabbit.photoNote")}
+                </Typography>
+                <FormControlLabel
+                  sx={{ mt: 1, alignItems: "flex-start" }}
+                  control={
+                    <Checkbox
+                      checked={attested}
+                      onChange={(e) => setAttested(e.target.checked)}
+                      slotProps={{
+                        input: {
+                          ref: attestedInput,
+                          "aria-describedby": attestedAsk
+                            ? "attested-ask"
+                            : undefined,
+                        },
+                      }}
+                    />
+                  }
+                  label={t("addRabbit.attested")}
+                />
+                {attestedAsk && (
+                  <FormHelperText id="attested-ask" error role="alert">
+                    {t("addRabbit.attestedFirst")}
+                  </FormHelperText>
+                )}
+              </Box>
+            )}
           </Box>
         )}
       </DialogContent>
@@ -1571,7 +1820,7 @@ export function RegisterRabbitDialog({
             {t("addRabbit.cancel")}
           </Button>
           <Button
-            onClick={() => handleSubmit()}
+            onClick={() => photoAndTickReady() && handleSubmit()}
             variant="contained"
             disabled={
               isPending ||

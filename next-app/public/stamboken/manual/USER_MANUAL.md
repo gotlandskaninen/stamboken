@@ -460,6 +460,11 @@ varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
      individnumret som står på pappret i **Individnummer på pappret**. Först då visar
      rubriken Stambokens individnummer. Är de olika, se
      [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
+     Fotografera också pappersintyget med **Ta foto av intyget** (eller **Välj en fil**)
+     och bocka i **Uppgifterna jag har fyllt i stämmer med pappersintyget**; utan
+     foto och bock kan du inte registrera. Genbanksansvarig kontrollerar intyget mot
+     fotot, och kopian visas på kaninen när kontrollen är gjord. Kan du inte
+     fotografera intyget skickar du det med post.
 5. Saknar kullen uppgift om antal levande vid sex veckor visas fältet **Levande i
    kullen efter 6 veckor**, och saknas antal födda visas **Antal födda**. Fyll i dem;
    uppgifterna sparas på kullen först när registreringen lyckas.
@@ -512,6 +517,9 @@ utfärdas det direkt.
 5. Välj **Intyg**. **Digitalt** är förvalt och utfärdas direkt. Väljer du **Papper**
    skriver du numret från det tryckta intyget i **Intygsnummer** och individnumret som
    står på pappret i **Individnummer på pappret**.
+   Fotografera pappersintyget med **Ta foto av intyget** och bocka i **Uppgifterna jag
+   har fyllt i stämmer med pappersintyget**. Genbanksansvarig kontrollerar intyget mot
+   fotot, och kopian visas på kaninen när kontrollen är gjord.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
 7. Klicka **Visa intyg** för att öppna PDF:en, **Visa kanin** för kaninens sida eller
    **Lägg till en till i kullen** för ett syskon.
@@ -1601,7 +1609,11 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    Det du har skrivit skrivs aldrig över: har du redan börjat fylla i när tolkningen blir klar
    står "Bildtolkningen har läst fotot", och först när du klickar **Fyll i det inlästa** läggs
    det in.
-4. Dölj säljaren och köparen. Kopian på kaninen är det som syns innanför ramen; fotot
+4. Dölj säljaren och köparen. Kortet har en egen väljare för **Format**, och formatet sparas med
+   kopian. Det nya intyget (formatet **Intyg B (nytt, tomt)**) har inga rutor för säljare och köpare
+   och maskas inte: kortet heter **Kopian på kaninen**, kopian blir hela fotot och du klickar
+   **Bekräfta kopian och nästa**. Syns något annat än intyget på fotot, till exempel ett kuvert,
+   täcker du det med en svart ruta. Alla andra intyg, och ett utan angivet format, maskas så här. Kopian på kaninen är det som syns innanför ramen; fotot
    utanför är dämpat. Ramen finns redan och behåller intygets övre två tredjedelar, ned till
    säljaren och köparen. Dra ramens kant eller hörn så att säljarens och köparens uppgifter
    hamnar utanför, eller välj den och använd piltangenterna (Skift ändrar storleken, Delete
@@ -1842,7 +1854,8 @@ bredvid rapportformuläret, se [Årsrapport för en besättning](#årsrapport-f�
 - **Intyget mot registreringen** – uppfödaren har registrerat en kanin från ett foto i
   årsrapporten. Jämför fotot och tolkningen med det som registrerades och klicka
   **Stämmer**, eller **Rättat** när du har ändrat kaninen så att den stämmer med intyget.
-  Båda stänger ärendet.
+  Därefter visas maskningen av fotot. Med **Kontrollera igen** ändrar du Stämmer eller Rättat
+  innan du maskar. När du har bekräftat maskningen hamnar kopian på kaninen och ärendet stängs.
 - En försäljning från länken i inbjudan – ärendet säger "Avgörs i
   årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller
   avvisar den, se [Status för årsrapporten](#status-för-årsrapporten).

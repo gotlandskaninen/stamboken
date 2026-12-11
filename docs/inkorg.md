@@ -223,7 +223,7 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 
 - `kind`: `upload`, `mail` (ett mejl med bilagor) eller `meddelande` (ett mejl utan bilagor);
   `kontroll` för det som avgörs någon annanstans (`ref_type`: ett försäljningsförslag, en köpanmälan,
-  ett foto från årsrapporten, ett [byte av kön](#byte-av-kön-på-en-kanin-med-intyg) eller en
+  ett foto från årsrapporten eller från registreringsdialogen, ett [byte av kön](#byte-av-kön-på-en-kanin-med-intyg) eller en
   [försäljningsbegäran hos genbanksansvarig](#hos-genbanksansvarig)).
 - `herd`: besättningsnumret uppladdaren valde. För ett mejl gissningen från avsändarens adress i
   matrikeln, och `null` (okänd) när adressen inte finns där eller medlemskapet har flera
@@ -305,6 +305,10 @@ se [Hos genbanksansvarig](#hos-genbanksansvarig), bara för den som arbetar post
 }
 ```
 
+Ett foto från årsrapporten eller registreringsdialogen (`kind` `kontroll`, `ref_type` `individual`) har
+också `checked`: `"stammer"`, `"rattat"` eller `null`, från den senaste händelsen `kontrollerad` för
+dokumentet. Andra poster har inte nyckeln.
+
 - `status`: `ny`, `vantar_foralder` (har `waiting_for`), `sparad` (kaninen är sparad men kopian är
   inte gjord), `klar` (kopian är gjord, eller beviset hör till en försäljning) eller `avfardad`
   (klart utan att något sparades).
@@ -314,6 +318,16 @@ se [Hos genbanksansvarig](#hos-genbanksansvarig), bara för den som arbetar post
 - `cert_format`: `null` eller `handskrivet` (det gröna, format 1), `datorskrivet` (format 2),
   `v1_pdf` (utskriven v1-PDF), `intyg_b` (det nya tomma intyget B), `digitalt_v2` (digitalt intyg
   med QR-kod).
+  Formatet skiljer gamla och nya intyg åt vid maskningen (Jonas 2026-12-08), och Flask avgör det
+  (`WHOLE_COPY_FORMATS`). Det nya intyget (`intyg_b`) har inga rutor för säljare och köpare: kopian får
+  vara hela fotot. De digitala formaten (`digitalt_v2` och `v1_pdf`, `DIGITAL_FORMATS`) blir aldrig
+  någon kopia, varken hel eller maskad: det digitala intyget finns redan i Stamboken, och fotot
+  avfärdas (Jonas 2026-12-08, samma regel som `…/spara` i #446). Alla andra format, och ett som inte
+  är angivet, maskas innan kopian syns. Det gäller också foton från årsrapporten och
+  registreringsdialogen. En årsblankett blir aldrig en kopia på en kanin: bara `intyg` maskas.
+  Har dokumentet redan en kopia svarar `PATCH` 409 på ett digitalt format. Genbanksansvarig tar då
+  bort kopian med "Ta bort kopian" i arbetsvyn (`DELETE …/kopia` med formatet), och dokumentet räknas
+  som avfärdat.
 - `rotation`: 0, 90, 180 eller 270 grader medurs, så att intyget står rätt.
 - `straighten`: grader medurs som fotot rätas upp med efter `rotation`, från −15 till 15 med en
   decimal; 0 för ett foto som inte rätats upp. Kopian, tolkningen och utsnittet till uppfödaren
@@ -382,7 +396,8 @@ se [Hos genbanksansvarig](#hos-genbanksansvarig), bara för den som arbetar post
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
   sparar också intygsnumret och individnumret det sparades med (`saved_certificate`, `saved_number`,
   inte i svaret); märkningen gäller bara så länge kaninen har kvar båda. Ett intyg som sparades före version 56 har inget sådant nummer
-  och kan inte märkas.
+  och kan inte märkas. Ett foto som en kanin registrerades från (årsrapportens eller dialogens) sparar det individnummer
+  pappret visar (`paper_number` i registreringen), så att det kan märkas.
 - `individual_genebank_id`: genbanken för kaninen dokumentet är sparat på, där kopian görs om och tas
   bort (se [Maskning](#maskning-och-kopian-på-kaninen)); `null` när dokumentet inte är sparat.
 
@@ -418,8 +433,8 @@ dokument går inte att öppna igen.
 | `overtagen` | `{"from_user": 7}` |
 | `tilldelad` | `{"to_user": 7, "from_user": null}` |
 | `lage` | `{"from": "tagen", "to": "ofullstandig", "note": "Pappersintyget saknas"}`; `note` bara när den gavs, `duplicate_of` vid `dubblett` |
-| `dokument` | `{"document": 31, "fields": ["mask_rects", "rotation"]}` |
-| `sparad` | `{"document": 31, "action": "ny_kanin" \| "pappersintyg", "individual": "G1-2511"}`, eller vid en försäljning `{"document": 31, "action": "overlatelse", "individual": "G1-2111", "herd": "G2", "missing_proof": true}`; `"action": "bevis"` när ett bevis kopplas till en försäljning som redan är registrerad |
+| `dokument` | `{"document": 31, "fields": ["mask_rects", "rotation"]}`; med `dismissed` ändrat också dess värde, `"dismissed": true` eller `false` |
+| `sparad` | `{"document": 31, "action": "ny_kanin" \| "pappersintyg", "individual": "G1-2511"}` (`"attested": true` när medlemmen kryssade i registreringsdialogen att uppgifterna stämmer med pappersintyget), eller vid en försäljning `{"document": 31, "action": "overlatelse", "individual": "G1-2111", "herd": "G2", "missing_proof": true}`; `"action": "bevis"` när ett bevis kopplas till en försäljning som redan är registrerad |
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
@@ -428,7 +443,7 @@ dokument går inte att öppna igen.
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
-| `kopia_borttagen` | `{"document": 31}`; den maskade kopian togs bort (`…/kopia`) |
+| `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`); `format` bara när ett digitalt format skickades med |
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
 | `matrikel_andrad` | `{"falt": ["konto", "epost"], "hoppade": ["telefon"], "submission_id": 12}`; en årsblankett ändrade uppgifter i matrikeln (`falt`) eller hoppade över dem, eftersom matrikeln ändrats efter blankettens datum (`hoppade`). Bara fältnamnen, aldrig värdena |
 
@@ -506,7 +521,7 @@ inskick efter den.
 `warnings` har en rad per bild, i samma form som `documents` i svaret 201 men utan `id`.
 
 Genbanksansvarig och hjälpare i besättningens genbank får notisen `ny_post`, utom uppladdaren
-själv. Ett foto från årsrapporten ger notisen först när kaninen registrerats från det; ett foto som
+själv. Ett foto från årsrapporten eller registreringsdialogen ger notisen först när kaninen registrerats från det; ett foto som
 aldrig kopplas kan skrotas, och uppfödaren får då ladda upp det igen.
 
 **Fel:**
@@ -522,6 +537,30 @@ aldrig kopplas kan skrotas, och uppfödaren får då ladda upp det igen.
 
 Ett fel på en fil stoppar hela inskicket: ingenting sparas.
 
+### `POST /api/v2/individual/intygsfoto?herd=<besättning>`
+
+Registreringsdialogens foto av pappersintyget (#463). En medlem som registrerar en kanin från ett pappersintyg
+måste bifoga ett foto och kryssa i att uppgifterna stämmer med pappersintyget; fotot är en andra källa till samma
+`kontroll`-post som årsrapportens foto (`kind: "kontroll"`, `ref_type: "individual"`, hållen med `ref_data`
+`syfte: "kanin"`), och kön, rensningen (en dag om det aldrig kopplas) och tolkningen är desamma. Genbanksansvarig
+och admin registrerar som förut utan foto (`without_photo_reason`); en medlem som skickar den får 403.
+
+Multipart med fältet `file`, en bild eller en PDF med en sida. Samma kontroller som uppladdningen
+(`certificate_upload_refusal`: demo eller produktion), högst 60 anrop i timmen per konto, och medlemmen ska få
+registrera i besättningen (`may_register`). Svar **201** `{"item_id": 12, "document_id": 31}`; **400** ingen fil eller
+fler än en sida, **403** inte din besättning, **404** besättningen finns inte, **413**, **415**, **422** som för
+uppladdningen, **429**.
+
+Registreringen (`POST /api/v2/individual` och `POST /api/v2/bunny/{id}/promote`) tar sedan `photo_item_id` och
+`attested: true` och kopplar fotot till kaninen i samma transaktion (`bind_report_photo`): posten får `ref_id`, den
+hålls inte längre, dokumentet sparas med kaninen och individnumret pappret visar, händelsen `sparad` får
+`attested: true` och först då får kön notisen. Utan foto på pappersintyg: **400** `field: "photo"`; foto utan kryss:
+**400** `field: "attested"`; foto på digitalt intyg: **400** `field: "photo"`; någon annans, redan kopplat eller
+förbrukat foto: **409** `field: "photo"`, samma svar som för ett foto som inte finns; ett foto som hålls
+för ett köp: **403**. Foto och `without_photo_reason` i samma anrop: **400** `field: "without_photo_reason"`.
+Reglerna gäller bara när en kanin skapas: ett nytt anrop med samma `registration_key` ger den redan
+registrerade kaninen (200) utan att fotot prövas igen.
+
 ## Kön
 
 Alla endpoints från och med det här avsnittet till och med originalet under [Bilderna](#bilderna)
@@ -529,7 +568,7 @@ kräver att anroparen arbetar i kön (annars 403).
 
 ### `GET /api/v2/inkorg`
 
-Kölistan, äldst först (`received_at`). Ett foto från årsrapporten som hålls (`ref_data` `syfte`)
+Kölistan, äldst först (`received_at`). Ett foto från årsrapporten eller dialogen som hålls (`ref_data` `syfte`)
 är inget arbete än och listas inte, och räknas inte i `counts`.
 
 | Parameter | |
@@ -756,9 +795,11 @@ Stamboken (numren tas då bort, se [Dokument](#dokument)).
 | `mask_rects` | `null` eller en lista med högst 20 rektanglar, se [Maskning](#maskning-och-kopian-på-kaninen) |
 | `waiting_for` | `null`, `[]` eller en lista med ett eller två individnummer (till exempel `G1-2431`) som inte finns i Stamboken än |
 | `dismissed` | `true` avfärdar dokumentet (klart utan att något sparas, till exempel ett foto som inte är ett intyg); `false` ångrar det, om inget har sparats från dokumentet och ingen försäljningsbegäran från det har godkänts |
+| `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och inget ändras, så att en flik som laddades före en rättelse inte avfärdar det rättade fotot. Räknas inte som ett fält som ändras |
 
 När dokumentet har en kopia nekas `rotation`, `straighten`, `mask_rects` och `doc_type` (409): kopian görs bara om
-med `…/maskning`. `doc_type` nekas också när något har sparats från dokumentet (en kanin eller en
+med `…/maskning`. Detsamma gäller `cert_format` som byter mellan det nya intyget och ett annat format,
+eftersom kopian då ska maskas eller inte: formatet byts med `…/maskning`, som gör om kopian. `doc_type` nekas också när något har sparats från dokumentet (en kanin eller en
 försäljning). Blir det sista dokumentet avfärdat blir posten `klar`.
 
 **Svar 200:** `{"item": <post i listform>, "document": <dokument>}`.
@@ -766,7 +807,7 @@ försäljning). Blir det sista dokumentet avfärdat blir posten `klar`.
 **Fel:** 400 för ett okänt fält, ett ogiltigt värde, ett nummer som inte går att läsa eller som
 redan finns i Stamboken (`"G1-2111 finns redan i Stamboken."`); 404 när dokumentet inte hör till
 posten; 409 när anroparen inte är handläggare, när kopian är gjord och anropet ändrar `rotation`,
-`straighten`, `mask_rects` eller `doc_type`, eller när typen ändras på ett dokument som något har
+`straighten`, `mask_rects` eller `doc_type` eller byter `cert_format` mellan nytt och gammalt, eller när typen ändras på ett dokument som något har
 sparats från.
 
 **Väntar på förälder.** Saknas en förälder i Stamboken: ange förälderns nummer i `waiting_for`
@@ -840,11 +881,17 @@ handläggare, när `rotation` inte är dokumentets eller när originalet är rad
 
 Ett foto från årsrapporten är jämfört med kaninen som registrerades från det. Kroppen är
 `{"outcome": "stammer"}` eller `{"outcome": "rattat"}` (handläggaren har rättat kaninen efter
-intyget). Dokumentet blir klart, händelsen `kontrollerad` loggas och posten blir `klar` som när
-en vanlig posts sista dokument är klart. Postens detalj har då `registered`: kaninen som den
+intyget). Händelsen `kontrollerad` loggas, men dokumentet blir inte klart och posten stängs inte:
+kopian på kaninen visas först när kön har maskat fotot (Jonas 2026-12-07), och `…/maskning` gör
+kopian, gör dokumentet klart och stänger posten som när en vanlig posts sista dokument är klart. Ett
+foto av ett digitalt intyg maskas aldrig: det avfärdas (`PATCH` `dismissed`), också utan kontroll, och
+det stänger posten. Kontrollen kan göras om innan dess ("Kontrollera igen" i maskningen); den senaste gäller (`checked`
+på dokumentet). En händelse `kanin_rattad` eller `registrering_angrad` på posten efter kontrollen
+(#429: en rättelse av det pappret visar, eller en ångrad registrering) gör fotot okontrollerat igen
+(`CHECK_UNDONE_BY`, `report_checks`). Postens detalj har `registered`: kaninen som den
 registrerades, med samma nycklar som intygsformuläret. "Öppna igen" (`…/lage` till `tagen`) på ett
-sådant foto gör dokumentet oklart igen, så att det kontrolleras på nytt; att vrida det stänger inte
-posten.
+sådant foto gör dokumentet oklart igen; `checked` finns kvar, så arbetsvyn visar maskningen. Är
+originalet raderat svarar "Öppna igen" 409: utan originalet går fotot inte att maska eller se.
 
 **Vem:** handläggaren (posten tagen). Admin, genbanksansvarig och genbankshjälpare i postens
 genbank kan ta posten, som andra poster.
@@ -1275,6 +1322,13 @@ fotot utanför ramen.
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/maskning`
 
 Bekräftar vridningen, upprätningen, rektanglarna och ramen tillsammans och gör kopian av just dem.
+För ett foto från årsrapporten eller registreringsdialogen kommer maskningen efter `…/kontrollerad`:
+arbetsvyn visar den när `checked` är satt, och den stänger posten (ett foto av ett digitalt intyg
+avfärdas i stället, se ovan). Utan en kontroll som gäller svarar
+maskningen 409, också när en genbanksansvarig gör om kopian. Arbetsvyn bekräftar maskningen först
+när fotot har visats. `matches_registry` kräver att dokumentet sparades med både intygsnummer och
+individnummer; ett foto från årsrapporten som sparades före #463 saknar individnumret och kan
+maskas men inte märkas kontrollerat.
 
 ```json
 {"rotation": 90, "straighten": 2.5, "mask_rects": [], "copy_frame": {"x": 0, "y": 0, "w": 1, "h": 0.6667}}
@@ -1286,7 +1340,9 @@ Bekräftar vridningen, upprätningen, rektanglarna och ramen tillsammans och gö
 | `straighten` | vinkeln som rektanglarna och ramen ritades i, från −15 till 15 som i `PATCH`. Krävs när dokumentets `straighten` inte är 0 (400 annars, innan någon kopia görs); utelämnad eller `null` är annars 0 |
 | `mask_rects` | krävs: rektanglarna i bråkdelar av bilden vriden `rotation` + `straighten` grader. Får inte vara `null` |
 | `copy_frame` | valfritt: ramen som kopian beskärs till, i bråkdelar av samma bild, minst 0,1 bred och hög. Utelämnad eller `null`: hela fotot |
-| `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %): intyget visar ingen säljare eller köpare |
+| `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %), utom för det nya intyget (`intyg_b`): intyget visar ingen säljare eller köpare |
+| `cert_format` | valfritt: intygets format, som sparas tillsammans med kopian. Utelämnat: formatet som står på dokumentet. Det är formatet som avgör om kopian får vara hela fotot utan `no_personal_data`. Ett digitalt format (`digitalt_v2`, `v1_pdf`), angivet eller sparat, ger 409 och ingen kopia; en kopia som redan finns står kvar |
+| `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och ingen kopia görs, så att en flik som laddades före en rättelse inte ersätter den rättade kopian |
 | `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde |
 
 Vridningen, vinkeln, rektanglarna och ramen sparas på dokumentet i samma transaktion som kopian görs, också
@@ -1309,13 +1365,13 @@ kaninens genbank lämnar posten till genbanksansvarig.
 Dokumentet blir klart (`status: "klar"`, `has_copy: true`). Är alla dokument i posten klara
 eller avfärdade blir posten `klar`, uppladdaren får notisen `klar` och mejlet `inlasning.klar`, en gång per post: en post som öppnas igen och
 stängs på nytt berättar inte igen.
-Varje anrop loggas som händelsen `kopia`, med `stammer` (`true` eller `false`).
+Varje anrop loggas som händelsen `kopia`, med `stammer` (`true` eller `false`) och `format`.
 
 **Svar 200:** `{"item": <post>, "document": <dokument>}`.
 
 **Fel:** 400 när `rotation` eller `mask_rects` saknas eller är ogiltiga, när `straighten` är ogiltig eller saknas på ett upprätat foto, när `copy_frame` inte ligger
-inom bilden eller är smalare eller lägre än 0,1, eller när `mask_rects` är tom utan `copy_frame` och
-utan `"no_personal_data": true`; 409 när dokumentet inte är ett sparat intyg, anroparen inte får göra
+inom bilden eller är smalare eller lägre än 0,1, när `cert_format` är ogiltigt, eller när `mask_rects` är
+tom utan `copy_frame` och utan `"no_personal_data": true` på något annat än det nya intyget; 409 när `seen_cert_format` inte är det sparade formatet, när dokumentet inte är ett sparat intyg, anroparen inte får göra
 kopian eller originalet är raderat.
 
 ## Bilderna
@@ -1690,7 +1746,8 @@ ska kunna kvittera någons notiser.
     {"id": 12, "status": "klart", "received_at": "2026-11-14T08:01:02+00:00", "herd": "G1", "documents": 2, "individuals": ["G1-2511"],
      "sex_change": null, "exchange": [{"kind": "fraga", "at": "2026-11-15T09:00:00+00:00", "text": "Vilket år?"},
                                       {"kind": "svar", "at": "2026-11-15T12:00:00+00:00", "text": "2025."}],
-     "waiting_for_you": false}
+     "waiting_for_you": false, "dismissed": [{"n": 2, "doc_type": "intyg", "digital": true,
+                                              "text": "Intyg 2: Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte."}]}
   ]
 }
 ```
@@ -1700,10 +1757,13 @@ ska kunna kvittera någons notiser.
 | `mottaget` | Mottaget | `ny` |
 | `under_arbete` | Under arbete | `tagen`, `vantar_foralder`, `hos_genbanksansvarig` |
 | `fragat` | Vi har frågat dig något | `vantar_uppfodare`, `ofullstandig` |
-| `klart` | Klart | `klar` |
+| `klart` | Klart | `klar`, inget dokument avfärdat |
+| `delvis_avfardat` | Delvis avfärdat | `klar`, något men inte alla dokument avfärdade |
+| `avfardat` | Avfärdat | `klar`, alla dokument avfärdade |
 | `avslutat` | Avslutat | `dubblett`, `skrap` |
 
-`individuals` är numren på kaninerna som sparats från inskicket, eller kaninen ett byte av kön gäller;
+`individuals` är numren på kaninerna som sparats från uppladdarens egna dokument i inskicket (inte från
+någon annans svar på posten, Jonas 2026-12-09), eller kaninen ett byte av kön gäller;
 länka till kaninens sida. `sex_change` är ett byte av kön, se
 [Byte av kön](#byte-av-kön-på-en-kanin-med-intyg), annars `null`.
 `exchange` är våra mejl till uppladdaren och uppladdarens egna svar, äldst först: `kind`, `at`
@@ -1714,7 +1774,10 @@ markerades ofullständig, och `svar` är uppladdarens svar.
   ska komma från kontots adress och svara på ett mejl som vi skickade till uppladdaren, till exempel
   från "Svara avsändaren", mejlet om ofullständig post eller påminnelsen. Svaret sparas då som
   uppladdarens (`sender_user`), också när en medlem har samma adress, så att den medlemmens radering
-  inte tar det.
+  inte tar det. Också en länks medlem och en mejlad posts avsändare får `uploader` när de svarar på vårt
+  mejl till dem från den adressen (#463). Bara ett sådant svars dokument räknas som avsändarens i
+  `dismissed`, `individuals` och mejlet `inlasning.klar`; ett gallrat svar har ingen märkning och räknas
+  inte.
 - Andra svar visas inte. Det gäller svar som bara hittades på "(ärende N)", svar från en annan adress
   och svar från tiden före märkningen. En adress kan vara delad, eller ha bytt ägare, så adressen
   ensam avgör inte vems svaret är.
@@ -1726,6 +1789,17 @@ markerades ofullständig, och `svar` är uppladdarens svar.
   Gallringen tar texten och vem som svarade.
 - Svaret har inga fält för namn, handläggare eller adresser. Texten visas som den mejlades, så det
   som handläggaren skrev i frågan syns för uppladdaren.
+- `dismissed` är de avfärdade dokumenten (Jonas 2026-12-09), numrerade i den ordning de kom in, så att
+  uppladdaren ser vilket det gäller: `n`, `doc_type` och `digital`. `digital` är `true` för ett foto
+  av ett digitalt intyg (`cert_format` `digitalt_v2` eller `v1_pdf`). Sidan skriver "Intyg 2:
+  Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte." och utan `digital` bara
+  "Intyg 2: Avfärdat." (för det som inte är ett intyg "Bild 2"); raden står i `text`, och notisen `klar`
+  och mejlet `inlasning.klar` säger detsamma. Ett dokument räknas som avfärdat när det senaste beskedet om det var att det
+  avfärdades (`PATCH` `dismissed`) eller fick sin kopia borttagen (`…/kopia`), och det är klart utan
+  kopia. En inmatad årsblankett och ett foto från årsrapporten som stängdes vid kontrollen före #463
+  är klara men inte avfärdade. Bara uppladdarens egna dokument räknas och numreras: ett foto i någon
+  annans svar på posten visas inte, och inte heller `avfardat` eller `delvis_avfardat` beror på det.
+  Ett köp som anmäldes med foto har inga sådana rader: fotot tittas bara på.
 - `waiting_for_you` är `true` när vi väntar på uppladdarens svar: posten är markerad ofullständig,
   eller den senaste frågan gick till uppladdaren. Sidan ber om ett svar bara då. `fragat` räcker
   inte, eftersom läget är detsamma när frågan gick till uppfödaren.
@@ -1745,7 +1819,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `lamnad` | En post har lämnats till genbanksansvarig | genbanksansvariga i postens genbank |
 | `foralder_inlagd` | Föräldern är inlagd, och posten väntar inte längre | handläggaren |
 | `svar` | Ett svar har kommit in | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare |
-| `klar` | Ditt inskick är klart | uppladdaren; länka till Mina inskick, inte till kön |
+| `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |
 | `kopare_borttagen` | En köpare har tagit bort sina uppgifter | genbanksansvariga i försäljningens genbank, med kaninens nummer i `individual_number` och utan `item_id`; se [Raderingslänken](mejl.md#raderingslänken) |
 | `forsaljning_begard` | En köpare ber dig godkänna en försäljning | kontot för huvudmedlemmen i besättningen som har kaninen (#374), med kaninens nummer och utan `item_id`; länkar till Min besättning |
@@ -1795,8 +1869,13 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
 
 - **`inlasning.klar`** till uppladdaren när posten blir `klar`. Ämnesraden är
   "G1-2511 är inlagd i Stamboken (ärende 12)", "Dina kaniner är inlagda i Stamboken
-  (ärende 12)" eller "Ditt inskick är klart (ärende 12)", och mejlet listar kaninernas nummer
-  och länkar till `/stamboken/inskick`. Öppnas posten igen innan mejlet gått stoppas det; blir
+  (ärende 12)" eller "Ditt inskick är klart (ärende 12)", och mejlet listar numren på kaninerna från
+  uppladdarens egna dokument, som Mina inskick,
+  och länkar till `/stamboken/inskick`. Är något av uppladdarens dokument avfärdat (Jonas
+  2026-12-09) är ämnesraden "Ditt inskick är behandlat (ärende 12)", och mejlet listar
+  kaninerna under "Inlagt i Stamboken:" och sedan samma rader som Mina inskick, till exempel
+  "Intyg 2: Avfärdat. Intyget finns redan digitalt i Stamboken, så fotot behövs inte." Mejlet
+  byggs när det skickas, så det säger hur posten står då. Öppnas posten igen innan mejlet gått stoppas det; blir
   en öppnad post klar igen går ett nytt mejl. En mejlad post har ingen uppladdare: mejlet går
   då till avsändarens adress, utan länken, men bara när Gmail har godkänt avsändaren
   (`sender_authenticated`). Det gäller också de två mejlen nedan.
@@ -2068,8 +2147,13 @@ dokumentet inte hör till den.
 ### `DELETE /api/v2/inkorg/{id}/dokument/{dok}/kopia`
 
 Tar bort dokumentets maskade kopia, till exempel när den är dåligt maskad och originalet är raderat,
-så att `…/maskning` inte kan göra om den. Kopian försvinner från kaninens sida och filen raderas efter
-commit. Händelsen `kopia_borttagen` loggas, utan fritext.
+så att `…/maskning` inte kan göra om den, eller när fotot visar ett digitalt intyg (knappen "Ta bort
+kopian" i arbetsvyn, efter en fråga på sidan). Kopian försvinner från kaninens sida och filen raderas
+efter commit, och dokumentet räknas som avfärdat. Valfri kropp `{"cert_format": "digitalt_v2"}` eller
+`"v1_pdf"` sparar formatet med (400 för ett annat), och dokumentet blir klart, också i en post som
+öppnats igen; är alla dokument klara stängs posten. `seen_cert_format` är formatet som vyn visade som
+sparat: står ett annat format på dokumentet nu (någon har rättat det och gjort om kopian) svarar anropet
+409 och inget tas bort. Händelsen `kopia_borttagen` loggas med formatet, utan fritext.
 
 **Vem:** genbanksansvarig för kaninens genbank och admin, i alla lägen. Bekräftelsen
 (`verified_at`, `verified_by`) tas bort med kopian.

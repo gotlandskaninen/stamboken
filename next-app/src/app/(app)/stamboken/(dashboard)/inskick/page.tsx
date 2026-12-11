@@ -17,6 +17,9 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Mina inskick" };
 
+// Done, also with a dismissed photo: the rabbits registered from it are shown
+const DONE = ["klart", "avfardat", "delvis_avfardat"];
+
 export default async function MinaInskickPage() {
   const demo = parseMode((await cookies()).get(MODE_COOKIE)?.value) === "demo";
   const canRead = !demo || !!process.env.API_TEST_INTERNAL_URL;
@@ -88,7 +91,7 @@ export default async function MinaInskickPage() {
                   </p>
                 )}
                 {!it.sex_change &&
-                  it.status === "klart" &&
+                  DONE.includes(it.status) &&
                   it.individuals.length > 0 && (
                     <p className={styles.individuals}>
                       Inlagd:{" "}
@@ -105,6 +108,11 @@ export default async function MinaInskickPage() {
                       ))}
                     </p>
                   )}
+                {it.dismissed?.map((d) => (
+                  <p key={d.n} className={styles.individuals}>
+                    {d.text}
+                  </p>
+                ))}
                 {!!it.exchange?.length && (
                   <ol className={styles.exchange} aria-label="Frågor och svar">
                     {it.exchange.map((m, i) => (
