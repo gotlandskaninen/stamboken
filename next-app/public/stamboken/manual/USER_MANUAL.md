@@ -64,8 +64,8 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
 
 <!-- route: /auth/sign-in -->
 
-Klicka på **Logga in** uppe till höger på föreningens webbplats. Är du inte inloggad
-kommer du till inloggningssidan.
+Klicka på **Logga in** uppe till höger på föreningens webbplats, på mobilen i menyn. Är
+du inte inloggad kommer du till inloggningssidan.
 Där finns tre sätt att logga in:
 
 - **Med en kod i ett mejl.** Du skriver den e-postadress som står i föreningens
