@@ -200,6 +200,24 @@ describe("SalePanel with a buyer outside the association", () => {
     );
   });
 
+  it("asks no reason for a missing bevis when the document is the bevis, also from 2027 (#501)", async () => {
+    registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
+    panel(found(), false, BEVIS_DATE);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+    );
+    typeEpostBuyer();
+    expect(
+      screen.queryByLabelText(/Varför saknas försäljningsbeviset/),
+    ).toBeNull();
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.click(save());
+    await waitFor(() => expect(registerSale).toHaveBeenCalledTimes(1));
+    expect(registerSale.mock.calls[0][2].buyer).not.toHaveProperty(
+      "no_proof_reason",
+    );
+  });
+
   it("sends the e-mail buyer as notice_only", async () => {
     registerSale.mockResolvedValue({ ok: true, data: { document: doc } });
     panel();

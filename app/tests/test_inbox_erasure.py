@@ -5,8 +5,10 @@ isort:skip_file
 
 import os
 from datetime import date
+from unittest import mock
 
 import utils.database as db  # noqa: E402
+import utils.herd_tracking as herd_tracking  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
 import utils.inbox_purge as purge  # noqa: E402
 import utils.mail as mail  # noqa: E402
@@ -95,6 +97,29 @@ class TestWhoADocumentShows(ErasureTest):
         db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför genbanken")
         _, document = self.proof("GX1")
         self.assertEqual((document.seller_member_id, document.buyer_member_id), (self.seller.id, None))
+
+
+class TestProofNeedsNoReason(ErasureTest):
+    def test_a_proof_is_saved_without_the_reason_a_missing_bevis_needs_from_the_cutoff(self):  # #501
+        db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför genbanken")
+        item, document = self.uploaded()
+        self.client.patch(f"/api/v2/inkorg/{item.id}/dokument/{document.id}", json={"doc_type": "bevis"})
+        buyer = {
+            "notice_only": True,
+            "name": "Köpare Test",
+            "town": "Visby",
+            "postal_address": "Väg 1",
+            "email": "k@example.org",
+        }
+        with mock.patch.object(herd_tracking, "NO_PROOF_REASON_FROM", date(2026, 1, 1)):
+            resp = self.post(
+                f"/{item.id}/dokument/{document.id}/overlat",
+                individual="G1-2111",
+                herd="GX1",
+                date=date.today().isoformat(),
+                buyer=buyer,
+            )
+        self.assertEqual(resp.status_code, 200, resp.get_json())
 
 
 class TestErasePerson(ErasureTest):

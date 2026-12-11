@@ -126,10 +126,12 @@ export function buyerComplete(
   addressRequired: boolean,
   year: number,
   inReport = false,
+  reasonNeeded = true,
 ) {
   const mode = buyerMode(d, year, inReport);
   const named = !!d.name.trim() && !!d.town.trim();
-  const reasoned = year < NO_PROOF_REASON_FROM_YEAR || !!d.no_proof_reason;
+  const reasoned =
+    !reasonNeeded || year < NO_PROOF_REASON_FROM_YEAR || !!d.no_proof_reason;
   if (mode === "utan") return reasoned;
   if (mode === "epost")
     return named && !!d.postal_address.trim() && !!d.email.trim() && reasoned;
@@ -143,10 +145,11 @@ export function buyerPayload(
   d: BuyerDraft,
   year: number,
   inReport = false,
+  reasonNeeded = true,
 ): SaleBuyer {
   const mode = buyerMode(d, year, inReport);
   const reason =
-    year >= NO_PROOF_REASON_FROM_YEAR && d.no_proof_reason
+    reasonNeeded && year >= NO_PROOF_REASON_FROM_YEAR && d.no_proof_reason
       ? { no_proof_reason: d.no_proof_reason }
       : {};
   if (mode === "utan") return { not_recorded: true, ...reason };
@@ -188,6 +191,7 @@ export function BuyerFields({
   errors,
   variant,
   allowUnknownReason = false,
+  reasonNeeded = true,
 }: {
   value: BuyerDraft;
   onChange: (value: BuyerDraft) => void;
@@ -201,6 +205,8 @@ export function BuyerFields({
   variant?: "member";
   /** The genebank manager enters a sale from a paper that does not say why the bevis is missing (#501). */
   allowUnknownReason?: boolean;
+  /** False when a bevis is at hand: the reason explains a missing bevis, so it is not asked (#501). */
+  reasonNeeded?: boolean;
   /** A refusal beside its field: aria-invalid, and the text as the field's description. */
   errors?: Partial<
     Record<
@@ -253,6 +259,7 @@ export function BuyerFields({
     />
   );
   const reasonField = () =>
+    reasonNeeded &&
     year >= NO_PROOF_REASON_FROM_YEAR && (
       <TextField
         select

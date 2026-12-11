@@ -1203,6 +1203,10 @@ def transfer(item_id, document_id):
             item = inbox.lock_item(item_id)
             document = inbox.document_of(item, document_id)
             inbox.require_saving(item, document, user)
+            if document.doc_type == "bevis" and isinstance(buyer, dict):
+                # the proof is at hand, so the seller is not asked why there is none (#501)
+                if (buyer.get("notice_only") or is_not_recorded(buyer)) and not buyer.get("no_proof_reason"):
+                    buyer = {**buyer, "no_proof_reason": "framgar_inte"}
             # A buyer the form filled from the photo (rule 5 b): only while that reading is still the document's.
             if body.get("from_photo") is True and "sale" not in (document.proposal or {}):
                 raise inbox.InboxError(409, "Läsningen har ändrats, fyll i köparen igen.")

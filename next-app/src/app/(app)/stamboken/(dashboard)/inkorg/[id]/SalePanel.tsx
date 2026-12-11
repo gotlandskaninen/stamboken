@@ -180,7 +180,7 @@ export function SalePanel({
         itemId,
         doc.id,
         form.outside && !saleRegistered
-          ? { ...payload, buyer: buyerPayload(buyer, year) }
+          ? { ...payload, buyer: buyerPayload(buyer, year, false, !proof) }
           : payload,
         env,
       );
@@ -288,6 +288,7 @@ export function SalePanel({
                   size="small"
                   addressRequired={addressRequired}
                   allowUnknownReason
+                  reasonNeeded={!proof}
                 />
               )}
             </>
@@ -335,7 +336,7 @@ export function SalePanel({
             (!form.outside && !form.herd.trim()) ||
             (form.outside &&
               !saleRegistered &&
-              !buyerComplete(buyer, addressRequired, year)) ||
+              !buyerComplete(buyer, addressRequired, year, false, !proof)) ||
             (form.outside && (lookupFailed || (proof && !lookedUp)))
           }
         >
