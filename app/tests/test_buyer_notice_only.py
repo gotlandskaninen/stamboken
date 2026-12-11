@@ -250,6 +250,16 @@ class TestSale(NoticeOnlyTest):
             (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [sale.id], [event], reason="Rättelse")
         self.assertEqual(written.no_proof_reason, "framgar_inte")
 
+    def test_a_date_corrected_inside_2027_does_not_make_a_bevis_sale_lack_one(self):  # #501
+        sale = self.sale(NOT_RECORDED, day="2026-12-10")
+        db.HerdTracking.update(buyer_removed=True, herd_tracking_date=date(2027, 3, 1)).where(
+            db.HerdTracking.id == sale.id
+        ).execute()
+        event = {"kind": "TRANSFER", "date": "2027-03-02", "herd": "GX1", "buyer": None}
+        with mock.patch.object(herd_tracking, "_stockholm_today", return_value=date(2027, 4, 1)):
+            (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [sale.id], [event], reason="Rättelse")
+        self.assertIsNone(written.no_proof_reason)
+
     def test_a_proof_buyer_attached_later_drops_the_reason_but_a_notice_buyer_keeps_it(self):  # #501
         sale = self.sale(NOT_RECORDED, day="2026-12-10")
         db.HerdTracking.update(no_proof_reason="ville_inte").where(db.HerdTracking.id == sale.id).execute()

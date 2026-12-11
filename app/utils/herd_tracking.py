@@ -684,7 +684,7 @@ def record_herd_tracking(
             )
             reason = (
                 HerdTracking.select(HerdTracking.no_proof_reason)
-                .where(same_sale, HerdTracking.no_proof_reason.is_null(False))
+                .where(same_sale)
                 .order_by(HerdTracking.id.desc())
                 .scalar()
             )
@@ -1650,6 +1650,8 @@ def _year_end_reason(contact_id, event, replaced):
     """A sale without bevis carried over into 2027 by a corrected date: the form never asked why (#501)."""
     when = event["date"].date() if isinstance(event["date"], datetime) else event["date"]
     if replaced is None or event["buyer"] or event["not_recorded"] or when < NO_PROOF_REASON_FROM:
+        return None
+    if coerce_date(replaced.herd_tracking_date) >= NO_PROOF_REASON_FROM:  # that sale had its reason or its bevis
         return None
     if event["herd"].herd not in OUTSIDE_GENEBANK_HERDS or event["kind"] != "TRANSFER":
         return None

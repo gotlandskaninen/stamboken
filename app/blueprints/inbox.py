@@ -1222,6 +1222,7 @@ def transfer(item_id, document_id):
             lock_individual_for_edit(individual.id)
             latest = current_holder_row(individual.id)
             proven = inbox.proven_sale(item, document, individual, herd, when)
+            reason_before = proven.no_proof_reason if proven is not None else None
             if proven is not None:  # the proof of a sale registered before: nothing to write but its buyer
                 seller = proven.from_herd or individual.origin_herd
                 if not (is_manager_of(user, seller.genebank_id) or grant.allows(user, seller)):
@@ -1265,8 +1266,10 @@ def transfer(item_id, document_id):
                     raise _Refused(problem(400, "Ogiltig försäljning", error))
                 record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant)
                 row = current_holder_row(individual.id)
-            if placeholder and row.no_proof_reason == "framgar_inte" and (proven is None or proven.id == row.id):
-                set_no_proof_reason(row, None)  # the bevis exists, so the history does not say it is missing
+            if placeholder:  # the bevis exists: the placeholder never replaces what the sale had
+                now = HerdTracking.select(HerdTracking.no_proof_reason).where(HerdTracking.id == row.id).scalar()
+                if now != reason_before and now == "framgar_inte":
+                    set_no_proof_reason(row, reason_before)
             inbox.transferred(item, document, user, individual, row, linked=proven is not None)
             if proven is not None and proven.buyer_removed:  # the proof shows a buyer that was erased or purged
                 paths = inbox_purge.erase_buyer_from_document(document.id)  # its other documents went with the buyer
