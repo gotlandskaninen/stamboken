@@ -671,10 +671,20 @@ def record_herd_tracking(
         if contact_fields:
             contact = _buyer_for_sale(contact_fields, user, when, born_on(ind), replaces=holder_contact)
         reason = no_proof_reason_of(buyer) or no_proof_reason
-        if reason is None and holder_contact is not None:  # a buyer kept across Dra tillbaka keeps the sale's reason
+        if reason is None and not contact_fields and (holder_contact is not None or buyer_removed):
+            # Dra tillbaka keeps the sale's reason, whether its buyer is kept or has been erased meanwhile
+            same_sale = (
+                HerdTracking.holder_contact == holder_contact
+                if holder_contact is not None
+                else (
+                    (HerdTracking.individual == individual_id)
+                    & (HerdTracking.herd == target)
+                    & (HerdTracking.herd_tracking_date == when)
+                )
+            )
             reason = (
                 HerdTracking.select(HerdTracking.no_proof_reason)
-                .where(HerdTracking.holder_contact == holder_contact, HerdTracking.no_proof_reason.is_null(False))
+                .where(same_sale, HerdTracking.no_proof_reason.is_null(False))
                 .order_by(HerdTracking.id.desc())
                 .scalar()
             )
@@ -1318,7 +1328,7 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                             if index in pairs and event["buyer"] is None and not event["not_recorded"]
                             else None
                         )
-                        or _year_end_reason(contact, event["date"]),
+                        or _year_end_reason(contact, event, pairs.get(index)),
                     )
             except IntegrityError as exc:  # the carried buyer went (a purge or an erasure) after it was read
                 if _violated_constraint(exc) != "herd_tracking_holder_contact_id_fkey":
@@ -1387,7 +1397,11 @@ def attach_buyer(row, buyer, user):
         raise HerdTrackingInvalid("Köparens namn och ort registreras bara vid försäljning utanför genbanken.")
     contact = _buyer_for_sale(fields, user, row.herd_tracking_date, born_on(row.individual))
     HerdTracking.update(
-        holder_contact=contact, buyer_removed=contact is None, no_proof_reason=no_proof_reason_of(buyer)
+        holder_contact=contact,
+        buyer_removed=contact is None,
+        # the seller's own answer stays while the buyer is still one without a bevis
+        no_proof_reason=no_proof_reason_of(buyer)
+        or (row.no_proof_reason if buyer.get("notice_only") or is_not_recorded(buyer) else None),
     ).where(HerdTracking.id == row.id, HerdTracking.holder_contact.is_null(True)).execute()
     queue_buyer_mails(contact, row)
     return contact
@@ -1632,13 +1646,17 @@ def is_not_recorded(buyer):
     return isinstance(buyer, dict) and {k: v for k, v in buyer.items() if k != "no_proof_reason"} == NOT_RECORDED
 
 
-def _year_end_reason(contact_id, when):
-    """A notice buyer carried over into 2027 by a corrected date: the form never asked why (#501)."""
-    when = when.date() if isinstance(when, datetime) else when
-    if contact_id and when >= NO_PROOF_REASON_FROM:
-        if BuyerContact.select().where(BuyerContact.id == contact_id, BuyerContact.email_notice_only).exists():
-            return "framgar_inte"
-    return None
+def _year_end_reason(contact_id, event, replaced):
+    """A sale without bevis carried over into 2027 by a corrected date: the form never asked why (#501)."""
+    when = event["date"].date() if isinstance(event["date"], datetime) else event["date"]
+    if replaced is None or event["buyer"] or event["not_recorded"] or when < NO_PROOF_REASON_FROM:
+        return None
+    if event["herd"].herd not in OUTSIDE_GENEBANK_HERDS or event["kind"] != "TRANSFER":
+        return None
+    if contact_id is None:
+        return "framgar_inte"
+    notice = BuyerContact.select().where(BuyerContact.id == contact_id, BuyerContact.email_notice_only).exists()
+    return "framgar_inte" if notice else None
 
 
 def set_no_proof_reason(row, reason):

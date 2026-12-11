@@ -241,6 +241,22 @@ class TestSale(NoticeOnlyTest):
             (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [sale.id], [event], reason="Rättelse")
         self.assertEqual((written.holder_contact_id, written.no_proof_reason), (sale.holder_contact_id, "framgar_inte"))
 
+    def test_a_date_corrected_over_the_year_end_gives_a_sale_without_buyer_an_unknown_reason(self):  # #501
+        sale = self.sale(NOT_RECORDED, day="2026-12-10")
+        event = {"kind": "TRANSFER", "date": "2027-01-01", "herd": "GX1", "buyer": NOT_RECORDED}
+        event = {**event, "buyer": None}
+        db.HerdTracking.update(buyer_removed=True).where(db.HerdTracking.id == sale.id).execute()
+        with mock.patch.object(herd_tracking, "_stockholm_today", return_value=date(2027, 1, 2)):
+            (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [sale.id], [event], reason="Rättelse")
+        self.assertEqual(written.no_proof_reason, "framgar_inte")
+
+    def test_a_proof_buyer_attached_later_drops_the_reason_but_a_notice_buyer_keeps_it(self):  # #501
+        sale = self.sale(NOT_RECORDED, day="2026-12-10")
+        db.HerdTracking.update(no_proof_reason="ville_inte").where(db.HerdTracking.id == sale.id).execute()
+        row = db.HerdTracking.get_by_id(sale.id)
+        herd_tracking.attach_buyer(row, NOTICE, self.manager)
+        self.assertEqual(db.HerdTracking.get_by_id(sale.id).no_proof_reason, "ville_inte")
+
     def test_a_correction_to_sold_outside_does_not_carry_the_buyer_over(self):
         sale = self.sale()
         event = {"kind": "TRANSFER", "date": DAY, "herd": "GX1", "buyer": NOT_RECORDED}

@@ -278,8 +278,10 @@ function Body({
       buyerWanted && mode === "epost" && !buyer.email.trim()
         ? "Skriv köparens e-post."
         : null,
+    // a chosen way without a bevis asks for its reason, also over a kept or stored buyer
     reason:
-      buyerWanted &&
+      outside &&
+      !removed &&
       (mode === "epost" || mode === "utan") &&
       ar >= NO_PROOF_REASON_FROM_YEAR &&
       !buyer.no_proof_reason
