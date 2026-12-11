@@ -76,6 +76,7 @@ from utils.herd_tracking import record_herd_tracking, replace_birth_row  # isort
 from utils.herd_tracking import is_manager_of  # isort:skip
 from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, LITTER_SIZE6W_NEGATIVE, RosterAliveExceeds6w  # isort:skip
 from utils.individual_number_v2 import (  # isort:skip
+    MAX_LITTER_NUMBER,
     birth_litter_number,
     suggest_litter_number,
     validate_first_certificate,
@@ -3505,6 +3506,11 @@ def register_birth(form, user_uuid):
         litter_conflicts = []
         if assigned_litter_number is None:  # no free number fits: the renumber the UI offers puts it in order
             assigned_litter_number = _max_litter_number() + 1
+            if assigned_litter_number > MAX_LITTER_NUMBER:
+                return {
+                    "status": "error",
+                    "message": "Inget kullnummer under 32768 passar kullen. Numrera om kullarna.",
+                }
             suggestion = suggest_litter_number(herd_identifier, birth_date_only, exclude_breeding_id=breeding.id)
             litter_conflicts = suggestion["conflicts"] or [{"reason": "litter_order"}]
 
@@ -3530,6 +3536,11 @@ def register_birth(form, user_uuid):
             # serialised by the FOR UPDATE above, so a simultaneous first birth may have
             # claimed our number. Append max+1 and retry, surfacing it as a conflict.
             assigned_litter_number = _max_litter_number() + 1
+            if assigned_litter_number > MAX_LITTER_NUMBER:
+                return {
+                    "status": "error",
+                    "message": "Inget kullnummer under 32768 passar kullen. Numrera om kullarna.",
+                }
             breeding.litter_number = assigned_litter_number
             breeding.save(only=birth_columns)
             litter_conflicts = litter_conflicts or [{"reason": "litter_number_taken"}]

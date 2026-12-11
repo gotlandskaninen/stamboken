@@ -25,6 +25,7 @@ from utils.individual_number_v2 import (
     PAPER_NUMBER_REQUIRED,
     RosterActionError,
     birth_litter_number,
+    free_positions,
     new_litter_number,
     number_check,
     numbered_by_certificate,
@@ -330,15 +331,17 @@ def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):
             if certified >= breeding.litter_size6w
             else None
         )
+    free = free_positions(herd, birth_date, litter_number)  # a gap's number a voided or moved rabbit holds (#490)
+    position = next(iter(free), None)
     return {
-        "suggested": f"{herd.herd}-{birth_date:%y}{litter_number}1",
-        "suggested_position": 1,
+        "suggested": f"{herd.herd}-{birth_date:%y}{litter_number}{position}" if position is not None else None,
+        "suggested_position": position,
         "used_positions": [],
-        "available_positions": list(range(1, HARD_CEILING + 1)),
+        "available_positions": free,
         "current_count": 0,
         "max_count": HARD_CEILING,
         "limited_by": "ceiling",
-        "can_register": True,
+        "can_register": position is not None,
         "certified_count": certified,
         "certified_max_count": breeding.litter_size6w if breeding is not None else None,
         "past_6w": True,

@@ -1598,17 +1598,21 @@ def conflict_extensions(check):
 NUMBER_CONFLICT = "Individnumret på pappersintyget stämmer inte med Stambokens. Inget sparas förrän du väljer."
 
 
-def _free_position(herd, birth_date, litter_number, wanted):
+def free_positions(herd, birth_date, litter_number):
     """
-    The position a new litter's first rabbit takes: the paper's when no rabbit holds that number, else the first free
-    one, or None. A lower litter number may be a gap's (#490), whose numbers a voided or moved rabbit still holds.
+    The positions of a new litter's numbers no rabbit holds, in order. A lower litter number may be a gap's (#490),
+    whose numbers a voided or moved rabbit still holds.
     """
     own = (herd.herd.upper(), f"{birth_date:%y}", litter_number)
     held = Individual.select(Individual.number).where(Individual.number.startswith(f"{herd.herd}-{birth_date:%y}"))
     taken = {parsed[3] for (number,) in held.tuples() if (parsed := parse_number(number)) and parsed[:3] == own}
-    if 1 <= wanted <= HARD_CEILING and wanted not in taken:
-        return wanted
-    return next((p for p in range(1, HARD_CEILING + 1) if p not in taken), None)
+    return [p for p in range(1, HARD_CEILING + 1) if p not in taken]
+
+
+def _free_position(herd, birth_date, litter_number, wanted):
+    """The position a new litter's first rabbit takes: the paper's when it is free, else the first free one, or None."""
+    free = free_positions(herd, birth_date, litter_number)
+    return wanted if wanted in free else next(iter(free), None)
 
 
 def number_to_register(check, resolution):

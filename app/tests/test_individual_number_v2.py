@@ -1076,6 +1076,14 @@ class TestLitterNumberLimits(DatabaseTest):
         db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 3, 1), litter_number=32767)
         self.assertIsNone(new_litter_number(herd, date(2025, 4, 1), lock=False))
 
+    def test_a_birth_past_the_column_is_refused_not_a_500(self):
+        herd = self.herds[0]
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 5, 1), litter_number=32767)
+        june = db.Breeding.create(breeding_herd_id=herd)
+        result = da.register_birth({"id": june.id, "date": "2025-06-01", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual(result["status"], "error", result)
+        self.assertIsNone(db.Breeding.get_by_id(june.id).litter_number)
+
     def test_a_litter_in_another_herd_than_the_callers_is_refused(self):
         """The route checked its rights against one herd; the litter locked is in another: 409, nothing written."""
         litter = db.Breeding.create(breeding_herd_id=self.herds[0], birth_date=date(2025, 3, 1), litter_number=1)

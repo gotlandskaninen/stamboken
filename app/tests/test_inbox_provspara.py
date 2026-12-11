@@ -177,12 +177,13 @@ class TestTheTrialSaysWhatSparaWrites(TrialTest):
         self.assertIn("mor okänd, far okänd", trial["plan"][1])
 
     def test_a_number_the_litter_does_not_give_opens_the_dialog(self):
-        trial = self.trial(self.body(paper_number="G9001-2521"))
+        self.litter("G9001", "G9004-2112", "G9004-2011", date(2025, 3, 1), [])  # kull 1, born before (#490)
+        trial = self.trial(self.body())  # the paper says kull 1
         self.assertEqual(
             trial,
             {
                 "plan": [
-                    "Individnumret på pappret är inte det Stamboken ger. Stamboken ger G9001-2511. "
+                    "Individnumret på pappret är inte det Stamboken ger. Stamboken ger G9001-2521. "
                     "När du sparar öppnas rutan där du väljer."
                 ],
                 "refused": True,

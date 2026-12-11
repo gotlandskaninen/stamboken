@@ -685,6 +685,13 @@ class TestLittersInAnyOrder(NumberCheckMixin, DatabaseTest):
         status, problem = self._register("2024-06-01", "G1-2411")
         self.assertEqual((status, "number_taken" in self._kinds(problem)), (409, True), problem)
 
+    def test_the_suggestion_for_a_new_litter_skips_a_held_position(self):
+        self._rabbit("G1-2411", self._litter(date(2023, 5, 1), 1), voided=True)
+        litter = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2024-03-01"}
+        data = self.client.get("/api/v2/individual/suggest-number", query_string=litter).get_json()
+        self.assertEqual((data["suggested"], data["suggested_position"]), ("G1-2412", 2), data)
+        self.assertNotIn(1, data["available_positions"])
+
     def test_stamboken_offers_a_number_no_rabbit_holds(self):
         """The lowest number that fits is a gap whose G1-2411 a voided rabbit holds: Stamboken offers G1-2412."""
         self._rabbit("G1-2411", self._litter(date(2023, 5, 1), 1), voided=True)
