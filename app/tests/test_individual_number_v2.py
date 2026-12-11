@@ -11,12 +11,15 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
 from utils.individual_number_v2 import (  # noqa: E402
+    RosterActionError,
     _create_individual_record,
     _get_litter_state,
     check_litter_order,
     generate_individual_number,
+    new_litter_number,
     provisional_number,
     renumber_litters,
+    set_litter_number,
     suggest_individual_number,
     suggest_litter_number,
     validate_certificate_allowed,
@@ -1034,6 +1037,51 @@ class TestRegisterBirthAssignsLitterNumber(DatabaseTest):
         self.assertEqual(result["status"], "success", result)
         self.assertFalse(check_litter_order(herd.herd, 2024)["consistent"])
         self.assertIn("litter_number_conflicts", result)
+
+
+class TestRegisterBirthInAnyOrder(DatabaseTest):
+    """#490: a birth (+ Ny kull, Registrera födsel) takes a free number that keeps the year in birth order."""
+
+    def test_a_birth_before_a_numbered_litter_takes_a_free_lower_number(self):
+        herd = self.herds[0]
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 8, 1), litter_number=3, litter_size=4)
+        march, may = db.Breeding.create(breeding_herd_id=herd), db.Breeding.create(breeding_herd_id=herd)
+        r1 = da.register_birth({"id": march.id, "date": "2025-03-01", "litter_size": 4}, self.admin.uuid)
+        r2 = da.register_birth({"id": may.id, "date": "2025-05-01", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual((r1["litter_number"], r2["litter_number"]), (1, 2))
+        self.assertNotIn("litter_number_conflicts", r1)
+        self.assertNotIn("litter_number_conflicts", r2)
+        self.assertTrue(check_litter_order(herd.herd, 2025, allow_gaps=True)["consistent"])
+
+    def test_a_birth_in_a_gap_takes_its_lowest_number(self):
+        herd = self.herds[0]
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 3, 1), litter_number=1, litter_size=4)
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 9, 1), litter_number=6, litter_size=4)
+        june = db.Breeding.create(breeding_herd_id=herd)
+        result = da.register_birth({"id": june.id, "date": "2025-06-01", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual(result["litter_number"], 2)
+        self.assertNotIn("litter_number_conflicts", result)
+
+    def test_a_mating_numbered_by_a_renumber_keeps_its_number_when_it_fits(self):
+        herd = self.herds[0]
+        mating = db.Breeding.create(breeding_herd_id=herd, breed_date=date(2025, 2, 1), litter_number=4)
+        result = da.register_birth({"id": mating.id, "date": "2025-03-03", "litter_size": 4}, self.admin.uuid)
+        self.assertEqual(result["litter_number"], 4)
+
+
+class TestLitterNumberLimits(DatabaseTest):
+    def test_no_number_past_the_column_fits(self):
+        """Kull 32767 born before: the next would be 32768, which a SmallIntegerField cannot hold (#490)."""
+        herd = self.herds[0]
+        db.Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 3, 1), litter_number=32767)
+        self.assertIsNone(new_litter_number(herd, date(2025, 4, 1), lock=False))
+
+    def test_a_litter_in_another_herd_than_the_callers_is_refused(self):
+        """The route checked its rights against one herd; the litter locked is in another: 409, nothing written."""
+        litter = db.Breeding.create(breeding_herd_id=self.herds[0], birth_date=date(2025, 3, 1), litter_number=1)
+        with self.assertRaises(RosterActionError) as refused:
+            set_litter_number(litter.id, 2, herd_id=self.herds[1].id)
+        self.assertEqual((refused.exception.status, db.Breeding.get_by_id(litter.id).litter_number), (409, 1))
 
 
 class TestCreateIndividualRecord(DatabaseTest):

@@ -235,14 +235,18 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         data = self._check(**body, paper_number="G1-2431").get_json()
         self.assertEqual((data["status"], data["stamboken_number"], data["conflicts"]), ("match", "G1-2431", []))
 
-    def test_an_open_mating_takes_the_papers_litter_number_unless_it_has_its_own(self):
+    def test_an_open_mating_takes_the_papers_litter_number_over_its_own(self):
         mating = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2024, 4, 9), **self._parents())
         self._login()
         body = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2024-05-10"}
         data = self._check(**body, paper_number="G1-2431").get_json()
         self.assertEqual((data["status"], data["stamboken_number"]), ("match", "G1-2431"))
-        # a renumber gave the mating a number of its own: it keeps it, the paper is against it, the manager is told
+        # a renumber gave the mating a number of its own: the paper's still wins when it is free and fits (#490)
         db.Breeding.update(litter_number=1).where(db.Breeding.id == mating.id).execute()
+        data = self._check(**body, paper_number="G1-2431").get_json()
+        self.assertEqual((data["status"], data["stamboken_number"]), ("match", "G1-2431"))
+        # a kull 2 born later: the paper's 3 does not fit, the mating keeps its 1, the manager is told
+        self._litter(date(2024, 8, 1), 2)
         data = self._check(**body, paper_number="G1-2431").get_json()
         self.assertEqual((data["stamboken_number"], self._kinds(data)), ("G1-2411", ["litter_missing"]))
         self.assertIn("skicka meddelandet", data["actions"][0]["text"])
@@ -680,6 +684,15 @@ class TestLittersInAnyOrder(NumberCheckMixin, DatabaseTest):
         self.assertEqual(self._registered("2024-03-01"), ("G1-2412", 1))
         status, problem = self._register("2024-06-01", "G1-2411")
         self.assertEqual((status, "number_taken" in self._kinds(problem)), (409, True), problem)
+
+    def test_stamboken_offers_a_number_no_rabbit_holds(self):
+        """The lowest number that fits is a gap whose G1-2411 a voided rabbit holds: Stamboken offers G1-2412."""
+        self._rabbit("G1-2411", self._litter(date(2023, 5, 1), 1), voided=True)
+        status, problem = self._register("2024-03-01", "G1-2441")
+        self.assertEqual((status, problem["stamboken_number"]), (409, "G1-2412"), problem)
+        self.assertIn("use_stamboken_number", problem["choices"])
+        chosen = {"expected_number": "G1-2412", "choice": "use_stamboken_number"}
+        self.assertEqual(self._registered("2024-03-01", "G1-2441", resolution=chosen), ("G1-2412", 1))
 
 
 class TestConcurrentRegistrations(NumberCheckMixin, DatabaseTest):

@@ -75,7 +75,11 @@ from utils.herd_tracking import HerdTrackingError  # isort:skip
 from utils.herd_tracking import record_herd_tracking, replace_birth_row  # isort:skip
 from utils.herd_tracking import is_manager_of  # isort:skip
 from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, LITTER_SIZE6W_NEGATIVE, RosterAliveExceeds6w  # isort:skip
-from utils.individual_number_v2 import suggest_litter_number, validate_first_certificate  # isort:skip
+from utils.individual_number_v2 import (  # isort:skip
+    birth_litter_number,
+    suggest_litter_number,
+    validate_first_certificate,
+)
 from utils.individual_number_v2 import litter_mismatch, parse_number  # isort:skip
 from utils.individual_number_v2 import IndividualNumberConflict, litter_year, lock_herd_year, save_moved_litter  # isort:skip
 from utils.individual_number_v2 import LitterMoveRefused  # isort:skip
@@ -3437,14 +3441,13 @@ def register_birth(form, user_uuid):
     # Assign the stored Breeding.litter_number at birth registration. The mint helper only
     # backfills existing litters in the migration; a brand-new litter would stay
     # NULL and be unpromotable (create/promote require a non-null litter_number).
-    # suggest_litter_number gives the chronological position; when that collides
-    # with a later litter (an out-of-order birth) we append at the end so the birth
-    # still registers, and surface the conflict for an explicit renumber.
+    # The litter takes a free number that keeps its year in birth order, as every way in (#490,
+    # birth_litter_number); when none does (an out-of-order birth) we append at the end so the
+    # birth still registers, and surface the conflict for an explicit renumber.
     #
-    # Fix 1: compute AND save the litter_number INSIDE the transaction, after taking a
-    # FOR UPDATE over this herd/year's Breeding rows (mirroring renumber_litters), so
-    # two concurrent register_birth for the same herd/year are serialised and can't
-    # compute the same number → collide on idx_breeding_herd_year_litter (→ 500).
+    # Fix 1: compute AND save the litter_number INSIDE the transaction, under the herd/year
+    # lock (lock_herd_year), so two concurrent register_birth for the same herd/year are
+    # serialised and can't compute the same number → collide on idx_breeding_herd_year_litter (→ 500).
     birth_date_only = birth_date.date() if isinstance(birth_date, datetime) else birth_date
     herd_identifier = breeding.breeding_herd_id.herd
 
@@ -3467,24 +3470,9 @@ def register_birth(form, user_uuid):
         # The mother's litters first, as RegisterLitter: the dates are decided again under it below.
         if breeding.mother_id is not None:
             lock_mother_litters(breeding.mother_id)
-        # Serialise the herd/year litter-number space before reading it,
-        # deterministic order to avoid deadlocks — mirrors renumber_litters.
+        # Serialise the herd/year litter-number space before reading it, in the global lock order.
         # This litter is in the same ascending lock call even when its breed date falls in another year.
-        list(
-            Breeding.select()
-            .where(
-                (
-                    (Breeding.breeding_herd_id == breeding.breeding_herd_id)
-                    & (
-                        DATABASE.extract_date("year", fn.COALESCE(Breeding.birth_date, Breeding.breed_date + 30))
-                        == birth_date_only.year
-                    )
-                )
-                | (Breeding.id == breeding.id)
-            )
-            .order_by(Breeding.id)
-            .for_update()
-        )
+        lock_herd_year(breeding.breeding_herd_id, birth_date_only.year, also=breeding.id)
         # Then both parents in ONE ascending call, re-read, and the ownership check again:
         # a seller's undo-sale locks the doe and checks for a dependent birth.
         locked = Breeding.get_by_id(breeding.id)
@@ -3511,9 +3499,14 @@ def register_birth(form, user_uuid):
         if date_errors:
             return {"status": "error", "message": ", ".join(date_errors)}
 
-        suggestion = suggest_litter_number(herd_identifier, birth_date_only, exclude_breeding_id=breeding.id)
-        litter_conflicts = suggestion["conflicts"]
-        assigned_litter_number = (_max_litter_number() + 1) if litter_conflicts else suggestion["suggested"]
+        assigned_litter_number = birth_litter_number(
+            locked.breeding_herd_id, birth_date_only, lock=False, mating=locked
+        )  # under the lock above
+        litter_conflicts = []
+        if assigned_litter_number is None:  # no free number fits: the renumber the UI offers puts it in order
+            assigned_litter_number = _max_litter_number() + 1
+            suggestion = suggest_litter_number(herd_identifier, birth_date_only, exclude_breeding_id=breeding.id)
+            litter_conflicts = suggestion["conflicts"] or [{"reason": "litter_order"}]
 
         breeding = locked
         birth_columns = [

@@ -906,7 +906,11 @@ def renumber_litters(
 
 @number_assets.finishing
 def set_litter_number(
-    breeding_id: int, new_litter_number: int, allow_individual_changes: bool = True, expected_rabbits: int | None = None
+    breeding_id: int,
+    new_litter_number: int,
+    allow_individual_changes: bool = True,
+    expected_rabbits: int | None = None,
+    herd_id: int | None = None,
 ) -> dict:
     """Set the litter number for a single breeding, moving its Individuals with it.
 
@@ -924,18 +928,22 @@ def set_litter_number(
         expected_rabbits: the live rabbits whose numbers follow the litter, as the
             caller showed them (#490); another count under the lock raises
             ``RenumberChanged`` and nothing is written.
+        herd_id: the herd the caller checked its rights against; the litter locked in another raises 409.
 
     Returns:
         One change dict (same shape as the ``renumber_litters`` changes entries).
 
     Raises:
         DoesNotExist: the breeding disappeared before the lock was taken.
-        RosterActionError: the litter moved to another herd or year before its lock (409, lock_litter).
+        RosterActionError: the litter moved to another herd or year before its lock (409, lock_litter), or is
+            not in `herd_id`.
         IndividualRenumberNotAllowed: renumber gate (see ``allow_individual_changes``).
         IndividualNumberConflict: a target number is held outside the change set.
     """
     with DATABASE.atomic():
         breeding = lock_litter(breeding_id)  # the year first: the range below reads its other litters
+        if herd_id is not None and breeding.breeding_herd_id_id != herd_id:  # moved before the caller's check held
+            raise RosterActionError(409, "Conflict", "Kullen ändrades samtidigt. Försök igen.")
 
         change = {
             "breeding_id": breeding.id,
@@ -1156,7 +1164,7 @@ def new_litter_number(herd, birth_date, *, lock, exclude=None, wanted=None):
     if lock:
         lock_herd_year(herd, birth_date.year)
     low, high = _number_range(herd, (birth_date, exclude if exclude is not None else float("inf")), exclude)
-    if high is not None and low > high:
+    if (high is not None and low > high) or low > MAX_LITTER_NUMBER:
         return None
     if wanted is not None and low <= wanted <= min(high or MAX_LITTER_NUMBER, MAX_LITTER_NUMBER):
         return wanted
@@ -1184,16 +1192,17 @@ def kept_litter_number(mating, birth_date):
 
 def birth_litter_number(herd, birth_date, *, lock, mating=None, wanted=None):
     """
-    new_litter_number for a litter born on `birth_date`; written on an open `mating` (#352), its own number when it
-    still fits (kept_litter_number), else a fitting one without counting the mating itself. With `lock`, the herd/
-    year rows are locked first.
+    new_litter_number for a litter born on `birth_date`; written on an open `mating` (#352), the paper's `wanted`
+    when it fits (#490), else the mating's own number when it still fits (kept_litter_number), else a fitting one,
+    never counting the mating itself. With `lock`, the herd/year rows are locked first.
     """
-    if mating is not None and (kept := kept_litter_number(mating, birth_date)) is not None:
-        if lock:
-            lock_herd_year(herd, birth_date.year)
-        return kept
+    if lock:
+        lock_herd_year(herd, birth_date.year)
     exclude = mating.id if mating is not None else None
-    return new_litter_number(herd, birth_date, lock=lock, exclude=exclude, wanted=wanted)
+    number = new_litter_number(herd, birth_date, lock=False, exclude=exclude, wanted=wanted)
+    if mating is not None and number != wanted and (kept := kept_litter_number(mating, birth_date)) is not None:
+        return kept
+    return number
 
 
 def number_from_certificate(breeding, paper_number):
@@ -1331,10 +1340,10 @@ def number_check(
                     .order_by(born, Breeding.id)
                     .first()
                 )
-        if litter_number is not None:
-            position = paper[3] if 1 <= paper[3] <= HARD_CEILING else 1
+        position = None if litter_number is None else _free_position(herd, birth_date, litter_number, paper[3])
+        if position is not None:
             stamboken = f"{herd.herd}-{birth_date:%y}{litter_number}{position}"
-        elif unnumbered:
+        elif unnumbered or litter_number is not None:
             unusable = True
     elif breeding is not None and breeding.litter_number is not None and birth_date is not None:
         if individual is not None:
@@ -1587,6 +1596,19 @@ def conflict_extensions(check):
 
 
 NUMBER_CONFLICT = "Individnumret på pappersintyget stämmer inte med Stambokens. Inget sparas förrän du väljer."
+
+
+def _free_position(herd, birth_date, litter_number, wanted):
+    """
+    The position a new litter's first rabbit takes: the paper's when no rabbit holds that number, else the first free
+    one, or None. A lower litter number may be a gap's (#490), whose numbers a voided or moved rabbit still holds.
+    """
+    own = (herd.herd.upper(), f"{birth_date:%y}", litter_number)
+    held = Individual.select(Individual.number).where(Individual.number.startswith(f"{herd.herd}-{birth_date:%y}"))
+    taken = {parsed[3] for (number,) in held.tuples() if (parsed := parse_number(number)) and parsed[:3] == own}
+    if 1 <= wanted <= HARD_CEILING and wanted not in taken:
+        return wanted
+    return next((p for p in range(1, HARD_CEILING + 1) if p not in taken), None)
 
 
 def number_to_register(check, resolution):

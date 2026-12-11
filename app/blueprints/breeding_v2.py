@@ -250,7 +250,11 @@ def update_litter_number(breeding_id):
 
     try:
         result = set_litter_number(
-            breeding_id, new_litter_number, allow_individual_changes=not owner_only, expected_rabbits=expected
+            breeding_id,
+            new_litter_number,
+            allow_individual_changes=not owner_only,
+            expected_rabbits=expected,
+            herd_id=herd.id,
         )
     except DoesNotExist:
         return problem(404, "Not Found", f"Breeding {breeding_id} not found")
