@@ -845,7 +845,9 @@ def trash_sent_copies(gmail, now):
     nor the sweep by age; the first error is raised at the end, for the log. Returns the number trashed.
     """
     trashed, errors = 0, []
-    marked = MailMessage.select(MailMessage.id, MailMessage.next_attempt_at).where(MailMessage.trash_sent_copy)
+    marked = MailMessage.select(MailMessage.id, MailMessage.next_attempt_at, MailMessage.sent_at).where(
+        MailMessage.trash_sent_copy
+    )
     for row in list(marked.order_by(MailMessage.id)):
         try:
             found = [  # every attempt's copy, also one sent under an earlier host name
@@ -857,8 +859,9 @@ def trash_sent_copies(gmail, now):
             errors.append(exc)
             continue
         trashed += len(found)
-        # A mail handed to the relay just as its recipient was forgotten may not have its copy yet: look again.
-        if found or row.next_attempt_at < now - timedelta(days=1):
+        # A mail handed to the relay just as its recipient was forgotten may not have its copy, or its latest one,
+        # yet: look again for a day after the last handoff (or after it was due, if it never went).
+        if max(row.sent_at or row.next_attempt_at, row.next_attempt_at) < now - timedelta(days=1):
             MailMessage.update(trash_sent_copy=False).where(MailMessage.id == row.id).execute()
     try:
         # shortcut: what a person wrote in the mailbox and is that old is read again every night; add a date window

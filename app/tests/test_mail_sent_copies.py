@@ -99,8 +99,10 @@ class TestSentCopies(MailTest):
         self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 2)
         self.assertTrue(self.trashed(copy) and self.trashed(resent))
         self.assertFalse(self.trashed(other) or self.trashed(by_hand))
-        self.assertFalse(db.MailMessage.get_by_id(forgotten).trash_sent_copy)
+        self.assertTrue(db.MailMessage.get_by_id(forgotten).trash_sent_copy)  # Codex r3: a later copy may yet come
         self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 0)  # the trash is never searched: done once
+        mail.trash_sent_copies(self.gmail, self.now + timedelta(days=1, seconds=1))
+        self.assertFalse(db.MailMessage.get_by_id(forgotten).trash_sent_copy)
 
     def test_a_failed_call_leaves_the_mark_for_the_next_night(self):
         row = self.queue()
@@ -161,9 +163,18 @@ class TestSentCopies(MailTest):
         self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 0)
         self.assertTrue(db.MailMessage.get_by_id(row).trash_sent_copy)  # recent: kept for the next night
         copy = self.fake.sent(mail.message_id(row))
-        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now + timedelta(days=1)), 1)
+        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now + timedelta(days=1, hours=1)), 1)
         self.assertTrue(self.trashed(copy))
         self.assertFalse(db.MailMessage.get_by_id(row).trash_sent_copy)
+
+    def test_a_mail_sent_late_is_looked_for_a_day_after_it_went(self):
+        """Codex and Opus r3: due two days before the relay took it, it still gets its next night."""
+        row = self.queue()
+        db.MailMessage.update(next_attempt_at=self.now - timedelta(days=2)).where(db.MailMessage.id == row).execute()
+        mail.send_pending()
+        self.forget(row)
+        self.assertEqual(mail.trash_sent_copies(self.gmail, self.now), 0)
+        self.assertTrue(db.MailMessage.get_by_id(row).trash_sent_copy)
 
     def test_a_mail_with_no_copy_is_let_go_after_a_day(self):
         row = self.queue()  # never sent: cancelled by the forgetting, no copy will come
