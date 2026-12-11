@@ -701,11 +701,16 @@ export function RegisterRabbitDialog({
             () => null,
           )
         : null;
-    if (result?.success) {
-      // the litter's number changed: the paper's check and the suggestion are read again, as after an unlock
+    if (result?.success || (fresh?.success && fresh.data.consistent)) {
+      // the litter's number changed: the paper's check and the suggestion are read again, as after an unlock,
+      // and the position the user chose stays when the litter still has it free
+      const kept = showUnlocked ? selectedPosition : null;
       setNumberCheck(null);
       setLitterVersion((v) => v + 1);
-      void fetchSuggestion();
+      const next = await fetchSuggestion(); // before the registration goes on: it would replace its error
+      if (kept != null && next?.available_positions.includes(kept))
+        setSelectedPosition(kept);
+      else if (kept != null) setUnlocked(false);
     }
     if (
       result?.success &&
