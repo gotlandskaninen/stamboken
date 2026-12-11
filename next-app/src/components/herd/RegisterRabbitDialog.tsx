@@ -329,7 +329,7 @@ export function RegisterRabbitDialog({
     useState<IndividualNumberSuggestion | null>(null);
   // A new litter born before a numbered one gets no suggestion (409); on paper the
   // registration's number check still answers, with what the breeder must do
-  const [litterOrder, setLitterOrder] = useState(false);
+  const [litterOrder, setLitterOrder] = useState<string | null>(null);
   // Lägg till kanin: the parents' open mating that gets the birth (#352), also named on a number conflict
   const [openMating, setOpenMating] =
     useState<IndividualNumberSuggestion["open_mating"]>(undefined);
@@ -386,7 +386,7 @@ export function RegisterRabbitDialog({
     if (litter === null) {
       setSuggestion(null);
       setOpenMating(undefined);
-      setLitterOrder(false);
+      setLitterOrder(null);
       setIsLoadingSuggestion(false);
       return;
     }
@@ -413,13 +413,15 @@ export function RegisterRabbitDialog({
       setSuggestion(result.data);
       setOpenMating(result.data.open_mating);
       setSelectedPosition(result.data.suggested_position);
-      setLitterOrder(false);
+      setLitterOrder(null);
       setError(null);
       return result.data;
     } else {
       setSuggestion(null);
       setOpenMating("openMating" in result ? result.openMating : undefined);
-      setLitterOrder(result.errorTitle === "litter_order_conflict");
+      setLitterOrder(
+        result.errorTitle === "litter_order_conflict" ? result.error : null,
+      );
       setError(result.error);
     }
   }, [rowMode, breedingId, motherNumber, fatherNumber, birthDateIso, t]);
@@ -1662,7 +1664,11 @@ export function RegisterRabbitDialog({
                     value={certificateType}
                     onChange={(e) => {
                       setCertificateType(e.target.value as "paper" | "digital");
-                      if (e.target.value !== "paper") resetPhoto();
+                      if (e.target.value !== "paper") {
+                        resetPhoto();
+                        // it stops a digital registration, and a try on paper cleared the text that says so
+                        if (litterOrder) setError(litterOrder);
+                      }
                     }}
                     label={t("addRabbit.certificate")}
                   >
