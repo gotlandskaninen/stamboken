@@ -388,12 +388,13 @@ senare. Knappen **Registrera kull** är grå tills mor, far, datum och antal är
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
 
-Ändrar du kullens födelsedatum till ett annat år får kullen nästa lediga kullnummer i det
-nya året och kaninerna får nya individnummer. Har någon kanin i kullen intyg gör
-genbanksansvarig ändringen. Bara genbanksansvarig eller administratör kan flytta en kull
-till en annan besättning, och då byts numren på samma sätt. Antal
-födda och antal levande vid sex veckor kan inte sättas lägre än antalet kaniner i
-kullen.
+Ändrar du födelsedatumet till ett annat år för en kull som har kullnummer, får kullen
+nästa kullnummer i det nya året och kaninerna får nya individnummer. Har någon kanin i
+kullen intyg gör genbanksansvarig eller administratör ändringen. Bara genbanksansvarig
+(inom sin genbank) eller administratör kan flytta en kull till en annan besättning, och
+då byts numren på samma sätt. **Antal födda** kan inte sättas lägre än antalet ungar i
+kullistan och registrerade kaniner, och antal levande vid sex veckor inte lägre än
+antalet registrerade kaniner som levde då.
 
 ![Registrera ny kull](ny-kull-mobil.png)
 
@@ -703,9 +704,10 @@ flyttar utan att säljas.
      **Nej, och köparen har ingen e-post: såld utanför genbanken**. Före 2026 frågar
      den i stället **Har köparen e-post?** med **Ja** eller **Nej, såld utanför
      genbanken**, och från 2028 finns bara försäljningsbeviset och ingen fråga.
-   - **Ja**: skriv **Köparens namn**, **Ort** och **Postadress**. Namn och ort måste
-     fyllas i, och postadressen också om du inte är genbanksansvarig eller
-     administratör. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
+   - **Ja** på **Fick köparen försäljningsbeviset?** (och alltid från 2028): skriv
+     **Köparens namn**, **Ort** och **Postadress**. Namn och ort måste fyllas i, och
+     postadressen också om du inte är administratör eller genbanksansvarig för
+     kaninens genbank. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
      telefon så länge köparen har kaninen** och **Köparen har kryssat ja: föreningen får
      kontakta köparen om medlemskap** bara om köparen har sagt ja. Först då visas
      **E-post** och **Telefon**. De är frivilliga. Ge köparen försäljningsbeviset.
@@ -742,21 +744,23 @@ försäljningsbevis** i säljdialogen eller under **Fler åtgärder** på kanine
 finns när du får sälja kaninen och den inte står i GX1/MX1.
 
 1. Kryssa i kaninerna köparen tar under **Kaniner på beviset**. Kaninen du kom från är
-   förvald. Du kan ta med högst 30 av besättningens levande kaniner med nummer. Två
-   kaniner får plats på ett blad, fler blir fler blad.
+   förvald. Du kan ta med högst 30 av besättningens levande kaniner med nummer. Varje
+   bevis rymmer två kaniner, fler blir fler bevis. Skriv ut alla sidor i PDF:en.
 2. Står dina kontaktuppgifter på beviset? Har du inte valt under **Min profil** frågar
    dialogen **Vill du att dina kontaktuppgifter står med på det här beviset?** Svara
    **Ja** eller **Nej**. Är medlemmen en organisation står dess kontaktuppgifter alltid
-   med. För en familjemedlem avgör huvudmedlemmen.
+   med. Säljer en familjemedlem från hushållets besättning avgör huvudmedlemmen.
 3. Svara på **Vet du köparens namn och adress?** Med **Ja** fyller du i **Köparens
    namn**, **Postadress (gata, postnummer och ort)** och, om det finns, **Medl./bes.nr,
    om sådant finns**. Med **Nej** blir det rutor att skriva i för hand.
 4. Svara på **Vet du säljdagen?** Med **Ja** fyller du i **Säljdatum**, med **Nej**
    skriver ni datumet för hand.
 5. Klicka **Ladda ner försäljningsbevis (PDF)** och skriv ut. Köparen kryssar själv i
-   rutorna och skriver sin e-post och telefon, och ni skriver båda under.
+   de rutor hen vill och skriver e-post och telefon bara om hen har kryssat ja. Ni
+   skriver båda under.
 
-Använder köparen Stamboken behövs inget bevis, då registrerar du bara försäljningen.
+Säljer du till köparens besättning i genbanken behövs inget bevis; då registrerar du bara
+försäljningen. En försäljning till GX1/MX1 följer reglerna för säljåret ovan.
 Beviset går inte att skriva ut i testmiljön. Där står "Skriv ut försäljningsbeviset i den
 riktiga Stamboken, inte i testmiljön."
 
@@ -880,8 +884,9 @@ medlemskapets uppgifter.
 - **Försäljningsbevis**: välj om dina kontaktuppgifter ska stå på de försäljningsbevis
   du skriver ut. **Alltid med** eller **Aldrig med** gäller varje gång; har du inte valt
   frågar Stamboken vid varje bevis. Huvudmedlemmen som har familjemedlemmar kan också
-  välja om de får skriva ut besättningens kontaktuppgifter. Kortet visas för den som
-  äger en besättning, är genbanksansvarig eller administratör.
+  välja om de får skriva ut besättningens kontaktuppgifter. Valet gäller dina riktiga
+  bevis, också när du gör det i testmiljön. Kortet visas för den som sköter en
+  besättning, är genbanksansvarig eller administratör.
 - **Intygens kontrollsida**: välj om ditt namn ska stå som **Intygas av** på
   [kontrollsidan](#verifiera-intyg) för intyg som du har utfärdat. Annars står din roll
   där, till exempel "Uppfödaren". Har du inte valt än väljer du med **Visa mitt namn**
@@ -973,7 +978,7 @@ under rubriken. Sidan har fyra flikar.
   hanar), **Utfärdade intyg** och **Kullar i år**.
 - **Pågående dräktigheter** – parningar utan registrerad födsel, med stapel
   "dag N av 31" och beräknat datum. **Alla parningar →** öppnar fliken Kullar och parningar.
-- **Senaste kaninerna** – de fem senast födda. **Alla kaniner →** öppnar fliken
+- **Senaste kaninerna** – upp till fem av besättningens aktiva kaniner, de yngsta först. **Alla kaniner →** öppnar fliken
   Kaniner.
 - **Att göra** – påminnelser: årsrapporten när en runda är öppen och du inte har skickat
   den (märke **Årsrapport**, med året och sista dagen; raden öppnar rapporten), kullar
@@ -1052,8 +1057,8 @@ Allt om en kanin. Adressen är /stamboken/individ/ följt av individnumret.
   [Verifiera intyg](#verifiera-intyg) för intyg som utfärdats i nya Stamboken.
 - **Utfärda digitalt intyg** – under märkena i kortet, för en kanin som varken har
   digitalt intyg eller pappersintyg, om du får utfärda intyg för den. Klicka knappen. Saknar
-  kullen uppgift om antal levande vid sex veckor frågar kortet **Levande i kullen efter
-  6 veckor**. Antalet gäller hela kullen och trycks på intyget. Skriv det och klicka
+  kullen ett bekräftat antal levande vid sex veckor frågar kortet **Levande i kullen efter
+  6 veckor**, också när ett preliminärt tal redan visas. Antalet gäller hela kullen och trycks på intyget. Skriv det och klicka
   **Spara och utfärda intyget**. Är kaninen redan såld finns ingen knapp, för
   intyget skapas före försäljningen. Knappen finns inte i testmiljön.
 - **Identitet** – färg, ögonfärg, klofärg, bukfärg, päls, hårlag och färganteckning.
@@ -1156,7 +1161,7 @@ Korten **Konto** (bild, namn, e-post, märken för dina roller, **Fullständigt 
 **Kontaktuppgifter**, **Publicering i Koharen**, **Personer i medlemskapet**, **Notiser**,
 **Intygens kontrollsida** och **Försäljningsbevis**. **Intygens kontrollsida** visas för
 den som äger en besättning, är genbanksansvarig eller administratör, eller redan visar sitt namn.
-**Försäljningsbevis** visas för den som äger en besättning, är genbanksansvarig eller
+**Försäljningsbevis** visas för den som sköter en besättning, är genbanksansvarig eller
 administratör.
 Saknar kontot medlemspost visas **Konto** och texten "Du har ingen medlemspost
 kopplad till ditt konto." Se [Uppdatera din profil](#uppdatera-din-profil).
@@ -1229,11 +1234,12 @@ Under listan:
   antalet**. Minst en kull krävs för stödet.
 - **Sålda under** året – försäljningarna som finns i Stamboken.
 
-Är du inloggad och säljer en kanin innan du har skickat rapporten, registreras
+Är du inloggad och säljer en kanin innan besättningens rapport är skickad, registreras
 försäljningen direkt. I dialogen fyller du i köparen, kryssar i rutan för att ta bort
 kaninen från din besättning och klickar **Spara försäljningen**. Det gäller huvudmedlem,
-familjemedlem och skötare. I 7 dagar kan du klicka **Ångra** vid försäljningen under
-**Sålda under** året. Rapporterar du via länken i inbjudan och säljer en kanin, väntar
+familjemedlem och skötare. Inom 7 dagar kan du klicka **Ångra** vid försäljningen, om inget
+annat har registrerats på kaninen efteråt. Efter sista dagen, eller när du ändrar en
+skickad rapport, registreras försäljningen först när du skickar. Rapporterar du via länken i inbjudan och säljer en kanin, väntar
 försäljningen på genbanksansvarig.
 Raden visar "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills
 den är godkänd."
@@ -1287,7 +1293,7 @@ nuvarande värdena, bara de två sista siffrorna i kontot. Har medlemmen påbör
 frågar sidan om du vill fortsätta på utkastet eller börja från blanketten. Är besättningen
 redan rapporterad kan du **Arkivera blanketten** eller **Ändra rapporten** med en orsak.
 Orsak krävs också när blanketten kommer efter sista dagen. **Skicka och nästa blankett**
-öppnar nästa pappersblankett i inkorgen, eller inkorgen om det inte finns fler; kvittot stannar kvar när matrikeln ändrades eller när en
+öppnar nästa tillgängliga pappersblankett, eller inkorgen om det inte finns någon; kvittot stannar kvar när matrikeln ändrades eller när en
 ändring hoppades över för att matrikeln ändrats efter blankettens datum.
 
 #### Status för årsrapporten
@@ -1319,7 +1325,7 @@ sidan "Länken gäller inte längre. Har du fått ett nyare mejl från Stamboken
 länken i det.", och under den, när de finns inlagda, namn och telefonnummer att ringa
 för varje ras.
 
-Under det står filtren med antal: **Att ringa**, **Ej svarat** (besättningar utan rapport), ett filter för varje läge som har
+Under det står filtren med antal: **Att ringa**, **Ej svarat** (aktiva besättningar utan skickad rapport), ett filter för varje läge som har
 besättningar (**Påbörjade**, **Ej rapporterade**, **Ingen e-post**, **Blankett inkommen**,
 **Blankett väntar på svar**, **Inskickade**, **Avslutar**) och **Alla**. Valet ligger i
 adressen. **Att ringa** är påbörjade rapporter från två dagar före sista dag för stödet,
@@ -1347,10 +1353,12 @@ december** eller **Låt medlemmen välja igen**.
 
 **Skicka påminnelse** mejlar en påminnelse till huvudmedlemmen. Knappen finns bara för en
 besättning som har en giltig länk och inte har rapporterat, och raden visar när
-påminnelsen skickades. Stamboken skickar också två påminnelser själv, 11 och 2 dagar före
-sista dag för stödet, och efter sista dagen får genbanksansvariga en lista över
-besättningar utan rapport. Saknar en pappersblankett svar för några kaniner får
-huvudmedlemmen ett mejl med en länk till en sida med bara de kaninerna. **Ny länk** och
+påminnelsen skickades. Stamboken skickar också upp till två påminnelser själv, 11 och 2
+dagar före sista dag för stödet, och efter sista dagen får genbanksansvariga en lista
+över besättningar utan rapport. Saknar en inmatad pappersblankett svar för några kaniner
+får huvudmedlemmen ett mejl med en länk till en sida med bara de kaninerna, om
+besättningen har en giltig länk och e-post. En besättning utan e-post följer du upp på
+annat sätt. **Ny länk** och
 **Skicka påminnelse** visas först när besättningen har fått en länk. **Ny länk** på en
 besättning med e-post frågar
 **Den gamla länken slutar gälla. Skicka en ny länk till huvudmedlemmen?**; svarar du ja

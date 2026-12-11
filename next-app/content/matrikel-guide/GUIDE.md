@@ -110,7 +110,8 @@ och för mellerudskanin. För en organisation står organisationens namn under
 
 - **Söka:** skriv namn, e-post eller medlemsnummer i sökrutan och klicka
   **Filtrera**. Skriver du både för- och efternamn hittar du personen, till
-  exempel "Anna Exempel".
+  exempel "Anna Exempel". Träffen är medlemskapets rad, som visar huvudmedlemmens namn;
+  den sökta personen står under **Personer** när du öppnar medlemskapet.
 - **Status:** välj en status i listan och klicka **Filtrera**. **Alla** visar
   alla.
 - **Aktiv besättning:** välj **G – Gotlandskanin** eller **M –
@@ -321,7 +322,8 @@ till sin rad i matrikeln av sig själv.
 
 Med **Koppla besättning** knyter du en besättning som redan finns till
 medlemskapet. Med **Ny besättning** skapar du en ny och kopplar den direkt.
-Knapparna finns under **Besättningar** överst på medlemskapets sida.
+Knapparna finns under **Besättningar** överst på medlemskapets sida. Medlemskapet måste
+ha en huvudmedlem, annars kopplas eller skapas ingen besättning.
 
 | Roll | Koppla besättning | Ny besättning |
 | --- | --- | --- |
