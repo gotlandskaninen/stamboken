@@ -13,11 +13,16 @@ from peewee import JOIN, SQL, Case, fn
 
 import utils.sale_proposal as sale_proposal
 from utils import settings
-from utils.buyer_mail import _membership_current, lock_buyer_addresses, queue_buyer_mails  # pylint: disable=protected-access
+from utils.buyer_mail import (  # pylint: disable=protected-access
+    _membership_current,
+    lock_buyer_addresses,
+    queue_buyer_mails,
+)
 from utils.database import (
     DB_PROXY,
     MEMBERSHIP_OPTIN_FOR,
     AuditLog,
+    Breeding,
     BuyerContact,
     Herd,
     HerdTracking,
@@ -295,8 +300,40 @@ def _delete_under_locks(candidates, eligible, action):
     return delete_buyer_contacts([contact_id for (contact_id,) in still.for_update().tuples()], action)
 
 
+def _follow_birth_dates():
+    """
+    A birth date added or corrected after the sale moves purge_at. Done here, not in every writer of a litter's birth
+    date. A buyer no active sale holds keeps its purge_at (kept across Dra tillbaka).
+    """
+    held = HerdTracking.select(HerdTracking.holder_contact).where(
+        HerdTracking.holder_contact.is_null(False), HerdTracking.voided_at.is_null()
+    )
+    with DB_PROXY.atomic():
+        buyers = BuyerContact.select(BuyerContact.id, BuyerContact.purge_at).where(
+            BuyerContact.eight_year_rule, BuyerContact.id.in_(held)
+        )
+        # Locked first, then the sales read: a correction that moved a date meanwhile has committed by then.
+        stored = dict(buyers.order_by(BuyerContact.id).for_update().tuples())
+        sales = (
+            HerdTracking.select(HerdTracking.holder_contact, HerdTracking.herd_tracking_date, Breeding.birth_date)
+            .join(Individual, on=(Individual.id == HerdTracking.individual))
+            .join(Breeding, JOIN.LEFT_OUTER, on=(Breeding.id == Individual.breeding))
+            .where(HerdTracking.holder_contact.in_(list(stored)), HerdTracking.voided_at.is_null())
+        )
+        due = {}
+        for contact_id, day, born in sales.tuples():
+            at = BuyerContact.purge_at_for(day, born)
+            due[contact_id] = max(at, due.get(contact_id, at))
+        for contact_id, at in due.items():
+            BuyerContact.update(purge_at=at).where(BuyerContact.id == contact_id, BuyerContact.purge_at != at).execute()
+
+
 def purge_expired(now):
-    """Delete buyers when the five years after a sale or the keep window after withdrawal expires."""
+    """
+    Delete buyers past their purge_at: five years after the sale or the rabbit's eighth birthday, whichever is later,
+    or the end of the keep window after withdrawal.
+    """
+    _follow_birth_dates()
     expired = BuyerContact.purge_at <= now
     with DB_PROXY.atomic():
         count, paths = _delete_under_locks(
@@ -356,7 +393,7 @@ def _held_by_dead(individual_ids=None):
 
 def purge_dead(now):
     """
-    A rabbit's buyers go before the five years once its death has stood recorded for 30 days: a death reported by
+    A rabbit's buyers go before purge_at once its death has stood recorded for 30 days: a death reported by
     mistake and cleared within them keeps its buyers. Rechecked under the locks, so a death cleared meanwhile does too.
     """
     candidates = {

@@ -378,11 +378,13 @@ class TestInformationQueued(BuyerMailTest):
         self.assertEqual((len(self.mails()), db.BuyerContact.select().count()), (mails, 0))
 
     def test_a_sale_past_its_five_years_stores_and_mails_no_buyer(self):
+        db.Breeding.update(birth_date=None).execute()  # five years is the whole rule without one (#338)
         event = {"kind": "TRANSFER", "date": OLD, "herd": "GX1", "buyer": {**WITH_EMAIL, "membership_optin": True}}
         (sale,) = correct_herd_tracking(self.rabbit, self.manager, None, [], [event])  # through a correction
         self.assertEqual((sale.holder_contact_id, sale.buyer_removed, self.mails()), (None, True, []))
 
     def test_a_proof_of_a_sale_past_its_five_years_stores_and_mails_no_buyer(self):
+        db.Breeding.update(birth_date=None).execute()  # five years is the whole rule without one (#338)
         sale = record_herd_tracking(self.rabbit, self.gx1, OLD, "TRANSFER", self.manager)
         with db.DB_PROXY.atomic():
             self.assertIsNone(attach_buyer(sale, WITH_EMAIL, self.manager))

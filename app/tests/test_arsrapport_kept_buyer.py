@@ -48,6 +48,7 @@ BUYER_TEXTS = ("Zelda", "Keptbuyer", "Klintehamn", "zelda@example")
 OTHER = {"name": "Ylva Newbuyer", "town": "Slite", "postal_address": "Testgatan 1"}
 KEPT_UNTIL = datetime(2026, 4, 1, tzinfo=STOCKHOLM)  # end_date 30 March, plus the night after it and a day
 SOLD_ON = date(2025, 10, 10)
+SOLD_UNTIL = db.BuyerContact.purge_at_for(SOLD_ON, date(2024, 5, 1))  # the rabbits turn eight (#338)
 PURGE_NIGHT = datetime(2026, 4, 1, 3, 50, tzinfo=STOCKHOLM)  # the first night the kept buyer is due
 EXTENDED = date(2026, 4, 30)  # the round's end_date moved a month on
 EXTENDED_UNTIL = datetime(2026, 5, 2, tzinfo=STOCKHOLM)
@@ -165,7 +166,7 @@ class KeptBuyerTest(ArsrapportTest):
         old, new = sales(self.a)
         self.assertIsNotNone(old.voided_at)
         self.assertEqual((new.holder_contact_id, new.voided_at, new.herd.herd), (contact.id, None, "GX1"))
-        self.assertEqual(db.BuyerContact.get_by_id(contact.id).purge_at, db.BuyerContact.purge_at_for(SOLD_ON))
+        self.assertEqual(db.BuyerContact.get_by_id(contact.id).purge_at, SOLD_UNTIL)
         self.assertEqual(list(contacts()), [contact.id])
         self.assertFalse(db.YearlyReportDraft.select().exists())
         # The seller never reads the buyer back: the view, the receipt, its PDF and its mail.
@@ -505,7 +506,7 @@ class KeptBuyerTest(ArsrapportTest):
         self.assertEqual(contacts(), {contact.id: datetime(2026, 5, 2, tzinfo=STOCKHOLM)})
         self.ok(self.resent())  # linked again: a later change of the round leaves it at five years
         arsrapport.save_round(2025, self.admin, end_date=date(2026, 5, 15))
-        self.assertEqual(contacts(), {contact.id: db.BuyerContact.purge_at_for(SOLD_ON)})
+        self.assertEqual(contacts(), {contact.id: SOLD_UNTIL})
 
     def test_round_update_moves_kept_buyer_and_codes(self):  # Codex P1: the old route is closed
         contact, _ = self.sold_and_withdrawn()
@@ -530,7 +531,7 @@ class KeptBuyerTest(ArsrapportTest):
             sale.voided_operation_id, db.User.get_by_id(self.manager.id), "Fel tillbakadragning"
         )
         self.assertEqual([row.id for row in sales(self.a, active=True)], [sale.id])
-        self.assertEqual(contacts(), {contact.id: db.BuyerContact.purge_at_for(SOLD_ON)})
+        self.assertEqual(contacts(), {contact.id: SOLD_UNTIL})
 
     def test_contact_fields_need_tick(self):  # through the report: BuyerFields' rule on the server
         email_only = {**OTHER, "email": "xena@example.invalid"}
@@ -762,7 +763,7 @@ class KeptBuyerTest(ArsrapportTest):
         results = self.race(arsrapport, "drop_kept_buyers", self.resubmit(), self.purge())
         self.assertEqual(results, {"first": True, "second": 0})
         self.assertEqual([sale.holder_contact_id for sale in sales(self.a, active=True)], [contact.id])
-        self.assertEqual(contacts(), {contact.id: db.BuyerContact.purge_at_for(SOLD_ON)})
+        self.assertEqual(contacts(), {contact.id: SOLD_UNTIL})
 
     def test_purge_waits_for_an_undo_of_the_withdraws_void(self):  # no deadlock through ON DELETE SET NULL
         contact, _ = self.sold_and_withdrawn()
@@ -777,7 +778,7 @@ class KeptBuyerTest(ArsrapportTest):
         results = self.race(herd_tracking, "_unvoid_rows", undo, self.purge())
         self.assertEqual(results, {"first": [self.a.id], "second": 0})
         self.assertEqual([row.id for row in sales(self.a, active=True)], [sale.id])
-        self.assertEqual(contacts(), {contact.id: db.BuyerContact.purge_at_for(SOLD_ON)})
+        self.assertEqual(contacts(), {contact.id: SOLD_UNTIL})
 
     def test_purge_spares_a_kept_buyer_of_a_round_extended_meanwhile(self):
         contact, _ = self.sold_and_withdrawn()
@@ -805,7 +806,7 @@ class KeptBuyerTest(ArsrapportTest):
         contact, _ = self.sold_and_withdrawn()
         results = self.race(arsrapport, "drop_kept_buyers", self.resubmit(), self.extend())
         self.assertEqual(results, {"first": True, "second": EXTENDED})
-        self.assertEqual(contacts(), {contact.id: db.BuyerContact.purge_at_for(SOLD_ON)})
+        self.assertEqual(contacts(), {contact.id: SOLD_UNTIL})
 
     def test_end_date_moved_during_a_resubmission_that_links_buyers_against_id_order(self):  # Codex P2, finding 3
         # b's buyer first and a's on Ändra: Skicka links a's (the higher id) before b's, against the buyers' id order
@@ -828,7 +829,7 @@ class KeptBuyerTest(ArsrapportTest):
 
         results = self.race(individual_commands, "record_herd_tracking", resubmit, self.extend())
         self.assertEqual(results, {"first": True, "second": EXTENDED})
-        self.assertEqual(contacts(), dict.fromkeys(kept, db.BuyerContact.purge_at_for(SOLD_ON)))
+        self.assertEqual(contacts(), dict.fromkeys(kept, SOLD_UNTIL))
 
     def test_end_date_moved_during_the_invitations(self):  # Codex P2, finding 6: the job takes the round row first
         # G9000 is newer than G9001 but first in the job's herd order, and G9001's code is the older: the job revokes

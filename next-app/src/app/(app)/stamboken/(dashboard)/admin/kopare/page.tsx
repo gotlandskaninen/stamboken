@@ -43,7 +43,8 @@ export default async function BuyersPage({
       <p className={ds["ad-hint"]}>
         Köpare utanför föreningen och kaninerna de har köpt. Varje försäljning
         har sin egen köpare, också när samma person köpt flera. Varje köpare du
-        ser loggas. Namn och ort sparas i fem år efter försäljningen. E-post och
+        ser loggas. Namn och ort sparas tills kaninen är åtta år och minst fem
+        år efter försäljningen, för äldre registreringar i fem år. E-post och
         telefon finns bara om köparen har samtyckt.
       </p>
       <form

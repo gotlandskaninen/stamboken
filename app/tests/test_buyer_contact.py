@@ -348,6 +348,11 @@ class TestRegistration(BuyerBase):
 class TestSaleOlderThanFiveYears(BuyerBase):
     """A buyer whose five years from the sale have passed is never stored: the sale is marked removed."""
 
+    def setUp(self):
+        super().setUp()
+        # no birth date: five years from the sale is the whole rule (#338)
+        db.Breeding.update(birth_date=None).where(db.Breeding.id == self.rabbit.breeding_id).execute()
+
     def assertNoBuyer(self, sale):
         sale = db.HerdTracking.get_by_id(sale.id)
         self.assertEqual((sale.herd.herd, sale.holder_contact_id, sale.buyer_removed), ("GX1", None, True))
@@ -1373,6 +1378,7 @@ class TestQueueProofOfARegisteredSale(ErasureTest):
         self.assertEqual(self.client.get(f"/api/v2/inkorg/{item.id}/kanin/G1-2111/forsaljningar").status_code, 403)
 
     def test_the_buyer_on_a_proof_of_a_sale_older_than_five_years_is_not_stored(self):
+        db.Breeding.update(birth_date=None).execute()  # five years is the whole rule without one (#338)
         gx1 = db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför genbanken")
         rabbit = db.Individual.get(db.Individual.number == "G1-2111")
         sale = record_herd_tracking(rabbit, gx1, OLD, "TRANSFER", self.manager)  # legacy, no buyer
@@ -1612,3 +1618,60 @@ class TestLockOrder(PurgeTest):
         self.assertTrue(_items_locked_before_the_rabbit(statements))
         self.assertIsNone(db.BuyerContact.get_or_none(db.BuyerContact.id == sale.holder_contact_id))
         self.assertFalse(self.exists(document.original_path))  # removed after the route's commit
+
+
+class TestKeptUntilTheRabbitIsEight(BuyerBase):
+    """#338: until the rabbit is eight, and at least five years from the sale. RABBIT is born 2021-02-01."""
+
+    def _born(self, day):
+        db.Breeding.update(birth_date=day).where(db.Breeding.id == self.rabbit.breeding_id).execute()
+
+    def _purge_day(self):
+        contact = db.BuyerContact.get()
+        return contact.purge_at.astimezone(ZoneInfo("Europe/Stockholm")).date()
+
+    def test_a_rabbit_sold_young_keeps_its_buyer_until_it_is_eight(self):
+        born = SALE - timedelta(days=60)
+        self._born(born)
+        self._sale()
+        eight = db.BuyerContact.purge_at_for(SALE, born)
+        self.assertEqual(self._purge_day(), eight.date())
+        self.assertGreater(eight, db.BuyerContact.purge_at_for(SALE))
+        self.assertEqual(buyer_contact.purge_expired(eight - timedelta(minutes=1)), 0)
+        self.assertEqual(buyer_contact.purge_expired(eight), 1)
+
+    def test_a_rabbit_sold_old_keeps_its_buyer_five_years(self):
+        self._born(date(SALE.year - 6, 3, 1))
+        self._sale()
+        self.assertEqual(self._purge_day(), db.BuyerContact.purge_at_for(SALE).date())
+
+    def test_a_rabbit_without_a_birth_date_keeps_its_buyer_five_years(self):
+        self._born(None)
+        self._sale()
+        self.assertEqual(self._purge_day(), db.BuyerContact.purge_at_for(SALE).date())
+
+    def test_a_buyer_stored_before_the_rule_keeps_five_years_also_when_corrected(self):
+        self._born(SALE - timedelta(days=60))
+        sale = self._sale()
+        five = db.BuyerContact.purge_at_for(SALE)
+        db.BuyerContact.update(eight_year_rule=False, purge_at=five).execute()
+        event = {"kind": "TRANSFER", "date": SALE_DATE, "herd": "GX1", "buyer": OTHER}
+        correct_herd_tracking(self.rabbit, self.manager, None, [sale.id], [event], "Fel köpare")
+        contact = db.BuyerContact.get()
+        self.assertEqual((contact.name, contact.eight_year_rule), (OTHER["name"], False))
+        self.assertEqual(self._purge_day(), five.date())
+        self.assertEqual(buyer_contact.purge_expired(five), 1)
+
+    def test_a_birth_date_corrected_after_the_sale_counts(self):
+        self._born(None)
+        self._sale()
+        born = SALE - timedelta(days=60)
+        self._born(born)
+        self.assertEqual(buyer_contact.purge_expired(db.BuyerContact.purge_at_for(SALE)), 0)
+        self.assertEqual(self._purge_day(), db.BuyerContact.purge_at_for(SALE, born).date())
+
+    def test_a_sale_more_than_five_years_old_of_a_young_rabbit_is_stored(self):
+        self._born(date.fromisoformat(OLD) - timedelta(days=60))
+        response = self._sell(buyer=BUYER, date=OLD)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(db.BuyerContact.select().count(), 1)
