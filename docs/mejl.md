@@ -478,7 +478,8 @@ dagar. Jobbet finns bara med `INLASNING_GMAIL=on` ([inkorg-gmail.md](inkorg-gmai
   märks med `trash_sent_copy` i samma transaktion, och jobbet söker fram kopian på radens
   `Message-ID`, med dagens värdnamn och värdnamnen i `LINK_HOSTS`. Jobbet söker igen varje
   natt tills ett dygn har gått sedan mejlet senast lämnades till reläet (`sent_at`), eller
-  sedan det blev aktuellt om det aldrig gick. Har mejlet lämnats just när mottagaren
+  sedan mottagaren glömdes om mejlet då låg i kön eller var på väg (då sparas inget
+  `sent_at`). Har mejlet lämnats just när mottagaren
   glömdes kan kopian, eller den senaste kopian, saknas i sökningen den första natten. Med Gmail påslaget väntar
   `purge_old_mail` med en märkt rad tills kopian är borta. Mejl som gick ut och glömde sin
   mottagare före version 68 märktes vid uppgraderingen. Mejl till en ansökan eller en gammal

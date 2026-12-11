@@ -5501,15 +5501,24 @@ def migrate_67_to_68():
     with DATABASE.atomic():
         if "trash_sent_copy" not in {c.name for c in DATABASE.get_columns("mail_message")}:
             DATABASE.execute_sql("ALTER TABLE mail_message ADD COLUMN trash_sent_copy BOOLEAN NOT NULL DEFAULT false")
+        orphans = [
+            "recipient_kind = 'application' AND NOT EXISTS"
+            " (SELECT 1 FROM member_application WHERE member_application_id = recipient_id)"
+        ]
+        if "member_change_request" in DATABASE.get_tables():  # an early dev 51 gets it from the repair after this
+            orphans.append(
+                "recipient_kind = 'email_change_old' AND NOT EXISTS"
+                " (SELECT 1 FROM member_change_request WHERE id = recipient_id AND CAST(value AS TEXT) <> '{}')"
+            )
         DATABASE.execute_sql(
-            "UPDATE mail_message SET address_hash = NULL, dedupe_key = NULL WHERE (recipient_kind = 'application'"
-            " AND NOT EXISTS (SELECT 1 FROM member_application WHERE member_application_id = recipient_id))"
-            " OR (recipient_kind = 'email_change_old' AND NOT EXISTS (SELECT 1 FROM member_change_request"
-            " WHERE id = recipient_id AND CAST(value AS TEXT) <> '{}'))"
+            "UPDATE mail_message SET address_hash = NULL, dedupe_key = NULL WHERE "
+            + " OR ".join(f"({orphan})" for orphan in orphans)
         )
-        DATABASE.execute_sql(  # sent_at: also one sent, then retried and cancelled
-            "UPDATE mail_message SET trash_sent_copy = true"
-            " WHERE (status IN ('sent', 'bounced') OR sent_at IS NOT NULL) AND address_hash IS NULL"
+        # sent_at: also one sent, then retried and cancelled; the reason: one the forgetting cut off in flight,
+        # which may have reached the relay without its sent_at
+        DATABASE.execute_sql(
+            "UPDATE mail_message SET trash_sent_copy = true WHERE (status IN ('sent', 'bounced')"
+            " OR sent_at IS NOT NULL OR last_error = 'mottagaren är raderad') AND address_hash IS NULL"
             " AND NOT (recipient_kind = 'member' AND EXISTS (SELECT 1 FROM member WHERE member_id = recipient_id"
             " AND NOT (first_name = 'Borttagen' AND last_name = 'person')))"
         )

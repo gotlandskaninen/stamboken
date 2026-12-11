@@ -229,6 +229,10 @@ class TestSentCopies(MailTest):
         db.MailMessage.update(address_hash=None).where(db.MailMessage.id.in_([forgotten, logged, retried])).execute()
         db.MailMessage.update(status="logged", sent_at=None).where(db.MailMessage.id == logged).execute()
         db.MailMessage.update(status="cancelled").where(db.MailMessage.id == retried).execute()  # Codex r3
+        cut = self.queue("g@example.org")  # Codex r4: cut off in flight by the forgetting, no sent_at
+        db.MailMessage.update(
+            status="cancelled", sent_at=None, address_hash=None, last_error="mottagaren är raderad"
+        ).where(db.MailMessage.id == cut).execute()
         # Codex and Opus r3: purged before the purge called forget_recipient, its hash still there
         db.MemberApplication.delete().where(
             db.MemberApplication.id == db.MailMessage.get_by_id(purged).recipient_id
@@ -264,7 +268,7 @@ class TestSentCopies(MailTest):
                 status="sent",
                 attempts=1,
             ).id
-        forgotten = {forgotten, retried, purged, old_address, rows[9101]}
+        forgotten = {forgotten, retried, cut, purged, old_address, rows[9101]}
         db.DATABASE.execute_sql("ALTER TABLE mail_message DROP COLUMN trash_sent_copy")
         rewind_migrations(68)
         db.check_migrations()
