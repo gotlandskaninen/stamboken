@@ -26,8 +26,6 @@ interface NumberConflictDialogProps {
   check: NumberCheck;
   /** "Pappret rättas": register again with Stamboken's number. */
   onUseStambokenNumber: () => void;
-  /** A new litter takes the paper's litter number: register again with the paper's number (#490). */
-  onUsePaperLitter?: () => void;
   onClose: () => void;
   isSaving: boolean;
 }
@@ -41,7 +39,6 @@ interface NumberConflictDialogProps {
 export function NumberConflictDialog({
   check,
   onUseStambokenNumber,
-  onUsePaperLitter,
   onClose,
   isSaving,
 }: NumberConflictDialogProps) {
@@ -49,24 +46,8 @@ export function NumberConflictDialog({
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [paperIsRight, setPaperIsRight] = useState(false);
-  // the choice being saved, so only its button spins
-  const [chosen, setChosen] = useState<"stamboken" | "paperLitter" | null>(
-    null,
-  );
-  const spinner = (choice: typeof chosen) =>
-    isSaving && chosen === choice ? (
-      <CircularProgress size={16} color="inherit" />
-    ) : null;
   const [copied, setCopied] = useState<number | null>(null);
   const canUseStamboken = check.choices.includes("use_stamboken_number");
-  // The paper says a higher litter than the year's next, and none is born later: the new litter may take it
-  const paperLitter =
-    onUsePaperLitter && check.choices.includes("use_paper_litter_number")
-      ? check.paper_litter_number
-      : undefined;
-  const nextLitter = Number(
-    check.conflicts.find((c) => c.kind === "litter_missing")?.stamboken,
-  );
 
   const copy = async (index: number, message: string) => {
     try {
@@ -132,51 +113,18 @@ export function NumberConflictDialog({
           {!paperIsRight && (
             <>
               <Alert severity="info">{t("numberConflict.nothingSaved")}</Alert>
-              {paperLitter != null && (
-                <Box>
-                  <Typography variant="body1" sx={{ mb: 1 }}>
-                    {t(
-                      `numberConflict.${paperLitter - 1 === nextLitter ? "paperLitterQuestionOne" : "paperLitterQuestion"}`,
-                      {
-                        paper: paperLitter,
-                        from: nextLitter,
-                        to: paperLitter - 1,
-                      },
-                    )}
-                  </Typography>
-                  <Button
-                    variant="outlined"
-                    fullWidth
-                    onClick={() => {
-                      setChosen("paperLitter");
-                      onUsePaperLitter?.();
-                    }}
-                    disabled={isSaving}
-                    startIcon={spinner("paperLitter")}
-                  >
-                    {t("numberConflict.usePaperLitter", { paper: paperLitter })}
-                  </Button>
-                  <Typography
-                    variant="caption"
-                    sx={{ color: "text.secondary" }}
-                  >
-                    {t("numberConflict.usePaperLitterHelp", {
-                      number: check.paper_number,
-                    })}
-                  </Typography>
-                </Box>
-              )}
               {canUseStamboken && check.stamboken_number && (
                 <Box>
                   <Button
                     variant="outlined"
                     fullWidth
-                    onClick={() => {
-                      setChosen("stamboken");
-                      onUseStambokenNumber();
-                    }}
+                    onClick={onUseStambokenNumber}
                     disabled={isSaving}
-                    startIcon={spinner("stamboken")}
+                    startIcon={
+                      isSaving ? (
+                        <CircularProgress size={16} color="inherit" />
+                      ) : null
+                    }
                   >
                     {t("numberConflict.useStamboken")}
                   </Button>

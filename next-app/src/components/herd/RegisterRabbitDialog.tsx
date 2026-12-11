@@ -1578,12 +1578,6 @@ export function RegisterRabbitDialog({
               choice: "use_stamboken_number",
             })
           }
-          onUsePaperLitter={() =>
-            handleSubmit({
-              expected_number: conflict.paper_number,
-              choice: "use_paper_litter_number",
-            })
-          }
           onClose={() => setConflict(null)}
         />
       )}

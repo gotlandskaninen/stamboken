@@ -228,43 +228,35 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         right = self._check(**body, paper_number="G1-2542").get_json()
         self.assertEqual((right["status"], right["stamboken_number"]), ("match", "G1-2542"))
 
-    def test_a_new_litter_is_offered_the_papers_higher_litter_number(self):
-        """No litter of the year in Stamboken, the paper says kull 3: the litter may take 3 (#490)."""
+    def test_a_new_litter_takes_the_papers_higher_litter_number(self):
+        """No litter of the year in Stamboken, the paper says kull 3: 3 is free and fits, so it matches (#490)."""
         self._login()
         body = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2024-05-10"}
         data = self._check(**body, paper_number="G1-2431").get_json()
-        self.assertEqual(
-            (data["stamboken_number"], self._kinds(data), data["choices"], data["paper_litter_number"]),
-            ("G1-2411", ["litter_missing"], ["use_paper_litter_number", "use_stamboken_number", "paper_is_right"], 3),
-        )
-        # what to do when the paper is right does not promise Stamboken's number
-        self.assertNotIn("G1-2411", data["actions"][0]["text"])
-        self.assertIn("Klicka Registrera igen och välj Ja, ge kullen nummer 3", data["actions"][0]["text"])
-        self.assertEqual((data["actions"][0]["manager_message"], data["actions"][0]["self_service"]), (None, None))
+        self.assertEqual((data["status"], data["stamboken_number"], data["conflicts"]), ("match", "G1-2431", []))
 
     def test_an_open_mating_takes_the_papers_litter_number_unless_it_has_its_own(self):
         mating = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2024, 4, 9), **self._parents())
         self._login()
         body = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2024-05-10"}
         data = self._check(**body, paper_number="G1-2431").get_json()
-        self.assertEqual((data["choices"][0], data["paper_litter_number"]), ("use_paper_litter_number", 3))
-        # a renumber gave the mating a number of its own: the paper's is not offered, the manager is told
+        self.assertEqual((data["status"], data["stamboken_number"]), ("match", "G1-2431"))
+        # a renumber gave the mating a number of its own: it keeps it, the paper is against it, the manager is told
         db.Breeding.update(litter_number=1).where(db.Breeding.id == mating.id).execute()
         data = self._check(**body, paper_number="G1-2431").get_json()
-        self.assertNotIn("use_paper_litter_number", data["choices"])
+        self.assertEqual((data["stamboken_number"], self._kinds(data)), ("G1-2411", ["litter_missing"]))
         self.assertIn("skicka meddelandet", data["actions"][0]["text"])
         self.assertIn("kull 3 år 2024", data["actions"][0]["manager_message"])
 
-    def test_the_papers_litter_number_is_not_offered_below_the_next_or_with_other_conflicts(self):
+    def test_a_taken_or_another_years_paper_number_is_a_conflict(self):
         self._litter(date(2024, 1, 5), 1)
         self._litter(date(2024, 2, 1), 2)
         self._login()
         body = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2024-05-10"}
-        for paper in ("G1-2421", "G1-2551"):  # a lower litter number; another year
+        for paper, kind in (("G1-2421", "litter_missing"), ("G1-2551", "year")):  # kull 2 is taken; another year
             with self.subTest(paper=paper):
                 data = self._check(**body, paper_number=paper).get_json()
-                self.assertNotIn("use_paper_litter_number", data["choices"])
-                self.assertNotIn("paper_litter_number", data)
+                self.assertEqual((data["status"], kind in self._kinds(data)), ("conflict", True))
 
     def test_missing_litter_born_before_a_numbered_one_is_litter_order(self):
         self._litter(date(2025, 8, 1), 1)
@@ -487,17 +479,11 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
             ("G1-2532", 3),
         )
 
-    def test_a_new_litter_takes_the_papers_litter_number_when_chosen(self):
-        """The paper says kull 3 and the year has none: Ja gives the litter 3 and the rabbit the paper's number."""
+    def test_a_new_litter_takes_the_papers_litter_number(self):
+        """The paper says kull 3 and the year has none: the litter gets 3 and the rabbit the paper's number."""
         self._login()
         body = {**self._body(), "breeding_id": None, "birth_date": "2024-06-20", "litter_size": 5}
         body.update(mother="G1-1911", father="G2-1711", paper_number="G1-2433")
-        before = self._written()
-        stale = {"expected_number": "G1-2413", "choice": "use_paper_litter_number"}
-        response = self.client.post(CREATE, json={**body, "resolution": stale})
-        self.assertEqual((response.status_code, response.get_json()["paper_litter_number"]), (409, 3))
-        self.assertEqual(self._written(), before)
-        body["resolution"] = {"expected_number": "G1-2433", "choice": "use_paper_litter_number"}
         response = self.client.post(CREATE, json=body)
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(
@@ -516,7 +502,6 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
         self._login()
         body = {**self._body(), "breeding_id": None, "birth_date": "2024-06-20", "litter_size": 5}
         body.update(mother="G1-1911", father="G2-1711", paper_number="G1-2433")
-        body["resolution"] = {"expected_number": "G1-2433", "choice": "use_paper_litter_number"}
         response = self.client.post(CREATE, json=body)
         self.assertEqual(response.status_code, 201, response.get_json())
         born = (response.get_json()["breeding"]["id"], db.Breeding.get_by_id(mating.id).litter_number)

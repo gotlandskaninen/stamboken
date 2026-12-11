@@ -468,8 +468,8 @@ def _create_litter(
     """
     Create the litter validated by _plan_new_litter, a count alive at 6 weeks of None as the count born, preliminary;
     or, with `mating`, write it as that mating's birth. Call inside the registration's transaction, which holds the
-    mother's litters (lock_mother_litters). `paper_litter`: the paper's litter number, which number_check
-    offered and the breeder chose (#490), checked again here under the herd/year lock.
+    mother's litters (lock_mother_litters). `paper_litter`: the litter number the paper registration settled on
+    (number_check under the same herd/year lock: the paper's when it fits, #490), which the litter takes.
     """
     litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating, wanted=paper_litter)
     # a guard: number_check offered it under the same lock, so it still fits
@@ -744,8 +744,7 @@ def register_rabbit(
                     )
                     registered = parse_number(number_to_register(check, resolution))
                     position = registered[3]
-                    if (resolution or {}).get("choice") == "use_paper_litter_number":
-                        plan = {**plan, "paper_litter": registered[2]}
+                    plan = {**plan, "paper_litter": registered[2]}
                 breeding = _create_litter(**plan)
                 litter_created = plan["mating"] is None
             else:

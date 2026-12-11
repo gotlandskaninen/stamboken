@@ -799,59 +799,6 @@ describe("CertificateForm saves as before the move", () => {
     );
   });
 
-  it("a missing litter takes the paper's litter number on Ja (#490)", async () => {
-    vi.mocked(saveCertificate)
-      .mockResolvedValueOnce({
-        ok: false,
-        problem: {
-          status: 409,
-          title: "number_conflict",
-          detail:
-            "Individnumret på pappersintyget stämmer inte med Stambokens.",
-          extensions: {
-            check_status: "conflict",
-            stamboken_number: "G9001-2511",
-            paper_number: "G9001-2531",
-            conflicts: [
-              {
-                kind: "litter_missing",
-                paper: "3",
-                stamboken: "1",
-                holder: null,
-              },
-            ],
-            choices: [
-              "use_paper_litter_number",
-              "use_stamboken_number",
-              "paper_is_right",
-            ],
-            paper_litter_number: 3,
-            actions: [],
-          },
-        },
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        data: { item: {} as never, document: doc() },
-      });
-    show(doc());
-    fillRest();
-    fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
-    const yes = await screen.findByRole("button", {
-      name: "Ja, ge kullen nummer 3",
-    });
-    await waitFor(() => expect(yes).toBeEnabled());
-    fireEvent.click(yes);
-    await waitFor(() => expect(saveCertificate).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(saveCertificate).mock.calls[1][2]).toEqual({
-      ...NEW_RABBIT,
-      resolution: {
-        expected_number: "G9001-2531",
-        choice: "use_paper_litter_number",
-      },
-    });
-  });
-
   it("a number conflict opens the dialog, and Pappret rättas sends Stamboken's number", async () => {
     vi.mocked(saveCertificate)
       .mockResolvedValueOnce({
