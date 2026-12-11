@@ -202,16 +202,39 @@ class TestSentCopies(MailTest):
         if not isinstance(db.DATABASE, db.PostgresqlDatabase):
             self.skipTest("column introspection requires PostgreSQL")
         self.addCleanup(db.check_migrations)
-        forgotten, _kept, logged = self.queue(), self.queue("b@example.org"), self.queue("c@example.org")
+        forgotten, _kept, logged, retried = (self.queue(f"{c}@example.org") for c in "abcd")
+        purged, alive = self.queue("e@example.org"), self.queue("f@example.org")
         mail.send_pending()
-        db.MailMessage.update(address_hash=None).where(db.MailMessage.id.in_([forgotten, logged])).execute()
-        db.MailMessage.update(status="logged").where(db.MailMessage.id == logged).execute()
+        db.MailMessage.update(address_hash=None).where(db.MailMessage.id.in_([forgotten, logged, retried])).execute()
+        db.MailMessage.update(status="logged", sent_at=None).where(db.MailMessage.id == logged).execute()
+        db.MailMessage.update(status="cancelled").where(db.MailMessage.id == retried).execute()  # Codex r3
+        # Codex and Opus r3: purged before the purge called forget_recipient, its hash still there
+        db.MemberApplication.delete().where(
+            db.MemberApplication.id == db.MailMessage.get_by_id(purged).recipient_id
+        ).execute()
+        old_address = db.MailMessage.create(  # its change request erased (a kept one: test_arsrapport_kontakt)
+            kind="arsrapport.A23",
+            recipient_kind="email_change_old",
+            recipient_id=999999,
+            priority=1,
+            category="T",
+            status="sent",
+            sent_at=self.now,
+            address_hash="h",
+        ).id
         rows = {}
-        for number, address in ((9101, None), (9102, "nu@example.org")):  # erased; one mailed at her earlier address
+        for number, first, address in (  # erased; mailed at an earlier address; Codex r3: her contact address cleared
+            (9101, "Borttagen", None),
+            (9102, "T", "nu@example.org"),
+            (9103, "T", None),
+        ):
             person = db.Member.create(
-                membership=db.Membership.create(member_number=number), first_name="T", last_name="M", email=address
+                membership=db.Membership.create(member_number=number),
+                first_name=first,
+                last_name="person" if first == "Borttagen" else "M",
+                email=address,
             )
-            rows[address] = db.MailMessage.create(
+            rows[number] = db.MailMessage.create(
                 kind="ansokan.godkand",
                 recipient_kind="member",
                 recipient_id=person.id,
@@ -220,9 +243,12 @@ class TestSentCopies(MailTest):
                 status="sent",
                 attempts=1,
             ).id
-        forgotten = {forgotten, rows[None]}
+        forgotten = {forgotten, retried, purged, old_address, rows[9101]}
         db.DATABASE.execute_sql("ALTER TABLE mail_message DROP COLUMN trash_sent_copy")
         rewind_migrations(68)
         db.check_migrations()
         marked = {r.id for r in db.MailMessage.select().where(db.MailMessage.trash_sent_copy)}
         self.assertEqual(marked, forgotten)
+        hashed = {r.id for r in db.MailMessage.select().where(db.MailMessage.address_hash.is_null(False))}
+        self.assertEqual(hashed & {purged, old_address}, set())
+        self.assertIn(alive, hashed)

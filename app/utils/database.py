@@ -5492,17 +5492,26 @@ def migrate_66_to_67():
 
 def migrate_67_to_68():
     """
-    mail_message.trash_sent_copy: forget_recipient marks the mails whose copy in Sent is to be trashed. A mail that
-    went out and lost its address hash had its recipient forgotten before this version: marked once, as the copies
-    have been kept since 2026-12-09. Not a member's mail to an earlier address (no hash either) while she has one.
+    mail_message.trash_sent_copy: forget_recipient marks the mails whose copy in Sent is to be trashed. The copies
+    have been kept since 2026-12-09, so a mail that went out and lost its address hash before this version is marked
+    once. First, as forget_recipient would have, the mails to an application or an old address whose source a purge
+    or an erasure took before they called it lose their hash. A member's mail to an earlier address has no hash
+    either: marked only when the member was erased (the name pair anonymize_person writes).
     """
     with DATABASE.atomic():
         if "trash_sent_copy" not in {c.name for c in DATABASE.get_columns("mail_message")}:
             DATABASE.execute_sql("ALTER TABLE mail_message ADD COLUMN trash_sent_copy BOOLEAN NOT NULL DEFAULT false")
         DATABASE.execute_sql(
+            "UPDATE mail_message SET address_hash = NULL, dedupe_key = NULL WHERE (recipient_kind = 'application'"
+            " AND NOT EXISTS (SELECT 1 FROM member_application WHERE member_application_id = recipient_id))"
+            " OR (recipient_kind = 'email_change_old' AND NOT EXISTS (SELECT 1 FROM member_change_request"
+            " WHERE id = recipient_id AND CAST(value AS TEXT) <> '{}'))"
+        )
+        DATABASE.execute_sql(  # sent_at: also one sent, then retried and cancelled
             "UPDATE mail_message SET trash_sent_copy = true"
-            " WHERE status IN ('sent', 'bounced') AND address_hash IS NULL AND NOT (recipient_kind = 'member'"
-            " AND EXISTS (SELECT 1 FROM member WHERE member_id = recipient_id AND email IS NOT NULL))"
+            " WHERE (status IN ('sent', 'bounced') OR sent_at IS NOT NULL) AND address_hash IS NULL"
+            " AND NOT (recipient_kind = 'member' AND EXISTS (SELECT 1 FROM member WHERE member_id = recipient_id"
+            " AND NOT (first_name = 'Borttagen' AND last_name = 'person')))"
         )
         SchemaHistory.insert(  # pylint: disable=E1120
             version=68, comment="mail_message.trash_sent_copy", applied=datetime.now()

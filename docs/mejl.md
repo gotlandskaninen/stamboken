@@ -480,8 +480,9 @@ dagar. Jobbet finns bara med `INLASNING_GMAIL=on` ([inkorg-gmail.md](inkorg-gmai
   ett mejl som blev aktuellt det senaste dygnet söker jobbet igen nästa natt, eftersom
   mejlet kan ha lämnats till reläet just när mottagaren glömdes. Med Gmail påslaget väntar
   `purge_old_mail` med en märkt rad tills kopian är borta. Mejl som gick ut och glömde sin
-  mottagare före version 68 märktes vid uppgraderingen, utom mejl till en medlems tidigare
-  adress medan hon har en adress.
+  mottagare före version 68 märktes vid uppgraderingen. Mejl till en ansökan eller en gammal
+  adress vars källa gallringen eller en radering redan hade tagit glömdes då också. Ett mejl
+  till en medlems tidigare adress märktes bara om medlemmen är raderad.
 - **Efter 396 dagar**, som raderna i kön, tas varje mejl i Skickat bort som har ett
   `Message-ID` av formen `<mail-<id>.<hmac>@<värd>>`, oavsett miljö. Skickar testmiljön
   från samma adress gallras dess kopior också. Mejl som någon har skrivit i brevlådan har
