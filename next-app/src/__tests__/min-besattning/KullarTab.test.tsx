@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -11,10 +11,19 @@ vi.mock("@/components/herd/MatingRegistrationForm", () => ({
   MatingRegistrationForm: () => <form aria-label="Ny parning" />,
 }));
 vi.mock("@/components/herd/BreedingList", () => ({
-  BreedingList: () => <ul aria-label="Kullar" />,
+  BreedingList: ({ canRenumber }: { canRenumber?: boolean }) => (
+    <ul aria-label="Kullar" data-renumber={String(canRenumber)} />
+  ),
 }));
+const nobody = { is_admin: false, is_manager: null, is_owner: null };
+const userNow = vi.hoisted(() => ({ value: {} as object }));
+vi.mock("@/lib/user-context", () => ({ useUser: () => userNow.value }));
 
 import KullarTab from "@/app/(app)/stamboken/(dashboard)/min-besattning/KullarTab";
+
+beforeEach(() => {
+  userNow.value = nobody;
+});
 
 afterEach(() => {
   cleanup();
@@ -58,5 +67,24 @@ describe("KullarTab without the list of breedings", () => {
     expect(
       screen.getByRole("form", { name: "Registrera kull" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("KullarTab Numrera om", () => {
+  // the server's rule (_can_manage_herd): the herd's members, its genebank's manager and the admin
+  it.each([
+    ["a member of the herd", { is_owner: ["G9001"] }, true],
+    ["the genebank's manager", { is_manager: [1] }, true],
+    ["the admin", { is_admin: true }, true],
+    ["a member of another herd", { is_owner: ["M9001"] }, false],
+    ["the other genebank's manager", { is_manager: [2] }, false],
+    ["a helper", {}, false],
+  ])("for %s", (_who, rights, may) => {
+    userNow.value = { ...nobody, ...rights };
+    renderTab([]);
+    expect(screen.getByRole("list", { name: "Kullar" })).toHaveAttribute(
+      "data-renumber",
+      String(may),
+    );
   });
 });

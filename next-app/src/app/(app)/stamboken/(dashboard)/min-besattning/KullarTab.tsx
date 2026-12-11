@@ -6,6 +6,7 @@ import { Box } from "@mui/material";
 import { LitterRegistrationForm } from "@/components/herd/LitterRegistrationForm";
 import { MatingRegistrationForm } from "@/components/herd/MatingRegistrationForm";
 import { BreedingList } from "@/components/herd/BreedingList";
+import { useUser } from "@/lib/user-context";
 import styles from "./min-besattning.module.css";
 
 export interface KullarTabProps {
@@ -73,6 +74,7 @@ export default function KullarTab({
   onConfirmCount,
 }: KullarTabProps) {
   const router = useRouter();
+  const user = useUser();
   const breedingList = breedings;
 
   // Without the list the litter form cannot find the open mating and would register a second one
@@ -150,6 +152,11 @@ export default function KullarTab({
         breedings={breedingList || []}
         isLoading={false}
         canEdit={!!userHerdId}
+        canRenumber={
+          user.is_admin ||
+          (genebankId != null && !!user.is_manager?.includes(genebankId)) ||
+          !!user.is_owner?.includes(userHerdId)
+        }
         herdId={userHerdId || undefined}
         openId={openBreedingId}
         onDelete={onDeleteBreeding}
