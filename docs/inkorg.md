@@ -2018,9 +2018,9 @@ läsningen ber fortfarande om det: "Säljarens och köparens uppgifter ska inte 
 - Inget av det är säkert. Försäljningspanelen visar det under "Från fotot", och "Fyll i från fotot"
   lägger in det först när handläggaren klickar: besättningen när den finns i genbanken, annars
   köparen utanför föreningen med e-posten bara för föreningens mejl (`notice_only`) för en
-  försäljning till och med 2027. Köparen börjar då från tomma fält. Byter handläggaren till
-  försäljningsbeviset, eller flyttas datumet till ett år utan mejlet, försvinner e-posten från fotot,
-  så att den aldrig blir en kontaktadress; en e-post som handläggaren ändrat står kvar. Finns
+  försäljning utan försäljningsbevis (från 2027 med en vald orsak). Köparen börjar då från tomma fält.
+  Byter handläggaren till försäljningsbeviset, försvinner e-posten från fotot, så att den aldrig
+  blir en kontaktadress; en e-post som handläggaren ändrat står kvar. Finns
   besättningen som lästes inte i genbanken töms besättningen och köparen, och panelen ber
   handläggaren välja. Telefon och köparens kryss fylls aldrig i. Ändras eller försvinner läsningen
   (posten stängdes och öppnades igen) töms det som fylldes i från den, och sparandet skickar

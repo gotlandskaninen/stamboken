@@ -5,7 +5,7 @@ isort:skip_file
 """
 
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
@@ -123,6 +123,19 @@ class TestFields(NoticeOnlyTest):
         db.BuyerContact.delete().execute()
         self.assertEqual(db.HerdTracking.get_by_id(row.id).no_proof_reason, "aldrig_skrivet")
 
+    def test_a_buyer_kept_across_dra_tillbaka_keeps_the_sales_reason(self):  # #501
+        first = self.sold_with_reason(NOTICE, "aldre_intyg")
+        db.HerdTracking.update(
+            voided_at=datetime.now(timezone.utc),
+            voided_by_user=self.manager,
+            voided_reason="Dra tillbaka",
+            voided_operation_id=herd_tracking.new_operation_id(),
+        ).where(db.HerdTracking.id == first.id).execute()
+        again = record_herd_tracking(
+            self.rabbit, self.gx1, "2028-02-01", "TRANSFER", self.manager, holder_contact=first.holder_contact_id
+        )
+        self.assertEqual(db.HerdTracking.get_by_id(again.id).no_proof_reason, "aldre_intyg")
+
     def test_a_pending_proposal_keeps_its_reason_when_the_notice_buyer_goes(self):  # #501
         at = datetime.now(timezone.utc)
         stored = sale_proposal._stored_buyer(  # pylint: disable=protected-access
@@ -219,6 +232,14 @@ class TestSale(NoticeOnlyTest):
         event = {"kind": "TRANSFER", "date": DAY, "herd": "GX1", "buyer": NOT_RECORDED}
         (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [], [event])
         self.assertEqual((written.holder_contact_id, written.buyer_removed), (None, False))
+
+    def test_a_date_corrected_over_the_year_end_keeps_the_notice_buyer_with_an_unknown_reason(self):  # #501
+        sale = self.sale(day="2026-12-10")
+        self.assertIsNone(sale.no_proof_reason)
+        event = {"kind": "TRANSFER", "date": "2027-01-01", "herd": "GX1", "buyer": None, "not_recorded": False}
+        with mock.patch.object(herd_tracking, "_stockholm_today", return_value=date(2027, 1, 2)):
+            (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [sale.id], [event], reason="Rättelse")
+        self.assertEqual((written.holder_contact_id, written.no_proof_reason), (sale.holder_contact_id, "framgar_inte"))
 
     def test_a_correction_to_sold_outside_does_not_carry_the_buyer_over(self):
         sale = self.sale()

@@ -46,6 +46,7 @@ from utils.herd_tracking import (
     BIRTH_DATE_CHANGED_REASON,
     BIRTH_HERD_CHANGED_REASON,
     CONTACT_MANAGER,
+    NO_PROOF_REASON_FROM,
     REPORT_ROW,
     UNDO_REASON,
     HerdTrackingConflict,
@@ -802,6 +803,13 @@ class TransferIndividual(PolicyCommand):
             address_optional=self.address_optional,
             buyer_removed=self.buyer_removed,
             new_sale=not self.corrects_sale,
+            # the old form cannot ask why there is no bevis (#501): a sale from 2027 says it does not tell
+            no_proof_reason="framgar_inte"
+            if self.legacy
+            and self.buyer is None
+            and when.date() >= NO_PROOF_REASON_FROM
+            and target.herd in OUTSIDE_GENEBANK_HERDS
+            else None,
         )
 
 

@@ -325,7 +325,7 @@ mejlhistorikens gallring och finns kvar om köparen raderas först. Är köparen
   ut när försäljningen registrerades får köparen ändå informationsmejlet.
   Nattgallringen låter adressen ligga kvar medan mejlet väntar på adresskontroll
   eller utskick. Därefter gallras den som vanligt. Inbjudan går inte.
-- **Utan försäljningsbevis** (`email_notice_only`, #273, till och med 2027)
+- **Utan försäljningsbevis** (`email_notice_only`, #273; från 2027 anger säljaren också varför beviset saknas, #501)
   säger `kopare.information` att säljaren gav e-postadressen och att den
   bara används för mejlet. Stycket om avtrycket utgår, och raderingslänken
   tar bort uppgifterna om det köpet. Den som köpt flera kaniner hänvisas till

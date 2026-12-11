@@ -594,6 +594,7 @@ def record_herd_tracking(
     address_optional=False,
     buyer_removed=False,
     new_sale=True,
+    no_proof_reason=None,
 ):
     """
     The central writer. Locks the individual, re-reads its
@@ -669,6 +670,14 @@ def record_herd_tracking(
                 _set_buyer_sale_date(contact.id, when, born_on(ind))
         if contact_fields:
             contact = _buyer_for_sale(contact_fields, user, when, born_on(ind), replaces=holder_contact)
+        reason = no_proof_reason_of(buyer) or no_proof_reason
+        if reason is None and holder_contact is not None:  # a buyer kept across Dra tillbaka keeps the sale's reason
+            reason = (
+                HerdTracking.select(HerdTracking.no_proof_reason)
+                .where(HerdTracking.holder_contact == holder_contact, HerdTracking.no_proof_reason.is_null(False))
+                .order_by(HerdTracking.id.desc())
+                .scalar()
+            )
         try:
             with DB_PROXY.atomic():
                 row = HerdTracking.create(
@@ -684,7 +693,7 @@ def record_herd_tracking(
                     transfer_id=transfer_id,
                     holder_contact=contact,
                     buyer_removed=buyer_removed or (bool(contact_fields) and contact is None),
-                    no_proof_reason=no_proof_reason_of(buyer),
+                    no_proof_reason=reason,
                 )
         except IntegrityError as exc:
             if _violated_constraint(exc) != "idx_herdtracking_report_attestation":
@@ -1308,7 +1317,8 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                             pairs[index].no_proof_reason
                             if index in pairs and event["buyer"] is None and not event["not_recorded"]
                             else None
-                        ),
+                        )
+                        or _year_end_reason(contact, event["date"]),
                     )
             except IntegrityError as exc:  # the carried buyer went (a purge or an erasure) after it was read
                 if _violated_constraint(exc) != "herd_tracking_holder_contact_id_fkey":
@@ -1620,6 +1630,21 @@ REPORT_BEVIS_NOT_YET = (
 def is_not_recorded(buyer):
     """`buyer` is "såld utanför genbanken": NOT_RECORDED, with or without the reason the sale had no bevis."""
     return isinstance(buyer, dict) and {k: v for k, v in buyer.items() if k != "no_proof_reason"} == NOT_RECORDED
+
+
+def _year_end_reason(contact_id, when):
+    """A notice buyer carried over into 2027 by a corrected date: the form never asked why (#501)."""
+    when = when.date() if isinstance(when, datetime) else when
+    if contact_id and when >= NO_PROOF_REASON_FROM:
+        if BuyerContact.select().where(BuyerContact.id == contact_id, BuyerContact.email_notice_only).exists():
+            return "framgar_inte"
+    return None
+
+
+def set_no_proof_reason(row, reason):
+    """In-place UPDATE (#501): the reason a sale has no bevis, given when a proof is linked to a sale that had none."""
+    row.no_proof_reason = reason
+    HerdTracking.update(no_proof_reason=reason).where(HerdTracking.id == row.id).execute()
 
 
 def no_proof_reason_of(buyer):

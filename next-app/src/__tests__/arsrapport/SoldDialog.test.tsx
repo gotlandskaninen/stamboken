@@ -214,6 +214,34 @@ describe("SoldDialog", () => {
     });
   });
 
+  it("refuses a 2027 sale without a reason at the reason field, and keeps what was typed (#501)", () => {
+    const onSave = dialog(null, vi.fn(), true, null, undefined, 2027);
+    fireEvent.click(screen.getByLabelText("Utanför genbanken"));
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Nej, men köparen har e-post" }),
+    );
+    typeEpostBuyer();
+    fireEvent.change(screen.getByLabelText("Månad"), {
+      target: { value: "1" },
+    });
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Välj varför försäljningsbeviset saknas."),
+    ).toBeTruthy();
+    fireEvent.change(
+      screen.getByLabelText(/Varför saknas försäljningsbeviset/),
+      {
+        target: { value: "ville_inte" },
+      },
+    );
+    save();
+    expect(onSave.mock.calls[0][0].kopare).toMatchObject({
+      email: "ola@example.invalid",
+      no_proof_reason: "ville_inte",
+    });
+  });
+
   it("saves a sale outside the genebank with no buyer kept when the buyer has no e-mail", () => {
     const onSave = dialog(null);
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));

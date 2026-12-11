@@ -25,6 +25,7 @@ import {
   buyerPayload,
   type BuyerDraft,
 } from "@/components/individual/BuyerFields";
+import { NO_PROOF_REASON_FROM_YEAR } from "@/lib/noProofReason";
 import type { getGenebankHerds } from "../individ/[number]/actions";
 import { isOutsideGenebankHerd, type GenebankHerd } from "@/utils/saleRules";
 import {
@@ -277,6 +278,13 @@ function Body({
       buyerWanted && mode === "epost" && !buyer.email.trim()
         ? "Skriv köparens e-post."
         : null,
+    reason:
+      buyerWanted &&
+      (mode === "epost" || mode === "utan") &&
+      ar >= NO_PROOF_REASON_FROM_YEAR &&
+      !buyer.no_proof_reason
+        ? "Välj varför försäljningsbeviset saknas."
+        : null,
     month: manad === null ? "Välj månad." : null,
     day: dayError(chosen),
     acknowledge:
@@ -405,6 +413,7 @@ function Body({
               value={buyer}
               year={ar}
               inReport
+              allowUnknownReason={isPaper}
               addressRequired={needsAddress}
               onChange={setBuyer}
               errors={{
@@ -413,6 +422,7 @@ function Body({
                 town: shown(errors.town) ?? undefined,
                 postal_address: shown(errors.postal_address) ?? undefined,
                 email: shown(errors.email) ?? undefined,
+                reason: shown(errors.reason) ?? undefined,
               }}
             />
             {!kept && !onRegister && mode !== "utan" && (

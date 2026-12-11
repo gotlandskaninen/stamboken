@@ -53,6 +53,7 @@ from utils.herd_tracking import (
     is_manager_of,
     is_not_recorded,
     no_proof_reason_of,
+    set_no_proof_reason,
 )
 from utils.individual_commands import (
     AssignPaperCertificate,
@@ -1224,12 +1225,14 @@ def transfer(item_id, document_id):
                     if proven.herd.herd not in OUTSIDE_GENEBANK_HERDS or proven.holder_contact_id is not None:
                         # read under the rabbit's lock: another handler may have added the buyer meanwhile
                         raise inbox.InboxError(409, "Försäljningen har redan en köpare. Ladda om sidan.")
-                    buyer_contact_fields(buyer, proven.herd_tracking_date)  # the reason from 2027 (#501)
+                    # the proof is here, so a reason is not asked for; one given is kept only if the seller gave none
+                    buyer_contact_fields(
+                        {**buyer, "no_proof_reason": buyer.get("no_proof_reason") or "framgar_inte"},
+                        proven.herd_tracking_date,
+                    )
                     proven.buyer_removed = True
-                    proven.no_proof_reason = no_proof_reason_of(buyer)
-                    HerdTracking.update(no_proof_reason=proven.no_proof_reason).where(
-                        HerdTracking.id == proven.id
-                    ).execute()
+                    if proven.no_proof_reason is None and no_proof_reason_of(buyer):
+                        set_no_proof_reason(proven, no_proof_reason_of(buyer))
                 elif buyer is not None and attach_buyer(proven, buyer, user) is None:
                     proven.buyer_removed = True  # so the proof is cleared below
                 row = proven

@@ -27,7 +27,13 @@ def _token_answer(expires_in=3600):
 
 
 def _issue(number, body="", **extra):
-    return {"number": number, "node_id": f"N{number}", "html_url": f"https://github.com/{REPO}/issues/{number}", "body": body, **extra}
+    return {
+        "number": number,
+        "node_id": f"N{number}",
+        "html_url": f"https://github.com/{REPO}/issues/{number}",
+        "body": body,
+        **extra,
+    }
 
 
 class GitHubAppTest(unittest.TestCase):
@@ -71,9 +77,7 @@ class GitHubAppTest(unittest.TestCase):
         claims = json.loads(decode(body))
         self.assertEqual(claims["iss"], "12345")
         self.assertLessEqual(claims["exp"] - claims["iat"], 600)
-        self.key.public_key().verify(
-            decode(signature), f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256()
-        )
+        self.key.public_key().verify(decode(signature), f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
 
     def test_installation_token_is_cached_until_five_minutes_before_expiry(self):
         self._answers(_token_answer(), _response(_issue(1), 201), _response(_issue(2), 201))
@@ -99,7 +103,9 @@ class GitHubAppTest(unittest.TestCase):
     def test_find_issue_lists_open_and_closed_with_the_label_since_yesterday(self):
         self._answers(
             _token_answer(),
-            _response([_issue(1, "tt-aaaaaaaa", pull_request={}), _issue(2, "Text\n\nReferens: tt-bbbbbbbb"), _issue(3, None)]),
+            _response(
+                [_issue(1, "tt-aaaaaaaa", pull_request={}), _issue(2, "Text\n\nReferens: tt-bbbbbbbb"), _issue(3, None)]
+            ),
         )
         found = github_app.find_issue(REPO, "tt-bbbbbbbb", self.deadline)
         self.assertEqual(found.number, 2)
@@ -108,7 +114,9 @@ class GitHubAppTest(unittest.TestCase):
         params = kwargs["params"]
         self.assertEqual((params["state"], params["labels"], params["per_page"]), ("all", "tyck till", 100))
         since = datetime.strptime(params["since"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-        self.assertAlmostEqual(since.timestamp(), (datetime.now(timezone.utc) - timedelta(days=1)).timestamp(), delta=60)
+        self.assertAlmostEqual(
+            since.timestamp(), (datetime.now(timezone.utc) - timedelta(days=1)).timestamp(), delta=60
+        )
 
     def test_find_issue_wants_the_reference_on_the_last_line_only(self):
         pasted = "Jag skrev\n```\nReferens: tt-bbbbbbbb\n```\nsen mer text\n\nReferens: tt-cccccccc\n"
@@ -153,7 +161,9 @@ class GitHubAppTest(unittest.TestCase):
     def test_find_issue_on_page_two(self):
         next_url = f"https://api.github.com/repos/{REPO}/issues?page=2"
         self._answers(
-            _token_answer(), _response([_issue(1)], links={"next": {"url": next_url}}), _response([_issue(2, "Referens: tt-cccccccc")])
+            _token_answer(),
+            _response([_issue(1)], links={"next": {"url": next_url}}),
+            _response([_issue(2, "Referens: tt-cccccccc")]),
         )
         self.assertEqual(github_app.find_issue(REPO, "tt-cccccccc", self.deadline).number, 2)
         self.assertEqual(self._calls()[2][1], next_url)
