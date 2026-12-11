@@ -326,3 +326,17 @@ Relaterade beslut: [ADR-0014](0014-authorization-model.md)
 | 2026-11-25 | Jonas Hagberg | Pappret heter försäljningsbevis i stället för överlåtelsebevis, samma ord som Sälj och Försäljning i Stamboken (arbetsgruppen 2026-11-24/25) |
 | 2026-11-26 | Jonas Hagberg | Tillägg: försäljning utan försäljningsbevis till och med 2027, e-post bara för informationsmejlet eller ingen köpare (#273, förslag 5 b och 6) |
 | 2026-11-26 | Jonas Hagberg | Tillägg: årsrapportens försäljning registreras direkt, som Sälj, med Ångra i 7 dagar |
+
+## Tillägg 2026-12-11: namn och postadress tills kaninen är åtta år (#338)
+
+Namn, ort och postadress sparas tills kaninen är åtta år, och minst fem år
+från köpet. Syftet är, förutom spårning vid smitta, att kunna söka upp en
+kanin vars gener behövs i en genbanksbesättning. Saknar kaninen födelsedatum
+gäller fem år. Det ersätter "fem år" ovan.
+
+* Köpare som redan var sparade behåller fem år (`eight_year_rule` är falsk),
+  också när en rättelse ersätter raden med en ny.
+* `purge_at` räknas ut när försäljningen skrivs. Nattens gallring räknar om
+  den först, så att ett födelsedatum som läggs till eller rättas efteråt
+  gäller.
+* Död kanin och begäran om radering tar bort uppgifterna tidigare, som förut.

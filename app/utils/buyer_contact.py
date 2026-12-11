@@ -13,11 +13,16 @@ from peewee import JOIN, SQL, Case, fn
 
 import utils.sale_proposal as sale_proposal
 from utils import settings
-from utils.buyer_mail import _membership_current, lock_buyer_addresses, queue_buyer_mails  # pylint: disable=protected-access
+from utils.buyer_mail import (  # pylint: disable=protected-access
+    _membership_current,
+    lock_buyer_addresses,
+    queue_buyer_mails,
+)
 from utils.database import (
     DB_PROXY,
     MEMBERSHIP_OPTIN_FOR,
     AuditLog,
+    Breeding,
     BuyerContact,
     Herd,
     HerdTracking,
@@ -295,13 +300,54 @@ def _delete_under_locks(candidates, eligible, action):
     return delete_buyer_contacts([contact_id for (contact_id,) in still.for_update().tuples()], action)
 
 
+def _follow_birth_dates(contact_ids=None, *, later_only=False):
+    """
+    A birth date added or corrected after the sale moves purge_at (of `contact_ids`, or of every buyer; `later_only`:
+    never earlier). Done here, not in every writer of a litter's birth date. A buyer no active sale holds keeps its
+    purge_at (kept across Dra tillbaka). One row at a time and only while purge_at is as read: no two buyer locks are
+    taken against the writers' order, and a correction that committed in between wins.
+    """
+    sales = (
+        HerdTracking.select(
+            BuyerContact.id, BuyerContact.purge_at, HerdTracking.herd_tracking_date, Breeding.birth_date
+        )
+        .join(BuyerContact, on=(BuyerContact.id == HerdTracking.holder_contact))
+        .switch(HerdTracking)
+        .join(Individual, on=(Individual.id == HerdTracking.individual))
+        .join(Breeding, JOIN.LEFT_OUTER, on=(Breeding.id == Individual.breeding))
+        .where(BuyerContact.eight_year_rule, HerdTracking.voided_at.is_null())
+    )
+    if contact_ids is not None:
+        sales = sales.where(BuyerContact.id.in_(contact_ids))
+    stored, due = {}, {}
+    for contact_id, purge_at, day, born in sales.tuples():
+        at = BuyerContact.purge_at_for(day, born)
+        stored[contact_id], due[contact_id] = purge_at, max(at, due.get(contact_id, at))
+    for contact_id, at in sorted(due.items()):
+        if at > stored[contact_id] or (at < stored[contact_id] and not later_only):
+            BuyerContact.update(purge_at=at).where(
+                BuyerContact.id == contact_id, BuyerContact.purge_at == stored[contact_id]
+            ).execute()
+
+
 def purge_expired(now):
-    """Delete buyers when the five years after a sale or the keep window after withdrawal expires."""
+    """
+    Delete buyers past their purge_at: five years after the sale or the rabbit's eighth birthday, whichever is later,
+    or the end of the keep window after withdrawal.
+    """
+    _follow_birth_dates()  # outside the transaction: each row's update commits on its own
     expired = BuyerContact.purge_at <= now
     with DB_PROXY.atomic():
+        candidates = BuyerContact.select(BuyerContact.id).where(expired)
+        ids = [contact_id for (contact_id,) in candidates.tuples()]
+
+        def due():  # under the rabbits' locks: a birth date written meanwhile keeps its buyer
+            _follow_birth_dates(ids, later_only=True)  # an earlier date waits for tomorrow's first pass
+            return expired
+
         count, paths = _delete_under_locks(
-            BuyerContact.select(BuyerContact.id).where(expired), lambda: expired, "gallring_fem_ar"
-        )
+            BuyerContact.select(BuyerContact.id).where(BuyerContact.id.in_(ids)), due, "gallring_fem_ar"
+        )  # the same set as recomputed: one that fell due meanwhile waits for tomorrow
     remove_originals(paths)
     return count
 
@@ -356,7 +402,7 @@ def _held_by_dead(individual_ids=None):
 
 def purge_dead(now):
     """
-    A rabbit's buyers go before the five years once its death has stood recorded for 30 days: a death reported by
+    A rabbit's buyers go before purge_at once its death has stood recorded for 30 days: a death reported by
     mistake and cleared within them keeps its buyers. Rechecked under the locks, so a death cleared meanwhile does too.
     """
     candidates = {
