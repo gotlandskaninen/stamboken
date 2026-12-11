@@ -553,11 +553,39 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
       await screen.findByText("G1-2531 blir G1-2521 (digitalt intyg)"),
     ).toBeTruthy();
     expect(promoteBunny).toHaveBeenCalledTimes(1);
+    expect(promoteBunny.mock.calls[0][1].expected_number).toBe("G1-2511");
+    // the paper still says the old number
+    promoteBunny.mockResolvedValue({
+      success: false,
+      error: "x",
+      errorTitle: "number_conflict",
+      numberCheck: {
+        stamboken_number: "G1-2521",
+        paper_number: "G1-2511",
+        status: "conflict",
+        conflicts: [],
+        choices: ["use_stamboken_number", "paper_is_right"],
+        actions: [],
+      },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Klar" }));
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
-    // the row's number from before the renumber would be refused as changed
-    expect(promoteBunny.mock.calls[0][1].expected_number).toBe("G1-2511");
-    expect(promoteBunny.mock.calls[1][1]).not.toHaveProperty("expected_number");
+    // the row's number follows its litter: the one from before the renumber is refused as changed
+    expect(promoteBunny.mock.calls[1][1].expected_number).toBe("G1-2521");
+
+    const fix = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Pappret rättas",
+    });
+    await waitFor(() => expect(fix.disabled).toBe(false));
+    fireEvent.click(fix);
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(3));
+    expect(promoteBunny.mock.calls[2][1]).toMatchObject({
+      expected_number: "G1-2521",
+      resolution: {
+        expected_number: "G1-2521",
+        choice: "use_stamboken_number",
+      },
+    });
   }, 20000);
 
   it("shows the new list when it changed, and registers when nothing blocks any more", async () => {

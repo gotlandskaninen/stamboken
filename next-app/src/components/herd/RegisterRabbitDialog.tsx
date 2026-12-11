@@ -396,6 +396,7 @@ export function RegisterRabbitDialog({
     if (breedingId == null) {
       setSuggestion(null);
       setOpenMating(undefined);
+      setLitterOrder(null);
     }
     let result;
     try {
@@ -912,17 +913,11 @@ export function RegisterRabbitDialog({
     });
   };
 
-  // Renumbered: the registration the dialog stood before goes on
-  const resumeRegistration = () => {
-    setRenumber({ phase: "closed" });
-    afterRenumber.current = true;
-    handleSubmit(undefined, true);
-  };
-
   // From the list of what to do after a renumber, the registration goes on; otherwise back to the form
   const closeRenumber = () => {
-    if (renumber.phase === "done") resumeRegistration();
-    else setRenumber({ phase: "closed" });
+    const done = renumber.phase === "done";
+    setRenumber({ phase: "closed" });
+    if (done) handleSubmit();
   };
 
   const handleRenumberConfirm = async () => {
@@ -953,6 +948,18 @@ export function RegisterRabbitDialog({
       // the litter's number changed: the paper's check and the suggestion are read again, as after an unlock,
       // and the position the user chose stays when the litter still has it free
       const kept = unlocked && !paper ? selectedPosition : null;
+      const moved = data.conflicts.find((c) => c.breeding_id === breedingId);
+      // the row's number follows its litter; not known when someone else renumbered, and the server then takes none
+      setRowNumber((n) =>
+        !result?.success
+          ? null
+          : moved && n
+            ? n.replace(
+                /(-\d\d)\d+(\d)$/,
+                `$1${moved.suggested_litter_number}$2`,
+              )
+            : n,
+      );
       setNumberCheck(null);
       setLitterVersion((v) => v + 1);
       const next = await fetchSuggestion(); // before the registration goes on: it would replace its error
@@ -967,7 +974,9 @@ export function RegisterRabbitDialog({
       // registered rabbits moved: the dialog lists what to do now, and Klar goes on with the registration
       setRenumber({ phase: "done", data });
     } else if (result?.success || (fresh?.success && fresh.data.consistent)) {
-      resumeRegistration();
+      setRenumber({ phase: "closed" });
+      afterRenumber.current = true;
+      handleSubmit(undefined, true);
     } else if (fresh?.success) {
       // The new list, renumbered on the next confirm
       setRenumber({
