@@ -3,6 +3,9 @@ import { Box, Typography } from "@mui/material";
 import { LinkButton } from "./LinkButton";
 import styles from "./PageHeader.module.css";
 
+const BLANK_PIXEL =
+  "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+
 interface PageHeaderImage {
   /** Path under /public, e.g. "/stamboken/hero-kustvandring.jpg". */
   src: string;
@@ -23,6 +26,8 @@ interface PageHeaderProps {
   action?: { label: string; href: string };
   /** Optional photo behind the header — same look as the CMS pages' hero. */
   image?: PageHeaderImage;
+  /** Leave the photo out on phones, so the page's content starts higher. */
+  hideImageOnPhone?: boolean;
 }
 
 export function PageHeader({
@@ -32,7 +37,25 @@ export function PageHeader({
   parent,
   action,
   image,
+  hideImageOnPhone = false,
 }: PageHeaderProps) {
+  const phoneImage = Boolean(image) && !hideImageOnPhone;
+  const photo = (src: string) => (
+    <Box
+      component="img"
+      fetchPriority="high"
+      src={src}
+      alt={image?.alt}
+      sx={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        objectPosition: image?.position ?? "50% 50%",
+      }}
+    />
+  );
   return (
     <Box
       component="header"
@@ -55,25 +78,22 @@ export function PageHeader({
         // From md it is the backdrop behind the text, as on the CMS pages.
         <Box
           sx={{
+            display: hideImageOnPhone ? { xs: "none", md: "block" } : undefined,
             position: { xs: "relative", md: "absolute" },
             inset: { md: 0 },
             aspectRatio: { xs: "16 / 9", md: "auto" },
           }}
         >
-          <Box
-            component="img"
-            fetchPriority="high"
-            src={image.src}
-            alt={image.alt}
-            sx={{
-              position: "absolute",
-              inset: 0,
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              objectPosition: image.position ?? "50% 50%",
-            }}
-          />
+          {hideImageOnPhone ? (
+            // A phone gets the blank pixel and never downloads the photo.
+            <picture>
+              {/* MUI's md breakpoint, where the photo shows. */}
+              <source media="(min-width: 900px)" srcSet={image.src} />
+              {photo(BLANK_PIXEL)}
+            </picture>
+          ) : (
+            photo(image.src)
+          )}
           <Box
             aria-hidden
             sx={{
@@ -92,7 +112,7 @@ export function PageHeader({
       <Box
         sx={{
           position: "relative",
-          py: { xs: image ? 8 : 12, md: 14 },
+          py: { xs: phoneImage ? 8 : 12, md: 14 },
           px: { xs: 6, md: 14 },
           // Over a photo the text stays on the dark part of the overlay, so
           // it keeps its contrast whatever the photo; a long title wraps.
@@ -177,7 +197,15 @@ export function PageHeader({
           <Typography
             variant="mono"
             component="p"
-            sx={{ mt: 6, mb: 0, color: "rgba(244,241,234,0.75)" }}
+            sx={{
+              // The caption goes with the photo it names.
+              display: hideImageOnPhone
+                ? { xs: "none", md: "block" }
+                : undefined,
+              mt: 6,
+              mb: 0,
+              color: "rgba(244,241,234,0.75)",
+            }}
           >
             Bild: {image.caption}
           </Typography>
