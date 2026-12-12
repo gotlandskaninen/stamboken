@@ -1330,8 +1330,8 @@ dialogen **Fick köparen försäljningsbeviset?** (för en försäljning från 2
 **Ja**, **Nej, men köparen har e-post** och **Nej, och köparen har ingen e-post: såld
 utanför genbanken**; före 2027 frågar den **Har köparen e-post?**. Med e-post skriver du
 köparens namn, ort, postadress och e-post, och föreningen mejlar köparen. Utan bevis väljer
-du också **Varför saknas försäljningsbeviset?** (äldre intyg, beviset skrevs aldrig eller
-annan orsak). **Köparen ville inte lämna uppgifter** finns bara när du inte fyller i
+du från och med den 1 januari 2027 också **Varför saknas försäljningsbeviset?** (äldre intyg,
+beviset skrevs aldrig eller annan orsak); årsrapporten för 2026 frågar inte. **Köparen ville inte lämna uppgifter** finns bara när du inte fyller i
 köparens uppgifter. Har du 15
 kaniner eller fler kan du söka med **Hitta en kanin**. Knapparna **Inte klara** (med antal), **Finns kvar**, **Döda**,
 **Sålda**, **Köpta** och **Alla** visar en del av listan. Har du fler än 30 kaniner finns
