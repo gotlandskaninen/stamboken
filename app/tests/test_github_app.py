@@ -33,7 +33,7 @@ def _issue(number, body="", **extra):
 class GitHubAppTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        cls.key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
 
     def setUp(self):
         self.tmp = __import__("tempfile").TemporaryDirectory()
