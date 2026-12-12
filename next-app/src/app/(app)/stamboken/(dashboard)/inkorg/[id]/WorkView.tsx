@@ -34,6 +34,7 @@ import {
   ACTION_LABEL,
   canEditDocuments,
   canSave,
+  canSell,
   CERT_FORMAT_LABEL,
   DIGITAL_FORMATS,
   UNMASKED_FORMATS,
@@ -231,6 +232,7 @@ export function WorkView({
   // No role in the item's genebank: read only (the server refuses the rest anyway).
   const editable = !noRole && canEditDocuments(item, user);
   const saving = !noRole && canSave(item, user);
+  const selling = !noRole && canSell(item, user);
   // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
   const requesting = saving || (editable && !!item.waits_for_sales);
   const allActions = noRole ? [] : itemActions(item, user);
@@ -1488,7 +1490,7 @@ export function WorkView({
                     itemId={item.id}
                     doc={doc}
                     herds={herds}
-                    canSave={saving}
+                    canSave={selling}
                     onDone={() => undefined}
                     addressRequired={!manages(user, null)}
                   />

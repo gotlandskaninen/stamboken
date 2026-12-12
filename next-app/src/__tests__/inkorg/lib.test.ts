@@ -6,6 +6,7 @@ import {
   buildSavePayload,
   canEditDocuments,
   canSave,
+  canSell,
   CLOSED_STATES,
   colorNamesFor,
   initialCertForm,
@@ -255,6 +256,19 @@ describe("the two gates", () => {
     );
     expect(canSave(facts("tagen", someone), admin)).toBe(false);
   });
+  it("a sale is saved on a report photo (#515) but not on another feature's item", () => {
+    const sell = (ref_type: string | null, kind = "kontroll") => ({
+      ...facts("tagen", holder(helper), ref_type),
+      kind,
+    });
+    expect(canSell(sell("individual"), helper)).toBe(true);
+    expect(canSell(sell(null), helper)).toBe(true);
+    expect(canSell(sell("kon"), helper)).toBe(false);
+    expect(canSell(sell("individual", "uppladdning"), helper)).toBe(false);
+    expect(
+      canSell({ ...sell("individual"), state: "vantar_foralder" }, helper),
+    ).toBe(false);
+  });
   it("document changes need me as the handler in any held state", () => {
     expect(canEditDocuments(facts("ofullstandig"), helper)).toBe(true);
     expect(canEditDocuments(facts("tagen", someone), admin)).toBe(false);
@@ -388,7 +402,7 @@ describe("the …/spara payload", () => {
       resolution,
     });
   });
-  it("the paper certificate on a rabbit that exists: three fields only", () => {
+  it("the paper certificate on a rabbit that exists: the three numbers and the litter counts (#516)", () => {
     expect(
       buildSavePayload("pappersintyg", { ...filled, individual: "g9001-2511" }),
     ).toEqual({
@@ -396,7 +410,16 @@ describe("the …/spara payload", () => {
       individual: "G9001-2511",
       paper_certificate: "900123",
       paper_number: "G9001-2512",
+      litter_size: 5,
+      litter_size6w: 4,
     });
+    expect(
+      buildSavePayload("pappersintyg", {
+        ...filled,
+        litter_size: "",
+        litter_size6w: "",
+      }),
+    ).not.toHaveProperty("litter_size6w");
   });
 });
 

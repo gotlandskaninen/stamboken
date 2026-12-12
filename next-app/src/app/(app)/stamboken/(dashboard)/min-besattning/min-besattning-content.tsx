@@ -133,6 +133,8 @@ export default function MinBesattningContent({
 
   const genebankId: number | null = herdData?.genebank ?? null;
 
+  const [litterNote, setLitterNote] = React.useState<string | null>(null);
+
   const handleLitterSubmit = async (data: {
     mother: string;
     father: string;
@@ -239,6 +241,18 @@ export default function MinBesattningContent({
       }
 
       showSnackbar(t("breeding.litterRegistered"), "success");
+      // No free litter number fits the birth order (#518): the answer says so, and the owner is told
+      const number = Number(birthResult.data.litter_number);
+      const conflicts = (
+        birthResult.data as { litter_number_conflicts?: unknown[] }
+      ).litter_number_conflicts;
+      setLitterNote(
+        conflicts?.length
+          ? Number.isFinite(number)
+            ? t("breeding.litterOutOfOrder", { number })
+            : t("breeding.litterOutOfOrderNoNumber")
+          : null,
+      );
 
       setShowLitterForm(false);
       return true;
@@ -553,6 +567,8 @@ export default function MinBesattningContent({
               setShowMatingForm(v);
               if (v) setShowLitterForm(false);
             }}
+            litterNote={litterNote}
+            onDismissLitterNote={() => setLitterNote(null)}
             onLitterSubmit={handleLitterSubmit}
             onMatingSubmit={handleMatingSubmit}
             onDeleteBreeding={handleDeleteBreeding}

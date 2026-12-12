@@ -595,6 +595,7 @@ def record_herd_tracking(
     buyer_removed=False,
     new_sale=True,
     no_proof_reason=None,
+    buyer_stored=False,
 ):
     """
     The central writer. Locks the individual, re-reads its
@@ -626,7 +627,9 @@ def record_herd_tracking(
     if buyer is not None:
         # A new sale needs the address, except from a manager or admin (old paper certificates); corrections never.
         address_required = not address_optional and not is_manager_of(user, target.genebank_id)
-        contact_fields = buyer_contact_fields(buyer, when, address_required=address_required, new_sale=new_sale)
+        contact_fields = buyer_contact_fields(
+            buyer, when, address_required=address_required, new_sale=new_sale, stored=buyer_stored
+        )
     individual_id = individual.id if isinstance(individual, Individual) else int(individual)
     code_id = getattr(user, "access_code_id", None)  # the report link as the signer: no account, no signature
     signer = {"access_code_id": code_id} if code_id is not None else {"signature": user}
@@ -1631,6 +1634,9 @@ NO_PROOF_REASONS = {
     "framgar_inte": "Framgår inte av underlaget",
 }
 NO_PROOF_REASON_NEEDED = "Ange varför försäljningsbeviset saknas."
+NO_PROOF_REASON_CONTRADICTS = (
+    "Köparen har lämnat sina uppgifter, så orsaken kan inte vara att köparen inte ville lämna dem. Välj en annan orsak."
+)
 BEVIS_NOT_YET = (
     "Före 2026 fanns inget försäljningsbevis. Skriv köparens e-post, så mejlar föreningen köparen, "
     "eller välj såld utanför genbanken."
@@ -1674,13 +1680,14 @@ def no_proof_reason_of(buyer):
     return None
 
 
-def buyer_contact_fields(buyer, sale_date, address_required=False, new_sale=False, report=False):
+def buyer_contact_fields(buyer, sale_date, address_required=False, new_sale=False, report=False, stored=False):
     """
     The BuyerContact columns from a sale's `buyer` object: name and town required, postal_address too when
     `address_required`; email and phone only with contact_consent or membership_optin (ADR-0016). Swedish 400s.
     Without a försäljningsbevis (#273): `notice_only` needs name, town, postal address and e-mail, and takes no
     phone or yes; NOT_RECORDED gives None. Both need a `no_proof_reason` from NO_PROOF_REASON_FROM (#501), and a
     `new_sale` before BEVIS_FROM (REPORT_BEVIS_FROM for the yearly `report` and its proposals) takes nothing else.
+    A buyer who gave details cannot be one who would not (#517): `stored` reads a row already saved, which may.
     """
     if not isinstance(buyer, dict):
         raise HerdTrackingInvalid("Köparens uppgifter ska skickas som ett objekt.")
@@ -1693,6 +1700,8 @@ def buyer_contact_fields(buyer, sale_date, address_required=False, new_sale=Fals
         raise HerdTrackingInvalid("Orsaken hör bara till en försäljning utan försäljningsbevis.")
     if reason is not None and (not isinstance(reason, str) or reason not in NO_PROOF_REASONS):
         raise HerdTrackingInvalid("Välj en av orsakerna till att försäljningsbeviset saknas.")
+    if notice_only and reason == "ville_inte" and not stored:
+        raise HerdTrackingInvalid(NO_PROOF_REASON_CONTRADICTS)
     if (notice_only or not_recorded) and reason is None and day >= NO_PROOF_REASON_FROM:
         raise HerdTrackingInvalid(NO_PROOF_REASON_NEEDED)
     if new_sale and not (notice_only or not_recorded) and day < (REPORT_BEVIS_FROM if report else BEVIS_FROM):

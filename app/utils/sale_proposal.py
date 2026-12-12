@@ -220,7 +220,9 @@ def approve(proposal, user, *, now: datetime) -> HerdTracking:
         if arsrapport._holder_on(proposal.individual_id, proposal.sale_date, set()) != report.herd_id:  # pylint: disable=protected-access
             raise arsrapport.ArsrapportError(409, arsrapport.REFUSALS["senare_handelse"])
         try:
-            record_sale(user, proposal.individual_id, code, proposal.sale_date.isoformat(), buyer=buyer)
+            record_sale(
+                user, proposal.individual_id, code, proposal.sale_date.isoformat(), buyer=buyer, buyer_stored=True
+            )
         except (IndividualRefused, HerdTrackingError) as exc:
             raise _refused(proposal, exc) from exc
         row = (

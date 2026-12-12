@@ -121,6 +121,12 @@ export function buyerDraft(buyer?: SaleBuyer | null): BuyerDraft {
   return { ...EMPTY_BUYER, ...buyer, mode: "bevis" };
 }
 
+/** The reason the draft gives, but never "ville_inte" for a buyer who gave details (#517). */
+export const reasonOf = (d: BuyerDraft, mode: BuyerMode | null) =>
+  mode === "epost" && d.no_proof_reason === "ville_inte"
+    ? ""
+    : d.no_proof_reason;
+
 export function buyerComplete(
   d: BuyerDraft,
   addressRequired: boolean,
@@ -131,7 +137,7 @@ export function buyerComplete(
   const mode = buyerMode(d, year, inReport);
   const named = !!d.name.trim() && !!d.town.trim();
   const reasoned =
-    !reasonNeeded || year < NO_PROOF_REASON_FROM_YEAR || !!d.no_proof_reason;
+    !reasonNeeded || year < NO_PROOF_REASON_FROM_YEAR || !!reasonOf(d, mode);
   if (mode === "utan") return reasoned;
   if (mode === "epost")
     return named && !!d.postal_address.trim() && !!d.email.trim() && reasoned;
@@ -149,8 +155,8 @@ export function buyerPayload(
 ): SaleBuyer {
   const mode = buyerMode(d, year, inReport);
   const reason =
-    reasonNeeded && year >= NO_PROOF_REASON_FROM_YEAR && d.no_proof_reason
-      ? { no_proof_reason: d.no_proof_reason }
+    reasonNeeded && year >= NO_PROOF_REASON_FROM_YEAR && reasonOf(d, mode)
+      ? { no_proof_reason: reasonOf(d, mode) as NoProofReason }
       : {};
   if (mode === "utan") return { not_recorded: true, ...reason };
   if (mode === "epost")
@@ -264,7 +270,7 @@ export function BuyerFields({
       <TextField
         select
         label={t("individual.sell.buyerNoProofReason")}
-        value={value.no_proof_reason}
+        value={reasonOf(value, mode)}
         onChange={(e) =>
           set({ no_proof_reason: e.target.value as NoProofReason | "" })
         }
@@ -283,7 +289,9 @@ export function BuyerFields({
           {t("individual.sell.buyerNoProofReasonChoose")}
         </option>
         {NO_PROOF_REASONS.filter(
-          (r) => allowUnknownReason || r !== "framgar_inte",
+          (r) =>
+            (allowUnknownReason || r !== "framgar_inte") &&
+            (mode !== "epost" || r !== "ville_inte"),
         ).map((r) => (
           <option key={r} value={r}>
             {t(`individual.sell.buyerReason_${r}`)}

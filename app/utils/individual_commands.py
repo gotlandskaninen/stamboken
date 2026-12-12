@@ -765,6 +765,7 @@ class TransferIndividual(PolicyCommand):
     buyer_contact_id: int | None = None
     address_optional: bool = False  # the report corrects its own registered sale, or enters a paper form as written
     buyer_removed: bool = False
+    buyer_stored: bool = False  # `buyer` was saved earlier (an approved proposal), so it may be read as it was
     corrects_sale: bool = False  # the report corrects its own registered sale the old way (#273)
     month_only: bool = False  # the report's sale dialog gave no day (5.3): the log says so, the date is made up
     apply_rank = 70
@@ -803,6 +804,7 @@ class TransferIndividual(PolicyCommand):
             address_optional=self.address_optional,
             buyer_removed=self.buyer_removed,
             new_sale=not self.corrects_sale,
+            buyer_stored=self.buyer_stored,
             # the old form cannot ask why there is no bevis (#501): a sale from 2027 says it does not tell
             no_proof_reason="framgar_inte"
             if self.legacy
@@ -813,9 +815,14 @@ class TransferIndividual(PolicyCommand):
         )
 
 
-def record_sale(user, individual_id, herd, date, buyer=None, grant=None):
+def record_sale(user, individual_id, herd, date, buyer=None, grant=None, buyer_stored=False):
     """A sale under the policy, with the buyer outside the association when given (ADR-0016): the queue's way in."""
-    return execute(user, individual_id, lambda ctx: [TransferIndividual(herd, date, buyer=buyer)], grant=grant)
+    return execute(
+        user,
+        individual_id,
+        lambda ctx: [TransferIndividual(herd, date, buyer=buyer, buyer_stored=buyer_stored)],
+        grant=grant,
+    )
 
 
 def _first_certificate(ctx, certificate):
@@ -1176,6 +1183,7 @@ ALIVE_BELOW_KITS = (
     "Kullen har {kits} registrerade ungar som levde vid 6 veckor. Antal levande vid 6 veckor kan inte vara färre."
 )
 CERTIFIED_LITTER = "Kontakta genbanksansvarig för att ändra en kull med intyg."
+COUNT_ALREADY_CONFIRMED = "Kullens antal vid 6 veckor bekräftades nyss. Ladda om och jämför med pappret."
 LITTER_CHANGED = "Kullen ändrades samtidigt. Försök igen."  # a 409 to the callers
 LITTER_DUPLICATE_DAYS = 3  # a litter of the same mother this close may be the same one (spec 5.8, G2)
 _LITTER_LOCK = 0x48424C52  # "HBLR": classid of the advisory lock on the mother while a litter is added
@@ -1426,6 +1434,7 @@ class ConfirmLitterSize(PolicyCommand):
     year: int | None = None  # the report year, when the caller knows it; a link's own is always checked
     litter_size: int | None = None  # the count born, changed in the same step (the report's "Ja, ändra den")
     herd: str | None = None  # the report's herd: the litter must still be in it under the lock
+    only_if_missing: bool = False  # the inbox fills in a missing count; a confirmed one, seen under the lock, stays
     apply_rank = 80
     herd_scoped = True
 
@@ -1451,6 +1460,10 @@ class ConfirmLitterSize(PolicyCommand):
 
     def check_dates(self, ctx):
         litter = self._litter(ctx)
+        if self.only_if_missing and litter.litter_size6w is not None and not litter.litter_size6w_preliminary:
+            raise IndividualRefused(COUNT_ALREADY_CONFIRMED)
+        if self.only_if_missing and self.litter_size is not None and litter.litter_size not in (None, self.litter_size):
+            raise IndividualRefused(COUNT_ALREADY_CONFIRMED)  # the born count was set meanwhile, to another
         if self.litter_size is not None and self.litter_size < (kits := kits_in_litter(litter.id)):
             raise IndividualRefused(BORN_BELOW_KITS.format(kits=kits))
         born = self.litter_size if self.litter_size is not None else litter.litter_size
@@ -1512,12 +1525,14 @@ def register_litter(user, mother_id, father_id, birth_date, litter_size, litter_
         )
 
 
-def confirm_litter_size(user, breeding_id, litter_size6w, *, year=None, grant=None, litter_size=None, herd=None):
+def confirm_litter_size(
+    user, breeding_id, litter_size6w, *, year=None, grant=None, litter_size=None, herd=None, only_if_missing=False
+):
     """ConfirmLitterSize on the litter's mother; returns the litter. A litter without a mother is not one to confirm."""
     litter = Breeding.get_or_none(Breeding.id == breeding_id)
     if litter is None or litter.mother_id is None:
         raise IndividualRefused("Kullen finns inte.")
-    command = ConfirmLitterSize(litter.id, litter_size6w, year, litter_size, herd)
+    command = ConfirmLitterSize(litter.id, litter_size6w, year, litter_size, herd, only_if_missing)
     execute(user, litter.mother_id, lambda ctx: [command], target_breeding=litter.id, grant=grant)
     return Breeding.get_by_id(litter.id)
 

@@ -597,6 +597,17 @@ export const canSave = (
   user: QueueUser,
 ) => isMine(item, user) && item.state === "tagen" && item.ref_type === null;
 
+/** …/overlat: as canSave, and also a report photo (kontroll on a rabbit), which the queue closes itself (#515). */
+export const canSell = (
+  item: ItemFacts & Pick<InboxItem, "ref_type" | "kind">,
+  user: QueueUser,
+) =>
+  canSave(item, user) ||
+  (isMine(item, user) &&
+    item.state === "tagen" &&
+    item.kind === "kontroll" &&
+    item.ref_type === "individual");
+
 // ---------------------------------------------------------------------------
 // Documents
 
@@ -821,12 +832,17 @@ export function buildSavePayload(
   resolution?: NumberResolution,
   rex = false,
 ): Record<string, unknown> {
+  const born = count(form.litter_size);
+  const alive = count(form.litter_size6w);
   if (mode === "pappersintyg") {
+    // The counts are the paper's for a litter that lacks them; the server leaves a litter that has them (#516)
     return {
       action: "pappersintyg",
       individual: number(form.individual),
       paper_certificate: form.paper_certificate.trim(),
       paper_number: number(form.paper_number),
+      ...(born !== undefined ? { litter_size: born } : {}),
+      ...(alive !== undefined ? { litter_size6w: alive } : {}),
     };
   }
   const payload: Record<string, unknown> = {
@@ -841,8 +857,6 @@ export function buildSavePayload(
   if (form.name.trim()) payload.name = form.name.trim();
   if (form.sex) payload.sex = form.sex;
   if (form.color.trim()) payload.color = form.color.trim();
-  const born = count(form.litter_size);
-  const alive = count(form.litter_size6w);
   if (born !== undefined) payload.litter_size = born;
   if (alive !== undefined) payload.litter_size6w = alive;
   if (resolution) payload.resolution = resolution;

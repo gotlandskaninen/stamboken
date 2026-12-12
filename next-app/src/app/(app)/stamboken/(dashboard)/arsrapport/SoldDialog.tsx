@@ -24,6 +24,7 @@ import {
   buyerMode,
   buyerPayload,
   type BuyerDraft,
+  reasonOf,
 } from "@/components/individual/BuyerFields";
 import { NO_PROOF_REASON_FROM_YEAR } from "@/lib/noProofReason";
 import type { getGenebankHerds } from "../individ/[number]/actions";
@@ -284,7 +285,7 @@ function Body({
       !removed &&
       (mode === "epost" || mode === "utan") &&
       ar >= NO_PROOF_REASON_FROM_YEAR &&
-      !buyer.no_proof_reason
+      !reasonOf(buyer, mode)
         ? "Välj varför försäljningsbeviset saknas."
         : null,
     month: manad === null ? "Välj månad." : null,

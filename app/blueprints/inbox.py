@@ -58,6 +58,7 @@ from utils.herd_tracking import (
 from utils.individual_commands import (
     AssignPaperCertificate,
     IndividualRefused,
+    confirm_litter_size,
     execute,
     lock_individual_for_edit,
     record_sale,
@@ -979,6 +980,52 @@ def _same_number(paper_number, individual):
     return re.sub(r"\s", "", paper_number).upper() == individual.number.upper()
 
 
+def _confirm_counts(body, individual, user, grant):
+    """
+    #516: the counts the form shows for a rabbit whose litter lacks them (none, or a preliminary one) are the
+    paper's: confirmed on the litter before the certificate, by the same command and rights as everywhere
+    (ConfirmLitterSize). A litter that has them keeps them: there the form only compares.
+    """
+    alive, born = body.get("litter_size6w"), body.get("litter_size")
+    litter = Breeding.get_or_none(Breeding.id == individual.breeding_id) if individual.breeding_id else None
+    if litter is None or litter.mother_id is None or not _is_count(alive):
+        return None
+    # only a first certificate needs the litter's counts (validate_first_certificate: a roster litter)
+    if individual.certificate or individual.digital_certificate or not (litter.litter_number and litter.birth_date):
+        return None
+    if not (litter.litter_size6w is None or litter.litter_size6w_preliminary):
+        return None
+    if not inbox.may_publish(user, individual, grant):  # the litter's own counts are not told to one who may not write
+        return None  # the certificate's command refuses her
+    if born is not None and not _is_count(born):
+        raise inbox.InboxError(400, "Antal födda (litter_size) är ett heltal.")
+    # A litter with a preliminary count saved before the form carried counts, so what the paper says only
+    # replaces it when it fits; otherwise the form compares as it did and the certificate is saved.
+    preliminary = litter.litter_size6w is not None
+    if born is not None and litter.litter_size is not None and born != litter.litter_size:
+        if preliminary:
+            return None
+        raise inbox.InboxError(400, f"Kullen har {litter.litter_size} födda i Stamboken.")
+    try:
+        confirm_litter_size(
+            user,
+            litter.id,
+            alive,
+            grant=grant,
+            litter_size=born if litter.litter_size is None else None,
+            only_if_missing=True,  # re-checked under the litter's lock: a count confirmed meanwhile stays
+        )
+    except (IndividualRefused, HerdTrackingError) as exc:
+        if preliminary:
+            return None
+        raise _Refused(_command_problem(exc)) from None
+    return alive
+
+
+def _is_count(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def _assign_certificate(body, user, grant, document):
     """The paper certificate on a rabbit already in Stamboken (AssignPaperCertificate)."""
     individual = _live_individual(body.get("individual"))
@@ -1013,6 +1060,7 @@ def _assign_certificate(body, user, grant, document):
                 f"Intyget {certificate.strip()} gäller {individual.number}, men numret på intyget är {paper_number}.",
             )
         return {"individual": individual.as_dict()}, individual
+    confirmed = _confirm_counts(body, individual, user, grant)
     try:
         execute(
             user, individual.id, lambda ctx: [AssignPaperCertificate(certificate.strip(), paper_number)], grant=grant
@@ -1026,7 +1074,10 @@ def _assign_certificate(body, user, grant, document):
     # was renumbered before the command's lock: the error rolls the certificate back.
     if not _same_number(paper_number, individual):
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")
-    return {"individual": individual.as_dict()}, individual
+    result = {"individual": individual.as_dict()}
+    if confirmed is not None:
+        result["litter_size6w_confirmed"] = confirmed  # the preview tells it (_written)
+    return result, individual
 
 
 def _with_item(body_and_individual, item, document):
@@ -1159,6 +1210,9 @@ def _written(body, result, before, grant, user):
             lines = [f"{rabbit.number} har intyg {old} i Stamboken. Det ersätts av {rabbit.certificate}."]
         else:
             lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}."]
+        counts = result[0].get("litter_size6w_confirmed")
+        if counts is not None:
+            lines.append(f"Kullens antal vid 6 veckor blir {counts} och gäller också syskonens intyg.")
         return [*lines, "Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen.", AFTER_SAVE]
     litter = Breeding.get_by_id(rabbit.breeding_id)
     mother, father = (view.number(parent) for parent in (litter.mother, litter.father))
@@ -1202,7 +1256,7 @@ def transfer(item_id, document_id):
         with DB_PROXY.atomic():
             item = inbox.lock_item(item_id)
             document = inbox.document_of(item, document_id)
-            inbox.require_saving(item, document, user)
+            inbox.require_saving(item, document, user, report_photo_ok=True)
             placeholder = False
             if document.doc_type == "bevis" and isinstance(buyer, dict):
                 # the proof is at hand, so the seller is not asked why there is none (#501)

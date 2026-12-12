@@ -109,6 +109,17 @@ class TestFields(NoticeOnlyTest):
         with self.assertRaises(HerdTrackingInvalid):  # a buyer with the bevis gives no reason
             buyer_contact_fields({**BUYER, "no_proof_reason": "annan"}, "2028-01-01")
 
+    def test_a_buyer_who_gave_details_cannot_be_one_who_would_not(self):  # #517
+        noticed = {**NOTICE, "no_proof_reason": "ville_inte"}
+        for day in ("2026-12-31", "2028-01-01"):
+            with self.subTest(day=day):
+                with self.assertRaisesRegex(HerdTrackingInvalid, "kan inte vara att köparen inte ville"):
+                    buyer_contact_fields(noticed, day)
+                with self.assertRaises(HerdTrackingInvalid):
+                    buyer_contact_fields(noticed, day, new_sale=True)
+        buyer_contact_fields({**NOT_RECORDED, "no_proof_reason": "ville_inte"}, "2028-01-01")  # nothing given: fine
+        buyer_contact_fields(noticed, "2028-01-01", stored=True)  # a saved row is still read and reviewed
+
     def sold_with_reason(self, buyer, key):
         row = record_herd_tracking(
             self.rabbit, self.gx1, "2028-02-01", "TRANSFER", self.manager, buyer={**buyer, "no_proof_reason": key}

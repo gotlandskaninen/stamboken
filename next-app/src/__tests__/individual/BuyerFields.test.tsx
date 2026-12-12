@@ -205,6 +205,35 @@ describe("BuyerFields", () => {
     );
   });
 
+  it("never offers 'ville inte' to a buyer who gave details, and counts it unanswered (#517)", () => {
+    const epost = filled({ mode: "epost", no_proof_reason: "ville_inte" });
+    render(<BuyerFields value={epost} onChange={() => {}} year={2028} />);
+    const select = screen.getByTestId("sell-no-proof-reason");
+    expect(
+      [...select.querySelectorAll("option")].map((o) => o.textContent),
+    ).not.toContain("Köparen ville inte lämna uppgifter");
+    expect((select.querySelector("select") as HTMLSelectElement).value).toBe(
+      "",
+    );
+    expect(buyerComplete(epost, false, 2028)).toBe(false);
+    expect(buyerPayload(epost, 2028)).not.toHaveProperty("no_proof_reason");
+    cleanup();
+    render(
+      <BuyerFields
+        value={{ ...EMPTY_BUYER, mode: "utan" }}
+        onChange={() => {}}
+        year={2028}
+      />,
+    );
+    expect(
+      [
+        ...screen
+          .getByTestId("sell-no-proof-reason")
+          .querySelectorAll("option"),
+      ].map((o) => o.textContent),
+    ).toContain("Köparen ville inte lämna uppgifter");
+  });
+
   it("never shows the proof note in the member variant", () => {
     show(2028, "member");
     expect(screen.getByRole("checkbox", { name: CONSENT })).toBeTruthy();
