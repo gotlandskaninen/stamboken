@@ -855,9 +855,9 @@ class TestCountsFromTheForm(CopyTest):
         self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (2, 2, False))
 
     def test_a_count_above_the_born_is_refused_and_nothing_is_saved(self):
-        resp, litter = self.save(preliminary=True, litter_size=2, litter_size6w=3)
+        resp, litter = self.save(litter_size=2, litter_size6w=3)
         self.assertEqual(resp.status_code, 400, resp.get_json())
-        self.assertTrue(litter.litter_size6w_preliminary)
+        self.assertIsNone(litter.litter_size6w)
         self.assertIsNone(db.Individual.get(db.Individual.number == "G1-2112").certificate)
 
     def test_without_the_count_the_save_is_refused_as_before(self):
@@ -897,4 +897,10 @@ class TestCountsFromTheForm(CopyTest):
         db.Individual.update(certificate="P-0").where(db.Individual.id == rabbit.id).execute()
         resp, litter = self.save(preliminary=True, litter_size=5, litter_size6w=2)
         self.assertNotEqual(resp.get_json().get("detail"), "Kullen har 2 födda i Stamboken.")
+        self.assertTrue(litter.litter_size6w_preliminary)
+
+    def test_a_preliminary_count_that_the_paper_contradicts_is_left_and_the_certificate_saved(self):
+        # as before the form carried counts (#516): the paper's born differs from the register's, so it only compares
+        resp, litter = self.save(preliminary=True, litter_size=9, litter_size6w=2)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertTrue(litter.litter_size6w_preliminary)

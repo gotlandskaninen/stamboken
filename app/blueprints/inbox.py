@@ -999,7 +999,12 @@ def _confirm_counts(body, individual, user, grant):
         return None  # the certificate's command refuses her
     if born is not None and not _is_count(born):
         raise inbox.InboxError(400, "Antal födda (litter_size) är ett heltal.")
+    # A litter with a preliminary count saved before the form carried counts, so what the paper says only
+    # replaces it when it fits; otherwise the form compares as it did and the certificate is saved.
+    preliminary = litter.litter_size6w is not None
     if born is not None and litter.litter_size is not None and born != litter.litter_size:
+        if preliminary:
+            return None
         raise inbox.InboxError(400, f"Kullen har {litter.litter_size} födda i Stamboken.")
     try:
         confirm_litter_size(
@@ -1011,6 +1016,8 @@ def _confirm_counts(body, individual, user, grant):
             only_if_missing=True,  # re-checked under the litter's lock: a count confirmed meanwhile stays
         )
     except (IndividualRefused, HerdTrackingError) as exc:
+        if preliminary:
+            return None
         raise _Refused(_command_problem(exc)) from None
     return alive
 
