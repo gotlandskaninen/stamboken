@@ -387,6 +387,9 @@ export function RegisterRabbitDialog({
   const { litterNumber } = firstLitter;
   // The refusal that the year's numbers changed stays while the new suggestion is read
   const numbersChanged = useRef(false);
+  useEffect(() => {
+    numbersChanged.current = false; // another litter: the refusal was not about it
+  }, [motherNumber, fatherNumber, birthDateIso]);
 
   const pickedPosition = useRef<number | null>(null);
   useEffect(() => {
@@ -700,11 +703,14 @@ export function RegisterRabbitDialog({
 
   // The resubmit after "Numrera om": the litter's number changed, so the number shown before it is not checked
   const afterRenumber = useRef(false);
+  const numberGiven = useRef(false); // by this renumber: the answer about the number (#513) is used up
   const doRegister = async (
     resolution?: NumberResolution,
   ): Promise<boolean> => {
     const checkNumber = !afterRenumber.current;
+    const answered = numberGiven.current ? undefined : litterNumber;
     afterRenumber.current = false;
+    numberGiven.current = false;
     numbersChanged.current = false;
     setError(null);
     setExistingNumber(null);
@@ -725,7 +731,7 @@ export function RegisterRabbitDialog({
       paper_certificate: paper ? paperCertificate : undefined,
       paper_number: paper ? paperNumber.trim() : undefined,
       resolution,
-      litter_number: checkNumber ? litterNumber : undefined, // the renumber gave the litter its number
+      litter_number: answered,
       litter_size6w: litterSize6w ? parseInt(litterSize6w, 10) : undefined,
       registration_key,
       photo_item_id: needsPhoto ? photo.item_id : undefined,
@@ -1022,6 +1028,7 @@ export function RegisterRabbitDialog({
     } else if (result?.success || (fresh?.success && fresh.data.consistent)) {
       setRenumber({ phase: "closed" });
       afterRenumber.current = true;
+      numberGiven.current = result?.success === true;
       handleSubmit(undefined, true);
     } else if (fresh?.success) {
       // The new list, renumbered on the next confirm

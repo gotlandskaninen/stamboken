@@ -613,6 +613,17 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       expect(
         screen.getByText("Årets kullnummer har ändrats sedan du valde."),
       ).toBeDefined();
+      fireEvent.change(
+        screen
+          .getByRole("group", { name: /Födelsedatum/ })
+          .parentElement!.querySelector("input")!,
+        { target: { value: "2025-08-11" } },
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByText("Årets kullnummer har ändrats sedan du valde."),
+        ).toBeNull(),
+      );
     } finally {
       askFirstLitter.mockResolvedValue({
         success: true,
@@ -1084,6 +1095,98 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     await screen.findByText(/Kanin registrerad som G1-2511/);
     const sent = registerIndividual.mock.calls.map((c) => c[0].litter_number);
     expect(sent).toEqual([2, undefined]);
+    askFirstLitter.mockResolvedValue({
+      success: true,
+      data: { ask: false, high: null },
+    });
+  }, 20000);
+
+  it("sends the answer again when someone else put the year in order (#513)", async () => {
+    suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        ...suggestion,
+        breeding_id: 4,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+      },
+    });
+    askFirstLitter.mockResolvedValue({
+      success: true,
+      data: { ask: true, high: 2 },
+    });
+    registerIndividual
+      .mockResolvedValueOnce({
+        success: false,
+        error: "x",
+        errorTitle: "litter_order_conflict",
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          individual: { number: "G1-2511", name: null },
+          certificate: "100500",
+          certificate_error: null,
+        },
+      });
+    const conflict = (
+      breeding_id: number,
+      from: number | null,
+      to: number,
+    ) => ({
+      breeding_id,
+      current_litter_number: from,
+      suggested_litter_number: to,
+      birth_date: "2025-05-01",
+      rabbits: [],
+    });
+    checkLitterOrder.mockResolvedValue({
+      success: true,
+      data: {
+        consistent: false,
+        may_renumber: true,
+        conflicts: [conflict(4, null, 1), conflict(5, 5, 2)],
+        digest: "d1",
+      },
+    });
+    renumberLitters.mockImplementation(async () => {
+      checkLitterOrder.mockResolvedValue({
+        success: true,
+        data: { consistent: true, conflicts: [], digest: "d2" },
+      });
+      return { success: false, error: "x", errorTitle: "renumber_changed" };
+    });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        herdId="G1"
+        breeding={{
+          id: 4,
+          birth_date: "2025-05-10",
+          litter_number: null,
+          litter_size: 5,
+          litter_size6w: 4,
+        }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: /^Nej/ }));
+    fireEvent.keyDown(select("Kön"), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "Hona" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }), {
+      target: { value: "Viltgrå" },
+    });
+    const save = screen.getByRole("button", { name: "Registrera" });
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(save);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Ja, numrera om och registrera",
+      }),
+    );
+    await screen.findByText(/Kanin registrerad som G1-2511/);
+    const sent = registerIndividual.mock.calls.map((c) => c[0].litter_number);
+    expect(sent).toEqual([2, 2]);
     askFirstLitter.mockResolvedValue({
       success: true,
       data: { ask: false, high: null },

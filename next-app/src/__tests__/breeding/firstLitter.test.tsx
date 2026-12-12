@@ -286,7 +286,6 @@ describe("Registrera födsel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
     await waitFor(() => expect(onRegisterBirth).toHaveBeenCalledTimes(1));
 
-    asks(true, 2); // kull 3 is registered: an earlier litter is 1 or 2
     rerender(list([8], 8));
     open();
     await screen.findByRole("radiogroup", QUESTION);
