@@ -919,6 +919,22 @@ describe("BreedingList renumber from delete and year (#490)", () => {
     expect(screen.getByText("Numrera om kullarna 2030")).toBeTruthy();
   });
 
+  it("hides Numrera om from a user who may not renumber the herd", () => {
+    renderWithTheme(
+      <BreedingList
+        breedings={[numbered]}
+        isLoading={false}
+        canEdit
+        canRenumber={false}
+        herdId="G1"
+      />,
+    );
+    expect(screen.getByTestId("year-heading").textContent).toBe("2030");
+    expect(
+      screen.queryByRole("button", { name: "Numrera om kullarna 2030" }),
+    ).toBeNull();
+  });
+
   it("lets the year's button wait while the order is fetched", async () => {
     let answer: (v: any) => void = () => {};
     vi.mocked(checkLitterOrder).mockReturnValueOnce(

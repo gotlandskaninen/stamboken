@@ -670,6 +670,30 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     expect(
       within(conflict).getByRole("button", { name: "Pappret stämmer" }),
     ).toBeDefined();
+
+    // Back, and Digitalt instead: Registrera stays off, and the form says why
+    const why =
+      "Kullen är född före en kull som redan har kullnummer det året.";
+    const goBack = within(conflict).getByRole<HTMLButtonElement>("button", {
+      name: "Tillbaka",
+    });
+    await waitFor(() => expect(goBack.disabled).toBe(false));
+    fireEvent.click(goBack);
+    expect(screen.queryByText(why)).toBeNull();
+    fireEvent.mouseDown(select("Intyg"));
+    fireEvent.click(screen.getByRole("option", { name: "Digitalt" }));
+    expect(screen.getByText(why)).toBeDefined();
+    const register = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Registrera",
+    });
+    expect(register.disabled).toBe(true);
+
+    // On paper it is open again, but not while another date's answer is awaited
+    choosePaper();
+    expect(register.disabled).toBe(false);
+    suggestIndividualNumber.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.change(birth, { target: { value: "2025-06-10" } });
+    await waitFor(() => expect(register.disabled).toBe(true));
   }, 20000);
 
   it("defaults to Digitalt from a litter, and Digitalt and Papper can both be chosen", async () => {

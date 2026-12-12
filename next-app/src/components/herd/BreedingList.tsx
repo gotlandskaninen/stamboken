@@ -72,6 +72,8 @@ interface BreedingListProps {
   // Confirms the count alive at 6 weeks of a preliminary litter as it stands
   onConfirmCount?: (breedingId: number, count: number) => Promise<boolean>;
   canEdit?: boolean;
+  /** Numrera om at the years; the server refuses a user without rights in the herd (403) */
+  canRenumber?: boolean;
   herdId?: string;
   /** Open this breeding's card and scroll to it (a to-do's link on Översikt) */
   openId?: number | null;
@@ -88,6 +90,7 @@ export function BreedingList({
   onUpdate,
   onConfirmCount,
   canEdit,
+  canRenumber = canEdit,
   herdId,
   openId,
 }: BreedingListProps) {
@@ -1254,7 +1257,7 @@ export function BreedingList({
             <span className="sb-meta">
               {items.length} {items.length === 1 ? "kull" : "kullar"}
             </span>
-            {canEdit && herdId && (
+            {canRenumber && herdId && (
               <button
                 type="button"
                 className="sb-btn sb-btn-ghost sb-btn-sm"
