@@ -12,6 +12,7 @@ from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from peewee import DoesNotExist, IntegrityError
 from utils.database import Breeding, Herd, Individual
+from utils.individual_commands import open_mating
 from utils.individual_number_v2 import (
     MAX_LITTER_NUMBER,
     IndividualNumberConflict,
@@ -317,7 +318,8 @@ def first_litter():
     """
     Whether to ask "Är det årets första kull?" before a litter born on `birth_date` in `herd` gets its number without
     a paper (#513), and the highest number it may take then: {"ask": bool, "high": int or null (no limit)}.
-    `breeding_id`: the litter's own row, an open mating that gets the birth or a litter without a number.
+    `breeding_id`: the litter's own row, an open mating that gets the birth or a litter without a number; or `mother`
+    and `father`: the litter of them born that day, or their open mating, as "Lägg till kanin" finds it.
     """
     herd = Herd.get_or_none(Herd.herd == request.args.get("herd"))
     if herd is None:
@@ -334,6 +336,12 @@ def first_litter():
         litter = Breeding.get_or_none((Breeding.id == wanted_id) & (Breeding.breeding_herd_id == herd))
         if litter is None:
             return problem(404, "Not Found", "Kullen finns inte i besättningen.")
+    elif "mother" in request.args and "father" in request.args:
+        numbers = request.args["mother"], request.args["father"]
+        mother, father = (Individual.get_or_none(Individual.number == number) for number in numbers)
+        if mother is not None and father is not None:
+            parents = dict(mother=mother, father=father, birth_date=birth_date, breeding_herd_id=herd)
+            litter = Breeding.get_or_none(**parents) or open_mating(herd, mother, father, birth_date)
     choice = first_litter_choice(herd, birth_date, litter)
     return jsonify({"ask": choice is not None, "high": choice["high"] if choice else None}), 200
 

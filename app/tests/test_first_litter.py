@@ -171,6 +171,13 @@ class TestTheQuestion(FirstLitterTest):
         mating = self._mating(date(2025, 7, 10))
         db.Breeding.update(litter_number=2).where(db.Breeding.id == mating.id).execute()
         self.assertEqual(self._ask(AUGUST, breeding_id=mating.id).get_json()["ask"], False)
+        # found by its parents, as "Lägg till kanin" and "+ Ny kull" ask before they know the mating
+        self.assertEqual(self._ask(AUGUST, mother="G1-1911", father="G2-1711").get_json()["ask"], False)
+        self.assertEqual(self._ask(AUGUST).get_json(), {"ask": False, "high": None})  # born the mating's estimate
+
+    def test_not_for_a_numbered_litter_found_by_its_parents(self):
+        self._litter(date.fromisoformat(AUGUST), 3, mother=self.mother, father=self.father)
+        self.assertEqual(self._ask(AUGUST, mother="G1-2111", father="G2-2011").get_json()["ask"], False)
 
     def test_another_years_litters_and_an_unnumbered_one_do_not_count(self):
         self._litter(date(2024, 5, 1), 4)

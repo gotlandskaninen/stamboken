@@ -1220,10 +1220,12 @@ def first_litter_choice(herd, birth_date, litter=None):
     without a paper (#513): no numbered litter of the year is born before it, and both 1 and 2 fit, so the lowest
     (new_litter_number) could take the number of a litter not registered yet. None when there is nothing to ask,
     else {"high": the highest number that fits, None without a limit}. `litter`: its own row, an open mating that
-    gets the birth or a litter without a number; a number it has and keeps (kept_litter_number) is not asked about.
+    gets the birth or a litter without a number; one that has a number, or that no certificate numbers
+    (numbered_by_certificate), is not asked about, nor a mating that keeps its own (kept_litter_number).
     """
-    if litter is not None and litter.litter_number is not None:
-        if litter.birth_date is not None or kept_litter_number(litter, birth_date) is not None:
+    if litter is not None:
+        born = litter.birth_date is not None
+        if not numbered_by_certificate(litter) if born else kept_litter_number(litter, birth_date) is not None:
             return None
     own = litter.id if litter is not None else None
     low, high = _number_range(herd, (birth_date, own if own is not None else float("inf")), own)
