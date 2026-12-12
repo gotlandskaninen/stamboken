@@ -5,7 +5,7 @@ isort:skip_file
 """
 
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
@@ -15,9 +15,9 @@ from peewee import IntegrityError  # noqa: E402
 from utils import buyer_contact, herd_tracking, sale_proposal  # noqa: E402
 from utils.herd_tracking import (  # noqa: E402
     BEVIS_NOT_YET,
+    NO_PROOF_REASON_NEEDED,
     NOT_RECORDED,
     REPORT_BEVIS_NOT_YET,
-    TRANSITION_OVER,
     HerdTrackingInvalid,
     attach_buyer,
     buyer_contact_fields,
@@ -92,11 +92,60 @@ class TestFields(NoticeOnlyTest):
                 sale_proposal._stored_buyer(BUYER, at, "2026-06-01")  # pylint: disable=protected-access
             buyer_contact_fields(BUYER, "2027-01-01", new_sale=True, report=True)
 
-    def test_the_transition_ends_with_2027(self):
-        buyer_contact_fields(NOTICE, "2027-12-31")
+    def test_the_reason_is_needed_from_2027_and_the_way_stays_open_after_2027(self):  # #501
         for buyer in (NOTICE, NOT_RECORDED):
-            with self.subTest(buyer=buyer), self.assertRaisesRegex(HerdTrackingInvalid, TRANSITION_OVER):
-                buyer_contact_fields(buyer, "2028-01-01")
+            reasoned = {**buyer, "no_proof_reason": "aldre_intyg"}
+            with self.subTest(buyer=buyer):
+                buyer_contact_fields(buyer, "2026-12-31")  # 2026: no reason asked
+                with self.assertRaisesRegex(HerdTrackingInvalid, NO_PROOF_REASON_NEEDED):
+                    buyer_contact_fields(buyer, "2027-01-01")
+                with self.assertRaisesRegex(HerdTrackingInvalid, NO_PROOF_REASON_NEEDED):
+                    buyer_contact_fields(buyer, "2028-01-01")
+                for day in ("2026-12-31", "2027-01-01", "2028-01-01", "2030-06-01"):
+                    buyer_contact_fields(reasoned, day)
+                for bad in ("fritext", "", 7, ["annan"]):
+                    with self.assertRaises(HerdTrackingInvalid):
+                        buyer_contact_fields({**buyer, "no_proof_reason": bad}, "2028-01-01")
+        with self.assertRaises(HerdTrackingInvalid):  # a buyer with the bevis gives no reason
+            buyer_contact_fields({**BUYER, "no_proof_reason": "annan"}, "2028-01-01")
+
+    def sold_with_reason(self, buyer, key):
+        row = record_herd_tracking(
+            self.rabbit, self.gx1, "2028-02-01", "TRANSFER", self.manager, buyer={**buyer, "no_proof_reason": key}
+        )
+        return db.HerdTracking.get_by_id(row.id)
+
+    def test_the_reason_is_stored_with_the_sale_sold_outside(self):  # #501
+        self.assertEqual(self.sold_with_reason(NOT_RECORDED, "ville_inte").no_proof_reason, "ville_inte")
+
+    def test_the_reason_outlives_the_notice_buyer(self):  # #501
+        row = self.sold_with_reason(NOTICE, "aldrig_skrivet")
+        db.BuyerContact.delete().execute()
+        self.assertEqual(db.HerdTracking.get_by_id(row.id).no_proof_reason, "aldrig_skrivet")
+
+    def test_a_buyer_kept_across_dra_tillbaka_keeps_the_sales_reason(self):  # #501
+        first = self.sold_with_reason(NOTICE, "aldre_intyg")
+        db.HerdTracking.update(
+            voided_at=datetime.now(timezone.utc),
+            voided_by_user=self.manager,
+            voided_reason="Dra tillbaka",
+            voided_operation_id=herd_tracking.new_operation_id(),
+        ).where(db.HerdTracking.id == first.id).execute()
+        again = record_herd_tracking(
+            self.rabbit, self.gx1, "2028-02-01", "TRANSFER", self.manager, holder_contact=first.holder_contact_id
+        )
+        self.assertEqual(db.HerdTracking.get_by_id(again.id).no_proof_reason, "aldre_intyg")
+
+    def test_a_pending_proposal_keeps_its_reason_when_the_notice_buyer_goes(self):  # #501
+        at = datetime.now(timezone.utc)
+        stored = sale_proposal._stored_buyer(  # pylint: disable=protected-access
+            {**NOTICE, "no_proof_reason": "annan"}, at, "2027-03-01"
+        )
+        self.assertEqual((stored["notice_only"], stored["no_proof_reason"]), (True, "annan"))
+        out = sale_proposal._stored_buyer({**NOT_RECORDED, "no_proof_reason": "annan"}, at, "2027-03-01")  # pylint: disable=protected-access
+        self.assertEqual(out, {**NOT_RECORDED, "no_proof_reason": "annan"})
+        self.assertTrue(herd_tracking.is_not_recorded(out))
+        self.assertEqual(herd_tracking.no_proof_reason_of(stored), "annan")
 
     def test_before_2026_a_new_sale_takes_no_buyer_the_bevis_would_inform(self):
         with mock.patch.object(herd_tracking, "BEVIS_FROM", REAL_BEVIS_FROM):
@@ -183,6 +232,40 @@ class TestSale(NoticeOnlyTest):
         event = {"kind": "TRANSFER", "date": DAY, "herd": "GX1", "buyer": NOT_RECORDED}
         (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [], [event])
         self.assertEqual((written.holder_contact_id, written.buyer_removed), (None, False))
+
+    def test_a_date_corrected_over_the_year_end_keeps_the_notice_buyer_with_an_unknown_reason(self):  # #501
+        sale = self.sale(day="2026-12-10")
+        self.assertIsNone(sale.no_proof_reason)
+        event = {"kind": "TRANSFER", "date": "2027-01-01", "herd": "GX1", "buyer": None, "not_recorded": False}
+        with mock.patch.object(herd_tracking, "_stockholm_today", return_value=date(2027, 1, 2)):
+            (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [sale.id], [event], reason="Rättelse")
+        self.assertEqual((written.holder_contact_id, written.no_proof_reason), (sale.holder_contact_id, "framgar_inte"))
+
+    def test_a_date_corrected_over_the_year_end_gives_a_sale_without_buyer_an_unknown_reason(self):  # #501
+        sale = self.sale(NOT_RECORDED, day="2026-12-10")
+        event = {"kind": "TRANSFER", "date": "2027-01-01", "herd": "GX1", "buyer": NOT_RECORDED}
+        event = {**event, "buyer": None}
+        db.HerdTracking.update(buyer_removed=True).where(db.HerdTracking.id == sale.id).execute()
+        with mock.patch.object(herd_tracking, "_stockholm_today", return_value=date(2027, 1, 2)):
+            (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [sale.id], [event], reason="Rättelse")
+        self.assertEqual(written.no_proof_reason, "framgar_inte")
+
+    def test_a_date_corrected_inside_2027_does_not_make_a_bevis_sale_lack_one(self):  # #501
+        sale = self.sale(NOT_RECORDED, day="2026-12-10")
+        db.HerdTracking.update(buyer_removed=True, herd_tracking_date=date(2027, 3, 1)).where(
+            db.HerdTracking.id == sale.id
+        ).execute()
+        event = {"kind": "TRANSFER", "date": "2027-03-02", "herd": "GX1", "buyer": None}
+        with mock.patch.object(herd_tracking, "_stockholm_today", return_value=date(2027, 4, 1)):
+            (written,) = correct_herd_tracking(self.rabbit, self.manager, None, [sale.id], [event], reason="Rättelse")
+        self.assertIsNone(written.no_proof_reason)
+
+    def test_a_proof_buyer_attached_later_drops_the_reason_but_a_notice_buyer_keeps_it(self):  # #501
+        sale = self.sale(NOT_RECORDED, day="2026-12-10")
+        db.HerdTracking.update(no_proof_reason="ville_inte").where(db.HerdTracking.id == sale.id).execute()
+        row = db.HerdTracking.get_by_id(sale.id)
+        herd_tracking.attach_buyer(row, NOTICE, self.manager)
+        self.assertEqual(db.HerdTracking.get_by_id(sale.id).no_proof_reason, "ville_inte")
 
     def test_a_correction_to_sold_outside_does_not_carry_the_buyer_over(self):
         sale = self.sale()

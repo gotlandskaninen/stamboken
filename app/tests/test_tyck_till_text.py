@@ -75,7 +75,9 @@ class TestIssue(unittest.TestCase):
 
     def test_body_names_what_was_pointed_at_as_inline_code(self):
         uuid = "3f2b8c1e-0a4d-4e5f-9a6b-7c8d9e0f1a2b"
-        body = tt.issue_body("fel", "privat", "Text", "/stamboken/x", "2.13.0", "mobil", 0, "tt-1", "knappen ”Kullista”")
+        body = tt.issue_body(
+            "fel", "privat", "Text", "/stamboken/x", "2.13.0", "mobil", 0, "tt-1", "knappen ”Kullista”"
+        )
         self.assertIn("Sida: /stamboken/x\nPekade på: ` knappen ”Kullista” `\nVersion:", body)
         hostile = f"knappen\n”@jonas `x` <img src=x> {uuid}”" + " " * 300
         line = next(

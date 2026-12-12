@@ -802,12 +802,13 @@ flyttar utan att säljas.
    dialogen **Försäljningsbevis**, se nedan.
    Väljer du GX1 eller MX1 frågar dialogen efter köparen. Vilka val du får beror på
    året för **Säljdatum**.
-   - För en försäljning 2026 och 2027 frågar dialogen **Fick köparen
+   - För en försäljning från 2026 frågar dialogen **Fick köparen
      försäljningsbeviset?** Du väljer **Ja**, **Nej, men köparen har e-post** eller
-     **Nej, och köparen har ingen e-post: såld utanför genbanken**. Före 2026 frågar
+     **Nej, och köparen har ingen e-post: såld utanför genbanken**. Vägen utan bevis
+     finns kvar också efter 2027, för köp på äldre intyg. Före 2026 frågar
      den i stället **Har köparen e-post?** med **Ja** eller **Nej, såld utanför
-     genbanken**, och från 2028 finns bara försäljningsbeviset och ingen fråga.
-   - **Ja** på **Fick köparen försäljningsbeviset?** (och alltid från 2028): skriv
+     genbanken**.
+   - **Ja** på **Fick köparen försäljningsbeviset?**: skriv
      **Köparens namn**, **Ort** och **Postadress**. Namn och ort måste fyllas i, och
      postadressen också om du inte är administratör eller genbanksansvarig för
      kaninens genbank. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
@@ -819,8 +820,15 @@ flyttar utan att säljas.
      fyll i **Köparens namn**, **Ort**, **Postadress** och **E-post**. Alla fyra måste
      fyllas i. Föreningen mejlar köparen vad som sparas och varför, och e-postadressen
      sparas inte efter det.
-   - **Nej, och köparen har ingen e-post: såld utanför genbanken**: inget mer fylls i.
-     Föreningen sparar inget om köparen.
+   - **Nej, och köparen har ingen e-post: såld utanför genbanken**: inget mer om köparen
+     fylls i. Föreningen sparar inget om köparen.
+   - För en försäljning från 1 januari 2027 utan bevis (båda **Nej**-valen) väljer du
+     också **Varför saknas försäljningsbeviset?**: **Sålde på ett äldre intyg**,
+     **Köparen ville inte lämna uppgifter**, **Beviset skrevs aldrig** eller **Annan
+     orsak**. Du kan inte gå vidare utan orsak. Den sparas med försäljningen, och
+     genbanksansvarig ser den i kaninens historik. Genbanksansvarig som lägger in
+     försäljningen från ett papper eller i en rättelse har också **Framgår inte av
+     underlaget**.
 3. Kontrollera **Säljdatum**. Dagens datum är förvalt. Datumet får inte ligga
    i framtiden och inte före "Tidigast …" som står under fältet (43 dagar efter
    födseln, eller dagen efter senaste försäljningen).
@@ -1837,6 +1845,8 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    Stamboken fylls ingen köpare i: välj besättningen eller **Köparen är utanför föreningen**.
    E-posten fylls bara i för en försäljning till och med 2027, så att föreningen kan mejla
    köparen. Telefon och köparens kryss fylls aldrig i. Jämför med fotot innan du sparar.
+   Från 2028 väljer du själv hur köparen registreras. Saknas beviset för en försäljning från
+   2027 väljer du också **Varför saknas försäljningsbeviset?**.
    Uppgifterna från fotot tas bort när försäljningen sparas, när dokumentet är klart, avfärdat
    eller byter typ och när ärendet stängs.
 6. Ett bevis: välj typen **Bevis** och fyll i försäljningen. Beviset blir klart med den.

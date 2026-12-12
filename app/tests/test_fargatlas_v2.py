@@ -108,7 +108,8 @@ class FargatlasTest(DatabaseTest):
         self.login()
         atlas = self.atlas()
         self.assertEqual(
-            (atlas["version"], atlas["grupper"], atlas["nyckel"], len(atlas["farger"])), (None, {}, None, len(ATLAS_FARGER))
+            (atlas["version"], atlas["grupper"], atlas["nyckel"], len(atlas["farger"])),
+            (None, {}, None, len(ATLAS_FARGER)),
         )
         self.assertTrue(all(c["beskrivning"] is None and c["foton"] == [] for c in atlas["farger"]))
 

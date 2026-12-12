@@ -730,6 +730,14 @@ class TestTransferIndividual(IndividualTest):
         self._run(self.owner, TransferIndividual("GX1", "2021-06-01", legacy=True))
         self.assertEqual(self._transfers(), [("GX1", None)])
 
+    def test_a_legacy_sale_from_2027_says_the_bevis_reason_is_unknown(self):  # #501
+        db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför genbanken")
+        self._run(self.owner, TransferIndividual("GX1", "2027-06-01", legacy=True))
+        row = (
+            db.HerdTracking.select().where(db.HerdTracking.kind == "TRANSFER").order_by(db.HerdTracking.id.desc()).get()
+        )
+        self.assertEqual(row.no_proof_reason, "framgar_inte")
+
     def test_owner_refused_from_outside_genebank(self):
         """The owner of GX1 has no Entry there: the shared guard refuses before apply; a manager moves it back."""
         owner = self._outside_owner()

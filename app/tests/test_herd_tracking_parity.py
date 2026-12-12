@@ -64,8 +64,10 @@ class TestWriterParity(unittest.TestCase):
             for fn in ast.walk(tree)
             # attach_buyer: the buyer a proof shows, on a sale registered without one (ADR-0016)
             # delete_buyer_contacts: buyer_removed on the sales whose buyer goes (ADR-0016)
+            # set_no_proof_reason: why a sale has no bevis, given when a proof is linked (#501)
             if isinstance(fn, ast.FunctionDef)
-            and fn.name in {"_void_rows", "_unvoid_rows", "attach_buyer", "delete_buyer_contacts"}
+            and fn.name
+            in {"_void_rows", "_unvoid_rows", "attach_buyer", "delete_buyer_contacts", "set_no_proof_reason"}
             for node in ast.walk(fn)
             if is_update(node)
         )

@@ -254,6 +254,7 @@ function CorrectionContent({
                     value={buyers[index]}
                     year={saleYear(event.date)}
                     size="small"
+                    allowUnknownReason
                     onChange={(value) =>
                       setBuyers((list) =>
                         list.map((b, i) => (i === index ? value : b)),

@@ -72,7 +72,6 @@ from utils.database import (
 from utils.herd_tracking import (
     BUYER_REMOVED,
     DATE_BEFORE_LATEST,
-    NOT_RECORDED,
     QUEUE_CHANGED,
     REPORT_LATER_ROW,
     REPORT_ROW,
@@ -85,6 +84,7 @@ from utils.herd_tracking import (
     buyer_contact_fields,
     buyer_items,
     drop_kept_buyers,
+    is_not_recorded,
     latest_death_op,
     reject_contact_details,
     removed_sale_buyers,
@@ -2604,7 +2604,7 @@ def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed,
     buyer = entry.sald["kopare"]
     if removed:
         return TransferIndividual(target, day, buyer_removed=True)
-    if buyer == NOT_RECORDED:  # såld utanför genbanken (#273): no buyer, not even one kept across Dra tillbaka
+    if is_not_recorded(buyer):  # såld utanför genbanken (#273): no buyer, not even one kept across Dra tillbaka
         return TransferIndividual(target, day, buyer=buyer)
     if buyer is None:
         return TransferIndividual(target, day, buyer_contact_id=_kept_contact(herd, round_, entry, claim, sale))
@@ -2740,7 +2740,7 @@ def check(
                 and (sale["dag"] is None or day.day == sale["dag"])
                 for day in removed_dates.get(rabbit, ())
             )
-        if erased and entry.sald and entry.sald["kopare"] not in (None, NOT_RECORDED):
+        if erased and entry.sald and entry.sald["kopare"] is not None and not is_not_recorded(entry.sald["kopare"]):
             refusals.append(_refusal(rabbit, "kopare", BUYER_REMOVED))
             continue
         if row["state"] != "att_valja":
@@ -3666,7 +3666,9 @@ def apply_diff(
         if c.kind in ROW_KINDS:
             op = uuid.uuid4()
             keep_until = keep_buyer_until
-            kept_buyer = transfer and transfer.buyer and transfer.buyer != NOT_RECORDED  # såld utanför: none (#273)
+            kept_buyer = (
+                transfer and transfer.buyer and not is_not_recorded(transfer.buyer)
+            )  # såld utanför: none (#273)
             if c.kind == "transfer" and kept_buyer and c.value == (transfer.herd,):
                 contact = HerdTracking.get_by_id(c.ref).holder_contact
                 if contact:

@@ -3,6 +3,7 @@
 // (Task 15) can reuse it.
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { newOperationId } from "@/lib/herdTracking";
+import { NO_PROOF_REASONS, type NoProofReason } from "@/lib/noProofReason";
 import type { Mode } from "@/lib/mode";
 import type { InboxDetail } from "../inkorg/lib";
 
@@ -956,7 +957,15 @@ function pickEntry(raw: unknown): Entry {
           manad: num(sald.manad),
           dag: num(sald.dag),
           // the draft's mark for "Nej, såld utanför genbanken" (rc 2.33.0, fynd G); a buyer never comes back
-          kopare: sald.not_recorded === true ? { not_recorded: true } : null,
+          kopare:
+            sald.not_recorded === true
+              ? {
+                  not_recorded: true,
+                  ...(isNoProofReason(sald.no_proof_reason)
+                    ? { no_proof_reason: sald.no_proof_reason }
+                    : {}),
+                }
+              : null,
           ...(num(sald.kopare_id) !== null
             ? { kopare_id: num(sald.kopare_id)! }
             : {}),
@@ -1000,10 +1009,15 @@ export function pickForm(raw: unknown): FormState {
   return state;
 }
 
-// exactly {not_recorded: true}: a buyer with any other key is never marked
+const isNoProofReason = (v: unknown): v is NoProofReason =>
+  typeof v === "string" && (NO_PROOF_REASONS as readonly string[]).includes(v);
+
+// {not_recorded: true}, with or without the reason (#501): a buyer with any other key is never marked
 export const notRecorded = (k: Buyer | null | undefined) =>
   !!k &&
-  Object.keys(k).length === 1 &&
+  Object.keys(k).every(
+    (key) => key === "not_recorded" || key === "no_proof_reason",
+  ) &&
   (k as { not_recorded?: unknown }).not_recorded === true;
 
 // The draft is the body without the key, the revision and the buyers (D10).
@@ -1018,8 +1032,14 @@ export function toDraft(state: FormState): DraftData {
     if (!e.sald) continue;
     delete (e.sald as { kopare?: unknown }).kopare; // memory only
     // "Nej, såld utanför genbanken" says nothing about the buyer: the draft keeps the choice, as a mark (fynd G)
-    if (notRecorded(state.rabbits[Number(id)]?.sald?.kopare))
+    const kopare = state.rabbits[Number(id)]?.sald?.kopare;
+    if (notRecorded(kopare)) {
       (e.sald as { not_recorded?: true }).not_recorded = true;
+      const reason = (kopare as { no_proof_reason?: unknown }).no_proof_reason;
+      if (isNoProofReason(reason))
+        (e.sald as { no_proof_reason?: NoProofReason }).no_proof_reason =
+          reason;
+    }
   }
   return { ...draft, form };
 }
@@ -1500,6 +1520,7 @@ export interface SaleProposalRow {
   to_herd: string | null;
   buyer: { name: string; town: string | null } | null;
   buyer_not_recorded: boolean; // såld utanför genbanken: no buyer kept (#273)
+  no_proof_reason?: string | null; // why the sale has no försäljningsbevis, in words (#501)
   sale_date: string;
   day_known: boolean; // false: the report gave it without its day (5.3), so its month is shown
   buyer_notified_at: string | null; // the buyer's own notice (K7)
