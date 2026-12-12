@@ -2006,7 +2006,7 @@ class InboxGrant:
     """
     HANDLAGGARE on a rabbit through an inbox item (individual_commands.Grant), for a genebank helper who holds
     the item: never through an item in another state or someone else's, nor one that points at another
-    feature's row (ref_type: decided there), nor for a rabbit outside the genebanks the user helps in or in
+    feature's row (ref_type: decided there; a report photo is the queue's own), nor for a rabbit outside the genebanks the user helps in or in
     GX1/MX1. Managers and admins write with their own roles; for them the grant only leaves the trace.
     The caller locks the item first (lock order: item, litters, rabbits); `allows` re-reads it under that lock.
     """
@@ -2023,7 +2023,7 @@ class InboxGrant:
             user.id == self.user_id
             and item.state == "tagen"
             and item.assigned_to_id == user.id
-            and item.ref_type is None
+            and (item.ref_type is None or report_photo(item))  # a report photo is the queue's own (#515)
             and herd.genebank_id in (user.is_helper or [])
             and herd.herd not in OUTSIDE_GENEBANK_HERDS
         )
@@ -2044,9 +2044,12 @@ class InboxGrant:
             self.trace(row["operation_id"])
 
 
-def require_saving(item, document, user):
-    """Writes on rabbits through the item: its handler, in "tagen", and never an item that points elsewhere."""
-    if item.ref_type is not None:
+def require_saving(item, document, user, *, report_photo_ok=False):
+    """
+    Writes on rabbits through the item: its handler, in "tagen", and never an item that points elsewhere. A report
+    photo is the queue's own, so a sale it shows may be saved (`report_photo_ok`, #515).
+    """
+    if item.ref_type is not None and not (report_photo_ok and report_photo(item)):
         raise InboxError(409, f"Posten gäller {item.ref_type} {item.ref_id} och avgörs där, inte i kön.")
     require_handler(item, user)
     if item.state != "tagen":

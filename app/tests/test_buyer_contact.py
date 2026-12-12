@@ -1289,6 +1289,14 @@ class TestQueueSale(ErasureTest):
         self.assertIn("köparens namn och ort", resp.get_json()["detail"])
         self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).herd_tracking_id)
 
+    def test_a_photo_from_the_registration_can_register_the_sale_but_another_feature_item_cannot(self):
+        # #515: a report photo (kontroll/individual) is the queue's own to close, so its sale is saved here
+        for ref_type, status in (("individual", 200), ("kon", 409)):
+            with self.subTest(ref_type=ref_type):
+                db.InboxItem.update(kind="kontroll", ref_type=ref_type).where(db.InboxItem.id == self.item.id).execute()
+                resp = self._sale()
+                self.assertEqual(resp.status_code, status, resp.get_json())
+
     def test_a_buyer_for_a_herd_in_the_association_is_400(self):
         resp = self._sale(herd="G2")
         self.assertEqual(resp.status_code, 400, resp.get_json())

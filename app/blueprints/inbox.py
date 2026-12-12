@@ -1202,7 +1202,7 @@ def transfer(item_id, document_id):
         with DB_PROXY.atomic():
             item = inbox.lock_item(item_id)
             document = inbox.document_of(item, document_id)
-            inbox.require_saving(item, document, user)
+            inbox.require_saving(item, document, user, report_photo_ok=True)
             placeholder = False
             if document.doc_type == "bevis" and isinstance(buyer, dict):
                 # the proof is at hand, so the seller is not asked why there is none (#501)

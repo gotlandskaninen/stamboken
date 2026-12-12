@@ -597,6 +597,17 @@ export const canSave = (
   user: QueueUser,
 ) => isMine(item, user) && item.state === "tagen" && item.ref_type === null;
 
+/** …/overlat: as canSave, and also a report photo (kontroll on a rabbit), which the queue closes itself (#515). */
+export const canSell = (
+  item: ItemFacts & Pick<InboxItem, "ref_type" | "kind">,
+  user: QueueUser,
+) =>
+  canSave(item, user) ||
+  (isMine(item, user) &&
+    item.state === "tagen" &&
+    item.kind === "kontroll" &&
+    item.ref_type === "individual");
+
 // ---------------------------------------------------------------------------
 // Documents
 
