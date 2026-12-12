@@ -334,8 +334,10 @@ def first_litter():
         numbers = request.args["mother"], request.args["father"]
         mother, father = (Individual.get_or_none(Individual.number == number) for number in numbers)
         if mother is not None and father is not None:
-            born = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
-            litter = born or open_mating(herd, mother, father, birth_date)
+            litter = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
+            if litter is not None and not _can_manage_herd(current_user, litter.breeding_herd_id):
+                litter = None  # answered as if there were none: nothing is told of another's herd
+            litter = litter or open_mating(herd, mother, father, birth_date)
             herd = litter.breeding_herd_id if litter is not None else herd
     if not _can_manage_herd(current_user, herd):
         return problem(403, "Forbidden", "Åtkomst nekad")

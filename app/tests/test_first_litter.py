@@ -127,6 +127,16 @@ class TestEveryWayIn(FirstLitterTest):
         response = self.client.post(URL, json=body)
         self.assertEqual(response.status_code, 201, response.get_json())
 
+    def test_a_named_row_skips_a_number_a_moved_rabbit_holds(self):
+        litter, first = self._unnumbered(AUGUST)
+        second = db.Bunny.create(breeding=litter, slot_order=2)
+        db.Individual.create(number="G1-2531", origin_herd=self.herds[0], sex="female")
+        fields = {"certificate_type": "digital", "sex": "female", "color": "bleighe", "litter_number": 3}
+        for row, number in ((second, "G1-2533"), (first, "G1-2532")):
+            response = self.client.post(f"/api/v2/bunny/{row.id}/promote", json=fields)
+            self.assertEqual(response.status_code, 201, response.get_json())
+            self.assertEqual(response.get_json()["individual"]["number"], number)
+
     def test_the_suggestion_for_a_new_litter_follows_the_choice(self):
         query = {"mother": "G1-2111", "father": "G2-2011", "birth_date": AUGUST, "litter_number": 3}
         shown = self.client.get(f"{URL}/suggest-number", query_string=query)
@@ -236,6 +246,10 @@ class TestTheQuestion(FirstLitterTest):
         self.assertEqual(self._ask(AUGUST, herd=sold_to, **query).status_code, 403)  # no litter: the herd's right
         litter = self._litter(date.fromisoformat(AUGUST), 3, mother=self.mother, father=self.father)
         self.assertEqual(self._ask(AUGUST, herd=sold_to, **query).get_json(), {"ask": False, "high": None})
+        db.Breeding.update(breeding_herd_id=self.herds[1]).where(db.Breeding.id == litter.id).execute()
+        there = self._ask(AUGUST, **query)  # another's herd: answered as if there were no litter
+        self.assertEqual((there.status_code, there.get_json()), (200, {"ask": True, "high": None}))
+        db.Breeding.update(breeding_herd_id=self.herds[0]).where(db.Breeding.id == litter.id).execute()
         db.Breeding.update(litter_number=None).where(db.Breeding.id == litter.id).execute()
         self._litter(date(2025, 9, 1), 3)
         self.assertEqual(self._ask(AUGUST, herd=sold_to, **query).get_json(), {"ask": True, "high": 2})

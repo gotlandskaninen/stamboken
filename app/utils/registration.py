@@ -943,6 +943,10 @@ def register_rabbit(
                     raise refusal from exc
                 if certificate_type == "paper":  # a digital certificate keeps the position the call chose
                     position = numbered
+                elif row is not None:  # the row's position under that number: another rabbit may hold one of it
+                    row_position = row_positions(breeding).get(row.id)
+                    if row_position is None:
+                        raise ValueError("max_reached")
             if chosen not in (None, breeding.litter_number):  # numbered by someone else since
                 raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
             _first_certificate(breeding)
