@@ -142,6 +142,7 @@ export default function MinBesattningContent({
     aliveAt6w: number | null;
     birthNotes: string;
     breedingHerd: string;
+    litterNumber?: number;
   }): Promise<boolean> => {
     setIsSubmittingLitter(true);
     try {
@@ -220,6 +221,7 @@ export default function MinBesattningContent({
           litter_size: data.totalBorn,
           litter_size6w: data.aliveAt6w,
           notes: data.birthNotes || undefined,
+          litter_number: data.litterNumber,
         },
         env,
       );
@@ -323,6 +325,7 @@ export default function MinBesattningContent({
     litter_size: number;
     litter_size6w?: number | null;
     notes?: string;
+    litter_number?: number;
   }): Promise<boolean> => {
     const result = await registerBirthAction(
       data.breedingId,
@@ -331,6 +334,7 @@ export default function MinBesattningContent({
         litter_size: data.litter_size,
         litter_size6w: data.litter_size6w,
         notes: data.notes,
+        litter_number: data.litter_number,
       },
       env,
     );

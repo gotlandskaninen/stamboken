@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { answerFirstLitter } from "../e2e-shared/firstLitter";
 
 // Mutation tests create real records in the DB.
 // CI: fresh DB per run. Local reruns: each run uses a unique date
@@ -54,7 +55,7 @@ test.describe("Litter Registration", () => {
 
     // Submit form
     const submitBtn = page.getByRole("button", { name: /registrera kull/i });
-    await expect(submitBtn).toBeEnabled();
+    await answerFirstLitter(page, submitBtn);
     await submitBtn.click();
 
     // Verify success snackbar

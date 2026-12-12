@@ -234,6 +234,7 @@ def promote_registered(
     registration_key=None,
     photo_body=None,
     expected_number=None,
+    litter_number=None,
 ):
     """Register a roster row's rabbit: register_rabbit with the row named (the owner of the herd, or the genebank's
     manager or admin, may). The certificate follows after the commit, in its own transaction, so a cert failure
@@ -267,6 +268,7 @@ def promote_registered(
             registration_key=registration_key,
             created=created,
             expected_number=expected_number,
+            litter_number=litter_number,
         )
     certificate_filename, certificate_error = finish_registration(
         registered.individual, certificate_type, user_id, registered.replayed
@@ -567,6 +569,9 @@ def promote_bunny_route(id):
             litter_size = int(litter_size)
         except (TypeError, ValueError):
             return problem(400, "Bad Request", "litter_size must be an integer")
+    litter_number = body.get("litter_number")  # chosen for a litter without a number (#513)
+    if litter_number is not None and type(litter_number) is not int:
+        return problem(400, "Bad Request", "litter_number must be an integer")
     expected_number = body.get("expected_number")  # the number the dialog showed (#454)
     if expected_number is not None and not isinstance(expected_number, str):
         return problem(400, "Bad Request", "expected_number must be a string")
@@ -594,6 +599,7 @@ def promote_bunny_route(id):
             registration_key=body.get("registration_key"),
             photo_body=dict(body),  # a copy: the helper pops the photo's fields
             expected_number=expected_number,
+            litter_number=litter_number,
         )
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)

@@ -6,11 +6,13 @@ See ADR-0007 for conventions.
 """
 
 import logging
+from datetime import date
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from peewee import DoesNotExist, IntegrityError
 from utils.database import Breeding, Herd, Individual
+from utils.individual_commands import open_mating
 from utils.individual_number_v2 import (
     MAX_LITTER_NUMBER,
     IndividualNumberConflict,
@@ -20,6 +22,7 @@ from utils.individual_number_v2 import (
     RosterActionError,
     check_litter_order,
     explain_renumber,
+    first_litter_choice,
     litter_number_range,
     litter_year,
     parse_number,
@@ -300,8 +303,6 @@ def suggest_number():
     if not _can_manage_herd(current_user, herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
 
-    from datetime import date
-
     try:
         birth_date = date.fromisoformat(birth_date_str)
     except ValueError:
@@ -309,6 +310,44 @@ def suggest_number():
 
     result = suggest_litter_number(herd_id, birth_date)
     return jsonify(result), 200
+
+
+@breeding_v2_bp.route("/v2/breeding/first-litter", methods=["GET"])
+@json_login_required
+def first_litter():
+    """
+    Whether to ask "Är det årets första kull?" before a litter born on `birth_date` in `herd` gets its number without
+    a paper (#513), and the highest number it may take then: {"ask": bool, "high": int or null (no limit)}.
+    `breeding_id`: the litter's own row, an open mating that gets the birth or a litter without a number; or `mother`
+    and `father`: the litter of them born that day, in whatever herd, or their open mating in `herd`, as the
+    registration finds it. The answer is about the litter's own herd.
+    """
+    herd = Herd.get_or_none(Herd.herd == request.args.get("herd"))
+    if herd is None:
+        return problem(404, "Not Found", "Besättningen finns inte.")
+    try:
+        birth_date = date.fromisoformat(request.args.get("birth_date", ""))
+    except ValueError:
+        return problem(400, "Bad Request", "birth_date must be ISO format (YYYY-MM-DD)")
+    litter = None
+    if "mother" in request.args and "father" in request.args:
+        numbers = request.args["mother"], request.args["father"]
+        mother, father = (Individual.get_or_none(Individual.number == number) for number in numbers)
+        if mother is not None and father is not None:
+            litter = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
+            if litter is not None and not _can_manage_herd(current_user, litter.breeding_herd_id):
+                litter = None  # answered as if there were none: nothing is told of another's herd
+            litter = litter or open_mating(herd, mother, father, birth_date)
+            herd = litter.breeding_herd_id if litter is not None else herd
+    if not _can_manage_herd(current_user, herd):
+        return problem(403, "Forbidden", "Åtkomst nekad")
+    if "breeding_id" in request.args:
+        wanted_id = request.args.get("breeding_id", type=int)
+        litter = Breeding.get_or_none((Breeding.id == wanted_id) & (Breeding.breeding_herd_id == herd))
+        if litter is None:
+            return problem(404, "Not Found", "Kullen finns inte i besättningen.")
+    choice = first_litter_choice(herd, birth_date, litter)
+    return jsonify({"ask": choice is not None, "high": choice["high"] if choice else None}), 200
 
 
 def _can_manage_herd(user, herd):

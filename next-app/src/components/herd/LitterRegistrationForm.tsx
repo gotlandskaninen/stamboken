@@ -18,6 +18,7 @@ import { sv } from "date-fns/locale";
 import { useTranslation } from "react-i18next";
 import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
+import { useFirstLitter } from "@/components/herd/useFirstLitter";
 
 const STORAGE_KEY_PREFIX = "herdbook-litter-form-";
 const GESTATION_DAYS = 31; // Middle of rabbit gestation window (26-38 days)
@@ -40,6 +41,8 @@ export interface LitterSubmitData {
   aliveAt6w: number | null;
   birthNotes: string;
   breedingHerd: string;
+  /** Chosen in "Är det årets första kull?" (#513) */
+  litterNumber?: number;
 }
 
 interface LitterRegistrationFormProps {
@@ -135,6 +138,15 @@ export function LitterRegistrationForm({
     getInitialFormData(storageKey),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const { mother, father, birthDate: born } = formData;
+  // Raised when a save was refused: the year's numbers may have changed since the question was asked
+  const [refused, setRefused] = useState(0);
+  const firstLitter = useFirstLitter(
+    herdId,
+    born && !isNaN(born.getTime()) ? formatDate(born) : null,
+    mother && father ? { mother: mother.number, father: father.number } : null,
+    refused,
+  );
 
   // Auto-save to localStorage on form changes
   useEffect(() => {
@@ -202,7 +214,8 @@ export function LitterRegistrationForm({
     !!formData.father &&
     !!formData.birthDate &&
     !!formData.totalBorn &&
-    parseInt(formData.totalBorn) > 0;
+    parseInt(formData.totalBorn) > 0 &&
+    !firstLitter.waiting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -222,6 +235,7 @@ export function LitterRegistrationForm({
       aliveAt6w: formData.aliveAt6w ? parseInt(formData.aliveAt6w) : null,
       birthNotes: formData.birthNotes,
       breedingHerd: herdId,
+      litterNumber: firstLitter.litterNumber,
     });
 
     // Only clear localStorage after confirmed success
@@ -231,7 +245,7 @@ export function LitterRegistrationForm({
       } catch {
         // Ignore
       }
-    }
+    } else setRefused((n) => n + 1);
   };
 
   return (
@@ -360,6 +374,10 @@ export function LitterRegistrationForm({
               }}
             />
           </Grid>
+
+          {firstLitter.field && (
+            <Grid size={{ xs: 12 }}>{firstLitter.field}</Grid>
+          )}
 
           {/* Notes full width */}
           <Grid size={{ xs: 12 }}>

@@ -904,5 +904,19 @@
       }
     },
     "failed": "Der Rundgang konnte nicht starten. Versuchen Sie es später noch einmal."
+  },
+  "firstLitter": {
+    "question": "Ist das der erste Wurf des Jahres?",
+    "help": "Zähle alle Würfe, die {{year}} im Bestand geboren sind, auch die, die noch nicht in Stamboken stehen.",
+    "yes": "Ja, es ist Wurf 1",
+    "no": "Nein, es gibt frühere Würfe",
+    "which": "Der wievielte Wurf ist es?",
+    "from": "Gib 2 oder höher ein. Für den dritten Wurf des Jahres gib 3 ein.",
+    "range": "Gib eine Nummer von 2 bis {{high}} ein.",
+    "leaves_one": "Wurf {{number}} lässt Platz für einen früheren Wurf.",
+    "leaves_other": "Wurf {{number}} lässt Platz für {{count}} frühere Würfe.",
+    "onlyTwo": "Dann wird es Wurf 2.",
+    "failed": "Die Würfe des Jahres konnten nicht geladen werden.",
+    "retry": "Erneut versuchen"
   }
 }

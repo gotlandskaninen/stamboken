@@ -20,6 +20,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { useFirstLitter } from "@/components/herd/useFirstLitter";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import {
   checkLitterOrder,
@@ -58,6 +59,7 @@ interface BreedingListProps {
     litter_size: number;
     litter_size6w?: number | null;
     notes?: string;
+    litter_number?: number;
   }) => Promise<boolean>;
   onUpdate?: (data: {
     id: number;
@@ -78,6 +80,10 @@ interface BreedingListProps {
   /** Open this breeding's card and scroll to it (a to-do's link on Översikt) */
   openId?: number | null;
 }
+
+/** A picked day as YYYY-MM-DD, in local time. */
+const isoDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Pending matings first, then litters grouped by birth year, as expandable cards */
 export function BreedingList({
@@ -120,6 +126,14 @@ export function BreedingList({
   const [litterSize6w, setLitterSize6w] = useState("");
   const [birthNotes, setBirthNotes] = useState("");
   const [isSubmittingBirth, setIsSubmittingBirth] = useState(false);
+  // Raised when a birth was refused: the year's numbers may have changed since the question was asked
+  const [birthRefused, setBirthRefused] = useState(0);
+  const firstLitter = useFirstLitter(
+    herdId ?? "",
+    birthDate && !isNaN(birthDate.getTime()) ? isoDate(birthDate) : null,
+    herdId && birthFormId != null ? { breeding_id: birthFormId } : null,
+    birthRefused,
+  );
   const [editId, setEditId] = useState<number | null>(null);
   const [editBreedDate, setEditBreedDate] = useState<Date | null>(null);
   const [editBirthDate, setEditBirthDate] = useState<Date | null>(null);
@@ -392,13 +406,7 @@ export function BreedingList({
 
   const handleEditSubmit = async (b: any) => {
     if (!onUpdate) return;
-    const fmt = (d: Date | null) => {
-      if (!d) return undefined;
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, "0");
-      const dd = String(d.getDate()).padStart(2, "0");
-      return `${yyyy}-${mm}-${dd}`;
-    };
+    const fmt = (d: Date | null) => (d ? isoDate(d) : undefined);
     setIsSubmittingEdit(true);
     let success;
     try {
@@ -429,17 +437,16 @@ export function BreedingList({
   const handleBirthSubmit = async (breedingId: number) => {
     if (!onRegisterBirth || !birthDate || !litterSize) return;
     const yyyy = birthDate.getFullYear();
-    const mm = String(birthDate.getMonth() + 1).padStart(2, "0");
-    const dd = String(birthDate.getDate()).padStart(2, "0");
     setIsSubmittingBirth(true);
     let success;
     try {
       success = await onRegisterBirth({
         breedingId,
-        date: `${yyyy}-${mm}-${dd}`,
+        date: isoDate(birthDate),
         litter_size: parseInt(litterSize),
         litter_size6w: litterSize6w ? parseInt(litterSize6w) : null,
         notes: birthNotes || undefined,
+        litter_number: firstLitter.litterNumber,
       });
     } finally {
       setIsSubmittingBirth(false);
@@ -466,7 +473,7 @@ export function BreedingList({
           });
         }
       }
-    }
+    } else setBirthRefused((n) => n + 1);
   };
 
   // Matings (no birth yet) get their own leading section per the handoff;
@@ -992,6 +999,9 @@ export function BreedingList({
                             onChange={(e) => setBirthNotes(e.target.value)}
                           />
                         </Grid>
+                        {firstLitter.field && (
+                          <Grid size={{ xs: 12 }}>{firstLitter.field}</Grid>
+                        )}
                       </Grid>
                       <Box
                         sx={{
@@ -1017,6 +1027,7 @@ export function BreedingList({
                             !birthDate ||
                             !litterSize ||
                             parseInt(litterSize) <= 0 ||
+                            firstLitter.waiting ||
                             isSubmittingBirth
                           }
                           onClick={() => handleBirthSubmit(b.id)}
