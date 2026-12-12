@@ -79,6 +79,7 @@ from utils.individual_number_v2 import LITTER_SIZE6W_ABOVE_BORN, LITTER_SIZE6W_N
 from utils.individual_number_v2 import (  # isort:skip
     MAX_LITTER_NUMBER,
     birth_litter_number,
+    chosen_number_fits,
     suggest_litter_number,
     validate_first_certificate,
 )
@@ -3401,6 +3402,12 @@ def register_birth(form, user_uuid, litter_number=None):
     def _mother_in_user_herd(mother):
         return any(mother_belongs_to_herd(mother, Herd.get(Herd.herd == h).id, birth_date) for h in user.is_owner)
 
+    # The buyer of a pregnant doe registers the birth in the seller's herd, but does not choose a number there (#513)
+    if litter_number is not None and not (
+        user.is_admin or manages_here or user.owns_herd_of(breeding.breeding_herd_id)
+    ):
+        return {"status": "error", "message": "Forbidden"}
+
     not_owned = "Honan tillhörde inte din besättning vid det angivna datumet"
     if owner_checked and not _mother_in_user_herd(breeding.mother):
         errors += [not_owned]
@@ -3498,11 +3505,13 @@ def register_birth(form, user_uuid, litter_number=None):
         if date_errors:
             return {"status": "error", "message": ", ".join(date_errors)}
 
+        if litter_number is not None and not chosen_number_fits(
+            locked.breeding_herd_id, birth_date_only, litter_number, locked
+        ):
+            return {"status": "error", "message": CHOSEN_NUMBER_TAKEN}
         assigned_litter_number = birth_litter_number(
             locked.breeding_herd_id, birth_date_only, lock=False, mating=locked, wanted=litter_number
         )  # under the lock above
-        if litter_number is not None and assigned_litter_number != litter_number:
-            return {"status": "error", "message": CHOSEN_NUMBER_TAKEN}
         litter_conflicts = []
         if assigned_litter_number is None:  # no free number fits: the renumber the UI offers puts it in order
             assigned_litter_number = _max_litter_number() + 1

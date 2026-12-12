@@ -42,6 +42,7 @@ from utils.individual_number_v2 import (
     _create_individual_record,
     birth_litter_number,
     check_litter_order,
+    chosen_number_fits,
     default_position,
     digital_holder,
     lock_herd_year,
@@ -229,7 +230,7 @@ LITTER_REGISTERED_MEANWHILE = (
     "Kullen registrerades samtidigt. Öppna kullen och kontrollera den innan du registrerar igen."
 )
 MATING_CHANGED = "Parningen har ändrats sedan formuläret öppnades. Kontrollera uppgifterna och registrera igen."
-LITTER_NUMBERS_CHANGED = "Årets kullnummer har ändrats sedan du valde. Klicka Registrera igen."
+LITTER_NUMBERS_CHANGED = "Årets kullnummer har ändrats sedan du valde. Kontrollera svaret och klicka Registrera igen."
 CERTIFICATE_UNUSABLE = "Intygsnumret kan inte användas. Kontakta genbanksansvarig."
 DIGITAL_AS_PAPER = "Numret är ett digitalt intygs nummer. Ett digitalt intyg registreras inte som pappersintyg."
 # The report's member never reads NO_LITTER_NUMBER: an older litter without a number that has rabbits (option 1).
@@ -795,7 +796,10 @@ def register_rabbit(
                     registered = parse_number(number_to_register(check, resolution))
                     position = registered[3]
                     plan = {**plan, "wanted": registered[2]}
-                else:
+                elif litter_number is not None:
+                    parts = plan["herd"], plan["birth_date"], litter_number, plan["mating"]
+                    if not chosen_number_fits(*parts):
+                        raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
                     plan = {**plan, "wanted": litter_number}
                 breeding = _create_litter(**plan)
                 litter_created = plan["mating"] is None
@@ -918,7 +922,10 @@ def register_rabbit(
                 row_position = row_positions(breeding).get(row.id)
                 if row_position is None:
                     raise ValueError("max_reached")
+            chosen = litter_number if certificate_type == "digital" else None
             if breeding.litter_number is None:  # a litter added without a certificate: this first one numbers it
+                if chosen is not None and not chosen_number_fits(herd, breeding.birth_date, chosen, breeding):
+                    raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
                 try:
                     check, numbered = number_unnumbered_litter(
                         actor,
@@ -928,7 +935,7 @@ def register_rabbit(
                         scope.certificate_to_check(paper_certificate),
                         resolution,
                         row_position=row_position,
-                        wanted=litter_number,
+                        wanted=chosen,
                     )
                 except RosterActionError as exc:
                     if (refusal := scope.unnumbered(exc)) is exc:
@@ -936,7 +943,7 @@ def register_rabbit(
                     raise refusal from exc
                 if certificate_type == "paper":  # a digital certificate keeps the position the call chose
                     position = numbered
-            if certificate_type == "digital" and litter_number not in (None, breeding.litter_number):
+            if chosen not in (None, breeding.litter_number):  # numbered by someone else since
                 raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
             _first_certificate(breeding)
             if row is not None:

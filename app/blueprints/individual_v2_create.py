@@ -124,7 +124,12 @@ def registration_args(form):
             args["breeding_id"] = int(form["breeding_id"])
         except (TypeError, ValueError):
             raise RosterActionError(400, "Bad Request", "breeding_id måste vara ett heltal.") from None
-    for name in ("position", "litter_size6w", "expected_row", "litter_number"):
+    if form.get("litter_number") is not None:  # chosen for a litter without a number (#513)
+        if type(form["litter_number"]) is not int:
+            detail = "litter_number måste vara ett heltal."
+            raise RosterActionError(400, "Bad Request", detail, field="litter_number")
+        args["litter_number"] = form["litter_number"]
+    for name in ("position", "litter_size6w", "expected_row"):
         if form.get(name) is not None:
             try:
                 args[name] = int(form[name])
@@ -266,6 +271,7 @@ def number_suggestion(args, may, genebank=None):
         if litter_number is None:
             return problem(409, "litter_order_conflict", EXISTING_LITTER_BEFORE_NUMBERED)
         suggestion = _first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)
+        breeding.litter_number = litter_number  # not saved: the positions free under it, as the registration deals them
         position = default_position(breeding)  # the first open row's, as the registration takes (#454)
         if suggestion["suggested"] is not None and position is not None:  # None: no free position (#490)
             suggestion.update(suggested=suggestion["suggested"][:-1] + str(position), suggested_position=position)

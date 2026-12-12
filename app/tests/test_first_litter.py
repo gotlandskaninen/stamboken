@@ -110,6 +110,23 @@ class TestEveryWayIn(FirstLitterTest):
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["breeding"]["litter_number"], 3)
 
+    def test_the_suggestion_skips_a_number_a_moved_rabbit_holds(self):
+        litter, _bunny = self._unnumbered(AUGUST)
+        db.Individual.create(number="G1-2531", origin_herd=self.herds[0], sex="female")
+        query = {"breeding_id": litter.id, "litter_number": 3}
+        shown = self.client.get(f"{URL}/suggest-number", query_string=query).get_json()
+        self.assertEqual(shown["suggested"], "G1-2532")
+        self.assertIsNone(db.Breeding.get_by_id(litter.id).litter_number)  # only shown
+        fields = {"certificate_type": "digital", "sex": "female", "color": "bleighe", "litter_number": 3}
+        body = {
+            "breeding_id": litter.id,
+            "expected_number": "G1-2532",
+            "expected_row": shown["rows"][0]["id"],
+            **fields,
+        }
+        response = self.client.post(URL, json=body)
+        self.assertEqual(response.status_code, 201, response.get_json())
+
     def test_the_suggestion_for_a_new_litter_follows_the_choice(self):
         query = {"mother": "G1-2111", "father": "G2-2011", "birth_date": AUGUST, "litter_number": 3}
         shown = self.client.get(f"{URL}/suggest-number", query_string=query)
@@ -141,12 +158,46 @@ class TestRefusals(FirstLitterTest):
 
     def test_the_number_must_be_an_integer(self):
         _litter, bunny = self._unnumbered(MAY)
-        for wrong in ("tre", True):
+        for wrong in ("tre", True, 2.9):
+            self._refused(self._digital(AUGUST, litter_number=wrong), 400, "Bad Request")
             self._refused(self._born(AUGUST, litter_number=wrong)[1], 400, "Bad Request")
             db.Breeding.delete().where(db.Breeding.breed_date == date(2025, 7, 10)).execute()
             fields = {"certificate_type": "digital", "litter_number": wrong}
             self._refused(self.client.post(f"/api/v2/bunny/{bunny.id}/promote", json=fields), 400, "Bad Request")
-        self._refused(self._digital(AUGUST, litter_number="tre"), 400, "Bad Request")
+
+    def test_a_mating_numbered_since_the_answer_keeps_its_number(self):
+        for save in ("birth", "rabbit"):
+            with self.subTest(save):
+                mating = self._mating(date(2025, 7, 10))
+                self.assertEqual(self._ask(AUGUST, breeding_id=mating.id).get_json()["ask"], True)
+                db.Breeding.update(litter_number=2).where(db.Breeding.id == mating.id).execute()  # a renumber
+                if save == "birth":
+                    body = {"date": AUGUST, "litter_size": 4, "litter_size6w": 4, "litter_number": 3}
+                    response = self.client.post(f"/api/v2/breeding/{mating.id}/birth", json=body)
+                else:
+                    response = self._digital(AUGUST, mother="G1-1911", father="G2-1711", litter_number=3)
+                self._refused(response)
+                self.assertEqual(db.Breeding.get_by_id(mating.id).litter_number, 2)
+                db.Breeding.delete().where(db.Breeding.id == mating.id).execute()
+
+    def test_no_number_left_since_the_answer_is_told_as_a_change(self):
+        litter, bunny = self._unnumbered(MARCH)
+        self._litter(date(2025, 8, 1), 1)  # a later litter took the only number before it
+        fields = {"certificate_type": "digital", "sex": "female", "color": "bleighe", "litter_number": 3}
+        self._refused(self.client.post(f"/api/v2/bunny/{bunny.id}/promote", json=fields))
+        self.assertIsNone(db.Breeding.get_by_id(litter.id).litter_number)
+
+    def test_the_buyer_of_a_pregnant_doe_chooses_no_number_in_the_sellers_herd(self):
+        doe = db.Individual.get(db.Individual.number == "G1-1911")
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[1], mother=doe, father=self.father, breed_date=date(2025, 7, 10)
+        )
+        body = {"date": AUGUST, "litter_size": 4, "litter_size6w": 4}
+        url = f"/api/v2/breeding/{mating.id}/birth"
+        self._refused(self.client.post(url, json={**body, "litter_number": 5}), 403, "Forbidden")
+        self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
+        response = self.client.post(url, json=body)  # the birth itself is still the buyer's to register
+        self.assertEqual((response.status_code, response.get_json()["litter_number"]), (200, 1), response.get_json())
 
     def test_a_paper_says_its_own_number(self):
         body = self._body(paper_number="G1-2541", birth_date=AUGUST, litter_number=3, without_photo_reason="Prov")
@@ -178,6 +229,16 @@ class TestTheQuestion(FirstLitterTest):
     def test_not_for_a_numbered_litter_found_by_its_parents(self):
         self._litter(date.fromisoformat(AUGUST), 3, mother=self.mother, father=self.father)
         self.assertEqual(self._ask(AUGUST, mother="G1-2111", father="G2-2011").get_json()["ask"], False)
+
+    def test_the_litter_of_a_doe_that_changed_herds_is_asked_about_in_its_own_herd(self):
+        sold_to = self.herds[1].herd  # the herd the dialog names: where the doe stands now
+        query = {"mother": "G1-2111", "father": "G2-2011"}
+        self.assertEqual(self._ask(AUGUST, herd=sold_to, **query).status_code, 403)  # no litter: the herd's right
+        litter = self._litter(date.fromisoformat(AUGUST), 3, mother=self.mother, father=self.father)
+        self.assertEqual(self._ask(AUGUST, herd=sold_to, **query).get_json(), {"ask": False, "high": None})
+        db.Breeding.update(litter_number=None).where(db.Breeding.id == litter.id).execute()
+        self._litter(date(2025, 9, 1), 3)
+        self.assertEqual(self._ask(AUGUST, herd=sold_to, **query).get_json(), {"ask": True, "high": 2})
 
     def test_another_years_litters_and_an_unnumbered_one_do_not_count(self):
         self._litter(date(2024, 5, 1), 4)

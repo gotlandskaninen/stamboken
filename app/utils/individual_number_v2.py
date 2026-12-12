@@ -1232,6 +1232,17 @@ def first_litter_choice(herd, birth_date, litter=None):
     return {"high": high} if low == 1 and (high is None or high >= 2) else None
 
 
+def chosen_number_fits(herd, birth_date, number, litter=None):
+    """
+    Whether the litter (`litter` as for first_litter_choice) may still take `number`, the answer to its question.
+    Call under the herd/year lock: False when the number no longer fits, or the mating has got one it keeps.
+    """
+    if litter is not None and (kept := kept_litter_number(litter, birth_date)) is not None:
+        return number == kept
+    own = litter.id if litter is not None else None
+    return new_litter_number(herd, birth_date, lock=False, exclude=own, wanted=number) == number
+
+
 def birth_litter_number(herd, birth_date, *, lock, mating=None, wanted=None):
     """
     new_litter_number for a litter born on `birth_date`; written on an open `mating` (#352), `wanted` (the paper's,
