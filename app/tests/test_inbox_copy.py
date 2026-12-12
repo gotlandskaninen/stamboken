@@ -891,3 +891,10 @@ class TestCountsFromTheForm(CopyTest):
         )
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertIn("Kullens antal vid 6 veckor blir 2", " ".join(resp.get_json()["plan"]))
+
+    def test_a_rabbit_that_already_has_a_certificate_leaves_the_litter_counts_alone(self):
+        rabbit = db.Individual.get(db.Individual.number == "G1-2112")
+        db.Individual.update(certificate="P-0").where(db.Individual.id == rabbit.id).execute()
+        resp, litter = self.save(preliminary=True, litter_size=5, litter_size6w=2)
+        self.assertNotEqual(resp.get_json().get("detail"), "Kullen har 2 födda i Stamboken.")
+        self.assertTrue(litter.litter_size6w_preliminary)

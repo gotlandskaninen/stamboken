@@ -990,6 +990,9 @@ def _confirm_counts(body, individual, user, grant):
     litter = Breeding.get_or_none(Breeding.id == individual.breeding_id) if individual.breeding_id else None
     if litter is None or litter.mother_id is None or not _is_count(alive):
         return None
+    # only a first certificate needs the litter's counts (validate_first_certificate: a roster litter)
+    if individual.certificate or individual.digital_certificate or not (litter.litter_number and litter.birth_date):
+        return None
     if not (litter.litter_size6w is None or litter.litter_size6w_preliminary):
         return None
     if not inbox.may_publish(user, individual, grant):  # the litter's own counts are not told to one who may not write
