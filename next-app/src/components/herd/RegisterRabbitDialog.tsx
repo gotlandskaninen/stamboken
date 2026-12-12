@@ -388,6 +388,11 @@ export function RegisterRabbitDialog({
   // The refusal that the year's numbers changed stays while the new suggestion is read
   const numbersChanged = useRef(false);
 
+  const pickedPosition = useRef<number | null>(null);
+  useEffect(() => {
+    pickedPosition.current = unlocked ? selectedPosition : null;
+  }, [unlocked, selectedPosition]);
+
   // Monotonic request id: an older response must not overwrite a newer one.
   const suggestionReq = useRef(0);
 
@@ -433,7 +438,13 @@ export function RegisterRabbitDialog({
     if (result.success) {
       setSuggestion(result.data);
       setOpenMating(result.data.open_mating);
-      setSelectedPosition(result.data.suggested_position);
+      // a digit the user picked (the tattoo's) stays while the litter has it free, also for another litter number
+      const picked = pickedPosition.current;
+      setSelectedPosition(
+        picked != null && result.data.available_positions.includes(picked)
+          ? picked
+          : result.data.suggested_position,
+      );
       setLitterOrder(null);
       if (!numbersChanged.current) setError(null);
       return result.data;
@@ -714,7 +725,7 @@ export function RegisterRabbitDialog({
       paper_certificate: paper ? paperCertificate : undefined,
       paper_number: paper ? paperNumber.trim() : undefined,
       resolution,
-      litter_number: litterNumber,
+      litter_number: checkNumber ? litterNumber : undefined, // the renumber gave the litter its number
       litter_size6w: litterSize6w ? parseInt(litterSize6w, 10) : undefined,
       registration_key,
       photo_item_id: needsPhoto ? photo.item_id : undefined,

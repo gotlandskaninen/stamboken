@@ -33,12 +33,12 @@ vi.mock("@/redux/api/apiSlice", async () => ({
 
 const asks = (ask: boolean, high: number | null = null) =>
   askFirstLitter.mockResolvedValue({ success: true, data: { ask, high } });
-const QUESTION = { name: "Är det årets första kull?" };
+const QUESTION = { name: /^Är det årets första kull\?/ };
 const radio = (name: string) => screen.findByRole("radio", { name });
 const disabled = (name: string) =>
   screen.getByRole<HTMLButtonElement>("button", { name }).disabled;
 const number = () =>
-  screen.getByRole("textbox", { name: "Vilken kull i ordningen är det?" });
+  screen.getByRole("textbox", { name: /^Vilken kull i ordningen är det\?/ });
 
 /** + Ny kull, its parents, date and count from the saved draft. */
 function newLitter(onSubmit = vi.fn().mockResolvedValue(true)) {
@@ -64,7 +64,10 @@ function newLitter(onSubmit = vi.fn().mockResolvedValue(true)) {
   return onSubmit;
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  Element.prototype.scrollIntoView = vi.fn(); // not in jsdom
+});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -117,10 +120,10 @@ describe("+ Ny kull", () => {
     asks(true, 2);
     const onSubmit = newLitter();
     fireEvent.click(await radio("Nej, det finns tidigare kullar"));
-    expect(screen.getByRole("status").textContent).toBe("Då blir den kull 2.");
+    expect(screen.getByText("Då blir den kull 2.")).toBeDefined();
     expect(
       screen.queryByRole("textbox", {
-        name: "Vilken kull i ordningen är det?",
+        name: /^Vilken kull i ordningen är det\?/,
       }),
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Registrera kull" }));
@@ -171,19 +174,41 @@ describe("+ Ny kull", () => {
     );
   });
 
-  it("keeps the answer on another day, not in another year", async () => {
+  it("keeps the answer after a refused save, not when fewer numbers are left", async () => {
+    asks(true);
+    const onSubmit = newLitter(vi.fn().mockResolvedValue(false));
+    fireEvent.click(await radio("Nej, det finns tidigare kullar"));
+    fireEvent.change(number(), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Registrera kull" }));
+    await waitFor(() => expect(askFirstLitter).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(disabled("Registrera kull")).toBe(false));
+    expect(number()).toHaveProperty("value", "3");
+
+    asks(true, 2); // a later litter got kull 3 meanwhile: "Nej" would now say kull 2
+    fireEvent.click(screen.getByRole("button", { name: "Registrera kull" }));
+    await waitFor(() => expect(askFirstLitter).toHaveBeenCalledTimes(3));
+    await screen.findByRole("radiogroup", QUESTION);
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    expect(disabled("Registrera kull")).toBe(true);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks anew for another birth date, and not while the year is typed", async () => {
     asks(true);
     newLitter();
     fireEvent.click(await radio("Ja, det är kull 1"));
     const born = screen
       .getByRole("group", { name: /Födelsedatum/ })
       .parentElement!.querySelector("input")!;
-    fireEvent.change(born, { target: { value: "2025-08-11" } });
-    await waitFor(() => expect(askFirstLitter).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(disabled("Registrera kull")).toBe(false));
-    fireEvent.change(born, { target: { value: "2024-08-11" } });
-    await waitFor(() => expect(askFirstLitter).toHaveBeenCalledTimes(3));
+    fireEvent.change(born, { target: { value: "0202-08-10" } });
+    await waitFor(() =>
+      expect(screen.queryByRole("radiogroup", QUESTION)).toBeNull(),
+    );
+    expect(askFirstLitter).toHaveBeenCalledTimes(1);
+    fireEvent.change(born, { target: { value: "2025-03-10" } });
     await screen.findByRole("radiogroup", QUESTION);
+    expect(askFirstLitter).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
     expect(disabled("Registrera kull")).toBe(true);
   });
 });
@@ -222,5 +247,53 @@ describe("Registrera födsel", () => {
       breedingId: 7,
       litter_number: 3,
     });
+  });
+
+  it("does not answer for the next litter", async () => {
+    asks(true);
+    const onRegisterBirth = vi.fn().mockResolvedValue(true);
+    const mating = (id: number) => ({
+      id,
+      mother: "G1-1911",
+      father: "G1-1711",
+      birth_date: null,
+    });
+    const list = (ids: number[], openId: number) => (
+      <SnackbarProvider>
+        <BreedingList
+          breedings={ids.map(mating)}
+          isLoading={false}
+          herdId="G1"
+          canEdit
+          openId={openId}
+          onRegisterBirth={onRegisterBirth}
+        />
+      </SnackbarProvider>
+    );
+    const { rerender } = render(list([7, 8], 7));
+    const open = () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Registrera födsel" }),
+      );
+      fireEvent.change(
+        screen.getByRole("spinbutton", { name: /Antal födda/ }),
+        { target: { value: "4" } },
+      );
+    };
+    open();
+    fireEvent.click(await radio("Nej, det finns tidigare kullar"));
+    fireEvent.change(number(), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(onRegisterBirth).toHaveBeenCalledTimes(1));
+
+    asks(true, 2); // kull 3 is registered: an earlier litter is 1 or 2
+    rerender(list([8], 8));
+    open();
+    await screen.findByRole("radiogroup", QUESTION);
+    expect(askFirstLitter).toHaveBeenLastCalledWith("G1", expect.any(String), {
+      breeding_id: 8,
+    });
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    expect(disabled("Spara")).toBe(true);
   });
 });

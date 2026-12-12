@@ -48,7 +48,7 @@ export function useFirstLitter(
   const [attempt, setAttempt] = useState(0);
   // a date typed digit by digit passes years like 0002
   const key =
-    litter && birthDate && birthDate >= "1900"
+    litter && birthDate && /^(19|20)\d\d-/.test(birthDate)
       ? JSON.stringify([herd, birthDate, litter, version, attempt])
       : null;
   const [found, setFound] = useState<{
@@ -57,12 +57,7 @@ export function useFirstLitter(
     high: number | null;
     failed: boolean;
   } | null>(null);
-  // The answer is about the herd's year: it goes with another herd or year, not with another day
-  const year = birthDate?.slice(0, 4) ?? "";
-  const scope = `${herd}/${year}`;
   const [answer, setAnswer] = useState({ scope: "", choice: "", text: "" });
-  const { choice, text } =
-    answer.scope === scope ? answer : { choice: "", text: "" };
 
   useEffect(() => {
     if (!key) return;
@@ -116,6 +111,11 @@ export function useFirstLitter(
   if (!found.ask) return { field: null, waiting: false };
 
   const { high } = found;
+  const year = birthDate!.slice(0, 4);
+  // The answer is this litter's, under this limit: never taken for another one, as "Nej" would say kull 2
+  const scope = JSON.stringify([herd, birthDate, litter, high]);
+  const { choice, text } =
+    answer.scope === scope ? answer : { choice: "", text: "" };
   const typed = /^\d+$/.test(text) ? Number(text) : null;
   const fits =
     typed != null && typed >= 2 && typed <= (high ?? MAX_LITTER_NUMBER);
@@ -131,7 +131,7 @@ export function useFirstLitter(
             : null;
 
   const field = (
-    <FormControl component="fieldset" fullWidth>
+    <FormControl component="fieldset" fullWidth required>
       <FormLabel id={labelId}>{t("firstLitter.question")}</FormLabel>
       <FormHelperText id={helpId} sx={{ mx: 0 }}>
         {t("firstLitter.help", { year })}
@@ -153,37 +153,34 @@ export function useFirstLitter(
           label={t("firstLitter.no")}
         />
       </RadioGroup>
-      {choice === "no" &&
-        (high === 2 ? (
-          <Typography variant="body2" role="status">
-            {t("firstLitter.onlyTwo")}
-          </Typography>
-        ) : (
-          <Box sx={{ mt: 1 }}>
-            <TextField
-              label={t("firstLitter.which")}
-              value={text}
-              onChange={(e) =>
-                setAnswer({ scope, choice, text: e.target.value.trim() })
-              }
-              error={text !== "" && !fits}
-              helperText={
-                fits
-                  ? t("firstLitter.leaves", {
-                      number: typed,
-                      count: typed! - 1,
-                    })
-                  : high == null
-                    ? t("firstLitter.from")
-                    : t("firstLitter.range", { high })
-              }
-              size="small"
-              fullWidth
-              slotProps={{ htmlInput: { inputMode: "numeric" } }}
-              sx={{ maxWidth: 360 }}
-            />
-          </Box>
-        ))}
+      {/* there before its text, so that a screen reader says it */}
+      <Typography variant="body2" role="status">
+        {choice === "no" && high === 2 && t("firstLitter.onlyTwo")}
+      </Typography>
+      {choice === "no" && high !== 2 && (
+        <Box sx={{ mt: 1 }}>
+          <TextField
+            label={t("firstLitter.which")}
+            value={text}
+            onChange={(e) =>
+              setAnswer({ scope, choice, text: e.target.value.trim() })
+            }
+            error={text !== "" && !fits}
+            helperText={
+              fits
+                ? t("firstLitter.leaves", { number: typed, count: typed! - 1 })
+                : high == null
+                  ? t("firstLitter.from")
+                  : t("firstLitter.range", { high })
+            }
+            size="small"
+            fullWidth
+            required
+            slotProps={{ htmlInput: { inputMode: "numeric" } }}
+            sx={{ maxWidth: 360 }}
+          />
+        </Box>
+      )}
     </FormControl>
   );
   return { field, waiting: number == null, litterNumber: number ?? undefined };

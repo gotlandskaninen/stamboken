@@ -81,11 +81,11 @@ interface BreedingListProps {
   openId?: number | null;
 }
 
-/** Pending matings first, then litters grouped by birth year, as expandable cards */
 /** A picked day as YYYY-MM-DD, in local time. */
 const isoDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+/** Pending matings first, then litters grouped by birth year, as expandable cards */
 export function BreedingList({
   breedings,
   isLoading,
