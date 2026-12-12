@@ -146,7 +146,7 @@ describe("SoldDialog", () => {
     expect(screen.getByTestId("sell-buyer").className).toContain(
       "memberFields",
     ); // the member's larger fields
-    expect(screen.queryByRole("radio", { name: "Ja" })).toBeNull(); // no choice from 2028
+    fireEvent.click(screen.getByRole("radio", { name: "Ja" })); // the way without a bevis stays open (#501)
     expect(screen.getByText(ON_SEND_TEXT)).toBeTruthy();
     expect(screen.queryByText(/Ge köparen försäljningsbeviset/)).toBeNull(); // the sale has happened
     expect(screen.queryByLabelText(/E-post/)).toBeNull(); // only with a yes
@@ -211,6 +211,34 @@ describe("SoldDialog", () => {
         email: "ola@example.invalid",
         notice_only: true,
       },
+    });
+  });
+
+  it("refuses a 2027 sale without a reason at the reason field, and keeps what was typed (#501)", () => {
+    const onSave = dialog(null, vi.fn(), true, null, undefined, 2027);
+    fireEvent.click(screen.getByLabelText("Utanför genbanken"));
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Nej, men köparen har e-post" }),
+    );
+    typeEpostBuyer();
+    fireEvent.change(screen.getByLabelText("Månad"), {
+      target: { value: "1" },
+    });
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Välj varför försäljningsbeviset saknas."),
+    ).toBeTruthy();
+    fireEvent.change(
+      screen.getByLabelText(/Varför saknas försäljningsbeviset/),
+      {
+        target: { value: "ville_inte" },
+      },
+    );
+    save();
+    expect(onSave.mock.calls[0][0].kopare).toMatchObject({
+      email: "ola@example.invalid",
+      no_proof_reason: "ville_inte",
     });
   });
 

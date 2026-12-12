@@ -362,16 +362,18 @@ export default function IntegritetspolicyPage() {
               ägarbytet är registrerat och berättar vad vi har sparat.
             </p>
             <p>
-              Såldes kaninen senast 2027 utan försäljningsbevis, till exempel på
-              ett äldre intyg, registrerar vi dig som köpare bara om vi får din
+              Såldes kaninen utan försäljningsbevis, till exempel på ett äldre
+              intyg, registrerar vi dig som köpare bara om vi får din
               e-postadress, på intyget eller från säljaren. Det gäller också om
-              köpet registreras senare. Vi mejlar dig inom en månad vad vi har
-              sparat och varför, och e-postadressen sparar vi inte efter det. En
-              kopia av mejlet finns kvar i föreningens e-post i ungefär en månad
-              till. Namn och postadress sparar vi lika länge som ovan. Kommer
-              mejlet inte fram tar vi bort dina uppgifter. Får vi ingen
-              e-postadress till dig registrerar vi dig inte som köpare, bara att
-              kaninen är såld utanför genbanken.
+              köpet registreras senare och efter 2027. Vi mejlar dig inom en
+              månad vad vi har sparat och varför, och e-postadressen sparar vi
+              inte efter det. En kopia av mejlet finns kvar i föreningens e-post
+              i ungefär en månad till. Namn och postadress sparar vi lika länge
+              som ovan. Kommer mejlet inte fram tar vi bort dina uppgifter. Får
+              vi ingen e-postadress till dig registrerar vi dig inte som köpare,
+              bara att kaninen är såld utanför genbanken. Från 2027 anger
+              säljaren också varför beviset saknas, med ett av några färdiga
+              val. Orsaken innehåller inget om dig och sparas med försäljningen.
             </p>
             <p>
               Du kan när som helst ta tillbaka ditt ja, och du kan invända mot
@@ -590,7 +592,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 10 december 2026.
+            ändrades senast den 11 december 2026.
           </p>
         </Box>
       </Box>

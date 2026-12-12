@@ -108,7 +108,10 @@ export function SalePanel({
     } else if (read.buyer && !read.buyer_herd) {
       const { name, town, postal_address, email } = read.buyer;
       // The e-mail only in the years that have the notice; never a yes for the buyer.
-      const notice = !!email && buyerModes(saleYear(date)).includes("epost");
+      const notice =
+        !!email &&
+        saleYear(date) <= 2027 &&
+        buyerModes(saleYear(date)).includes("epost");
       set({ outside: true, date });
       setPhotoEmail(notice ? email : null);
       setBuyer({
@@ -177,7 +180,7 @@ export function SalePanel({
         itemId,
         doc.id,
         form.outside && !saleRegistered
-          ? { ...payload, buyer: buyerPayload(buyer, year) }
+          ? { ...payload, buyer: buyerPayload(buyer, year, false, !proof) }
           : payload,
         env,
       );
@@ -284,6 +287,8 @@ export function SalePanel({
                   year={year}
                   size="small"
                   addressRequired={addressRequired}
+                  allowUnknownReason
+                  reasonNeeded={!proof}
                 />
               )}
             </>
@@ -331,7 +336,7 @@ export function SalePanel({
             (!form.outside && !form.herd.trim()) ||
             (form.outside &&
               !saleRegistered &&
-              !buyerComplete(buyer, addressRequired, year)) ||
+              !buyerComplete(buyer, addressRequired, year, false, !proof)) ||
             (form.outside && (lookupFailed || (proof && !lookedUp)))
           }
         >

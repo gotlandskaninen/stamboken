@@ -147,7 +147,7 @@ describe("SellRabbitDialog", () => {
     afterEach(() => vi.useRealTimers());
 
     // The buyer's choice follows the sale's year (#273): before 2026 e-mail or none,
-    // 2026 and 2027 the bevis too, from 2028 only the försäljningsbevis, with no choice to make.
+    // 2026 and later the bevis too (the way without one stays open after 2027, #501).
     async function chooseOutside(
       onConfirm = vi.fn(),
       canResellOutside = false,
@@ -160,6 +160,8 @@ describe("SellRabbitDialog", () => {
       render(dialog({ onConfirm, canResellOutside }));
       const options = await openHerdOptions();
       fireEvent.click(options[0]); // GX1
+      if (mode === "bevis")
+        fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
       if (mode === "epost")
         fireEvent.click(
           screen.getByRole("radio", { name: "Nej, men köparen har e-post" }),
@@ -270,9 +272,9 @@ describe("SellRabbitDialog", () => {
       });
     });
 
-    it("shows the proof note and no choice from 2028", async () => {
+    it("keeps the choice from 2028, and shows the proof note after Ja", async () => {
       await chooseOutside(vi.fn(), false, "bevis");
-      expect(screen.queryByRole("radio")).toBeNull();
+      expect(screen.getAllByRole("radio")).toHaveLength(3);
       expect(
         screen.getByText(
           "Ge köparen försäljningsbeviset. Där står föreningens information till köparen.",
