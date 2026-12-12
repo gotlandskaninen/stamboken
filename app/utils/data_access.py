@@ -3342,7 +3342,10 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
         }
 
 
-def register_birth(form, user_uuid):
+CHOSEN_NUMBER_TAKEN = "Årets kullnummer har ändrats sedan du valde. Kontrollera svaret och försök igen."
+
+
+def register_birth(form, user_uuid, litter_number=None):
     """
     Updates a breeding event with birth information, defined by `form` (if the
     given `user` has sufficient permissions).
@@ -3496,8 +3499,10 @@ def register_birth(form, user_uuid):
             return {"status": "error", "message": ", ".join(date_errors)}
 
         assigned_litter_number = birth_litter_number(
-            locked.breeding_herd_id, birth_date_only, lock=False, mating=locked
+            locked.breeding_herd_id, birth_date_only, lock=False, mating=locked, wanted=litter_number
         )  # under the lock above
+        if litter_number is not None and assigned_litter_number != litter_number:
+            return {"status": "error", "message": CHOSEN_NUMBER_TAKEN}
         litter_conflicts = []
         if assigned_litter_number is None:  # no free number fits: the renumber the UI offers puts it in order
             assigned_litter_number = _max_litter_number() + 1
@@ -3530,6 +3535,8 @@ def register_birth(form, user_uuid):
             # Secondary guard: a herd/year with no pre-existing dated sibling can't be
             # serialised by the FOR UPDATE above, so a simultaneous first birth may have
             # claimed our number. Append max+1 and retry, surfacing it as a conflict.
+            if litter_number is not None:
+                return {"status": "error", "message": CHOSEN_NUMBER_TAKEN}
             assigned_litter_number = _max_litter_number() + 1
             if assigned_litter_number > MAX_LITTER_NUMBER:
                 return {

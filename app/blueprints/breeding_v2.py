@@ -6,6 +6,7 @@ See ADR-0007 for conventions.
 """
 
 import logging
+from datetime import date
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
@@ -20,6 +21,7 @@ from utils.individual_number_v2 import (
     RosterActionError,
     check_litter_order,
     explain_renumber,
+    first_litter_choice,
     litter_number_range,
     litter_year,
     parse_number,
@@ -300,8 +302,6 @@ def suggest_number():
     if not _can_manage_herd(current_user, herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
 
-    from datetime import date
-
     try:
         birth_date = date.fromisoformat(birth_date_str)
     except ValueError:
@@ -309,6 +309,33 @@ def suggest_number():
 
     result = suggest_litter_number(herd_id, birth_date)
     return jsonify(result), 200
+
+
+@breeding_v2_bp.route("/v2/breeding/first-litter", methods=["GET"])
+@json_login_required
+def first_litter():
+    """
+    Whether to ask "Är det årets första kull?" before a litter born on `birth_date` in `herd` gets its number without
+    a paper (#513), and the highest number it may take then: {"ask": bool, "high": int or null (no limit)}.
+    `breeding_id`: the litter's own row, an open mating that gets the birth or a litter without a number.
+    """
+    herd = Herd.get_or_none(Herd.herd == request.args.get("herd"))
+    if herd is None:
+        return problem(404, "Not Found", "Besättningen finns inte.")
+    if not _can_manage_herd(current_user, herd):
+        return problem(403, "Forbidden", "Åtkomst nekad")
+    try:
+        birth_date = date.fromisoformat(request.args.get("birth_date", ""))
+    except ValueError:
+        return problem(400, "Bad Request", "birth_date must be ISO format (YYYY-MM-DD)")
+    litter = None
+    if "breeding_id" in request.args:
+        wanted_id = request.args.get("breeding_id", type=int)
+        litter = Breeding.get_or_none((Breeding.id == wanted_id) & (Breeding.breeding_herd_id == herd))
+        if litter is None:
+            return problem(404, "Not Found", "Kullen finns inte i besättningen.")
+    choice = first_litter_choice(herd, birth_date, litter)
+    return jsonify({"ask": choice is not None, "high": choice["high"] if choice else None}), 200
 
 
 def _can_manage_herd(user, herd):

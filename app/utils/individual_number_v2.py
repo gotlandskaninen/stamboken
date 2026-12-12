@@ -1214,11 +1214,28 @@ def kept_litter_number(mating, birth_date):
     return number
 
 
+def first_litter_choice(herd, birth_date, litter=None):
+    """
+    Whether Stamboken asks "Är det årets första kull?" before a litter born on `birth_date` in `herd` is numbered
+    without a paper (#513): no numbered litter of the year is born before it, and both 1 and 2 fit, so the lowest
+    (new_litter_number) could take the number of a litter not registered yet. None when there is nothing to ask,
+    else {"high": the highest number that fits, None without a limit}. `litter`: its own row, an open mating that
+    gets the birth or a litter without a number; a number it has and keeps (kept_litter_number) is not asked about.
+    """
+    if litter is not None and litter.litter_number is not None:
+        if litter.birth_date is not None or kept_litter_number(litter, birth_date) is not None:
+            return None
+    own = litter.id if litter is not None else None
+    low, high = _number_range(herd, (birth_date, own if own is not None else float("inf")), own)
+    return {"high": high} if low == 1 and (high is None or high >= 2) else None
+
+
 def birth_litter_number(herd, birth_date, *, lock, mating=None, wanted=None):
     """
-    new_litter_number for a litter born on `birth_date`; written on an open `mating` (#352), the paper's `wanted`
-    when it fits (#490), else the mating's own number when it still fits (kept_litter_number), else a fitting one,
-    never counting the mating itself. With `lock`, the herd/year rows are locked first.
+    new_litter_number for a litter born on `birth_date`; written on an open `mating` (#352), `wanted` (the paper's,
+    or the one the user chose: first_litter_choice) when it fits (#490), else the mating's own number when it still
+    fits (kept_litter_number), else a fitting one, never counting the mating itself. With `lock`, the herd/year rows
+    are locked first.
     """
     if lock:
         lock_herd_year(herd, birth_date.year)
@@ -1280,14 +1297,15 @@ EXISTING_LITTER_BEFORE_NUMBERED = (
 
 
 def number_unnumbered_litter(
-    user, breeding, certificate_type, paper_number, paper_certificate, resolution, row_position=None
+    user, breeding, certificate_type, paper_number, paper_certificate, resolution, row_position=None, wanted=None
 ):
     """
     The first certificate of a litter added without one numbers it (spec 5.8, L4), under lock_litter and in the
     caller's transaction: a paper one from the paper's individual number (number_check, then number_to_register:
-    a conflict is a 409 number_conflict with nothing written), a digital one the year's next. Returns (check,
-    position) for the caller's registration; check is None for a digital certificate. An older unnumbered litter
-    that has rabbits is refused with the old 400 (numbered_by_certificate).
+    a conflict is a 409 number_conflict with nothing written), a digital one `wanted` (the user's choice,
+    first_litter_choice) when it fits, else the lowest that does. Returns (check, position) for the caller's
+    registration; check is None for a digital certificate. An older unnumbered litter that has rabbits is refused
+    with the old 400 (numbered_by_certificate).
     """
     if not numbered_by_certificate(breeding):
         raise RosterActionError(400, "Bad Request", NO_LITTER_NUMBER)
@@ -1299,7 +1317,9 @@ def number_unnumbered_litter(
         _, number, position = parse_number(number_to_register(check, resolution))[1:]
     else:
         # the litter's own row, ordered among same-day litters by id as check_litter_order
-        number = new_litter_number(breeding.breeding_herd_id, breeding.birth_date, lock=True, exclude=breeding.id)
+        number = new_litter_number(
+            breeding.breeding_herd_id, breeding.birth_date, lock=True, exclude=breeding.id, wanted=wanted
+        )
         if number is None:
             raise RosterActionError(409, "litter_order_conflict", EXISTING_LITTER_BEFORE_NUMBERED)
     breeding.litter_number = number

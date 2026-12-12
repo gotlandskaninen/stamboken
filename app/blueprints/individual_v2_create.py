@@ -124,7 +124,7 @@ def registration_args(form):
             args["breeding_id"] = int(form["breeding_id"])
         except (TypeError, ValueError):
             raise RosterActionError(400, "Bad Request", "breeding_id måste vara ett heltal.") from None
-    for name in ("position", "litter_size6w", "expected_row"):
+    for name in ("position", "litter_size6w", "expected_row", "litter_number"):
         if form.get(name) is not None:
             try:
                 args[name] = int(form[name])
@@ -226,8 +226,10 @@ def suggest_number():
 def number_suggestion(args, may, genebank=None):
     """
     suggest-number's answer for the query `args`, with `may(herd)` deciding the litter's herd (the report's too) and
-    `genebank` scoping the lookups (_in_genebank).
+    `genebank` scoping the lookups (_in_genebank). `litter_number` in `args`: the one the user chose for a litter
+    without a number (first_litter_choice); the lowest that fits is answered when it does not fit any more.
     """
+    wanted = args.get("litter_number", type=int)
     breeding_id = args.get("breeding_id", type=int)
     if breeding_id:
         breeding = litter_in(Breeding.get_or_none(Breeding.id == breeding_id), genebank)
@@ -246,7 +248,7 @@ def number_suggestion(args, may, genebank=None):
             # the mating open in the herd the doe was sold from: refused before saving too, not only on Registrera
             if mating is None and (elsewhere := mating_elsewhere(herd, mother, father, birth_date)):
                 return problem(409, "mating_in_other_herd", elsewhere)
-            return _new_litter_suggestion(herd, father, birth_date, may, mating)
+            return _new_litter_suggestion(herd, father, birth_date, may, mating, wanted)
     else:
         return problem(400, "Bad Request", "breeding_id query parameter is required")
 
@@ -260,7 +262,7 @@ def number_suggestion(args, may, genebank=None):
         if breeding.birth_date is None:
             return problem(400, "Bad Request", "Breeding record has no birth_date.")
         # ordered among same-day litters by its own row id, as the registration numbers it
-        litter_number = new_litter_number(herd, breeding.birth_date, lock=False, exclude=breeding.id)
+        litter_number = new_litter_number(herd, breeding.birth_date, lock=False, exclude=breeding.id, wanted=wanted)
         if litter_number is None:
             return problem(409, "litter_order_conflict", EXISTING_LITTER_BEFORE_NUMBERED)
         suggestion = _first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)
@@ -355,7 +357,7 @@ def paper_number_check(form, actor, may, genebank=None):
     return jsonify(number_check(actor, paper_number, paper_certificate=paper_certificate, **litter)), 200
 
 
-def _new_litter_suggestion(herd, father, birth_date, may, mating=None):
+def _new_litter_suggestion(herd, father, birth_date, may, mating=None, wanted=None):
     """
     The number suggestion for the first rabbit of a litter not created yet: position 1 of the year's next. With
     `mating`, the open mating that will get the birth, named so the dialog says so before saving (#352).
@@ -363,7 +365,7 @@ def _new_litter_suggestion(herd, father, birth_date, may, mating=None):
     new_litter_refusal(herd, father, birth_date, may)
     # named on a number conflict too: the paper flow goes on, and the birth still goes to this mating
     named = {"open_mating": {"id": mating.id, "breed_date": str(mating.breed_date)}} if mating is not None else {}
-    litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating)
+    litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating, wanted=wanted)
     if litter_number is None:
         return problem(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED, **named)
     return jsonify({**_first_slot_suggestion(herd, birth_date, litter_number), **named}), 200

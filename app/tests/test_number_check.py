@@ -523,7 +523,7 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
             "breed_date": date(2024, 4, 9),
             "litter_size": 5,
             "litter_size6w": None,
-            "paper_litter": 3,
+            "wanted": 3,
             **self._parents(),
         }
         for born, number in ((date(2024, 8, 1), 1), (date(2024, 2, 1), 3)):  # born later; the number taken

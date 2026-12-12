@@ -475,18 +475,16 @@ def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
     }
 
 
-def _create_litter(
-    herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None, paper_litter=None
-):
+def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, litter_size6w, mating=None, wanted=None):
     """
     Create the litter validated by _plan_new_litter, a count alive at 6 weeks of None as the count born, preliminary;
     or, with `mating`, write it as that mating's birth. Call inside the registration's transaction, which holds the
-    mother's litters (lock_mother_litters). `paper_litter`: the litter number the paper registration settled on
-    (number_check under the same herd/year lock: the paper's when it fits, #490), which the litter takes.
+    mother's litters (lock_mother_litters). `wanted`: the litter number the litter takes, or is
+    refused: the one the paper registration settled on (number_check under the same herd/year lock: the paper's when
+    it fits, #490), or the one the user chose for a digital certificate (first_litter_choice, #513).
     """
-    litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating, wanted=paper_litter)
-    # a guard: number_check offered it under the same lock, so it still fits
-    if paper_litter is not None and litter_number != paper_litter:
+    litter_number = birth_litter_number(herd, birth_date, lock=True, mating=mating, wanted=wanted)
+    if wanted is not None and litter_number != wanted:
         raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
     # Breeding rows before Individual rows (the global lock order); the parents re-read under their lock,
     # as "Ny parning" does (a sale or an unpromote may have changed them since the check).
@@ -664,6 +662,7 @@ def register_rabbit(
     registration_key=None,
     expected_number=None,
     expected_row=None,
+    litter_number=None,
 ) -> Registered:
     """
     The one way a registered rabbit is created (every way in calls it), with `actor` as the signer and `may(herd)`
@@ -674,7 +673,9 @@ def register_rabbit(
     (Registered.replayed) and writes nothing. `expected_number`: the number the dialog showed for the named row; a
     row whose number has moved since is a 409 number_changed (#454); without a named row, the number the dialog
     showed for a digital certificate. `expected_row`: without a named row, the
-    kullista row the dialog showed for the number (0: none); another is a 409 row_changed.
+    kullista row the dialog showed for the number (0: none); another is a 409 row_changed. `litter_number`: the one
+    the user chose for a litter without a number (first_litter_choice), for a digital certificate only, as a paper
+    says its own; a litter that cannot take it, or has another by now, is a 409 litter_numbers_changed.
 
     Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
     It never commits the outer transaction, touches the cache or issues the certificate: the caller does, after its
@@ -793,7 +794,9 @@ def register_rabbit(
                     )
                     registered = parse_number(number_to_register(check, resolution))
                     position = registered[3]
-                    plan = {**plan, "paper_litter": registered[2]}
+                    plan = {**plan, "wanted": registered[2]}
+                else:
+                    plan = {**plan, "wanted": litter_number}
                 breeding = _create_litter(**plan)
                 litter_created = plan["mating"] is None
             else:
@@ -925,6 +928,7 @@ def register_rabbit(
                         scope.certificate_to_check(paper_certificate),
                         resolution,
                         row_position=row_position,
+                        wanted=litter_number,
                     )
                 except RosterActionError as exc:
                     if (refusal := scope.unnumbered(exc)) is exc:
@@ -932,6 +936,8 @@ def register_rabbit(
                     raise refusal from exc
                 if certificate_type == "paper":  # a digital certificate keeps the position the call chose
                     position = numbered
+            if certificate_type == "digital" and litter_number not in (None, breeding.litter_number):
+                raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
             _first_certificate(breeding)
             if row is not None:
                 position = row_position
