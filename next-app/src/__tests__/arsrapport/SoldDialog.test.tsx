@@ -243,6 +243,35 @@ describe("SoldDialog", () => {
     });
   });
 
+  it("keeps the buyer's details when the user switches from 'no e-mail, would not' to e-mail (#517)", () => {
+    const onSave = dialog(null, vi.fn(), true, null, undefined, 2027);
+    fireEvent.click(screen.getByLabelText("Utanför genbanken"));
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: "Nej, och köparen har ingen e-post: såld utanför genbanken",
+      }),
+    );
+    fireEvent.change(
+      screen.getByLabelText(/Varför saknas försäljningsbeviset/),
+      { target: { value: "ville_inte" } },
+    );
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Nej, men köparen har e-post" }),
+    );
+    typeEpostBuyer();
+    fireEvent.change(screen.getByLabelText("Månad"), {
+      target: { value: "1" },
+    });
+    save();
+    expect(onSave).not.toHaveBeenCalled(); // the stale reason no longer counts, so it asks again
+    expect(
+      screen.getByText("Välj varför försäljningsbeviset saknas."),
+    ).toBeTruthy();
+    expect(
+      (screen.getByLabelText(/Köparens namn/) as HTMLInputElement).value,
+    ).toBe("Ola Köpare");
+  });
+
   it("saves a sale outside the genebank with no buyer kept when the buyer has no e-mail", () => {
     const onSave = dialog(null);
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));

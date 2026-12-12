@@ -1290,10 +1290,19 @@ class TestQueueSale(ErasureTest):
         self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).herd_tracking_id)
 
     def test_a_photo_from_the_registration_can_register_the_sale_but_another_feature_item_cannot(self):
-        # #515: a report photo (kontroll/individual) is the queue's own to close, so its sale is saved here
-        for ref_type, status in (("individual", 200), ("kon", 409)):
-            with self.subTest(ref_type=ref_type):
-                db.InboxItem.update(kind="kontroll", ref_type=ref_type).where(db.InboxItem.id == self.item.id).execute()
+        # #515: a report photo (kontroll/individual) bound to its rabbit is the queue's own to close, so its sale is
+        # saved here; one still waiting for its rabbit (no ref_id) or another feature's item is not
+        rabbit = db.Individual.get(db.Individual.number == "G1-2111")
+        for ref_type, ref_id, bound, status in (
+            ("individual", rabbit.id, rabbit.id, 200),
+            ("individual", None, None, 409),
+            ("kon", rabbit.id, rabbit.id, 409),
+        ):
+            with self.subTest(ref_type=ref_type, ref_id=ref_id):
+                db.InboxItem.update(kind="kontroll", ref_type=ref_type, ref_id=ref_id).where(
+                    db.InboxItem.id == self.item.id
+                ).execute()
+                db.InboxDocument.update(individual=bound).where(db.InboxDocument.id == self.document.id).execute()
                 resp = self._sale()
                 self.assertEqual(resp.status_code, status, resp.get_json())
 

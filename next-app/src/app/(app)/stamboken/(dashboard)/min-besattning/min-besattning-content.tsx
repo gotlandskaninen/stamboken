@@ -12,7 +12,6 @@ import {
   updateBreeding as updateBreedingAction,
   confirmLitterCount,
   deleteBreeding as deleteBreedingAction,
-  checkLitterOrder,
 } from "./actions";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { useSnackbar } from "@/components/SnackbarProvider";
@@ -242,17 +241,13 @@ export default function MinBesattningContent({
       }
 
       showSnackbar(t("breeding.litterRegistered"), "success");
-      // No free litter number fits the birth order (#518): it got the year's next number, and the owner is told
-      const year = Number(data.birthDate.slice(0, 4));
-      const order = await checkLitterOrder(
-        data.breedingHerd,
-        year,
-        false,
-        breedingId,
-      );
+      // No free litter number fits the birth order (#518): the answer says so, and the owner is told
       const number = Number(birthResult.data.litter_number);
+      const conflicts = (
+        birthResult.data as { litter_number_conflicts?: unknown[] }
+      ).litter_number_conflicts;
       setLitterNote(
-        order.success && !order.data.consistent
+        conflicts?.length
           ? Number.isFinite(number)
             ? t("breeding.litterOutOfOrder", { number })
             : t("breeding.litterOutOfOrderNoNumber")

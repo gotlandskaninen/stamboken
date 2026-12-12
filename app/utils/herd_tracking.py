@@ -595,6 +595,7 @@ def record_herd_tracking(
     buyer_removed=False,
     new_sale=True,
     no_proof_reason=None,
+    buyer_stored=False,
 ):
     """
     The central writer. Locks the individual, re-reads its
@@ -626,7 +627,9 @@ def record_herd_tracking(
     if buyer is not None:
         # A new sale needs the address, except from a manager or admin (old paper certificates); corrections never.
         address_required = not address_optional and not is_manager_of(user, target.genebank_id)
-        contact_fields = buyer_contact_fields(buyer, when, address_required=address_required, new_sale=new_sale)
+        contact_fields = buyer_contact_fields(
+            buyer, when, address_required=address_required, new_sale=new_sale, stored=buyer_stored
+        )
     individual_id = individual.id if isinstance(individual, Individual) else int(individual)
     code_id = getattr(user, "access_code_id", None)  # the report link as the signer: no account, no signature
     signer = {"access_code_id": code_id} if code_id is not None else {"signature": user}

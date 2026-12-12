@@ -15,6 +15,7 @@ import utils.inbox as inbox  # noqa: E402
 import utils.inbox_gmail as inbox_gmail  # noqa: E402
 import utils.inbox_interpreter as interpreter  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
+from utils.individual_commands import IndividualRefused, confirm_litter_size  # noqa: E402
 
 import tests.test_inbox_paper as paper_photos  # noqa: E402
 from tests.database_test import rewind_migrations  # noqa: E402
@@ -863,3 +864,30 @@ class TestCountsFromTheForm(CopyTest):
         resp, _ = self.save()
         self.assertEqual(resp.status_code, 400, resp.get_json())
         self.assertEqual(resp.get_json()["detail"], "litter_size6w_required")
+
+    def test_a_count_confirmed_meanwhile_is_not_overwritten(self):
+        # the form's litter was missing a count when it was read; under the litter's lock it is confirmed already
+        litter = db.Breeding.get_by_id(db.Individual.get(db.Individual.number == "G1-2112").breeding_id)
+        db.Breeding.update(litter_number=1, litter_size6w=1, litter_size6w_preliminary=False).where(
+            db.Breeding.id == litter.id
+        ).execute()
+        with self.assertRaises(IndividualRefused):
+            confirm_litter_size(self.manager, litter.id, 2, litter_size=2, only_if_missing=True)
+        self.assertEqual(db.Breeding.get_by_id(litter.id).litter_size6w, 1)
+
+    def test_the_preview_tells_the_count_that_becomes_final(self):
+        db.Breeding.update(litter_number=1, litter_size6w=2, litter_size6w_preliminary=True).where(
+            db.Breeding.id == db.Individual.get(db.Individual.number == "G1-2112").breeding_id
+        ).execute()
+        self.login("owner")
+        resp = self.upload(("intyg.jpg", encoded(red_over_blue())), accept_warnings="1")
+        item = db.InboxItem.get_by_id(resp.get_json()["item"]["id"])
+        document = item.documents.get()
+        self.login("hjalp")
+        self.post(f"/{item.id}/ta")
+        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "P-1", "litter_size": 2}
+        resp = self.post(
+            f"/{item.id}/dokument/{document.id}/provspara", paper_number="G1-2112", litter_size6w=2, **body
+        )
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIn("Kullens antal vid 6 veckor blir 2", " ".join(resp.get_json()["plan"]))

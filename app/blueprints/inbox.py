@@ -989,9 +989,11 @@ def _confirm_counts(body, individual, user, grant):
     alive, born = body.get("litter_size6w"), body.get("litter_size")
     litter = Breeding.get_or_none(Breeding.id == individual.breeding_id) if individual.breeding_id else None
     if litter is None or litter.mother_id is None or not _is_count(alive):
-        return
+        return None
     if not (litter.litter_size6w is None or litter.litter_size6w_preliminary):
-        return
+        return None
+    if not inbox.may_publish(user, individual, grant):  # the litter's own counts are not told to one who may not write
+        return None  # the certificate's command refuses her
     if born is not None and not _is_count(born):
         raise inbox.InboxError(400, "Antal födda (litter_size) är ett heltal.")
     if born is not None and litter.litter_size is not None and born != litter.litter_size:
@@ -1003,9 +1005,11 @@ def _confirm_counts(body, individual, user, grant):
             alive,
             grant=grant,
             litter_size=born if litter.litter_size is None else None,
+            only_if_missing=True,  # re-checked under the litter's lock: a count confirmed meanwhile stays
         )
     except (IndividualRefused, HerdTrackingError) as exc:
         raise _Refused(_command_problem(exc)) from None
+    return alive
 
 
 def _is_count(value):
@@ -1046,7 +1050,7 @@ def _assign_certificate(body, user, grant, document):
                 f"Intyget {certificate.strip()} gäller {individual.number}, men numret på intyget är {paper_number}.",
             )
         return {"individual": individual.as_dict()}, individual
-    _confirm_counts(body, individual, user, grant)
+    confirmed = _confirm_counts(body, individual, user, grant)
     try:
         execute(
             user, individual.id, lambda ctx: [AssignPaperCertificate(certificate.strip(), paper_number)], grant=grant
@@ -1060,7 +1064,10 @@ def _assign_certificate(body, user, grant, document):
     # was renumbered before the command's lock: the error rolls the certificate back.
     if not _same_number(paper_number, individual):
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")
-    return {"individual": individual.as_dict()}, individual
+    result = {"individual": individual.as_dict()}
+    if confirmed is not None:
+        result["litter_size6w_confirmed"] = confirmed  # the preview tells it (_written)
+    return result, individual
 
 
 def _with_item(body_and_individual, item, document):
@@ -1193,6 +1200,9 @@ def _written(body, result, before, grant, user):
             lines = [f"{rabbit.number} har intyg {old} i Stamboken. Det ersätts av {rabbit.certificate}."]
         else:
             lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}."]
+        counts = result[0].get("litter_size6w_confirmed")
+        if counts is not None:
+            lines.append(f"Kullens antal vid 6 veckor blir {counts} och gäller också syskonens intyg.")
         return [*lines, "Namn, kön, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen.", AFTER_SAVE]
     litter = Breeding.get_by_id(rabbit.breeding_id)
     mother, father = (view.number(parent) for parent in (litter.mother, litter.father))

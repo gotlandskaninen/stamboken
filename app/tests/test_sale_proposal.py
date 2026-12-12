@@ -108,6 +108,16 @@ class ProposalTest(ArsrapportTest):
         contact = sp.approve(only_optin, self.manager, now=NOW).holder_contact
         self.assertEqual((contact.contact_consent_at, contact.membership_optin_at), (None, sale_midnight))
 
+    def test_a_proposal_saved_before_the_contradiction_rule_can_still_be_approved(self):
+        # #517: a buyer who gave details cannot be one who would not, but a proposal already saved with both is read
+        # as it was, so approving it does not leave it stuck in the queue
+        buyer = {**BUYER, "email": "kopare@example.org", "notice_only": True, "no_proof_reason": "ville_inte"}
+        proposal = self.propose(buyer={**BUYER, "email": "kopare@example.org", "notice_only": True})
+        db.SaleProposal.update(buyer=buyer).where(db.SaleProposal.id == proposal.id).execute()
+        proposal = db.SaleProposal.get_by_id(proposal.id)
+        sale = sp.approve(proposal, self.manager, now=NOW)
+        self.assertEqual(sale.no_proof_reason, "ville_inte")
+
     def test_approval_saves_the_sale_but_holds_mail_for_a_shared_address(self):
         buyer = {**BUYER, "email": "kopare@example.org", "contact_consent": True}
         sp.approve(self.propose(buyer=buyer), self.manager, now=NOW)

@@ -9,10 +9,6 @@ const actions = vi.hoisted(() => ({
   updateBreeding: vi.fn(),
   confirmLitterCount: vi.fn(),
   deleteBreeding: vi.fn(),
-  checkLitterOrder: vi.fn(async () => ({
-    success: true,
-    data: { consistent: true, conflicts: [], digest: "" },
-  })),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock(
@@ -261,11 +257,10 @@ describe("+ Ny kull when no litter number fits the birth order (#518)", () => {
   it("says which number the litter got, why, and that Numrera om puts it right", async () => {
     actions.registerBirth.mockResolvedValue({
       success: true,
-      data: { litter_number: 4 },
-    });
-    actions.checkLitterOrder.mockResolvedValueOnce({
-      success: true,
-      data: { consistent: false, conflicts: [], digest: "d" },
+      data: {
+        litter_number: 4,
+        litter_number_conflicts: [{ reason: "litter_order" }],
+      },
     });
     show();
     fireEvent.click(
@@ -275,12 +270,6 @@ describe("+ Ny kull when no litter number fits the birth order (#518)", () => {
     expect(note.textContent).toContain("Kullen fick kull 4.");
     expect(note.textContent).toContain("Inget ledigt kullnummer passar");
     expect(note.textContent).toContain("Numrera om");
-    expect(actions.checkLitterOrder).toHaveBeenCalledWith(
-      "G9001",
-      2025,
-      false,
-      12,
-    );
   });
 
   it("says nothing when the number follows the birth order", async () => {
@@ -292,7 +281,8 @@ describe("+ Ny kull when no litter number fits the birth order (#518)", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Spara kullen" }),
     );
-    await vi.waitFor(() => expect(actions.checkLitterOrder).toHaveBeenCalled());
+    await vi.waitFor(() => expect(actions.registerBirth).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Spara kullen" }).catch(() => {});
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

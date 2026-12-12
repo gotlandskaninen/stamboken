@@ -122,7 +122,7 @@ export function buyerDraft(buyer?: SaleBuyer | null): BuyerDraft {
 }
 
 /** The reason the draft gives, but never "ville_inte" for a buyer who gave details (#517). */
-const reasonOf = (d: BuyerDraft, mode: BuyerMode | null) =>
+export const reasonOf = (d: BuyerDraft, mode: BuyerMode | null) =>
   mode === "epost" && d.no_proof_reason === "ville_inte"
     ? ""
     : d.no_proof_reason;

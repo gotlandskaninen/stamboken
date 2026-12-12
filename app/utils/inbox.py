@@ -1453,6 +1453,11 @@ def report_photo(item):
     return item.kind == "kontroll" and item.ref_type == "individual"
 
 
+def bound_report_photo(item, document):
+    """A report photo whose document is linked to the rabbit it registered (not one still waiting for its rabbit)."""
+    return report_photo(item) and item.ref_id is not None and document.individual_id == item.ref_id
+
+
 CHECK_OUTCOMES = ("stammer", "rattat")  # "Stämmer", or "Rättat": the handler corrected the rabbit to the photo
 # #429: a correction of what the paper shows, or the registration undone, makes the photo unchecked again
 CHECK_UNDONE_BY = ("kanin_rattad", "registrering_angrad")
@@ -2024,7 +2029,9 @@ class InboxGrant:
             user.id == self.user_id
             and item.state == "tagen"
             and item.assigned_to_id == user.id
-            and (item.ref_type is None or report_photo(item))  # a report photo is the queue's own (#515)
+            and (
+                item.ref_type is None or (report_photo(item) and item.ref_id is not None)
+            )  # #515: a bound report photo
             and herd.genebank_id in (user.is_helper or [])
             and herd.herd not in OUTSIDE_GENEBANK_HERDS
         )
@@ -2050,7 +2057,7 @@ def require_saving(item, document, user, *, report_photo_ok=False):
     Writes on rabbits through the item: its handler, in "tagen", and never an item that points elsewhere. A report
     photo is the queue's own, so a sale it shows may be saved (`report_photo_ok`, #515).
     """
-    if item.ref_type is not None and not (report_photo_ok and report_photo(item)):
+    if item.ref_type is not None and not (report_photo_ok and bound_report_photo(item, document)):
         raise InboxError(409, f"Posten gäller {item.ref_type} {item.ref_id} och avgörs där, inte i kön.")
     require_handler(item, user)
     if item.state != "tagen":
