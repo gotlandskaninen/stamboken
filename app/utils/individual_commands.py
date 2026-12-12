@@ -1462,6 +1462,8 @@ class ConfirmLitterSize(PolicyCommand):
         litter = self._litter(ctx)
         if self.only_if_missing and litter.litter_size6w is not None and not litter.litter_size6w_preliminary:
             raise IndividualRefused(COUNT_ALREADY_CONFIRMED)
+        if self.only_if_missing and self.litter_size is not None and litter.litter_size not in (None, self.litter_size):
+            raise IndividualRefused(COUNT_ALREADY_CONFIRMED)  # the born count was set meanwhile, to another
         if self.litter_size is not None and self.litter_size < (kits := kits_in_litter(litter.id)):
             raise IndividualRefused(BORN_BELOW_KITS.format(kits=kits))
         born = self.litter_size if self.litter_size is not None else litter.litter_size

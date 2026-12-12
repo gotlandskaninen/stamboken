@@ -904,3 +904,12 @@ class TestCountsFromTheForm(CopyTest):
         resp, litter = self.save(preliminary=True, litter_size=9, litter_size6w=2)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertTrue(litter.litter_size6w_preliminary)
+
+    def test_a_born_count_set_meanwhile_to_another_is_not_overwritten(self):
+        litter = db.Breeding.get_by_id(db.Individual.get(db.Individual.number == "G1-2112").breeding_id)
+        db.Breeding.update(litter_number=1, litter_size=6, litter_size6w=None).where(
+            db.Breeding.id == litter.id
+        ).execute()
+        with self.assertRaises(IndividualRefused):
+            confirm_litter_size(self.manager, litter.id, 2, litter_size=5, only_if_missing=True)
+        self.assertEqual(db.Breeding.get_by_id(litter.id).litter_size, 6)
