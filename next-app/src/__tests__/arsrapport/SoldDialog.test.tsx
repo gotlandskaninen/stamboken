@@ -232,13 +232,14 @@ describe("SoldDialog", () => {
     fireEvent.change(
       screen.getByLabelText(/Varför saknas försäljningsbeviset/),
       {
-        target: { value: "ville_inte" },
+        target: { value: "aldrig_skrivet" },
       },
     );
+    expect(screen.queryByText("Köparen ville inte lämna uppgifter")).toBeNull(); // the buyer gave details (#517)
     save();
     expect(onSave.mock.calls[0][0].kopare).toMatchObject({
       email: "ola@example.invalid",
-      no_proof_reason: "ville_inte",
+      no_proof_reason: "aldrig_skrivet",
     });
   });
 

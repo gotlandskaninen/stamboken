@@ -825,7 +825,9 @@ flyttar utan att säljas.
    - För en försäljning från 1 januari 2027 utan bevis (båda **Nej**-valen) väljer du
      också **Varför saknas försäljningsbeviset?**: **Sålde på ett äldre intyg**,
      **Köparen ville inte lämna uppgifter**, **Beviset skrevs aldrig** eller **Annan
-     orsak**. Du kan inte gå vidare utan orsak. Den sparas med försäljningen, och
+     orsak**. **Köparen ville inte lämna uppgifter** finns bara när köparen har ingen
+    e-post: har du fyllt i köparens uppgifter kan den inte vara orsaken, och
+    Stamboken visar den inte. Du kan inte gå vidare utan orsak. Den sparas med försäljningen, och
      genbanksansvarig ser den i kaninens historik. Genbanksansvarig som lägger in
      försäljningen från ett papper eller i en rättelse har också **Framgår inte av
      underlaget**.
@@ -1320,7 +1322,14 @@ kommer du direkt till rapporten. Är ingen runda öppen säger sidan det.
 Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin väljer du
 **Finns kvar** (med vikt eller **Ej vägd**, och hull: mager, normal eller fet), **Död**
 (med år och om kaninen slaktades; månad och dag är frivilliga) eller **Såld** (till en
-besättning i genbanken, eller köparens namn och ort utanför genbanken). Har du 15
+besättning i genbanken, eller köparen utanför genbanken). Utanför genbanken frågar
+dialogen **Fick köparen försäljningsbeviset?** (för en försäljning från 2027) med
+**Ja**, **Nej, men köparen har e-post** och **Nej, och köparen har ingen e-post: såld
+utanför genbanken**; före 2027 frågar den **Har köparen e-post?**. Med e-post skriver du
+köparens namn, ort, postadress och e-post, och föreningen mejlar köparen. Utan bevis väljer
+du också **Varför saknas försäljningsbeviset?** (äldre intyg, beviset skrevs aldrig eller
+annan orsak). **Köparen ville inte lämna uppgifter** finns bara när du inte fyller i
+köparens uppgifter. Har du 15
 kaniner eller fler kan du söka med **Hitta en kanin**. Knapparna **Inte klara** (med antal), **Finns kvar**, **Döda**,
 **Sålda**, **Köpta** och **Alla** visar en del av listan. Har du fler än 30 kaniner finns
 **Markera resten som finns kvar** när du har kommit till slutet av listan; vuxna kaniner

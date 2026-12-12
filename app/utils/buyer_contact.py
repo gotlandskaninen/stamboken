@@ -235,6 +235,7 @@ def review_buyer_email(contact_id, body, user):
                     **({"no_proof_reason": sale.no_proof_reason} if sale.no_proof_reason else {}),
                 },
                 sale.herd_tracking_date,
+                stored=True,
             )
             if not fields["email"]:
                 raise HerdTrackingInvalid("Ange köparens e-postadress.")
