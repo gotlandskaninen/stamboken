@@ -959,5 +959,19 @@
       }
     },
     "failed": "The tour could not start. Try again in a while."
+  },
+  "firstLitter": {
+    "question": "Is this the first litter of the year?",
+    "help": "Count every litter born in the herd in {{year}}, also those not in Stamboken yet.",
+    "yes": "Yes, it is litter 1",
+    "no": "No, there are earlier litters",
+    "which": "Which litter in order is it?",
+    "from": "Enter 2 or higher. For the third litter of the year, enter 3.",
+    "range": "Enter a number from 2 to {{high}}.",
+    "leaves_one": "Litter {{number}} leaves room for one earlier litter.",
+    "leaves_other": "Litter {{number}} leaves room for {{count}} earlier litters.",
+    "onlyTwo": "Then it becomes litter 2.",
+    "failed": "The year's litters could not be loaded.",
+    "retry": "Try again"
   }
 }

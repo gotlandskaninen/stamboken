@@ -58,6 +58,8 @@ export async function registerBirth(
     litter_size: number;
     litter_size6w?: number | null;
     notes?: string;
+    /** Chosen in "Är det årets första kull?" (#513); without it the litter takes the lowest number that fits. */
+    litter_number?: number;
   },
   env: Mode,
 ): Promise<ActionResult<Breeding>> {
@@ -124,6 +126,36 @@ export async function getLitterNumber(
     return { success: true, data: info };
   } catch (e) {
     if (e instanceof ApiError) return { success: false, error: e.detail };
+    return { success: false, error: "unexpected_error" };
+  }
+}
+
+/** The litter a first-litter question is about: its own row, or the parents whose litter or open mating it is. */
+export type FirstLitterOf =
+  | { breeding_id: number }
+  | { mother: string; father: string };
+
+/** Whether to ask "Är det årets första kull?" (#513), and the highest number the litter may take (null: no limit). */
+export async function askFirstLitter(
+  herd: string,
+  birthDate: string,
+  litter: FirstLitterOf,
+): Promise<ActionResult<{ ask: boolean; high: number | null }>> {
+  const query = new URLSearchParams({
+    herd,
+    birth_date: birthDate,
+    ...("breeding_id" in litter
+      ? { breeding_id: String(litter.breeding_id) }
+      : litter),
+  });
+  try {
+    const data = await fetchApi<{ ask: boolean; high: number | null }>(
+      `/v2/breeding/first-litter?${query}`,
+    );
+    return { success: true, data };
+  } catch (e) {
+    if (e instanceof ApiError)
+      return { success: false, error: e.detail, status: e.status };
     return { success: false, error: "unexpected_error" };
   }
 }
@@ -372,6 +404,8 @@ export async function registerIndividual(
     litter_size6w?: number | null;
     position?: number | null;
     without_photo_reason?: string;
+    /** Chosen in "Är det årets första kull?" (#513), for a digital certificate */
+    litter_number?: number;
     /** Papper (#463): the uploaded photo of the certificate, and that the member has checked the entries against it */
     photo_item_id?: number;
     attested?: boolean;
@@ -493,6 +527,8 @@ export interface IndividualNumberSuggestion {
 
 export async function suggestIndividualNumber(
   litter: number | { mother: string; father: string; birth_date: string },
+  /** Chosen in "Är det årets första kull?" (#513): the suggestion for that litter number */
+  litterNumber?: number,
 ): Promise<
   | { success: true; data: IndividualNumberSuggestion }
   | {
@@ -506,6 +542,7 @@ export async function suggestIndividualNumber(
     typeof litter === "number"
       ? new URLSearchParams({ breeding_id: String(litter) })
       : new URLSearchParams(litter);
+  if (litterNumber != null) query.set("litter_number", String(litterNumber));
   try {
     const result = await fetchApi<IndividualNumberSuggestion>(
       `/v2/individual/suggest-number?${query}`,
@@ -817,6 +854,8 @@ export interface PromotePayload {
   resolution?: NumberResolution;
   litter_size?: number;
   litter_size6w?: number;
+  /** Chosen in "Är det årets första kull?" (#513), for a digital certificate */
+  litter_number?: number;
   registration_key?: string;
   photo_item_id?: number;
   attested?: boolean;

@@ -31,6 +31,7 @@ export interface KullarTabProps {
     aliveAt6w: number | null;
     birthNotes: string;
     breedingHerd: string;
+    litterNumber?: number;
   }) => Promise<boolean>;
   onMatingSubmit: (data: {
     mother: string;
@@ -46,6 +47,7 @@ export interface KullarTabProps {
     litter_size: number;
     litter_size6w?: number | null;
     notes?: string;
+    litter_number?: number;
   }) => Promise<boolean>;
   onUpdateBreeding: (data: {
     id: number;

@@ -17,7 +17,7 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
   - [Testmiljön och riktiga stamboken](#testmiljön-och-riktiga-stamboken)
   - [Ordlista](#ordlista)
 - [Del 1 – Uppfödare](#del-1--uppfödare)
-  - Så gör du: [parning](#registrera-en-parning), [kull](#registrera-en-kull),
+  - Så gör du: [parning](#registrera-en-parning), [kull](#registrera-en-kull), [årets första kull](#är-det-årets-första-kull),
     [kullistan](#föra-kullistan), [registrera unge och utfärda intyg](#registrera-en-unge-och-utfärda-intyg),
     [kanin utan kull](#lägga-till-en-kanin-utan-registrerad-kull), [pappersintygets nummer](#när-pappret-och-stamboken-har-olika-individnummer),
     [kullnummer](#när-kullnumren-inte-stämmer), [foto](#ladda-upp-ett-foto), [ladda upp intyg](#ladda-upp-intyg),
@@ -367,6 +367,8 @@ som honans förra kull om den föddes närmare.
    med pilen **Detaljer**.
 2. Klicka **Registrera födsel**.
 3. Fyll i **Födelsedatum**, **Antal födda** och, om du vet det, **Antal vid 6 veckor**.
+   Visas frågan **Är det årets första kull?** svarar du på den, se
+   [Är det årets första kull?](#är-det-årets-första-kull).
 4. Klicka **Spara**. Bekräftelsen "Kull registrerad!" visas.
 
 **Direkt, utan parning**
@@ -376,14 +378,36 @@ som honans förra kull om den föddes närmare.
 3. Välj **Mor** och **Far**.
 4. Fyll i **Födelsedatum**, **Antal födda** och gärna **Antal vid 6 veckor** och
    **Anteckningar**. **Antal vid 6 veckor** kan du fylla i senare med **Redigera** på
-   kortet, men det måste finnas innan intyg kan utfärdas.
+   kortet, men det måste finnas innan intyg kan utfärdas. Visas frågan **Är det årets
+   första kull?** svarar du på den, se
+   [Är det årets första kull?](#är-det-årets-första-kull).
 5. Klicka **Registrera kull**. Bekräftelsen "Kull registrerad!" visas och kortet
    hamnar under rätt år med märket **Kull N**.
 
 När kullen registrerats skapar Stamboken en rad i kullistan för varje född unge.
 
 Formuläret sparas i webbläsaren medan du skriver, så du kan stänga sidan och fortsätta
-senare. Knappen **Registrera kull** är grå tills mor, far, datum och antal är ifyllda.
+senare. Knappen **Registrera kull** är grå tills mor, far, datum och antal är ifyllda och
+du har svarat på frågan om årets första kull, när den visas.
+
+#### Är det årets första kull?
+
+Kullnumren följer födelsedatumen under året: den första kullen är kull 1, den andra kull
+2. Registrerar du augustikullen först vet Stamboken inte om det fötts kullar tidigare i
+år. Därför frågar Stamboken **Är det årets första kull?** innan kullen får sitt nummer.
+
+- **Ja, det är kull 1** – kullen får nummer 1.
+- **Nej, det finns tidigare kullar** – skriv vilken kull i ordningen det är. Är det årets
+  tredje kull skriver du 3. Under fältet står "Kull 3 lämnar plats för 2 tidigare
+  kullar." Dem kan du registrera senare, i vilken ordning du vill.
+
+Räkna alla kullar som är födda i besättningen det året, också dem du inte har registrerat
+än. Finns det bara plats för en kull till före den som redan är registrerad står det "Då
+blir den kull 2." i stället för fältet.
+
+Frågan visas bara när den behövs: när ingen kull som är född tidigare samma år har
+kullnummer, och kullen kan få både nummer 1 och ett högre. Annars väljer Stamboken numret.
+Väljer du **Papper** som intyg frågar Stamboken inte, för då står numret på pappret.
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
 
@@ -490,7 +514,9 @@ varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
      fotografera intyget skickar du det med post.
 5. Saknar kullen uppgift om antal levande vid sex veckor visas fältet **Levande i
    kullen efter 6 veckor**, och saknas antal födda visas **Antal födda**. Fyll i dem;
-   uppgifterna sparas på kullen först när registreringen lyckas.
+   uppgifterna sparas på kullen först när registreringen lyckas. Har kullen inget
+   kullnummer än, till exempel för att den lades till i årsrapporten, kan frågan
+   [Är det årets första kull?](#är-det-årets-första-kull) visas.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas. Tappas svaret
    (till exempel vid ett nätfel) och du klickar **Registrera** igen, hittar Stamboken
    kaninen som redan registrerades i stället för att skapa en till.
@@ -538,6 +564,8 @@ utfärdas det direkt.
 3. Välj **Mor** (honor i din besättning) och **Far** (hanar i hela genbanken). Fyll i
    **Födelsedatum**, **Antal födda** och **Levande i kullen efter 6 veckor**. Rubriken
    visar sedan kaninens individnummer, till exempel **Registrera kanin — G1274-2531**.
+   Visas frågan **Är det årets första kull?** svarar du på den först, se
+   [Är det årets första kull?](#är-det-årets-första-kull).
    Finns kullen redan, med samma mor, far och födelsedatum, står det "Kullen finns redan
    (kull N)" och kaninen läggs till i den. Har du registrerat parningen men inte
    födseln, och parningen ligger 26–38 dagar före födelsedatumet, står det "Det finns en
@@ -609,9 +637,10 @@ kullnummer kullen, går bara **Pappret stämmer**.
 
 Kullnumren följer födelsedatumen: en kull som är född tidigare har ett lägre nummer.
 Du kan registrera kullarna i vilken ordning som helst. Finns kull 3 från augusti och du
-registrerar en kull från mars, får den ett ledigt lägre nummer: numret på pappret om
-det passar, annars det lägsta som passar, här kull 1. En kull från maj får sedan kull 2.
-Ett nummer som passar behöver ingen omnumrering. Stamboken frågar om kullarna ska
+registrerar en kull från mars, får den ett ledigt lägre nummer. Står numret på ett
+pappersintyg får kullen det numret om det passar. Utan papper frågar Stamboken
+[Är det årets första kull?](#är-det-årets-första-kull); svarar du ja blir marskullen kull 1,
+och en kull från maj får sedan kull 2. Ett nummer som passar behöver ingen omnumrering. Stamboken frågar om kullarna ska
 numreras om i tre lägen:
 
 - **Du tar bort en kull som har kullnummer.** Står kullarna sedan till exempel 1, 3, 4

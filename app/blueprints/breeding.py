@@ -188,11 +188,17 @@ def register_birth_v2(breeding_id):
     if not existing:
         return problem(404, "Not Found", f"Breeding {breeding_id} not found")
 
+    litter_number = form.get("litter_number")  # chosen when the birth gets its number (#513)
+    if litter_number is not None and type(litter_number) is not int:
+        return problem(400, "Bad Request", "litter_number must be an integer")
+
     form["id"] = breeding_id
-    result = da.register_birth(form, user_uuid)
+    result = da.register_birth(form, user_uuid, litter_number=litter_number)
 
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
+        if msg == da.CHOSEN_NUMBER_TAKEN:
+            return problem(409, "litter_numbers_changed", msg)
         if msg == "Forbidden":
             return problem(403, "Forbidden", msg)
         if "already registered" in msg.lower():
