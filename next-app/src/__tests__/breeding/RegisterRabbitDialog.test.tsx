@@ -22,6 +22,7 @@ import {
 const {
   registerIndividual,
   suggestIndividualNumber,
+  askFirstLitter,
   checkIndividualNumber,
   getLitterNumber,
   changeLitterNumber,
@@ -30,6 +31,11 @@ const {
 } = vi.hoisted(() => ({
   registerIndividual: vi.fn(),
   suggestIndividualNumber: vi.fn(),
+  // no question unless a test asks for it: clearAllMocks keeps the implementation
+  askFirstLitter: vi.fn(async () => ({
+    success: true,
+    data: { ask: false, high: null as number | null },
+  })),
   checkIndividualNumber: vi.fn(),
   getLitterNumber: vi.fn(),
   changeLitterNumber: vi.fn(),
@@ -38,6 +44,7 @@ const {
 }));
 
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  askFirstLitter,
   registerIndividual,
   suggestIndividualNumber,
   checkIndividualNumber,
@@ -237,11 +244,14 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     fireEvent.change(birth, { target: { value: "2025-05-10" } });
 
     await waitFor(() =>
-      expect(suggestIndividualNumber).toHaveBeenCalledWith({
-        mother: "G1-1911",
-        father: "G2-1711",
-        birth_date: "2025-05-10",
-      }),
+      expect(suggestIndividualNumber).toHaveBeenCalledWith(
+        {
+          mother: "G1-1911",
+          father: "G2-1711",
+          birth_date: "2025-05-10",
+        },
+        undefined,
+      ),
     );
     expect(
       await screen.findByRole("dialog", { name: "Registrera kanin — G1-2511" }),
@@ -494,6 +504,105 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     }
   }, 20000);
 
+  it("asks whether it is the year's first litter, and registers with the chosen number (#513)", async () => {
+    const answers = (suggested: string, litter_number: number) => ({
+      success: true,
+      data: {
+        ...suggestion,
+        suggested,
+        litter_number,
+        litter_number_pending: true,
+      },
+    });
+    suggestIndividualNumber.mockImplementation(async (_litter, chosen = 1) =>
+      answers(`G1-25${chosen}1`, chosen),
+    );
+    askFirstLitter.mockResolvedValue({
+      success: true,
+      data: { ask: true, high: null },
+    });
+    registerIndividual.mockResolvedValue({
+      success: false,
+      error: "Årets kullnummer har ändrats sedan du valde.",
+      errorTitle: "litter_numbers_changed",
+    });
+    try {
+      render(
+        <RegisterRabbitDialog
+          open
+          onClose={() => {}}
+          herdId="G1"
+          genebankId={1}
+        />,
+      );
+      pick(/^Mor/, /Saga/);
+      pick(/^Far/, /Storm/);
+      fireEvent.change(
+        screen
+          .getByRole("group", { name: /Födelsedatum/ })
+          .parentElement!.querySelector("input")!,
+        { target: { value: "2025-08-10" } },
+      );
+      fireEvent.change(
+        screen.getByRole("spinbutton", { name: /Antal födda/ }),
+        { target: { value: "5" } },
+      );
+      fireEvent.change(
+        screen.getByRole("spinbutton", { name: /Levande i kullen/ }),
+        { target: { value: "4" } },
+      );
+      await screen.findByRole("radio", {
+        name: "Nej, det finns tidigare kullar",
+      });
+      fireEvent.change(
+        screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }),
+        { target: { value: "Viltgrå" } },
+      );
+      await waitFor(() => expect(suggestIndividualNumber).toHaveBeenCalled());
+      const save = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Registrera",
+      });
+      // the number follows the answer: none is shown, and nothing is saved, before it
+      expect(screen.queryByText("G1-2511")).toBeNull();
+      expect(save.disabled).toBe(true);
+
+      // a paper says its own number
+      choosePaper();
+      expect(screen.queryByText("Är det årets första kull?")).toBeNull();
+      fireEvent.mouseDown(select("Intyg"));
+      fireEvent.click(screen.getByRole("option", { name: "Digitalt" }));
+
+      fireEvent.click(await screen.findByRole("radio", { name: /^Nej/ }));
+      fireEvent.change(
+        screen.getByRole("textbox", {
+          name: "Vilken kull i ordningen är det?",
+        }),
+        { target: { value: "3" } },
+      );
+      await screen.findByText("G1-2531");
+      await waitFor(() => expect(save.disabled).toBe(false));
+      fireEvent.click(save);
+      await waitFor(() => expect(registerIndividual).toHaveBeenCalledTimes(1));
+      expect(registerIndividual.mock.calls[0][0]).toMatchObject({
+        certificate_type: "digital",
+        litter_number: 3,
+        expected_number: "G1-2531",
+      });
+      // refused: whether to ask is read again, and the reason stays in view
+      askFirstLitter.mockResolvedValue({
+        success: true,
+        data: { ask: false, high: null },
+      });
+      await screen.findByText("Årets kullnummer har ändrats sedan du valde.");
+    } finally {
+      askFirstLitter.mockResolvedValue({
+        success: true,
+        data: { ask: false, high: null },
+      });
+      suggestIndividualNumber.mockReset();
+    }
+  }, 20000);
+
   it("sends the reason of Registrera utan foto with the registration (#334)", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,
@@ -531,11 +640,14 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     fireEvent.change(birth, { target: { value: "2025-05-10" } });
 
     await waitFor(() =>
-      expect(suggestIndividualNumber).toHaveBeenCalledWith({
-        mother: "G1-1911",
-        father: "G2-1711",
-        birth_date: "2025-05-10",
-      }),
+      expect(suggestIndividualNumber).toHaveBeenCalledWith(
+        {
+          mother: "G1-1911",
+          father: "G2-1711",
+          birth_date: "2025-05-10",
+        },
+        undefined,
+      ),
     );
     expect(
       await screen.findByRole("dialog", { name: "Registrera kanin — G1-2511" }),
@@ -715,7 +827,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       />,
     );
     await waitFor(() =>
-      expect(suggestIndividualNumber).toHaveBeenCalledWith(4),
+      expect(suggestIndividualNumber).toHaveBeenCalledWith(4, undefined),
     );
     expect(screen.queryByRole("combobox", { name: /^Mor/ })).toBeNull();
     fireEvent.mouseDown(select("Intyg"));

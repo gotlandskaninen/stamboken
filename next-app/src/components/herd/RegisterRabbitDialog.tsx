@@ -47,6 +47,7 @@ import { CheckPageNameHint } from "@/components/herd/CheckPageNameHint";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useMode } from "@/lib/mode-context";
+import { useFirstLitter } from "@/components/herd/useFirstLitter";
 import { useUser } from "@/lib/user-context";
 import { useBackStep } from "@/hooks/useBackStep";
 import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
@@ -368,6 +369,25 @@ export function RegisterRabbitDialog({
   const [existingNumber, setExistingNumber] = useState<string | null>(null);
   const [success, setSuccess] = useState<SuccessData | null>(null);
 
+  // "Är det årets första kull?" (#513): a digital certificate that gives the litter its number. A paper says its own.
+  const firstLitter = useFirstLitter(
+    litterHerd,
+    breeding?.birth_date ?? birthDateIso,
+    !open || paper || success
+      ? null
+      : breeding
+        ? breeding.litter_number == null
+          ? { breeding_id: breeding.id }
+          : null
+        : motherNumber && fatherNumber
+          ? { mother: motherNumber, father: fatherNumber }
+          : null,
+    litterVersion,
+  );
+  const { litterNumber } = firstLitter;
+  // The refusal that the year's numbers changed stays while the new suggestion is read
+  const numbersChanged = useRef(false);
+
   // Monotonic request id: an older response must not overwrite a newer one.
   const suggestionReq = useRef(0);
 
@@ -392,15 +412,15 @@ export function RegisterRabbitDialog({
     }
     setIsLoadingSuggestion(true);
     // Lägg till kanin: the last answer named other parents or another date (its mating, its number), so it goes
-    // until this one comes and Registrera waits for it
-    if (breedingId == null) {
+    // until this one comes and Registrera waits for it; so does one for another choice of litter number
+    if (breedingId == null || litterNumber != null) {
       setSuggestion(null);
       setOpenMating(undefined);
       setLitterOrder(null);
     }
     let result;
     try {
-      result = await suggestIndividualNumber(litter);
+      result = await suggestIndividualNumber(litter, litterNumber);
     } catch {
       result = {
         success: false as const,
@@ -415,7 +435,7 @@ export function RegisterRabbitDialog({
       setOpenMating(result.data.open_mating);
       setSelectedPosition(result.data.suggested_position);
       setLitterOrder(null);
-      setError(null);
+      if (!numbersChanged.current) setError(null);
       return result.data;
     } else {
       setSuggestion(null);
@@ -425,7 +445,15 @@ export function RegisterRabbitDialog({
       );
       setError(result.error);
     }
-  }, [rowMode, breedingId, motherNumber, fatherNumber, birthDateIso, t]);
+  }, [
+    rowMode,
+    breedingId,
+    motherNumber,
+    fatherNumber,
+    birthDateIso,
+    litterNumber,
+    t,
+  ]);
 
   // Fetch suggestion when dialog opens
   useEffect(() => {
@@ -645,7 +673,7 @@ export function RegisterRabbitDialog({
   const previewNumber = (() => {
     if (bunny)
       return paper ? (numberCheck?.stamboken_number ?? null) : rowNumber;
-    if (!suggestion) return null;
+    if (!suggestion || firstLitter.waiting) return null; // the number follows the answer
     if (paper) return numberCheck?.stamboken_number ?? null;
     if (showUnlocked && selectedPosition != null) {
       // Compose locally from prefix knowledge: suggestion.suggested has format "{prefix}{pos}"
@@ -666,6 +694,7 @@ export function RegisterRabbitDialog({
   ): Promise<boolean> => {
     const checkNumber = !afterRenumber.current;
     afterRenumber.current = false;
+    numbersChanged.current = false;
     setError(null);
     setExistingNumber(null);
     // One key per registration, saved before the call: a retry after a lost answer reuses it, so the server
@@ -685,6 +714,7 @@ export function RegisterRabbitDialog({
       paper_certificate: paper ? paperCertificate : undefined,
       paper_number: paper ? paperNumber.trim() : undefined,
       resolution,
+      litter_number: litterNumber,
       litter_size6w: litterSize6w ? parseInt(litterSize6w, 10) : undefined,
       registration_key,
       photo_item_id: needsPhoto ? photo.item_id : undefined,
@@ -781,6 +811,11 @@ export function RegisterRabbitDialog({
     }
     if (!rowMode && result.errorTitle === "number_changed")
       await fetchSuggestion();
+    if (!paper && result.errorTitle === "litter_numbers_changed") {
+      numbersChanged.current = true;
+      setLitterVersion((v) => v + 1); // whether to ask, and up to which number, is read again
+      await fetchSuggestion();
+    }
     if (rowMode && result.errorTitle === "number_changed") {
       if (result.errorNumber) setRowNumber(result.errorNumber);
       await runNumberCheck();
@@ -1215,7 +1250,8 @@ export function RegisterRabbitDialog({
                 date: breeding.birth_date || "?",
               })}
               {/* the suggestion's: it follows a change made with Lås upp kullnumret */}
-              {(suggestion?.litter_number ?? breeding.litter_number) != null &&
+              {!firstLitter.waiting &&
+                (suggestion?.litter_number ?? breeding.litter_number) != null &&
                 ` | ${t("addRabbit.litterNumber")}: ${suggestion?.litter_number ?? breeding.litter_number}`}
             </Typography>
             <FieldInfo
@@ -1374,7 +1410,7 @@ export function RegisterRabbitDialog({
                     slotProps={{ htmlInput: { min: 1 } }}
                   />
                 </Box>
-                {suggestion?.breeding_id != null && (
+                {suggestion?.breeding_id != null && !firstLitter.waiting && (
                   <Typography variant="body2" sx={{ color: "text.secondary" }}>
                     {t("addRabbit.shortcutLitterFound", {
                       number: suggestion.litter_number,
@@ -1398,11 +1434,14 @@ export function RegisterRabbitDialog({
               </LocalizationProvider>
             )}
 
+            {firstLitter.field}
+
             {/* Individual number (locked or unlocked) */}
             {(rowMode
               ? !!previewNumber
               : suggestion &&
                 suggestion.can_register &&
+                !firstLitter.waiting &&
                 (!paper || previewNumber)) && (
               <Box
                 sx={{
@@ -1923,6 +1962,7 @@ export function RegisterRabbitDialog({
             variant="contained"
             disabled={
               isPending ||
+              firstLitter.waiting ||
               !color ||
               !sex ||
               (!rowMode &&

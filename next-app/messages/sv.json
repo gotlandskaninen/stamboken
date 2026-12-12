@@ -954,5 +954,19 @@
       }
     },
     "failed": "Rundturen gick inte att starta. Försök igen om en stund."
+  },
+  "firstLitter": {
+    "question": "Är det årets första kull?",
+    "help": "Räkna alla kullar som är födda i besättningen {{year}}, också de som inte finns i Stamboken än.",
+    "yes": "Ja, det är kull 1",
+    "no": "Nej, det finns tidigare kullar",
+    "which": "Vilken kull i ordningen är det?",
+    "from": "Skriv 2 eller högre. Är det årets tredje kull skriver du 3.",
+    "range": "Skriv ett nummer från 2 till {{high}}.",
+    "leaves_one": "Kull {{number}} lämnar plats för en tidigare kull.",
+    "leaves_other": "Kull {{number}} lämnar plats för {{count}} tidigare kullar.",
+    "onlyTwo": "Då blir den kull 2.",
+    "failed": "Årets kullar kunde inte hämtas.",
+    "retry": "Försök igen"
   }
 }

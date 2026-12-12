@@ -26,8 +26,14 @@ const {
   checkLitterOrder,
   renumberLitters,
   suggestIndividualNumber,
+  askFirstLitter,
 } = vi.hoisted(() => ({
   suggestIndividualNumber: vi.fn(),
+  // no question unless a test asks for it: clearAllMocks keeps the implementation
+  askFirstLitter: vi.fn(async () => ({
+    success: true,
+    data: { ask: false, high: null as number | null },
+  })),
   promoteBunny: vi.fn(),
   updateBreeding: vi.fn(),
   checkIndividualNumber: vi.fn(),
@@ -36,6 +42,7 @@ const {
 }));
 
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  askFirstLitter,
   suggestIndividualNumber,
   promoteBunny,
   updateBreeding,
@@ -261,6 +268,7 @@ describe("RegisterRabbitDialog litter renumbering", () => {
           litter_size: 4,
           litter_size6w: 2,
           birth_date: "2025-05-01",
+          litter_number: 1,
         }}
         herdId="G1"
       />,
@@ -426,6 +434,7 @@ describe("RegisterRabbitDialog litter renumbering", () => {
           litter_size: 4,
           litter_size6w: 2,
           birth_date: "2025-05-01",
+          litter_number: 1,
         }}
         herdId="G1"
       />,
@@ -477,6 +486,7 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
           litter_size: 4,
           litter_size6w: 2,
           birth_date: "2025-05-01",
+          litter_number: 1,
         }}
         herdId="G1"
       />,
@@ -742,6 +752,37 @@ describe("RegisterRabbitDialog after a registration", () => {
     } finally {
       window.matchMedia = matchMedia;
     }
+  }, 20000);
+
+  it("asks before the first digital certificate numbers a litter without a number (#513)", async () => {
+    askFirstLitter.mockResolvedValueOnce({
+      success: true,
+      data: { ask: true, high: 2 },
+    });
+    promoteBunny.mockResolvedValue({ success: false, error: "x" });
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        bunny={{ ...undecidedKit, provisional_number: null }}
+        breeding={{
+          id: 4,
+          birth_date: "2025-05-10",
+          litter_number: null,
+          litter_size: 4,
+          litter_size6w: 4,
+        }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: /^Nej/ }));
+    expect(askFirstLitter).toHaveBeenCalledWith("G1", "2025-05-10", {
+      breeding_id: 4,
+    });
+    expect(screen.getByText("Då blir den kull 2.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(1));
+    expect(promoteBunny.mock.calls[0][1].litter_number).toBe(2);
   }, 20000);
 
   it("sends the number it showed, and a number_changed refusal leaves the dialog open", async () => {
@@ -1205,6 +1246,7 @@ describe("RegisterRabbitDialog with a roster row", () => {
           ...litter,
           mother: "G1-1911",
           birth_date: "2025-05-10",
+          litter_number: 1,
         }}
         herdId="G1"
       />,

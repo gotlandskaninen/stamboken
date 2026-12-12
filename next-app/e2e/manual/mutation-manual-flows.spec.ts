@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { answerFirstLitter } from "../../e2e-shared/firstLitter";
 
 // Manualens steg som tester (next-app/public/stamboken/manual/USER_MANUAL.md, del 1 Uppfödare). Varje
 // test.step heter som steget i manualen; ändras manualen ändras testet.
@@ -92,8 +93,10 @@ test("Registrera kull", async ({ page }) => {
     await page.getByLabel(/Antal födda/).fill("5");
     await page.getByLabel(/Antal vid 6 veckor/).fill("5");
   });
-  await test.step('5. Klicka "Registrera kull"', async () => {
-    await page.getByRole("button", { name: "Registrera kull" }).click();
+  await test.step('5. Svara på "Är det årets första kull?" om frågan visas, klicka "Registrera kull"', async () => {
+    const save = page.getByRole("button", { name: "Registrera kull" });
+    await answerFirstLitter(page, save);
+    await save.click();
     await expect(page.getByText("Kull registrerad!")).toBeVisible({
       timeout: 15000,
     });
