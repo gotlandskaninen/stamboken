@@ -2006,8 +2006,9 @@ class InboxGrant:
     """
     HANDLAGGARE on a rabbit through an inbox item (individual_commands.Grant), for a genebank helper who holds
     the item: never through an item in another state or someone else's, nor one that points at another
-    feature's row (ref_type: decided there; a report photo is the queue's own), nor for a rabbit outside the genebanks the user helps in or in
-    GX1/MX1. Managers and admins write with their own roles; for them the grant only leaves the trace.
+    feature's row (ref_type: decided there; a report photo is the queue's own), nor for a rabbit outside the
+    genebanks the user helps in or in GX1/MX1. Managers and admins write with their own roles; for them the grant
+    only leaves the trace.
     The caller locks the item first (lock order: item, litters, rabbits); `allows` re-reads it under that lock.
     """
 

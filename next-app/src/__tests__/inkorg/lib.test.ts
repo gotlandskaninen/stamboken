@@ -402,7 +402,7 @@ describe("the …/spara payload", () => {
       resolution,
     });
   });
-  it("the paper certificate on a rabbit that exists: three fields only", () => {
+  it("the paper certificate on a rabbit that exists: the three numbers and the litter counts (#516)", () => {
     expect(
       buildSavePayload("pappersintyg", { ...filled, individual: "g9001-2511" }),
     ).toEqual({
@@ -410,7 +410,16 @@ describe("the …/spara payload", () => {
       individual: "G9001-2511",
       paper_certificate: "900123",
       paper_number: "G9001-2512",
+      litter_size: 5,
+      litter_size6w: 4,
     });
+    expect(
+      buildSavePayload("pappersintyg", {
+        ...filled,
+        litter_size: "",
+        litter_size6w: "",
+      }),
+    ).not.toHaveProperty("litter_size6w");
   });
 });
 

@@ -828,3 +828,38 @@ class TestStraighten(CopyTest):
             "WHERE table_name = 'inbox_document' AND column_name = 'straighten'"
         ).fetchone()
         self.assertEqual(column, ("real", "NO", "0"))
+
+
+class TestCountsFromTheForm(CopyTest):
+    """#516: the counts typed for a rabbit whose litter lacks them are saved on the litter with the certificate."""
+
+    def save(self, preliminary=False, **counts):
+        litter = db.Breeding.get_by_id(db.Individual.get(db.Individual.number == "G1-2112").breeding_id)
+        db.Breeding.update(
+            litter_number=1, litter_size6w=2 if preliminary else None, litter_size6w_preliminary=preliminary
+        ).where(db.Breeding.id == litter.id).execute()
+        self.login("owner")
+        resp = self.upload(("intyg.jpg", encoded(red_over_blue())), accept_warnings="1")
+        item = db.InboxItem.get_by_id(resp.get_json()["item"]["id"])
+        document = item.documents.get()
+        self.login("hjalp")
+        self.post(f"/{item.id}/ta")
+        body = {"action": "pappersintyg", "individual": "G1-2112", "paper_certificate": "P-1", **counts}
+        resp = self.post(f"/{item.id}/dokument/{document.id}/spara", paper_number="G1-2112", **body)
+        return resp, db.Breeding.get_by_id(litter.id)
+
+    def test_the_count_alive_is_saved_on_the_litter(self):
+        resp, litter = self.save(preliminary=True, litter_size=2, litter_size6w=2)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (2, 2, False))
+
+    def test_a_count_above_the_born_is_refused_and_nothing_is_saved(self):
+        resp, litter = self.save(preliminary=True, litter_size=2, litter_size6w=3)
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertTrue(litter.litter_size6w_preliminary)
+        self.assertIsNone(db.Individual.get(db.Individual.number == "G1-2112").certificate)
+
+    def test_without_the_count_the_save_is_refused_as_before(self):
+        resp, _ = self.save()
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertEqual(resp.get_json()["detail"], "litter_size6w_required")

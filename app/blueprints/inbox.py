@@ -58,6 +58,7 @@ from utils.herd_tracking import (
 from utils.individual_commands import (
     AssignPaperCertificate,
     IndividualRefused,
+    confirm_litter_size,
     execute,
     lock_individual_for_edit,
     record_sale,
@@ -979,6 +980,38 @@ def _same_number(paper_number, individual):
     return re.sub(r"\s", "", paper_number).upper() == individual.number.upper()
 
 
+def _confirm_counts(body, individual, user, grant):
+    """
+    #516: the counts the form shows for a rabbit whose litter lacks them (none, or a preliminary one) are the
+    paper's: confirmed on the litter before the certificate, by the same command and rights as everywhere
+    (ConfirmLitterSize). A litter that has them keeps them: there the form only compares.
+    """
+    alive, born = body.get("litter_size6w"), body.get("litter_size")
+    litter = Breeding.get_or_none(Breeding.id == individual.breeding_id) if individual.breeding_id else None
+    if litter is None or litter.mother_id is None or not _is_count(alive):
+        return
+    if not (litter.litter_size6w is None or litter.litter_size6w_preliminary):
+        return
+    if born is not None and not _is_count(born):
+        raise inbox.InboxError(400, "Antal födda (litter_size) är ett heltal.")
+    if born is not None and litter.litter_size is not None and born != litter.litter_size:
+        raise inbox.InboxError(400, f"Kullen har {litter.litter_size} födda i Stamboken.")
+    try:
+        confirm_litter_size(
+            user,
+            litter.id,
+            alive,
+            grant=grant,
+            litter_size=born if litter.litter_size is None else None,
+        )
+    except (IndividualRefused, HerdTrackingError) as exc:
+        raise _Refused(_command_problem(exc)) from None
+
+
+def _is_count(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def _assign_certificate(body, user, grant, document):
     """The paper certificate on a rabbit already in Stamboken (AssignPaperCertificate)."""
     individual = _live_individual(body.get("individual"))
@@ -1013,6 +1046,7 @@ def _assign_certificate(body, user, grant, document):
                 f"Intyget {certificate.strip()} gäller {individual.number}, men numret på intyget är {paper_number}.",
             )
         return {"individual": individual.as_dict()}, individual
+    _confirm_counts(body, individual, user, grant)
     try:
         execute(
             user, individual.id, lambda ctx: [AssignPaperCertificate(certificate.strip(), paper_number)], grant=grant
