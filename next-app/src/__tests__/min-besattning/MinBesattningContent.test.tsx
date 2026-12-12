@@ -9,6 +9,10 @@ const actions = vi.hoisted(() => ({
   updateBreeding: vi.fn(),
   confirmLitterCount: vi.fn(),
   deleteBreeding: vi.fn(),
+  checkLitterOrder: vi.fn(async () => ({
+    success: true,
+    data: { consistent: true, conflicts: [], digest: "" },
+  })),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock(
@@ -33,24 +37,33 @@ vi.mock("@/components/SnackbarProvider", () => ({
 }));
 // The tab under test sends one litter: born 10 June, the mating put on 10 May
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/KullarTab", () => ({
-  default: ({ onLitterSubmit }: { onLitterSubmit: (d: unknown) => void }) => (
-    <button
-      type="button"
-      onClick={() =>
-        onLitterSubmit({
-          mother: "G9001-2101",
-          father: "G9002-2005",
-          birthDate: "2025-06-10",
-          breedingDate: "2025-05-10",
-          totalBorn: 5,
-          aliveAt6w: 4,
-          birthNotes: "",
-          breedingHerd: "G9001",
-        })
-      }
-    >
-      Spara kullen
-    </button>
+  default: ({
+    onLitterSubmit,
+    litterNote,
+  }: {
+    onLitterSubmit: (d: unknown) => void;
+    litterNote?: string | null;
+  }) => (
+    <>
+      {litterNote && <p role="alert">{litterNote}</p>}
+      <button
+        type="button"
+        onClick={() =>
+          onLitterSubmit({
+            mother: "G9001-2101",
+            father: "G9002-2005",
+            birthDate: "2025-06-10",
+            breedingDate: "2025-05-10",
+            totalBorn: 5,
+            aliveAt6w: 4,
+            birthNotes: "",
+            breedingHerd: "G9001",
+          })
+        }
+      >
+        Spara kullen
+      </button>
+    </>
   ),
 }));
 for (const tab of ["OversiktTab", "KaninerTab", "SlakttradTab"])
@@ -223,5 +236,63 @@ describe("+ Ny kull less than 31 days after the doe's last litter", () => {
         "prod",
       ),
     );
+  });
+});
+
+describe("+ Ny kull when no litter number fits the birth order (#518)", () => {
+  const show = () =>
+    render(
+      <MinBesattningContent
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={[
+          {
+            id: 12,
+            mother: "G9001-2101",
+            father: "G9002-2005",
+            breed_date: "2025-05-08",
+            birth_date: null,
+          },
+        ]}
+        herdNumber="G9001"
+        initialTab="breeding"
+      />,
+    );
+
+  it("says which number the litter got, why, and that Numrera om puts it right", async () => {
+    actions.registerBirth.mockResolvedValue({
+      success: true,
+      data: { litter_number: 4 },
+    });
+    actions.checkLitterOrder.mockResolvedValueOnce({
+      success: true,
+      data: { consistent: false, conflicts: [], digest: "d" },
+    });
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Spara kullen" }),
+    );
+    const note = await screen.findByRole("alert");
+    expect(note.textContent).toContain("Kullen fick kull 4.");
+    expect(note.textContent).toContain("Inget ledigt kullnummer passar");
+    expect(note.textContent).toContain("Numrera om");
+    expect(actions.checkLitterOrder).toHaveBeenCalledWith(
+      "G9001",
+      2025,
+      false,
+      12,
+    );
+  });
+
+  it("says nothing when the number follows the birth order", async () => {
+    actions.registerBirth.mockResolvedValue({
+      success: true,
+      data: { litter_number: 1 },
+    });
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Spara kullen" }),
+    );
+    await vi.waitFor(() => expect(actions.checkLitterOrder).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

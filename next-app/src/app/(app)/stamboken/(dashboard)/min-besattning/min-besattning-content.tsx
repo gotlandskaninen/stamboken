@@ -12,6 +12,7 @@ import {
   updateBreeding as updateBreedingAction,
   confirmLitterCount,
   deleteBreeding as deleteBreedingAction,
+  checkLitterOrder,
 } from "./actions";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { useSnackbar } from "@/components/SnackbarProvider";
@@ -133,6 +134,8 @@ export default function MinBesattningContent({
 
   const genebankId: number | null = herdData?.genebank ?? null;
 
+  const [litterNote, setLitterNote] = React.useState<string | null>(null);
+
   const handleLitterSubmit = async (data: {
     mother: string;
     father: string;
@@ -239,6 +242,22 @@ export default function MinBesattningContent({
       }
 
       showSnackbar(t("breeding.litterRegistered"), "success");
+      // No free litter number fits the birth order (#518): it got the year's next number, and the owner is told
+      const year = Number(data.birthDate.slice(0, 4));
+      const order = await checkLitterOrder(
+        data.breedingHerd,
+        year,
+        false,
+        breedingId,
+      );
+      const number = Number(birthResult.data.litter_number);
+      setLitterNote(
+        order.success && !order.data.consistent
+          ? Number.isFinite(number)
+            ? t("breeding.litterOutOfOrder", { number })
+            : t("breeding.litterOutOfOrderNoNumber")
+          : null,
+      );
 
       setShowLitterForm(false);
       return true;
@@ -553,6 +572,8 @@ export default function MinBesattningContent({
               setShowMatingForm(v);
               if (v) setShowLitterForm(false);
             }}
+            litterNote={litterNote}
+            onDismissLitterNote={() => setLitterNote(null)}
             onLitterSubmit={handleLitterSubmit}
             onMatingSubmit={handleMatingSubmit}
             onDeleteBreeding={handleDeleteBreeding}

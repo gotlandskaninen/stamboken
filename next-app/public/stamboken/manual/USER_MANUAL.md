@@ -593,7 +593,10 @@ ersätta radens kön och färg, annars **Avbryt**.
 En ny kull får parningsdatum 31 dagar före födseln, eller samma dag som honans förra
 kull om den föddes närmare, och ett kullnummer som passar födelsedatumet (se
 [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer)). Den syns
-sedan under **Kullar och parningar** som andra kullar.
+sedan under **Kullar och parningar** som andra kullar. Passar inget ledigt kullnummer
+födelseordningen, till exempel en majkull när augusti redan är kull 3, får kullen årets
+nästa nummer. Under **Kullar och parningar** står då en ruta som säger vilket nummer
+kullen fick och varför, och att **Numrera om** vid årtalet i listan rättar det.
 
 Meddelanden som stoppar registreringen:
 

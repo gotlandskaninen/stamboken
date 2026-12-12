@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
-import { Box } from "@mui/material";
+import { Alert, Box } from "@mui/material";
 import { LitterRegistrationForm } from "@/components/herd/LitterRegistrationForm";
 import { MatingRegistrationForm } from "@/components/herd/MatingRegistrationForm";
 import { BreedingList } from "@/components/herd/BreedingList";
@@ -20,6 +20,9 @@ export interface KullarTabProps {
   isSubmittingLitter: boolean;
   isSubmittingMating: boolean;
   deletingBreedingId: number | null;
+  /** Said after a litter was saved under a number that does not follow the birth order (#518) */
+  litterNote?: string | null;
+  onDismissLitterNote?: () => void;
   onShowLitterForm: (v: boolean) => void;
   onShowMatingForm: (v: boolean) => void;
   onLitterSubmit: (data: {
@@ -66,6 +69,8 @@ export default function KullarTab({
   isSubmittingLitter,
   isSubmittingMating,
   deletingBreedingId,
+  litterNote,
+  onDismissLitterNote,
   onShowLitterForm,
   onShowMatingForm,
   onLitterSubmit,
@@ -125,6 +130,17 @@ export default function KullarTab({
           </div>
         )}
       </div>
+
+      {litterNote && !showLitterForm && (
+        <Alert
+          severity="warning"
+          onClose={onDismissLitterNote}
+          sx={{ mb: 3 }}
+          data-testid="litter-note"
+        >
+          {litterNote}
+        </Alert>
+      )}
 
       {showLitterForm && (
         <Box sx={{ mb: 3 }}>

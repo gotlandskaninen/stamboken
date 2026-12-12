@@ -268,6 +268,8 @@
     "deleteTooltip": "Ta bort parning/kull",
     "cannotDelete": "Kan inte ta bort — {{count}} registrerade individer",
     "litterRegistered": "Kull registrerad!",
+    "litterOutOfOrder": "Kullen fick kull {{number}}. Inget ledigt kullnummer passar kullens födelsedatum: kullarna som är födda före och efter den har nummer i följd det året. Tryck Numrera om vid årtalet i listan så står kullarna i födelseordning.",
+    "litterOutOfOrderNoNumber": "Kullen fick årets nästa kullnummer. Inget ledigt kullnummer passar kullens födelsedatum: kullarna som är födda före och efter den har nummer i följd det året. Tryck Numrera om vid årtalet i listan så står kullarna i födelseordning.",
     "matingRegisteredMsg": "Parning registrerad!",
     "breedingDeleted": "Parning/kull borttagen",
     "errorRegistering": "Ett fel uppstod vid registrering",

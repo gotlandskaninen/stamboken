@@ -88,3 +88,35 @@ describe("KullarTab Numrera om", () => {
     );
   });
 });
+
+describe("KullarTab after a litter that no number fits (#518)", () => {
+  it("shows the note, with a way to close it, once the form is gone", () => {
+    const onDismiss = vi.fn();
+    render(
+      <KullarTab
+        breedings={[]}
+        userHerdId="G9001"
+        genebankId={1}
+        showLitterForm={false}
+        showMatingForm={false}
+        isSubmittingLitter={false}
+        isSubmittingMating={false}
+        deletingBreedingId={null}
+        litterNote="Kullen fick kull 4."
+        onDismissLitterNote={onDismiss}
+        onShowLitterForm={vi.fn()}
+        onShowMatingForm={vi.fn()}
+        onLitterSubmit={vi.fn()}
+        onMatingSubmit={vi.fn()}
+        onDeleteBreeding={vi.fn()}
+        onRegisterBirth={vi.fn()}
+        onUpdateBreeding={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("litter-note")).toHaveTextContent(
+      "Kullen fick kull 4.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onDismiss).toHaveBeenCalled();
+  });
+});
