@@ -766,6 +766,9 @@ def _inbox_sender(item_id):
 @mail_kind("inlasning.kvitto", priority=1, category="T")
 def _receipt_mail(params):
     found = InboxItem.select().where(InboxItem.id == params["item_id"]).exists()
+    if params.get("user_id"):  # an upload in the app: mail turned off since it was queued stops it
+        account = User.get_or_none(User.id == params["user_id"])
+        found = found and account is not None and inbox.mail_enabled(account)
     return {"item_id": params["item_id"], "images": params["images"]} if found else None
 
 

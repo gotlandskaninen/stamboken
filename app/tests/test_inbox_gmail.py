@@ -963,12 +963,20 @@ class TestReceiptForAppUpload(GmailTest):
         item = self.uploaded()
         (row,) = self.receipt(item)
         self.assertEqual((row.recipient_kind, row.recipient_id), ("user", self.owner.id))
-        self.assertEqual(row.params, {"item_id": item.id, "images": 2})
+        self.assertEqual(row.params, {"item_id": item.id, "images": 2, "user_id": self.owner.id})
         relay = self.relay()
         mail.send_pending()
         ((msg, _, to),) = relay.sent
         self.assertEqual(to, [SENDER])
         self.assertEqual(msg["Subject"], f"Vi har fått dina bilder (ärende {item.id})")
+
+    def test_mail_turned_off_after_the_upload_stops_the_queued_receipt(self):
+        item = self.uploaded()
+        inbox.set_mail_enabled(self.owner, False)
+        relay = self.relay()
+        mail.send_pending()
+        self.assertEqual(relay.sent, [])
+        self.assertNotEqual(self.receipt(item).get().status, "sent")
 
     def test_no_receipt_when_the_sender_turned_mail_off_or_took_the_item(self):
         inbox.set_mail_enabled(self.owner, False)

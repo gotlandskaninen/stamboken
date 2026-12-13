@@ -2049,7 +2049,10 @@ def receipt(item, images):
     user = User.get_or_none(User.id == item.sender_user_id)
     if user is not None and is_address(user.email) and mail_enabled(user):
         mail_sender(
-            item, "inlasning.kvitto", {"item_id": item.id, "images": images}, dedupe_key=f"inlasning.kvitto:{item.id}"
+            item,
+            "inlasning.kvitto",
+            {"item_id": item.id, "images": images, "user_id": user.id},
+            dedupe_key=f"inlasning.kvitto:{item.id}",
         )
 
 
