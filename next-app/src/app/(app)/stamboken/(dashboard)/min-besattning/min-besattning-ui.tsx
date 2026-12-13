@@ -28,8 +28,6 @@ export interface BreedingRecord {
   litter_size6w?: number | null;
   /** The 6-week count is a guess, not a confirmed count */
   litter_size6w_preliminary?: boolean;
-  /** Roster rows with a decided fate and no registered rabbit */
-  bunnies_decided?: number;
   /** Roster rows still without a fate and without a registered rabbit */
   bunnies_undecided?: number;
   breed_notes?: string | null;

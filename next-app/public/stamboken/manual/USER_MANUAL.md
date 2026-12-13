@@ -466,8 +466,9 @@ dagar** eller **6 veckor passerade — kan registreras**. Gränsen är 42 dagar 
 födseln.
 
 Under **Att göra** på fliken **Översikt** påminner Stamboken om kullar som passerat
-sex veckor, men bara när något saknas: antalet levande vid 6 veckor är inte ifyllt (eller
-är preliminärt), eller någon unge i kullistan har inget öde. Raden säger vilket. Hur många
+sex veckor, men bara när något saknas: antalet levande vid 6 veckor är inte ifyllt eller
+är bara preliminärt, eller någon unge i kullistan är obestämd. Raden säger vilket, och
+för ett preliminärt antal ber den dig bekräfta det (knappen **Bekräfta antalet** på kullens kort). Hur många
 kaniner du har registrerat spelar ingen roll. Klicka raden, så öppnas kullens kort.
 
 ![Kullistan](kullista-mobil.png)
@@ -1099,9 +1100,9 @@ under rubriken. Sidan har fyra flikar.
   Kaniner.
 - **Att göra** – påminnelser: årsrapporten när en runda är öppen och du inte har skickat
   den (märke **Årsrapport**, med året och sista dagen; raden öppnar rapporten), kullar
-  som passerat sex veckor och där antalet levande vid 6 veckor saknas eller är preliminärt,
-  eller där en unge i kullistan inget öde har (märke **Kullista**; raden säger vad som
-  saknas) och parningar som gått mer än 35 dagar utan
+  som passerat sex veckor när något saknas (märke **Kullista**): antalet levande vid
+  6 veckor är inte ifyllt eller bara preliminärt, eller en unge i kullistan är obestämd.
+  Raden säger vad som saknas. Dessutom parningar som gått mer än 35 dagar utan
   födsel (märke **Parning**). Klicka raden, så öppnas kullens eller parningens kort
   under **Kullar och parningar**. En köpare som ber dig godkänna en försäljning har
   märket **Försäljning**; raden öppnar svaret, se

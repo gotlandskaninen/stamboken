@@ -38,7 +38,7 @@ const daysAgo = (n: number) =>
   new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 
 const breedings = [
-  // a litter past six weeks with kits still unregistered: a Kullista to-do
+  // a litter past six weeks with kits without a fate: a Kullista to-do
   {
     id: 41,
     mother: "G9001-2101",
@@ -84,7 +84,7 @@ describe("OversiktTab Att göra (#169)", () => {
     renderTab();
     expect(
       screen.getByRole("link", {
-        name: /Majros.*2 ungar i kullistan har inget öde/,
+        name: /Majros.*2 ungar i kullistan är obestämda/,
       }),
     ).toHaveAttribute(
       "href",
@@ -108,7 +108,6 @@ describe("OversiktTab Kullista (#396)", () => {
     litter_size: 6,
     litter_size6w: 5,
     individuals: [{ number: "G9001-2501" }, { number: "G9001-2502" }],
-    bunnies_decided: 0,
     bunnies_undecided: 0,
     ...over,
   });
@@ -132,7 +131,7 @@ describe("OversiktTab Kullista (#396)", () => {
   });
 
   it("gives no row when every kit has a fate, whatever is registered", () => {
-    renderWith([litter({ individuals: [], bunnies_decided: 6 })]);
+    renderWith([litter({ individuals: [] })]);
     expect(screen.queryByText(/Majros/)).not.toBeInTheDocument();
   });
 
@@ -143,17 +142,26 @@ describe("OversiktTab Kullista (#396)", () => {
     ).toBeInTheDocument();
   });
 
-  it("asks for the 6-week count when it is preliminary", () => {
+  it("asks to confirm the 6-week count when it is preliminary", () => {
     renderWith([litter({ litter_size6w_preliminary: true })]);
     expect(
-      screen.getByText(/Fyll i antal levande vid 6 veckor/),
+      screen.getByText(/Bekräfta antal levande vid 6 veckor/),
+    ).toBeInTheDocument();
+  });
+
+  it("names both problems in one row", () => {
+    renderWith([litter({ litter_size6w: null, bunnies_undecided: 2 })]);
+    expect(
+      screen.getByText(
+        /Fyll i antal levande vid 6 veckor; 2 ungar i kullistan är obestämda\./,
+      ),
     ).toBeInTheDocument();
   });
 
   it("says how many kits in the roster have no fate", () => {
     renderWith([litter({ bunnies_undecided: 1 })]);
     expect(
-      screen.getByText(/1 unge i kullistan har inget öde/),
+      screen.getByText(/1 unge i kullistan är obestämd/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Fyll i antal/)).not.toBeInTheDocument();
   });
@@ -162,7 +170,6 @@ describe("OversiktTab Kullista (#396)", () => {
     renderWith([
       litter({
         birth_date: daysAgo(400),
-        bunnies_decided: 0,
         litter_size6w: null,
       }),
     ]);
@@ -187,7 +194,6 @@ describe("OversiktTab Kullista (#396)", () => {
     renderWith([
       litter({
         birth_date: daysAgo(30),
-        bunnies_decided: 0,
         litter_size6w: null,
       }),
     ]);

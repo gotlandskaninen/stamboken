@@ -148,13 +148,17 @@ export default function OversiktTab({
     // a reason, and "not in the roster" is not undecided.
     if (ageDays >= 42 && underOneYear && (missing6w || undecided > 0)) {
       const what = [
-        missing6w ? "Fyll i antal levande vid 6 veckor" : null,
+        b.litter_size6w == null
+          ? "Fyll i antal levande vid 6 veckor"
+          : missing6w
+            ? "Bekräfta antal levande vid 6 veckor"
+            : null,
         undecided > 0
-          ? `${undecided} ${undecided === 1 ? "unge" : "ungar"} i kullistan har inget öde`
+          ? `${undecided} ${undecided === 1 ? "unge i kullistan är obestämd" : "ungar i kullistan är obestämda"}`
           : null,
       ]
         .filter(Boolean)
-        .join(". ");
+        .join("; ");
       todos.push({
         badge: "Kullista",
         badgeCls: "sb-badge-lera",
