@@ -703,15 +703,17 @@ sparas bilden i webbläsaren och laddas upp när nätet är tillbaka.
 
 ### Ladda upp intyg
 
-Har du pappersintyg som ska in i Stamboken kan du fotografera dem och skicka in
-fotona. De som arbetar med inläsningen lägger in kaninerna åt dig.
+Har du pappersintyg som ska in i Stamboken, till exempel för köpta kaniner eller kaniner
+som inte är registrerade, kan du fotografera dem och skicka in fotona. De som arbetar med inläsningen lägger in kaninerna åt dig.
 
 1. Klicka **Ladda upp intyg** under fliken **Kaniner** på Min besättning. Du hittar
    knappen också på sidan **Mina inskick** i kontomenyn.
 2. Välj **Besättning**. Har du bara en är den redan vald. Arbetar du med inläsningen
    är **Besättning** ett sökfält där du kan välja vilken besättning som helst.
 3. Klicka **Ta foto eller välj filer**. På telefonen kan du välja kameran eller
-   bildbiblioteket. Du kan också välja en PDF. Högst 10 bilder, 25 MB per fil och 48 MB
+   bildbiblioteket. Du kan också välja en PDF. En bild i taget går bra: när du har valt
+   en bild heter knappen **Lägg till fler bilder**. I telefonens bildväljare kan du också
+   trycka länge på en bild för att välja flera. Högst 10 bilder, 25 MB per fil och 48 MB
    tillsammans per inskick; en PDF räknas sida för sida.
 4. Skriv ett **Meddelande** om du vill (valfritt).
 5. Klicka **Skicka**.
@@ -1304,7 +1306,9 @@ till för. Se [Ladda upp intyg](#ladda-upp-intyg).
 
 <!-- route: /stamboken/inskick/ny -->
 
-Rubriken **Ladda upp intyg** med **Besättning**, knappen **Ta foto eller välj filer**,
+Rubriken **Ladda upp intyg** med en mening om vad sidan är till för, **Besättning**,
+knappen **Ta foto eller välj filer**, som heter **Lägg till fler bilder** när en bild är
+vald och har en rad under sig om att trycka länge för att välja flera,
 listan över valda filer, **Meddelande** och **Skicka**. Bilderna skickas en gång. Visas en
 varning över en bild har inget sparats, **Skicka** byts mot **Skicka ändå**, och bilden har
 knappen **Ta om**. Har du ingen

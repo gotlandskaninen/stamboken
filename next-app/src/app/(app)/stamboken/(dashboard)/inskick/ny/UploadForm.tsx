@@ -232,8 +232,16 @@ export function UploadForm({
             disabled={pending}
             onClick={() => inputRef.current?.click()}
           >
-            Ta foto eller välj filer
+            {files.length > 0
+              ? "Lägg till fler bilder"
+              : "Ta foto eller välj filer"}
           </button>
+          {files.length > 0 && (
+            <span className="sb-meta">
+              En bild i taget går bra. I telefonens bildväljare kan du också
+              trycka länge för att välja flera.
+            </span>
+          )}
           <span className="sb-meta">
             Foton eller PDF. Högst 10 bilder, 25 MB per fil och 48 MB per
             inskick.

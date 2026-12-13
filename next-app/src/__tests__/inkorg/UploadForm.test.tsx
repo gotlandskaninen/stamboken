@@ -98,6 +98,16 @@ describe("UploadForm", () => {
     expect(form.get("take")).toBe("1");
   });
 
+  it("offers to add more pictures, and how, once one is chosen", () => {
+    render(<UploadForm herds={["G9001"]} />);
+    expect(screen.queryByText(/trycka länge/)).toBeNull();
+    pick();
+    expect(
+      screen.getByRole("button", { name: "Lägg till fler bilder" }),
+    ).toBeEnabled();
+    expect(screen.getByText(/trycka länge/)).toBeInTheDocument();
+  });
+
   it("keeps the chosen files while a send runs", async () => {
     let finish: (r: unknown) => void = () => {};
     uploadIntyg.mockReturnValueOnce(new Promise((r) => (finish = r)));
@@ -107,7 +117,7 @@ describe("UploadForm", () => {
     try {
       await waitFor(() =>
         expect(
-          screen.getByRole("button", { name: "Ta foto eller välj filer" }),
+          screen.getByRole("button", { name: "Lägg till fler bilder" }),
         ).toBeDisabled(),
       );
       expect(
@@ -119,7 +129,7 @@ describe("UploadForm", () => {
     }
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Ta foto eller välj filer" }),
+        screen.getByRole("button", { name: "Lägg till fler bilder" }),
       ).toBeEnabled(),
     );
   });
