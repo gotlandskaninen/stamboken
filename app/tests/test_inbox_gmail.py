@@ -944,6 +944,56 @@ class TestReceipt(GmailTest):
         self.assertEqual(len(self.receipts()), 2)
 
 
+class TestReceiptForAppUpload(GmailTest):
+    """An upload in the app gets the same receipt, and a reply to it lands on the item (#528)."""
+
+    def uploaded(self):
+        self.login("owner")
+        db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()  # after the login, which is by email
+        resp = self.upload(("a.jpg", encoded(photo())), ("b.jpg", encoded(photo(seed=2))))
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        return db.InboxItem.get_by_id(resp.get_json()["item"]["id"])
+
+    def receipt(self, item):
+        return db.MailMessage.select().where(
+            (db.MailMessage.kind == "inlasning.kvitto") & (db.MailMessage.ref_id == item.id)
+        )
+
+    def test_the_upload_is_mailed_a_receipt_with_the_case_number(self):
+        item = self.uploaded()
+        (row,) = self.receipt(item)
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("user", self.owner.id))
+        self.assertEqual(row.params, {"item_id": item.id, "images": 2})
+        relay = self.relay()
+        mail.send_pending()
+        ((msg, _, to),) = relay.sent
+        self.assertEqual(to, [SENDER])
+        self.assertEqual(msg["Subject"], f"Vi har fått dina bilder (ärende {item.id})")
+
+    def test_no_receipt_when_the_sender_turned_mail_off_or_took_the_item(self):
+        inbox.set_mail_enabled(self.owner, False)
+        self.assertEqual(list(self.receipt(self.uploaded())), [])
+        self.login("man")
+        resp = self.upload(take="1")
+        self.assertFalse(db.MailMessage.select().where(db.MailMessage.ref_id == resp.get_json()["item"]["id"]).exists())
+
+    def test_a_reply_from_the_senders_address_goes_on_the_item_as_theirs(self):
+        item = self.uploaded()
+        (row,) = self.receipt(item)
+        self.fake.deliver(
+            message(
+                subject=f"Re: Vi har fått dina bilder (ärende {item.id})",
+                body="Ett intyg är handskrivet.",
+                In_Reply_To=mail.message_id(row.id),
+            )
+        )
+        self.read()
+        self.assertEqual(self.items(), [item])
+        (event,) = item.events.where(db.InboxEvent.kind == "svar")
+        self.assertEqual(event.detail["text"], "Ett intyg är handskrivet.")
+        self.assertEqual((event.detail["sender_user"], event.detail["uploader"]), (self.owner.id, True))
+
+
 class TestSenderAddress(GmailTest):
     def mailed_item(self, **kwargs):
         self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))], **kwargs))

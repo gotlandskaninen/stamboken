@@ -1996,6 +1996,50 @@ def mark_read(user, ids=None):
     return query.execute()
 
 
+def add_answer(item, detail):
+    """
+    A `svar` event on the item, back to its handler if it waited for the answer or was incomplete, and a notice to its
+    handler, or else to the genebank's managers. A reply by mail (inbox_gmail) and a comment in Mina inskick alike.
+    """
+    InboxEvent.create(item=item, kind="svar", detail=detail)
+    if item.state in ("vantar_uppfodare", "ofullstandig"):
+        _set_state(item, "tagen")
+        item.save()
+    if item.assigned_to_id:
+        handlers = [item.assigned_to_id]
+    else:
+        handlers = [user.id for user in queue_workers(item.genebank_id, managers_only=True)]
+    for handler in handlers:
+        notify(handler, "svar", item)
+
+
+def comment(item, user, text, limit):
+    """
+    The sender's own text on an open item of theirs, shown to the handler as an answer from them (`uploader`, as a
+    reply to our mail is). Refused on someone else's item (404, as if it did not exist), a closed one, one decided
+    elsewhere (#368) and a held photo.
+    """
+    if item.sender_user_id != user.id:
+        raise InboxError(404, "Posten finns inte.")
+    if item.state in CLOSED_STATES or item.ref_type in DECIDED_ELSEWHERE or (item.ref_data or {}).get(PURPOSE):
+        raise InboxError(409, "Ärendet går inte att kommentera.")
+    text = (text or "").strip() if isinstance(text, str) else ""
+    if not text:
+        raise InboxError(400, "Skriv en kommentar.")
+    if len(text) > limit:
+        raise InboxError(400, f"Kommentaren får vara högst {limit} tecken.")
+    add_answer(item, {"text": mask_tokens(text), "documents": [], "sender_user": user.id, "uploader": True})
+
+
+def receipt(item, images):
+    """inlasning.kvitto for an upload in the app, to its sender, unless they turned mail off or have no address."""
+    user = User.get_or_none(User.id == item.sender_user_id)
+    if user is not None and is_address(user.email) and mail_enabled(user):
+        mail_sender(
+            item, "inlasning.kvitto", {"item_id": item.id, "images": images}, dedupe_key=f"inlasning.kvitto:{item.id}"
+        )
+
+
 def mail_enabled(user):
     setting = NoticeSetting.get_or_none(NoticeSetting.user == user.id)
     return setting is None or setting.mail_enabled

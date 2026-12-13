@@ -329,6 +329,8 @@ def upload():
             )
             if take:
                 inbox.take(item, current_user, over=False)
+            else:
+                inbox.receipt(item, len(documents))
     except _Refused as refused:
         inbox.remove_files(path for path, _, _ in stored)
         return refused.response
@@ -773,6 +775,18 @@ def reconcile_document(item_id, document_id):
 @json_login_required
 def my_uploads():
     return jsonify({"items": inbox.my_uploads(current_user)})
+
+
+# [Next.js] A text from the sender on an open item of theirs (#528), shown to the handler as an answer.
+@inbox_bp.route("/inkorg/mina-inskick/<int:item_id>/kommentar", methods=["POST"])
+@json_login_required
+@limiter.limit("30 per hour", key_func=lambda: str(current_user.id))
+def comment_on_upload(item_id):
+    def action(item):
+        inbox.comment(item, current_user, _body().get("text"), MAX_MESSAGE)
+        return jsonify({"ok": True}), 201
+
+    return _locked(item_id, action)
 
 
 # [Next.js] The page "Mina inskick" was opened: the user's "klar" notices are read. A POST of its own, so a link

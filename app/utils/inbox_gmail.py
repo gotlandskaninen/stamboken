@@ -686,16 +686,7 @@ def _attach_reply(item, reply_sender, subject, text, stored=(), skipped=(), *, a
     documents = _documents(item, stored)
     detail = {"text": text, "documents": [document.id for document in documents], **_mail_detail(subject, skipped)}
     detail |= answers or {}
-    InboxEvent.create(item=item, kind="svar", detail={**detail, **reply_sender})
-    if item.state in ("vantar_uppfodare", "ofullstandig"):
-        inbox._set_state(item, "tagen")  # pylint: disable=protected-access
-        item.save()
-    if item.assigned_to_id:
-        handlers = [item.assigned_to_id]
-    else:
-        handlers = [user.id for user in inbox.queue_workers(item.genebank_id, managers_only=True)]
-    for handler in handlers:
-        inbox.notify(handler, "svar", item)
+    inbox.add_answer(item, {**detail, **reply_sender})
 
 
 def _new_item(
