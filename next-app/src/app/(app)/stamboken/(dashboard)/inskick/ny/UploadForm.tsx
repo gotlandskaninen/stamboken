@@ -95,17 +95,23 @@ export function UploadForm({
   const { showSnackbar } = useSnackbar();
   const inputRef = useRef<HTMLInputElement>(null);
   const [herd, setHerd] = useState(
-    herds.length === 1
-      ? herds[0]
-      : initialHerd && herds.includes(initialHerd)
+    initialHerd
+      ? herds.includes(initialHerd) ||
+        herdOptions?.some((o) => o.herd === initialHerd)
         ? initialHerd
+        : "" // linked to a herd that is not offered: the choice stays open
+      : herds.length === 1 && !herdOptions
+        ? herds[0]
         : "",
   );
-  // Nothing in the link: the herd used last time, if it is still one of hers.
+  // Whether the last-used herd is remembered and restored: a member's own upload, not a queue worker's.
+  const remembers = !onSent && !herdOptions;
+  // Nothing in the link: the herd used last time, if it is still one of hers. A link to a herd
+  // that is not offered (an inactive one) leaves the choice open rather than picking another.
   useEffect(() => {
-    if (herd !== "" || herdOptions) return;
+    if (herd !== "" || !remembers || initialHerd) return;
     try {
-      const last = localStorage.getItem(LAST_HERD_KEY);
+      const last = localStorage.getItem(`${LAST_HERD_KEY}.${mode}`);
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (last && herds.includes(last)) setHerd(last);
     } catch {
@@ -146,6 +152,7 @@ export function UploadForm({
   const removeFile = (i: number) => {
     setFiles((f) => f.filter((_, j) => j !== i));
     setWarnings(null);
+    setError(null);
   };
   // "Ta om": drop the blurry photo and open the camera for a new one.
   const retake = (i: number) => {
@@ -200,13 +207,15 @@ export function UploadForm({
           byFile[d.file] = [...(byFile[d.file] ?? []), ...d.warnings];
         return setWarnings(byFile);
       }
-      try {
-        localStorage.setItem(
-          LAST_HERD_KEY,
-          herd.trim().split(/\s/)[0].toUpperCase(),
-        );
-      } catch {
-        // Not remembered; the next visit starts empty.
+      if (remembers) {
+        try {
+          localStorage.setItem(
+            `${LAST_HERD_KEY}.${mode}`,
+            herd.trim().split(/\s/)[0].toUpperCase(),
+          );
+        } catch {
+          // Not remembered; the next visit starts empty.
+        }
       }
       if (onSent) return onSent(res.itemId);
       showSnackbar("Tack, intygen är skickade", "success");
@@ -271,6 +280,7 @@ export function UploadForm({
                     inputRef={herdRef}
                     label="Besättning"
                     size="small"
+                    error={missing === "herd"}
                   />
                 )}
               />
@@ -290,10 +300,10 @@ export function UploadForm({
                   }
                   onChange={(e) => {
                     setHerd(e.target.value);
-                    setMissing(null);
+                    setMissing((m) => (m === "herd" ? null : m));
                   }}
                 >
-                  {herds.length !== 1 && (
+                  {(herds.length !== 1 || herd === "") && (
                     <option value="">Välj besättning</option>
                   )}
                   {herds.map((h) => (

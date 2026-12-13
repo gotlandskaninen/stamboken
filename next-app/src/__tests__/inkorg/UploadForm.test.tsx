@@ -36,6 +36,7 @@ function pick() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.mocked(useMode).mockReturnValue("prod");
   push.mockReset();
   uploadIntyg.mockReset();
@@ -103,6 +104,39 @@ describe("UploadForm", () => {
     render(<UploadForm herds={["G9001", "M9001"]} initialHerd="G9001" />);
     expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
     localStorage.clear();
+  });
+
+  it("does not pick another herd when the linked one is not offered", () => {
+    localStorage.setItem("stamboken.inskick.herd.prod", "G9001");
+    render(<UploadForm herds={["G9001", "M9001"]} initialHerd="G1" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("");
+  });
+
+  it("leaves the choice open when the only herd offered is not the one linked", () => {
+    render(<UploadForm herds={["G9002"]} initialHerd="G9001" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("");
+    expect(
+      screen.getByRole("option", { name: "Välj besättning" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens on the linked herd for a queue worker, and does not remember it", async () => {
+    uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+    render(
+      <UploadForm
+        herds={["G9001"]}
+        herdOptions={[
+          { herd: "G9001", herd_name: "Egen", is_active: true },
+          { herd: "G1274", herd_name: "Annans", is_active: true },
+        ]}
+        initialHerd="G1274"
+      />,
+    );
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G1274");
+    pick();
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(localStorage.getItem("stamboken.inskick.herd.prod")).toBeNull();
   });
 
   it("names the genebank beside each herd in the choice", () => {
