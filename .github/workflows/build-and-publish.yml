@@ -164,7 +164,7 @@ jobs:
 
   # ============================================
   # Build Legacy Frontend - PRODUCTION branch
-  # Bygger från gotlandskaninen/stamboken-legacy, låst på SHA (production v.1.1.6 + härdning, legacy-PR #5; stängda funktioner enligt ADR-0020, legacy-PR #10).
+  # Bygger från gotlandskaninen/stamboken-legacy, låst på SHA (production v.1.1.6 + härdning, legacy-PR #5; stängda funktioner enligt ADR-0020, legacy-PR #10 och #12).
   # Bumpa SHA:n i en PR när legacy ändras.
   # ============================================
   build-legacy-prod:
@@ -177,12 +177,12 @@ jobs:
       - name: Checkout this repo (for build scripts)
         uses: actions/checkout@v6
 
-      - name: Checkout legacy frontend (production + banner om nya Stamboken, legacy-PR #7–#10)
+      - name: Checkout legacy frontend (production + banner om nya Stamboken, legacy-PR #7–#10 och #12)
         uses: actions/checkout@v6
         with:
           repository: gotlandskaninen/stamboken-legacy
           path: legacy-src
-          ref: 7a72f77e5684087282d29c846b1f3dc1fbe919e4
+          ref: c4feb53cd7d0e93aa56ed94473a06a5c3f858714
           fetch-depth: 0
 
       # Sidfoten visar Stambokens version och länkar till dess release
@@ -229,7 +229,7 @@ jobs:
 
   # ============================================
   # Build Legacy Frontend - TEST branch
-  # Bygger från gotlandskaninen/stamboken-legacy, låst på SHA (test-prod v.1.1.6 + härdning, legacy-PR #6; stängda funktioner enligt ADR-0020, legacy-PR #11).
+  # Bygger från gotlandskaninen/stamboken-legacy, låst på SHA (test-prod v.1.1.6 + härdning, legacy-PR #6; stängda funktioner enligt ADR-0020, legacy-PR #11 och #13).
   # ============================================
   build-legacy-test:
     runs-on: ubuntu-latest
@@ -246,7 +246,7 @@ jobs:
         with:
           repository: gotlandskaninen/stamboken-legacy
           path: legacy-src
-          ref: 3f61b3ac3b639fc1ade6ae84788ba12c31a505e1
+          ref: d471f7f274ea2ff2ff0ef581ed4000d4d17a63ce
           fetch-depth: 0
 
       - name: Get latest legacy release tag

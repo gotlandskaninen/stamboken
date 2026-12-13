@@ -1,7 +1,7 @@
 # Every API call the legacy frontend makes: method, URL template (<x> is a
 # dynamic segment, query strings dropped) and the call site.
 # Read by hand from gotlandskaninen/stamboken-legacy at
-# 7a72f77e5684087282d29c846b1f3dc1fbe919e4, the commit
+# c4feb53cd7d0e93aa56ed94473a06a5c3f858714, the commit
 # .github/workflows/build-and-publish.yml pins (build-legacy-prod). The URLs are
 # assembled from parts, so each call site was read, not just grepped.
 # Extract again when that pin moves. test_access_rules.py checks each row
@@ -33,8 +33,8 @@ GET	/api/individual/<x>	frontend/src/breeding_form.tsx:170
 POST	/api/individual	frontend/src/breeding_form.tsx:334
 GET	/api/breeding/<x>	frontend/src/breeding_form.tsx:499
 GET	/api/breeding/<x>	frontend/src/breeding_list.tsx:93
-POST	/api/certificates/verify/<x>	frontend/src/certificate_verification.tsx:89
-GET	/api/certificates/preview/<x>	frontend/src/certificate_verification.tsx:134
+POST	/api/certificates/verify/<x>	frontend/src/certificate_verification.tsx:92
+GET	/api/certificates/preview/<x>	frontend/src/certificate_verification.tsx:137
 POST	/api/breeding/delete	frontend/src/collapsible_sorted_table.tsx:226
 PATCH	/api/manage/herd	frontend/src/communication.tsx:98
 POST	/api/manage/herd	frontend/src/communication.tsx:121
@@ -64,8 +64,8 @@ GET	/api/individual/<x>	frontend/src/individual_edit.tsx:162
 PATCH	/api/individual	frontend/src/individual_edit.tsx:343
 PATCH	/api/individual	frontend/src/individual_report.tsx:127
 PATCH	/api/individual	frontend/src/individual_sell.tsx:151
-GET	/api/certificates/issue/<x>	frontend/src/individual_view.tsx:118
-GET	/api/individual/<x>	frontend/src/individual_view.tsx:195
+GET	/api/certificates/issue/<x>	frontend/src/individual_view.tsx:141
+GET	/api/individual/<x>	frontend/src/individual_view.tsx:218
 PATCH	/api/individual	frontend/src/individual_weighthull.tsx:160
 PATCH	/api/individual	frontend/src/individual_weighthull.tsx:253
 PATCH	/api/individual	frontend/src/individual_weighthull.tsx:297
