@@ -150,9 +150,21 @@ describe("UploadForm", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
-  it("stops adding at the server's limit of ten files", () => {
+  it("stops adding at the server's limit of ten files and says how many were left out", () => {
     render(<UploadForm herds={["G9001"]} />);
-    for (let i = 0; i < 10; i++) pick();
+    const input = screen.getByTestId("inskick-files");
+    fireEvent.change(input, {
+      target: {
+        files: Array.from(
+          { length: 12 },
+          (_, i) => new File(["x"], `${i}.pdf`, { type: "application/pdf" }),
+        ),
+      },
+    });
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Högst 10 filer går att skicka på en gång. 2 lades inte till.",
+    );
     expect(
       screen.getByRole("button", { name: "Lägg till fler bilder" }),
     ).toBeDisabled();
@@ -289,7 +301,7 @@ describe("UploadForm", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "”stor.pdf” är för stor (högst 25 MB per fil).",
+      "PDF 1 är för stor (högst 25 MB per fil).",
     );
     expect(uploadIntyg).not.toHaveBeenCalled();
   });

@@ -20,6 +20,15 @@ const MAX_FILE = 25 * 1024 * 1024;
 // The server's limit on files per submission (MAX_FILES in app/blueprints/inbox.py).
 const MAX_FILES = 10;
 
+// "Bild 1", "PDF 2": how the list names file number `i`.
+function fileLabel(files: File[], i: number) {
+  const pdf = files[i].type === "application/pdf";
+  const n = files
+    .slice(0, i + 1)
+    .filter((x) => (x.type === "application/pdf") === pdf).length;
+  return `${pdf ? "PDF" : "Bild"} ${n}`;
+}
+
 // A small preview of a chosen picture. The object URL is freed when the row goes.
 function Thumb({ file }: { file: File }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -83,9 +92,18 @@ export function UploadForm({
   // `picked` is a copy: the input's FileList is live and is emptied when its value is reset.
   const addFiles = (picked: File[]) => {
     if (picked.length === 0) return;
-    setFiles((f) => [...f, ...picked]);
+    // The server refuses a whole submission of more than MAX_FILES files.
+    const room = Math.max(0, MAX_FILES - files.length);
+    setFiles((f) => [
+      ...f,
+      ...picked.slice(0, Math.max(0, MAX_FILES - f.length)),
+    ]);
     setWarnings(null);
-    setError(null);
+    setError(
+      picked.length > room
+        ? `Högst ${MAX_FILES} filer går att skicka på en gång. ${picked.length - room} lades inte till.`
+        : null,
+    );
   };
   const removeFile = (i: number) => {
     setFiles((f) => f.filter((_, j) => j !== i));
@@ -101,9 +119,11 @@ export function UploadForm({
     // One at a time: decoded phone photos are large.
     const prepared: File[] = [];
     for (const f of files) prepared.push(await prepare(f));
-    const tooBig = prepared.find((f) => f.size > MAX_FILE);
-    if (tooBig) {
-      setError(`”${tooBig.name}” är för stor (högst 25 MB per fil).`);
+    const tooBig = prepared.findIndex((f) => f.size > MAX_FILE);
+    if (tooBig >= 0) {
+      setError(
+        `${fileLabel(files, tooBig)} är för stor (högst 25 MB per fil).`,
+      );
       return null;
     }
     if (prepared.reduce((n, f) => n + f.size, 0) > MAX_TOTAL) {
@@ -234,10 +254,7 @@ export function UploadForm({
         )}
         <ul className={styles.list} aria-label="Valda filer">
           {files.map((f, i) => {
-            const pdf = f.type === "application/pdf";
-            const label = pdf
-              ? `PDF ${files.slice(0, i + 1).filter((x) => x.type === "application/pdf").length}`
-              : `Bild ${files.slice(0, i + 1).filter((x) => x.type !== "application/pdf").length}`;
+            const label = fileLabel(files, i);
             return (
               <li key={`${f.name}-${i}`}>
                 <div className={styles.fileRow}>
