@@ -298,6 +298,7 @@ class TestComment(InboxTest):
         )
         (notice,) = db.Notice.select().where(db.Notice.kind == "svar")
         self.assertEqual((notice.user_id, notice.item_id), (self.helper.id, item.id))
+        self.assertTrue(inbox.my_uploads(self.owner)[0]["can_comment"])
         (shown,) = inbox.my_uploads(self.owner)[0]["exchange"]
         self.assertEqual((shown["kind"], shown["text"]), ("svar", "Det tredje intyget är ändrat för hand."))
 
@@ -309,6 +310,7 @@ class TestComment(InboxTest):
         inbox._set_state(mine, "klar")
         mine.save()
         self.assertEqual(self.comment(mine).status_code, 409)
+        self.assertFalse(next(r for r in inbox.my_uploads(self.owner) if r["id"] == mine.id)["can_comment"])
         self.assertFalse(db.InboxEvent.select().where(db.InboxEvent.kind == "svar").exists())
 
     def test_empty_and_too_long_text_is_refused_and_tokens_are_masked(self):

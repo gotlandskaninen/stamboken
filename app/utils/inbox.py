@@ -1753,6 +1753,7 @@ def my_uploads(user):
             "sex_change": asked.get(item.id),
             "exchange": exchange.get(item.id, []),
             "waiting_for_you": item.id in waiting,
+            "can_comment": commentable(item),
             "dismissed": shown.get(item.id, ([], 0))[0],
         }
         for item in items
@@ -2013,6 +2014,14 @@ def add_answer(item, detail):
         notify(handler, "svar", item)
 
 
+def commentable(item):
+    return (
+        item.state not in CLOSED_STATES
+        and item.ref_type not in DECIDED_ELSEWHERE
+        and not (item.ref_data or {}).get(PURPOSE)
+    )
+
+
 def comment(item, user, text, limit):
     """
     The sender's own text on an open item of theirs, shown to the handler as an answer from them (`uploader`, as a
@@ -2021,7 +2030,7 @@ def comment(item, user, text, limit):
     """
     if item.sender_user_id != user.id:
         raise InboxError(404, "Posten finns inte.")
-    if item.state in CLOSED_STATES or item.ref_type in DECIDED_ELSEWHERE or (item.ref_data or {}).get(PURPOSE):
+    if not commentable(item):
         raise InboxError(409, "Ärendet går inte att kommentera.")
     text = (text or "").strip() if isinstance(text, str) else ""
     if not text:

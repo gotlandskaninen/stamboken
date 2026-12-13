@@ -67,3 +67,31 @@ export async function markUploadsSeen(env: Mode): Promise<void> {
     // The notices stay unread until the next visit.
   }
 }
+
+// A text from the sender on an open item of theirs (#528).
+export async function commentOnUpload(
+  itemId: number,
+  text: string,
+  mode: Mode,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (parseMode((await cookies()).get(MODE_COOKIE)?.value) !== mode)
+    return { ok: false, error: "Miljön har bytts. Ladda om sidan." };
+  try {
+    await fetchApi(`/v2/inkorg/mina-inskick/${itemId}/kommentar`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+      expectedMode: mode,
+      isolateDemo: true,
+    });
+    revalidatePath("/stamboken/inskick");
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error:
+        e instanceof ApiError
+          ? e.detail
+          : "Det gick inte att skicka. Försök igen.",
+    };
+  }
+}
