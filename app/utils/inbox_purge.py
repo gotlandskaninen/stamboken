@@ -77,9 +77,15 @@ def _null_originals(where):
             [(InboxDocument.interpretation_status.in_(("vantar", "for_litet")), "av")],
             InboxDocument.interpretation_status,
         )
-        # The model's reading and the proposal from it are a transcription of the photo: they go with it.
+        # The model's reading and the proposal from it are a transcription of the photo: they go with it, and so
+        # does the sender's own (#463).
         query = InboxDocument.update(
-            original_path=None, interpretation_status=waiting, interpretation=None, proposal=None
+            original_path=None,
+            interpretation_status=waiting,
+            interpretation=None,
+            proposal=None,
+            transcription=None,
+            transcription_proposal=None,
         )
         query.where(InboxDocument.id.in_([document_id for document_id, _ in rows])).execute()
     return [path for _, path in rows]

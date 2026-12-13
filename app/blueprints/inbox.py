@@ -21,6 +21,7 @@ import utils.inbox_interpreter as interpreter
 import utils.inbox_paper as inbox_paper
 import utils.inbox_purge as inbox_purge
 import utils.inbox_reconcile as inbox_reconcile
+import utils.inbox_transcription as transcription
 import utils.purchase_notice as purchase_notice
 import utils.sale_request as sale_request
 import utils.settings as settings
@@ -299,6 +300,12 @@ def upload():
     if len(files) > MAX_FILES:
         return _too_many_images()
     accepted = request.form.get("accept_warnings") in ("1", "true")
+    try:
+        transcribed = transcription.by_file(request.form.get("transcription"), len(files))
+    except transcription.TranscriptionError as exc:
+        return problem(400, "Bad Request", str(exc))
+    if take and transcribed:  # the one who works the item fills the form herself
+        return problem(400, "Bad Request", "Den som arbetar i kön skriver inte av intyget här.")
 
     results, encoded, stored = [], [], []
 
@@ -326,7 +333,16 @@ def upload():
                 stored,
                 member=resolve_own_membership(current_user),
                 notify_workers=not take,
+                **({"transcribed": len(transcribed)} if transcribed else {}),
             )
+            # one reading per file, kept on its first page (a PDF of several pages is one certificate)
+            first = {}
+            for result, document in zip(results, documents, strict=True):
+                first.setdefault(result["file"], document)
+            for index, reading in transcribed.items():
+                first[index].transcription = reading
+                first[index].transcription_proposal = transcription.propose(reading, item)
+                first[index].save(only=[InboxDocument.transcription, InboxDocument.transcription_proposal])
             if take:
                 inbox.take(item, current_user, over=False)
     except _Refused as refused:
