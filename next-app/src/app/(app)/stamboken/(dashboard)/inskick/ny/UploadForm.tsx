@@ -20,6 +20,19 @@ const MAX_FILE = 25 * 1024 * 1024;
 // The server's limit on files per submission (MAX_FILES in app/blueprints/inbox.py).
 const MAX_FILES = 10;
 
+// The herd last used for a submission, so a member with several herds need not pick again.
+const LAST_HERD_KEY = "stamboken.inskick.herd";
+
+// Herd codes start with the genebank's letter: G Gotlandskanin, M Mellerudskanin.
+function herdLabel(h: string) {
+  const breed = h.startsWith("G")
+    ? "Gotlandskanin"
+    : h.startsWith("M")
+      ? "Mellerudskanin"
+      : null;
+  return breed ? `${h} – ${breed}` : h;
+}
+
 // "Bild 1", "PDF 2": how the list names file number `i`.
 function fileLabel(files: File[], i: number) {
   const pdf = files[i].type === "application/pdf";
@@ -65,6 +78,7 @@ export function UploadForm({
   onSent,
   onPending,
   intro,
+  initialHerd,
 }: {
   herds: string[];
   herdOptions?: GenebankHerd[];
@@ -72,13 +86,36 @@ export function UploadForm({
   onPending?: (pending: boolean) => void;
   // Say what the page is for, above the form (not in the demo, which keeps nothing).
   intro?: boolean;
+  // The herd chosen on the page the member came from (?herd=), if it is one of `herds`.
+  initialHerd?: string;
 }) {
   const router = useRouter();
   const mode = useMode();
   const { t } = useTranslation();
   const { showSnackbar } = useSnackbar();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [herd, setHerd] = useState(herds.length === 1 ? herds[0] : "");
+  const [herd, setHerd] = useState(
+    herds.length === 1
+      ? herds[0]
+      : initialHerd && herds.includes(initialHerd)
+        ? initialHerd
+        : "",
+  );
+  // Nothing in the link: the herd used last time, if it is still one of hers.
+  useEffect(() => {
+    if (herd !== "" || herdOptions) return;
+    try {
+      const last = localStorage.getItem(LAST_HERD_KEY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (last && herds.includes(last)) setHerd(last);
+    } catch {
+      // Storage may be blocked; the list then starts empty.
+    }
+    // Only on arrival: a later change of herd is the member's own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const herdRef = useRef<HTMLElement>(null);
+  const [missing, setMissing] = useState<"herd" | "files" | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +135,7 @@ export function UploadForm({
       ...f,
       ...picked.slice(0, Math.max(0, MAX_FILES - f.length)),
     ]);
+    setMissing((m) => (m === "files" ? null : m));
     setWarnings(null);
     setError(
       picked.length > room
@@ -162,6 +200,14 @@ export function UploadForm({
           byFile[d.file] = [...(byFile[d.file] ?? []), ...d.warnings];
         return setWarnings(byFile);
       }
+      try {
+        localStorage.setItem(
+          LAST_HERD_KEY,
+          herd.trim().split(/\s/)[0].toUpperCase(),
+        );
+      } catch {
+        // Not remembered; the next visit starts empty.
+      }
       if (onSent) return onSent(res.itemId);
       showSnackbar("Tack, intygen är skickade", "success");
       router.push(
@@ -171,7 +217,18 @@ export function UploadForm({
       );
     });
 
-  const canSend = !pending && herd !== "" && files.length > 0;
+  // Skicka stays clickable and says what is missing, instead of being greyed out without a word.
+  const trySend = (acceptWarnings: boolean) => {
+    if (herd.trim() === "") {
+      setMissing("herd");
+      herdRef.current?.focus();
+    } else if (files.length === 0) {
+      setMissing("files");
+    } else {
+      setMissing(null);
+      send(acceptWarnings);
+    }
+  };
 
   return (
     <section className="sb-card">
@@ -204,9 +261,17 @@ export function UploadForm({
                   return name ? `${h} – ${name}` : h;
                 }}
                 inputValue={herd}
-                onInputChange={(_, v) => setHerd(v)}
+                onInputChange={(_, v) => {
+                  setHerd(v);
+                  setMissing((m) => (m === "herd" ? null : m));
+                }}
                 renderInput={(params) => (
-                  <TextField {...params} label="Besättning" size="small" />
+                  <TextField
+                    {...params}
+                    inputRef={herdRef}
+                    label="Besättning"
+                    size="small"
+                  />
                 )}
               />
             ) : (
@@ -217,19 +282,36 @@ export function UploadForm({
                 <select
                   id="inskick-herd"
                   className="sb-input"
+                  ref={herdRef as React.Ref<HTMLSelectElement>}
                   value={herd}
-                  onChange={(e) => setHerd(e.target.value)}
+                  aria-invalid={missing === "herd"}
+                  aria-describedby={
+                    missing === "herd" ? "inskick-herd-err" : undefined
+                  }
+                  onChange={(e) => {
+                    setHerd(e.target.value);
+                    setMissing(null);
+                  }}
                 >
                   {herds.length !== 1 && (
                     <option value="">Välj besättning</option>
                   )}
                   {herds.map((h) => (
                     <option key={h} value={h}>
-                      {h}
+                      {herdLabel(h)}
                     </option>
                   ))}
                 </select>
               </>
+            )}
+            {missing === "herd" && (
+              <p
+                id="inskick-herd-err"
+                role="alert"
+                className={styles.fieldError}
+              >
+                Välj besättning
+              </p>
             )}
           </div>
         )}
@@ -304,6 +386,11 @@ export function UploadForm({
               ? "Lägg till fler bilder"
               : "Ta foto eller välj filer"}
           </button>
+          {missing === "files" && (
+            <p role="alert" className={styles.fieldError}>
+              Välj minst en bild
+            </p>
+          )}
           {files.length > 0 && (
             <span className="sb-meta" id="inskick-hint">
               {files.length >= MAX_FILES
@@ -336,8 +423,8 @@ export function UploadForm({
             <button
               type="button"
               className={`sb-btn ${styles.bigBtn}`}
-              disabled={!canSend}
-              onClick={() => send(true)}
+              disabled={pending}
+              onClick={() => trySend(true)}
             >
               Skicka ändå
             </button>
@@ -345,8 +432,8 @@ export function UploadForm({
             <button
               type="button"
               className={`sb-btn ${styles.bigBtn}`}
-              disabled={!canSend}
-              onClick={() => send(false)}
+              disabled={pending}
+              onClick={() => trySend(false)}
             >
               {pending ? "Skickar …" : "Skicka"}
             </button>

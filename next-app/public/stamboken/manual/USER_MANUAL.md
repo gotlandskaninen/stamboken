@@ -705,12 +705,17 @@ sparas bilden i webbläsaren och laddas upp när nätet är tillbaka.
 
 Har du pappersintyg för kaniner som inte finns i Stamboken än, till exempel köpta
 kaniner, kan du fotografera dem och skicka in fotona. De som arbetar med inläsningen
-lägger in kaninerna åt dig. Sidan säger det i en mening överst.
+lägger in kaninerna åt dig. Sidan säger det i en mening överst. Du kommer direkt till den
+via [Ladda upp intyg](https://gotlandskaninen.se/stamboken/inskick/ny).
 
-1. Klicka **Ladda upp intyg** under fliken **Kaniner** på Min besättning. Du hittar
-   knappen också på sidan **Mina inskick**, som du når i kontomenyn, på mobilen i menyn
-   under **Hjälp och konto**.
-2. Välj **Besättning**. Har du bara en är den redan vald. Arbetar du med inläsningen
+1. Klicka **Ladda upp intyg** under fliken **Kaniner** på Min besättning, eller i rutan
+   **Köpta kaniner** på fliken **Översikt**. Du hittar knappen också på sidan
+   [**Mina inskick**](https://gotlandskaninen.se/stamboken/inskick), som du når i kontomenyn, på mobilen i menyn under
+   **Hjälp och konto**.
+2. Välj **Besättning**. Har du bara en är den redan vald. Har du flera står de med
+   genbankens namn, till exempel "G660 – Gotlandskanin". Kommer du från Min besättning är
+   den besättning vald som du hade där. Annars är den vald som du skickade för senast. Är
+   ingen vald står det **Välj besättning** när du klickar **Skicka**. Arbetar du med inläsningen
    är **Besättning** ett sökfält där du kan välja vilken besättning som helst.
 3. Klicka **Ta foto eller välj filer**. På telefonen kan du välja kameran eller
    bildbiblioteket. Du kan också välja en PDF. Du kan välja flera bilder på en gång, eller en
@@ -720,7 +725,8 @@ lägger in kaninerna åt dig. Sidan säger det i en mening överst.
    klickar **Skicka**. Med **Ta bort** tar du bort en fil ur listan. Högst 10 bilder, 25 MB per fil och 48 MB
    tillsammans per inskick; en PDF räknas sida för sida.
 4. Skriv ett **Meddelande** om du vill (valfritt).
-5. Klicka **Skicka**.
+5. Klicka **Skicka**. Saknas besättning eller bild säger sidan **Välj besättning** eller
+   **Välj minst en bild** vid fältet i stället för att skicka.
 
 Bilderna förminskas i telefonen till högst 3000 pixlar på längsta sidan innan de
 skickas, och fotot hålls upprätt. Bilderna skickas en gång. Ser en bild suddig, mörk eller
@@ -728,7 +734,7 @@ för liten ut sparas inget, och en varning visas, till exempel "Bilden ser suddi
 den?". Klicka **Ta om** för att ta ett nytt foto, eller **Skicka ändå** om bilden duger;
 då skickas bilderna igen och sparas. Tappar telefonen nätet mitt i står "Uppladdningen
 avbröts. Försök igen." och de valda bilderna ligger kvar. Efteråt hittar du inskicket under
-**Mina inskick**. Är det klart får du en notis och, om du inte har stängt av det, ett mejl.
+[**Mina inskick**](https://gotlandskaninen.se/stamboken/inskick). Är det klart får du en notis och, om du inte har stängt av det, ett mejl.
 
 ### Redigera en kanin
 
@@ -898,7 +904,8 @@ göra det. Besättningen som har kaninen i dag får frågan och godkänner eller
 2. Skriv kaninens **Individnummer** och klicka **Sök**. Dialogen visar kaninens namn och
    besättningen den står i, så att du ser att det är rätt kanin. Finns kaninen inte i
    Stamboken klickar du **Ladda upp intyg** under fliken **Kaniner** på Min besättning
-   och skickar ett foto av intyget, se [Ladda upp intyg](#ladda-upp-intyg).
+   och skickar ett foto av intyget, se [Ladda upp intyg](#ladda-upp-intyg), eller går direkt
+   till [Ladda upp intyg](https://gotlandskaninen.se/stamboken/inskick/ny).
    Genbanksansvarig lägger sedan in kaninen i din besättning.
 3. Fyll i **Säljdatum**, dagen du köpte kaninen, och klicka **Skicka begäran**.
 
@@ -1113,7 +1120,7 @@ under rubriken. Sidan har fyra flikar.
   [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).
 - **Snabbåtgärder** – **+ Registrera kull**, **Ny parning** och **+ Lägg till kanin**
   (samma formulär som på fliken Kaniner).
-- **Köpta kaniner** – **Begär en kanin du har köpt** och dina begäranden med svaren, se
+- **Köpta kaniner** – **Begär en kanin du har köpt**, **Ladda upp intyg** och dina begäranden med svaren, se
   [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).
 - **Din besättning** – namn, ort, hemsida och fast telefon. **Kontakt för besättningen**
   – kontaktperson, e-post, mobil och adress, hämtade från medlemskapet eller egna för
@@ -1312,7 +1319,8 @@ till för. Se [Ladda upp intyg](#ladda-upp-intyg).
 
 <!-- route: /stamboken/inskick/ny -->
 
-Rubriken **Ladda upp intyg** med en mening om vad sidan är till för, **Besättning**,
+Rubriken **Ladda upp intyg** med en mening om vad sidan är till för, **Besättning** (med
+genbankens namn när du har flera),
 knappen **Ta foto eller välj filer**, som heter **Lägg till fler bilder** när en fil är
 vald och har en rad under sig om att välja flera på en gång. Över listan står hur många
 filer som är valda och att de skickas först när du klickar **Skicka**. Listan visar

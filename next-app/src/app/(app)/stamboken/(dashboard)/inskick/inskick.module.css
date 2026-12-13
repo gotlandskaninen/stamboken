@@ -69,6 +69,11 @@
   flex: none;
   flex-wrap: nowrap;
 }
+.fieldError {
+  margin: 0;
+  font-size: 14px;
+  color: var(--sb-danger);
+}
 .warn {
   color: var(--sb-ink-2);
   font-size: 14px;

@@ -51,11 +51,68 @@ describe("UploadForm", () => {
     );
   });
 
-  it("preselects the only herd and disables Skicka until a file is chosen", () => {
+  it("preselects the only herd", () => {
     render(<UploadForm herds={["G9001"]} />);
     expect(screen.queryByRole("note")).toBeNull();
     expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
-    expect(screen.getByRole("button", { name: "Skicka" })).toBeDisabled();
+  });
+
+  it("says what is missing when Skicka is pressed too early, and sends nothing", () => {
+    render(<UploadForm herds={["G9001", "M9001"]} />);
+    const skicka = screen.getByRole("button", { name: "Skicka" });
+    expect(skicka).toBeEnabled();
+    fireEvent.click(skicka);
+    expect(screen.getByRole("alert")).toHaveTextContent("Välj besättning");
+    expect(screen.getByLabelText("Besättning")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Besättning"), {
+      target: { value: "M9001" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(skicka);
+    expect(screen.getByRole("alert")).toHaveTextContent("Välj minst en bild");
+    expect(uploadIntyg).not.toHaveBeenCalled();
+  });
+
+  it("starts on the herd the member came from (?herd=), else the one used last", async () => {
+    localStorage.clear();
+    const { unmount } = render(
+      <UploadForm herds={["G9001", "M9001"]} initialHerd="M9001" />,
+    );
+    expect(screen.getByLabelText("Besättning")).toHaveValue("M9001");
+    unmount();
+    // A herd that is not hers is ignored.
+    render(<UploadForm herds={["G9001", "M9001"]} initialHerd="G1" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("");
+    cleanup();
+    // Sending remembers the herd; the next visit without a link starts on it.
+    uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+    render(<UploadForm herds={["G9001", "M9001"]} />);
+    fireEvent.change(screen.getByLabelText("Besättning"), {
+      target: { value: "M9001" },
+    });
+    pick();
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    cleanup();
+    render(<UploadForm herds={["G9001", "M9001"]} />);
+    await waitFor(() =>
+      expect(screen.getByLabelText("Besättning")).toHaveValue("M9001"),
+    );
+    cleanup();
+    // The link wins over what was used last.
+    render(<UploadForm herds={["G9001", "M9001"]} initialHerd="G9001" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    localStorage.clear();
+  });
+
+  it("names the genebank beside each herd in the choice", () => {
+    render(<UploadForm herds={["G9001", "M9001"]} />);
+    expect(
+      screen.getByRole("option", { name: "G9001 – Gotlandskanin" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "M9001 – Mellerudskanin" }),
+    ).toBeInTheDocument();
   });
 
   it("lets a queue worker search any herd and sends its code", async () => {
