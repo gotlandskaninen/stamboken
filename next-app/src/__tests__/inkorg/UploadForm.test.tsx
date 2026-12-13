@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -100,12 +101,73 @@ describe("UploadForm", () => {
 
   it("offers to add more pictures, and how, once one is chosen", () => {
     render(<UploadForm herds={["G9001"]} />);
-    expect(screen.queryByText(/trycka länge/)).toBeNull();
+    expect(screen.queryByText(/flera bilder på en gång/)).toBeNull();
     pick();
     expect(
       screen.getByRole("button", { name: "Lägg till fler bilder" }),
     ).toBeEnabled();
-    expect(screen.getByText(/trycka länge/)).toBeInTheDocument();
+    expect(screen.getByText(/flera bilder på en gång/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "1 fil vald. De skickas när du trycker Skicka.",
+    );
+  });
+
+  it("lists every picture chosen in one go, even though the picker's list is emptied at once", () => {
+    render(<UploadForm herds={["G9001"]} />);
+    const input = screen.getByTestId("inskick-files") as HTMLInputElement;
+    // Like a browser's live FileList: resetting the value empties it.
+    let live: File[] = [];
+    Object.defineProperty(input, "files", { get: () => live });
+    Object.defineProperty(input, "value", {
+      get: () => "",
+      set: () => live.splice(0),
+      configurable: true,
+    });
+    const choose = (n: number) => {
+      live = Array.from(
+        { length: n },
+        (_, i) => new File(["x"], `${n}-${i}.jpg`, { type: "image/jpeg" }),
+      );
+      fireEvent.change(input);
+    };
+    // Two picks in one render batch: React runs the second update after the reset.
+    act(() => {
+      choose(2);
+      choose(3);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("5 filer valda");
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expect(screen.getByText("Bild 5")).toBeInTheDocument();
+  });
+
+  it("adds to the list on a second pick and removes one row", () => {
+    render(<UploadForm herds={["G9001"]} />);
+    pick();
+    pick();
+    expect(screen.getByText("PDF 1")).toBeInTheDocument();
+    expect(screen.getByText("PDF 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort PDF 1" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("stops adding at the server's limit of ten files", () => {
+    render(<UploadForm herds={["G9001"]} />);
+    for (let i = 0; i < 10; i++) pick();
+    expect(
+      screen.getByRole("button", { name: "Lägg till fler bilder" }),
+    ).toBeDisabled();
+  });
+
+  it("explains the page above the form, but not in the demo or for a queue worker", () => {
+    const { rerender } = render(<UploadForm herds={["G9001"]} intro />);
+    expect(
+      screen.getByText(/Fotografera pappersintyg för kaniner som inte finns/),
+    ).toBeInTheDocument();
+    rerender(<UploadForm herds={["G9001"]} />);
+    expect(screen.queryByText(/Fotografera pappersintyg/)).toBeNull();
+    vi.mocked(useMode).mockReturnValue("demo");
+    rerender(<UploadForm herds={["G9001"]} intro />);
+    expect(screen.queryByText(/Fotografera pappersintyg/)).toBeNull();
   });
 
   it("keeps the chosen files while a send runs", async () => {
@@ -121,7 +183,7 @@ describe("UploadForm", () => {
         ).toBeDisabled(),
       );
       expect(
-        screen.getByRole("button", { name: "Ta bort intyg.pdf" }),
+        screen.getByRole("button", { name: "Ta bort PDF 1" }),
       ).toBeDisabled();
     } finally {
       // Settle the send: React entangles a pending async transition with later ones.
@@ -240,7 +302,7 @@ describe("UploadForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Uppladdningen avbröts. Försök igen.",
     );
-    expect(screen.getByLabelText("Valda filer")).toHaveTextContent("intyg.pdf");
+    expect(screen.getByLabelText("Valda filer")).toHaveTextContent("PDF 1");
     // The transition can still be pending when the alert shows: wait for the button to come back.
     expect(await screen.findByRole("button", { name: "Skicka" })).toBeEnabled();
   });

@@ -23,11 +23,6 @@ export default async function NyttInskickPage() {
     <>
       <Masthead eyebrow="Mina inskick" title="Ladda upp intyg" />
       <div className={styles.container}>
-        <p className={styles.note}>
-          Fotografera pappersintyg som ska in i Stamboken, till exempel för
-          köpta kaniner eller kaniner som inte är registrerade. De som arbetar
-          med inläsningen lägger in dem åt dig.
-        </p>
         {herds.length === 0 && !herdOptions ? (
           <section className="sb-card">
             <div className={styles.cardBody}>
@@ -38,7 +33,11 @@ export default async function NyttInskickPage() {
             </div>
           </section>
         ) : (
-          <UploadForm herds={herds} herdOptions={herdOptions} />
+          <UploadForm
+            herds={herds}
+            herdOptions={herdOptions}
+            intro={!herdOptions}
+          />
         )}
       </div>
     </>

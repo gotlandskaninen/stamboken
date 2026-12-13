@@ -17,6 +17,31 @@ import styles from "../inskick.module.css";
 const MAX_TOTAL = 48 * 1024 * 1024;
 // The server's limit for one file (MAX_FILE_SIZE in app/blueprints/uploads.py).
 const MAX_FILE = 25 * 1024 * 1024;
+// The server's limit on files per submission (MAX_FILES in app/blueprints/inbox.py).
+const MAX_FILES = 10;
+
+// A small preview of a chosen picture. The object URL is freed when the row goes.
+function Thumb({ file }: { file: File }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file.type.startsWith("image/") || !URL.createObjectURL) return;
+    const u = URL.createObjectURL(file);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt=""
+      className={styles.thumb}
+      onError={() => setUrl(null)}
+    />
+  ) : (
+    <span className={styles.thumbBlank} aria-hidden />
+  );
+}
 
 /**
  * `herds` are the user's own. Someone who works in the queue may upload for
@@ -30,11 +55,14 @@ export function UploadForm({
   herdOptions,
   onSent,
   onPending,
+  intro,
 }: {
   herds: string[];
   herdOptions?: GenebankHerd[];
   onSent?: (itemId: number | null) => Promise<void>;
   onPending?: (pending: boolean) => void;
+  // Say what the page is for, above the form (not in the demo, which keeps nothing).
+  intro?: boolean;
 }) {
   const router = useRouter();
   const mode = useMode();
@@ -52,9 +80,10 @@ export function UploadForm({
   const [pending, start] = useTransition();
   useEffect(() => onPending?.(pending), [pending, onPending]);
 
-  const addFiles = (picked: FileList | null) => {
-    if (!picked) return;
-    setFiles((f) => [...f, ...Array.from(picked)]);
+  // `picked` is a copy: the input's FileList is live and is emptied when its value is reset.
+  const addFiles = (picked: File[]) => {
+    if (picked.length === 0) return;
+    setFiles((f) => [...f, ...picked]);
     setWarnings(null);
     setError(null);
   };
@@ -132,6 +161,13 @@ export function UploadForm({
             {t("codeLogin.demoUpload")}
           </p>
         )}
+        {intro && mode !== "demo" && (
+          <p className={styles.note}>
+            Fotografera pappersintyg för kaniner som inte finns i Stamboken än,
+            till exempel köpta kaniner. De som arbetar med inläsningen lägger in
+            dem åt dig.
+          </p>
+        )}
         {error && (
           <div role="alert" className={styles.error}>
             {error}
@@ -185,51 +221,66 @@ export function UploadForm({
           hidden
           data-testid="inskick-files"
           onChange={(e) => {
-            addFiles(e.target.files);
+            const picked = Array.from(e.target.files ?? []);
             e.target.value = "";
+            addFiles(picked);
           }}
         />
+        {files.length > 0 && (
+          <p className="sb-meta" role="status">
+            {files.length === 1 ? "1 fil vald" : `${files.length} filer valda`}.
+            De skickas när du trycker Skicka.
+          </p>
+        )}
         <ul className={styles.list} aria-label="Valda filer">
-          {files.map((f, i) => (
-            <li key={`${f.name}-${i}`}>
-              <div className={styles.row}>
-                <span>{f.name}</span>
-                <span className={styles.actions}>
-                  {warnings?.[i] && (
+          {files.map((f, i) => {
+            const pdf = f.type === "application/pdf";
+            const label = pdf
+              ? `PDF ${files.slice(0, i + 1).filter((x) => x.type === "application/pdf").length}`
+              : `Bild ${files.slice(0, i + 1).filter((x) => x.type !== "application/pdf").length}`;
+            return (
+              <li key={`${f.name}-${i}`}>
+                <div className={styles.fileRow}>
+                  <Thumb file={f} />
+                  <span className={styles.fileName}>{label}</span>
+                  <span className={styles.actions}>
+                    {warnings?.[i] && (
+                      <button
+                        type="button"
+                        className="sb-btn sb-btn-secondary sb-btn-sm"
+                        disabled={pending}
+                        onClick={() => retake(i)}
+                      >
+                        Ta om
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="sb-btn sb-btn-secondary sb-btn-sm"
+                      className="sb-btn sb-btn-ghost sb-btn-sm"
+                      aria-label={`Ta bort ${label}`}
                       disabled={pending}
-                      onClick={() => retake(i)}
+                      onClick={() => removeFile(i)}
                     >
-                      Ta om
+                      Ta bort
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn-ghost sb-btn-sm"
-                    aria-label={`Ta bort ${f.name}`}
-                    disabled={pending}
-                    onClick={() => removeFile(i)}
-                  >
-                    Ta bort
-                  </button>
-                </span>
-              </div>
-              {warnings?.[i]?.map((w) => (
-                <p key={w} className={styles.warn}>
-                  {warningText(w)}
-                </p>
-              ))}
-            </li>
-          ))}
+                  </span>
+                </div>
+                {warnings?.[i]?.map((w) => (
+                  <p key={w} className={styles.warn}>
+                    {warningText(w)}
+                  </p>
+                ))}
+              </li>
+            );
+          })}
         </ul>
         <div className={styles.field}>
           <button
             type="button"
             className={`sb-btn sb-btn-secondary ${styles.bigBtn}`}
             // The files of a running send are fixed: a photo added now would never be sent.
-            disabled={pending}
+            disabled={pending || files.length >= MAX_FILES}
+            aria-describedby={files.length > 0 ? "inskick-hint" : undefined}
             onClick={() => inputRef.current?.click()}
           >
             {files.length > 0
@@ -237,9 +288,10 @@ export function UploadForm({
               : "Ta foto eller välj filer"}
           </button>
           {files.length > 0 && (
-            <span className="sb-meta">
-              En bild i taget går bra. I telefonens bildväljare kan du också
-              trycka länge för att välja flera.
+            <span className="sb-meta" id="inskick-hint">
+              {files.length >= MAX_FILES
+                ? `Du har valt ${MAX_FILES} filer, så många går att skicka på en gång.`
+                : "Du kan välja flera bilder på en gång, eller en i taget."}
             </span>
           )}
           <span className="sb-meta">
@@ -279,7 +331,7 @@ export function UploadForm({
               disabled={!canSend}
               onClick={() => send(false)}
             >
-              {pending ? "Skickar..." : "Skicka"}
+              {pending ? "Skickar …" : "Skicka"}
             </button>
           )}
         </div>
