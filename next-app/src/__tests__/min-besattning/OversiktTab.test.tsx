@@ -49,6 +49,7 @@ const breedings = [
     litter_number: 3,
     litter_size: 5,
     litter_size6w: 4,
+    bunnies_undecided: 2,
     individuals: [],
   },
   // a mating 40 days ago without a birth: a Parning to-do
@@ -82,7 +83,9 @@ describe("OversiktTab Att göra (#169)", () => {
   it("links each litter and mating to its card under Kullar och parningar", () => {
     renderTab();
     expect(
-      screen.getByRole("link", { name: /Majros.*6 veckor/ }),
+      screen.getByRole("link", {
+        name: /Majros.*2 ungar i kullistan har inget öde/,
+      }),
     ).toHaveAttribute(
       "href",
       "/stamboken/min-besattning?tab=breeding&herd=G9001&breeding=41",
@@ -123,80 +126,72 @@ describe("OversiktTab Kullista (#396)", () => {
     );
   };
 
-  it("clears when registered kits plus decided roster rows reach the born count", () => {
-    renderWith([litter({ bunnies_decided: 4 })]);
-    expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
+  it("gives no row for a confirmed count, no roster rows and fewer registered rabbits than the count (#526)", () => {
+    renderWith([litter({ individuals: [{}, {}] })]);
+    expect(screen.queryByText(/Majros/)).not.toBeInTheDocument();
   });
 
-  it("stays while a kit is unaccounted for", () => {
-    renderWith([litter({ bunnies_decided: 2 })]);
-    expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+  it("gives no row when every kit has a fate, whatever is registered", () => {
+    renderWith([litter({ individuals: [], bunnies_decided: 6 })]);
+    expect(screen.queryByText(/Majros/)).not.toBeInTheDocument();
   });
 
-  it("stays when a kit that died before 6 weeks hides a living undecided kit", () => {
-    // 6 born, 5 alive at 6 weeks, 4 registered, 1 died row, 1 undecided row
-    renderWith([
-      litter({
-        individuals: [{}, {}, {}, {}],
-        bunnies_decided: 1,
-        bunnies_undecided: 1,
-      }),
-    ]);
-    expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+  it("asks for the 6-week count when it is missing", () => {
+    renderWith([litter({ litter_size6w: null })]);
+    expect(
+      screen.getByText(/Fyll i antal levande vid 6 veckor/),
+    ).toBeInTheDocument();
   });
 
-  it("stays when undecided rows remain although the counts add up", () => {
-    // 6 born, 4 alive at 6 weeks, 2 died + 2 registered + 2 undecided
-    renderWith([
-      litter({
-        litter_size6w: 4,
-        individuals: [{}, {}],
-        bunnies_decided: 2,
-        bunnies_undecided: 2,
-      }),
-    ]);
-    expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+  it("asks for the 6-week count when it is preliminary", () => {
+    renderWith([litter({ litter_size6w_preliminary: true })]);
+    expect(
+      screen.getByText(/Fyll i antal levande vid 6 veckor/),
+    ).toBeInTheDocument();
   });
 
-  it("clears when the roster accounts for every born kit", () => {
-    // 6 born: 2 registered without rows, 3 culled rows, 1 died row
-    renderWith([
-      litter({
-        litter_size6w: 5,
-        individuals: [{}, {}],
-        bunnies_decided: 4,
-      }),
-    ]);
-    expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
-  });
-
-  it("keeps the 6-week count for a litter without roster rows", () => {
-    renderWith([litter({ individuals: [{}, {}, {}, {}] })]);
-    expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+  it("says how many kits in the roster have no fate", () => {
+    renderWith([litter({ bunnies_undecided: 1 })]);
+    expect(
+      screen.getByText(/1 unge i kullistan har inget öde/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Fyll i antal/)).not.toBeInTheDocument();
   });
 
   it("is not shown for a litter born over a year ago", () => {
-    renderWith([litter({ birth_date: daysAgo(400), bunnies_decided: 0 })]);
-    expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
+    renderWith([
+      litter({
+        birth_date: daysAgo(400),
+        bunnies_decided: 0,
+        litter_size6w: null,
+      }),
+    ]);
+    expect(screen.queryByText(/Majros/)).not.toBeInTheDocument();
   });
 
   it("is shown until the day before the first birthday, also over a leap day", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date(2028, 1, 29, 12, 0)); // 29 Feb 2028, midday
-      renderWith([litter({ birth_date: "2027-03-01", bunnies_decided: 0 })]);
-      expect(screen.getByText(/6 veckor/)).toBeInTheDocument();
+      renderWith([litter({ birth_date: "2027-03-01", litter_size6w: null })]);
+      expect(screen.getByText(/Majros/)).toBeInTheDocument();
       cleanup();
-      renderWith([litter({ birth_date: "2027-02-28", bunnies_decided: 0 })]);
-      expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
+      renderWith([litter({ birth_date: "2027-02-28", litter_size6w: null })]);
+      expect(screen.queryByText(/Majros/)).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
   });
 
   it("is not shown before six weeks", () => {
-    renderWith([litter({ birth_date: daysAgo(30), bunnies_decided: 0 })]);
-    expect(screen.queryByText(/6 veckor/)).not.toBeInTheDocument();
+    renderWith([
+      litter({
+        birth_date: daysAgo(30),
+        bunnies_decided: 0,
+        litter_size6w: null,
+      }),
+    ]);
+    expect(screen.queryByText(/Majros/)).not.toBeInTheDocument();
   });
 });
 

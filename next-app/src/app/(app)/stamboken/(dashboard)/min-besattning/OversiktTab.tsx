@@ -132,16 +132,9 @@ export default function OversiktTab({
     const ageDays = Math.floor(
       (now - new Date(b.birth_date).getTime()) / 86400000,
     );
-    const decided = b.bunnies_decided ?? 0;
     const undecided = b.bunnies_undecided ?? 0;
-    // The roster has one row per born kit, so with rows the born total is the
-    // target; litter_size6w excludes kits that died and would miscount them.
-    // Old litters without a roster keep the 6-week count.
-    const expected =
-      decided + undecided > 0
-        ? (b.litter_size ?? 0)
-        : (b.litter_size6w ?? b.litter_size ?? 0);
-    const accounted = (b.individuals?.length ?? 0) + decided;
+    const missing6w =
+      b.litter_size6w == null || b.litter_size6w_preliminary === true;
     // Issue #396: no row for litters born more than a year ago. Calendar
     // dates as text, so neither a leap day nor the clock moves the limit.
     const today = new Date(now);
@@ -151,17 +144,23 @@ export default function OversiktTab({
       String(today.getDate()).padStart(2, "0"),
     ].join("-");
     const underOneYear = String(b.birth_date).slice(0, 10) > yearAgo;
-    if (
-      ageDays >= 42 &&
-      underOneYear &&
-      (undecided > 0 || accounted < expected)
-    ) {
+    // #526: ask only for what is missing. A registered rabbit count is not
+    // a reason, and "not in the roster" is not undecided.
+    if (ageDays >= 42 && underOneYear && (missing6w || undecided > 0)) {
+      const what = [
+        missing6w ? "Fyll i antal levande vid 6 veckor" : null,
+        undecided > 0
+          ? `${undecided} ${undecided === 1 ? "unge" : "ungar"} i kullistan har inget öde`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(". ");
       todos.push({
         badge: "Kullista",
         badgeCls: "sb-badge-lera",
         text: `${b.mother_name || b.mother}s kull${
           b.litter_number != null ? ` (Kull ${b.litter_number})` : ""
-        } har passerat 6 veckor — registrera eller markera ungarnas öde.`,
+        }: ${what}.`,
         href: breedingHref(b.id),
       });
     }
