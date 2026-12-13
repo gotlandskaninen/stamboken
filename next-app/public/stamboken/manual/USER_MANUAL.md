@@ -1302,7 +1302,7 @@ saknas, står mejlet under inskicket som **Vårt mejl**, med datum, och ditt sva
 det **Svara på vårt mejl, så kommer svaret till oss.** Medan inskicket är öppet kan du skriva
 till oss under det: fyll i **Lägg till kommentar** och klicka **Skicka kommentar**.
 Kommentaren är text, inga bilder, och står under inskicket som **Ditt svar**. Den som
-har inskicket hos sig får en notis. Är inskicket klart eller avslutat finns ingen ruta.
+har inskicket hos sig får en notis, och har ingen tagit det får genbanksansvariga den. Är inskicket klart eller avslutat finns ingen ruta.
 Knappen **Ladda upp intyg** öppnar
 [Ladda upp intyg](#ladda-upp-intyg). Har du inget inskick förklarar sidan vad den är
 till för. Se [Ladda upp intyg](#ladda-upp-intyg).

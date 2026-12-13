@@ -319,3 +319,20 @@ class TestComment(InboxTest):
         self.assertEqual(self.comment(item, "  ").status_code, 400)
         self.assertEqual(self.comment(item, "x" * 2001).status_code, 400)
         self.assertEqual(self.comment(item, 5).status_code, 400)
+        token = "12." + "a" * 22
+        self.assertEqual(self.comment(item, f"Se {token}").status_code, 201)
+        (event,) = db.InboxEvent.select().where(db.InboxEvent.kind == "svar")
+        self.assertNotIn(token, event.detail["text"])
+
+    def test_a_comment_does_not_end_a_wait_for_someone_else_but_does_one_for_the_sender(self):
+        item = self.item()
+        inbox.take(item, self.helper, over=False)
+        inbox._set_state(item, "vantar_uppfodare")  # asked another herd's holder, not the sender
+        item.save()
+        self.login("owner")
+        self.assertEqual(self.comment(item).status_code, 201)
+        self.assertEqual(self.reload(item).state, "vantar_uppfodare")
+        inbox._set_state(item, "ofullstandig")
+        item.save()
+        self.assertEqual(self.comment(item).status_code, 201)
+        self.assertEqual(self.reload(item).state, "tagen")

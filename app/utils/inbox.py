@@ -2003,7 +2003,10 @@ def add_answer(item, detail):
     handler, or else to the genebank's managers. A reply by mail (inbox_gmail) and a comment in Mina inskick alike.
     """
     InboxEvent.create(item=item, kind="svar", detail=detail)
-    if item.state in ("vantar_uppfodare", "ofullstandig"):
+    # The sender's own text answers only a question to the sender; one to someone else keeps waiting for them.
+    if item.state in ("vantar_uppfodare", "ofullstandig") and (
+        not detail.get("uploader") or item.id in _waiting_for_sender([item])
+    ):
         _set_state(item, "tagen")
         item.save()
     if item.assigned_to_id:
@@ -2011,7 +2014,8 @@ def add_answer(item, detail):
     else:
         handlers = [user.id for user in queue_workers(item.genebank_id, managers_only=True)]
     for handler in handlers:
-        notify(handler, "svar", item)
+        if handler != detail.get("sender_user"):  # not a notice about their own text
+            notify(handler, "svar", item)
 
 
 def commentable(item):
