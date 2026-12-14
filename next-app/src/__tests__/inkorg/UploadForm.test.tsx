@@ -290,6 +290,9 @@ describe("UploadForm", () => {
       expect(
         screen.getByRole("button", { name: "Ta bort PDF 1" }),
       ).toBeDisabled();
+      expect(
+        screen.getByText("Skickar 1 fil. Stäng inte sidan."),
+      ).toBeInTheDocument();
     } finally {
       // Settle the send: React entangles a pending async transition with later ones.
       finish({ ok: false, error: "Avbrutet" });

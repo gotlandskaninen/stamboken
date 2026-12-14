@@ -339,7 +339,7 @@ export function UploadForm({
           }}
         />
         {files.length > 0 && (
-          <p className="sb-meta" role="status">
+          <p className={styles.help} role="status">
             {files.length === 1 ? "1 fil vald" : `${files.length} filer valda`}.
             De skickas när du trycker Skicka.
           </p>
@@ -410,13 +410,13 @@ export function UploadForm({
             </p>
           )}
           {files.length > 0 && (
-            <span className="sb-meta" id="inskick-hint">
+            <span className={styles.help} id="inskick-hint">
               {files.length >= MAX_FILES
                 ? `Du har valt ${MAX_FILES} filer, så många går att skicka på en gång.`
                 : "Du kan välja flera bilder på en gång, eller en i taget."}
             </span>
           )}
-          <span className="sb-meta">
+          <span className={styles.help}>
             Foton eller PDF. Högst 10 bilder, 25 MB per fil och 48 MB per
             inskick.
           </span>
@@ -435,6 +435,13 @@ export function UploadForm({
               onChange={(e) => setMessage(e.target.value)}
             />
           </div>
+        )}
+        {pending && (
+          <p className={styles.help} role="status">
+            {files.length === 1
+              ? "Skickar 1 fil. Stäng inte sidan."
+              : `Skickar ${files.length} filer. Stäng inte sidan.`}
+          </p>
         )}
         <div className={styles.actions}>
           {warnings ? (
