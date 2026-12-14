@@ -686,16 +686,7 @@ def _attach_reply(item, reply_sender, subject, text, stored=(), skipped=(), *, a
     documents = _documents(item, stored)
     detail = {"text": text, "documents": [document.id for document in documents], **_mail_detail(subject, skipped)}
     detail |= answers or {}
-    InboxEvent.create(item=item, kind="svar", detail={**detail, **reply_sender})
-    if item.state in ("vantar_uppfodare", "ofullstandig"):
-        inbox._set_state(item, "tagen")  # pylint: disable=protected-access
-        item.save()
-    if item.assigned_to_id:
-        handlers = [item.assigned_to_id]
-    else:
-        handlers = [user.id for user in inbox.queue_workers(item.genebank_id, managers_only=True)]
-    for handler in handlers:
-        inbox.notify(handler, "svar", item)
+    inbox.add_answer(item, {**detail, **reply_sender})
 
 
 def _new_item(
@@ -775,6 +766,9 @@ def _inbox_sender(item_id):
 @mail_kind("inlasning.kvitto", priority=1, category="T")
 def _receipt_mail(params):
     found = InboxItem.select().where(InboxItem.id == params["item_id"]).exists()
+    if params.get("user_id"):  # an upload in the app: mail turned off since it was queued stops it
+        account = User.get_or_none(User.id == params["user_id"])
+        found = found and account is not None and inbox.mail_enabled(account)
     return {"item_id": params["item_id"], "images": params["images"]} if found else None
 
 
