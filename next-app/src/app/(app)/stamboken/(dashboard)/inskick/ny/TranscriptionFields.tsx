@@ -73,7 +73,7 @@ export function TranscriptionFields({
     text: string | undefined,
     change: (t: string) => void,
   ) => (
-    <label className={styles.readField}>
+    <label key={name} className={styles.readField}>
       <span className="sb-label">{caption}</span>
       <input
         className="sb-input"
