@@ -320,9 +320,17 @@ class TestTranscription(InboxTest):
             json.dumps({"0": {"namn": "x" * 61}}),
             json.dumps({"0": {"namn": 5}}),
             json.dumps({"0": "Lotta"}),
+            json.dumps({"²": {"namn": "x"}}),  # isdigit but not a number
+            json.dumps({"0": {"namn": "x"}, "00": {"namn": "y"}}),  # the same file twice
         ):
             self.assertEqual(self.upload(transcription=bad).status_code, 400, bad)
         self.assertEqual(db.InboxItem.select().count(), 0)
+
+    def test_a_lone_surrogate_is_dropped_not_a_500(self):
+        self.login("owner")
+        resp = self.upload(transcription='{"0": {"namn": "Lo\\ud800tta"}}')
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(db.InboxDocument.get().transcription, {"namn": "Lotta"})
 
     def test_only_known_fields_are_kept(self):
         self.login("owner")

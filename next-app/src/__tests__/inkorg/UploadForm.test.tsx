@@ -455,6 +455,33 @@ describe("UploadForm", () => {
       });
     });
 
+    it("follows the new photo when a blurry one is retaken", async () => {
+      uploadIntyg
+        .mockResolvedValueOnce({
+          ok: false,
+          error: "Bilden kan vara svår att läsa.",
+          warnings: [{ file: 0, page: null, warnings: ["suddig"] }],
+        })
+        .mockResolvedValueOnce({ ok: true, documents: [], itemId: 13 });
+      render(<UploadForm herds={["G9001"]} />);
+      pick();
+      fireEvent.change(
+        screen.getByLabelText("Namn", { selector: "[name=namn]" }),
+        {
+          target: { value: "Lotta" },
+        },
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Ta om" }));
+      pick(); // the new photo
+      fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalledTimes(2));
+      const fd = uploadIntyg.mock.calls[1][0] as FormData;
+      expect(JSON.parse(fd.get("transcription") as string)).toEqual({
+        "0": { namn: "Lotta" },
+      });
+    });
+
     it("is not offered, and not sent, when the sender works the item herself", async () => {
       uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
       render(<UploadForm herds={["G9001"]} onSent={async () => {}} />);

@@ -25,7 +25,7 @@ def _texts(value, keys):
             continue
         if not isinstance(text, str) or len(text) > MAX_TEXT:
             raise TranscriptionError(f"Fältet {key} är för långt eller inte text.")
-        if text := mask_cut(text.replace("\x00", "").strip(), MAX_TEXT):
+        if text := mask_cut(text.replace("\x00", "").encode("utf-8", "ignore").decode().strip(), MAX_TEXT):
             texts[key] = text
     return texts
 
@@ -51,10 +51,10 @@ def by_file(raw, files):
         raise TranscriptionError("Avskriften ska höra till en bild.")
     cleaned = {}
     for key, reading in value.items():
-        if not key.isdigit() or int(key) >= files:
+        if not (key.isascii() and key.isdecimal()) or int(key) >= files or int(key) in cleaned:
             raise TranscriptionError("Avskriften hör till en bild som inte skickades.")
-        if (reading := clean(reading)) is not None:
-            cleaned[int(key)] = reading
+        cleaned[int(key)] = clean(reading)
+    cleaned = {index: reading for index, reading in cleaned.items() if reading is not None}
     return cleaned
 
 

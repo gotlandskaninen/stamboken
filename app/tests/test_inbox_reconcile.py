@@ -285,6 +285,13 @@ class TestGenebankScope(ReconcileTest):
         self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "används redan"))
         self.assertNotIn("M9005", " ".join(self.texts(answer)))
 
+    def test_a_transcribed_certificate_in_another_genebank_is_not_named(self):  # #463
+        db.Individual.update(certificate="SYN-999").where(db.Individual.number == "M9005-2399").execute()
+        proposal = inbox_proposal.build_proposal({"intygsnummer": "SYN-999"}, self.queue_item.genebank_id)
+        text = " ".join(check["text"] for check in proposal["checks"])
+        self.assertIn("används redan", text)
+        self.assertNotIn("M9005", text)
+
     def test_an_item_without_a_genebank_searches_the_one_its_letter_names(self):
         db.InboxItem.update(genebank=None).where(db.InboxItem.id == self.queue_item.id).execute()
         self.assertEqual(self.row(self.answer(), "mother"), ("stammer", "G9001-2211 Mira"))

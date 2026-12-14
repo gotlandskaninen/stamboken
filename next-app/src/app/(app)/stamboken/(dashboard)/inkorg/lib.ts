@@ -215,11 +215,16 @@ export function compareTranscription(
   differences: { label: string; written: string; read: string }[];
 } | null {
   if (!reading) return null;
-  const written = initialCertForm(transcription);
-  const read = initialCertForm(reading);
-  const differences = COMPARED.filter(
-    ([key]) => written[key].trim() !== "" && written[key] !== read[key],
-  ).map(([key, label]) => ({ label, written: written[key], read: read[key] }));
+  // The value, else what was read when the register could not confirm it: a field the sender wrote is never skipped.
+  const text = (p: Proposal, key: string) => {
+    const f = p.fields[key];
+    return String(f?.value ?? f?.read ?? "").trim();
+  };
+  const differences = COMPARED.map(([key, label]) => ({
+    label,
+    written: text(transcription, key),
+    read: text(reading, key),
+  })).filter((d) => d.written !== "" && d.written !== d.read);
   return { same: differences.length === 0, differences };
 }
 

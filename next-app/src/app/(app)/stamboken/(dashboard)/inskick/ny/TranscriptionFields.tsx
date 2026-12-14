@@ -52,11 +52,13 @@ export function cleanReading(r: Reading | undefined): Reading | null {
  */
 export function TranscriptionFields({
   label,
+  pdf,
   value,
   onChange,
   disabled,
 }: {
   label: string;
+  pdf: boolean;
   value: Reading | undefined;
   onChange: (next: Reading) => void;
   disabled: boolean;
@@ -89,8 +91,9 @@ export function TranscriptionFields({
       <p className={styles.help}>
         Skriv det du ser på intyget för {label}. Du kan hoppa över det: den som
         lägger in kaninen jämför med bilden.
+        {pdf && " Har PDF:en flera intyg gäller avskriften det första."}
       </p>
-      <div className={styles.readGrid}>
+      <div className={styles.readGrid} role="group" aria-label={label}>
         {OWN.map(([key, caption]) =>
           input(`${key}`, caption, value?.[key] as string | undefined, (t) =>
             set(key, t),
@@ -99,7 +102,9 @@ export function TranscriptionFields({
       </div>
       {(["far", "mor"] as const).map((parent) => (
         <fieldset key={parent} className={styles.readParent}>
-          <legend>{parent === "far" ? "Far" : "Mor"}</legend>
+          <legend>
+            {parent === "far" ? "Far" : "Mor"} på {label}
+          </legend>
           <div className={styles.readGrid}>
             {PARENT.map(([key, caption]) =>
               input(`${parent}-${key}`, caption, value?.[parent]?.[key], (t) =>

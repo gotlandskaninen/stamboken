@@ -1576,6 +1576,59 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the transcription when the image reading arrives after it, and offers the reading", () => {
+    const waiting = doc({
+      proposal: null,
+      interpretation_status: "vantar",
+      transcription_proposal: WRITTEN,
+    });
+    const { rerender } = show(waiting);
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(input("Namn")).toHaveValue("Lotta");
+    const read: Proposal = {
+      fields: { name: { value: "Lena", source: "läst", read: "Lena" } },
+      checks: [],
+    };
+    rerender(
+      <CertificateForm
+        itemId={12}
+        doc={{ ...waiting, proposal: read, interpretation_status: "klar" }}
+        colors={[]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    expect(input("Namn")).toHaveValue("Lotta");
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i det inlästa" }));
+    expect(input("Namn")).toHaveValue("Lena");
+  });
+
+  it("applies only the fields the sender wrote, and keeps the rest of the form", () => {
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    type("Färg", "viltgrå");
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(input("Namn")).toHaveValue("Lotta");
+    expect(input("Färg")).toHaveValue("viltgrå");
+  });
+
+  it("never says Samma for a field the sender wrote that the reading could not confirm", () => {
+    const written: Proposal = {
+      fields: { mother: { value: null, source: "osäker", read: "G1-2211" } },
+      checks: [],
+    };
+    const reading: Proposal = { fields: {}, checks: [] };
+    show(doc({ proposal: reading, transcription_proposal: written }));
+    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
+    expect(screen.getByText(/Mor: avskriften G1-2211/)).toBeInTheDocument();
+  });
+
   it("shows nothing when there is no transcription", () => {
     show(doc());
     expect(screen.queryByText(/har skrivit av det/)).toBeNull();

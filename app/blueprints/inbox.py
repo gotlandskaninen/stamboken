@@ -340,6 +340,8 @@ def upload():
             for result, document in zip(results, documents, strict=True):
                 first.setdefault(result["file"], document)
             for index, reading in transcribed.items():
+                if index not in first:  # a PDF with no page made no document
+                    continue
                 first[index].transcription = reading
                 first[index].transcription_proposal = transcription.propose(reading, item)
                 first[index].save(only=[InboxDocument.transcription, InboxDocument.transcription_proposal])
@@ -700,7 +702,7 @@ def update_document(item_id, document_id):
     def action(item):
         document = inbox.document_of(item, document_id)
         inbox.update_document(item, document, current_user, body)
-        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document])[0]})
+        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]})
 
     return _locked(item_id, action)
 
@@ -713,7 +715,7 @@ def reinterpret(item_id, document_id):
     def action(item):
         document = inbox.document_of(item, document_id)
         inbox.reinterpret(item, document, current_user)
-        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document])[0]})
+        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]})
 
     return _locked(item_id, action)
 
@@ -757,7 +759,7 @@ def check_report_photo(item_id, document_id):
     def action(item):
         document = inbox.document_of(item, document_id)
         inbox.check_report_photo(item, document, current_user, _body().get("outcome"))
-        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], True)[0]})
+        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], True, current_user)[0]})
 
     return _locked(item_id, action)
 
@@ -1098,7 +1100,7 @@ def _assign_certificate(body, user, grant, document):
 
 def _with_item(body_and_individual, item, document):
     body, _ = body_and_individual
-    return {**body, "item": inbox.items_json([item])[0], "document": inbox.documents_json([document])[0]}
+    return {**body, "item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]}
 
 
 def _save(item_id, document_id, body, user):
@@ -1348,7 +1350,7 @@ def transfer(item_id, document_id):
                 "individual": Individual.get_by_id(individual.id).as_dict(),
                 "herd_tracking_id": row.id,
                 "item": inbox.items_json([item])[0],
-                "document": inbox.documents_json([document])[0],
+                "document": inbox.documents_json([document], user=current_user)[0],
             }
     except _Refused as refused:
         return _placed(refused.response)
@@ -1403,7 +1405,7 @@ def confirm_mask(item_id, document_id):
                 body.get("seen_cert_format", ...),
             )
         ]
-        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document])[0]})
+        return jsonify({"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]})
 
     answer = _locked(item_id, action)
     # The copy it replaced, once the new one is committed. The commit decides the answer: a file left behind is
@@ -1429,7 +1431,7 @@ def erase_original(item_id, document_id):
             paths = inbox_purge.erase_document(item, inbox.document_of(item, document_id), current_user)
             item = InboxItem.get_by_id(item_id)
             document = inbox.document_of(item, document_id)
-            answer = {"item": inbox.items_json([item])[0], "document": inbox.documents_json([document])[0]}
+            answer = {"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], user=current_user)[0]}
     except inbox.InboxError as exc:
         return problem(exc.status, exc.title, exc.detail)
     inbox_purge.remove_originals(paths)

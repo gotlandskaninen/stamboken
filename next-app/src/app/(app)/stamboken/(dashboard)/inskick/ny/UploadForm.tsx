@@ -131,6 +131,7 @@ export function UploadForm({
   const [message, setMessage] = useState("");
   // What the sender read off each picture, kept with the File so it follows a removal.
   const [reads, setReads] = useState<Map<File, Reading>>(new Map());
+  const carried = useRef<Reading | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Warnings per index in `files`, from the API's 409.
   const [warnings, setWarnings] = useState<Record<number, string[]> | null>(
@@ -142,6 +143,11 @@ export function UploadForm({
   // `picked` is a copy: the input's FileList is live and is emptied when its value is reset.
   const addFiles = (picked: File[]) => {
     if (picked.length === 0) return;
+    if (carried.current) {
+      const kept = carried.current;
+      setReads((m) => new Map(m).set(picked[0], kept));
+    }
+    carried.current = null;
     // The server refuses a whole submission of more than MAX_FILES files.
     const room = Math.max(0, MAX_FILES - files.length);
     setFiles((f) => [
@@ -163,6 +169,7 @@ export function UploadForm({
   };
   // "Ta om": drop the blurry photo and open the camera for a new one.
   const retake = (i: number) => {
+    carried.current = reads.get(files[i]) ?? null; // what was written follows the new photo
     removeFile(i);
     inputRef.current?.click();
   };
@@ -402,6 +409,7 @@ export function UploadForm({
                 {!onSent && (
                   <TranscriptionFields
                     label={label}
+                    pdf={f.type === "application/pdf"}
                     value={reads.get(f)}
                     disabled={pending}
                     onChange={(next) =>

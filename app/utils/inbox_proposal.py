@@ -476,8 +476,8 @@ def _litter_counts(raw, struck, litter, fields, checks):
         checks.append(_check(False, "Fler levande efter 6 veckor än födda i kullen."))
 
 
-def _certificate(raw, struck, rabbit, fields, checks):
-    """The certificate number: free, or already the rabbit's (rule 5)."""
+def _certificate(registry, raw, struck, rabbit, fields, checks):
+    """The certificate number: free, or already the rabbit's (rule 5). A holder in another genebank is not named."""
     text = _text(raw.get("intygsnummer"))
     number = re.sub(r"\s", "", text)
     if not number:
@@ -492,7 +492,10 @@ def _certificate(raw, struck, rabbit, fields, checks):
     else:
         # No `registry`: the other rabbit's number is not the registry's value of this field; the check names it.
         fields["paper_certificate"] = _field(DEVIATES, read=text)
-        checks.append(_check(False, f"Intygsnumret {number} finns redan på {holder.number}."))
+        named = registry._rabbits(Individual.id == holder.id).exists()  # pylint: disable=protected-access
+        checks.append(
+            _check(False, f"Intygsnumret {number} finns redan på {holder.number}." if named else f"Intygsnumret {number} används redan.")
+        )
 
 
 def _plain_fields(registry, raw, struck, fields):
@@ -564,7 +567,7 @@ def _existing(registry, raw, struck, rabbit, own_text, swapped, rows=True):
     fields["paper_number"] = _field(source, rabbit.number, read=own_text, registry=registry_number)
     if rabbit.certificate and rabbit.certificate != re.sub(r"\s", "", _text(raw.get("intygsnummer"))):
         checks.append(_check(False, f"{rabbit.number} har redan intyg {rabbit.certificate} i Stamboken."))
-    _certificate(raw, struck, rabbit, fields, checks)
+    _certificate(registry, raw, struck, rabbit, fields, checks)
     if not rows:  # a report photo: _registered sets the fields itself
         return {"fields": fields, "checks": checks}
     # The rest of the paper beside the rabbit, so the handler sees every row read and compared.
@@ -658,7 +661,7 @@ def _registered(registry, raw, struck, rabbit):
     fields = {}
     _number_beside(registry, fields, "paper_number", own_text, own, rabbit)
     _beside(registry, raw, struck, rabbit, litter, fields)
-    _certificate(raw, struck, rabbit, fields, [])  # its checks are among _existing's
+    _certificate(registry, raw, struck, rabbit, fields, [])  # its checks are among _existing's
     field = fields.get("paper_certificate")
     if field and field["value"] is not None and rabbit.certificate and field["value"] != rabbit.certificate:
         fields["paper_certificate"] = _field(DEVIATES, read=field.get("read"), registry=rabbit.certificate)
@@ -826,6 +829,6 @@ def _proposal(registry, raw, struck, herd_id, registered):
         checks.append(_check(None, "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum."))
 
     _litter_counts(raw, struck, litter, fields, checks)
-    _certificate(raw, struck, None, fields, checks)
+    _certificate(registry, raw, struck, None, fields, checks)
     _plain_fields(registry, raw, struck, fields)
     return {"fields": fields, "checks": checks}

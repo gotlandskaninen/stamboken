@@ -137,6 +137,11 @@ export function CertificateForm({
   const env = useMode();
   const latest = shownProposal(doc);
   const [applied, setApplied] = useState(latest !== null);
+  // What the form was last filled from: the sender's transcription must not be replaced by a reading that arrives
+  // later, and the reading stays on offer.
+  const [filledFrom, setFilledFrom] = useState<"reading" | "transcription">(
+    "reading",
+  );
   const [touched, setTouched] = useState(false);
   const [mode, setModeState] = useState<SaveMode>(() =>
     initialSaveMode(latest),
@@ -171,7 +176,8 @@ export function CertificateForm({
     if (key in grandparents) setGrandparents((g) => ({ ...g, [key]: value }));
     else setForm((f) => ({ ...f, [key]: value }));
   };
-  const fill = (p: Proposal) => {
+  const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
+    setFilledFrom(from);
     setVersion((v) => v + 1);
     setForm(initialCertForm(p));
     setGrandparents(initialGrandparents(p));
@@ -290,7 +296,7 @@ export function CertificateForm({
             " Be uppfödaren om ett större foto, skriv av fälten, eller klicka Tolka igen för att tolka det ändå."}
         </p>
       )}
-      {latest && !applied && !buying && (
+      {latest && (!applied || filledFrom === "transcription") && !buying && (
         <p className={styles.note}>
           Bildtolkningen har läst fotot.{" "}
           <button
@@ -306,10 +312,30 @@ export function CertificateForm({
         <TranscriptionNote
           proposal={doc.transcription_proposal}
           reading={latest}
-          onFill={() => fill(doc.transcription_proposal!)}
+          onFill={() => {
+            // An edit of the form: only the fields the sender wrote replace what is there.
+            setTouched(true);
+            setVersion((v) => v + 1);
+            setFilledFrom("transcription");
+            const written = initialCertForm(doc.transcription_proposal ?? null);
+            setForm((f) => ({
+              ...f,
+              ...Object.fromEntries(
+                Object.entries(written).filter(([, v]) => v !== ""),
+              ),
+            }));
+          }}
         />
       )}
-      {latest && applied && !buying && (
+      {doc.transcription_proposal &&
+        filledFrom === "transcription" &&
+        !buying && (
+          <p className={styles.note}>
+            Formuläret har avskriften. Jämför varje rad med fotot innan du
+            sparar.
+          </p>
+        )}
+      {latest && applied && filledFrom === "reading" && !buying && (
         <p className={styles.note}>
           Jämför varje rad med fotot innan du sparar. Rader där tolkningen var
           osäker eller där pappret avviker från registret är tomma: skriv av dem
