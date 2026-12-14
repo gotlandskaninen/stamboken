@@ -10,6 +10,11 @@ import { useSnackbar } from "@/components/SnackbarProvider";
 import { warningText } from "@/lib/inkorg";
 import { uploadIntyg } from "./actions";
 import { prepare } from "./prepare";
+import {
+  TranscriptionFields,
+  cleanReading,
+  type Reading,
+} from "./TranscriptionFields";
 import styles from "../inskick.module.css";
 
 // nginx cuts the request at 50 MiB on the upload pages only (inskick/ny and registrera, a location in nginx/production/*.conf),
@@ -124,6 +129,8 @@ export function UploadForm({
   const [missing, setMissing] = useState<"herd" | "files" | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [message, setMessage] = useState("");
+  // What the sender read off each picture, kept with the File so it follows a removal.
+  const [reads, setReads] = useState<Map<File, Reading>>(new Map());
   const [error, setError] = useState<string | null>(null);
   // Warnings per index in `files`, from the API's 409.
   const [warnings, setWarnings] = useState<Record<number, string[]> | null>(
@@ -183,6 +190,16 @@ export function UploadForm({
     prepared.forEach((f) => fd.append("files", f));
     if (message.trim()) fd.set("message", message.trim());
     if (onSent) fd.set("take", "1");
+    // The inbox worker fills in the form herself, so only a sender's own submission carries a reading.
+    if (!onSent) {
+      const written: Record<number, Reading> = {};
+      files.forEach((f, i) => {
+        const r = cleanReading(reads.get(f));
+        if (r) written[i] = r;
+      });
+      if (Object.keys(written).length)
+        fd.set("transcription", JSON.stringify(written));
+    }
     return fd;
   };
 
@@ -382,6 +399,16 @@ export function UploadForm({
                     </button>
                   </span>
                 </div>
+                {!onSent && (
+                  <TranscriptionFields
+                    label={label}
+                    value={reads.get(f)}
+                    disabled={pending}
+                    onChange={(next) =>
+                      setReads((m) => new Map(m).set(f, next))
+                    }
+                  />
+                )}
                 {warnings?.[i]?.map((w) => (
                   <p key={w} className={styles.warn}>
                     {warningText(w)}

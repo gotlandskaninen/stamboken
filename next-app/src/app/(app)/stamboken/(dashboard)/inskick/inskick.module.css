@@ -138,3 +138,32 @@
 .target:target {
   outline: 2px solid var(--sb-skog);
 }
+
+.read {
+  margin-top: 0.25rem;
+}
+
+.read summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.readGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.5rem;
+}
+
+.readField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.readParent {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+}
