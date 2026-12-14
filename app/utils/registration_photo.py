@@ -1,13 +1,15 @@
 """
 The registration dialog's photo of the paper certificate (#463): one enforcement point for POST /v2/individual and
 POST /v2/bunny/<id>/promote. A member registering from paper attaches a photo (…/intygsfoto, a held `kontroll` item)
-and ticks that the data matches the paper; the registration binds it. Staff (admin, the genebank's manager) may
-register without one, as before; only they may give a reason for it (#334), which is then recorded.
+and ticks that the data matches the paper; the registration binds it, with her note on what does not match. Staff
+(admin, the genebank's manager) may register without one, as before; only they may give a reason for it (#334), which
+is then recorded.
 """
 
 from types import SimpleNamespace
 
 import utils.inbox as inbox
+import utils.inbox_transcription as transcription
 from utils.arsrapport import PHOTO_GONE, ArsrapportError, report_photo_document
 from utils.database import InboxItem
 from utils.herd_tracking import HerdTrackingInvalid, reject_contact_details
@@ -21,6 +23,7 @@ NOT_ATTESTED = "Kryssa i att uppgifterna stämmer med pappersintyget."
 PHOTO_ONLY_PAPER = "Ett foto av pappersintyget hör bara till en registrering från pappersintyg."
 REASON_STAFF_ONLY = "Bara genbanksansvarig och admin kan registrera utan foto."
 PHOTO_OR_REASON = "Skicka antingen ett foto av intyget eller ett skäl till att det saknas, inte båda."
+NOTE_WITHOUT_PHOTO = "Det som inte stämmer skrivs till fotot av pappersintyget."
 
 
 def _reason(body):
@@ -40,6 +43,21 @@ def _reason(body):
     return reason
 
 
+def _note(body):
+    """
+    The `photo_note` of a request body (popped): what the member says does not match and what is right, kept as
+    the upload's transcription keeps its note (masked, at most MAX_NOTE characters), or None when there is none.
+    """
+    note = body.pop("photo_note", None)
+    if note is None:
+        return None
+    try:
+        return transcription.clean({transcription.NOTE: note})
+    except transcription.TranscriptionError:
+        detail = f"Skriv det som inte stämmer med högst {transcription.MAX_NOTE} tecken."
+        raise RosterActionError(400, "Bad Request", detail, field="photo_note") from None
+
+
 def _photo_error(status, detail, field="photo"):
     return RosterActionError(
         status, {400: "Bad Request", 403: "Forbidden", 409: "Conflict"}[status], detail, field=field
@@ -48,11 +66,13 @@ def _photo_error(status, detail, field="photo"):
 
 def registration_photo(user, body):
     """
-    Pops photo_item_id, attested and without_photo_reason from `body` and returns the `created(individual)` for
-    register_rabbit. Call it inside the registration's own transaction: the photo item is locked here, before the
-    litter's rows. Every rule runs in `created`, which a replay of a known registration_key never reaches.
+    Pops photo_item_id, attested, photo_note and without_photo_reason from `body` and returns the
+    `created(individual)` for register_rabbit. Call it inside the registration's own transaction: the photo item is
+    locked here, before the litter's rows. Every rule runs in `created`, which a replay of a known registration_key
+    never reaches.
     """
     reason = _reason(body)
+    note = _note(body)
     photo_item_id, attested = body.pop("photo_item_id", None), body.pop("attested", None)
     paper = body.get("certificate_type") == "paper"
     item = None
@@ -72,6 +92,7 @@ def registration_photo(user, body):
         if item.herd_id != herd.id:  # Lägg till kanin from a mother in another of the member's herds
             InboxItem.update(herd=herd.id, genebank=herd.genebank_id).where(InboxItem.id == item.id).execute()
             item.herd_id, item.genebank_id = herd.id, herd.genebank_id
+        document.transcription = note  # saved with the binding: the one who checks the photo reads it there
         inbox.bind_report_photo(item, document, user, individual, paper_number=body.get("paper_number"), attested=True)
 
     def created(individual):
@@ -82,6 +103,8 @@ def registration_photo(user, body):
             if not staff:
                 raise _photo_error(403, REASON_STAFF_ONLY, "without_photo_reason")
             record_without_photo(individual, user.id, reason)
+        if note is not None and photo_item_id is None:
+            raise _photo_error(400, NOTE_WITHOUT_PHOTO, "photo_note")
         if photo_item_id is None:
             if paper and not staff:
                 raise _photo_error(400, PHOTO_MISSING)

@@ -1457,6 +1457,22 @@ describe("ReportPhotoCheck's buttons", () => {
     expect(actions.checkReportPhoto).not.toHaveBeenCalled();
   });
 
+  it("shows what the member wrote does not match beside the comparison (#463)", () => {
+    const noted = photoItem();
+    noted.documents[0] = {
+      ...noted.documents[0],
+      transcription: { anteckning: "Farfar står fel på intyget." },
+    };
+    render(view(noted));
+    expect(
+      screen.getByText("Uppfödaren skriver att något inte stämmer:"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Farfar står fel på intyget.")).toBeInTheDocument();
+    cleanup();
+    render(view(photoItem()));
+    expect(screen.queryByText(/Uppfödaren skriver/)).toBeNull();
+  });
+
   it("Kontrollera igen in the masking brings the comparison back for a new outcome", async () => {
     const checkReportPhoto = vi.mocked(actions.checkReportPhoto);
     checkReportPhoto.mockResolvedValue({ ok: true, data: {} });

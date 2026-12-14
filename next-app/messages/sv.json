@@ -716,6 +716,8 @@
     "photoNote": "Fotot går till genbanksansvarig, som kontrollerar intyget. Kan du inte fotografera intyget? Skicka det med post.",
     "attested": "Uppgifterna jag har fyllt i stämmer med pappersintyget",
     "attestedFirst": "Bekräfta att uppgifterna stämmer med pappersintyget.",
+    "mismatch": "Stämmer något inte? (frivilligt)",
+    "mismatchHelp": "Skriv vad som är fel och vad som är rätt, på intyget eller i Stamboken. Till exempel: Farfar står fel på intyget, det ska vara G1274-2401.",
     "certificate": "Intyg",
     "certificatePaper": "Papper",
     "certificateDigital": "Digitalt",

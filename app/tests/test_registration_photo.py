@@ -197,3 +197,28 @@ class PhotoTest(ShortcutMixin, InboxTest):
         self.assertEqual(response.status_code, 400, response.get_json())
         self.assertEqual(response.get_json()["field"], "without_photo_reason")
         self.assertEqual(self._written(), before)
+
+    def test_what_does_not_match_goes_with_the_photo_to_the_one_who_checks_it(self):
+        self.login("owner")
+        note = "Farfar står fel på intyget, det ska vara G1-2401."
+        response = self.client.post(URL, json=self.held(photo_note=f" {note} "))
+        self.assertEqual(response.status_code, 201, response.get_json())
+        (document,) = db.InboxItem.get_by_id(self._item()).documents
+        self.assertEqual((document.transcription, document.transcription_proposal), ({"anteckning": note}, None))
+        self.login("man")
+        shown = self.client.get(f"/api/v2/inkorg/{document.item_id}").get_json()["documents"][0]
+        self.assertEqual(shown["transcription"], {"anteckning": note})
+
+    def test_a_note_without_a_photo_or_too_long_is_refused(self):
+        self.login("man")  # staff: a paper without a photo is allowed, a note to no photo is not
+        before = self._written()
+        response = self.client.post(URL, json=self._body(photo_note="Farfar står fel."))
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertEqual(response.get_json()["field"], "photo_note")
+        response = self.client.post(URL, json=self.held(photo_note="x" * 501))
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertEqual(response.get_json()["field"], "photo_note")
+        self.assertEqual(self._written(), before)
+
+    def _item(self):
+        return db.InboxItem.select().where(db.InboxItem.kind == "kontroll").get().id

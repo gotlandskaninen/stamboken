@@ -661,6 +661,8 @@
     "photoNote": "Das Foto geht an die Genbank-Verantwortlichen, die das Zertifikat prüfen. Sie können es nicht fotografieren? Schicken Sie es per Post.",
     "attested": "Meine Angaben stimmen mit dem Papierzertifikat überein",
     "attestedFirst": "Bestätigen Sie, dass Ihre Angaben mit dem Papierzertifikat übereinstimmen.",
+    "mismatch": "Stimmt etwas nicht? (optional)",
+    "mismatchHelp": "Schreiben Sie, was falsch ist und was richtig ist, auf dem Zertifikat oder in Stamboken. Zum Beispiel: Der Großvater väterlicherseits ist auf dem Zertifikat falsch, richtig ist G1274-2401.",
     "certificate": "Zertifikat",
     "certificatePaper": "Papier",
     "certificateDigital": "Digital",

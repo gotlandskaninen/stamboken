@@ -511,8 +511,10 @@ varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
      [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
      Fotografera också pappersintyget med **Ta foto av intyget** (eller **Välj en fil**)
      och bocka i **Uppgifterna jag har fyllt i stämmer med pappersintyget**; utan
-     foto och bock kan du inte registrera. Genbanksansvarig kontrollerar intyget mot
-     fotot, och kopian visas på kaninen när kontrollen är gjord. Kan du inte
+     foto och bock kan du inte registrera. Står något fel på intyget eller i Stamboken,
+     till exempel farfar, skriver du i **Stämmer något inte?** vad som är fel och vad som
+     är rätt. Genbanksansvarig kontrollerar intyget mot fotot, läser det du skrev, och
+     kopian visas på kaninen när kontrollen är gjord. Kan du inte
      fotografera intyget skickar du det med post.
 5. Saknar kullen uppgift om antal levande vid sex veckor visas fältet **Levande i
    kullen efter 6 veckor**, och saknas antal födda visas **Antal födda**. Fyll i dem;
@@ -579,8 +581,10 @@ utfärdas det direkt.
    skriver du numret från det tryckta intyget i **Intygsnummer** och individnumret som
    står på pappret i **Individnummer på pappret**.
    Fotografera pappersintyget med **Ta foto av intyget** och bocka i **Uppgifterna jag
-   har fyllt i stämmer med pappersintyget**. Genbanksansvarig kontrollerar intyget mot
-   fotot, och kopian visas på kaninen när kontrollen är gjord.
+   har fyllt i stämmer med pappersintyget**. Står något fel på intyget eller i
+   Stamboken skriver du i **Stämmer något inte?** vad som är fel och vad som är rätt.
+   Genbanksansvarig kontrollerar intyget mot fotot, läser det du skrev, och kopian visas
+   på kaninen när kontrollen är gjord.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
 7. Klicka **Visa intyg** för att öppna PDF:en, **Visa kanin** för kaninens sida eller
    **Lägg till en till i kullen** för ett syskon.

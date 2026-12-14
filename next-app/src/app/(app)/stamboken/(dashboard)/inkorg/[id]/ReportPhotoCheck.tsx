@@ -71,6 +71,7 @@ export function ReportPhotoCheck({
   const digital = DIGITAL_FORMATS.includes(doc.cert_format ?? "");
   const fields = doc.proposal?.fields ?? {};
   const number = String(registered.paper_number ?? "");
+  const note = doc.transcription?.anteckning; // what the member wrote does not match (#463)
   return (
     <div className={styles.card}>
       <h2 className={styles.cardTitle}>Intyget mot registreringen</h2>
@@ -82,6 +83,12 @@ export function ReportPhotoCheck({
         från fotot av intyget. Jämför fotot och tolkningen med det som
         registrerades.
       </p>
+      {typeof note === "string" && note && (
+        <div className={styles.note}>
+          <p>Uppfödaren skriver att något inte stämmer:</p>
+          <blockquote className={styles.senderNote}>{note}</blockquote>
+        </div>
+      )}
       {doc.interpretation_status === "vantar" && (
         <p className={styles.muted}>
           Fotot tolkas. Tolkningen kommer om några minuter; ladda om sidan då.
