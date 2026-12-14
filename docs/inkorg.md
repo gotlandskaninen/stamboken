@@ -349,7 +349,7 @@ dokumentet. Andra poster har inte nyckeln.
   som `build_proposal` gör av det, med samma form som `proposal`. Förslaget byggs om när handläggaren väljer
   besättning, och båda töms när originalet gallras. Arbetsvyn visar dem bredvid tolkningens förslag med knappen
   "Fyll i avskriften"; skillnader visas, och är de lika står bara "Samma i avskriften och bildtolkningen":
-  två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. Visas inte i Registrera kanin (`take`).
+  två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. `transcription_proposal` är `null` för den som arbetar i kön men inte i postens genbank, eftersom förslaget visar vilka kaniner som finns i registret. Visas inte i Registrera kanin (`take`).
 - `interpretation_status`: bildtolkningen av fotot, se [Tolkning](#tolkning). `av` (tolkningen är
   avstängd, eller dokumentet är inget intyg), `vantar` (i kö), `klar` (förslaget finns),
   `misslyckad` (två försök gick fel, eller svaret kapades; handläggaren skriver av fälten själv) eller `for_litet`

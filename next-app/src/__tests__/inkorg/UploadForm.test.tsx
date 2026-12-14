@@ -472,14 +472,44 @@ describe("UploadForm", () => {
         },
       );
       fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
-      fireEvent.click(await screen.findByRole("button", { name: "Ta om" }));
+      const retake = await screen.findByRole("button", { name: "Ta om" });
+      await waitFor(() => expect(retake).toBeEnabled());
+      fireEvent.click(retake);
       pick(); // the new photo
       fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
       await waitFor(() => expect(uploadIntyg).toHaveBeenCalledTimes(2));
       const fd = uploadIntyg.mock.calls[1][0] as FormData;
+      expect(fd.getAll("files")).toHaveLength(1);
       expect(JSON.parse(fd.get("transcription") as string)).toEqual({
         "0": { namn: "Lotta" },
       });
+    });
+
+    it("hands nothing on after a cancelled retake", async () => {
+      uploadIntyg
+        .mockResolvedValueOnce({
+          ok: false,
+          error: "Bilden kan vara svår att läsa.",
+          warnings: [{ file: 0, page: null, warnings: ["suddig"] }],
+        })
+        .mockResolvedValueOnce({ ok: true, documents: [], itemId: 13 });
+      render(<UploadForm herds={["G9001"]} />);
+      pick();
+      fireEvent.change(
+        screen.getByLabelText("Namn", { selector: "[name=namn]" }),
+        { target: { value: "Lotta" } },
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+      const retake = await screen.findByRole("button", { name: "Ta om" });
+      await waitFor(() => expect(retake).toBeEnabled());
+      fireEvent.click(retake);
+      fireEvent(screen.getByTestId("inskick-files"), new Event("cancel")); // no new photo
+      pick(); // an ordinary add
+      fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalledTimes(2));
+      const fd = uploadIntyg.mock.calls[1][0] as FormData;
+      expect(fd.getAll("files")).toHaveLength(1);
+      expect(fd.has("transcription")).toBe(false);
     });
 
     it("is not offered, and not sent, when the sender works the item herself", async () => {

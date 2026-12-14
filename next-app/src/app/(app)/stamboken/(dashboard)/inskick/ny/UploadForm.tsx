@@ -132,6 +132,15 @@ export function UploadForm({
   // What the sender read off each picture, kept with the File so it follows a removal.
   const [reads, setReads] = useState<Map<File, Reading>>(new Map());
   const carried = useRef<Reading | null>(null);
+  // A cancelled retake leaves no transcription to hand on to the next file.
+  useEffect(() => {
+    const input = inputRef.current;
+    const drop = () => {
+      carried.current = null;
+    };
+    input?.addEventListener("cancel", drop);
+    return () => input?.removeEventListener("cancel", drop);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   // Warnings per index in `files`, from the API's 409.
   const [warnings, setWarnings] = useState<Record<number, string[]> | null>(
@@ -433,7 +442,10 @@ export function UploadForm({
             // The files of a running send are fixed: a photo added now would never be sent.
             disabled={pending || files.length >= MAX_FILES}
             aria-describedby={files.length > 0 ? "inskick-hint" : undefined}
-            onClick={() => inputRef.current?.click()}
+            onClick={() => {
+              carried.current = null;
+              inputRef.current?.click();
+            }}
           >
             {files.length > 0
               ? "Lägg till fler bilder"

@@ -12,6 +12,7 @@ import { reconcileDocument, saveCertificate, trySave } from "../actions";
 import {
   buildSavePayload,
   compareTranscription,
+  enteredKeys,
   DIGITAL_FORMATS,
   initialCertForm,
   initialGrandparents,
@@ -313,16 +314,22 @@ export function CertificateForm({
           proposal={doc.transcription_proposal}
           reading={latest}
           onFill={() => {
-            // An edit of the form: only the fields the sender wrote replace what is there.
+            // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when
+            // the register could not confirm hers; the rest of the form stays.
+            const tp = doc.transcription_proposal ?? null;
+            const written = initialCertForm(tp);
+            const keys = enteredKeys(doc.transcription);
             setTouched(true);
             setVersion((v) => v + 1);
             setFilledFrom("transcription");
-            const written = initialCertForm(doc.transcription_proposal ?? null);
+            if (keys.includes("paper_number")) {
+              // The rabbit she names decides what is saved: a new rabbit, or the paper on one that exists.
+              setModeState(initialSaveMode(tp));
+              keys.push("individual");
+            }
             setForm((f) => ({
               ...f,
-              ...Object.fromEntries(
-                Object.entries(written).filter(([, v]) => v !== ""),
-              ),
+              ...Object.fromEntries(keys.map((k) => [k, written[k]])),
             }));
           }}
         />

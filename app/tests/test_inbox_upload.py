@@ -349,6 +349,10 @@ class TestTranscription(InboxTest):
         shown = self.client.get(f"/api/v2/inkorg/{item_id}").get_json()["documents"][0]
         self.assertEqual(shown["transcription"]["namn"], "Lotta")
         self.assertIn("fields", shown["transcription_proposal"])
+        self.login("mhjalp")  # works in the queue, but not in Gotland's genebank: the register's part stays out
+        viewed = self.client.get(f"/api/v2/inkorg/{item_id}").get_json()["documents"][0]
+        self.assertEqual(viewed["transcription"]["namn"], "Lotta")
+        self.assertIsNone(viewed["transcription_proposal"])
         inbox_purge = __import__("utils.inbox_purge", fromlist=["x"])
         with db.DB_PROXY.atomic():
             inbox_purge._null_originals(db.InboxDocument.item == item_id)  # pylint: disable=protected-access

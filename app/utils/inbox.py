@@ -1415,7 +1415,10 @@ def documents_json(documents, report=False, user=None):
             "interpretation_status": d.interpretation_status,
             "proposal": _proposal_shown(d, user, d.proposal),
             "transcription": d.transcription,
-            "transcription_proposal": _proposal_shown(d, user, d.transcription_proposal),
+            # the register's part of it only for those who work the genebank: it says which rabbits exist
+            "transcription_proposal": (
+                d.transcription_proposal if user is None or can_handle(user, d.item.genebank_id) else None
+            ),
             "individual": rabbits[d.individual_id].number if d.individual_id in rabbits else None,
             "individual_genebank_id": genebanks.get(d.individual_id),
             "herd_tracking_id": d.herd_tracking_id,
