@@ -244,7 +244,10 @@ export default function KaninerTab({
         >
           {t("addRabbit.shortcutButton")}
         </button>
-        <Link href="/stamboken/inskick/ny" className="sb-btn sb-btn-sm">
+        <Link
+          href={`/stamboken/inskick/ny?herd=${encodeURIComponent(herdNumber)}`}
+          className="sb-btn sb-btn-sm"
+        >
           Ladda upp intyg
         </Link>
       </div>

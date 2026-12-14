@@ -340,6 +340,13 @@ export default function OversiktTab({
             >
               Begär en kanin du har köpt
             </button>
+            <Link
+              href={`/stamboken/inskick/ny?herd=${encodeURIComponent(herdNumber)}`}
+              className="sb-btn sb-btn-secondary"
+              style={{ width: "100%", marginTop: 8 }}
+            >
+              Ladda upp intyg
+            </Link>
             {(saleRequests?.sent ?? []).map((r) => (
               <div key={r.id} className={styles["mb-todo"]}>
                 <p>

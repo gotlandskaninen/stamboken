@@ -17,6 +17,53 @@ import styles from "../inskick.module.css";
 const MAX_TOTAL = 48 * 1024 * 1024;
 // The server's limit for one file (MAX_FILE_SIZE in app/blueprints/uploads.py).
 const MAX_FILE = 25 * 1024 * 1024;
+// The server's limit on files per submission (MAX_FILES in app/blueprints/inbox.py).
+const MAX_FILES = 10;
+
+// The herd last used for a submission, so a member with several herds need not pick again.
+const LAST_HERD_KEY = "stamboken.inskick.herd";
+
+// Herd codes start with the genebank's letter: G Gotlandskanin, M Mellerudskanin.
+function herdLabel(h: string) {
+  const breed = h.startsWith("G")
+    ? "Gotlandskanin"
+    : h.startsWith("M")
+      ? "Mellerudskanin"
+      : null;
+  return breed ? `${h} – ${breed}` : h;
+}
+
+// "Bild 1", "PDF 2": how the list names file number `i`.
+function fileLabel(files: File[], i: number) {
+  const pdf = files[i].type === "application/pdf";
+  const n = files
+    .slice(0, i + 1)
+    .filter((x) => (x.type === "application/pdf") === pdf).length;
+  return `${pdf ? "PDF" : "Bild"} ${n}`;
+}
+
+// A small preview of a chosen picture. The object URL is freed when the row goes.
+function Thumb({ file }: { file: File }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file.type.startsWith("image/") || !URL.createObjectURL) return;
+    const u = URL.createObjectURL(file);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt=""
+      className={styles.thumb}
+      onError={() => setUrl(null)}
+    />
+  ) : (
+    <span className={styles.thumbBlank} aria-hidden />
+  );
+}
 
 /**
  * `herds` are the user's own. Someone who works in the queue may upload for
@@ -30,18 +77,51 @@ export function UploadForm({
   herdOptions,
   onSent,
   onPending,
+  intro,
+  initialHerd,
 }: {
   herds: string[];
   herdOptions?: GenebankHerd[];
   onSent?: (itemId: number | null) => Promise<void>;
   onPending?: (pending: boolean) => void;
+  // Say what the page is for, above the form (not in the demo, which keeps nothing).
+  intro?: boolean;
+  // The herd chosen on the page the member came from (?herd=), if it is one of `herds`.
+  initialHerd?: string;
 }) {
   const router = useRouter();
   const mode = useMode();
   const { t } = useTranslation();
   const { showSnackbar } = useSnackbar();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [herd, setHerd] = useState(herds.length === 1 ? herds[0] : "");
+  const [herd, setHerd] = useState(
+    initialHerd
+      ? herds.includes(initialHerd) ||
+        herdOptions?.some((o) => o.herd === initialHerd)
+        ? initialHerd
+        : "" // linked to a herd that is not offered: the choice stays open
+      : herds.length === 1 && !herdOptions
+        ? herds[0]
+        : "",
+  );
+  // Whether the last-used herd is remembered and restored: a member's own upload, not a queue worker's.
+  const remembers = !onSent && !herdOptions;
+  // Nothing in the link: the herd used last time, if it is still one of hers. A link to a herd
+  // that is not offered (an inactive one) leaves the choice open rather than picking another.
+  useEffect(() => {
+    if (herd !== "" || !remembers || initialHerd) return;
+    try {
+      const last = localStorage.getItem(`${LAST_HERD_KEY}.${mode}`);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (last && herds.includes(last)) setHerd(last);
+    } catch {
+      // Storage may be blocked; the list then starts empty.
+    }
+    // Only on arrival: a later change of herd is the member's own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const herdRef = useRef<HTMLElement>(null);
+  const [missing, setMissing] = useState<"herd" | "files" | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -52,15 +132,27 @@ export function UploadForm({
   const [pending, start] = useTransition();
   useEffect(() => onPending?.(pending), [pending, onPending]);
 
-  const addFiles = (picked: FileList | null) => {
-    if (!picked) return;
-    setFiles((f) => [...f, ...Array.from(picked)]);
+  // `picked` is a copy: the input's FileList is live and is emptied when its value is reset.
+  const addFiles = (picked: File[]) => {
+    if (picked.length === 0) return;
+    // The server refuses a whole submission of more than MAX_FILES files.
+    const room = Math.max(0, MAX_FILES - files.length);
+    setFiles((f) => [
+      ...f,
+      ...picked.slice(0, Math.max(0, MAX_FILES - f.length)),
+    ]);
+    setMissing((m) => (m === "files" ? null : m));
     setWarnings(null);
-    setError(null);
+    setError(
+      picked.length > room
+        ? `Högst ${MAX_FILES} filer går att skicka på en gång. ${picked.length - room} lades inte till.`
+        : null,
+    );
   };
   const removeFile = (i: number) => {
     setFiles((f) => f.filter((_, j) => j !== i));
     setWarnings(null);
+    setError(null);
   };
   // "Ta om": drop the blurry photo and open the camera for a new one.
   const retake = (i: number) => {
@@ -72,9 +164,11 @@ export function UploadForm({
     // One at a time: decoded phone photos are large.
     const prepared: File[] = [];
     for (const f of files) prepared.push(await prepare(f));
-    const tooBig = prepared.find((f) => f.size > MAX_FILE);
-    if (tooBig) {
-      setError(`”${tooBig.name}” är för stor (högst 25 MB per fil).`);
+    const tooBig = prepared.findIndex((f) => f.size > MAX_FILE);
+    if (tooBig >= 0) {
+      setError(
+        `${fileLabel(files, tooBig)} är för stor (högst 25 MB per fil).`,
+      );
       return null;
     }
     if (prepared.reduce((n, f) => n + f.size, 0) > MAX_TOTAL) {
@@ -113,6 +207,16 @@ export function UploadForm({
           byFile[d.file] = [...(byFile[d.file] ?? []), ...d.warnings];
         return setWarnings(byFile);
       }
+      if (remembers) {
+        try {
+          localStorage.setItem(
+            `${LAST_HERD_KEY}.${mode}`,
+            herd.trim().split(/\s/)[0].toUpperCase(),
+          );
+        } catch {
+          // Not remembered; the next visit starts empty.
+        }
+      }
       if (onSent) return onSent(res.itemId);
       showSnackbar("Tack, intygen är skickade", "success");
       router.push(
@@ -122,7 +226,18 @@ export function UploadForm({
       );
     });
 
-  const canSend = !pending && herd !== "" && files.length > 0;
+  // Skicka stays clickable and says what is missing, instead of being greyed out without a word.
+  const trySend = (acceptWarnings: boolean) => {
+    if (herd.trim() === "") {
+      setMissing("herd");
+      herdRef.current?.focus();
+    } else if (files.length === 0) {
+      setMissing("files");
+    } else {
+      setMissing(null);
+      send(acceptWarnings);
+    }
+  };
 
   return (
     <section className="sb-card">
@@ -130,6 +245,13 @@ export function UploadForm({
         {mode === "demo" && (
           <p className={styles.warn} role="note">
             {t("codeLogin.demoUpload")}
+          </p>
+        )}
+        {intro && mode !== "demo" && (
+          <p className={styles.note}>
+            Fotografera pappersintyg för kaniner som inte finns i Stamboken än,
+            till exempel köpta kaniner. De som arbetar med inläsningen lägger in
+            dem åt dig.
           </p>
         )}
         {error && (
@@ -148,9 +270,18 @@ export function UploadForm({
                   return name ? `${h} – ${name}` : h;
                 }}
                 inputValue={herd}
-                onInputChange={(_, v) => setHerd(v)}
+                onInputChange={(_, v) => {
+                  setHerd(v);
+                  setMissing((m) => (m === "herd" ? null : m));
+                }}
                 renderInput={(params) => (
-                  <TextField {...params} label="Besättning" size="small" />
+                  <TextField
+                    {...params}
+                    inputRef={herdRef}
+                    label="Besättning"
+                    size="small"
+                    error={missing === "herd"}
+                  />
                 )}
               />
             ) : (
@@ -161,19 +292,36 @@ export function UploadForm({
                 <select
                   id="inskick-herd"
                   className="sb-input"
+                  ref={herdRef as React.Ref<HTMLSelectElement>}
                   value={herd}
-                  onChange={(e) => setHerd(e.target.value)}
+                  aria-invalid={missing === "herd"}
+                  aria-describedby={
+                    missing === "herd" ? "inskick-herd-err" : undefined
+                  }
+                  onChange={(e) => {
+                    setHerd(e.target.value);
+                    setMissing((m) => (m === "herd" ? null : m));
+                  }}
                 >
-                  {herds.length !== 1 && (
+                  {(herds.length !== 1 || herd === "") && (
                     <option value="">Välj besättning</option>
                   )}
                   {herds.map((h) => (
                     <option key={h} value={h}>
-                      {h}
+                      {herdLabel(h)}
                     </option>
                   ))}
                 </select>
               </>
+            )}
+            {missing === "herd" && (
+              <p
+                id="inskick-herd-err"
+                role="alert"
+                className={styles.fieldError}
+              >
+                Välj besättning
+              </p>
             )}
           </div>
         )}
@@ -185,56 +333,90 @@ export function UploadForm({
           hidden
           data-testid="inskick-files"
           onChange={(e) => {
-            addFiles(e.target.files);
+            const picked = Array.from(e.target.files ?? []);
             e.target.value = "";
+            addFiles(picked);
           }}
         />
+        {files.length > 0 && (
+          <p className={styles.help} role="status">
+            {files.length === 1 ? "1 fil vald" : `${files.length} filer valda`}.
+            De skickas när du trycker Skicka.
+          </p>
+        )}
         <ul className={styles.list} aria-label="Valda filer">
-          {files.map((f, i) => (
-            <li key={`${f.name}-${i}`}>
-              <div className={styles.row}>
-                <span>{f.name}</span>
-                <span className={styles.actions}>
-                  {warnings?.[i] && (
+          {files.map((f, i) => {
+            const label = fileLabel(files, i);
+            return (
+              <li key={`${f.name}-${i}`}>
+                <div className={styles.fileRow}>
+                  <Thumb file={f} />
+                  <span className={styles.fileName}>
+                    {label}
+                    <span
+                      className={`sb-meta ${styles.fileOrig}`}
+                      title={f.name}
+                    >
+                      {f.name}
+                    </span>
+                  </span>
+                  <span className={styles.actions}>
+                    {warnings?.[i] && (
+                      <button
+                        type="button"
+                        className="sb-btn sb-btn-secondary sb-btn-sm"
+                        disabled={pending}
+                        onClick={() => retake(i)}
+                      >
+                        Ta om
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="sb-btn sb-btn-secondary sb-btn-sm"
+                      className="sb-btn sb-btn-ghost sb-btn-sm"
+                      aria-label={`Ta bort ${label}`}
                       disabled={pending}
-                      onClick={() => retake(i)}
+                      onClick={() => removeFile(i)}
                     >
-                      Ta om
+                      Ta bort
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="sb-btn sb-btn-ghost sb-btn-sm"
-                    aria-label={`Ta bort ${f.name}`}
-                    disabled={pending}
-                    onClick={() => removeFile(i)}
-                  >
-                    Ta bort
-                  </button>
-                </span>
-              </div>
-              {warnings?.[i]?.map((w) => (
-                <p key={w} className={styles.warn}>
-                  {warningText(w)}
-                </p>
-              ))}
-            </li>
-          ))}
+                  </span>
+                </div>
+                {warnings?.[i]?.map((w) => (
+                  <p key={w} className={styles.warn}>
+                    {warningText(w)}
+                  </p>
+                ))}
+              </li>
+            );
+          })}
         </ul>
         <div className={styles.field}>
           <button
             type="button"
             className={`sb-btn sb-btn-secondary ${styles.bigBtn}`}
             // The files of a running send are fixed: a photo added now would never be sent.
-            disabled={pending}
+            disabled={pending || files.length >= MAX_FILES}
+            aria-describedby={files.length > 0 ? "inskick-hint" : undefined}
             onClick={() => inputRef.current?.click()}
           >
-            Ta foto eller välj filer
+            {files.length > 0
+              ? "Lägg till fler bilder"
+              : "Ta foto eller välj filer"}
           </button>
-          <span className="sb-meta">
+          {missing === "files" && (
+            <p role="alert" className={styles.fieldError}>
+              Välj minst en bild
+            </p>
+          )}
+          {files.length > 0 && (
+            <span className={styles.help} id="inskick-hint">
+              {files.length >= MAX_FILES
+                ? `Du har valt ${MAX_FILES} filer, så många går att skicka på en gång.`
+                : "Du kan välja flera bilder på en gång, eller en i taget."}
+            </span>
+          )}
+          <span className={styles.help}>
             Foton eller PDF. Högst 10 bilder, 25 MB per fil och 48 MB per
             inskick.
           </span>
@@ -254,13 +436,20 @@ export function UploadForm({
             />
           </div>
         )}
+        {pending && (
+          <p className={styles.help} role="status">
+            {files.length === 1
+              ? "Skickar 1 fil. Stäng inte sidan."
+              : `Skickar ${files.length} filer. Stäng inte sidan.`}
+          </p>
+        )}
         <div className={styles.actions}>
           {warnings ? (
             <button
               type="button"
               className={`sb-btn ${styles.bigBtn}`}
-              disabled={!canSend}
-              onClick={() => send(true)}
+              disabled={pending}
+              onClick={() => trySend(true)}
             >
               Skicka ändå
             </button>
@@ -268,10 +457,10 @@ export function UploadForm({
             <button
               type="button"
               className={`sb-btn ${styles.bigBtn}`}
-              disabled={!canSend}
-              onClick={() => send(false)}
+              disabled={pending}
+              onClick={() => trySend(false)}
             >
-              {pending ? "Skickar..." : "Skicka"}
+              {pending ? "Skickar …" : "Skicka"}
             </button>
           )}
         </div>
