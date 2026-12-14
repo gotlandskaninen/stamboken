@@ -22,6 +22,8 @@ export interface Inskick {
   exchange?: InskickMessage[];
   /** We wait for the sender's answer: the item is incomplete, or the last question went to them. */
   waiting_for_you?: boolean;
+  /** The sender may still add a comment: the item is open (#528). */
+  can_comment?: boolean;
   /** The sender's documents dismissed, numbered as they came in, with the API's words ("Intyg 2: Avfärdat. …"). */
   dismissed?: { n: number; doc_type: string; digital: boolean; text: string }[];
 }

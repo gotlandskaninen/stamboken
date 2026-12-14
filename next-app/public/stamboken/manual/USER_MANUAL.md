@@ -735,8 +735,11 @@ skickas, och fotot hålls upprätt. Bilderna skickas en gång. Ser en bild suddi
 för liten ut sparas inget, och en varning visas, till exempel "Bilden ser suddig ut. Ta om
 den?". Klicka **Ta om** för att ta ett nytt foto, eller **Skicka ändå** om bilden duger;
 då skickas bilderna igen och sparas. Tappar telefonen nätet mitt i står "Uppladdningen
-avbröts. Försök igen." och de valda bilderna ligger kvar. Efteråt hittar du inskicket under
-[**Mina inskick**](https://gotlandskaninen.se/stamboken/inskick). Är det klart får du en notis och, om du inte har stängt av det, ett mejl.
+avbröts. Försök igen." och de valda bilderna ligger kvar. Direkt efteråt får du ett mejl med
+ärendenumret i ämnet (om du inte har stängt av mejl). Svarar du på det mejlet från din
+egen adress kommer svaret till ärendet. Du kan också lägga till en kommentar under
+[**Mina inskick**](https://gotlandskaninen.se/stamboken/inskick) (se nedan). Inskicket hittar du där.
+Är det klart får du en notis och, om du inte har stängt av det, ett mejl.
 
 ### Redigera en kanin
 
@@ -1315,7 +1318,11 @@ besättning, antal bilder och hur långt vi har kommit: **Mottaget**, **Under ar
 **Vi har frågat dig något**, **Klart** eller **Avslutat**. När inskicket är klart
 länkas kaninerna som lagts in. Har vi mejlat dig en fråga om inskicket, eller om något som
 saknas, står mejlet under inskicket som **Vårt mejl**, med datum, och ditt svar som **Ditt svar**. Väntar vi på ditt svar står
-det **Svara på vårt mejl, så kommer svaret till oss.** Knappen **Ladda upp intyg** öppnar
+det **Svara på vårt mejl, så kommer svaret till oss.** Medan inskicket är öppet kan du skriva
+till oss under det: fyll i **Lägg till kommentar** och klicka **Skicka kommentar**.
+Kommentaren är text, inga bilder, och står under inskicket som **Ditt svar**. Den som
+har inskicket hos sig får en notis, och har ingen tagit det får genbanksansvariga den. Är inskicket klart eller avslutat finns ingen ruta.
+Knappen **Ladda upp intyg** öppnar
 [Ladda upp intyg](#ladda-upp-intyg). Har du inget inskick förklarar sidan vad den är
 till för. Se [Ladda upp intyg](#ladda-upp-intyg).
 

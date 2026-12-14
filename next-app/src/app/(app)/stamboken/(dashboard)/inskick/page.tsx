@@ -11,6 +11,7 @@ import {
   type Inskick,
 } from "@/lib/inkorg";
 import { MarkSeen } from "./MarkSeen";
+import { CommentForm } from "./CommentForm";
 import styles from "./inskick.module.css";
 
 export const dynamic = "force-dynamic";
@@ -131,6 +132,7 @@ export default async function MinaInskickPage() {
                     Svara på vårt mejl, så kommer svaret till oss.
                   </p>
                 )}
+                {it.can_comment && <CommentForm itemId={it.id} />}
               </div>
             </section>
           ))

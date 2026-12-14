@@ -273,3 +273,66 @@ class TestUploadRateLimit(InboxTest):
         self.assertEqual(self.upload(small).status_code, 429)
         self.login("man")
         self.assertEqual(self.upload(small).status_code, 409)
+
+
+class TestComment(InboxTest):
+    """POST /inkorg/mina-inskick/<id>/kommentar: the sender's text on an open item of theirs (#528)."""
+
+    def comment(self, item, text="Det tredje intyget är ändrat för hand."):
+        return self.client.post(f"/api/v2/inkorg/mina-inskick/{item.id}/kommentar", json={"text": text})
+
+    def test_the_sender_comments_and_the_handler_is_told(self):
+        item = self.item()
+        inbox.take(item, self.helper, over=False)
+        self.login("owner")
+        self.assertEqual(self.comment(item).status_code, 201)
+        (event,) = db.InboxEvent.select().where((db.InboxEvent.item == item) & (db.InboxEvent.kind == "svar"))
+        self.assertEqual(
+            event.detail,
+            {
+                "text": "Det tredje intyget är ändrat för hand.",
+                "documents": [],
+                "sender_user": self.owner.id,
+                "uploader": True,
+            },
+        )
+        (notice,) = db.Notice.select().where(db.Notice.kind == "svar")
+        self.assertEqual((notice.user_id, notice.item_id), (self.helper.id, item.id))
+        self.assertTrue(inbox.my_uploads(self.owner)[0]["can_comment"])
+        (shown,) = inbox.my_uploads(self.owner)[0]["exchange"]
+        self.assertEqual((shown["kind"], shown["text"]), ("svar", "Det tredje intyget är ändrat för hand."))
+
+    def test_not_on_someone_elses_item_nor_a_closed_one(self):
+        item = self.item(sender=self.manager)
+        self.login("owner")
+        self.assertEqual(self.comment(item).status_code, 404)
+        mine = self.item()
+        inbox._set_state(mine, "klar")
+        mine.save()
+        self.assertEqual(self.comment(mine).status_code, 409)
+        self.assertFalse(next(r for r in inbox.my_uploads(self.owner) if r["id"] == mine.id)["can_comment"])
+        self.assertFalse(db.InboxEvent.select().where(db.InboxEvent.kind == "svar").exists())
+
+    def test_empty_and_too_long_text_is_refused_and_tokens_are_masked(self):
+        item = self.item()
+        self.login("owner")
+        self.assertEqual(self.comment(item, "  ").status_code, 400)
+        self.assertEqual(self.comment(item, "x" * 2001).status_code, 400)
+        self.assertEqual(self.comment(item, 5).status_code, 400)
+        token = "12." + "a" * 22
+        self.assertEqual(self.comment(item, f"Se {token}").status_code, 201)
+        (event,) = db.InboxEvent.select().where(db.InboxEvent.kind == "svar")
+        self.assertNotIn(token, event.detail["text"])
+
+    def test_a_comment_does_not_end_a_wait_for_someone_else_but_does_one_for_the_sender(self):
+        item = self.item()
+        inbox.take(item, self.helper, over=False)
+        inbox._set_state(item, "vantar_uppfodare")  # asked another herd's holder, not the sender
+        item.save()
+        self.login("owner")
+        self.assertEqual(self.comment(item).status_code, 201)
+        self.assertEqual(self.reload(item).state, "vantar_uppfodare")
+        inbox._set_state(item, "ofullstandig")
+        item.save()
+        self.assertEqual(self.comment(item).status_code, 201)
+        self.assertEqual(self.reload(item).state, "tagen")

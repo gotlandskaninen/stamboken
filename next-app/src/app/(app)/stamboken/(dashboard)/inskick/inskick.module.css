@@ -138,3 +138,13 @@
 .target:target {
   outline: 2px solid var(--sb-skog);
 }
+.comment {
+  margin: 14px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.comment textarea {
+  width: 100%;
+}
