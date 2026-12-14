@@ -11,6 +11,7 @@ import {
 import { reconcileDocument, saveCertificate, trySave } from "../actions";
 import {
   buildSavePayload,
+  compareTranscription,
   DIGITAL_FORMATS,
   initialCertForm,
   initialGrandparents,
@@ -46,6 +47,47 @@ const asMatched = (payload: Record<string, unknown>) =>
         : value,
     ]),
   );
+
+/**
+ * What the sender wrote off the certificate (#463) beside the image reading: a button fills the form with it, and
+ * the lines say only whether the two are the same. The handler compares with the photo either way.
+ */
+function TranscriptionNote({
+  proposal,
+  reading,
+  onFill,
+}: {
+  proposal: Proposal;
+  reading: Proposal | null;
+  onFill: () => void;
+}) {
+  const compared = compareTranscription(proposal, reading);
+  return (
+    <div className={styles.note}>
+      <p>
+        Den som skickade in intyget har skrivit av det.{" "}
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          onClick={onFill}
+        >
+          Fyll i avskriften
+        </button>
+      </p>
+      {compared?.same && <p>Samma i avskriften och bildtolkningen.</p>}
+      {compared && !compared.same && (
+        <ul aria-label="Avskriften och bildtolkningen skiljer sig">
+          {compared.differences.map((d) => (
+            <li key={d.label}>
+              {d.label}: avskriften {d.written}, bildtolkningen{" "}
+              {d.read || "ingenting"}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /**
  * What a certificate shows, saved with …/spara: a new rabbit, or the paper
@@ -259,6 +301,13 @@ export function CertificateForm({
             Fyll i det inlästa
           </button>
         </p>
+      )}
+      {doc.transcription_proposal && !buying && (
+        <TranscriptionNote
+          proposal={doc.transcription_proposal}
+          reading={latest}
+          onFill={() => fill(doc.transcription_proposal!)}
+        />
       )}
       {latest && applied && !buying && (
         <p className={styles.note}>

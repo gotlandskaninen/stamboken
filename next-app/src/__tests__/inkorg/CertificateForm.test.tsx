@@ -1525,3 +1525,59 @@ describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
     expect(onSkip).toHaveBeenCalled();
   });
 });
+
+describe("CertificateForm with the sender's transcription (#463)", () => {
+  const WRITTEN: Proposal = {
+    fields: {
+      name: { value: "Lotta", source: "läst", read: "Lotta" },
+      birth_date: { value: "2026-05-01", source: "läst", read: "2026-05-01" },
+    },
+    checks: [],
+  };
+
+  it("offers the transcription beside the reading, and fills the form only on the button", () => {
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    expect(screen.getByText(/har skrivit av det/)).toBeInTheDocument();
+    expect(input("Namn")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(input("Namn")).toHaveValue("Lotta");
+    expect(input("Födelsedatum")).toHaveValue("2026-05-01");
+  });
+
+  it("says the two are the same, and never that they are confirmed", () => {
+    const reading: Proposal = { ...WRITTEN, fields: { ...WRITTEN.fields } };
+    show(doc({ proposal: reading, transcription_proposal: WRITTEN }));
+    expect(
+      screen.getByText("Samma i avskriften och bildtolkningen."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/bekräftat/i)).toBeNull();
+  });
+
+  it("shows both values where they differ", () => {
+    const reading: Proposal = {
+      fields: {
+        ...WRITTEN.fields,
+        birth_date: { value: "2026-05-02", source: "läst" },
+      },
+      checks: [],
+    };
+    show(doc({ proposal: reading, transcription_proposal: WRITTEN }));
+    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
+    expect(
+      screen.getByText(
+        /Födelsedatum: avskriften 2026-05-01, bildtolkningen 2026-05-02/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows nothing when there is no transcription", () => {
+    show(doc());
+    expect(screen.queryByText(/har skrivit av det/)).toBeNull();
+  });
+});

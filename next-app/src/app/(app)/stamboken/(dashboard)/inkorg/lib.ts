@@ -76,6 +76,9 @@ export interface InboxDocument {
   waiting_for: string[] | null;
   interpretation_status: InterpretationStatus;
   proposal: Proposal | null;
+  /** What the sender read off the certificate herself (#463), and the proposal built from it as the reading's is. */
+  transcription?: Record<string, unknown> | null;
+  transcription_proposal?: Proposal | null;
   individual: string | null;
   /** The sale registered from the document (for a proof: the sale it shows). */
   herd_tracking_id?: number | null;
@@ -186,6 +189,39 @@ export type InterpretationSummary = {
 /** The proposal the form shows: only a finished reading's. */
 export const shownProposal = (doc: InboxDocument): Proposal | null =>
   doc.interpretation_status === "klar" ? doc.proposal : null;
+
+const COMPARED: [keyof CertForm, string][] = [
+  ["paper_number", "Individnummer"],
+  ["paper_certificate", "Intygsnummer"],
+  ["name", "Namn"],
+  ["sex", "Kön"],
+  ["birth_date", "Födelsedatum"],
+  ["color", "Färg"],
+  ["litter_size", "Födda i kullen"],
+  ["litter_size6w", "Levande efter 6 veckor"],
+  ["mother", "Mor"],
+  ["father", "Far"],
+];
+
+/**
+ * The sender's transcription against the image reading, over the fields she wrote. Never a confirmation: two
+ * equal readings may both be wrong, and the handler compares with the photo all the same.
+ */
+export function compareTranscription(
+  transcription: Proposal,
+  reading: Proposal | null,
+): {
+  same: boolean;
+  differences: { label: string; written: string; read: string }[];
+} | null {
+  if (!reading) return null;
+  const written = initialCertForm(transcription);
+  const read = initialCertForm(reading);
+  const differences = COMPARED.filter(
+    ([key]) => written[key].trim() !== "" && written[key] !== read[key],
+  ).map(([key, label]) => ({ label, written: written[key], read: read[key] }));
+  return { same: differences.length === 0, differences };
+}
 
 /**
  * Stamboken proposes "stämmer med registret": the reading names the rabbit the document is saved on, read and
