@@ -345,6 +345,11 @@ dokumentet. Andra poster har inte nyckeln.
   köparen skriver, `{"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.6667}`. Annars `null`. Arbetsvyn börjar
   med samma ram för ett foto som aldrig maskerats, oavsett format.
 - `waiting_for`: `null` eller en lista med de föräldranummer dokumentet väntar på.
+- `transcription`, `transcription_proposal`: `null`, eller det avsändaren skrev av på intyget (#463) och förslaget
+  som `build_proposal` gör av det, med samma form som `proposal`. Förslaget byggs om när handläggaren väljer
+  besättning, och båda töms när originalet gallras. Arbetsvyn visar dem bredvid tolkningens förslag med knappen
+  "Fyll i avskriften"; skillnader visas, och är de lika står bara "Samma i avskriften och bildtolkningen":
+  två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. Visas inte i Registrera kanin (`take`).
 - `interpretation_status`: bildtolkningen av fotot, se [Tolkning](#tolkning). `av` (tolkningen är
   avstängd, eller dokumentet är inget intyg), `vantar` (i kö), `klar` (förslaget finns),
   `misslyckad` (två försök gick fel, eller svaret kapades; handläggaren skriver av fälten själv) eller `for_litet`
@@ -468,6 +473,7 @@ nekade också, räknas i en andra gräns på 60 i timmen per användare.
 | `files` | krävs, upprepas | 1–10 filer: JPEG, PNG, WebP, HEIC eller PDF, högst 25 MB styck och 50 MB allt som allt (se nedan) |
 | `message` | valfritt | uppladdarens meddelande, högst 2000 tecken |
 | `accept_warnings` | valfritt | `1` eller `true`: spara också när någon bild har en varning |
+| `transcription` | valfritt | JSON `{"<filens index>": {fält}}`: det avsändaren själv har läst av på intyget (#463), nycklarna som tolkningens svar har (`genbanksnr`, `ar_kull_individ`, `intygsnummer`, `fodelsedatum`, `kon`, `namn`, `farg`, `fodda_i_kullen`, `levande_efter_6_veckor`, och `far` och `mor` med `genbanksnr`, `ar_kull_individ`, `namn`), högst 60 tecken per fält. Sparas på filens första sida. Okända fält tas bort, 400 för text som inte är text, för långa fält, en fil som inte skickades, och tillsammans med `take` |
 | `take` | valfritt | `1` eller `true`: posten blir avsändarens direkt, i läget `tagen`, och kön får ingen notis om den (Registrera kanin). Bara för den som arbetar i besättningens genbank |
 
 Filtypen avgörs av filens innehåll, inte av namnet. Varje bild avkodas, vrids efter telefonens
