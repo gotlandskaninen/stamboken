@@ -414,4 +414,134 @@ describe("UploadForm", () => {
     // The transition can still be pending when the alert shows: wait for the button to come back.
     expect(await screen.findByRole("button", { name: "Skicka" })).toBeEnabled();
   });
+
+  describe("Skriv av intyget (#463)", () => {
+    const open = () =>
+      screen
+        .getByText("Skriv av eller kommentera intyget (frivilligt)")
+        .closest("details") as HTMLDetailsElement;
+
+    it("is closed to begin with, per picture, and a send without it carries nothing", async () => {
+      uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+      render(<UploadForm herds={["G9001"]} />);
+      expect(
+        screen.queryByText("Skriv av eller kommentera intyget (frivilligt)"),
+      ).toBeNull();
+      pick();
+      expect(open().open).toBe(false);
+      fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
+      const fd = uploadIntyg.mock.calls[0][0] as FormData;
+      expect(fd.has("transcription")).toBe(false);
+    });
+
+    it("sends what was written, per file, without the empty fields", async () => {
+      uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+      render(<UploadForm herds={["G9001"]} />);
+      pick();
+      fireEvent.change(
+        screen.getByLabelText("Namn", { selector: "[name=namn]" }),
+        {
+          target: { value: " Lotta " },
+        },
+      );
+      fireEvent.change(
+        screen.getByLabelText("Namn", { selector: "[name=far-namn]" }),
+        { target: { value: "Olle" } },
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
+      const fd = uploadIntyg.mock.calls[0][0] as FormData;
+      expect(JSON.parse(fd.get("transcription") as string)).toEqual({
+        "0": { namn: "Lotta", far: { namn: "Olle" } },
+      });
+    });
+
+    it("sends a note alone, and the closed section says it holds text", async () => {
+      uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+      render(<UploadForm herds={["G9001"]} />);
+      pick();
+      fireEvent.change(screen.getByLabelText("Stämmer något inte?"), {
+        target: { value: "Farfar står fel, det ska vara G9001-2401. " },
+      });
+      expect(open().querySelector("summary")).toHaveTextContent("· ifyllt");
+      fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
+      const fd = uploadIntyg.mock.calls[0][0] as FormData;
+      expect(JSON.parse(fd.get("transcription") as string)).toEqual({
+        "0": { anteckning: "Farfar står fel, det ska vara G9001-2401." },
+      });
+    });
+
+    it("follows the new photo when a blurry one is retaken", async () => {
+      uploadIntyg
+        .mockResolvedValueOnce({
+          ok: false,
+          error: "Bilden kan vara svår att läsa.",
+          warnings: [{ file: 0, page: null, warnings: ["suddig"] }],
+        })
+        .mockResolvedValueOnce({ ok: true, documents: [], itemId: 13 });
+      render(<UploadForm herds={["G9001"]} />);
+      pick();
+      fireEvent.change(
+        screen.getByLabelText("Namn", { selector: "[name=namn]" }),
+        {
+          target: { value: "Lotta" },
+        },
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+      const retake = await screen.findByRole("button", { name: "Ta om" });
+      await waitFor(() => expect(retake).toBeEnabled());
+      fireEvent.click(retake);
+      pick(); // the new photo
+      fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalledTimes(2));
+      const fd = uploadIntyg.mock.calls[1][0] as FormData;
+      expect(fd.getAll("files")).toHaveLength(1);
+      expect(JSON.parse(fd.get("transcription") as string)).toEqual({
+        "0": { namn: "Lotta" },
+      });
+    });
+
+    it("hands nothing on after a cancelled retake", async () => {
+      uploadIntyg
+        .mockResolvedValueOnce({
+          ok: false,
+          error: "Bilden kan vara svår att läsa.",
+          warnings: [{ file: 0, page: null, warnings: ["suddig"] }],
+        })
+        .mockResolvedValueOnce({ ok: true, documents: [], itemId: 13 });
+      render(<UploadForm herds={["G9001"]} />);
+      pick();
+      fireEvent.change(
+        screen.getByLabelText("Namn", { selector: "[name=namn]" }),
+        { target: { value: "Lotta" } },
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+      const retake = await screen.findByRole("button", { name: "Ta om" });
+      await waitFor(() => expect(retake).toBeEnabled());
+      fireEvent.click(retake);
+      fireEvent(screen.getByTestId("inskick-files"), new Event("cancel")); // no new photo
+      pick(); // an ordinary add
+      fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalledTimes(2));
+      const fd = uploadIntyg.mock.calls[1][0] as FormData;
+      expect(fd.getAll("files")).toHaveLength(1);
+      expect(fd.has("transcription")).toBe(false);
+    });
+
+    it("is not offered, and not sent, when the sender works the item herself", async () => {
+      uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+      render(<UploadForm herds={["G9001"]} onSent={async () => {}} />);
+      pick();
+      expect(
+        screen.queryByText("Skriv av eller kommentera intyget (frivilligt)"),
+      ).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
+      expect(
+        (uploadIntyg.mock.calls[0][0] as FormData).has("transcription"),
+      ).toBe(false);
+    });
+  });
 });

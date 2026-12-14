@@ -10,6 +10,11 @@ import { useSnackbar } from "@/components/SnackbarProvider";
 import { warningText } from "@/lib/inkorg";
 import { uploadIntyg } from "./actions";
 import { prepare } from "./prepare";
+import {
+  TranscriptionFields,
+  cleanReading,
+  type Reading,
+} from "./TranscriptionFields";
 import styles from "../inskick.module.css";
 
 // nginx cuts the request at 50 MiB on the upload pages only (inskick/ny and registrera, a location in nginx/production/*.conf),
@@ -124,6 +129,18 @@ export function UploadForm({
   const [missing, setMissing] = useState<"herd" | "files" | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [message, setMessage] = useState("");
+  // What the sender read off each picture, kept with the File so it follows a removal.
+  const [reads, setReads] = useState<Map<File, Reading>>(new Map());
+  const carried = useRef<Reading | null>(null);
+  // A cancelled retake leaves no transcription to hand on to the next file.
+  useEffect(() => {
+    const input = inputRef.current;
+    const drop = () => {
+      carried.current = null;
+    };
+    input?.addEventListener("cancel", drop);
+    return () => input?.removeEventListener("cancel", drop);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   // Warnings per index in `files`, from the API's 409.
   const [warnings, setWarnings] = useState<Record<number, string[]> | null>(
@@ -135,6 +152,11 @@ export function UploadForm({
   // `picked` is a copy: the input's FileList is live and is emptied when its value is reset.
   const addFiles = (picked: File[]) => {
     if (picked.length === 0) return;
+    if (carried.current) {
+      const kept = carried.current;
+      setReads((m) => new Map(m).set(picked[0], kept));
+    }
+    carried.current = null;
     // The server refuses a whole submission of more than MAX_FILES files.
     const room = Math.max(0, MAX_FILES - files.length);
     setFiles((f) => [
@@ -156,6 +178,7 @@ export function UploadForm({
   };
   // "Ta om": drop the blurry photo and open the camera for a new one.
   const retake = (i: number) => {
+    carried.current = reads.get(files[i]) ?? null; // what was written follows the new photo
     removeFile(i);
     inputRef.current?.click();
   };
@@ -183,6 +206,16 @@ export function UploadForm({
     prepared.forEach((f) => fd.append("files", f));
     if (message.trim()) fd.set("message", message.trim());
     if (onSent) fd.set("take", "1");
+    // The inbox worker fills in the form herself, so only a sender's own submission carries a reading.
+    if (!onSent) {
+      const written: Record<number, Reading> = {};
+      files.forEach((f, i) => {
+        const r = cleanReading(reads.get(f));
+        if (r) written[i] = r;
+      });
+      if (Object.keys(written).length)
+        fd.set("transcription", JSON.stringify(written));
+    }
     return fd;
   };
 
@@ -382,6 +415,17 @@ export function UploadForm({
                     </button>
                   </span>
                 </div>
+                {!onSent && (
+                  <TranscriptionFields
+                    label={label}
+                    pdf={f.type === "application/pdf"}
+                    value={reads.get(f)}
+                    disabled={pending}
+                    onChange={(next) =>
+                      setReads((m) => new Map(m).set(f, next))
+                    }
+                  />
+                )}
                 {warnings?.[i]?.map((w) => (
                   <p key={w} className={styles.warn}>
                     {warningText(w)}
@@ -398,7 +442,10 @@ export function UploadForm({
             // The files of a running send are fixed: a photo added now would never be sent.
             disabled={pending || files.length >= MAX_FILES}
             aria-describedby={files.length > 0 ? "inskick-hint" : undefined}
-            onClick={() => inputRef.current?.click()}
+            onClick={() => {
+              carried.current = null;
+              inputRef.current?.click();
+            }}
           >
             {files.length > 0
               ? "Lägg till fler bilder"

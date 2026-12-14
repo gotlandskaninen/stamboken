@@ -311,6 +311,8 @@ export function RegisterRabbitDialog({
   const [photo, setPhoto] = useState<Photo>(noPhoto);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [attested, setAttested] = useState(false);
+  // What does not match the paper and what is right, for the one who checks the photo (#463); optional
+  const [mismatch, setMismatch] = useState("");
   // Registrera without the photo or the tick says so at the field, which takes the focus
   const [asked, setAsked] = useState<{ photo: boolean; attested: boolean }>({
     photo: false,
@@ -619,6 +621,7 @@ export function RegisterRabbitDialog({
   // The rabbit's fields; a shortcut litter stays for "Lägg till en till i kullen"
   const resetForm = () => {
     resetPhoto();
+    setMismatch("");
     setSex(initialSex);
     setColor(bunny?.observed_color || "");
     setName("");
@@ -738,6 +741,10 @@ export function RegisterRabbitDialog({
       // the box as it is now: the conflict dialogs send again without asking (the server refuses an unticked one)
       attested:
         needsPhoto && photo.item_id !== undefined ? attested : undefined,
+      photo_note:
+        needsPhoto && photo.item_id !== undefined && mismatch.trim()
+          ? mismatch.trim()
+          : undefined,
     };
     let result;
     try {
@@ -1943,6 +1950,18 @@ export function RegisterRabbitDialog({
                     {t("addRabbit.attestedFirst")}
                   </FormHelperText>
                 )}
+                <TextField
+                  label={t("addRabbit.mismatch")}
+                  value={mismatch}
+                  onChange={(e) => setMismatch(e.target.value)}
+                  helperText={t("addRabbit.mismatchHelp")}
+                  multiline
+                  minRows={2}
+                  slotProps={{ htmlInput: { maxLength: 500 } }}
+                  size="small"
+                  fullWidth
+                  sx={{ mt: 1.5 }}
+                />
               </Box>
             )}
           </Box>

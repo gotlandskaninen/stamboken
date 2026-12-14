@@ -76,6 +76,9 @@ export interface InboxDocument {
   waiting_for: string[] | null;
   interpretation_status: InterpretationStatus;
   proposal: Proposal | null;
+  /** What the sender read off the certificate herself (#463), and the proposal built from it as the reading's is. */
+  transcription?: Record<string, unknown> | null;
+  transcription_proposal?: Proposal | null;
   individual: string | null;
   /** The sale registered from the document (for a proof: the sale it shows). */
   herd_tracking_id?: number | null;
@@ -186,6 +189,73 @@ export type InterpretationSummary = {
 /** The proposal the form shows: only a finished reading's. */
 export const shownProposal = (doc: InboxDocument): Proposal | null =>
   doc.interpretation_status === "klar" ? doc.proposal : null;
+
+const COMPARED: [keyof CertForm, string][] = [
+  ["paper_number", "Individnummer"],
+  ["paper_certificate", "Intygsnummer"],
+  ["name", "Namn"],
+  ["sex", "Kön"],
+  ["birth_date", "Födelsedatum"],
+  ["color", "Färg"],
+  ["litter_size", "Födda i kullen"],
+  ["litter_size6w", "Levande efter 6 veckor"],
+  ["mother", "Mor"],
+  ["father", "Far"],
+];
+
+/**
+ * The sender's transcription against the image reading, over the fields she wrote. Never a confirmation: two
+ * equal readings may both be wrong, and the handler compares with the photo all the same.
+ */
+/** The form's rows the sender filled in, from her own transcription (not from what the register added to it). */
+export function enteredKeys(
+  raw: Record<string, unknown> | null | undefined,
+): (keyof CertForm)[] {
+  const map: Record<string, keyof CertForm> = {
+    genbanksnr: "paper_number",
+    ar_kull_individ: "paper_number",
+    intygsnummer: "paper_certificate",
+    fodelsedatum: "birth_date",
+    kon: "sex",
+    namn: "name",
+    farg: "color",
+    fodda_i_kullen: "litter_size",
+    levande_efter_6_veckor: "litter_size6w",
+    far: "father",
+    mor: "mother",
+  };
+  const keys = new Set<keyof CertForm>();
+  for (const [k, v] of Object.entries(raw ?? {}))
+    if (map[k] && v && (typeof v === "string" || Object.keys(v).length))
+      keys.add(map[k]);
+  return [...keys];
+}
+
+export function compareTranscription(
+  transcription: Proposal,
+  reading: Proposal | null,
+): {
+  same: boolean;
+  differences: { label: string; written: string; read: string }[];
+} | null {
+  if (!reading) return null;
+  // The value, else what was read when the register could not confirm it: a field the sender wrote is never skipped.
+  const text = (p: Proposal, key: string) => {
+    const f = p.fields[key];
+    // What was written, before the register resolves it: two numbers of one rabbit are still two readings.
+    return String(f?.read ?? f?.value ?? "").trim();
+  };
+  const differences = COMPARED.map(([key, label]) => ({
+    label,
+    written: text(transcription, key),
+    read: text(reading, key),
+  })).filter((d) => d.written !== "");
+  if (differences.length === 0) return null; // nothing was compared
+  // "G1274-2512" in one field and "G1274 2512" read in two are the same number; so are "Hona" and "hona"
+  const bare = (s: string) => s.replace(/[\s\-–.]/g, "").toLowerCase();
+  const different = differences.filter((d) => bare(d.written) !== bare(d.read));
+  return { same: different.length === 0, differences: different };
+}
 
 /**
  * Stamboken proposes "stämmer med registret": the reading names the rabbit the document is saved on, read and

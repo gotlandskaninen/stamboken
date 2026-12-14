@@ -138,6 +138,63 @@
 .target:target {
   outline: 2px solid var(--sb-skog);
 }
+
+.read {
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-r-3);
+}
+.read[open] {
+  padding-bottom: 16px;
+}
+.read summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: list-item; /* flex would drop the expand arrow */
+  padding: 11px 0;
+  font-weight: 600;
+}
+.readDone {
+  font-weight: 400;
+  color: var(--sb-ink-2);
+}
+.read .help {
+  margin: 4px 0 12px;
+}
+.readField .help {
+  margin: 0 0 8px;
+}
+.read > .readField {
+  margin-bottom: 20px; /* the note, apart from the transcription below it */
+}
+.read textarea {
+  resize: vertical;
+}
+/* auto-fill keeps the same columns in every group, so the parents line up under the rabbit's own fields */
+.readGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.readField {
+  display: flex;
+  flex-direction: column;
+}
+.readParent {
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.readParent legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .comment {
   margin: 14px 0 0;
   display: flex;

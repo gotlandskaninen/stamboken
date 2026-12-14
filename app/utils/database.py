@@ -89,8 +89,8 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # membership.bevis_family_allowed_by (67) + the mark that a mail's copy in the mailbox's Sent is to be trashed,
 # mail_message.trash_sent_copy (68) + the buyers
 # already stored marked as kept five years, buyer_contact.eight_year_rule (69) + why a sale
-# has no försäljningsbevis, herd_tracking.no_proof_reason (70).
-CURRENT_SCHEMA_VERSION = 70
+# has no försäljningsbevis, herd_tracking.no_proof_reason (70), the sender's transcription of a certificate (71).
+CURRENT_SCHEMA_VERSION = 71
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2629,6 +2629,9 @@ class InboxDocument(BaseModel):
     interpreter = TextField(null=True)
     interpretation = BinaryJSONField(null=True, index=False)
     proposal = BinaryJSONField(null=True, index=False)
+    # What the sender read off the certificate herself (#463), in the interpreter's form, and the proposal from it.
+    transcription = BinaryJSONField(null=True, index=False)
+    transcription_proposal = BinaryJSONField(null=True, index=False)
     interpreted_at = TimestampTZField(null=True)
     waiting_for = BinaryJSONField(null=True)  # the parents' numbers; GIN, searched with @> on every registration
     individual = ForeignKeyField(Individual, null=True, on_delete="SET NULL", backref="+")
@@ -5570,6 +5573,18 @@ def migrate_69_to_70():
         ).execute()
 
 
+def migrate_70_to_71():
+    """inbox_document.transcription and transcription_proposal (#463): what the sender read off the certificate."""
+    with DATABASE.atomic():
+        columns = {c.name for c in DATABASE.get_columns("inbox_document")}
+        for name in ("transcription", "transcription_proposal"):
+            if name not in columns:
+                DATABASE.execute_sql(f"ALTER TABLE inbox_document ADD COLUMN {name} JSONB")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=71, comment="inbox_document.transcription", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6111,6 +6126,7 @@ MIGRATIONS = {
     (67, 68): migrate_67_to_68,  # mail_message.trash_sent_copy
     (68, 69): migrate_68_to_69,  # buyer_contact.eight_year_rule
     (69, 70): migrate_69_to_70,  # herd_tracking.no_proof_reason
+    (70, 71): migrate_70_to_71,  # inbox_document.transcription
 }
 
 

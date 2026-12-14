@@ -1525,3 +1525,254 @@ describe("CertificateForm: Köpt kanin (#374, Jonas 2026-12-06)", () => {
     expect(onSkip).toHaveBeenCalled();
   });
 });
+
+describe("CertificateForm with the sender's transcription (#463)", () => {
+  const RAW = { namn: "Lotta", fodelsedatum: "2026-05-01" };
+  const WRITTEN: Proposal = {
+    fields: {
+      name: { value: "Lotta", source: "läst", read: "Lotta" },
+      birth_date: { value: "2026-05-01", source: "läst", read: "2026-05-01" },
+    },
+    checks: [],
+  };
+
+  it("offers the transcription beside the reading, and fills the form only on the button", () => {
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription: RAW,
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    expect(screen.getByText(/har skrivit av det/)).toBeInTheDocument();
+    expect(input("Namn")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(input("Namn")).toHaveValue("Lotta");
+    expect(input("Födelsedatum")).toHaveValue("2026-05-01");
+  });
+
+  it("says the two are the same, and never that they are confirmed", () => {
+    const reading: Proposal = { ...WRITTEN, fields: { ...WRITTEN.fields } };
+    show(
+      doc({
+        proposal: reading,
+        transcription: RAW,
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    expect(
+      screen.getByText("Samma i avskriften och bildtolkningen."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/bekräftat/i)).toBeNull();
+  });
+
+  it("shows both values where they differ", () => {
+    const reading: Proposal = {
+      fields: {
+        ...WRITTEN.fields,
+        birth_date: { value: "2026-05-02", source: "läst" },
+      },
+      checks: [],
+    };
+    show(
+      doc({
+        proposal: reading,
+        transcription: RAW,
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
+    expect(
+      screen.getByText(
+        /Födelsedatum: avskriften 2026-05-01, bildtolkningen 2026-05-02/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the transcription when the image reading arrives after it, and offers the reading", () => {
+    const waiting = doc({
+      proposal: null,
+      interpretation_status: "vantar",
+      transcription: RAW,
+      transcription_proposal: WRITTEN,
+    });
+    const { rerender } = show(waiting);
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(input("Namn")).toHaveValue("Lotta");
+    const read: Proposal = {
+      fields: { name: { value: "Lena", source: "läst", read: "Lena" } },
+      checks: [],
+    };
+    rerender(
+      <CertificateForm
+        itemId={12}
+        doc={{ ...waiting, proposal: read, interpretation_status: "klar" }}
+        colors={[]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    expect(input("Namn")).toHaveValue("Lotta");
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i det inlästa" }));
+    expect(input("Namn")).toHaveValue("Lena");
+  });
+
+  it("applies only the fields the sender wrote, and keeps the rest of the form", () => {
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription: RAW,
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    type("Färg", "viltgrå");
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(input("Namn")).toHaveValue("Lotta");
+    expect(input("Färg")).toHaveValue("viltgrå");
+  });
+
+  it("does not take the parents the register added to a date-only transcription", () => {
+    const withParents: Proposal = {
+      fields: {
+        ...WRITTEN.fields,
+        mother: { value: "G9001-2211", source: "härlett" },
+        father: { value: "G9003-2311", source: "härlett" },
+      },
+      checks: [],
+    };
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription: { fodelsedatum: "2026-05-01" },
+        transcription_proposal: withParents,
+      }),
+    );
+    type("Mor", "G9001-1111");
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(input("Födelsedatum")).toHaveValue("2026-05-01");
+    expect(input("Mor")).toHaveValue("G9001-1111");
+  });
+
+  it("switches to a new rabbit when the sender names one, though the reading found another", () => {
+    const found: Proposal = {
+      fields: {
+        individual: { value: "G9001-2411", source: "läst", read: "G9001 2411" },
+        paper_number: {
+          value: "G9001-2411",
+          source: "läst",
+          read: "G9001 2411",
+        },
+      },
+      checks: [],
+    };
+    const written: Proposal = {
+      fields: {
+        paper_number: {
+          value: "G9001-2512",
+          source: "läst",
+          read: "G9001 2512",
+        },
+      },
+      checks: [],
+    };
+    show(
+      doc({
+        proposal: found,
+        transcription: { genbanksnr: "G9001", ar_kull_individ: "2512" },
+        transcription_proposal: written,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(screen.getByRole("button", { name: "Ny kanin" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(input("Individnummer på pappret")).toHaveValue("G9001-2512");
+  });
+
+  it("takes a number written in one field as the same number read in two", () => {
+    const number = (read: string): Proposal => ({
+      fields: { paper_number: { value: "G9001-2512", source: "läst", read } },
+      checks: [],
+    });
+    show(
+      doc({
+        proposal: number("G9001 2512"),
+        transcription: { genbanksnr: "G9001-2512" },
+        transcription_proposal: number("G9001-2512"),
+      }),
+    );
+    expect(
+      screen.getByText("Samma i avskriften och bildtolkningen."),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing of agreement when no field could be compared", () => {
+    const parentOnly: Proposal = { fields: {}, checks: [] };
+    show(
+      doc({
+        proposal: { fields: {}, checks: [] },
+        transcription: { far: { namn: "Olle" } },
+        transcription_proposal: parentOnly,
+      }),
+    );
+    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
+  });
+
+  it("never says Samma for a field the sender wrote that the reading could not confirm", () => {
+    const written: Proposal = {
+      fields: { mother: { value: null, source: "osäker", read: "G1-2211" } },
+      checks: [],
+    };
+    const reading: Proposal = { fields: {}, checks: [] };
+    show(doc({ proposal: reading, transcription_proposal: written }));
+    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
+    expect(screen.getByText(/Mor: avskriften G1-2211/)).toBeInTheDocument();
+  });
+
+  it("shows the sender's note alone, with nothing to fill in", () => {
+    show(
+      doc({
+        transcription: {
+          anteckning: "Farfar står fel, det ska vara G9001-2401.",
+        },
+        transcription_proposal: null,
+      }),
+    );
+    expect(
+      screen.getByText("Den som skickade in intyget skriver:"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Farfar står fel, det ska vara G9001-2401."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Fyll i avskriften" }),
+    ).toBeNull();
+  });
+
+  it("shows the note beside the transcription", () => {
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription: { ...RAW, anteckning: "Mor är fel i registret." },
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    expect(
+      screen.getByText(/har skrivit av det och skriver:/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Mor är fel i registret.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(input("Namn")).toHaveValue("Lotta");
+  });
+
+  it("shows nothing when there is no transcription", () => {
+    show(doc());
+    expect(screen.queryByText(/har skrivit av det/)).toBeNull();
+  });
+});

@@ -19,6 +19,7 @@ from peewee import fn
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
 
 import utils.inbox_interpreter as interpreter
+import utils.inbox_transcription as transcription
 import utils.settings as settings
 from utils.database import (
     DB_PROXY,
@@ -1361,12 +1362,12 @@ def _document_status(document, report=False, dismissed=False):
     return "vantar_foralder" if document.waiting_for else "ny"
 
 
-def _proposal_shown(document, user):
+def _proposal_shown(document, user, proposal):
     """
-    The stored proposal, for someone who works the item's genebank; for anyone else in the queue (who may see the
-    item but not work it) only what the photo shows: each field's source and what was read, no checks.
+    The stored `proposal` (the reading's or the sender's transcription's), for someone who works the item's genebank;
+    for anyone else in the queue (who may see the item but not work it) only what the photo shows: each field's
+    source and what was read, no checks.
     """
-    proposal = document.proposal
     if user is None or not isinstance(proposal, dict) or can_handle(user, document.item.genebank_id):
         return proposal
     fields = proposal.get("fields") if isinstance(proposal.get("fields"), dict) else {}
@@ -1412,7 +1413,12 @@ def documents_json(documents, report=False, user=None):
             ),
             "waiting_for": d.waiting_for,
             "interpretation_status": d.interpretation_status,
-            "proposal": _proposal_shown(d, user),
+            "proposal": _proposal_shown(d, user, d.proposal),
+            "transcription": d.transcription,
+            # the register's part of it only for those who work the genebank: it says which rabbits exist
+            "transcription_proposal": (
+                d.transcription_proposal if user is None or can_handle(user, d.item.genebank_id) else None
+            ),
             "individual": rabbits[d.individual_id].number if d.individual_id in rabbits else None,
             "individual_genebank_id": genebanks.get(d.individual_id),
             "herd_tracking_id": d.herd_tracking_id,
@@ -2282,6 +2288,10 @@ def choose_herd(item, user, number):
             proposal["sale"] = sale_part(document.interpretation, item.genebank_id, proposal["fields"])
         document.proposal = proposal
         document.save(only=[InboxDocument.proposal])
+    # The sender's own readings were built against the same register: built again as well.
+    for document in item.documents.where(InboxDocument.transcription.is_null(False)):
+        document.transcription_proposal = transcription.propose(document.transcription, item)
+        document.save(only=[InboxDocument.transcription_proposal])
 
 
 def saved(item, document, user, individual, action, paper_number=None, attested=False):

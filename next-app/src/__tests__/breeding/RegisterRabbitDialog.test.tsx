@@ -2120,6 +2120,28 @@ describe("RegisterRabbitDialog with a photo of the paper certificate", () => {
     });
   }, 20000);
 
+  it("sends what does not match with the photo", async () => {
+    await renderLitter();
+    await attachCertificatePhoto();
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Stämmer något inte\?/ }),
+      { target: { value: " Farfar står fel, det ska vara G1-2401. " } },
+    );
+    fireEvent.click(save());
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    expect(registerIndividual.mock.calls[0][0]).toMatchObject({
+      photo_note: "Farfar står fel, det ska vara G1-2401.",
+    });
+  }, 20000);
+
+  it("sends no note when the box is left empty", async () => {
+    await renderLitter();
+    await attachCertificatePhoto();
+    fireEvent.click(save());
+    await waitFor(() => expect(registerIndividual).toHaveBeenCalledOnce());
+    expect(registerIndividual.mock.calls[0][0].photo_note).toBeUndefined();
+  }, 20000);
+
   it("says a refused photo at the photo field", async () => {
     await renderLitter();
     await attachCertificatePhoto();

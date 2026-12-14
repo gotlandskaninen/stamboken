@@ -670,6 +670,8 @@
     "photoNote": "The photo goes to the genebank manager, who checks the certificate. Cannot photograph it? Send it by post.",
     "attested": "What I have filled in matches the paper certificate",
     "attestedFirst": "Confirm that what you filled in matches the paper certificate.",
+    "mismatch": "Anything that does not match? (optional)",
+    "mismatchHelp": "Write what is wrong and what is right, on the certificate or in Stamboken. For example: the paternal grandfather is wrong on the certificate, it should be G1274-2401.",
     "certificate": "Certificate",
     "certificatePaper": "Paper",
     "certificateDigital": "Digital",

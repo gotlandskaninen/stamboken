@@ -4,6 +4,7 @@ isort:skip_file
 """
 
 import io
+import json
 import os
 from unittest import mock
 
@@ -273,6 +274,108 @@ class TestUploadRateLimit(InboxTest):
         self.assertEqual(self.upload(small).status_code, 429)
         self.login("man")
         self.assertEqual(self.upload(small).status_code, 409)
+
+
+class TestTranscription(InboxTest):
+    """The sender's own reading of a certificate (#463) is kept per file, as a proposal beside the model's."""
+
+    def read(self):
+        return {"fodelsedatum": "2026-05-01", "kon": "Hona", "namn": "Lotta", "far": {"namn": "Olle"}}
+
+    def test_a_transcription_is_kept_on_the_files_first_page_with_its_proposal(self):
+        self.login("owner")
+        resp = self.upload(
+            ("a.jpg", encoded(photo())),
+            ("b.jpg", encoded(photo(seed=2))),
+            transcription=json.dumps({"1": self.read()}),
+        )
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        first, second = db.InboxDocument.select().order_by(db.InboxDocument.id)
+        self.assertIsNone(first.transcription)
+        self.assertEqual(second.transcription["namn"], "Lotta")
+        self.assertEqual(second.transcription["far"], {"namn": "Olle"})
+        self.assertEqual(second.transcription_proposal["fields"]["birth_date"]["value"], "2026-05-01")
+        self.assertEqual(second.proposal, None)  # the model's proposal is its own
+        event = db.InboxEvent.get(db.InboxEvent.kind == "inkommen")
+        self.assertEqual(event.detail["transcribed"], 1)
+
+    def test_an_upload_without_one_is_as_before(self):
+        self.login("owner")
+        self.assertEqual(self.upload().status_code, 201)
+        document = db.InboxDocument.get()
+        self.assertEqual((document.transcription, document.transcription_proposal), (None, None))
+        self.assertNotIn("transcribed", db.InboxEvent.get().detail)
+
+    def test_an_empty_transcription_is_not_kept(self):
+        self.login("owner")
+        self.assertEqual(self.upload(transcription=json.dumps({"0": {"namn": "  ", "far": {}}})).status_code, 201)
+        self.assertIsNone(db.InboxDocument.get().transcription)
+
+    def test_what_is_not_text_or_too_long_or_unknown_is_refused(self):
+        self.login("owner")
+        for bad in (
+            "inte json",
+            json.dumps([1]),
+            json.dumps({"3": {"namn": "x"}}),  # no such file
+            json.dumps({"0": {"namn": "x" * 61}}),
+            json.dumps({"0": {"namn": 5}}),
+            json.dumps({"0": "Lotta"}),
+            json.dumps({"²": {"namn": "x"}}),  # isdigit but not a number
+            json.dumps({"0": {"namn": "x"}, "00": {"namn": "y"}}),  # the same file twice
+            json.dumps({"0": {"anteckning": "x" * 501}}),
+        ):
+            self.assertEqual(self.upload(transcription=bad).status_code, 400, bad)
+        self.assertEqual(db.InboxItem.select().count(), 0)
+
+    def test_a_lone_surrogate_is_dropped_not_a_500(self):
+        self.login("owner")
+        resp = self.upload(transcription='{"0": {"namn": "Lo\\ud800tta"}}')
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(db.InboxDocument.get().transcription, {"namn": "Lotta"})
+
+    def test_only_known_fields_are_kept(self):
+        self.login("owner")
+        self.upload(transcription=json.dumps({"0": {"namn": "Lotta", "hemlig": "x", "farfar": {"namn": "Y"}}}))
+        self.assertEqual(db.InboxDocument.get().transcription, {"namn": "Lotta"})
+
+    def test_a_note_is_kept_beside_the_fields_and_alone_gives_no_proposal(self):
+        note = "Farfar står fel på intyget, det ska vara G1274-2401.\nResten stämmer."
+        self.login("owner")
+        resp = self.upload(
+            ("a.jpg", encoded(photo())),
+            ("b.jpg", encoded(photo(seed=2))),
+            transcription=json.dumps(
+                {"0": {"anteckning": f"  {note} "}, "1": {**self.read(), "anteckning": "x" * 500}}
+            ),
+        )
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        alone, written = db.InboxDocument.select().order_by(db.InboxDocument.id)
+        self.assertEqual(alone.transcription, {"anteckning": note})
+        self.assertIsNone(alone.transcription_proposal)
+        self.assertEqual(written.transcription["anteckning"], "x" * 500)
+        self.assertEqual(written.transcription_proposal["fields"]["name"]["value"], "Lotta")
+
+    def test_the_one_who_takes_the_item_does_not_transcribe(self):
+        self.login("man")
+        resp = self.upload(take="1", transcription=json.dumps({"0": self.read()}))
+        self.assertEqual(resp.status_code, 400)
+
+    def test_the_documents_show_it_and_a_purge_takes_it(self):
+        self.login("owner")
+        item_id = self.upload(transcription=json.dumps({"0": self.read()})).get_json()["item"]["id"]
+        self.login("man")
+        shown = self.client.get(f"/api/v2/inkorg/{item_id}").get_json()["documents"][0]
+        self.assertEqual(shown["transcription"]["namn"], "Lotta")
+        self.assertIn("fields", shown["transcription_proposal"])
+        self.login("mhjalp")  # works in the queue, but not in Gotland's genebank: the register's part stays out
+        viewed = self.client.get(f"/api/v2/inkorg/{item_id}").get_json()["documents"][0]
+        self.assertEqual(viewed["transcription"]["namn"], "Lotta")
+        self.assertIsNone(viewed["transcription_proposal"])
+        inbox_purge = __import__("utils.inbox_purge", fromlist=["x"])
+        with db.DB_PROXY.atomic():
+            inbox_purge._null_originals(db.InboxDocument.item == item_id)  # pylint: disable=protected-access
+        document = db.InboxDocument.get()
+        self.assertEqual((document.transcription, document.transcription_proposal), (None, None))
 
 
 class TestComment(InboxTest):

@@ -511,8 +511,10 @@ varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
      [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
      Fotografera också pappersintyget med **Ta foto av intyget** (eller **Välj en fil**)
      och bocka i **Uppgifterna jag har fyllt i stämmer med pappersintyget**; utan
-     foto och bock kan du inte registrera. Genbanksansvarig kontrollerar intyget mot
-     fotot, och kopian visas på kaninen när kontrollen är gjord. Kan du inte
+     foto och bock kan du inte registrera. Står något fel på intyget eller i Stamboken,
+     till exempel farfar, skriver du i **Stämmer något inte?** vad som är fel och vad som
+     är rätt. Genbanksansvarig kontrollerar intyget mot fotot, läser det du skrev, och
+     kopian visas på kaninen när kontrollen är gjord. Kan du inte
      fotografera intyget skickar du det med post.
 5. Saknar kullen uppgift om antal levande vid sex veckor visas fältet **Levande i
    kullen efter 6 veckor**, och saknas antal födda visas **Antal födda**. Fyll i dem;
@@ -579,8 +581,10 @@ utfärdas det direkt.
    skriver du numret från det tryckta intyget i **Intygsnummer** och individnumret som
    står på pappret i **Individnummer på pappret**.
    Fotografera pappersintyget med **Ta foto av intyget** och bocka i **Uppgifterna jag
-   har fyllt i stämmer med pappersintyget**. Genbanksansvarig kontrollerar intyget mot
-   fotot, och kopian visas på kaninen när kontrollen är gjord.
+   har fyllt i stämmer med pappersintyget**. Står något fel på intyget eller i
+   Stamboken skriver du i **Stämmer något inte?** vad som är fel och vad som är rätt.
+   Genbanksansvarig kontrollerar intyget mot fotot, läser det du skrev, och kopian visas
+   på kaninen när kontrollen är gjord.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
 7. Klicka **Visa intyg** för att öppna PDF:en, **Visa kanin** för kaninens sida eller
    **Lägg till en till i kullen** för ett syskon.
@@ -726,8 +730,16 @@ via [Ladda upp intyg](https://gotlandskaninen.se/stamboken/inskick/ny).
    **PDF 1**), och över listan står hur många som är valda. Inget skickas förrän du
    klickar **Skicka**. Med **Ta bort** tar du bort en fil ur listan. Högst 10 bilder, 25 MB per fil och 48 MB
    tillsammans per inskick; en PDF räknas sida för sida.
-4. Skriv ett **Meddelande** om du vill (valfritt).
-5. Klicka **Skicka**. Saknas besättning eller bild säger sidan **Välj besättning** eller
+4. Vill du hjälpa till kan du skriva av intyget. Klicka **Skriv av eller kommentera intyget
+   (frivilligt)** under bilden. Vet du att något är fel, på intyget eller i Stamboken, skriver du
+   det under **Stämmer något inte?** Skriv vad som är fel och vad som är rätt. Till exempel: Farfar
+   står fel på intyget, det ska vara G1274-2401. Under det kan du skriva det du ser:
+   individnummer, födelsedatum, kön, namn, färg och föräldrarna. Du behöver inte fylla i allt,
+   och du kan hoppa över det helt. Den som lägger in kaninen ser det du skrev och jämför det med
+   bilden. Det du skriver ger ingen rätt att registrera kaninen. Det gör fortfarande de som
+   arbetar med inläsningen.
+5. Skriv ett **Meddelande** om du vill (valfritt).
+6. Klicka **Skicka**. Saknas besättning eller bild säger sidan **Välj besättning** eller
    **Välj minst en bild** vid fältet i stället för att skicka.
 
 Bilderna förminskas i telefonen till högst 3000 pixlar på längsta sidan innan de

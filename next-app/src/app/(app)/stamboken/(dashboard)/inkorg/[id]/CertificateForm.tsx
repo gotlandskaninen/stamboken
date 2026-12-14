@@ -11,6 +11,8 @@ import {
 import { reconcileDocument, saveCertificate, trySave } from "../actions";
 import {
   buildSavePayload,
+  compareTranscription,
+  enteredKeys,
   DIGITAL_FORMATS,
   initialCertForm,
   initialGrandparents,
@@ -46,6 +48,60 @@ const asMatched = (payload: Record<string, unknown>) =>
         : value,
     ]),
   );
+
+/**
+ * What the sender wrote off the certificate (#463) beside the image reading: a button fills the form with it, and
+ * the lines say only whether the two are the same. The handler compares with the photo either way. Her note on what
+ * is wrong and what is right is shown as she wrote it, also when she transcribed nothing.
+ */
+function TranscriptionNote({
+  proposal,
+  note,
+  reading,
+  onFill,
+}: {
+  proposal: Proposal | null;
+  note: string | null;
+  reading: Proposal | null;
+  onFill: () => void;
+}) {
+  const compared = proposal && compareTranscription(proposal, reading);
+  const fill = (
+    <button
+      type="button"
+      className="sb-btn sb-btn-secondary sb-btn-sm"
+      onClick={onFill}
+    >
+      Fyll i avskriften
+    </button>
+  );
+  return (
+    <div className={styles.note}>
+      <p>
+        Den som skickade in intyget{" "}
+        {!proposal
+          ? "skriver:"
+          : note
+            ? "har skrivit av det och skriver:"
+            : "har skrivit av det."}
+        {proposal && !note && <> {fill}</>}
+      </p>
+      {note && <blockquote className={styles.senderNote}>{note}</blockquote>}
+      {proposal && note && <p>{fill}</p>}
+      {compared?.same && <p>Samma i avskriften och bildtolkningen.</p>}
+      {compared && !compared.same && (
+        <ul aria-label="Avskriften och bildtolkningen skiljer sig">
+          {compared.differences.map((d) => (
+            <li key={d.label}>
+              {d.label}: avskriften {d.written}, bildtolkningen{" "}
+              {d.read || "ingenting"}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /**
  * What a certificate shows, saved with …/spara: a new rabbit, or the paper
@@ -94,7 +150,14 @@ export function CertificateForm({
   // offered it ("Fyll i det inlästa").
   const env = useMode();
   const latest = shownProposal(doc);
+  const note = doc.transcription?.anteckning;
+  const senderNote = typeof note === "string" && note ? note : null;
   const [applied, setApplied] = useState(latest !== null);
+  // What the form was last filled from: the sender's transcription must not be replaced by a reading that arrives
+  // later, and the reading stays on offer.
+  const [filledFrom, setFilledFrom] = useState<"reading" | "transcription">(
+    "reading",
+  );
   const [touched, setTouched] = useState(false);
   const [mode, setModeState] = useState<SaveMode>(() =>
     initialSaveMode(latest),
@@ -129,7 +192,8 @@ export function CertificateForm({
     if (key in grandparents) setGrandparents((g) => ({ ...g, [key]: value }));
     else setForm((f) => ({ ...f, [key]: value }));
   };
-  const fill = (p: Proposal) => {
+  const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
+    setFilledFrom(from);
     setVersion((v) => v + 1);
     setForm(initialCertForm(p));
     setGrandparents(initialGrandparents(p));
@@ -248,7 +312,7 @@ export function CertificateForm({
             " Be uppfödaren om ett större foto, skriv av fälten, eller klicka Tolka igen för att tolka det ändå."}
         </p>
       )}
-      {latest && !applied && !buying && (
+      {latest && (!applied || filledFrom === "transcription") && !buying && (
         <p className={styles.note}>
           Bildtolkningen har läst fotot.{" "}
           <button
@@ -260,7 +324,41 @@ export function CertificateForm({
           </button>
         </p>
       )}
-      {latest && applied && !buying && (
+      {(doc.transcription_proposal || senderNote) && !buying && (
+        <TranscriptionNote
+          proposal={doc.transcription_proposal ?? null}
+          note={senderNote}
+          reading={latest}
+          onFill={() => {
+            // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when
+            // the register could not confirm hers; the rest of the form stays.
+            const tp = doc.transcription_proposal ?? null;
+            const written = initialCertForm(tp);
+            const keys = enteredKeys(doc.transcription);
+            setTouched(true);
+            setVersion((v) => v + 1);
+            setFilledFrom("transcription");
+            if (keys.includes("paper_number")) {
+              // The rabbit she names decides what is saved: a new rabbit, or the paper on one that exists.
+              setModeState(initialSaveMode(tp));
+              keys.push("individual");
+            }
+            setForm((f) => ({
+              ...f,
+              ...Object.fromEntries(keys.map((k) => [k, written[k]])),
+            }));
+          }}
+        />
+      )}
+      {doc.transcription_proposal &&
+        filledFrom === "transcription" &&
+        !buying && (
+          <p className={styles.note}>
+            Formuläret har avskriften. Jämför varje rad med fotot innan du
+            sparar.
+          </p>
+        )}
+      {latest && applied && filledFrom === "reading" && !buying && (
         <p className={styles.note}>
           Jämför varje rad med fotot innan du sparar. Rader där tolkningen var
           osäker eller där pappret avviker från registret är tomma: skriv av dem

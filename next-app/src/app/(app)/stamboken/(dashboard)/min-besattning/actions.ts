@@ -409,6 +409,8 @@ export async function registerIndividual(
     /** Papper (#463): the uploaded photo of the certificate, and that the member has checked the entries against it */
     photo_item_id?: number;
     attested?: boolean;
+    /** What does not match the paper and what is right, for the one who checks the photo */
+    photo_note?: string;
     /** Lägg till kanin: the open mating the dialog named, null for none (#352) */
     open_mating_id?: number | null;
     /** One per registration: a retry after a lost answer finds its rabbit instead of making another */
@@ -859,6 +861,7 @@ export interface PromotePayload {
   registration_key?: string;
   photo_item_id?: number;
   attested?: boolean;
+  photo_note?: string;
   sex?: string;
   name?: string;
   color?: string;
