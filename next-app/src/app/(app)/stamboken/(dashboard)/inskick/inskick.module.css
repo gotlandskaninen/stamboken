@@ -64,6 +64,14 @@
 .fileName {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fileOrig {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .fileRow .actions {
   flex: none;

@@ -237,6 +237,8 @@ describe("UploadForm", () => {
     pick();
     expect(screen.getByText("PDF 1")).toBeInTheDocument();
     expect(screen.getByText("PDF 2")).toBeInTheDocument();
+    // The file's own name stays visible under the heading, whole in the title.
+    expect(screen.getAllByTitle("intyg.pdf")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Ta bort PDF 1" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });

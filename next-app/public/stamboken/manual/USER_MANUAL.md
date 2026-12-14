@@ -720,7 +720,7 @@ via [Ladda upp intyg](https://gotlandskaninen.se/stamboken/inskick/ny).
 3. Klicka **Ta foto eller välj filer**. På telefonen kan du välja kameran eller
    bildbiblioteket. Du kan också välja en PDF. Du kan välja flera bilder på en gång, eller en
    i taget: när du har valt en fil heter knappen **Lägg till fler bilder**. Valda filer
-   står i en lista med en liten bild, **Bild 1**, **Bild 2** och så vidare (en PDF heter
+   står i en lista med en liten bild, **Bild 1**, **Bild 2** och så vidare med filens namn under i grått (en PDF heter
    **PDF 1**), och över listan står hur många som är valda. Inget skickas förrän du
    klickar **Skicka**. Med **Ta bort** tar du bort en fil ur listan. Högst 10 bilder, 25 MB per fil och 48 MB
    tillsammans per inskick; en PDF räknas sida för sida.
@@ -1324,7 +1324,7 @@ genbankens namn när du har flera),
 knappen **Ta foto eller välj filer**, som heter **Lägg till fler bilder** när en fil är
 vald och har en rad under sig om att välja flera på en gång. Över listan står hur många
 filer som är valda och att de skickas först när du klickar **Skicka**. Listan visar
-en liten bild, **Bild 1**, **Bild 2** (en PDF heter **PDF 1**) och **Ta bort** på samma rad. Därefter **Meddelande** och **Skicka**. Bilderna skickas en gång. Visas en
+en liten bild, **Bild 1**, **Bild 2** med filens namn under i grått (en PDF heter **PDF 1**) och **Ta bort** på samma rad. Därefter **Meddelande** och **Skicka**. Bilderna skickas en gång. Visas en
 varning över en bild har inget sparats, **Skicka** byts mot **Skicka ändå**, och bilden har
 knappen **Ta om**. Har du ingen
 besättning säger sidan det. Se [Ladda upp intyg](#ladda-upp-intyg).

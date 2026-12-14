@@ -351,7 +351,15 @@ export function UploadForm({
               <li key={`${f.name}-${i}`}>
                 <div className={styles.fileRow}>
                   <Thumb file={f} />
-                  <span className={styles.fileName}>{label}</span>
+                  <span className={styles.fileName}>
+                    {label}
+                    <span
+                      className={`sb-meta ${styles.fileOrig}`}
+                      title={f.name}
+                    >
+                      {f.name}
+                    </span>
+                  </span>
                   <span className={styles.actions}>
                     {warnings?.[i] && (
                       <button
