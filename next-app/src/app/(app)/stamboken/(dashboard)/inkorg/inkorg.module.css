@@ -793,6 +793,13 @@
   padding: 8px 10px;
   margin: 0;
 }
+.senderNote {
+  margin: 4px 0 8px;
+  padding-left: 10px;
+  border-left: 1px solid currentColor;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 /* Inbox workspace. Light values inherit the house palette, including demo mode. */
 .inbox,

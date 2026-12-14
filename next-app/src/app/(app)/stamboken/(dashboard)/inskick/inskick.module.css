@@ -162,6 +162,15 @@
 .read .help {
   margin: 4px 0 12px;
 }
+.readField .help {
+  margin: 0 0 8px;
+}
+.read > .readField {
+  margin-bottom: 20px; /* the note, apart from the transcription below it */
+}
+.read textarea {
+  resize: vertical;
+}
 /* auto-fill keeps the same columns in every group, so the parents line up under the rabbit's own fields */
 .readGrid {
   display: grid;

@@ -51,30 +51,43 @@ const asMatched = (payload: Record<string, unknown>) =>
 
 /**
  * What the sender wrote off the certificate (#463) beside the image reading: a button fills the form with it, and
- * the lines say only whether the two are the same. The handler compares with the photo either way.
+ * the lines say only whether the two are the same. The handler compares with the photo either way. Her note on what
+ * is wrong and what is right is shown as she wrote it, also when she transcribed nothing.
  */
 function TranscriptionNote({
   proposal,
+  note,
   reading,
   onFill,
 }: {
-  proposal: Proposal;
+  proposal: Proposal | null;
+  note: string | null;
   reading: Proposal | null;
   onFill: () => void;
 }) {
-  const compared = compareTranscription(proposal, reading);
+  const compared = proposal && compareTranscription(proposal, reading);
+  const fill = (
+    <button
+      type="button"
+      className="sb-btn sb-btn-secondary sb-btn-sm"
+      onClick={onFill}
+    >
+      Fyll i avskriften
+    </button>
+  );
   return (
     <div className={styles.note}>
       <p>
-        Den som skickade in intyget har skrivit av det.{" "}
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary sb-btn-sm"
-          onClick={onFill}
-        >
-          Fyll i avskriften
-        </button>
+        Den som skickade in intyget{" "}
+        {!proposal
+          ? "skriver:"
+          : note
+            ? "har skrivit av det och skriver:"
+            : "har skrivit av det."}
+        {proposal && !note && <> {fill}</>}
       </p>
+      {note && <blockquote className={styles.senderNote}>{note}</blockquote>}
+      {proposal && note && <p>{fill}</p>}
       {compared?.same && <p>Samma i avskriften och bildtolkningen.</p>}
       {compared && !compared.same && (
         <ul aria-label="Avskriften och bildtolkningen skiljer sig">
@@ -137,6 +150,8 @@ export function CertificateForm({
   // offered it ("Fyll i det inlästa").
   const env = useMode();
   const latest = shownProposal(doc);
+  const note = doc.transcription?.anteckning;
+  const senderNote = typeof note === "string" && note ? note : null;
   const [applied, setApplied] = useState(latest !== null);
   // What the form was last filled from: the sender's transcription must not be replaced by a reading that arrives
   // later, and the reading stays on offer.
@@ -309,9 +324,10 @@ export function CertificateForm({
           </button>
         </p>
       )}
-      {doc.transcription_proposal && !buying && (
+      {(doc.transcription_proposal || senderNote) && !buying && (
         <TranscriptionNote
-          proposal={doc.transcription_proposal}
+          proposal={doc.transcription_proposal ?? null}
+          note={senderNote}
           reading={latest}
           onFill={() => {
             // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when

@@ -1734,6 +1734,43 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     expect(screen.getByText(/Mor: avskriften G1-2211/)).toBeInTheDocument();
   });
 
+  it("shows the sender's note alone, with nothing to fill in", () => {
+    show(
+      doc({
+        transcription: {
+          anteckning: "Farfar står fel, det ska vara G9001-2401.",
+        },
+        transcription_proposal: null,
+      }),
+    );
+    expect(
+      screen.getByText("Den som skickade in intyget skriver:"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Farfar står fel, det ska vara G9001-2401."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Fyll i avskriften" }),
+    ).toBeNull();
+  });
+
+  it("shows the note beside the transcription", () => {
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription: { ...RAW, anteckning: "Mor är fel i registret." },
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    expect(
+      screen.getByText(/har skrivit av det och skriver:/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Mor är fel i registret.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    expect(input("Namn")).toHaveValue("Lotta");
+  });
+
   it("shows nothing when there is no transcription", () => {
     show(doc());
     expect(screen.queryByText(/har skrivit av det/)).toBeNull();

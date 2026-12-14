@@ -726,11 +726,14 @@ via [Ladda upp intyg](https://gotlandskaninen.se/stamboken/inskick/ny).
    **PDF 1**), och över listan står hur många som är valda. Inget skickas förrän du
    klickar **Skicka**. Med **Ta bort** tar du bort en fil ur listan. Högst 10 bilder, 25 MB per fil och 48 MB
    tillsammans per inskick; en PDF räknas sida för sida.
-4. Vill du hjälpa till kan du skriva av intyget. Klicka **Skriv av intyget (frivilligt)**
-   under bilden och skriv det du ser: nummer, födelsedatum, kön, namn, färg och föräldrarna.
-   Du behöver inte fylla i allt, och du kan hoppa över det helt. Den som lägger in kaninen
-   har då din avskrift att utgå från och jämför den med bilden. Avskriften ger ingen rätt att
-   registrera kaninen. Det gör fortfarande de som arbetar med inläsningen.
+4. Vill du hjälpa till kan du skriva av intyget. Klicka **Skriv av eller kommentera intyget
+   (frivilligt)** under bilden. Vet du att något är fel, på intyget eller i Stamboken, skriver du
+   det under **Stämmer något inte?** Skriv vad som är fel och vad som är rätt. Till exempel: Farfar
+   står fel på intyget, det ska vara G1274-2401. Under det kan du skriva det du ser:
+   individnummer, födelsedatum, kön, namn, färg och föräldrarna. Du behöver inte fylla i allt,
+   och du kan hoppa över det helt. Den som lägger in kaninen ser det du skrev och jämför det med
+   bilden. Det du skriver ger ingen rätt att registrera kaninen. Det gör fortfarande de som
+   arbetar med inläsningen.
 5. Skriv ett **Meddelande** om du vill (valfritt).
 6. Klicka **Skicka**. Saknas besättning eller bild säger sidan **Välj besättning** eller
    **Välj minst en bild** vid fältet i stället för att skicka.

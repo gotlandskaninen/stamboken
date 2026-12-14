@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import styles from "../inskick.module.css";
 
 // What the sender read off one certificate, in the keys of the interpreter's reading
@@ -8,6 +9,8 @@ export type Reading = {
   [key: string]: string | Record<string, string> | undefined;
   far?: Record<string, string>;
   mor?: Record<string, string>;
+  /** What the sender says is wrong and what is right; never filled into the form. */
+  anteckning?: string;
 };
 
 // The individual number goes whole in genbanksnr: the proposal splits "G1274-2512" (inbox_proposal._parse_number).
@@ -31,7 +34,7 @@ const PARENT: [string, string][] = [
 export function cleanReading(r: Reading | undefined): Reading | null {
   if (!r) return null;
   const out: Reading = {};
-  for (const [key] of OWN) {
+  for (const [key] of [...OWN, ["anteckning"]]) {
     const v = r[key];
     if (typeof v === "string" && v.trim()) out[key] = v.trim();
   }
@@ -63,6 +66,7 @@ export function TranscriptionFields({
   onChange: (next: Reading) => void;
   disabled: boolean;
 }) {
+  const id = useId();
   const set = (key: string, text: string) =>
     onChange({ ...value, [key]: text });
   const setParent = (parent: "far" | "mor", key: string, text: string) =>
@@ -91,11 +95,32 @@ export function TranscriptionFields({
   return (
     <details className={styles.read}>
       <summary>
-        Skriv av intyget (frivilligt)
+        Skriv av eller kommentera intyget (frivilligt)
         {cleanReading(value) && (
           <span className={styles.readDone}> · ifyllt</span>
         )}
       </summary>
+      <div className={styles.readField}>
+        <label className="sb-label" htmlFor={`${id}-note`}>
+          Stämmer något inte?
+        </label>
+        <span className={styles.help} id={`${id}-hint`}>
+          Skriv vad som är fel och vad som är rätt, på intyget eller i
+          Stamboken. Till exempel: Farfar står fel på intyget, det ska vara
+          G1274-2401.
+        </span>
+        <textarea
+          className="sb-input"
+          id={`${id}-note`}
+          name="anteckning"
+          rows={3}
+          maxLength={500}
+          aria-describedby={`${id}-hint`}
+          value={value?.anteckning ?? ""}
+          disabled={disabled}
+          onChange={(e) => set("anteckning", e.target.value)}
+        />
+      </div>
       <p className={styles.help}>
         Skriv det du ser på intyget, till exempel individnummer G1274-2512. Du
         kan hoppa över fält: den som lägger in kaninen jämför med bilden.

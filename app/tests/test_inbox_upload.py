@@ -322,6 +322,7 @@ class TestTranscription(InboxTest):
             json.dumps({"0": "Lotta"}),
             json.dumps({"²": {"namn": "x"}}),  # isdigit but not a number
             json.dumps({"0": {"namn": "x"}, "00": {"namn": "y"}}),  # the same file twice
+            json.dumps({"0": {"anteckning": "x" * 501}}),
         ):
             self.assertEqual(self.upload(transcription=bad).status_code, 400, bad)
         self.assertEqual(db.InboxItem.select().count(), 0)
@@ -336,6 +337,23 @@ class TestTranscription(InboxTest):
         self.login("owner")
         self.upload(transcription=json.dumps({"0": {"namn": "Lotta", "hemlig": "x", "farfar": {"namn": "Y"}}}))
         self.assertEqual(db.InboxDocument.get().transcription, {"namn": "Lotta"})
+
+    def test_a_note_is_kept_beside_the_fields_and_alone_gives_no_proposal(self):
+        note = "Farfar står fel på intyget, det ska vara G1274-2401.\nResten stämmer."
+        self.login("owner")
+        resp = self.upload(
+            ("a.jpg", encoded(photo())),
+            ("b.jpg", encoded(photo(seed=2))),
+            transcription=json.dumps(
+                {"0": {"anteckning": f"  {note} "}, "1": {**self.read(), "anteckning": "x" * 500}}
+            ),
+        )
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        alone, written = db.InboxDocument.select().order_by(db.InboxDocument.id)
+        self.assertEqual(alone.transcription, {"anteckning": note})
+        self.assertIsNone(alone.transcription_proposal)
+        self.assertEqual(written.transcription["anteckning"], "x" * 500)
+        self.assertEqual(written.transcription_proposal["fields"]["name"]["value"], "Lotta")
 
     def test_the_one_who_takes_the_item_does_not_transcribe(self):
         self.login("man")
