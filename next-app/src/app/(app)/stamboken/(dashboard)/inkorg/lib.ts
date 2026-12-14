@@ -251,7 +251,9 @@ export function compareTranscription(
     read: text(reading, key),
   })).filter((d) => d.written !== "");
   if (differences.length === 0) return null; // nothing was compared
-  const different = differences.filter((d) => d.written !== d.read);
+  // "G1274-2512" in one field and "G1274 2512" read in two are the same number; so are "Hona" and "hona"
+  const bare = (s: string) => s.replace(/[\s\-–.]/g, "").toLowerCase();
+  const different = differences.filter((d) => bare(d.written) !== bare(d.read));
   return { same: different.length === 0, differences: different };
 }
 

@@ -1694,6 +1694,23 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     expect(input("Individnummer på pappret")).toHaveValue("G9001-2512");
   });
 
+  it("takes a number written in one field as the same number read in two", () => {
+    const number = (read: string): Proposal => ({
+      fields: { paper_number: { value: "G9001-2512", source: "läst", read } },
+      checks: [],
+    });
+    show(
+      doc({
+        proposal: number("G9001 2512"),
+        transcription: { genbanksnr: "G9001-2512" },
+        transcription_proposal: number("G9001-2512"),
+      }),
+    );
+    expect(
+      screen.getByText("Samma i avskriften och bildtolkningen."),
+    ).toBeInTheDocument();
+  });
+
   it("says nothing of agreement when no field could be compared", () => {
     const parentOnly: Proposal = { fields: {}, checks: [] };
     show(

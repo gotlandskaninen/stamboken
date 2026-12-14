@@ -10,20 +10,20 @@ export type Reading = {
   mor?: Record<string, string>;
 };
 
-const OWN: [string, string][] = [
-  ["genbanksnr", "Besättning, till exempel G1274"],
-  ["ar_kull_individ", "År, kull och individ, till exempel 2512"],
+// The individual number goes whole in genbanksnr: the proposal splits "G1274-2512" (inbox_proposal._parse_number).
+// The counts take the number keyboard.
+const OWN: [string, string, "numeric"?][] = [
+  ["genbanksnr", "Individnummer"],
   ["intygsnummer", "Intygsnummer"],
   ["fodelsedatum", "Födelsedatum"],
   ["kon", "Kön"],
   ["namn", "Namn"],
   ["farg", "Färg"],
-  ["fodda_i_kullen", "Födda i kullen"],
-  ["levande_efter_6_veckor", "Levande efter 6 veckor"],
+  ["fodda_i_kullen", "Födda i kullen", "numeric"],
+  ["levande_efter_6_veckor", "Levande efter 6 veckor", "numeric"],
 ];
 const PARENT: [string, string][] = [
-  ["genbanksnr", "Besättning"],
-  ["ar_kull_individ", "År, kull och individ"],
+  ["genbanksnr", "Individnummer"],
   ["namn", "Namn"],
 ];
 
@@ -72,6 +72,7 @@ export function TranscriptionFields({
     caption: string,
     text: string | undefined,
     change: (t: string) => void,
+    inputMode?: "numeric",
   ) => (
     <label key={name} className={styles.readField}>
       <span className="sb-label">{caption}</span>
@@ -79,6 +80,8 @@ export function TranscriptionFields({
         className="sb-input"
         name={name}
         maxLength={60}
+        autoComplete="off"
+        inputMode={inputMode}
         value={text ?? ""}
         disabled={disabled}
         onChange={(e) => change(e.target.value)}
@@ -87,24 +90,35 @@ export function TranscriptionFields({
   );
   return (
     <details className={styles.read}>
-      <summary>Skriv av intyget (frivilligt)</summary>
+      <summary>
+        Skriv av intyget (frivilligt)
+        {cleanReading(value) && (
+          <span className={styles.readDone}> · ifyllt</span>
+        )}
+      </summary>
       <p className={styles.help}>
-        Skriv det du ser på intyget för {label}. Du kan hoppa över det: den som
-        lägger in kaninen jämför med bilden.
+        Skriv det du ser på intyget, till exempel individnummer G1274-2512. Du
+        kan hoppa över fält: den som lägger in kaninen jämför med bilden.
         {pdf && " Har PDF:en flera intyg gäller avskriften det första."}
       </p>
-      <div className={styles.readGrid} role="group" aria-label={label}>
-        {OWN.map(([key, caption]) =>
-          input(`${key}`, caption, value?.[key] as string | undefined, (t) =>
-            set(key, t),
+      <div
+        className={styles.readGrid}
+        role="group"
+        aria-label={`Avskrift av ${label}`}
+      >
+        {OWN.map(([key, caption, mode]) =>
+          input(
+            `${key}`,
+            caption,
+            value?.[key] as string | undefined,
+            (t) => set(key, t),
+            mode,
           ),
         )}
       </div>
       {(["far", "mor"] as const).map((parent) => (
         <fieldset key={parent} className={styles.readParent}>
-          <legend>
-            {parent === "far" ? "Far" : "Mor"} på {label}
-          </legend>
+          <legend>{parent === "far" ? "Far" : "Mor"}</legend>
           <div className={styles.readGrid}>
             {PARENT.map(([key, caption]) =>
               input(`${parent}-${key}`, caption, value?.[parent]?.[key], (t) =>
