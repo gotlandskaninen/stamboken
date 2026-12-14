@@ -107,7 +107,7 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       mimeType: "image/png",
       buffer: await syntheticCertificate(page),
     });
-    await expect(page.getByLabel("Valda filer")).toContainText("intyg.png");
+    await expect(page.getByLabel("Valda filer")).toContainText("Bild 1");
     await page.getByRole("button", { name: "Skicka", exact: true }).click();
     // One upload: the API either stores the photo or answers 409 with warnings
     // and stores nothing, and then "Skicka ändå" sends the same photo again.

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -35,6 +36,7 @@ function pick() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.mocked(useMode).mockReturnValue("prod");
   push.mockReset();
   uploadIntyg.mockReset();
@@ -50,11 +52,101 @@ describe("UploadForm", () => {
     );
   });
 
-  it("preselects the only herd and disables Skicka until a file is chosen", () => {
+  it("preselects the only herd", () => {
     render(<UploadForm herds={["G9001"]} />);
     expect(screen.queryByRole("note")).toBeNull();
     expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
-    expect(screen.getByRole("button", { name: "Skicka" })).toBeDisabled();
+  });
+
+  it("says what is missing when Skicka is pressed too early, and sends nothing", () => {
+    render(<UploadForm herds={["G9001", "M9001"]} />);
+    const skicka = screen.getByRole("button", { name: "Skicka" });
+    expect(skicka).toBeEnabled();
+    fireEvent.click(skicka);
+    expect(screen.getByRole("alert")).toHaveTextContent("Välj besättning");
+    expect(screen.getByLabelText("Besättning")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Besättning"), {
+      target: { value: "M9001" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(skicka);
+    expect(screen.getByRole("alert")).toHaveTextContent("Välj minst en bild");
+    expect(uploadIntyg).not.toHaveBeenCalled();
+  });
+
+  it("starts on the herd the member came from (?herd=), else the one used last", async () => {
+    localStorage.clear();
+    const { unmount } = render(
+      <UploadForm herds={["G9001", "M9001"]} initialHerd="M9001" />,
+    );
+    expect(screen.getByLabelText("Besättning")).toHaveValue("M9001");
+    unmount();
+    // A herd that is not hers is ignored.
+    render(<UploadForm herds={["G9001", "M9001"]} initialHerd="G1" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("");
+    cleanup();
+    // Sending remembers the herd; the next visit without a link starts on it.
+    uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+    render(<UploadForm herds={["G9001", "M9001"]} />);
+    fireEvent.change(screen.getByLabelText("Besättning"), {
+      target: { value: "M9001" },
+    });
+    pick();
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    cleanup();
+    render(<UploadForm herds={["G9001", "M9001"]} />);
+    await waitFor(() =>
+      expect(screen.getByLabelText("Besättning")).toHaveValue("M9001"),
+    );
+    cleanup();
+    // The link wins over what was used last.
+    render(<UploadForm herds={["G9001", "M9001"]} initialHerd="G9001" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G9001");
+    localStorage.clear();
+  });
+
+  it("does not pick another herd when the linked one is not offered", () => {
+    localStorage.setItem("stamboken.inskick.herd.prod", "G9001");
+    render(<UploadForm herds={["G9001", "M9001"]} initialHerd="G1" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("");
+  });
+
+  it("leaves the choice open when the only herd offered is not the one linked", () => {
+    render(<UploadForm herds={["G9002"]} initialHerd="G9001" />);
+    expect(screen.getByLabelText("Besättning")).toHaveValue("");
+    expect(
+      screen.getByRole("option", { name: "Välj besättning" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens on the linked herd for a queue worker, and does not remember it", async () => {
+    uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+    render(
+      <UploadForm
+        herds={["G9001"]}
+        herdOptions={[
+          { herd: "G9001", herd_name: "Egen", is_active: true },
+          { herd: "G1274", herd_name: "Annans", is_active: true },
+        ]}
+        initialHerd="G1274"
+      />,
+    );
+    expect(screen.getByLabelText("Besättning")).toHaveValue("G1274");
+    pick();
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(localStorage.getItem("stamboken.inskick.herd.prod")).toBeNull();
+  });
+
+  it("names the genebank beside each herd in the choice", () => {
+    render(<UploadForm herds={["G9001", "M9001"]} />);
+    expect(
+      screen.getByRole("option", { name: "G9001 – Gotlandskanin" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "M9001 – Mellerudskanin" }),
+    ).toBeInTheDocument();
   });
 
   it("lets a queue worker search any herd and sends its code", async () => {
@@ -98,6 +190,91 @@ describe("UploadForm", () => {
     expect(form.get("take")).toBe("1");
   });
 
+  it("offers to add more pictures, and how, once one is chosen", () => {
+    render(<UploadForm herds={["G9001"]} />);
+    expect(screen.queryByText(/flera bilder på en gång/)).toBeNull();
+    pick();
+    expect(
+      screen.getByRole("button", { name: "Lägg till fler bilder" }),
+    ).toBeEnabled();
+    expect(screen.getByText(/flera bilder på en gång/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "1 fil vald. De skickas när du trycker Skicka.",
+    );
+  });
+
+  it("lists every picture chosen in one go, even though the picker's list is emptied at once", () => {
+    render(<UploadForm herds={["G9001"]} />);
+    const input = screen.getByTestId("inskick-files") as HTMLInputElement;
+    // Like a browser's live FileList: resetting the value empties it.
+    let live: File[] = [];
+    Object.defineProperty(input, "files", { get: () => live });
+    Object.defineProperty(input, "value", {
+      get: () => "",
+      set: () => live.splice(0),
+      configurable: true,
+    });
+    const choose = (n: number) => {
+      live = Array.from(
+        { length: n },
+        (_, i) => new File(["x"], `${n}-${i}.jpg`, { type: "image/jpeg" }),
+      );
+      fireEvent.change(input);
+    };
+    // Two picks in one render batch: React runs the second update after the reset.
+    act(() => {
+      choose(2);
+      choose(3);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("5 filer valda");
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expect(screen.getByText("Bild 5")).toBeInTheDocument();
+  });
+
+  it("adds to the list on a second pick and removes one row", () => {
+    render(<UploadForm herds={["G9001"]} />);
+    pick();
+    pick();
+    expect(screen.getByText("PDF 1")).toBeInTheDocument();
+    expect(screen.getByText("PDF 2")).toBeInTheDocument();
+    // The file's own name stays visible under the heading, whole in the title.
+    expect(screen.getAllByTitle("intyg.pdf")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort PDF 1" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("stops adding at the server's limit of ten files and says how many were left out", () => {
+    render(<UploadForm herds={["G9001"]} />);
+    const input = screen.getByTestId("inskick-files");
+    fireEvent.change(input, {
+      target: {
+        files: Array.from(
+          { length: 12 },
+          (_, i) => new File(["x"], `${i}.pdf`, { type: "application/pdf" }),
+        ),
+      },
+    });
+    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Högst 10 filer går att skicka på en gång. 2 lades inte till.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Lägg till fler bilder" }),
+    ).toBeDisabled();
+  });
+
+  it("explains the page above the form, but not in the demo or for a queue worker", () => {
+    const { rerender } = render(<UploadForm herds={["G9001"]} intro />);
+    expect(
+      screen.getByText(/Fotografera pappersintyg för kaniner som inte finns/),
+    ).toBeInTheDocument();
+    rerender(<UploadForm herds={["G9001"]} />);
+    expect(screen.queryByText(/Fotografera pappersintyg/)).toBeNull();
+    vi.mocked(useMode).mockReturnValue("demo");
+    rerender(<UploadForm herds={["G9001"]} intro />);
+    expect(screen.queryByText(/Fotografera pappersintyg/)).toBeNull();
+  });
+
   it("keeps the chosen files while a send runs", async () => {
     let finish: (r: unknown) => void = () => {};
     uploadIntyg.mockReturnValueOnce(new Promise((r) => (finish = r)));
@@ -107,19 +284,22 @@ describe("UploadForm", () => {
     try {
       await waitFor(() =>
         expect(
-          screen.getByRole("button", { name: "Ta foto eller välj filer" }),
+          screen.getByRole("button", { name: "Lägg till fler bilder" }),
         ).toBeDisabled(),
       );
       expect(
-        screen.getByRole("button", { name: "Ta bort intyg.pdf" }),
+        screen.getByRole("button", { name: "Ta bort PDF 1" }),
       ).toBeDisabled();
+      expect(
+        screen.getByText("Skickar 1 fil. Stäng inte sidan."),
+      ).toBeInTheDocument();
     } finally {
       // Settle the send: React entangles a pending async transition with later ones.
       finish({ ok: false, error: "Avbrutet" });
     }
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Ta foto eller välj filer" }),
+        screen.getByRole("button", { name: "Lägg till fler bilder" }),
       ).toBeEnabled(),
     );
   });
@@ -217,7 +397,7 @@ describe("UploadForm", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Skicka" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "”stor.pdf” är för stor (högst 25 MB per fil).",
+      "PDF 1 är för stor (högst 25 MB per fil).",
     );
     expect(uploadIntyg).not.toHaveBeenCalled();
   });
@@ -230,7 +410,7 @@ describe("UploadForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Uppladdningen avbröts. Försök igen.",
     );
-    expect(screen.getByLabelText("Valda filer")).toHaveTextContent("intyg.pdf");
+    expect(screen.getByLabelText("Valda filer")).toHaveTextContent("PDF 1");
     // The transition can still be pending when the alert shows: wait for the button to come back.
     expect(await screen.findByRole("button", { name: "Skicka" })).toBeEnabled();
   });

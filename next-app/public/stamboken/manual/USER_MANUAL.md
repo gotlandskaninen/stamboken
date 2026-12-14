@@ -466,8 +466,10 @@ dagar** eller **6 veckor passerade — kan registreras**. Gränsen är 42 dagar 
 födseln.
 
 Under **Att göra** på fliken **Översikt** påminner Stamboken om kullar som passerat
-sex veckor utan att alla ungar registrerats eller fått ett öde. Klicka raden, så öppnas
-kullens kort med kullistan.
+sex veckor, men bara när något saknas: antalet levande vid 6 veckor är inte ifyllt eller
+är bara preliminärt, eller någon unge i kullistan är obestämd. Raden säger vilket, och
+för ett preliminärt antal ber den dig bekräfta det (knappen **Bekräfta antalet** på kullens kort). Hur många
+kaniner du har registrerat spelar ingen roll. Klicka raden, så öppnas kullens kort.
 
 ![Kullistan](kullista-mobil.png)
 
@@ -703,18 +705,30 @@ sparas bilden i webbläsaren och laddas upp när nätet är tillbaka.
 
 ### Ladda upp intyg
 
-Har du pappersintyg som ska in i Stamboken kan du fotografera dem och skicka in
-fotona. De som arbetar med inläsningen lägger in kaninerna åt dig.
+Har du pappersintyg för kaniner som inte finns i Stamboken än, till exempel köpta
+kaniner, kan du fotografera dem och skicka in fotona. De som arbetar med inläsningen
+lägger in kaninerna åt dig. Sidan säger det i en mening överst. Du kommer direkt till den
+via [Ladda upp intyg](https://gotlandskaninen.se/stamboken/inskick/ny).
 
-1. Klicka **Ladda upp intyg** under fliken **Kaniner** på Min besättning. Du hittar
-   knappen också på sidan **Mina inskick** i kontomenyn.
-2. Välj **Besättning**. Har du bara en är den redan vald. Arbetar du med inläsningen
+1. Klicka **Ladda upp intyg** under fliken **Kaniner** på Min besättning, eller i rutan
+   **Köpta kaniner** på fliken **Översikt**. Du hittar knappen också på sidan
+   [**Mina inskick**](https://gotlandskaninen.se/stamboken/inskick), som du når i kontomenyn, på mobilen i menyn under
+   **Hjälp och konto**.
+2. Välj **Besättning**. Har du bara en är den redan vald. Har du flera står de med
+   genbankens namn, till exempel "G660 – Gotlandskanin". Kommer du från Min besättning är
+   den besättning vald som du hade där. Annars är den vald som du skickade för senast. Är
+   ingen vald står det **Välj besättning** när du klickar **Skicka**. Arbetar du med inläsningen
    är **Besättning** ett sökfält där du kan välja vilken besättning som helst.
 3. Klicka **Ta foto eller välj filer**. På telefonen kan du välja kameran eller
-   bildbiblioteket. Du kan också välja en PDF. Högst 10 bilder, 25 MB per fil och 48 MB
+   bildbiblioteket. Du kan också välja en PDF. Du kan välja flera bilder på en gång, eller en
+   i taget: när du har valt en fil heter knappen **Lägg till fler bilder**. Valda filer
+   står i en lista med en liten bild, **Bild 1**, **Bild 2** och så vidare med filens namn under i grått (en PDF heter
+   **PDF 1**), och över listan står hur många som är valda. Inget skickas förrän du
+   klickar **Skicka**. Med **Ta bort** tar du bort en fil ur listan. Högst 10 bilder, 25 MB per fil och 48 MB
    tillsammans per inskick; en PDF räknas sida för sida.
 4. Skriv ett **Meddelande** om du vill (valfritt).
-5. Klicka **Skicka**.
+5. Klicka **Skicka**. Saknas besättning eller bild säger sidan **Välj besättning** eller
+   **Välj minst en bild** vid fältet i stället för att skicka.
 
 Bilderna förminskas i telefonen till högst 3000 pixlar på längsta sidan innan de
 skickas, och fotot hålls upprätt. Bilderna skickas en gång. Ser en bild suddig, mörk eller
@@ -722,7 +736,7 @@ för liten ut sparas inget, och en varning visas, till exempel "Bilden ser suddi
 den?". Klicka **Ta om** för att ta ett nytt foto, eller **Skicka ändå** om bilden duger;
 då skickas bilderna igen och sparas. Tappar telefonen nätet mitt i står "Uppladdningen
 avbröts. Försök igen." och de valda bilderna ligger kvar. Efteråt hittar du inskicket under
-**Mina inskick**. Är det klart får du en notis och, om du inte har stängt av det, ett mejl.
+[**Mina inskick**](https://gotlandskaninen.se/stamboken/inskick). Är det klart får du en notis och, om du inte har stängt av det, ett mejl.
 
 ### Redigera en kanin
 
@@ -891,7 +905,10 @@ göra det. Besättningen som har kaninen i dag får frågan och godkänner eller
    i rutan **Köpta kaniner**.
 2. Skriv kaninens **Individnummer** och klicka **Sök**. Dialogen visar kaninens namn och
    besättningen den står i, så att du ser att det är rätt kanin. Finns kaninen inte i
-   Stamboken skickar du ett foto av intyget under **Mina inskick**.
+   Stamboken klickar du **Ladda upp intyg** under fliken **Kaniner** på Min besättning
+   och skickar ett foto av intyget, se [Ladda upp intyg](#ladda-upp-intyg), eller går direkt
+   till [Ladda upp intyg](https://gotlandskaninen.se/stamboken/inskick/ny).
+   Genbanksansvarig lägger sedan in kaninen i din besättning.
 3. Fyll i **Säljdatum**, dagen du köpte kaninen, och klicka **Skicka begäran**.
 
 Säljaren får en notis och ett mejl. Under tiden står begäran i rutan **Köpta kaniner** med
@@ -1098,14 +1115,16 @@ under rubriken. Sidan har fyra flikar.
   Kaniner.
 - **Att göra** – påminnelser: årsrapporten när en runda är öppen och du inte har skickat
   den (märke **Årsrapport**, med året och sista dagen; raden öppnar rapporten), kullar
-  som passerat sex veckor (märke **Kullista**) och parningar som gått mer än 35 dagar utan
+  som passerat sex veckor när något saknas (märke **Kullista**): antalet levande vid
+  6 veckor är inte ifyllt eller bara preliminärt, eller en unge i kullistan är obestämd.
+  Raden säger vad som saknas. Dessutom parningar som gått mer än 35 dagar utan
   födsel (märke **Parning**). Klicka raden, så öppnas kullens eller parningens kort
   under **Kullar och parningar**. En köpare som ber dig godkänna en försäljning har
   märket **Försäljning**; raden öppnar svaret, se
   [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).
 - **Snabbåtgärder** – **+ Registrera kull**, **Ny parning** och **+ Lägg till kanin**
   (samma formulär som på fliken Kaniner).
-- **Köpta kaniner** – **Begär en kanin du har köpt** och dina begäranden med svaren, se
+- **Köpta kaniner** – **Begär en kanin du har köpt**, **Ladda upp intyg** och dina begäranden med svaren, se
   [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).
 - **Din besättning** – namn, ort, hemsida och fast telefon. **Kontakt för besättningen**
   – kontaktperson, e-post, mobil och adress, hämtade från medlemskapet eller egna för
@@ -1304,8 +1323,12 @@ till för. Se [Ladda upp intyg](#ladda-upp-intyg).
 
 <!-- route: /stamboken/inskick/ny -->
 
-Rubriken **Ladda upp intyg** med **Besättning**, knappen **Ta foto eller välj filer**,
-listan över valda filer, **Meddelande** och **Skicka**. Bilderna skickas en gång. Visas en
+Rubriken **Ladda upp intyg** med en mening om vad sidan är till för, **Besättning** (med
+genbankens namn när du har flera),
+knappen **Ta foto eller välj filer**, som heter **Lägg till fler bilder** när en fil är
+vald och har en rad under sig om att välja flera på en gång. Över listan står hur många
+filer som är valda och att de skickas först när du klickar **Skicka**. Listan visar
+en liten bild, **Bild 1**, **Bild 2** med filens namn under i grått (en PDF heter **PDF 1**) och **Ta bort** på samma rad. Därefter **Meddelande** och **Skicka**. Bilderna skickas en gång. Visas en
 varning över en bild har inget sparats, **Skicka** byts mot **Skicka ändå**, och bilden har
 knappen **Ta om**. Har du ingen
 besättning säger sidan det. Se [Ladda upp intyg](#ladda-upp-intyg).
@@ -1975,7 +1998,8 @@ sidan men får ingen genbank att välja. Se [Använda genetiksidan](#använda-ge
 <!-- route: /stamboken/registrera -->
 
 Rubriken **Registrera kanin** och fältet **Besättning**. När du har valt besättning visas
-**Fotografera eller ladda upp intyget** med **Ta foto eller välj filer** och **Skicka**,
+**Fotografera eller ladda upp intyget** med **Ta foto eller välj filer** (som heter
+**Lägg till fler bilder** när en fil är vald) och **Skicka**,
 och under det länken **Registrera utan foto**, som först frågar "Varför finns inget foto av
 intyget?". Sidan finns för genbanksansvarig, genbankshjälpare och administratör;
 genbankshjälparen ser inte **Registrera utan foto**. Se [Registrera en kanin i en annan besättning](#registrera-en-kanin-i-en-annan-besättning).

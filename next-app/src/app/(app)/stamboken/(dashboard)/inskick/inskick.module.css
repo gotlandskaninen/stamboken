@@ -41,6 +41,52 @@
   flex-direction: column;
   gap: 8px;
 }
+.fileRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.thumb {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--sb-r-3);
+  background: var(--sb-ink-2);
+}
+.thumbBlank {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--sb-r-3);
+  border: 1px solid var(--sb-ink-2);
+}
+.fileName {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fileOrig {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fileRow .actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.help {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--sb-ink-2);
+}
+.fieldError {
+  margin: 0;
+  font-size: 14px;
+  color: var(--sb-danger);
+}
 .warn {
   color: var(--sb-ink-2);
   font-size: 14px;
