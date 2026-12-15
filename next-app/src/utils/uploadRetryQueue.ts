@@ -6,6 +6,7 @@
  * No service worker — uses navigator.onLine + online event listener.
  */
 
+import { newOperationId } from "@/lib/herdTracking";
 import { readModeCookieClient, type Mode } from "@/lib/mode";
 
 // The first queue, "herdbook-uploads", keyed a photo by number alone, the same in both environments: its
@@ -18,6 +19,7 @@ const STORE_NAME = "pending-photos";
 const DB_VERSION = 1;
 
 interface PendingUpload {
+  uploadId: string;
   individualId?: number; // Absent on entries queued before registrations could be undone.
   number: string;
   blob: Blob;
@@ -58,6 +60,7 @@ export async function savePendingUpload(
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
     tx.objectStore(STORE_NAME).put({
+      uploadId: newOperationId(),
       number,
       individualId,
       blob,
@@ -72,10 +75,20 @@ export async function savePendingUpload(
 export async function getPendingUploads(): Promise<PendingUpload[]> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const req = tx.objectStore(STORE_NAME).getAll();
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.getAll();
+    req.onsuccess = () => {
+      // Give existing entries a stable identity before any tab starts its retry.
+      for (const item of req.result) {
+        if (!item.uploadId) {
+          item.uploadId = newOperationId();
+          store.put(item);
+        }
+      }
+    };
+    tx.oncomplete = () => resolve(req.result);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -92,14 +105,28 @@ export async function removePendingUpload(
   });
 }
 
-/** Writes a PendingUpload record verbatim (preserves blob, timestamp, attempts). */
-async function putPendingUpload(item: PendingUpload): Promise<void> {
+async function finishRetry(
+  item: PendingUpload,
+  outcome: "remove" | "failed",
+): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put(item);
+    const store = tx.objectStore(STORE_NAME);
+    const key = [item.env, item.number];
+    const req = store.get(key);
+    req.onsuccess = () => {
+      const current: PendingUpload | undefined = req.result;
+      if (current?.uploadId !== item.uploadId) return;
+      const attempts = (current.attempts ?? 0) + 1;
+      if (outcome === "failed" && attempts < MAX_ATTEMPTS) {
+        store.put({ ...current, attempts });
+      } else {
+        store.delete(key);
+      }
+    };
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -120,7 +147,7 @@ export async function retryPendingUploads(
   for (const item of pending) {
     // Drop expired or exhausted items without attempting upload.
     if (isExpired(item, now) || !shouldRetry(item)) {
-      await removePendingUpload(item.env, item.number);
+      await finishRetry(item, "remove");
       continue;
     }
     // A photo taken in the other environment waits for a tab in its own.
@@ -129,23 +156,19 @@ export async function retryPendingUploads(
     if (readModeCookieClient() !== env) break;
 
     if (item.individualId == null) {
-      await removePendingUpload(item.env, item.number);
+      await finishRetry(item, "remove");
       onMissingId();
       continue;
     }
 
     try {
       await uploadFn(item.number, item.blob, item.individualId);
-      await removePendingUpload(item.env, item.number);
-      retried++;
     } catch {
-      const nextAttempts = (item.attempts ?? 0) + 1;
-      if (nextAttempts >= MAX_ATTEMPTS) {
-        await removePendingUpload(item.env, item.number);
-      } else {
-        await putPendingUpload({ ...item, attempts: nextAttempts });
-      }
+      await finishRetry(item, "failed");
+      continue;
     }
+    await finishRetry(item, "remove");
+    retried++;
   }
 
   return retried;

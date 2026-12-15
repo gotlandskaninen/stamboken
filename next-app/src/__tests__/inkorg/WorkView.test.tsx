@@ -324,7 +324,13 @@ describe("WorkView: masking", () => {
     const { unmount } = render(
       view(
         item({
-          documents: [doc({ cert_format: "intyg_b", seen_correction: 21 })],
+          documents: [
+            doc({
+              cert_format: "intyg_b",
+              seen_correction: 21,
+              individual_id: 52,
+            }),
+          ],
         }),
       ),
     );
@@ -347,7 +353,12 @@ describe("WorkView: masking", () => {
       "prod",
       false,
       false,
-      { stored: "intyg_b", chosen: undefined, seenCorrection: 21 },
+      {
+        stored: "intyg_b",
+        chosen: undefined,
+        seenCorrection: 21,
+        seenIndividualId: 52,
+      },
     );
     unmount();
     for (const cert_format of ["handskrivet", "datorskrivet", null]) {
@@ -787,6 +798,18 @@ describe("WorkView: masking", () => {
     fireEvent.click(box);
     expect(box).toBeChecked();
     rerender(view(item({ documents: [{ ...saved, seen_correction: 22 }] })));
+    expect(box).not.toBeChecked();
+  });
+
+  it("clears the comparison when the same document refreshes with another rabbit at the same number", () => {
+    const saved = doc({ individual_id: 51 });
+    const { rerender } = render(view(item({ documents: [saved] })));
+    const box = screen.getByLabelText(
+      "Jag har jämfört intyget med registret och de stämmer",
+    );
+    fireEvent.click(box);
+    expect(box).toBeChecked();
+    rerender(view(item({ documents: [{ ...saved, individual_id: 52 }] })));
     expect(box).not.toBeChecked();
   });
 
@@ -1522,6 +1545,7 @@ describe("ReportPhotoCheck's buttons", () => {
         "rattat",
         "prod",
         73,
+        51,
       ),
     );
     expect(
@@ -1547,6 +1571,7 @@ describe("ReportPhotoCheck's buttons", () => {
         "stammer",
         "prod",
         undefined,
+        51,
       ),
     );
     await press("Rättat");
@@ -1557,6 +1582,7 @@ describe("ReportPhotoCheck's buttons", () => {
         "rattat",
         "prod",
         undefined,
+        51,
       ),
     );
     await press("Tolka igen");

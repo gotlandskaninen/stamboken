@@ -80,6 +80,7 @@ export interface InboxDocument {
   transcription?: Record<string, unknown> | null;
   transcription_proposal?: Proposal | null;
   individual: string | null;
+  individual_id?: number | null;
   /** The sale registered from the document (for a proof: the sale it shows). */
   herd_tracking_id?: number | null;
   has_original?: boolean;

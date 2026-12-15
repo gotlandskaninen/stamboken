@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   shouldRetry,
   isExpired,
+  getPendingUploads,
   retryPendingUploads,
   savePendingUpload,
   MAX_ATTEMPTS,
@@ -22,47 +23,78 @@ describe("uploadRetryQueue policy", () => {
   });
 });
 
+type Entry = Awaited<ReturnType<typeof getPendingUploads>>[number];
+
+function request<T>(result: T) {
+  const req = { result, onsuccess: () => {} };
+  queueMicrotask(() => req.onsuccess());
+  return req;
+}
+
+function mockQueue(initial: Partial<Entry>[] = []) {
+  const photos = new Map(initial.map((item) => [item.number, item]));
+  const store = {
+    put: (item: Entry) => photos.set(item.number, item),
+    delete: ([, number]: string[]) => photos.delete(number),
+    get: ([, number]: string[]) => request(photos.get(number)),
+    getAll: () => request([...photos.values()]),
+  };
+  vi.stubGlobal("indexedDB", {
+    open: () =>
+      request({
+        transaction: () => {
+          const tx = { objectStore: () => store, oncomplete: () => {} };
+          setTimeout(() => tx.oncomplete(), 0);
+          return tx;
+        },
+      }),
+  });
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
 it("replays the id saved with a photo and asks for a new selection for a pre-id entry", async () => {
   const legacy = {
-    env: "demo",
+    env: "demo" as const,
     number: "G1-2611",
     blob: new Blob(["old"]),
     timestamp: Date.now(),
   };
-  const photos = new Map([[legacy.number, legacy]]);
-  const store = {
-    put: (item: typeof legacy) => photos.set(item.number, item),
-    delete: ([, number]: string[]) => photos.delete(number),
-    getAll: () => {
-      const req = { result: [...photos.values()], onsuccess: () => {} };
-      queueMicrotask(() => req.onsuccess());
-      return req;
-    },
-  };
-  vi.stubGlobal("indexedDB", {
-    open: () => {
-      const db = {
-        transaction: () => {
-          const tx = { objectStore: () => store, oncomplete: () => {} };
-          queueMicrotask(() => tx.oncomplete());
-          return tx;
-        },
-      };
-      const req = { result: db, onsuccess: () => {} };
-      queueMicrotask(() => req.onsuccess());
-      return req;
-    },
-  });
-  try {
-    const file = new Blob(["new"]);
-    await savePendingUpload("G1-2612", file, "demo", 42);
-    const send = vi.fn(),
-      selectAgain = vi.fn();
-    expect(await retryPendingUploads("demo", send, selectAgain)).toBe(1);
-    expect(send.mock.calls).toEqual([["G1-2612", file, 42]]);
-    expect(selectAgain).toHaveBeenCalledOnce();
-    expect(photos.size).toBe(0);
-  } finally {
-    vi.unstubAllGlobals();
-  }
+  const file = new Blob(["new"]);
+  mockQueue([
+    legacy,
+    { ...legacy, number: "G1-2612", blob: file, individualId: 42 },
+  ]);
+  const send = vi.fn(),
+    selectAgain = vi.fn();
+  expect(await retryPendingUploads("demo", send, selectAgain)).toBe(1);
+  expect(send.mock.calls).toEqual([["G1-2612", file, 42]]);
+  expect(selectAgain).toHaveBeenCalledOnce();
+  expect(await getPendingUploads()).toHaveLength(0);
 });
+
+it.each([
+  { outcome: "409", replacementId: 52 },
+  { outcome: "success", replacementId: 52 },
+  { outcome: "409", replacementId: 51 },
+])(
+  "preserves the replacement photo for rabbit $replacementId after a late $outcome",
+  async ({ outcome, replacementId }) => {
+    mockQueue();
+    const number = "G1-2611";
+    const original = new Blob(["first"]);
+    const replacement = new Blob(["replacement"]);
+    await savePendingUpload(number, original, "demo", 51);
+    const retry = vi.fn(async () => {
+      await savePendingUpload(number, replacement, "demo", replacementId);
+      if (outcome === "409") throw new Error("409");
+    });
+    await retryPendingUploads("demo", retry, vi.fn());
+    expect(retry).toHaveBeenCalledWith(number, original, 51);
+    const pending = await getPendingUploads();
+    expect(pending).toHaveLength(1);
+    expect(pending[0].individualId).toBe(replacementId);
+    expect(pending[0].blob).toBe(replacement);
+    expect(pending[0].attempts ?? 0).toBe(0);
+  },
+);

@@ -769,7 +769,14 @@ def check_report_photo(item_id, document_id):
     def action(item):
         document = inbox.document_of(item, document_id)
         body = _body()
-        inbox.check_report_photo(item, document, current_user, body.get("outcome"), body.get("seen_correction"))
+        inbox.check_report_photo(
+            item,
+            document,
+            current_user,
+            body.get("outcome"),
+            body.get("seen_correction"),
+            body.get("seen_individual_id"),
+        )
         return jsonify(
             {"item": inbox.items_json([item])[0], "document": inbox.documents_json([document], True, current_user)[0]}
         )
@@ -1556,6 +1563,7 @@ def confirm_mask(item_id, document_id):
                 body.get("cert_format", ...),
                 body.get("seen_cert_format", ...),
                 body.get("seen_correction"),
+                body.get("seen_individual_id"),
             )
         ]
         return jsonify(

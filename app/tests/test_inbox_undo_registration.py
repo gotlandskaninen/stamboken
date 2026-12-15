@@ -126,6 +126,46 @@ class TestInboxRegistration(GrantTest):
         self.assertEqual(stale.status_code, 409, stale.get_json())
         self.assertEqual(self.reload(item).state, "tagen")
 
+    def test_masking_compares_the_rabbit_shown_before_the_document_was_reused(self):
+        item, doc, first = self.registered()
+        path = f"/{item.id}/dokument/{doc.id}/maskning"
+        mask = {"rotation": 0, "mask_rects": [], "no_personal_data": True, "matches_registry": True}
+        undone = self.act(item, doc, "angra", individual_id=first.id, number=first.number)
+        self.assertEqual(undone.status_code, 200, undone.get_json())
+        again = self.save(item, doc, **NEW_RABBIT)
+        self.assertEqual(again.status_code, 201, again.get_json())
+        second = again.get_json()["individual"]
+        self.assertEqual(second["number"], first.number)
+        self.assertNotEqual(second["id"], first.id)
+        self.assertNotIn("seen_correction", again.get_json()["document"])
+
+        for stale in ({"seen_individual_id": first.id}, {}):
+            refused = self.post(path, **mask, **stale)
+            self.assertEqual(refused.status_code, 409, refused.get_json())
+            saved = db.InboxDocument.get_by_id(doc.id)
+            self.assertEqual((saved.individual_id, saved.verified_at, saved.done_at), (second["id"], None, None))
+        detail = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["documents"][0]
+        fresh = self.post(path, **mask, seen_individual_id=detail["individual_id"])
+        self.assertEqual(fresh.status_code, 200, fresh.get_json())
+        self.assertIsNotNone(db.InboxDocument.get_by_id(doc.id).verified_at)
+
+    def test_manager_who_also_helps_must_give_a_reason_for_both_document_commands(self):
+        self.helper.add_role("manager", self.genebanks[0].id)
+        item, doc, rabbit = self.registered()
+        self.assertFalse(self.helper.owns_herd_of(rabbit.origin_herd))
+        shown = self.shown(item, doc)
+        for verb, command, reason, body in (
+            ("ratta", "CorrectRegistration", "Fel namn", {"shown": shown, "values": {**shown, "name": "Ny"}}),
+            ("angra", "UndoRegistration", "Fel kanin", {"number": rabbit.number}),
+        ):
+            refused = self.act(item, doc, verb, individual_id=rabbit.id, **body)
+            self.assertEqual(refused.status_code, 400, refused.get_json())
+            self.assertEqual(refused.get_json()["detail"], "Ange en anledning.")
+            accepted = self.act(item, doc, verb, individual_id=rabbit.id, reason=reason, **body)
+            self.assertEqual(accepted.status_code, 200, accepted.get_json())
+            recorded = db.IndividualCommand.get(individual=rabbit, command=command)
+            self.assertEqual((recorded.actor_id, recorded.reason), (self.helper.id, reason))
+
     def test_a_taken_over_item_and_another_handlers_registration_are_refused(self):
         item, doc, rabbit = self.registered()
         shown = self.shown(item, doc)

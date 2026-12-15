@@ -470,6 +470,28 @@ class TestCertificates(CertV2Mixin, CorrectionTest):
         self.assertNotEqual(saved.number, rabbit.number)
         self.assertEqual(self._shown(saved)["position"], 2)
 
+    def test_a_row_added_after_the_digital_correction_preview_stays_open(self):
+        rabbit = self._digital()
+        target = self._litter(date(2025, 8, 1), 2, mother=self.individuals[0], father=self.individuals[1])
+        preview = self.client.get(
+            f"{URL}/suggest-number", query_string={"individual_id": rabbit.id, "breeding_id": target.id}
+        )
+        self.assertEqual(preview.status_code, 200, preview.get_json())
+        slot = preview.get_json()
+        self.assertEqual(slot["rows"], [])
+        row = db.Bunny.create(breeding=target, slot_order=1)
+        refused = self._correct(
+            rabbit,
+            breeding_id=target.id,
+            position=slot["suggested_position"],
+            expected_number=slot["suggested"],
+            expected_row=0,
+        )
+        self.assertEqual((refused.status_code, refused.get_json()["title"]), (409, "row_changed"))
+        row = db.Bunny.get_by_id(row.id)
+        self.assertEqual((row.individual_id, row.fate), (None, "undecided"))
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).number, rabbit.number)
+
     def test_a_retry_after_a_digital_rabbit_changed_position_in_its_original_litter(self):
         body = self._body(
             mother="G1-2111",
@@ -662,7 +684,11 @@ class TestInboxCorrection(CorrectionTest, GrantTest):
         first = shown()["seen_correction"]
         self.assertIsInstance(first, int)
         for action, body in (("kontrollerad", {"outcome": "stammer"}), ("maskning", mask)):
-            response = self.post(f"{path}/{action}", **body, seen_correction=first)
+            wrong_rabbit = self.post(
+                f"{path}/{action}", **body, seen_correction=first, seen_individual_id=rabbit.id + 1
+            )
+            self.assertEqual(wrong_rabbit.status_code, 409, wrong_rabbit.get_json())
+            response = self.post(f"{path}/{action}", **body, seen_correction=first, seen_individual_id=rabbit.id)
             self.assertEqual(response.status_code, 200, response.get_json())
         verified = db.InboxDocument.get_by_id(document.id)
         self.assertIsNotNone(verified.verified_at)

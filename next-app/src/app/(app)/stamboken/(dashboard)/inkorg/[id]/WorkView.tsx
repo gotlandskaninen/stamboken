@@ -321,7 +321,7 @@ export function WorkView({
   const purchaseUpload = item.kind === "upload" ? item.ref_data : null;
   // Also reset when the handler changes: a turn made before the item was taken
   // was never saved, and the masking must start from the stored rotation.
-  const step = `${doc?.id}:${doc?.status}:${item.assigned_to?.id ?? ""}`;
+  const step = `${doc?.id}:${doc?.individual_id}:${doc?.status}:${item.assigned_to?.id ?? ""}`;
   const [shownStep, setShownStep] = useState(step);
   const [rotation, setRotation] = useState(doc?.rotation ?? 0);
   const [rects, setRects] = useState<Rect[]>(() =>
@@ -1223,6 +1223,7 @@ export function WorkView({
                       outcome,
                       mode,
                       doc.seen_correction,
+                      item.ref_id,
                     ),
                   () => {
                     setRecheck(null);
@@ -1599,6 +1600,7 @@ export function WorkView({
                                   {
                                     stored: doc.cert_format,
                                     seenCorrection: doc.seen_correction,
+                                    seenIndividualId: doc.individual_id,
                                     chosen: formatChoice,
                                   },
                                 ),

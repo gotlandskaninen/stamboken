@@ -292,7 +292,10 @@ it.each(["digital", "paper"] as const)(
         values: expect.objectContaining({
           position: 3,
           bunny_id: null,
-          ...(certificateType === "digital" && { expected_number: "G1-2613" }),
+          ...(certificateType === "digital" && {
+            expected_number: "G1-2613",
+            expected_row: 0,
+          }),
         }),
       }),
       "demo",

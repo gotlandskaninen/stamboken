@@ -261,11 +261,12 @@ def _standing(user, individual, posts, grant, item, command="UndoRegistration"):
     roles = _herd_roles(user, individual.origin_herd)
     if _handlers_registration(user, posts, grant, item):
         roles |= grant.roles(user, individual)
-    handler = Role.HANDLAGGARE in roles
+    editor = not roles.isdisjoint(EDITORS)
+    holder = not roles.isdisjoint(HOLDERS) or (Role.HANDLAGGARE in roles and not editor)
     state = replace(state_for(individual), outside_genebank=False, at_origin=True)  # as registered, whatever came after
     if not allowed(command, roles, state):
         return None
-    return bool(roles & set(EDITORS)), bool(roles & set(HOLDERS)) or handler
+    return editor, holder
 
 
 def _window_open(posts):

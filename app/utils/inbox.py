@@ -31,6 +31,7 @@ from utils.database import (
     InboxItem,
     InboxOperation,
     Individual,
+    IndividualCommand,
     MailMessage,
     Member,
     Notice,
@@ -1201,7 +1202,21 @@ def _paper_corrections(item_ids):
     }
 
 
-def _require_current_comparison(item, document, seen_correction):
+def _require_current_comparison(item, document, seen_correction, seen_individual_id):
+    if seen_individual_id is None:
+        # Older tabs omitted the id. Their comparison is safe only while the original binding still holds.
+        undos = IndividualCommand.select(IndividualCommand.operation_id).where(
+            IndividualCommand.command == "UndoRegistration"
+        )
+        changed = (
+            InboxOperation.select()
+            .where(InboxOperation.document == document, InboxOperation.operation_id.in_(undos))
+            .exists()
+        )
+    else:
+        changed = type(seen_individual_id) is not int or seen_individual_id != document.individual_id
+    if changed:
+        raise InboxError(409, "Dokumentet gäller en annan kanin. Ladda om sidan och kontrollera uppgifterna igen.")
     current = _paper_corrections([item.id]).get((item.id, document.individual_id))
     if current != seen_correction:
         raise InboxError(409, "Kaninen har rättats. Ladda om sidan och kontrollera uppgifterna mot fotot igen.")
@@ -1220,6 +1235,7 @@ def confirm_mask(
     cert_format=...,
     seen_cert_format=...,
     seen_correction=None,
+    seen_individual_id=None,
 ):
     """
     POST …/maskning: the rotation and the straighten (None: the document's), and the rectangles covering the seller
@@ -1277,7 +1293,7 @@ def confirm_mask(
     if matches_registry is not None and not isinstance(matches_registry, bool):
         raise InboxError(400, "matches_registry är true eller false.")
     if matches_registry:
-        _require_current_comparison(item, document, seen_correction)
+        _require_current_comparison(item, document, seen_correction, seen_individual_id)
     if matches_registry and (document.saved_certificate is None or document.saved_number is None):
         raise InboxError(
             409, "Fotot sparades innan Stamboken sparade intygets nummer, så det kan inte markeras kontrollerat."
@@ -1549,7 +1565,7 @@ def report_checks(item_ids):
     return {doc: outcome for doc, (_, outcome) in checks.items()}
 
 
-def check_report_photo(item, document, user, outcome, seen_correction=None):
+def check_report_photo(item, document, user, outcome, seen_correction=None, seen_individual_id=None):
     """
     A report photo compared with its rabbit by the item's handler (4b): the outcome goes in the item's history and
     the document waits for its masking (confirm_mask), which makes the copy and closes it, or for its dismissal (a
@@ -1568,7 +1584,7 @@ def check_report_photo(item, document, user, outcome, seen_correction=None):
         raise InboxError(409, "Dokumentet är redan klart.")
     if document.individual.voided:
         raise InboxError(409, "Registreringen är ångrad. Fotot kan inte kontrolleras mot kaninen.")
-    _require_current_comparison(item, document, seen_correction)
+    _require_current_comparison(item, document, seen_correction, seen_individual_id)
     log_event(item, user, "kontrollerad", document=document.id, outcome=outcome)
 
 
@@ -1678,6 +1694,7 @@ def item_detail(item, user):
             # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
             {
                 **shown,
+                "individual_id": document.individual_id,
                 **(_document_registration(item, document, user) if handles else {}),
                 "breeder_herd": _suggested(item, document, user) if handles else None,
                 "sale_ended": sale_ended.get(document.id),

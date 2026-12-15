@@ -419,6 +419,7 @@ export async function checkReportPhoto(
   outcome: "stammer" | "rattat",
   env: Mode,
   seenCorrection?: number,
+  seenIndividualId?: number | null,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
   if (outcome !== "stammer" && outcome !== "rattat")
@@ -430,6 +431,7 @@ export async function checkReportPhoto(
     env,
     {
       outcome,
+      seen_individual_id: seenIndividualId,
       seen_correction: seenCorrection,
     },
   );
@@ -482,6 +484,7 @@ export async function confirmMask(
   view?: {
     stored: string | null;
     chosen?: string | null;
+    seenIndividualId?: number | null;
     seenCorrection?: number;
   },
 ) {
@@ -507,6 +510,7 @@ export async function confirmMask(
     ...(view ? { seen_cert_format: view.stored } : {}),
     ...(view?.chosen !== undefined ? { cert_format: view.chosen } : {}),
     seen_correction: view?.seenCorrection,
+    seen_individual_id: view?.seenIndividualId,
     matches_registry: matchesRegistry === true,
   });
 }

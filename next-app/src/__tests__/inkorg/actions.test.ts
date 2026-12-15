@@ -182,15 +182,21 @@ describe("the queue's server actions", () => {
   });
 
   it("sends the displayed correction for both the report comparison and the masked copy", async () => {
-    await checkReportPhoto(12, 31, "rattat", "prod", 21);
+    await checkReportPhoto(12, 31, "rattat", "prod", 21, 51);
     await confirmMask(12, 31, 0, 0, [], null, "prod", true, true, {
       stored: null,
       seenCorrection: 22,
+      seenIndividualId: 52,
     });
-    expect(body(0)).toEqual({ outcome: "rattat", seen_correction: 21 });
+    expect(body(0)).toEqual({
+      outcome: "rattat",
+      seen_correction: 21,
+      seen_individual_id: 51,
+    });
     expect(body(1)).toMatchObject({
       matches_registry: true,
       seen_correction: 22,
+      seen_individual_id: 52,
     });
   });
 

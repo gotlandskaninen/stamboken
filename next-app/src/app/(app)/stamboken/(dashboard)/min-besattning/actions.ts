@@ -398,6 +398,7 @@ export type CorrectionBody = {
   values: CorrectionValues & {
     resolution?: NumberResolution;
     expected_number?: string;
+    expected_row?: number;
   };
   reason?: string;
 };

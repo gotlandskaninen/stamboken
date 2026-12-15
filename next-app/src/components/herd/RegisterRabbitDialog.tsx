@@ -2655,6 +2655,7 @@ export function RegistrationCorrectionForm({
         ...body,
         values: {
           ...values,
+          ...(!paper && suggestion ? { expected_row: bunny_id ?? 0 } : {}),
           ...(!paper && expected
             ? { expected_number: expected.slice(0, -1) + values.position }
             : {}),
