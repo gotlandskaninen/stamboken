@@ -42,7 +42,7 @@ import {
   type ReportView,
   type Submission,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
-import { rabbit, submittedReport, view } from "./fixtures";
+import { rabbit, submittedReport, view, waiting } from "./fixtures";
 import "@/i18n"; // BuyerFields' labels
 
 const receipt: Receipt = {
@@ -1675,6 +1675,60 @@ describe("ReportForm", () => {
     }
     expect(refresh).toHaveBeenCalled();
   });
+
+  it.each(["saveDraft", "submitReport"] as const)(
+    "keeps the buyer when %s reloads a transferred waiting rabbit",
+    async (action) => {
+      vi.useFakeTimers();
+      const a = actions();
+      a[action].mockImplementationOnce(() =>
+        fail(400, { code: "vantande_andrade" }),
+      );
+      const v = view({ rabbits: [rabbit(1)], vantande: [waiting] });
+      const { rerender } = render(
+        <ReportForm env="demo" view={v} actions={a} />,
+      );
+      sellOutside();
+      const pending = within(
+        screen.getByRole("group", { name: /G9002-2601 Kanel/ }),
+      );
+      fireEvent.click(pending.getByLabelText("Finns kvar"));
+      fireEvent.change(pending.getByLabelText("Vikt"), {
+        target: { value: "2,8" },
+      });
+      if (action === "saveDraft")
+        await act(() => vi.advanceTimersByTimeAsync(2100));
+      else await act(async () => send());
+      expect(refresh).toHaveBeenCalledTimes(1);
+
+      const next = view({
+        rabbits: [
+          ...v.rabbits,
+          rabbit(waiting.individual_id, {
+            number: waiting.number,
+            kopt: { datum: "2026-05-14", fran: waiting.from },
+          }),
+        ],
+      });
+      rerender(<ReportForm env="demo" view={next} actions={a} />);
+      await act(() => vi.advanceTimersByTimeAsync(2100));
+      const draft = a.saveDraft.mock.calls.at(-1)![2];
+      expect(draft.rabbits[waiting.individual_id]).toMatchObject({
+        val: "kvar",
+        vikt: 2.8,
+      });
+      expect(draft).not.toHaveProperty("vantande");
+      await act(async () => send());
+      expect(a.submitReport).toHaveBeenCalledTimes(
+        action === "saveDraft" ? 1 : 2,
+      );
+      expect(
+        a.submitReport.mock.calls.at(-1)![2].rabbits[1].sald.kopare,
+      ).toMatchObject({
+        email: "ola@example.invalid",
+      });
+    },
+  );
 
   it("holds a buyer outside the genebank in memory only: the draft and localStorage never get it", async () => {
     vi.useFakeTimers();

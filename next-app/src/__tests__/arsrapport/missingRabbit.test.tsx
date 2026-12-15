@@ -34,6 +34,14 @@ const missing = {
   ok: false,
   problem: { status: 422, extensions: { code: "inte_i_stamboken" } },
 };
+const alreadyHere = {
+  ok: false,
+  problem: {
+    status: 409,
+    detail: "G9001-2501 står redan i din besättning.",
+    extensions: { field: "number" },
+  },
+};
 const beforeOpening = view({
   access: "manager",
   round: { ...view().round, open: false, start_date: "2999-12-31" },
@@ -144,6 +152,21 @@ describe("a rabbit missing from the annual report", () => {
     expect(screen.queryByRole("dialog", { name: title })).toBeNull();
   });
 
+  it("offers registration after the lookup says an own number is already in the herd", async () => {
+    actions.findPurchaseRabbit.mockResolvedValue(alreadyHere);
+    openReport();
+    await lookUp(" g9001-2501 ");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      alreadyHere.problem.detail,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrera kaninen från intyget" }),
+    );
+    expect(
+      await screen.findByLabelText(/^Individnummer på pappret/),
+    ).toHaveValue("G9001-2501");
+  });
+
   it("asks for the certificate photo and sale date for an unlisted rabbit from another herd", async () => {
     actions.findPurchaseRabbit.mockResolvedValue(missing);
     openReport();
@@ -169,29 +192,40 @@ describe("a rabbit missing from the annual report", () => {
     },
   );
 
-  it("refers the member to genbanksansvarig when registration is unavailable", async () => {
-    render(
-      <PurchaseDialog
-        open
-        ownHerd="G9001"
-        year={2026}
-        genebankId={1}
-        canNotify
-        loadHerds={actions.getGenebankHerds}
-        find={vi.fn().mockResolvedValue(missing)}
-        send={vi.fn()}
-        request={vi.fn()}
-        sendPhotos={vi.fn()}
-        upload={vi.fn()}
-        onClose={vi.fn()}
-        onSent={vi.fn()}
-      />,
-    );
-    await lookUp("G9001-2501");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Kontakta genbanksansvarig för att registrera kaninen.",
-    );
-    expect(screen.getByLabelText("Kaninens nummer")).toHaveValue("G9001-2501");
-    expect(screen.queryByLabelText("Foto 1")).toBeNull();
-  });
+  it.each([
+    [missing, "Kontakta genbanksansvarig för att registrera kaninen."],
+    [alreadyHere, alreadyHere.problem.detail],
+  ] as const)(
+    "shows only the lookup message when registration is unavailable ($0.problem.status)",
+    async (result, message) => {
+      render(
+        <PurchaseDialog
+          open
+          ownHerd="G9001"
+          year={2026}
+          genebankId={1}
+          canNotify
+          loadHerds={actions.getGenebankHerds}
+          find={vi.fn().mockResolvedValue(result)}
+          send={vi.fn()}
+          request={vi.fn()}
+          sendPhotos={vi.fn()}
+          upload={vi.fn()}
+          onClose={vi.fn()}
+          onSent={vi.fn()}
+        />,
+      );
+      await lookUp("G9001-2501");
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(
+        screen.queryByRole("button", {
+          name: "Registrera kaninen från intyget",
+        }),
+      ).toBeNull();
+      expect(screen.getByLabelText("Kaninens nummer")).toHaveValue(
+        "G9001-2501",
+      );
+      expect(screen.queryByLabelText("Foto 1")).toBeNull();
+    },
+  );
 });

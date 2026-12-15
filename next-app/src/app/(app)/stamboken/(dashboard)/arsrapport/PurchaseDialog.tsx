@@ -239,6 +239,9 @@ function Body({
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [refused, setRefused] = React.useState<React.ReactNode>(null);
+  const [registerNumber, setRegisterNumber] = React.useState<string | null>(
+    null,
+  );
   const [missing, setMissing] = React.useState(false); // the number is not in Stamboken: photos to the queue (S7)
   const [found, setFound] = React.useState<PurchaseRabbit | null>(null); // #542: asked of found.herd
   const [cannotAsk, setCannotAsk] = React.useState<string | null>(null); // why not: a notice instead
@@ -280,6 +283,7 @@ function Body({
     if (problem || busy || uploading || purchaseClosed) return;
     setBusy(true);
     setRefused(null);
+    setRegisterNumber(null);
     const fields = {
       number: number.trim(),
       from_herd: outside ? "utanfor" : code,
@@ -289,20 +293,24 @@ function Body({
       if (!found && !notice) {
         const res = await find(number.trim());
         const why = res.ok ? null : res.problem.extensions?.code;
+        const certificateNumber = number.trim().toUpperCase();
+        const bornHere =
+          certificateNumber.split("-", 1)[0].trim() ===
+          ownHerd.trim().toUpperCase();
         if (res.ok) setFound(res.data);
         else if (why === "inte_i_stamboken") {
-          const certificateNumber = number.trim().toUpperCase();
-          if (
-            certificateNumber.split("-", 1)[0].trim() !==
-            ownHerd.trim().toUpperCase()
-          )
-            setMissing(true);
+          if (!bornHere) setMissing(true);
           else if (onRegister) onRegister(certificateNumber);
           else
             setRefused("Kontakta genbanksansvarig för att registrera kaninen.");
         } else if (CANNOT_ASK.includes(String(why)))
           setCannotAsk(res.problem.detail ?? "");
-        else setRefused(reportError("Kaninen", "hämtas", res.problem));
+        else {
+          setRefused(reportError("Kaninen", "hämtas", res.problem));
+          // The lookup's uncoded 409 means the herd already holds this rabbit.
+          if (bornHere && res.problem.status === 409 && !why)
+            setRegisterNumber(certificateNumber);
+        }
         setTried(false); // the next step's fields are asked for, not yet missing
         return;
       }
@@ -418,6 +426,7 @@ function Body({
               onChange={(e) => {
                 setNumber(e.target.value);
                 setRefused(null);
+                setRegisterNumber(null);
                 setMissing(false);
                 setFound(null);
                 setCannotAsk(null);
@@ -563,6 +572,15 @@ function Body({
               <p className={styles.errorText} role="alert">
                 {(tried && problem) || refused}
               </p>
+            )}
+            {registerNumber && onRegister && (
+              <button
+                type="button"
+                className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
+                onClick={() => onRegister(registerNumber)}
+              >
+                Registrera kaninen från intyget
+              </button>
             )}
           </>
         )}

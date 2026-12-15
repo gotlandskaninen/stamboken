@@ -92,6 +92,41 @@ class TestWaitingRabbits(ReportRequestTest):
         self.assertEqual(view["report"]["submitted"]["rabbits"], {})
         self.assertNotIn("vantande", view["report"]["submitted"])  # stored as before waiting rabbits
 
+    def test_waiting_death_cannot_precede_the_sale(self):
+        # Both have a notice. The request for a takes precedence over its earlier notice.
+        for rabbit in (self.a, self.b):
+            db.InboxItem.create(
+                kind="kontroll",
+                state="ny",
+                genebank=self.gotland,
+                herd=self.h,
+                ref_type="kopanmalan",
+                ref_data={
+                    "number": rabbit.number,
+                    "from_herd": "G9002",
+                    "date": "2025-05-10",
+                    "individual_id": rabbit.id,
+                },
+            )
+        for rabbit, sale_day in ((self.a, 14), (self.b, 10)):
+            for parts, valid in (
+                ({"manad": 5, "dag": sale_day - 1}, False),
+                ({"manad": 4}, False),
+                ({"manad": 5, "dag": sale_day}, True),
+                ({"manad": 5}, True),
+                ({}, True),
+            ):
+                with self.subTest(rabbit=rabbit.number, parts=parts):
+                    body = self.body(vantande={str(rabbit.id): {"val": "dod", "dod": {"ar": 2025, **parts}}})
+                    result = self.client.post(f"{BASE}/torrkorning", json=body)
+                    self.assertEqual(result.status_code, 200, result.get_json())
+                    refusal = {
+                        "individual_id": rabbit.id,
+                        "code": "dodsdatum_ogiltigt",
+                        "message": f"Kaninen köptes {sale_day} maj 2025. Den kan inte ha dött före köpet.",
+                    }
+                    self.assertEqual(result.get_json()["refusals"], [] if valid else [refusal])
+
     def test_only_waiting_ids_and_choices_are_accepted(self):
         for key, entry in (
             (str(self.b.id), self.entry),

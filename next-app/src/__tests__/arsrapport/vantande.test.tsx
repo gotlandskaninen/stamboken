@@ -12,20 +12,11 @@ import {
   ReportForm,
   type ReportActions,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
-import { rabbit, view } from "./fixtures";
+import { rabbit, view, waiting } from "./fixtures";
 import "@/i18n";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-const waiting = {
-  individual_id: 3,
-  number: "G9002-2601",
-  name: "Kanel",
-  sex: "female",
-  from: "G9002",
-  source: "begaran" as const,
-  svar: null,
-};
 const actions = {
   saveDraft: vi.fn<ReportActions["saveDraft"]>(),
   dryRun: vi.fn(),

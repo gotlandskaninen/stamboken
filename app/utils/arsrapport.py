@@ -1317,12 +1317,16 @@ def _waiting_rabbits(herd, year):
     from utils.purchase_notice import open_notices  # pylint: disable=import-outside-toplevel
 
     sources = {
-        item.ref_data["individual_id"]: {"from": item.ref_data["from_herd"], "source": "anmalan"}
+        item.ref_data["individual_id"]: {
+            "from": item.ref_data["from_herd"],
+            "source": "anmalan",
+            "sale_date": sale_date,
+        }
         for item in open_notices([herd.id])
-        if date.fromisoformat(item.ref_data["date"]).year == year
+        if (sale_date := date.fromisoformat(item.ref_data["date"])).year == year
     }
     requests = (
-        SaleRequest.select(SaleRequest.individual, Herd.herd)
+        SaleRequest.select(SaleRequest.individual, Herd.herd, SaleRequest.sale_date)
         .join(Herd, on=(SaleRequest.from_herd == Herd.id))
         .where(
             SaleRequest.to_herd == herd.id,
@@ -1330,8 +1334,8 @@ def _waiting_rabbits(herd, year):
             SaleRequest.sale_date.between(date(year, 1, 1), date(year, 12, 31)),
         )
     )
-    for rabbit, seller in requests.tuples():
-        sources[rabbit] = {"from": seller, "source": "begaran"}
+    for rabbit, seller, sale_date in requests.tuples():
+        sources[rabbit] = {"from": seller, "source": "begaran", "sale_date": sale_date}
     if not sources:
         return {}
     holder = (
@@ -1507,7 +1511,8 @@ def report_view(herd, round_, access, user):
         "kopanmalningar": notices,
         "kopbegaranden": requests,
         "vantande": [
-            {key: value for key, value in row.items() if key != "birth_date"} | {"svar": answers.get(str(rabbit))}
+            {key: value for key, value in row.items() if key not in ("birth_date", "sale_date")}
+            | {"svar": answers.get(str(rabbit))}
             for rabbit, row in _waiting_rabbits(herd, year).items()
             if rabbit not in rabbits
         ],
@@ -2916,7 +2921,11 @@ def check(
         _require_waiting(answers, waiting.keys() - rows.keys())
         for rabbit, entry in _entries(answers).items():
             birth = waiting[rabbit]["birth_date"]
-            if refusal := _death_refusal(entry, _iso(birth), _registered_death(rabbit, ops), last, ops, on):
+            sale_date = waiting[rabbit]["sale_date"]
+            if (dod := entry.dod) and partial_date(dod["ar"], dod["manad"], dod["dag"], on) < sale_date:
+                text = f"Kaninen köptes {sv_date(sale_date)}. Den kan inte ha dött före köpet."
+                refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt", text))
+            elif refusal := _death_refusal(entry, _iso(birth), _registered_death(rabbit, ops), last, ops, on):
                 refusals.append(refusal)
             _check_weight(entry, birth is None or birth.year < year, ending, refusals, warnings)
     strangers = [rabbit for rabbit in sub.rabbits if rabbit not in rows]

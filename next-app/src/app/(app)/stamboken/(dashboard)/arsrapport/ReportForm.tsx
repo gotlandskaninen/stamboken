@@ -150,7 +150,7 @@ const enteredFrom = (rabbits: ReportView["rabbits"], s: FormState) =>
 const startFrom = (v: ReportView, isPaper: boolean) =>
   isPaper
     ? v.draft?.own
-      ? fromBody(v.draft.data, v)
+      ? fromBody(v.draft.data, v, [])
       : emptyState()
     : fromBody(v.draft?.data ?? v.report?.submitted ?? {}, v);
 const gateOf = (v: ReportView, isPaper: boolean): Gate =>
@@ -315,7 +315,9 @@ const localChoice = (v: ReportView, store: Mode | "link", isPaper: boolean) => {
   const current =
     local.updated_at === (v.draft?.updated_at ?? null) &&
     local.revision === (v.report?.revision ?? null);
-  return current ? { adopt: fromBody(local.data, v) } : { older: local.data };
+  return current
+    ? { adopt: fromBody(local.data, v, isPaper ? [] : v.vantande) }
+    : { older: local.data };
 };
 
 // Focus the first control on a rabbit's row that still needs input.
@@ -403,6 +405,7 @@ export function ReportForm({
   const editor = view.access === "manager" || view.access === "admin";
   const item = paper ? view.item : null; // paper entry runs through a queue item
   const isPaper = !!item;
+  const waiting = isPaper ? [] : view.vantande;
   const canEdit =
     round.open || ((editor || view.access === "helper") && round.activated);
   // Paper over a report, or after the last day: Skicka needs a reason (D11).
@@ -528,12 +531,14 @@ export function ReportForm({
   // written during render.
   const stateRef = React.useRef(state);
   const viewRef = React.useRef(view);
+  const waitingRef = React.useRef(waiting);
   const versionRef = React.useRef(0);
   const routerRef = React.useRef(router);
   const actionsRef = React.useRef(actions);
   React.useEffect(() => {
     stateRef.current = state;
     viewRef.current = view;
+    waitingRef.current = waiting;
     versionRef.current = version;
     routerRef.current = router;
     actionsRef.current = actions;
@@ -558,6 +563,7 @@ export function ReportForm({
   // the view a reload started from, and whether the local copy waits for the new one
   const reloadFrom = React.useRef<ReportView | null>(null);
   const keepLocal = React.useRef(false);
+  const waitingEdits = React.useRef<FormState | null>(null);
   const pendingFocus = React.useRef<number | null>(null);
   const pendingEl = React.useRef<string | null>(null);
   // Skicka against autosave: a submission in flight, how many have started,
@@ -597,7 +603,7 @@ export function ReportForm({
   // The server's draft replaces the whole editing state: form, mode and key.
   const adoptDraft = (d: ServerDraft) => {
     wrote(key); // the server is past the view
-    const s = fromBody(d.data, view);
+    const s = fromBody(d.data, view, waiting);
     setState(s);
     setEntered(enteredFrom(view.rabbits, s));
     updatedAt.current = d.updated_at;
@@ -639,6 +645,11 @@ export function ReportForm({
       clock();
     });
   }, [key, refreshView]);
+  const reloadWaiting = () => {
+    waitingEdits.current = stateRef.current;
+    setVersion(0); // the new view starts autosave again, even after a single edit
+    reload();
+  };
   React.useEffect(() => {
     // the reload's own view comes again when React runs effects twice (development)
     if (!resync.current || view === reloadFrom.current) return;
@@ -647,14 +658,16 @@ export function ReportForm({
     clearTimeout(syncTimer.current);
     setSyncTimeout(false);
     setSyncing(false);
-    const next = startFrom(view, isPaper);
+    // A transfer changes which list holds the answer. The buyer stays in memory across the reload.
+    const next = waitingEdits.current ?? startFrom(view, isPaper);
     setState(next);
     setEntered(enteredFrom(view.rabbits, next));
     setGate(gateOf(view, isPaper));
     setMode((current) =>
       current === "missing" && view.report ? "missing" : initialMode,
     );
-    setVersion(0);
+    setVersion(waitingEdits.current ? 1 : 0);
+    waitingEdits.current = null;
     setReceipt(null);
     setPhase("idle");
     setLocalCopy(false);
@@ -675,7 +688,7 @@ export function ReportForm({
       // a reload on mount: the local copy is compared with the new view
       keepLocal.current = false;
       const c = localChoice(view, store, isPaper);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the local copy waited for this view
+
       if (c?.older) setOlderCopy(c.older);
       else if (c?.adopt) {
         setState(c.adopt);
@@ -720,7 +733,7 @@ export function ReportForm({
         const mine = versionRef.current;
         const sentAt = submissions.current;
         const slow = setTimeout(() => setSaveState("saving"), 1000);
-        const sent = toDraft(stateRef.current, viewRef.current.vantande);
+        const sent = toDraft(stateRef.current, waitingRef.current);
         const res = await safe(
           track(
             key,
@@ -756,7 +769,7 @@ export function ReportForm({
           // a newer edit waits: its copy now builds on the version just saved
           else
             writeLocal(store, herd.herd, year, {
-              data: toDraft(stateRef.current, viewRef.current.vantande),
+              data: toDraft(stateRef.current, waitingRef.current),
               updated_at: res.data.updated_at,
               revision: viewRef.current.report?.revision ?? null,
               writer,
@@ -770,8 +783,7 @@ export function ReportForm({
           else reload();
           setSaveState("conflict");
         } else if (p.status === 400 && ext.code === "vantande_andrade") {
-          keepLocal.current = true;
-          reload();
+          reloadWaiting();
         } else if (p.status === 409 && ext.code === "rundan_stangd") {
           stopped.current = true;
           autosavePending.current = true;
@@ -814,7 +826,7 @@ export function ReportForm({
       copy.writer === writer
     )
       writeLocal(store, herd.herd, year, {
-        data: toDraft(stateRef.current, viewRef.current.vantande),
+        data: toDraft(stateRef.current, waitingRef.current),
         updated_at: updatedAt.current,
         revision: viewRef.current.report?.revision ?? null,
         writer,
@@ -1213,8 +1225,7 @@ export function ReportForm({
     if (gone(p)) router.replace("/rapport/ogiltig");
     else if (p.status === 401) setSaveState("loggedout");
     else if (p.status === 400 && ext.code === "vantande_andrade") {
-      keepLocal.current = true;
-      reload();
+      reloadWaiting();
     } else if (p.status === 422 && Array.isArray(ext.refusals))
       showRefusals(ext.refusals as Refusal[]);
     // one rabbit's answer the server cannot read: shown at its row
@@ -1310,7 +1321,7 @@ export function ReportForm({
       view.report?.revision ?? null,
       view.rabbits.map((r) => r.id),
       view.sales.map((s) => s.individual_id),
-      view.vantande,
+      waiting,
     );
     // toBody omits a half-filled death or sale, an impossible day too, and a report that ends the herd needs no
     // answer for its row: the server would take it without the death or sale. Show what the row still needs.
@@ -1325,7 +1336,7 @@ export function ReportForm({
         );
       })
       .map((r) => r.id);
-    for (const { individual_id: id } of view.vantande) {
+    for (const { individual_id: id } of waiting) {
       if (state.rabbits[id]?.val === "dod" && !body.vantande?.[id])
         incomplete.push(id);
     }
@@ -1467,7 +1478,7 @@ export function ReportForm({
       keepMissingEdits.current = false;
       const d = res.data.draft;
       if (d) {
-        setState(fromBody(d.data, view));
+        setState(fromBody(d.data, view, waiting));
         updatedAt.current = d.updated_at;
       }
       lastDraft.set(key, d ? d.updated_at : null);
@@ -1499,7 +1510,7 @@ export function ReportForm({
     const local = localChoice(view, store, isPaper);
     const next =
       local?.adopt ??
-      fromBody(view.draft?.data ?? view.report?.submitted ?? {}, view);
+      fromBody(view.draft?.data ?? view.report?.submitted ?? {}, view, waiting);
     if (keepMissingEdits.current)
       for (const id of view.report?.not_stated ?? []) {
         const e = state.rabbits[id];
@@ -1624,7 +1635,7 @@ export function ReportForm({
           type="button"
           className={`sb-btn ${styles.btn}`}
           onClick={() => {
-            const s = fromBody(olderCopy, view);
+            const s = fromBody(olderCopy, view, waiting);
             setState(s);
             setEntered(enteredFrom(rabbits, s));
             setLocalCopy(true);
@@ -1746,7 +1757,7 @@ export function ReportForm({
                 type="button"
                 className={`sb-btn ${styles.btn}`}
                 onClick={() => {
-                  const s = fromBody(view.draft!.data, view);
+                  const s = fromBody(view.draft!.data, view, waiting);
                   setState(s);
                   setEntered(enteredFrom(rabbits, s));
                   writeLocal(store, herd.herd, year, null);
@@ -1810,6 +1821,7 @@ export function ReportForm({
                       ? view.draft.data
                       : (view.report!.submitted ?? {}),
                     view,
+                    waiting,
                   );
                   setState({ ...base, reason: state.reason });
                   setEntered(enteredFrom(rabbits, base));

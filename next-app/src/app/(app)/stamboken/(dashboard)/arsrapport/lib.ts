@@ -1127,6 +1127,7 @@ export function toDraft(
 export function fromBody(
   data: Partial<DraftData>,
   view?: ReportView,
+  waiting = view?.vantande ?? [],
 ): FormState {
   try {
     const state = isObj(data?.form)
@@ -1141,7 +1142,7 @@ export function fromBody(
         if (partial) state.rabbits[id] = pickEntry(partial);
         else if (answer) state.rabbits[id] = pickEntry(formEntry(answer));
       };
-      for (const r of view.vantande) restore(r.individual_id, r.svar);
+      for (const r of waiting) restore(r.individual_id, r.svar);
       for (const r of view.rabbits)
         if (r.state === "att_valja" && (r.svar || r.kopt))
           restore(r.id, r.svar);

@@ -100,16 +100,27 @@ export const draftKey = (
 ) => `arsrapport:kanin:${env}:${actor}:${herd}:${year}`;
 
 // A draft saved more than DRAFT_DAYS ago is gone, as is one that cannot be read.
-function readDrafts(key: string, now = Date.now()): Draft[] | null {
+function readDrafts(
+  key: string,
+  migrate?: { number: string; to: string },
+): Draft[] | null {
   try {
     const stored: Stored | null = JSON.parse(
       localStorage.getItem(key) ?? "null",
     );
     if (!stored || !Array.isArray(stored.drafts) || !stored.drafts.length)
       return null;
-    if (now - stored.saved_at > DRAFT_DAYS * 24 * 3600 * 1000) {
+    if (Date.now() - stored.saved_at > DRAFT_DAYS * 24 * 3600 * 1000) {
       localStorage.removeItem(key);
       return null;
+    }
+    if (migrate) {
+      const form = stored.drafts[0].form;
+      if (form.paper_number?.trim().toUpperCase() !== migrate.number)
+        return null;
+      form.paper_number = migrate.number;
+      localStorage.setItem(migrate.to, JSON.stringify(stored));
+      localStorage.removeItem(key);
     }
     return stored.drafts.map((d) => ({
       ...d,
@@ -197,15 +208,14 @@ export function AddRabbitDialog({
         if (cancelled || !r.ok) return;
         setColors(r.data.farger);
         const actorKey = draftKey(env ?? "prod", r.data.aktor, herd, year); // the link is production's
-        setKey(actorKey);
-        const drafts = readDrafts(actorKey);
-        if (
-          drafts &&
-          !touchedRef.current &&
-          (!initialNumber ||
-            drafts[0].form.paper_number?.trim().toUpperCase() === initialNumber)
-        ) {
-          if (initialNumber) drafts[0].form.paper_number = initialNumber;
+        const key = initialNumber ? `${actorKey}#${initialNumber}` : actorKey;
+        setKey(key);
+        const drafts =
+          readDrafts(key) ??
+          (initialNumber
+            ? readDrafts(actorKey, { number: initialNumber, to: key })
+            : null);
+        if (drafts && !touchedRef.current) {
           ids.current = Math.max(ids.current, ...drafts.map((d) => d.id));
           setStack(drafts);
           setTouched(true);
@@ -399,7 +409,7 @@ export function AddRabbitDialog({
       );
       return { ok: true };
     }
-    if (key && restored) writeDrafts(key, null);
+    if (key) writeDrafts(key, null);
     setTouched(false);
     touchedRef.current = false;
     leave();
@@ -537,7 +547,7 @@ export function AddRabbitDialog({
                 className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
                 onClick={() => {
                   if (committing.current) return;
-                  if (key && restored) writeDrafts(key, null);
+                  if (key) writeDrafts(key, null);
                   leave();
                 }}
               >

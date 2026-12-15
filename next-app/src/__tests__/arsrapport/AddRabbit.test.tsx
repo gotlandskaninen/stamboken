@@ -32,6 +32,7 @@ import {
   PHOTO_FIRST,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit";
 import { prepare } from "@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare";
+import { initialCertForm } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 import {
   findRabbit,
   getFormSetup,
@@ -417,7 +418,7 @@ describe("the draft in the browser", () => {
     type(/^Namn/, "Kulla");
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     fireEvent.click(screen.getByRole("button", { name: "Spara som utkast" }));
-    const stored = localStorage.getItem(KEY)!;
+    const stored = localStorage.getItem(`${KEY}#G9001-2511`)!;
     expect(stored).toContain("Kulla");
     expect(stored).not.toMatch(/item_id|photo|"7"/);
     await closeAll();
@@ -429,6 +430,55 @@ describe("the draft in the browser", () => {
       ),
     ).toBeInTheDocument();
     sparaAsksForPhoto();
+  });
+
+  it("restores the first rabbit's draft after saving a second rabbit's draft", async () => {
+    for (const [number, name] of [
+      ["G9001-2511", "Kanel"],
+      ["G9001-2512", "Kardemumma"],
+    ]) {
+      await opened(vi.fn(), undefined, number);
+      type(/^Namn/, name);
+      fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+      fireEvent.click(screen.getByRole("button", { name: "Spara som utkast" }));
+      await closeAll();
+    }
+    await opened(vi.fn(), undefined, "G9001-2511");
+    expect(input(/^Namn/)).toHaveValue("Kanel");
+  });
+
+  it("moves a matching older draft once and discards it under its own number", async () => {
+    const saved_at = Date.now() - 86400000;
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        saved_at,
+        drafts: [
+          {
+            id: 1,
+            form: {
+              ...initialCertForm(null),
+              paper_number: "g9001-2511",
+              name: "Kanel",
+            },
+            where: null,
+          },
+        ],
+      }),
+    );
+    await opened(vi.fn(), undefined, "G9001-2512");
+    expect(input(/^Namn/)).toHaveValue("");
+    await closeAll();
+    await opened(vi.fn(), undefined, "G9001-2511");
+    expect(input(/^Namn/)).toHaveValue("Kanel");
+    expect(localStorage.getItem(KEY)).toBeNull();
+    const numberedKey = `${KEY}#G9001-2511`;
+    expect(JSON.parse(localStorage.getItem(numberedKey)!)).toMatchObject({
+      saved_at,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Släng" }));
+    expect(localStorage.getItem(numberedKey)).toBeNull();
   });
 
   it("is another actor's own: a different code or account does not get it", async () => {
