@@ -425,7 +425,7 @@ describe("arsrapport actions", () => {
   });
 });
 
-describe("Anmäl köpet's lookup (#542)", () => {
+describe("the report's missing rabbit lookup (#542)", () => {
   it("sends the number with the link's via=lank, and without it logged in", async () => {
     fetchApi.mockResolvedValue({
       number: "G9002-2501",

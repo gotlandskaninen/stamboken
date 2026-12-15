@@ -134,6 +134,14 @@ skrevs under rapportens lås, inte efter `created_at`. Vägrar registret `kvar` 
 
 ## Köpanmälan
 
+Med **Lägg till en kanin som saknas** under kaninlistan slår rapporten upp numret från intyget
+via `GET …/besattning/<besättning>/<år>/kop/kanin`. Står kaninen i en annan besättning kan
+uppfödaren ange säljdatum och skicka en köpbegäran till den besättningen. Svaret
+`inte_i_stamboken` öppnar registreringen med numret ifyllt om det börjar med den egna
+besättningens kod före bindestrecket. Saknas behörighet att registrera hänvisas uppfödaren
+till genbanksansvarig. För ett saknat nummer från en annan besättning visas köpanmälan med
+foto och säljdatum.
+
 `POST …/besattning/<besättning>/<år>/kop` med `{"number", "from_herd", "date"}` anmäler att
 besättningen köpt kaninen `number` från besättningen `from_herd` (`"utanfor"` blir genbankens GX1
 eller MX1) på dagen `date` under året. Anmälan blir en post i kön, `kind` `kontroll` med `ref_type`
@@ -205,7 +213,7 @@ kontrolleras som nya.
   aldrig: varken en ny typ, Tolka igen eller ett läge satt till `vantar` får bildmodellen att läsa det.
   Ett sådant foto som efter ett dygn varken har skickats, blivit en anmälans eller bundits raderas med
   sin fil av nattjobbet (`purge_held`).
-- Ett foto till "Lägg till kanin från intyget" (`…/foto` utan `syfte`) hålls på samma sätt med
+- Ett foto vid registrering av en kanin född i den egna besättningen (`…/foto` utan `syfte`) hålls på samma sätt med
   `{"syfte": "kanin"}` tills Spara registrerar kaninen. Först då blir det en vanlig `kontroll`-post
   i kön, en per kanin, som läses och som köns arbetare får notis om. Ett hållet foto listas inte i
   kön, kan inte skickas som ett köps foto, och raderas efter ett dygn om ingen kanin har sparats från

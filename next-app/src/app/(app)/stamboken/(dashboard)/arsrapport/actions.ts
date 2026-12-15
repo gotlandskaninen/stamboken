@@ -415,7 +415,7 @@ export async function getFathers(
   );
 }
 
-// "Anmäl köpet": a purchase notice for the genebank manager (4a Task 5).
+// A purchase notice for the genebank manager (4a Task 5).
 export async function reportPurchase(
   herd: string,
   year: number,
@@ -425,7 +425,7 @@ export async function reportPurchase(
   return call<PurchaseNotice>(env, path(herd, year, "/kop"), "POST", body);
 }
 
-// "Anmäl köpet" (#542): the rabbit and the herd that holds it, before the köpbegäran.
+// The rabbit and the herd that holds it, before the köpbegäran.
 export async function findPurchaseRabbit(
   herd: string,
   year: number,
@@ -436,7 +436,7 @@ export async function findPurchaseRabbit(
   return call<PurchaseRabbit>(env, path(herd, year, tail), "GET", undefined);
 }
 
-// "Anmäl köpet" (#542): a köpbegäran to the herd that holds the rabbit.
+// A köpbegäran to the herd that holds the rabbit.
 export async function requestPurchase(
   herd: string,
   year: number,

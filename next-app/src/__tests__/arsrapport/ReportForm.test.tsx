@@ -725,49 +725,17 @@ describe("ReportForm", () => {
     expect(screen.getByLabelText("Hitta en kanin")).toBeTruthy();
   });
 
-  it("filters the rabbits bought this year and asks the seller of a purchase (4a Task 5, #542)", async () => {
+  it("filters the rabbits bought this year", () => {
     const v = view({
       rabbits: [
         rabbit(1),
         rabbit(2, { kopt: { datum: "2026-05-14", fran: "G9002" } }),
       ],
     });
-    const a = actions();
-    a.findPurchaseRabbit.mockReturnValue(
-      ok({ number: "G9002-79", name: null, herd: "G9002" }),
-    );
-    a.requestPurchase.mockReturnValue(ok({ id: 7, escalated: false }));
-    render(<ReportForm env="demo" view={v} actions={a} />);
+    render(<ReportForm env="demo" view={v} actions={actions()} />);
     fireEvent.click(screen.getByRole("button", { name: "Köpta" }));
     expect(screen.queryByRole("group", { name: /G9001-1\b/ })).toBeNull();
     expect(within(row(2)).getByText("Köpt 14 maj")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Anmäl köpet" }));
-    fireEvent.change(screen.getByLabelText("Kaninens nummer"), {
-      target: { value: "G9002-79" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
-    await screen.findByText(/står i G9002/);
-    expect(a.findPurchaseRabbit).toHaveBeenCalledWith(
-      "G9001",
-      2026,
-      "G9002-79",
-      "demo",
-    );
-    fireEvent.change(screen.getByLabelText("Datum för köpet"), {
-      target: { value: "2026-07-01" },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Skicka begäran till G9002" }),
-    );
-    await screen.findByText(/Begäran är skickad till G9002/);
-    expect(a.requestPurchase).toHaveBeenCalledWith(
-      "G9001",
-      2026,
-      { number: "G9002-79", seller: "G9002", date: "2026-07-01" },
-      "demo",
-    );
-    expect(a.reportPurchase).not.toHaveBeenCalled();
-    expect(refresh).toHaveBeenCalled();
   });
 
   it("lists a sale given without its day under Sålda by its month (5.3)", () => {
@@ -2182,24 +2150,36 @@ describe("ReportForm", () => {
     ).toBeNull();
   });
 
-  it("offers Anmäl köpet only where the server takes it: not to an editor before the round opens", () => {
-    const at = (round: Partial<ReportView["round"]>) => {
-      cleanup();
-      const before = view().round;
-      render(
-        <ReportForm
-          env="demo"
-          view={view({ access: "manager", round: { ...before, ...round } })}
-          actions={actions()}
-        />,
-      );
-      return !!screen.queryByRole("button", { name: "Anmäl köpet" });
-    };
-    expect(at({})).toBe(true); // open
-    expect(at({ start_date: "2999-12-31", open: false })).toBe(false); // not yet open
+  it("lets an editor request a purchase after the round ends", async () => {
+    const a = actions();
+    a.findPurchaseRabbit.mockReturnValue(
+      ok({ number: "G9002-79", name: null, herd: "G9002" }),
+    );
+    render(
+      <ReportForm
+        env="demo"
+        view={view({
+          access: "manager",
+          round: {
+            ...view().round,
+            start_date: "2025-12-31",
+            end_date: "2026-03-30",
+            open: false,
+          },
+        })}
+        actions={a}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Lägg till en kanin som saknas" }),
+    );
+    fireEvent.change(screen.getByLabelText("Kaninens nummer"), {
+      target: { value: "G9002-79" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
     expect(
-      at({ start_date: "2025-12-31", end_date: "2026-03-30", open: false }),
-    ).toBe(true); // after the end: an editor still writes
+      await screen.findByRole("button", { name: "Skicka begäran till G9002" }),
+    ).toHaveProperty("disabled", false);
   });
 
   it("says when the round opens instead of that it is closed", () => {

@@ -10,8 +10,7 @@ import {
   within,
 } from "@testing-library/react";
 
-// "Lägg till kanin från intyget" in the report page (4b Task 4): where it is offered, and what a registration does
-// to the page. The dialog itself is AddRabbit.test.tsx; here it stands in with what it hands back on closing.
+// The registration dialog stands in with what it hands back to the report after saving.
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 let where = "hos_mig"; // what the stand-in hands back as "var är kaninen nu"
@@ -56,6 +55,10 @@ const actions = () =>
         data: { updated_at: "2026-12-31T10:00:00+00:00", submission_key: null },
       }),
     ),
+    findPurchaseRabbit: vi.fn().mockResolvedValue({
+      ok: false,
+      problem: { status: 422, extensions: { code: "inte_i_stamboken" } },
+    }),
     dryRun: vi.fn(),
     submitReport: vi.fn(),
     withdrawReport: vi.fn(),
@@ -87,22 +90,21 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Lägg till kanin från intyget in the report", () => {
-  it("is offered under the rabbit list beside Anmäl köpet, and in an empty list too", () => {
-    const button = () =>
-      screen.getByRole("button", { name: "Lägg till kanin från intyget" });
-    render(<ReportForm env="demo" view={view()} actions={actions()} />);
-    expect(screen.getAllByText(ADD_FROM_CERTIFICATE)).toHaveLength(1);
-    const purchase = screen.getByRole("button", { name: "Anmäl köpet" });
-    expect(button().closest("div")).toBe(purchase.closest("div"));
-    expect(
-      within(
-        screen
-          .getByRole("heading", { name: /^Sålda under/ })
-          .closest("section") ?? document.body,
-      ).queryByRole("button", { name: "Lägg till kanin från intyget" }),
-    ).toBeNull();
-    cleanup();
+const buttonName = "Lägg till en kanin som saknas";
+
+async function registerRabbit() {
+  fireEvent.click(screen.getByRole("button", { name: buttonName }));
+  fireEvent.change(screen.getByLabelText("Kaninens nummer"), {
+    target: { value: "G9001-2" },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Registrerad" }));
+}
+
+describe("registration from the report", () => {
+  it("explains how to add a rabbit when the list is empty", () => {
     render(
       <ReportForm
         env="demo"
@@ -118,7 +120,7 @@ describe("Lägg till kanin från intyget in the report", () => {
       ),
     ).toHaveLength(1);
     expect(screen.queryByText(/Kontakta genbanksansvarig/)).toBeNull();
-    expect(button()).toBeTruthy();
+    expect(screen.getByRole("button", { name: buttonName })).toBeTruthy();
   });
 
   it("is not offered on a paper form, which the queue registers from", () => {
@@ -131,7 +133,7 @@ describe("Lägg till kanin från intyget in the report", () => {
         paper={PAPER}
       />,
     );
-    expect(screen.queryByText(ADD_FROM_CERTIFICATE)).toBeNull();
+    expect(screen.queryByRole("button", { name: buttonName })).toBeNull();
   });
 
   it("reads the page again on Back when a save went out while the list was being read again", async () => {
@@ -140,10 +142,7 @@ describe("Lägg till kanin från intyget in the report", () => {
     const { rerender, unmount } = render(
       <ReportForm env="demo" view={view()} actions={a as never} />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Lägg till kanin från intyget" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Registrerad" })); // the list is asked for again
+    await registerRabbit(); // the list is asked for again
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2100); // the row's new choice is saved meanwhile
     });
@@ -158,12 +157,9 @@ describe("Lägg till kanin från intyget in the report", () => {
     vi.useRealTimers();
   });
 
-  it("after a registration: the list is read again, the note says it stays, and the row takes 'var är kaninen nu'", () => {
+  it("after a registration: the list is read again, the note says it stays, and the row takes 'var är kaninen nu'", async () => {
     render(<ReportForm env="demo" view={view()} actions={actions()} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Lägg till kanin från intyget" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Registrerad" }));
+    await registerRabbit();
     expect(refresh).toHaveBeenCalled();
     expect(screen.getByText(RABBIT_SAVED)).toHaveAttribute("role", "status");
     const row = document.getElementById("rabbit-2")!;
@@ -172,7 +168,7 @@ describe("Lägg till kanin från intyget in the report", () => {
     ).toBeChecked();
   });
 
-  it("a rabbit registered as sold opens the sale dialog for a link too, whose sale is a proposal", () => {
+  it("a rabbit registered as sold opens the sale dialog for a link too, whose sale is a proposal", async () => {
     where = "sald";
     render(
       <ReportForm
@@ -182,10 +178,7 @@ describe("Lägg till kanin från intyget in the report", () => {
         actions={actions()}
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Lägg till kanin från intyget" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Registrerad" }));
+    await registerRabbit();
     expect(screen.getByRole("dialog", { name: "Såld: G9001-2" })).toBeTruthy();
   });
 });

@@ -12,7 +12,7 @@ import {
   within,
 } from "@testing-library/react";
 
-// "Lägg till kanin från intyget" (4b Task 4): the shared registration form in the report's wrapper.
+// The shared registration form in the report's wrapper.
 vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/rabbitActions", () => ({
   uploadPhoto: vi.fn(),
   registerRabbit: vi.fn(),
@@ -100,9 +100,19 @@ function sparaAsksForPhoto(text: string | null = PHOTO_FIRST) {
 const uploaded = (item_id: number) =>
   ({ ok: true, data: { item_id, document_id: item_id + 100 } }) as const;
 
-function open(onClose = vi.fn(), env?: "demo" | "prod") {
+function open(
+  onClose = vi.fn(),
+  env?: "demo" | "prod",
+  initialNumber?: string,
+) {
   render(
-    <AddRabbitDialog herd="G9001" year={2025} env={env} onClose={onClose} />,
+    <AddRabbitDialog
+      herd="G9001"
+      year={2025}
+      env={env}
+      initialNumber={initialNumber}
+      onClose={onClose}
+    />,
   );
   return onClose;
 }
@@ -112,8 +122,12 @@ async function closeAll() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 }
 // open, and wait for the form's setup (colours, the actor, a saved draft)
-async function opened(onClose = vi.fn(), env?: "demo" | "prod") {
-  open(onClose, env);
+async function opened(
+  onClose = vi.fn(),
+  env?: "demo" | "prod",
+  initialNumber?: string,
+) {
+  open(onClose, env, initialNumber);
   await waitFor(() => expect(setup).toHaveBeenCalled());
   await act(async () => {});
   return onClose;
@@ -397,7 +411,7 @@ describe("the draft in the browser", () => {
 
   it("is kept on Spara som utkast without the photo, and asks for the photo again", async () => {
     upload.mockResolvedValueOnce(uploaded(7));
-    await opened();
+    await opened(vi.fn(), undefined, "G9001-2511");
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
     type(/^Namn/, "Kulla");
@@ -407,7 +421,7 @@ describe("the draft in the browser", () => {
     expect(stored).toContain("Kulla");
     expect(stored).not.toMatch(/item_id|photo|"7"/);
     await closeAll();
-    await opened();
+    await opened(vi.fn(), undefined, "G9001-2511");
     expect(input(/^Namn/)).toHaveValue("Kulla");
     expect(
       screen.getByText(

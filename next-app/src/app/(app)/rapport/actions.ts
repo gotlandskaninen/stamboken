@@ -184,7 +184,7 @@ export async function sendPurchasePhotos(
   return call<PurchaseNotice>(path(herd, year, "/kop/inskick"), "POST", body);
 }
 
-// "Anmäl köpet" (#542): the rabbit and the herd that holds it, then the köpbegäran, as the logged-in actions.
+// The rabbit and the herd that holds it, then the köpbegäran, as the logged-in actions.
 export async function findPurchaseRabbit(
   herd: string,
   year: number,

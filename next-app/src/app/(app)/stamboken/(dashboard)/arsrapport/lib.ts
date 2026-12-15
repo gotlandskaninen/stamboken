@@ -63,9 +63,8 @@ export interface WaitingRabbit {
   svar: BodyEntry | null;
 }
 
-// A purchase notice the herd sent ("Anmäl köpet"): a queue item for the
+// A purchase notice the herd sent: a queue item for the
 // genebank manager until the transfer is registered.
-// "Anmäl köpet" (4a Task 5): the body of …/kop.
 export interface PurchaseBody {
   number: string;
   from_herd: string; // a herd's number, or "utanfor"
@@ -82,7 +81,7 @@ export interface PurchaseNotice {
   state: string;
 }
 
-// "Anmäl köpet" (#542): the rabbit and the herd that holds it, as Min
+// The rabbit and the herd that holds it, as Min
 // besättning's köpbegäran shows them, before the request is sent.
 export interface PurchaseRabbit {
   number: string;
@@ -531,7 +530,6 @@ export const PENDING_SALE_TEXT =
   "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills den är godkänd.";
 export const PURCHASE_SENT_TEXT =
   "Anmälan är skickad till genbanksansvarig. Kaninen kommer in i din besättning när köpet är registrerat.";
-// #542: Anmäl köpet asks the seller.
 export const requestSentText = (herd: string) =>
   `Begäran är skickad till ${herd}. Du får ett mejl när köpet är avgjort.`;
 export const REQUEST_ESCALATED_TEXT =

@@ -78,6 +78,7 @@ function dialog(
       open
       year={year}
       genebankId={1}
+      canNotify
       ownHerd="G9001"
       loadHerds={herds}
       send={send}
@@ -110,7 +111,9 @@ async function toNotice(number = "G9002-2501") {
 describe("PurchaseDialog", () => {
   it("needs the number, the seller and the date before it sends", async () => {
     const { send, find } = dialog();
-    expect(screen.getByRole("dialog", { name: /Anmäl ett köp/ })).toBeTruthy();
+    expect(
+      screen.getByRole("dialog", { name: "Lägg till en kanin som saknas" }),
+    ).toBeTruthy();
     next();
     expect(screen.getByRole("alert").textContent).toBe(
       "Skriv kaninens nummer.",
@@ -131,10 +134,10 @@ describe("PurchaseDialog", () => {
     expect(screen.queryByText(/G9001 –/)).toBeNull(); // the buyer's own herd
     fireEvent.click(screen.getByText("G9002 – Säljaren"));
     click();
-    expect(screen.getByRole("alert").textContent).toBe("Välj datum för köpet.");
-    const day = screen.getByLabelText("Datum för köpet") as HTMLInputElement;
+    expect(screen.getByRole("alert").textContent).toBe("Välj säljdatum.");
+    const day = screen.getByLabelText("Säljdatum") as HTMLInputElement;
     expect(day.min).toBe("2027-01-01");
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     send.mockResolvedValue({
       ok: false,
       problem: { status: 502, title: "", detail: "x" },
@@ -163,7 +166,7 @@ describe("PurchaseDialog", () => {
     const { onSent } = dialog(send);
     await toNotice();
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     click();
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe(PURCHASE_SENT_TEXT),
@@ -214,7 +217,7 @@ describe("PurchaseDialog", () => {
     next();
     await screen.findByText(NOT_IN_STAMBOKEN_TEXT);
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     // the buyer never registers into the seller's herd (Codex P2): no form for it here
     expect(
       screen.queryByRole("button", { name: "Lägg till från intyget" }),
@@ -294,7 +297,7 @@ describe("PurchaseDialog", () => {
       "Kaninen finns inte i Stamboken än. Skicka foto av intyget. Genbanksansvarig registrerar kaninen och för över den till dig.",
     );
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2026-05-14");
+    fill("Säljdatum", "2026-05-14");
     fireEvent.change(screen.getByLabelText("Foto 1"), {
       target: {
         files: [new File(["x"], "intyg.jpg", { type: "image/jpeg" })],
@@ -331,6 +334,7 @@ describe("PurchaseDialog", () => {
         open
         year={2027}
         genebankId={1}
+        canNotify
         ownHerd="G9001"
         loadHerds={herds}
         send={vi.fn()}
@@ -344,7 +348,7 @@ describe("PurchaseDialog", () => {
     );
     await toNotice();
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     const beforeAny = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(beforeAny);
     expect(beforeAny.defaultPrevented).toBe(false); // nothing uploaded yet
@@ -399,7 +403,7 @@ describe("PurchaseDialog", () => {
     dialog(send, vi.fn(), upload);
     await toNotice();
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     const file = new File(["x"], "bevis.jpg", { type: "image/jpeg" });
     fireEvent.change(
       screen.getByLabelText(
@@ -452,7 +456,7 @@ describe("PurchaseDialog", () => {
     dialog(send, vi.fn(), upload);
     await toNotice();
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     fireEvent.change(
       screen.getByLabelText(
         "Foto av försäljningsbeviset eller intyget (om du har)",
@@ -501,7 +505,7 @@ describe("PurchaseDialog, the köpbegäran (#542)", () => {
       find,
       request,
     );
-    expect(screen.queryByLabelText("Datum för köpet")).toBeNull(); // the number first
+    expect(screen.queryByLabelText("Säljdatum")).toBeNull(); // the number first
     fill("Kaninens nummer", "g9002-2501");
     next();
     expect((await screen.findByRole("status")).textContent).toBe(
@@ -512,8 +516,8 @@ describe("PurchaseDialog, the köpbegäran (#542)", () => {
     ).toBeNull();
     expect(screen.queryByLabelText(/Foto/)).toBeNull();
     ask();
-    expect(screen.getByRole("alert").textContent).toBe("Välj datum för köpet.");
-    fill("Datum för köpet", "2027-05-14");
+    expect(screen.getByRole("alert").textContent).toBe("Välj säljdatum.");
+    fill("Säljdatum", "2027-05-14");
     ask();
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith({
@@ -543,7 +547,7 @@ describe("PurchaseDialog, the köpbegäran (#542)", () => {
     fill("Kaninens nummer", "G9002-2501");
     next();
     await screen.findByText(/står i G9002/);
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     ask();
     expect(await screen.findByText(REQUEST_ESCALATED_TEXT)).toBeTruthy();
   });
@@ -564,7 +568,7 @@ describe("PurchaseDialog, the köpbegäran (#542)", () => {
     fill("Kaninens nummer", "G9002-2501");
     next();
     await screen.findByText(/står i G9002/);
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     ask();
     expect(await screen.findByText(PROPOSED_TEXT)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -623,15 +627,28 @@ describe("PurchaseDialog, the köpbegäran (#542)", () => {
     fill("Kaninens nummer", "G9002-2501");
     next();
     await screen.findByText(/står i G9002/);
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     ask();
     expect(
       await screen.findByText(`${OTHER} ${NOTICE_INSTEAD_TEXT}`),
     ).toBeTruthy();
-    expect(screen.getByLabelText("Datum för köpet")).toHaveProperty(
+    expect(screen.getByLabelText("Säljdatum")).toHaveProperty(
       "value",
       "2027-05-14",
     );
+  });
+
+  it("shows the lookup's conflict for a rabbit already in the herd", async () => {
+    const detail = "G9001-2501 står redan i din besättning.";
+    const find = vi.fn().mockResolvedValue({
+      ok: false,
+      problem: { status: 409, title: "Konflikt", detail },
+    });
+    dialog(vi.fn(), vi.fn(), vi.fn(), vi.fn(), 2027, find);
+    fill("Kaninens nummer", "G9001-2501");
+    next();
+    expect((await screen.findByRole("alert")).textContent).toBe(detail);
+    expect(screen.queryByLabelText("Säljdatum")).toBeNull();
   });
 
   it("asks again for another number", async () => {

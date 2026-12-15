@@ -417,11 +417,14 @@ export function ReportForm({
   // The server's require_open: while the round is open, or after its end for an
   // editor or a helper; never before it opens.
   const canNotify =
-    round.open ||
-    ((editor || view.access === "helper") &&
-      round.activated &&
-      !!round.start_date &&
-      late);
+    !isPaper &&
+    (round.open ||
+      ((editor || view.access === "helper") &&
+        round.activated &&
+        !!round.start_date &&
+        late));
+  const canAddRabbit = canEdit && !isPaper;
+  const showMissingRabbit = canAddRabbit || canNotify;
 
   const [state, setState] = React.useState<FormState>(() =>
     startFrom(view, isPaper),
@@ -510,11 +513,10 @@ export function ReportForm({
   const litters = saved?.base === view.litters ? saved.list : view.litters;
   const setLitters = (list: Litter[]) => setSaved({ base: view.litters, list });
   const [litterOpen, setLitterOpen] = React.useState(false);
-  // "Lägg till kanin från intyget" (4b): registered at once, so the note says it stays
-  const [rabbitOpen, setRabbitOpen] = React.useState(false);
+  const [rabbitNumber, setRabbitNumber] = React.useState<string | null>(null);
   const [rabbitSaved, setRabbitSaved] = React.useState(false);
   const [confirming, setConfirming] = React.useState<Litter | null>(null);
-  const [buying, setBuying] = React.useState(false); // "Anmäl ett köp" is open
+  const [buying, setBuying] = React.useState(false);
   const [seenEnd, setSeenEnd] = React.useState(false);
   const [askRest, setAskRest] = React.useState(false);
   const [focusTick, setFocusTick] = React.useState(0);
@@ -1137,17 +1139,6 @@ export function ReportForm({
       );
     setUndoing(null);
   };
-  const canAddRabbit = canEdit && !isPaper;
-  const addRabbit = canAddRabbit && (
-    <AddRabbitPrompt
-      lead={rabbits.length > 0} // an empty list says it in its own words, just above
-      saved={rabbitSaved}
-      onOpen={() => {
-        setRabbitSaved(false);
-        setRabbitOpen(true);
-      }}
-    />
-  );
   // #330: what becomes of the membership is the main member's choice, as its details are (D1); the paper form is
   // signed. Anyone else keeps the submitted report's choice, none once the herd does not end (held_membership).
   const ownMembership =
@@ -2433,7 +2424,7 @@ export function ReportForm({
               <p>
                 Stamboken har inga kaniner registrerade i {herd.herd} den 31
                 december {year}.{" "}
-                {canAddRabbit
+                {showMissingRabbit
                   ? ADD_FROM_CERTIFICATE
                   : "Saknas kaniner? Kontakta genbanksansvarig."}{" "}
                 Har du inga kaniner kvar? Välj Jag avslutar min besättning.
@@ -2450,21 +2441,13 @@ export function ReportForm({
                 </div>
               </div>
             )}
-            {!isPaper && (canAddRabbit || canNotify) && (
+            {showMissingRabbit && (
               <div className={styles.detail}>
-                {addRabbit}
-                {canNotify && (
-                  <p className={styles.line} style={{ margin: 0 }}>
-                    <span>Saknas ett köp?</span>
-                    <button
-                      type="button"
-                      className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-                      onClick={() => setBuying(true)}
-                    >
-                      Anmäl köpet
-                    </button>
-                  </p>
-                )}
+                <AddRabbitPrompt
+                  lead={rabbits.length > 0}
+                  saved={rabbitSaved}
+                  onOpen={() => setBuying(true)}
+                />
               </div>
             )}
             {!isPaper &&
@@ -2535,7 +2518,7 @@ export function ReportForm({
             )}
 
             {!isPaper && view.kopbegaranden.length > 0 && (
-              // #542: Anmäl köpet asks the seller; the herd sees each request's state
+              // The herd sees the state of each request sent to a seller.
               <MbCard title="Köp du har begärt">
                 <ul className={styles.cardList}>
                   {view.kopbegaranden.map((r) => (
@@ -3023,13 +3006,14 @@ export function ReportForm({
         </>
       )}
 
-      {rabbitOpen && (
+      {rabbitNumber !== null && (
         <AddRabbitDialog
           herd={herd.herd}
           year={year}
           env={link ? undefined : env}
+          initialNumber={rabbitNumber}
           onClose={(registered) => {
-            setRabbitOpen(false);
+            setRabbitNumber(null);
             if (!registered.length) return;
             setRabbitSaved(true);
             wrote(key); // registered in the dialog, already answered
@@ -3057,6 +3041,16 @@ export function ReportForm({
       {saleDialogs}
       <PurchaseDialog
         open={buying}
+        canNotify={canNotify}
+        onRegister={
+          canAddRabbit
+            ? (number) => {
+                setRabbitSaved(false);
+                setBuying(false);
+                setRabbitNumber(number);
+              }
+            : undefined
+        }
         year={year}
         genebankId={herd.genebank_id}
         ownHerd={herd.herd}

@@ -35,8 +35,8 @@ import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
 
-export const ADD_FROM_CERTIFICATE =
-  "Saknas en kanin? Lägg till den från intyget.";
+export const MISSING_RABBIT = "Lägg till en kanin som saknas";
+export const ADD_FROM_CERTIFICATE = `Saknas en kanin? Välj ${MISSING_RABBIT}.`;
 export const RABBIT_SAVED =
   "Kaninen är registrerad i Stamboken nu. Den finns kvar även om du drar tillbaka rapporten.";
 export { MAX_BYTES }; // PurchaseDialog reads it from here
@@ -144,7 +144,7 @@ function writeDrafts(key: string, drafts: Draft[] | null) {
 }
 
 /**
- * "Lägg till kanin från intyget" (spec 5.8): the certificate's photo first,
+ * Registering a rabbit born in this herd: the certificate's photo first,
  * sent while the form is filled in, then the shared registration form. A
  * missing mother or father is added from her or his own certificate, and the
  * kit's form comes back afterwards. Back closes the dialog (it is one entry in
@@ -156,11 +156,13 @@ export function AddRabbitDialog({
   herd,
   year,
   env,
+  initialNumber,
   onClose,
 }: {
   herd: string;
   year: number;
   env?: Mode; // undefined: the personal link
+  initialNumber?: string;
   /** On closing: the rabbits registered meanwhile, each with "var är kaninen nu". */
   onClose: (registered: [Registered, Where | null][]) => void;
 }) {
@@ -168,7 +170,9 @@ export function AddRabbitDialog({
   const mobile = useMediaQuery(theme.breakpoints.down("sm"));
   const ids = React.useRef(1); // draft ids and upload attempts, never reused while the dialog is open
   const nextId = () => ++ids.current;
-  const [stack, setStack] = React.useState<Draft[]>(() => [blank(1)]);
+  const [stack, setStack] = React.useState<Draft[]>(() => [
+    blank(1, undefined, initialNumber),
+  ]);
   const [touched, setTouched] = React.useState(false);
   const [restored, setRestored] = React.useState(false);
   const [ask, setAsk] = React.useState(false);
@@ -195,7 +199,13 @@ export function AddRabbitDialog({
         const actorKey = draftKey(env ?? "prod", r.data.aktor, herd, year); // the link is production's
         setKey(actorKey);
         const drafts = readDrafts(actorKey);
-        if (drafts && !touchedRef.current) {
+        if (
+          drafts &&
+          !touchedRef.current &&
+          (!initialNumber ||
+            drafts[0].form.paper_number?.trim().toUpperCase() === initialNumber)
+        ) {
+          if (initialNumber) drafts[0].form.paper_number = initialNumber;
           ids.current = Math.max(ids.current, ...drafts.map((d) => d.id));
           setStack(drafts);
           setTouched(true);
@@ -206,7 +216,7 @@ export function AddRabbitDialog({
     return () => {
       cancelled = true;
     };
-  }, [herd, year, env]);
+  }, [herd, year, env, initialNumber]);
 
   // Back closes the dialog: one history entry while it is open.
   const pushed = React.useRef(false);
@@ -389,7 +399,7 @@ export function AddRabbitDialog({
       );
       return { ok: true };
     }
-    if (key) writeDrafts(key, null);
+    if (key && restored) writeDrafts(key, null);
     setTouched(false);
     touchedRef.current = false;
     leave();
@@ -491,7 +501,7 @@ export function AddRabbitDialog({
       aria-labelledby="kanin-title"
     >
       <DialogTitle id="kanin-title" sx={{ pr: 6 }}>
-        Lägg till kanin från intyget
+        Registrera kanin från intyget
         <IconButton
           aria-label="Stäng"
           onClick={requestClose}
@@ -527,7 +537,7 @@ export function AddRabbitDialog({
                 className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
                 onClick={() => {
                   if (committing.current) return;
-                  if (key) writeDrafts(key, null);
+                  if (key && restored) writeDrafts(key, null);
                   leave();
                 }}
               >
@@ -618,7 +628,6 @@ export function AddRabbitDialog({
   );
 }
 
-/** Under the rabbit list, beside Anmäl köpet: the way to a rabbit that is not in Stamboken; `lead` says why. */
 export function AddRabbitPrompt({
   lead,
   saved,
@@ -631,13 +640,13 @@ export function AddRabbitPrompt({
   return (
     <>
       <p className={styles.line} style={{ margin: 0 }}>
-        {lead && <span>{ADD_FROM_CERTIFICATE}</span>}
+        {lead && <span>Saknas en kanin?</span>}
         <button
           type="button"
           className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
           onClick={onOpen}
         >
-          Lägg till kanin från intyget
+          {MISSING_RABBIT}
         </button>
       </p>
       {saved && <p role="status">{RABBIT_SAVED}</p>}
