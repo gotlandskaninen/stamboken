@@ -3,7 +3,7 @@
 dated before the seller's Finns kvar go to genbanksansvarig. Synthetic herds and rabbits only.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -400,26 +400,21 @@ class TestConflicts(ReportRequestTest):
         self.assertEqual(response.status_code, 409, response.get_json())
 
     def test_one_mail_when_the_report_tells_of_the_transfer(self):
-        """#540 queues arsrapport.kop_godkant with the transfer: forsaljning.svar does not go too."""
+        """
+        #540 queues arsrapport.kop_godkant with the transfer when the buyer's report is in: forsaljning.svar is queued
+        too, but built only if that mail will not go, here once the round has closed.
+        """
         self.open_link()
         request_id = self.ask().get_json()["id"]
-        real = sale_request.record_sale
-
-        def with_report_mail(user, individual_id, herd, when, **kwargs):
-            result = real(user, individual_id, herd, when, **kwargs)
-            row = db.HerdTracking.select().order_by(db.HerdTracking.id.desc()).get()
-            db.MailMessage.create(
-                kind="arsrapport.kop_godkant",
-                recipient_kind="member",
-                recipient_id=db.Member.get(db.Member.email == "g1@example.invalid").id,
-                params={},
-                priority=1,
-                category="T",
-                dedupe_key=f"arsrapport.kop_godkant:herd_tracking:{row.id}",
-            )
-            return result
-
-        with mock.patch.object(sale_request, "record_sale", with_report_mail):
-            approved = self.answer(request_id, "godkann", self.seller_user)
+        self.reported(self.h)
+        approved = self.answer(request_id, "godkann", self.seller_user)
         self.assertEqual(approved.status_code, 200, approved.get_json())
-        self.assertEqual(self.mails("forsaljning.svar"), [])
+        [kop] = db.MailMessage.select().where(db.MailMessage.kind == "arsrapport.kop_godkant")
+        [svar] = db.MailMessage.select().where(db.MailMessage.kind == "forsaljning.svar")
+        self.assertIsNotNone(mail.MAIL_KINDS[kop.kind].build(kop.params))
+        self.assertIsNone(mail.MAIL_KINDS[svar.kind].build(svar.params))  # #540's mail tells them
+        self.at(self.round_.end_date + timedelta(days=1))  # closed before the mails went: #540's is not built
+        self.assertIsNone(mail.MAIL_KINDS[kop.kind].build(kop.params))
+        self.assertTrue(mail.MAIL_KINDS[svar.kind].build(svar.params)["approved"])
+        db.MailMessage.update(status="sent").where(db.MailMessage.id == kop.id).execute()
+        self.assertIsNone(mail.MAIL_KINDS[svar.kind].build(svar.params))  # it went before the round closed

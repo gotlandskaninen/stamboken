@@ -48,7 +48,7 @@ from utils.database import (
 )
 from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_contact_details
 from utils.individual_commands import lock_individual_for_edit, record_sale
-from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind
+from utils.mail import MAIL_KINDS, MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind
 from utils.members import STOCKHOLM
 from utils.purchase_notice import MATCH_DAYS, _in_genebank
 
@@ -722,10 +722,13 @@ def _sender_address(item):
 def _report_tells(row_id):
     """
     The buyer's submitted report tells of the transfer (#540: arsrapport.kop_godkant, queued by record_sale), so the
-    main member gets that mail and not forsaljning.svar too (#542).
+    main member's forsaljning.svar is not built (#542): when that mail went, or its build would still send it. One
+    cancelled, or no longer built (the report withdrawn, the round closed), leaves forsaljning.svar to tell them.
     """
-    key = f"arsrapport.kop_godkant:herd_tracking:{row_id}"
-    return row_id is not None and MailMessage.select().where(MailMessage.dedupe_key == key).exists()
+    told = MailMessage.get_or_none(MailMessage.dedupe_key == f"arsrapport.kop_godkant:herd_tracking:{row_id}")
+    if row_id is None or told is None or told.status == "cancelled":
+        return False
+    return told.status in ("sent", "logged") or MAIL_KINDS[told.kind].build(told.params) is not None
 
 
 def _decided(request, user, state, manager=False, **fields):
@@ -736,8 +739,8 @@ def _decided(request, user, state, manager=False, **fields):
     who is the buyer may answer too (Jonas 2026-12-05: "de är allsmäktiga").
     """
     member = inbox.herd_holder(request.to_herd_id)
-    if not _report_tells(fields.get("herd_tracking_id")):
-        _mail("forsaljning.svar", member, request, user, manager=manager)
+    # always queued: its build gives way to #540's mail of the transfer, if that one tells them (_report_tells)
+    _mail("forsaljning.svar", member, request, user, manager=manager, herd_tracking_id=fields.get("herd_tracking_id"))
     mailed = _address(member.email) if member else None
     item = InboxItem.get_or_none(InboxItem.id == request.inbox_item_id) if request.inbox_item_id else None
     sender = inbox.sender_recipient(item) if item else None
@@ -1047,6 +1050,8 @@ def _answer_mail(params):
     """To the buyer herd's main member once the seller has answered: approved, or rejected with the reason."""
     request = SaleRequest.get_or_none(SaleRequest.id == params["request_id"])
     if request is None or request.state not in ("godkand", "avvisad"):
+        return None
+    if _report_tells(params.get("herd_tracking_id")):  # the main member's: #540's mail tells them instead
         return None
     return {
         "number": request.individual.number,
