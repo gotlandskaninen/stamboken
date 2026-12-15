@@ -1090,6 +1090,11 @@ table.statusTable th {
     justify-self: start;
     margin: 4px 0 0 !important;
   }
+  /* a waiting rabbit's "från G…" under its name (#542) */
+  .wide .head > span:not([class]) {
+    grid-column: 3;
+    font-size: var(--sb-fs-sm);
+  }
   .wide .head + .meta {
     grid-area: 2 / 1;
     align-self: start;
@@ -1223,7 +1228,7 @@ table.statusTable th {
   .wide .main > * {
     grid-column: 1 / -1;
   }
-  .wide .main > section:not(:has(table, .cardList, .list, .stacked)) {
+  .wide .main > section:not(:has(table, .cardList, .list, .stacked, .row)) {
     grid-column: auto;
   }
   .wide .main > .detail {
