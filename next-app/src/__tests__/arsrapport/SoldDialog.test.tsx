@@ -47,6 +47,32 @@ function dialog(
   return onSave;
 }
 
+describe("an older rabbit's sale (#541)", () => {
+  it("offers the years from firstYear to the year after the report's", () => {
+    render(
+      <SoldDialog
+        open
+        number="G9001-2101"
+        year={2025}
+        firstYear={2021}
+        genebankId={1}
+        ownHerd="G9001"
+        loadHerds={() => new Promise(() => {})}
+        existing={null}
+        submitted={null}
+        canSell
+        addressRequired
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const years = [
+      ...(screen.getByLabelText("År") as HTMLSelectElement).options,
+    ].map((o) => o.value);
+    expect(years).toEqual(["2021", "2022", "2023", "2024", "2025", "2026"]);
+  });
+});
+
 const save = () =>
   fireEvent.click(screen.getByRole("button", { name: "Spara försäljningen" }));
 

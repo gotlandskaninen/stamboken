@@ -162,7 +162,10 @@ def _replace_link(herd, round_, user, now):
 def test_mail(round_, genebank_id, user):
     """The invitation to `user` for the genebank's first herd that has rabbits, with no code and no link."""
     year = round_.report_year
-    herd = next((h for h in _herds(genebank_id) if arsrapport.report_list(h, year)), None)
+    # the list proper: the register extract leaves the optional part out (#541)
+    herd = next(
+        (h for h in _herds(genebank_id) if any(not r["frivillig"] for r in arsrapport.report_list(h, year))), None
+    )
     if herd is None:
         raise ArsrapportError(409, "Genbanken har ingen aktiv besättning med kaniner att visa i provmejlet.")
     return enqueue_mail(

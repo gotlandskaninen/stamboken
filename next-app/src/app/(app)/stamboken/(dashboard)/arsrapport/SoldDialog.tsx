@@ -46,6 +46,7 @@ interface Props {
   open: boolean;
   number: string;
   year: number;
+  firstYear?: number; // #541: an older rabbit's sale may be from a year before the report's
   genebankId: number;
   ownHerd: string; // the seller's herd: not a buyer
   // The picker's data, as SellRabbitDialog gets it (getGenebankHerds).
@@ -177,6 +178,7 @@ export function HerdPicker({
 function Body({
   number,
   year,
+  firstYear,
   genebankId,
   ownHerd,
   loadHerds,
@@ -444,7 +446,10 @@ function Body({
               value={ar}
               onChange={(e) => setAr(Number(e.target.value))}
             >
-              {[year, year + 1].map((y) => (
+              {Array.from(
+                { length: year + 2 - (firstYear ?? year) },
+                (_, i) => (firstYear ?? year) + i,
+              ).map((y) => (
                 <option key={y} value={y}>
                   {y}
                 </option>

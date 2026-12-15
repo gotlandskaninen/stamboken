@@ -62,7 +62,13 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
       screen.queryByRole("button", { name: "Fråga genbanksansvarig" }),
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Svara avsändaren" }));
-    expect(screen.getByText(/Mejlet går till Test Avsändare\./)).toBeVisible();
+    expect(
+      screen.getByRole("textbox", { name: /Mejlet går till/ }),
+    ).toBeVisible();
+    expect(screen.getByText("Test Avsändare")).toHaveAttribute(
+      "data-tyck-till",
+      "dolj",
+    );
     send("Vilket år?");
     await waitFor(() =>
       expect(askBreeder).toHaveBeenCalledWith(
@@ -84,11 +90,15 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
     const herd = screen.getByRole("textbox", { name: "Besättning" });
     expect(herd).toHaveValue("G2");
     expect(
-      screen.getByText(/Frågan går per mejl till innehavaren av G2\./),
+      screen.getByRole("textbox", {
+        name: /Frågan går per mejl till innehavaren av G2 ?\./, // jsdom puts a space around the span
+      }),
     ).toBeVisible();
     fireEvent.change(herd, { target: { value: " m3 " } });
     expect(
-      screen.getByText(/Frågan går per mejl till innehavaren av M3\./),
+      screen.getByRole("textbox", {
+        name: /Frågan går per mejl till innehavaren av M3 ?\./,
+      }),
     ).toBeVisible();
     // A screen reader's name for the form never repeats the code it no longer asks.
     expect(

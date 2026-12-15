@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 import utils.arsrapport as arsrapport
+import utils.arsrapport_pdf as arsrapport_pdf
 import utils.database as db
 import utils.inbox as inbox
 from herdbook import APP
@@ -150,14 +151,34 @@ class ListaTest(ArsrapportTest):
         # a rabbit in the report's latest submission stays on its list
         self.assertIn(reported.number, self.listed(self.submitted(rabbits=(reported,))))
 
+    def test_older_rabbits_form_an_optional_part(self):
+        """#541: a rabbit G1 holds that was not seen since 2024 is listed apart, at most 8 years old on 31/12 2025."""
+        rabbits = []
+        for born in (date(2021, 5, 1), date(2017, 12, 31), date(2017, 12, 30)):
+            rabbits += self.rabbits(self.g1, 1, born=born, registered=REGISTERED_2005)
+            ht_row("ATTESTATION", herd=self.g1, individual=rabbits[-1], herd_tracking_date=date(2022, 12, 31))
+        young, eight, nine = rabbits
+        [seen] = self.rabbits(self.g1, 1)
+        [moved] = self.rabbits(self.g2, 1, born=date(2021, 5, 1), registered=REGISTERED_2005)  # held by G2
+        rows = self.listed()
+        self.assertEqual(
+            {number: row["frivillig"] for number, row in rows.items() if number != "G1-2111"},
+            {young.number: True, eight.number: True, seen.number: False},
+        )
+        self.assertNotIn(nine.number, rows)
+        self.assertNotIn(moved.number, rows)
+        # the register extract, which the invitation sends, keeps to the list
+        extract = arsrapport_pdf.extract_context(self.g1, self.round_)
+        self.assertEqual({r["number"] for r in extract["rabbits"]} & {young.number, eight.number}, set())
+
     def test_a_registration_counts_from_swedish_midnight(self):
         # Codex on #371: 1 January 2024 starts at 23.00 UTC the day before, whatever the session's time zone
         born = date(2020, 5, 1)
         [just_in] = self.rabbits(self.g1, 1, born=born, registered=datetime(2023, 12, 31, 23, 30, tzinfo=UTC))
         [just_out] = self.rabbits(self.g1, 1, born=born, registered=datetime(2023, 12, 31, 22, 59, tzinfo=UTC))
         rows = self.listed()
-        self.assertIn(just_in.number, rows)
-        self.assertNotIn(just_out.number, rows)
+        self.assertFalse(rows[just_in.number]["frivillig"])
+        self.assertTrue(rows[just_out.number]["frivillig"])  # #541: not seen since, so only in the optional part
 
     def test_report_own_writes_keep_the_rabbit(self):
         # D3b: the report's own attestation, December sale, earlier death and January sale do not hide the rabbit.

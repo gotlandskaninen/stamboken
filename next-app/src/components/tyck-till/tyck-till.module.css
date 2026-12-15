@@ -425,7 +425,8 @@ textarea.input {
   background: rgba(255, 255, 255, 0.12);
 }
 
-:global(body[data-tyck-pointing]) {
+:global(body[data-tyck-pointing]),
+:global(body[data-tyck-pointing] .MuiDialog-container) {
   padding-bottom: 140px;
 }
 :global([data-tyck-pick="hover"]) {
@@ -438,7 +439,8 @@ textarea.input {
   border-radius: 2px;
 }
 
-/* The tab at the right edge: above the page, below menus and dialogs. */
+/* The tab at the right edge: above the page, below menus. In an open dialog it
+   sits in the dialog (TyckTillTab), still at the edge of the window. */
 .sidetab {
   position: fixed;
   z-index: 40;
@@ -472,6 +474,44 @@ textarea.input {
 .sidetab:focus-visible {
   outline: 2px solid var(--sb-lera);
   outline-offset: 2px;
+}
+/* No room beside the widest dialog (900 px), nor in one that fills the screen:
+   a row of its own last in the dialog, so that it never covers a button there (#537). */
+:global(.MuiDialog-paperFullScreen) > .sidetab {
+  position: static;
+  transform: none;
+  order: 1;
+  flex: none;
+  width: 100%;
+  padding: 0;
+  border-top: 1px solid var(--sb-line-faint);
+  border-radius: 0;
+  background: var(--sb-paper-2);
+  color: var(--sb-skog);
+  box-shadow: none;
+  writing-mode: horizontal-tb;
+}
+:global(.MuiDialog-paperFullScreen) > .sidetab span {
+  transform: none;
+}
+@media (max-width: 1023px) {
+  :global(.MuiDialog-paper) > .sidetab {
+    position: static;
+    transform: none;
+    order: 1;
+    flex: none;
+    width: 100%;
+    padding: 0;
+    border-top: 1px solid var(--sb-line-faint);
+    border-radius: 0;
+    background: var(--sb-paper-2);
+    color: var(--sb-skog);
+    box-shadow: none;
+    writing-mode: horizontal-tb;
+  }
+  :global(.MuiDialog-paper) > .sidetab span {
+    transform: none;
+  }
 }
 :global(body[data-tyck-pointing]) .sidetab {
   display: none;

@@ -26,6 +26,7 @@ export function PhotoThumb({
     <img
       ref={img}
       alt={alt}
+      data-tyck-till="dolj" // a certificate or a bevis names people
       onError={() => setBroken(file)}
       style={{
         display: "block",
@@ -36,6 +37,8 @@ export function PhotoThumb({
       }}
     />
   ) : (
-    <p style={{ margin: 0 }}>{file.name}</p>
+    <p style={{ margin: 0 }} data-tyck-till="dolj">
+      {file.name}
+    </p>
   );
 }
