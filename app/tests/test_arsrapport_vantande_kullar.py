@@ -319,6 +319,18 @@ class TestPendingLitters(ReportRequestTest):
         self.assertFalse(self.view()["litters"])
         self.assertTrue(db.PendingLitter.get_by_id(pending))
 
+    def test_unknown_birth_holder_is_not_the_origin_herd(self):
+        pending = self.pending()
+        db.Individual.update(origin_herd=self.h).where(db.Individual.id == self.a.id).execute()
+        ht_row("TRANSFER", individual=self.a, herd=None, herd_tracking_date=date(2025, 5, 10))
+        self.assertNotEqual(self.view()["vantande_kullar"][0]["state"], "klar")
+        response = self.add(pending_id=pending)
+        self.assertEqual(response.status_code, 422, response.get_json())
+        self.assertEqual(
+            response.get_json()["detail"],
+            "Stamboken vet inte var modern stod på födelsedagen 14 maj 2025. Kontakta genbanksansvarig.",
+        )
+
     def test_late_sale_leaves_one_case_and_keeps_the_litter(self):
         pending = self.pending()
         self.approve(sale_date="2025-05-20")
@@ -567,6 +579,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
                     "answer": answer,
                     "weight": extra.get("weight"),
                     "buyer_herd": extra.get("buyer_herd"),
+                    **({"sold_on": extra["sold_on"]} if "sold_on" in extra else {}),
                 }
             },
         )
@@ -603,7 +616,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
         kept = self.send_kit(pending, "G9001-2511", weight=2.8)
         self.assertEqual(kept.member_id, self.code.member_id)
         self.login("owner")
-        sold = self.send_kit(pending, "G9001-2512", "sald", buyer_herd="G9002")
+        sold = self.send_kit(pending, "G9001-2512", "sald", buyer_herd="G9002", sold_on="2025-10-12")
         third = self.send_kit(pending, "G9001-2513", "sald")
         self.assertEqual(sold.sender_user_id, self.owner.id)
         self.assertEqual(
@@ -661,7 +674,65 @@ class TestPurchaseItemLitters(ReportRequestTest):
         self.open_link()
         rows = {r["id"]: r for r in self.view()["rabbits"]}
         self.assertEqual(rows[first_id]["svar"], {"val": "kvar", "vikt": 2.8})
-        self.assertIsNone(rows[sold_id].get("svar"))
+        self.assertEqual(
+            rows[sold_id]["svar"], {"val": "sald", "sald": {"till": "G9002", "ar": 2025, "manad": 10, "dag": 12}}
+        )
+        self.assertIsNone(rows[third.documents.get().individual_id].get("svar"))
+        self.assertFalse(
+            db.HerdTracking.select()
+            .where(db.HerdTracking.individual == sold_id, db.HerdTracking.kind == "TRANSFER")
+            .exists()
+        )
+
+    def test_sold_date_requires_a_sale_and_a_day_from_birth_through_today(self):
+        pending = self.pending()
+        body = {"number": "G9001-2511", "document_id": self.upload_certificate()["document_id"]}
+        for answer, day in (("kvar", "2025-09-10"), ("sald", "2025-07-13"), ("sald", "2099-01-01"), ("sald", "x")):
+            response = self.client.post(
+                f"{BASE}/kull/vantande/{pending}/unge", json=body | {"answer": answer, "sold_on": day}
+            )
+            self.assertEqual(response.get_json().get("field"), "sold_on", response.get_json())
+            self.assertEqual(response.status_code, 400)
+
+    def test_kit_form_must_match_pending_and_finished_litter(self):
+        pending = self.pending()
+        kit = self.send_kit(pending, "G9001-2511")
+        sara, litter = self.registered_elsewhere()
+        self.login("man")
+        self.assertEqual(self.post(f"/{kit.id}/ta").status_code, 200)
+        body = dict(
+            action="ny_kanin",
+            mother=sara.number,
+            father=self.b.number,
+            birth_date="2025-07-14",
+            paper_number="G9001-2511",
+            paper_certificate="P-1",
+            color="bleighe",
+            sex="female",
+            litter_size=5,
+            litter_size6w=4,
+        )
+        for finished in (False, True):
+            if finished:
+                response = self.add(mother_id=sara.id, pending_id=pending)
+                self.assertEqual(response.status_code, 201, response.get_json())
+                self.assertEqual(self.reload(kit).ref_data[inbox.WAITING_KIT]["breeding_id"], litter.id)
+            for change in ({"mother": self.a.number}, {"father": self.a.number}, {"birth_date": "2025-03-01"}):
+                result = self.post(f"/{kit.id}/dokument/{kit.documents.get().id}/spara", **(body | change))
+                self.assertEqual(result.status_code, 409, result.get_json())
+                self.assertEqual(
+                    result.get_json()["detail"],
+                    f"Intyget hör till kullen efter {sara.number} född 14 juli 2025 i årsrapporten för 2025. "
+                    "Kontrollera uppgifterna, eller rätta kullen först.",
+                )
+                self.assertIsNone(kit.documents.get().individual_id)
+
+    def test_missing_pending_row_alone_does_not_wake_a_kit(self):
+        pending = self.pending()
+        kit = self.send_kit(pending, "G9001-2511")
+        db.PendingLitter.delete_by_id(pending)
+        self.assertEqual(inbox.wake_waiting(), 0)
+        self.assertEqual(self.reload(kit).state, inbox.WAITING_FOR_LITTER)
 
     def test_member_finishes_first_and_kit_uses_that_litter(self):
         pending = self.pending()
@@ -752,6 +823,38 @@ class TestPurchaseItemLitters(ReportRequestTest):
         self.assertEqual(kit.breeding_id, litter.id)
         self.assertFalse(db.PendingLitter.select().exists())
 
+    def test_finishing_fills_the_existing_litters_missing_count(self):
+        pending = self.add(litter_size6w=3).get_json()["pending_id"]
+        sara, litter = self.registered_elsewhere()
+        db.Breeding.update(litter_size6w=None).where(db.Breeding.id == litter.id).execute()
+        result = self.add(mother_id=sara.id, pending_id=pending)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        self.assertEqual(db.Breeding.get_by_id(litter.id).litter_size6w, 3)
+
+    def test_certificate_cannot_replace_the_pending_count_in_an_existing_litter(self):
+        pending = self.add(litter_size6w=3).get_json()["pending_id"]
+        kit = self.send_kit(pending, "G9001-2511")
+        sara, litter = self.registered_elsewhere()
+        db.Breeding.update(litter_size6w=5, litter_size6w_preliminary=True).where(db.Breeding.id == litter.id).execute()
+        self.login("man")
+        self.assertEqual(self.post(f"/{kit.id}/ta").status_code, 200)
+        result = self.post(
+            f"/{kit.id}/dokument/{kit.documents.get().id}/spara",
+            action="ny_kanin",
+            mother=sara.number,
+            father=self.b.number,
+            birth_date="2025-07-14",
+            paper_number="G9001-2511",
+            paper_certificate="P-1",
+            color="bleighe",
+            sex="female",
+            litter_size=5,
+            litter_size6w=4,
+        )
+        self.assertEqual(result.status_code, 400, result.get_json())
+        self.assertIn("3 levande", result.get_json()["detail"])
+        self.assertTrue(db.PendingLitter.get_by_id(pending))
+
     def test_member_still_sees_the_certificate_after_the_litter_is_finished(self):
         pending = self.pending()
         item = self.send_kit(pending, "G9001-2511")
@@ -776,13 +879,28 @@ class TestPurchaseItemLitters(ReportRequestTest):
         self.assertEqual(self.reload(kit).state, "ny")
         self.assertEqual(inbox.wake_waiting(), 0)
 
-    def test_removing_litter_cannot_release_an_unready_certificate(self):
+    def test_removing_litter_releases_unready_certificate(self):
         pending = self.pending()
         kit = self.send_kit(pending, "G9001-2511")
         result = self.client.delete(f"{BASE}/kull/vantande/{pending}")
-        self.assertEqual(result.status_code, 409, result.get_json())
-        self.assertTrue(db.PendingLitter.get_by_id(pending))
-        self.assertEqual(inbox.wake_waiting(), 0)
+        self.assertEqual(result.status_code, 200, result.get_json())
+        self.assertNotIn("pending_id", self.reload(kit).ref_data[inbox.WAITING_KIT])
+        self.assertEqual(self.reload(kit).state, "ny")
+        self.assertIn(kit.id, [row["id"] for row in self.view()["arenden"]])
+
+    def test_removing_duplicate_moves_certificate_to_the_same_registered_mother(self):
+        pending = self.pending()
+        kit = self.send_kit(pending, "G9001-2511")
+        sara = db.Individual.create(origin_herd=self.seller, number=self.data["number"], sex="female")
+        saved = db.PendingLitter.get_by_id(pending)
+        duplicate = db.PendingLitter.create(
+            herd=self.h, round=saved.round, mother=sara, father=self.b, birth_date=saved.birth_date, litter_size=5
+        )
+        db.InboxDocument.update(individual=sara).where(db.InboxDocument.id == self.photo.id).execute()
+        self.assertIsNone(db.PendingLitter.get_by_id(pending).mother_id)
+        result = self.client.delete(f"{BASE}/kull/vantande/{pending}")
+        self.assertEqual(result.status_code, 200, result.get_json())
+        self.assertEqual(self.reload(kit).ref_data[inbox.WAITING_KIT]["pending_id"], duplicate.id)
         self.assertEqual(self.reload(kit).state, inbox.WAITING_FOR_LITTER)
 
     def test_kit_needs_its_own_report_photo_and_an_open_round(self):
@@ -862,10 +980,15 @@ class TestPurchaseItemLitters(ReportRequestTest):
                 self.assertEqual(self.mothers(), [])
                 self.assertEqual(self.add().status_code, 422)
                 self.item.save()
-        self.bind()
-        self.assertEqual(self.mothers(), [])
+        sara = self.bind()
+        (mother,) = self.mothers()
+        self.assertEqual((mother["id"], mother["vantande"]), (sara.id, True))
+        self.assertEqual(self.view()["vantande"], [])
+        self.assertEqual(self.add(mother_id=sara.id, birth_date="2025-06-09").status_code, 422)
+        self.assertEqual(self.add(mother_id=sara.id).status_code, 201)
+        self.assertEqual(db.PendingLitter.get().mother_id, sara.id)
         self.assertEqual(self.add().status_code, 422)
-        self.assertFalse(db.PendingLitter.select().exists())
+        self.assertEqual(db.PendingLitter.select().count(), 1)
 
     def test_requires_one_mother_and_checks_father_year_and_counts(self):
         for fields, detail in (
@@ -905,11 +1028,11 @@ class TestPurchaseItemLitters(ReportRequestTest):
     def test_manager_finishes_after_registration_and_transfer(self):
         self.finish_as(self.manager.email)
 
-    def test_late_transfer_does_not_make_litter_ready(self):
+    def test_late_transfer_offers_finish_to_report_the_wrong_date(self):
         pending = self.pending()
         sara = self.bind()
         ht_row("TRANSFER", individual=sara, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 8, 1))
-        self.assertNotEqual(self.view()["vantande_kullar"][0]["state"], "klar")
+        self.assertEqual(self.view()["vantande_kullar"][0]["state"], "klar")
         result = self.add(mother_id=sara.id, pending_id=pending)
         self.assertEqual(
             (result.status_code, result.get_json()["detail"]), (422, SALE_DATE_CASE.replace("maj", "juli"))
@@ -991,3 +1114,5 @@ class TestPendingLitterMigration(DatabaseTest):
         self.assertEqual(db.PendingLitter.get_by_id(later.id).mother_id, mother.id)
         # A second receipt for the same litter must not block binding the document or replace the first report's counts.
         self.assertEqual(db.PendingLitter.get_by_id(duplicate.id).mother_item_id, item.id)
+        with self.assertRaises(IntegrityError), db.DB_PROXY.atomic():
+            item.delete_instance()

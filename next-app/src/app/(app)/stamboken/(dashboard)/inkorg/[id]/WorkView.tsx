@@ -1063,6 +1063,7 @@ export function WorkView({
               {kit.number} · Årsrapport {kit.year} ·{" "}
               {kit.answer === "kvar" ? "Finns kvar" : "Såld"}
               {kit.buyer_herd && ` · Köparens besättning: ${kit.buyer_herd}`}
+              {kit.sold_on && ` · Såld den ${fmtDate(kit.sold_on)}`}
             </p>
           )}
           {purchaseUpload && (

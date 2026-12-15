@@ -27,16 +27,17 @@ from utils.genebank_rule import genebank_refusal
 from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE, sold_before_certificate
 from utils.individual_commands import (
     IndividualRefused,
+    confirm_pending_litter_size,
     estimated_mating,
     kits_alive_at_6_weeks,
     litter_birth_herd,
-    litter_mother_in_herd,
     lock_mother_litters,
     mating_elsewhere,
     mating_unchanged,
     mother_outside_herd_at_birth,
     open_mating,
     register_litter,
+    unknown_birth_herd,
 )
 from utils.individual_number_v2 import (
     CHOICES,
@@ -377,8 +378,15 @@ def require_paper_herd(paper_number, herd, birth_date, may=None):
     )
 
 
+def registration_birth_herd(mother, birth_date):
+    herd = litter_birth_herd(mother, birth_date)
+    if herd is None:
+        raise RosterActionError(422, "Unprocessable Entity", unknown_birth_herd(birth_date), field="mother")
+    return herd
+
+
 def require_birth_herd(mother, herd, birth_date):
-    if not litter_mother_in_herd(mother, herd, birth_date):
+    if registration_birth_herd(mother, birth_date) != herd:
         raise MotherUnavailable(
             422, "Unprocessable Entity", mother_outside_herd_at_birth(herd.herd, birth_date), field="mother"
         )
@@ -467,7 +475,7 @@ def _resolve_litter(litter, may, scope, litter_size, litter_size6w, paper_number
     mother, father, birth_date = litter_key(litter, scope.genebank)
     # The mating the dialog named must be the one written on: deleted, or since a litter of other dates, is a 409
     named = litter.get("open_mating_id")
-    herd = litter_birth_herd(mother, birth_date)
+    herd = registration_birth_herd(mother, birth_date)
     # The report also locks the pending row before registering the litter. Re-read Breeding after that lock:
     # if the other writer finished first, this certificate uses the litter they created.
     pending = (
@@ -491,7 +499,7 @@ def _resolve_litter(litter, may, scope, litter_size, litter_size6w, paper_number
         # Registration will number this litter. Serialize with the other registrations before taking parent locks.
         lock_mother_litters(mother.id)
         mating = open_mating(herd, mother, father, birth_date)
-        lock_herd_year(herd, birth_date.year, also=mating.id if mating else None)
+        lock_herd_year(herd, birth_date.year, also=(mother.breeding_id, mating.id if mating else None))
         try:
             existing = register_litter(
                 actor,
@@ -506,16 +514,23 @@ def _resolve_litter(litter, may, scope, litter_size, litter_size6w, paper_number
             )
         except IndividualRefused as exc:
             raise RosterActionError(409, "Conflict", str(exc)) from exc
-        finish_pending_litter(pending)
+        finish_pending_litter(pending, existing)
+        pending = None
         litter_created = mating is None
     if existing is not None:
         if not may(existing.breeding_herd_id):  # before anything is told about the litter
-            require_paper_herd(paper_number, litter_birth_herd(mother, birth_date), birth_date, may)
+            require_paper_herd(paper_number, herd, birth_date, may)
             raise _no_rights_to_mother()
         if named is not None and named != existing.id:
             raise RosterActionError(409, "mating_changed", MATING_CHANGED)
-        if pending is not None and not litter_created and pending.father_id == father.id:
-            finish_pending_litter(pending)  # the litter was registered another way
+        if pending is not None and pending.father_id == father.id:
+            # Confirmation locks the mother and her own litter. Take the registration's number space first.
+            lock_herd_year(herd, birth_date.year, also=mother.breeding_id)
+            try:
+                confirm_pending_litter_size(actor, pending, existing, grant)
+            except IndividualRefused as exc:
+                raise RosterActionError(409, "Conflict", str(exc)) from exc
+            finish_pending_litter(pending, existing)
         return existing, None, litter_created
 
     require_paper_herd(paper_number, herd, birth_date, may)

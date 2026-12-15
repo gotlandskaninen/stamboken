@@ -13,7 +13,7 @@ from flask_login import current_user
 from peewee import DoesNotExist, IntegrityError
 from utils.data_access import birth_registration_herd
 from utils.database import Breeding, Herd, Individual
-from utils.individual_commands import litter_birth_herd, open_mating
+from utils.individual_commands import litter_birth_herd, open_mating, unknown_birth_herd
 from utils.individual_number_v2 import (
     MAX_LITTER_NUMBER,
     IndividualNumberConflict,
@@ -337,6 +337,8 @@ def first_litter():
         litter = Breeding.get_or_none((Breeding.id == wanted_id) & (Breeding.breeding_herd_id == herd))
         if litter is not None and litter.birth_date is None:
             target = birth_registration_herd(litter, birth_date)
+            if target is None and litter_birth_herd(litter.mother, birth_date) is None:
+                return problem(422, "Unprocessable Entity", unknown_birth_herd(birth_date))
             if target != herd:
                 herd = target
                 litter.litter_number = None  # only for this preview: the seller's number stays with the seller
@@ -348,6 +350,8 @@ def first_litter():
             if litter is not None and not may_register(current_user, litter.breeding_herd_id):
                 litter = None  # answered as if there were none: nothing is told of another's herd
             herd = litter.breeding_herd_id if litter is not None else litter_birth_herd(mother, birth_date)
+            if herd is None:
+                return problem(422, "Unprocessable Entity", unknown_birth_herd(birth_date))
             litter = litter or open_mating(herd, mother, father, birth_date)
     if not may_register(current_user, herd):
         return problem(403, "Forbidden", "Åtkomst nekad")

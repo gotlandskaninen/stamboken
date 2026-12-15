@@ -570,7 +570,7 @@ def report_cases(herd, year):
         item
         for item in items
         if (
-            kits[item.id]["year"] == year and kits[item.id]["pending_id"] not in litters
+            kits[item.id]["year"] == year and kits[item.id].get("pending_id") not in litters
             if item.id in kits
             else (item.kind == "kontroll" or sent(item) or from_recipient(item))
             and (item.ref_data is None or _day(item).year == year)

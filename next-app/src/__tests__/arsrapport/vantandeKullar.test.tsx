@@ -338,7 +338,11 @@ it("sends a kit certificate under its litter with the member's answer", async ()
   fireEvent.change(number, { target: { value: submitted.number } });
   fireEvent.click(dialog.getByRole("radio", { name: "Finns kvar" }));
   expect(dialog.queryByLabelText(/Köparens besättning/)).toBeNull();
+  expect(dialog.queryByLabelText("Såld den (frivilligt)")).toBeNull();
   fireEvent.click(dialog.getByRole("radio", { name: "Såld" }));
+  fireEvent.change(dialog.getByLabelText("Såld den (frivilligt)"), {
+    target: { value: "2026-10-12" },
+  });
   fireEvent.change(dialog.getByLabelText(/Köparens besättning/), {
     target: { value: "G9002" },
   });
@@ -369,6 +373,7 @@ it("sends a kit certificate under its litter with the member's answer", async ()
       document_id: 23,
       weight: "2,8",
       buyer_herd: "G9002",
+      sold_on: "2026-10-12",
     },
     "demo",
   );

@@ -2924,7 +2924,7 @@ class PendingLitter(BaseModel):
     herd = ForeignKeyField(Herd, backref="+")
     round = ForeignKeyField(YearlyReportRound, backref="+")
     mother = ForeignKeyField(Individual, null=True, backref="+")
-    mother_item = ForeignKeyField(InboxItem, null=True, on_delete="CASCADE", backref="+")
+    mother_item = ForeignKeyField(InboxItem, null=True, on_delete="RESTRICT", backref="+")
     father = ForeignKeyField(Individual, backref="+")
     birth_date = DateField()
     litter_size = IntegerField()
@@ -5854,7 +5854,7 @@ def migrate_73_to_74():
     with DATABASE.atomic():
         DATABASE.execute_sql(
             "ALTER TABLE pending_litter ALTER COLUMN mother_id DROP NOT NULL, "
-            "ADD COLUMN IF NOT EXISTS mother_item_id INTEGER REFERENCES inbox_item(id) ON DELETE CASCADE"
+            "ADD COLUMN IF NOT EXISTS mother_item_id INTEGER REFERENCES inbox_item(id) ON DELETE RESTRICT"
         )
         DATABASE.execute_sql(
             f"DO $$ BEGIN ALTER TABLE pending_litter ADD {PENDING_LITTER_MOTHER_CHECK}; "

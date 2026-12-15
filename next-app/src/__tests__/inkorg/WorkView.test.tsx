@@ -1773,13 +1773,14 @@ it("shows a sold kit and its buyer in the certificate case", () => {
         year: 2025,
         answer: "sald",
         buyer_herd: "G9002",
+        sold_on: "2025-10-12",
       },
     },
   });
   render(view(kit, boss, false, [2025]));
   expect(
     screen.getByText(
-      /G9001-2511 · Årsrapport 2025 · Såld · Köparens besättning: G9002/,
+      /G9001-2511 · Årsrapport 2025 · Såld · Köparens besättning: G9002 · Såld den 12 oktober 2025/,
     ),
   ).toBeTruthy();
   expect(screen.queryByText(/Köpt av G9001/)).toBeNull();

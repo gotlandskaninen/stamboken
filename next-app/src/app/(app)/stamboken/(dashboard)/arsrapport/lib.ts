@@ -197,6 +197,7 @@ export interface KitCertificate {
   answer: "kvar" | "sald";
   weight: string | null;
   buyer_herd: string | null;
+  sold_on?: string;
   document_id: number;
 }
 

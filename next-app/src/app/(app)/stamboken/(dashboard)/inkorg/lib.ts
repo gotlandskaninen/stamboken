@@ -344,6 +344,7 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
           year: number;
           answer: "sald" | "kvar";
           buyer_herd: string | null;
+          sold_on?: string;
         };
       }
     | null;

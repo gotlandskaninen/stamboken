@@ -102,6 +102,48 @@ class TestBirthHerd(RegistrationTest):
         self.assertEqual((litter.litter_size, litter.litter_size6w), (4, 3))
         self.assertFalse(db.PendingLitter.select().exists())
 
+    def test_first_herd_year_lock_includes_mothers_birth_litter(self):
+        from utils.individual_number_v2 import lock_herd_year
+
+        mother, father = self.parents[:2]
+        db.PendingLitter.create(
+            herd=self.herds[0],
+            round=db.YearlyReportRound.create(report_year=2025, created_by=self.admin),
+            mother=mother,
+            father=father,
+            birth_date=date(2025, 3, 3),
+            litter_size=5,
+        )
+        locked = []
+
+        def record(*args, **kwargs):
+            rows = lock_herd_year(*args, **kwargs)
+            locked.append([row.id for row in rows])
+            return rows
+
+        self._login()
+        with mock.patch("utils.registration.lock_herd_year", side_effect=record):
+            response = self.client.post(URL, json=self.paper())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertIn(mother.breeding_id, locked[0])
+
+    def test_unknown_holder_refuses_registration_and_number_previews(self):
+        ht_row("TRANSFER", individual=self.parents[0], herd=None, herd_tracking_date=date(2025, 2, 1))
+        self._login()
+        body = self.paper()
+        query = {key: body[key] for key in ("mother", "father", "birth_date")}
+        for response in (
+            self.client.get(f"{URL}/suggest-number", query_string=query),
+            self.client.get("/api/v2/breeding/first-litter", query_string=query | {"herd": "G1"}),
+            self.client.post(f"{URL}/number-check", json=body),
+            self.client.post(URL, json=body),
+        ):
+            self.assertEqual(response.status_code, 422, response.get_json())
+            self.assertEqual(
+                response.get_json()["detail"],
+                "Stamboken vet inte var modern stod på födelsedagen 3 mars 2025. Kontakta genbanksansvarig.",
+            )
+
     def test_paper_herd_must_have_held_the_mother_at_birth(self):
         mother = self.parents[0]
         ht_row("TRANSFER", individual=mother, herd=self.herds[1], herd_tracking_date=date(2025, 2, 1))

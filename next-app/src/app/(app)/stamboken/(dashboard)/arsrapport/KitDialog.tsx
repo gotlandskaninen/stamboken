@@ -37,6 +37,7 @@ export function KitDialog({
   const [answer, setAnswer] = useState<KitCertificate["answer"]>();
   const [weight, setWeight] = useState("");
   const [buyer, setBuyer] = useState("");
+  const [soldOn, setSoldOn] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<React.ReactNode>(null);
   const valid =
@@ -55,6 +56,7 @@ export function KitDialog({
       answer,
       weight: weight.trim() || null,
       buyer_herd: answer === "sald" ? buyer.trim() || null : null,
+      ...(answer === "sald" && soldOn ? { sold_on: soldOn } : {}),
     });
     setSending(false);
     if (result.ok) onSent(result.data.vantande_kullar);
@@ -115,14 +117,25 @@ export function KitDialog({
             />
           </label>
           {answer === "sald" && (
-            <label className={styles.label}>
-              Köparens besättning (frivilligt)
-              <input
-                className={styles.field}
-                value={buyer}
-                onChange={(e) => setBuyer(e.target.value)}
-              />
-            </label>
+            <>
+              <label className={styles.label}>
+                Köparens besättning (frivilligt)
+                <input
+                  className={styles.field}
+                  value={buyer}
+                  onChange={(e) => setBuyer(e.target.value)}
+                />
+              </label>
+              <label className={styles.label}>
+                Såld den (frivilligt)
+                <input
+                  className={styles.field}
+                  type="date"
+                  value={soldOn}
+                  onChange={(e) => setSoldOn(e.target.value)}
+                />
+              </label>
+            </>
           )}
           {error && (
             <p role="alert" className={styles.errorText}>

@@ -132,6 +132,20 @@ class TestRegisterLitter(LitterTest):
         stored = db.Breeding.get_by_id(litter.id)
         self.assertEqual((stored.breeding_herd_id_id, stored.mother_id), (self.g2.id, replacement.id))
 
+    def test_owner_cannot_patch_date_or_mother_outside_birth_herd(self):
+        litter = self.add()
+        other = self.adult(self.g2, "G2-2413", "female")
+        tomorrow = BORN + timedelta(days=1)
+        ht_row("TRANSFER", individual=self.doe, from_herd=self.g1, herd=self.g2, herd_tracking_date=tomorrow)
+        url = f"/api/v2/breeding/{litter.id}"
+        self.login(self.owner.email)
+        for changes in ({"mother": other.number}, {"birth_date": str(tomorrow)}):
+            response = self.client.patch(url, json=changes)
+            self.assertEqual(response.status_code, 400, response.get_json())
+            self.assertIn("Modern stod inte i G1", response.get_json()["detail"])
+        self.login(self.manager.email)
+        self.assertEqual(self.client.patch(url, json={"birth_date": str(tomorrow)}).status_code, 200)
+
     def test_patch_checks_the_resulting_mother_and_herd_on_first_birth(self):
         mating = db.Breeding.create(
             breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN - timedelta(days=31)

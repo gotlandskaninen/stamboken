@@ -99,7 +99,7 @@ from utils.individual_commands import IndividualRefused, execute, purge_command_
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
 from utils.individual_commands import count_floor_refusal  # isort:skip
-from utils.individual_commands import litter_birth_herd, litter_mother_in_herd, mother_outside_herd_at_birth  # isort:skip
+from utils.individual_commands import litter_birth_herd, mother_outside_herd_at_birth, unknown_birth_herd  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
 from utils import settings  # isort:skip
 from extensions import session_redis  # isort:skip
@@ -3419,7 +3419,7 @@ def birth_registration_herd(mating, birth_date):
             and (mating.breed_date is None or row.herd_tracking_date >= mating.breed_date)
         ):
             return buyer
-        previous = row.herd_id or mating.mother.origin_herd_id
+        previous = row.herd_id
     return None
 
 
@@ -3537,8 +3537,14 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
     birth_date_only = birth_date.date() if isinstance(birth_date, datetime) else birth_date
     mating_herd = breeding.breeding_herd_id
     birth_herd = birth_registration_herd(breeding, birth_date_only) if new_litter else mating_herd
+
+    def wrong_herd(mating, expected):
+        if litter_birth_herd(mating.mother, birth_date_only) is None:
+            return {"status": "error", "message": unknown_birth_herd(birth_date_only)}
+        return {"status": "error", "message": mother_outside_herd_at_birth(expected.herd, birth_date_only)}
+
     if birth_herd is None:
-        return {"status": "error", "message": mother_outside_herd_at_birth(mating_herd.herd, birth_date_only)}
+        return wrong_herd(breeding, mating_herd)
 
     def _max_litter_number() -> int:
         existing_numbers = [
@@ -3578,7 +3584,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             target = birth_registration_herd(locked, birth_date_only)
             if target != birth_herd:
                 refused_herd = mating_herd if target is None else birth_herd
-                return {"status": "error", "message": mother_outside_herd_at_birth(refused_herd.herd, birth_date_only)}
+                return wrong_herd(locked, refused_herd)
             if not (is_manager_of(user, birth_herd.genebank_id) or user.owns_herd_of(birth_herd)):
                 message = (
                     mother_outside_herd_at_birth(mating_herd.herd, birth_date_only)
@@ -3893,9 +3899,16 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False):
                     parent = getattr(stored, role)
                     if role in changes and parent is not None and parent.voided:
                         errors += [f"Unknown {role}"]
-            if not errors and check_birth_herd and locked_birth is None and stored.birth_date is not None:
+            check_holder = locked_birth is None or (
+                ("mother" in changes or ("birth_date" in changes and stored.mother_id is not None))
+                and not is_manager_of(user, stored_genebank)
+            )  # an old litter without a mother has no holder to check
+            if not errors and check_birth_herd and stored.birth_date is not None and check_holder:
                 target = new_herd if herd_changed else locked_herd
-                if not litter_mother_in_herd(stored.mother, target, stored.birth_date):
+                held = litter_birth_herd(stored.mother, stored.birth_date)
+                if held is None:
+                    return {"status": "error", "message": unknown_birth_herd(stored.birth_date)}
+                if held != target:
                     return {"status": "error", "message": mother_outside_herd_at_birth(target.herd, stored.birth_date)}
             # Validate the resulting row, but only when the form actually changed one of the
             # validated fields (see the comment above `changes`).

@@ -1102,7 +1102,7 @@ _HERD_YEAR_LOCK = 0x48424859  # "HBHY": classid of the advisory lock on a herd's
 def lock_herd_year(herd, year, also=None, other=None):
     """
     Lock the herd's litters of `year` in id order: the litter-number space, locked before any own litter. `also`: a
-    litter id locked in the same ascending call (an open mating whose mating date counts in another year). `other`:
+    litter id or iterable of ids locked in the same ascending call (a parent's birth litter or an open mating). `other`:
     a second (herd, year) locked in the same call (a litter moved between them, save_moved_litter).
 
     An advisory lock per herd/year comes first, in sorted order: a year without litters has no row to lock, and two
@@ -1119,7 +1119,7 @@ def lock_herd_year(herd, year, also=None, other=None):
     if other is not None:
         query = query.orwhere(_in_herd_year(*other))
     if also is not None:
-        query = query.orwhere(Breeding.id == also)
+        query = query.orwhere(Breeding.id.in_([also] if isinstance(also, int) else also))
     return list(query.order_by(Breeding.id).for_update())
 
 

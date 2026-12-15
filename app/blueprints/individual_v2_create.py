@@ -13,7 +13,7 @@ from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, not_voided
-from utils.individual_commands import litter_birth_herd, mating_elsewhere, open_mating
+from utils.individual_commands import mating_elsewhere, open_mating
 from utils.individual_number_v2 import (
     EXISTING_LITTER_BEFORE_NUMBERED,
     HARD_CEILING,
@@ -44,6 +44,7 @@ from utils.registration import (
     new_litter_refusal,
     paper_outside,
     register_rabbit,
+    registration_birth_herd,
     require_paper_herd,
     unlisted_individuals,
 )
@@ -248,7 +249,7 @@ def number_suggestion(args, may, genebank=None):
         if breeding is not None and not may(breeding.breeding_herd_id):
             raise _no_rights_to_mother()  # the answer for a litter that does not exist, as the registration gives it
         if breeding is None:
-            herd = litter_birth_herd(mother, birth_date)
+            herd = registration_birth_herd(mother, birth_date)
             # the herd's right first: nothing of another herd's matings is told to someone without it
             new_litter_refusal(herd, mother, father, birth_date, may)
             mating = open_mating(herd, mother, father, birth_date)
@@ -349,7 +350,7 @@ def paper_number_check(form, actor, may, genebank=None):
     else:
         mother, father, birth_date = litter_key(form, genebank)
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
-        birth_herd = litter_birth_herd(mother, birth_date)
+        birth_herd = registration_birth_herd(mother, birth_date)
         if breeding is None or not may(breeding.breeding_herd_id):
             require_paper_herd(paper_number, birth_herd, birth_date, may)
         herd = breeding.breeding_herd_id if breeding is not None else birth_herd
