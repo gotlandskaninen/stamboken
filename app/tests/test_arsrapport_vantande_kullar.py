@@ -328,13 +328,13 @@ class TestPendingLitters(ReportRequestTest):
 
 
 class TestPendingLitterMigration(DatabaseTest):
-    def test_replay_71_to_72_creates_table_and_records_version(self):
-        rewind_migrations(72)
+    def test_replay_72_to_73_creates_table_and_records_version(self):
+        rewind_migrations(73)
         db.DATABASE.execute_sql("DROP TABLE IF EXISTS pending_litter")
         self.addCleanup(db.check_migrations)
         db.check_migrations()
         self.assertIn("pending_litter", db.DATABASE.get_tables())
-        self.assertTrue(db.SchemaHistory.select().where(db.SchemaHistory.version == 72).exists())
+        self.assertTrue(db.SchemaHistory.select().where(db.SchemaHistory.version == 73).exists())
         self.assertEqual(
             {c.name for c in db.DATABASE.get_columns("pending_litter")},
             {

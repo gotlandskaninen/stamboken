@@ -665,7 +665,10 @@ class TestShortcutSuggestion(ShortcutMixin, DatabaseTest):
     def test_a_mating_elsewhere_is_not_told_without_the_herds_right(self):
         # The doe of a herd the user may not register in, mated in another herd: a 403, never that herd's mating
         mother, father = (db.Individual.get(db.Individual.number == n) for n in ("M3-1911", "M3-1811"))
-        db.Breeding.create(breeding_herd_id=self.herds[0], mother=mother, father=father, breed_date=date(2025, 4, 5))
+        elsewhere = db.Herd.create(
+            genebank=self.genebanks[1], herd="M4", herd_name="Mellerudherd4"
+        )  # one genebank (#484)
+        db.Breeding.create(breeding_herd_id=elsewhere, mother=mother, father=father, breed_date=date(2025, 4, 5))
         self._login()
         response = self._suggest(mother="M3-1911", father="M3-1811")
         self.assertEqual(response.status_code, 403, response.get_json())

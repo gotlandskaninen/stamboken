@@ -3,26 +3,33 @@
 isort:skip_file
 """
 
-from datetime import timedelta  # noqa: E402
+from datetime import date, timedelta  # noqa: E402
 
 import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
 import utils.inbox_purge as inbox_purge  # noqa: E402
 import utils.mail as mail  # noqa: E402
 
+from tests.ht_helpers import ht_row  # noqa: E402
 from tests.inbox_fixtures import InboxTest  # noqa: E402
 
 
 class TestVisibility(InboxTest):
     def test_mail_mentions_are_suggestions_filtered_for_each_reader(self):
         db.Individual.update(voided=True).where(db.Individual.number == "G1-1911").execute()
-        # G1-2112's current holder is in Gotland even if its recorded origin is elsewhere.
-        db.Individual.update(origin_herd=self.herds[2]).where(db.Individual.number == "G1-2112").execute()
+        # M3-2122's current holder is in Gotland and its recorded origin is in Mellerud.
+        ht_row(
+            "TRANSFER",
+            from_herd=self.herds[2],
+            herd=self.herds[0],
+            individual=self.individuals[2],
+            herd_tracking_date=date.today(),
+        )
         item = db.InboxItem.create(kind="meddelande", message="(g1-2111), M3-2111 och G9-9999.")
-        inbox.log_event(item, None, "inkommen", subject="Fråga om G1-2112 och G1-2111")
+        inbox.log_event(item, None, "inkommen", subject="Fråga om M3-2122 och G1-2111")
         inbox.log_event(item, None, "svar", subject="M3-1811", text="G2-1711, G1-1911. Feltryck G2-2011x.")
         for username, expected in (
-            ("hjalp", ["G1-2111", "G1-2112", "G2-1711"]),
+            ("hjalp", ["G1-2111", "G2-1711", "M3-2122"]),
             ("mhjalp", ["M3-1811", "M3-2111"]),
         ):
             with self.subTest(username):

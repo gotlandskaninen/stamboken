@@ -442,12 +442,10 @@ class TestTransferPermissionsV2(DatabaseTest):
         self.assertIn("2021-06-02", response.get_json()["detail"])
 
     def _own_breeding_individual(self):
-        """An individual alone in its breeding, with a birth tracking row (origin_herd can change)."""
+        """An individual alone in a litter with unknown parents, with a birth tracking row."""
         breeding = db.Breeding.create(
             breed_date=datetime(2021, 1, 1),
             birth_date=datetime(2021, 3, 1),
-            mother=self.parents[0],
-            father=self.parents[1],
             litter_size=1,
             litter_size6w=1,
             breeding_herd_id=self.herds[0],
