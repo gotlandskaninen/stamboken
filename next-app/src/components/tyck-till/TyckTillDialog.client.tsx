@@ -215,12 +215,13 @@ function Sheet({
     return hit !== host && host?.contains(hit) ? hit : null;
   };
   const pickAt = (x: number, y: number): Element | null => {
+    if (capturing) return null; // the picture is of what was chosen
     const hit = under(x, y);
     return hit && !hit.closest("[data-tyck-ui]") ? pickable(hit) : null;
   };
   // The page scrolls by itself under the layer; the content of a dialog does not.
   const scrollUnder = (x: number, y: number, dy: number) => {
-    if (host === document.body) return;
+    if (host === document.body || capturing) return;
     for (let n = under(x, y); n && n !== host; n = n.parentElement) {
       const before = n.scrollTop;
       n.scrollTop += dy;

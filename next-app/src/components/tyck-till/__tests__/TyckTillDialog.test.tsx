@@ -309,6 +309,13 @@ describe("while a dialog is open (#537)", () => {
     expect(await tab()).toBeInTheDocument();
   });
 
+  it("Escape on the tab closes the dialog it is in", async () => {
+    render(page(true));
+    await waitFor(async () => expect(paper().contains(await tab())).toBe(true));
+    fireEvent.keyDown(await tab(), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the sheet to screen readers also when it was used before the dialog opened", async () => {
     const { rerender } = render(page(false));
     fireEvent.click(await tab());

@@ -397,6 +397,28 @@ suite("captureAround", () => {
     );
   });
 
+  it("crops where the element was when the copy was made", async () => {
+    const root = html("<main><p id='a'>Mitt</p></main>");
+    const p = root.querySelector("#a")!;
+    let top = 4000;
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+      left: 0,
+      width: 375,
+      height: 8000,
+    } as DOMRect);
+    vi.spyOn(p, "getBoundingClientRect").mockImplementation(
+      () => ({ top, left: 0, width: 100, height: 20 }) as DOMRect,
+    );
+    toSvg.mockImplementationOnce(async (r: HTMLElement) => {
+      top = 100; // scrolled while the copy was drawn
+      return svgOf(r);
+    });
+    await captureAround(p, root);
+    // as when nothing moved: h = 469, top = 4010 - 234.5 = 3775.5
+    expect(drawImage.mock.calls[0][2]).toBeCloseTo(-3775.5);
+  });
+
   it("gives null when the browser cannot draw the page or read the copy", async () => {
     const root = html("<p>Hej</p>");
     toSvg.mockRejectedValueOnce(new Error("tainted"));

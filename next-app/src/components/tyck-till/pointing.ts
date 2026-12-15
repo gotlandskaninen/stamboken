@@ -189,6 +189,9 @@ export async function captureAround(
   root: HTMLElement,
 ): Promise<Blob | null> {
   try {
+    // Measured with the scroll that the copy gets, before the page can move.
+    const pr = root.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
     const fields: Element[] = [];
     const scrolled: number[] = [];
     const svg = await toSvg(root, {
@@ -226,8 +229,6 @@ export async function captureAround(
     )}`;
     await image.decode();
 
-    const pr = root.getBoundingClientRect();
-    const er = el.getBoundingClientRect();
     const h = Math.min(
       window.innerHeight,
       Math.round(pr.width * 1.25),
