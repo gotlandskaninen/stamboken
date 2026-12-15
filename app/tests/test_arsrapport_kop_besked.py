@@ -200,3 +200,25 @@ class KopBeskedTest(ArsrapportTest):
             arsrapport.parse_submission(body, paper=False),
         )
         self.assertEqual(self.flag(), 0)
+
+    def test_a_rabbit_dead_before_the_year_ends_is_not_flagged(self):
+        self.reported(self.buyer)
+        self.sell(self.a)
+        db.Individual.update(death_date=date(2025, 11, 20)).where(db.Individual.id == self.a.id).execute()
+        self.assertEqual(self.flag(), 0)
+
+    def test_a_corrected_move_keeps_the_answer_the_buyer_gave(self):
+        self.reported(self.buyer)
+        row = self.sell(self.a)
+        self.at(DAY0 + timedelta(days=1))
+        self.owner.add_role("owner", self.buyer.id)
+        owner = db.User.get_by_id(self.owner.id)
+        body = self.body(self.kvar(self.a, vikt=2.8), revision=1)
+        access = arsrapport.report_access(owner, self.buyer)
+        arsrapport.submit(self.buyer, self.round_, access, owner, arsrapport.parse_submission(body, paper=False))
+        self.assertEqual(self.flag(), 0)
+        self.at(DAY0 + timedelta(days=2))
+        event = {"kind": "TRANSFER", "date": date(2025, 10, 30), "herd": self.buyer.herd}
+        (new,) = ht.correct_herd_tracking(self.a, self.manager_user, None, [row.id], [event], reason="Fel datum")
+        db.HerdTracking.update(created_at=arsrapport.now()).where(db.HerdTracking.id == new.id).execute()
+        self.assertEqual(self.flag(), 0)

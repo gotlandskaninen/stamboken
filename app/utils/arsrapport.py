@@ -1664,6 +1664,7 @@ def _purchases(round_, reports):
             HerdTracking.individual,
             HerdTracking.herd_tracking_date,
             HerdTracking.created_at,
+            HerdTracking.operation_id,
         )
         .join(Individual)
         .where(
@@ -1676,6 +1677,30 @@ def _purchases(round_, reports):
     )
     if not rows:
         return []
+    # a rabbit the report can never list (no certificate, dead by 31/12) has nothing to answer
+    ind = Individual.select(Individual.id, Individual.death_date, Individual.death_note, Breeding.birth_date)
+    ind = ind.join(Breeding, JOIN.LEFT_OUTER, on=(Individual.breeding == Breeding.id)).where(
+        Individual.id.in_({r.individual_id for r in rows}),
+        (Individual.certificate.is_null(False) & (Individual.certificate != ""))
+        | Individual.digital_certificate.is_null(False),
+        Individual.death_date.is_null() | (Individual.death_date > last),
+    )
+    listable = {row["id"] for row in ind.dicts() if _alive_by_note(row, last)}
+    rows = [r for r in rows if r.individual_id in listable]
+    # a corrected row replaces its voided one in the same operation: it keeps the earlier registration time
+    for old in HerdTracking.select(
+        HerdTracking.individual, HerdTracking.herd, HerdTracking.created_at, HerdTracking.voided_operation_id
+    ).where(
+        HerdTracking.kind == "TRANSFER",
+        HerdTracking.voided_operation_id.in_([r.operation_id for r in rows]),
+    ):
+        for r in rows:
+            if (r.individual_id, r.herd_id, r.operation_id) == (
+                old.individual_id,
+                old.herd_id,
+                old.voided_operation_id,
+            ):
+                r.created_at = min(r.created_at, old.created_at)
     by_rabbit = {}
     for move in (
         HerdTracking.select(HerdTracking.id, HerdTracking.individual, HerdTracking.herd)
