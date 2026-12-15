@@ -45,7 +45,7 @@ const SAME_HINT =
 const SIX_WEEKS_HINT =
   "Lämna tomt om kullen är yngre än 6 veckor, så räknar vi alla som levande tills du ändrar.";
 const FETCH_FAILED = "Det gick inte att nå servern. Försök igen.";
-const WAITING = "väntar på överföring";
+const WAITING = "Väntar på köpet";
 const MAX_GESTATION_DAYS = 38;
 
 function parentOption(parent: Mother, sex: "female" | "male") {
@@ -140,7 +140,17 @@ function useList<T>(
 
 const toInt = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : null);
 
+export interface LitterDraft {
+  motherId?: number;
+  fatherId?: number;
+  fatherNumber?: string;
+  born: string;
+  size: string;
+  size6w: string;
+}
+
 interface Props {
+  draft?: LitterDraft;
   open: boolean;
   pending?: PendingLitter;
   year: number;
@@ -150,7 +160,7 @@ interface Props {
   reportParent?: (
     body: MissingParentBody,
   ) => Promise<ActionResult<{ id: number }>>;
-  onAddMissing?: () => void; // opens "Lägg till en kanin som saknas"
+  onAddMissing?: (draft: LitterDraft) => void; // opens "Lägg till en kanin som saknas"
   litters: Litter[]; // the year's litters: the one `samma_kull` names
   add: (body: LitterBody) => Promise<ActionResult<AddedLitter>>;
   change: (id: number, body: Counts) => Promise<ActionResult<Saved>>;
@@ -168,7 +178,8 @@ function MissingParentForm({
   onAddMissing,
   send,
   busy,
-}: Pick<Props, "onAddMissing"> & {
+}: {
+  onAddMissing?: () => void;
   send: (body: MissingParentBody) => void;
   busy: boolean;
 }) {
@@ -273,6 +284,7 @@ function MissingParentForm({
 }
 
 function Body({
+  draft,
   pending,
   year,
   loadMothers,
@@ -286,17 +298,19 @@ function Body({
   onClose,
 }: Props) {
   const theme = useTheme();
-  const mobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const [fatherText, setFatherText] = React.useState("");
+  const mobile = useMediaQuery(theme.breakpoints.down(640));
+  const [fatherText, setFatherText] = React.useState(draft?.fatherNumber ?? "");
   const [unmatchedNumbers, setUnmatchedNumbers] = React.useState<string[]>([]);
   const [lookupFailed, setLookupFailed] = React.useState(false);
   const [showMissingParent, setShowMissingParent] = React.useState(false);
-  const [born, setBorn] = React.useState(pending?.birth_date ?? "");
+  const [born, setBorn] = React.useState(
+    draft?.born ?? pending?.birth_date ?? "",
+  );
   const [size, setSize] = React.useState(
-    pending ? String(pending.litter_size) : "",
+    draft?.size ?? String(pending?.litter_size ?? ""),
   );
   const [size6w, setSize6w] = React.useState(
-    String(pending?.litter_size6w ?? ""),
+    draft?.size6w ?? String(pending?.litter_size6w ?? ""),
   );
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState<"litter" | "message" | null>(null);
@@ -346,8 +360,18 @@ function Body({
 
   const born6 = size6w.trim() === "" ? null : toInt(size6w);
   const total = toInt(size);
-  const mother = useParentPicker(mothers, "female", born, pending?.mother.id);
-  const father = useParentPicker(fathers, "male", born, pending?.father.id);
+  const mother = useParentPicker(
+    mothers,
+    "female",
+    born,
+    draft?.motherId ?? pending?.mother.id,
+  );
+  const father = useParentPicker(
+    fathers,
+    "male",
+    born,
+    draft?.fatherId ?? pending?.father.id,
+  );
   const problem =
     (!mother.value && "Välj modern.") ||
     (!father.value && "Välj fadern.") ||
@@ -485,6 +509,7 @@ function Body({
             </label>
             <IndividualAutocomplete
               {...mother}
+              emphasizedStatus={WAITING}
               id="kull-mor"
               label=""
               sex="female"
@@ -495,11 +520,13 @@ function Body({
                 mothers === null ? "Hämtar honor …" : "Ingen hona matchar"
               }
               helperText={
-                mother.value?.aterkop
-                  ? "Hon står inte i din besättning nu. Föddes kullen medan hon stod hos dig registreras den direkt. Annars sparas den och väntar tills köpet är registrerat."
-                  : mother.value?.status === WAITING
-                    ? "Modern står inte i din besättning än. Kullen sparas och väntar tills köpet är registrerat. Sedan slutför du den här."
-                    : undefined
+                mother.value?.status === WAITING && (
+                  <span className={styles.parentHelp}>
+                    {mother.value.aterkop
+                      ? "Hon står inte i din besättning nu. Föddes kullen medan hon stod hos dig registreras den direkt. Annars sparas den och väntar tills köpet är registrerat."
+                      : "Modern står inte i din besättning än. Vi sparar kullen i listan. När köpet är registrerat klickar du på Slutför kullen."}
+                  </span>
+                )
               }
             />
             {mothers && !Array.isArray(mothers) && (
@@ -564,7 +591,18 @@ function Body({
                 </button>
                 {showMissingParent && (
                   <MissingParentForm
-                    onAddMissing={onAddMissing}
+                    onAddMissing={
+                      onAddMissing &&
+                      (() =>
+                        onAddMissing({
+                          motherId: mother.value?.id,
+                          fatherId: father.value?.id,
+                          fatherNumber: father.value?.number,
+                          born,
+                          size,
+                          size6w,
+                        }))
+                    }
                     send={sendMissingParent}
                     busy={!!busy}
                   />
@@ -624,6 +662,7 @@ function Body({
         )}
       </DialogContent>
       <DialogActions
+        className={styles.litterActions}
         sx={{
           position: "sticky",
           bottom: 0,

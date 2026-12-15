@@ -7,6 +7,7 @@ import {
   render,
   screen,
   within,
+  waitFor,
 } from "@testing-library/react";
 import {
   ReportForm,
@@ -26,7 +27,7 @@ afterEach(() => {
   localStorage.clear();
   vi.useRealTimers();
 });
-const title = "Kullar som väntar på modern";
+const badge = "Väntar på köpet";
 const mother = { id: 21, number: "G9002-2411", name: "Kanel" };
 const father = { id: 34, number: "G9002-2421", name: "Peppar" };
 const states = ["vantar", "klar", "inaktuell"] as const;
@@ -35,9 +36,9 @@ const rows: PendingLitter[] = states.map((state, index) => ({
   mother,
   father,
   state,
-  birth_date: "2026-05-14",
+  birth_date: ["2026-05-14", "2026-02-01", "2026-06-05"][index],
   litter_size: 4,
-  litter_size6w: null,
+  litter_size6w: index === 1 ? 2 : null,
 }));
 const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
 const actions = {
@@ -67,12 +68,12 @@ it("shows the seller and explains the pending mother's litter before and after s
   fireEvent.click(screen.getByRole("button", { name: "Lägg till kull" }));
   fireEvent.focus(screen.getByRole("combobox", { name: "Mor" }));
   const option = await screen.findByRole("option", { name: /Kanel/ });
-  expect(within(option).getByText("väntar på överföring")).toBeTruthy();
+  expect(within(option).getByText(badge)).toBeTruthy();
   expect(within(option).getByText(/· G9002/)).toBeTruthy();
   fireEvent.click(option);
   expect(
     screen.getByText(
-      "Modern står inte i din besättning än. Kullen sparas och väntar tills köpet är registrerat. Sedan slutför du den här.",
+      "Modern står inte i din besättning än. Vi sparar kullen i listan. När köpet är registrerat klickar du på Slutför kullen.",
     ),
   ).toBeTruthy();
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Far" }), {
@@ -92,7 +93,7 @@ it("shows the seller and explains the pending mother's litter before and after s
     (await within(screen.getByRole("dialog")).findByRole("status")).textContent,
   ).toMatch(/väntar/);
   fireEvent.click(screen.getByRole("button", { name: "Klart" }));
-  expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+  expect(screen.getByRole("row", { name: /Väntar på köpet/ })).toBeTruthy();
 });
 
 it.each([true, false])(
@@ -106,21 +107,47 @@ it.each([true, false])(
         actions={actions}
       />,
     );
-    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
-    const waiting = screen
-      .getByText("väntar på att köpet registreras")
-      .closest("li")!;
-    expect(waiting.textContent).toMatch(/14 maj 2026/);
-    expect(waiting.textContent).toContain(mother.number);
-    expect(waiting.textContent).toContain(father.number);
+    const table = within(screen.getByRole("table"));
+    const waiting = within(table.getByRole("row", { name: /Väntar på köpet/ }));
     expect(
-      screen.getByText("Nu finns Kanel i din besättning. Slutför kullen."),
-    ).toBeTruthy();
-    const obsolete =
-      "Köpet av Kanel är inte registrerat. Ta bort kullen eller skriv till genbanksansvarig.";
-    const row = screen.getByText(obsolete).closest("li")!;
-    fireEvent.click(within(row).getByRole("button", { name: "Ta bort" }));
-    await screen.findByText("Nu finns Kanel i din besättning. Slutför kullen.");
+      waiting.getAllByRole("cell").map((cell) => cell.textContent?.trim()),
+    ).toEqual([
+      "Kull: Väntar på köpetDu kan slutföra kullen när Kanel står i din besättning.",
+      "Född: 14 maj 2026",
+      "Mor: G9002-2411Kanel",
+      "Far: G9002-2421Peppar",
+      "Födda: 4",
+      "Levande vid 6 veckor: 4 (preliminärt)",
+    ]);
+    expect(waiting.queryByRole("button")).toBeNull();
+    const ready = within(table.getByRole("row", { name: /Kan slutföras/ }));
+    expect(ready.getByText("Nu finns Kanel i din besättning.")).toBeTruthy();
+    expect(
+      ready.getByRole("cell", { name: /Levande vid 6 veckor/ }).textContent,
+    ).toContain("6 veckor: 2");
+    const obsolete = "Ta bort kullen eller skriv till genbanksansvarig.";
+    const inactive = within(
+      table.getByRole("row", { name: /Köpet är inte registrerat/ }),
+    );
+    expect(inactive.getByText(obsolete)).toBeTruthy();
+    const remove = inactive.getByRole("button", {
+      name: "Ta bort kullen född 5 juni 2026",
+    });
+    actions.deletePendingLitter.mockClear();
+    fireEvent.click(remove);
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Avbryt",
+      }),
+    );
+    expect(actions.deletePendingLitter).not.toHaveBeenCalled();
+    fireEvent.click(remove);
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Ta bort",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText(obsolete)).toBeNull());
     expect(actions.deletePendingLitter).toHaveBeenCalledWith(
       "G9001",
       2026,
@@ -131,13 +158,101 @@ it.each([true, false])(
   },
 );
 
+it("keeps the row and shows the deletion error below the table", async () => {
+  const deletePendingLitter = vi.fn(async () => ({
+    ok: false as const,
+    problem: { status: 409, title: "Konflikt", detail: "Kullen har ändrats." },
+  }));
+  render(
+    <ReportForm
+      env="demo"
+      view={view({ vantande_kullar: [rows[2]] })}
+      actions={{ ...actions, deletePendingLitter }}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Ta bort kullen född 5 juni 2026" }),
+  );
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Ta bort" }),
+  );
+  const error = await screen.findByText(
+    /Kullen har ändrats/,
+    {},
+    { timeout: 5000 },
+  );
+  expect(screen.getByRole("table").nextElementSibling).toBe(
+    error.closest('[role="alert"]'),
+  );
+  expect(
+    screen.getByRole("row", { name: /Köpet är inte registrerat/ }),
+  ).toBeTruthy();
+});
+
+it("sorts registered and pending litters together and counts only registered kits", () => {
+  const registered = {
+    id: 1,
+    birth_date: "2026-03-20",
+    litter_number: 1,
+    mother: null,
+    father: null,
+    litter_size: 5,
+    litter_size6w: 3,
+    preliminary: false,
+  };
+  render(
+    <ReportForm
+      env="demo"
+      view={view({ litters: [registered], vantande_kullar: rows })}
+      actions={actions}
+    />,
+  );
+  const litters = within(screen.getByRole("table"))
+    .getAllByRole("row")
+    .slice(1);
+  expect(
+    litters.map((row) => within(row).getAllByRole("cell")[1].textContent),
+  ).toEqual([
+    "Född: 1 februari 2026",
+    "Född: 20 mars 2026",
+    "Född: 14 maj 2026",
+    "Född: 5 juni 2026",
+  ]);
+  expect(
+    screen.getByText(
+      "1 kull, 5 födda, 3 levande vid 6 veckor. 1 kull väntar på köpet. 1 kull kan slutföras. 1 kull saknar ett registrerat köp.",
+    ),
+  ).toBeTruthy();
+});
+
+it("shows the table and support rule when only a pending litter exists", () => {
+  render(
+    <ReportForm
+      env="demo"
+      view={view({ vantande_kullar: [rows[0]] })}
+      actions={actions}
+    />,
+  );
+  expect(
+    screen.getByText("Ingen kull är registrerad än. 1 kull väntar på köpet."),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      /Minst en kull krävs för stödet. En kull räknas för stödet först när den är registrerad./,
+    ),
+  ).toBeTruthy();
+  expect(screen.getByRole("row", { name: /Väntar på köpet/ })).toBeTruthy();
+});
+
 it("shows the section on the herd's form and hides it on paper and in completion", () => {
   const ordinary = view({ vantande_kullar: rows });
   const form = render(
     <ReportForm env="demo" view={ordinary} actions={actions} />,
   );
-  expect(screen.getByRole("heading", { name: title })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Slutför kullen" })).toBeTruthy();
+  expect(screen.getByRole("row", { name: /Väntar på köpet/ })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Slutför kullen född 1 februari 2026" }),
+  ).toBeTruthy();
   form.unmount();
   const paper = render(
     <ReportForm
@@ -166,8 +281,14 @@ it("shows the section on the herd's form and hides it on paper and in completion
   expect(
     screen.getByRole("heading", { name: "Kullar under 2026" }),
   ).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: title })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Slutför kullen" })).toBeNull();
+  expect(
+    screen.queryByRole("row", { name: /Väntar på köpet|Kan slutföras/ }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", {
+      name: "Slutför kullen född 1 februari 2026",
+    }),
+  ).toBeNull();
   paper.unmount();
   render(
     <ReportForm
@@ -183,8 +304,14 @@ it("shows the section on the herd's form and hides it on paper and in completion
       actions={actions}
     />,
   );
-  expect(screen.queryByRole("heading", { name: title })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Slutför kullen" })).toBeNull();
+  expect(
+    screen.queryByRole("row", { name: /Väntar på köpet|Kan slutföras/ }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", {
+      name: "Slutför kullen född 1 februari 2026",
+    }),
+  ).toBeNull();
 });
 
 it("finishes the ready litter with its saved parents, date and edited counts", async () => {
@@ -199,10 +326,12 @@ it("finishes the ready litter with its saved parents, date and edited counts", a
       actions={{ ...actions, addLitter }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Slutför kullen" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Slutför kullen född 1 februari 2026" }),
+  );
   expect(screen.getByDisplayValue(/Kanel/)).toBeTruthy();
   expect(screen.getByDisplayValue(/Peppar/)).toBeTruthy();
-  expect(screen.getByDisplayValue("2026-05-14")).toBeTruthy();
+  expect(screen.getByDisplayValue(ready.birth_date)).toBeTruthy();
   expect(screen.getByDisplayValue("4")).toBe(
     screen.getByLabelText("Antal födda"),
   );
@@ -231,7 +360,9 @@ it("finishes the ready litter with its saved parents, date and edited counts", a
     undefined,
   );
   fireEvent.click(screen.getByRole("button", { name: "Klart" }));
-  expect(screen.queryByRole("heading", { name: title })).toBeNull();
+  expect(
+    screen.queryByRole("row", { name: /Väntar på köpet|Kan slutföras/ }),
+  ).toBeNull();
 });
 
 it("drops a vanished waiting answer from the next autosave and submission", async () => {

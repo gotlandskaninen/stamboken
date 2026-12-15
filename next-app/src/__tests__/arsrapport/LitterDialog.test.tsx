@@ -186,6 +186,36 @@ describe("LitterDialog", () => {
     expect(await screen.findByText("Ingen hona matchar")).toBeTruthy();
   });
 
+  it("keeps a waiting mother at full opacity and a dead mother dimmed", async () => {
+    setup({
+      loadMothers: () =>
+        ok({
+          honor: [
+            {
+              id: 1,
+              number: "G9001-1",
+              name: "Väntande hona",
+              vantande: true,
+              fran: "G9002",
+            },
+            {
+              id: 2,
+              number: "G9001-2",
+              name: "Död hona",
+              death_date: "2026-12-01",
+            },
+          ],
+        }),
+    });
+    fireEvent.focus(screen.getByRole("combobox", { name: "Mor" }));
+    const waiting = within(
+      await screen.findByRole("option", { name: /Väntande hona/ }),
+    );
+    expect(getComputedStyle(waiting.getByText(/G9001-1 –/)).opacity).toBe("1");
+    expect(waiting.getByText("Väntar på köpet")).toBeTruthy();
+    expect(getComputedStyle(screen.getByText(/G9001-2 –/)).opacity).toBe("0.6");
+  });
+
   it("explains when a pending repurchase allows direct registration", async () => {
     setup({
       loadMothers: () =>

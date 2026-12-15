@@ -348,7 +348,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           {bought.map((k, i) => (
             <tr key={i}>
               <td className={styles.num}>{k.number}</td>
-              <td>{k.name ?? ""}</td>
+              <td className={styles.name}>{k.name ?? ""}</td>
               <td>{fmtDate(k.datum)}</td>
               <td>
                 {k.fran == null
