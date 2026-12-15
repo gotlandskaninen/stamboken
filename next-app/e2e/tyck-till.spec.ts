@@ -276,11 +276,9 @@ test.describe("Tyck till, över en öppen dialog", () => {
       await expect(buyer(page)).toHaveValue(NAME);
     });
 
-  test("points in the dialog, and the picture shows the dialog without the buyer", async ({
-    page,
-  }) => {
-    // The copy of the page, just before it is drawn.
-    await page.addInitScript(() => {
+  // Keeps the copy of the page, just before it is drawn.
+  const keepCopy = (page: Page) =>
+    page.addInitScript(() => {
       const { decode } = HTMLImageElement.prototype;
       HTMLImageElement.prototype.decode = function () {
         if (this.src.startsWith("data:image/svg+xml"))
@@ -290,27 +288,69 @@ test.describe("Tyck till, över en öppen dialog", () => {
         return decode.call(this);
       };
     });
-    await openBevis(page);
+  // Points at the buyer's name in the open dialog and takes the picture; gives the copy.
+  async function pictureOfBuyer(page: Page, name: string) {
     await tab(page).click();
     await dialog(page).getByRole("button", { name: "Peka på sidan" }).click();
     await buyer(page).scrollIntoViewIfNeeded();
     const box = (await buyer(page).boundingBox())!;
     await page.mouse.click(box.x + 8, box.y + box.height / 2);
-    await expect(
-      page.getByText("Du har valt fältet ”Köparens namn”."),
-    ).toBeVisible();
+    await expect(page.getByText(`Du har valt fältet ”${name}”.`)).toBeVisible();
     await page.getByRole("button", { name: "Använd" }).click();
     await expect(
       dialog(page).getByRole("img", { name: /Bild av sidan/ }),
     ).toBeVisible();
+    return (await page.locator("html").getAttribute("data-copy"))!;
+  }
 
-    const copy = (await page.locator("html").getAttribute("data-copy"))!;
+  test("points in the dialog, and the picture shows the dialog without the buyer", async ({
+    page,
+  }) => {
+    await keepCopy(page);
+    await openBevis(page);
+    const copy = await pictureOfBuyer(page, "Köparens namn");
     expect(copy).toContain("Vet du köparens namn och adress?");
     expect(copy).toContain('value="ifyllt"');
     expect(copy).not.toContain(NAME);
     expect(copy).not.toContain("Påhittade gatan");
     expect(copy).not.toContain("<main"); // the dialog alone, not the page behind it
     await expect(buyer(page)).toHaveValue(NAME);
+  });
+
+  test("the picture of a sale to a made-up buyer has neither name nor address", async ({
+    page,
+  }) => {
+    await keepCopy(page);
+    const item = page.getByRole("menuitem", { name: "Sälj individ" });
+    await page.goto("/stamboken/individ/G1274-2113");
+    await expect(async () => {
+      await page.getByRole("button", { name: "Fler åtgärder" }).click();
+      await expect(item).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    await item.click();
+    await page.getByRole("combobox", { name: "Ny besättning" }).fill("GX1");
+    await page.getByRole("option", { name: /GX1/ }).first().click();
+    await page
+      .getByRole("radio", { name: "Nej, men köparen har e-post" })
+      .check();
+    await buyer(page).fill(NAME);
+    await page.getByRole("textbox", { name: /^Ort/ }).fill("Teststad");
+    await page.getByRole("textbox", { name: /^Postadress/ }).fill(ADDRESS);
+    await page
+      .getByRole("textbox", { name: /^E-post/ })
+      .fill("kopare@example.com");
+
+    const copy = await pictureOfBuyer(page, "Köparens namn *");
+    for (const typed of [
+      NAME,
+      "Teststad",
+      "Påhittade gatan",
+      "kopare@example.com",
+    ])
+      expect(copy).not.toContain(typed);
+    expect(copy).toContain(">dolt<"); // the summary's buyer herd, marked in the dialog
+    expect(copy).toContain("Bekräfta försäljning");
+    // Nothing is sold: the dialog is left open and the page reloaded.
   });
 });
 
