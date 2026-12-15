@@ -77,7 +77,15 @@ export function CasePane({
         {t("queueDetail.back")}
       </Link>
       <h2 id="case-subject">
-        <span className={styles.caseNumber}>#{item.id}</span> {subject}
+        <span className={styles.caseNumber}>#{item.id}</span>{" "}
+        {/* a mail's own subject may name a buyer */}
+        <span
+          data-tyck-till={
+            item.subject?.trim() || arrivalSubject ? "dolj" : undefined
+          }
+        >
+          {subject}
+        </span>
       </h2>
       <div className={styles.caseStatus}>
         <span
@@ -142,7 +150,9 @@ export function CasePane({
               : t("queueDetail.skipped")}
           </h3>
           {files.map((file, i) => (
-            <p key={i}>{file}</p>
+            <p key={i} data-tyck-till="dolj">
+              {file}
+            </p>
           ))}
           {event.kind === "inkommen" && canAsk && (
             <AskForAttachment itemId={item.id} />

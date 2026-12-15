@@ -187,7 +187,8 @@ function CorrectionContent({
                 checked={voidIds.includes(row.id)}
                 onChange={() => toggleVoid(row.id)}
               />
-              {`${row.date} · ${KIND_LABELS[row.kind]} · ${row.herd.label}`}
+              {`${row.date} · ${KIND_LABELS[row.kind]} · `}
+              <span data-tyck-till="dolj">{row.herd.label}</span>
             </label>
           ))}
         </fieldset>

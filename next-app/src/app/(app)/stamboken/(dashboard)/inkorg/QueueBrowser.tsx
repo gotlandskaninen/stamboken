@@ -71,7 +71,9 @@ function QueueRow({
       <div>
         <div className={styles.subject}>
           <span className={styles.caseNumber}>#{item.id}</span>{" "}
-          {queueSubject(item, t)}
+          <span data-tyck-till={item.subject?.trim() ? "dolj" : undefined}>
+            {queueSubject(item, t)}
+          </span>
         </div>
         <div className={styles.rowMeta}>
           <span data-tyck-till="dolj">

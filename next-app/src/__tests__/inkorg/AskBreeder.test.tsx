@@ -62,7 +62,13 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
       screen.queryByRole("button", { name: "Fråga genbanksansvarig" }),
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Svara avsändaren" }));
-    expect(screen.getByText(/Mejlet går till Test Avsändare\./)).toBeVisible();
+    expect(
+      screen.getByRole("textbox", { name: /Mejlet går till/ }),
+    ).toBeVisible();
+    expect(screen.getByText("Test Avsändare")).toHaveAttribute(
+      "data-tyck-till",
+      "dolj",
+    );
     send("Vilket år?");
     await waitFor(() =>
       expect(askBreeder).toHaveBeenCalledWith(

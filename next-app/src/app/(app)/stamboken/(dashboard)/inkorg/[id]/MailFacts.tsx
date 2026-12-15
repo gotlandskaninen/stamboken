@@ -248,7 +248,9 @@ export function MailFacts({ item }: { item: InboxDetail }) {
           <dt>Sparades inte</dt>
           <dd>
             {notSaved.map((file, index) => (
-              <div key={index}>{file}</div>
+              <div key={index} data-tyck-till="dolj">
+                {file}
+              </div>
             ))}
           </dd>
         </>

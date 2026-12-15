@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
@@ -66,8 +66,13 @@ export function AskBreeder({
   ];
   const shown = herd ?? breederHerd ?? "";
   const chosen = shown.trim().toUpperCase();
-  const goesTo: Record<AskTo, string> = {
-    avsandaren: `Mejlet går till ${replyTo}. Svaret hamnar här.`,
+  const goesTo: Record<AskTo, ReactNode> = {
+    avsandaren: (
+      <>
+        Mejlet går till <span data-tyck-till="dolj">{replyTo}</span>. Svaret
+        hamnar här.
+      </>
+    ),
     innehavaren: chosen
       ? `Frågan går per mejl till innehavaren av ${chosen}. Svaret hamnar här.`
       : "Skriv besättningen som ska få frågan.",
