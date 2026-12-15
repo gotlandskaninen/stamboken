@@ -18,7 +18,7 @@ import {
   tickAttestation,
   uploadedPhoto,
 } from "./certificatePhoto";
-import { confirmRenumber } from "./confirmRenumber";
+import { clickInAct, confirmRenumber } from "./clickInAct";
 
 const {
   registerIndividual,
@@ -1843,9 +1843,7 @@ describe("RegisterRabbitDialog Registrera en till", () => {
       await screen.findByText("Kanin registrerad som G1-2511");
     };
     await registerOne();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Registrera en till i kullen" }),
-    );
+    await clickInAct("Registrera en till i kullen");
     await registerOne();
     const [first, second] = registerIndividual.mock.calls.map(
       (c) => c[0].registration_key,

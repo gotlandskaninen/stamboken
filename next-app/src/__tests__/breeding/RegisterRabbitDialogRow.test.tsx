@@ -17,7 +17,7 @@ import {
   tickAttestation,
   uploadedPhoto,
 } from "./certificatePhoto";
-import { confirmRenumber } from "./confirmRenumber";
+import { clickInAct, confirmRenumber } from "./clickInAct";
 import { getColors } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 const {
@@ -588,11 +588,13 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
   }, 20000);
 
   it("shows the new list when it changed, and registers when nothing blocks any more", async () => {
-    promoteBunny.mockResolvedValue({
-      success: false,
-      error: "x",
-      errorTitle: "litter_order_conflict",
-    });
+    promoteBunny
+      .mockResolvedValueOnce({
+        success: false,
+        error: "x",
+        errorTitle: "litter_order_conflict",
+      })
+      .mockResolvedValueOnce(promoted());
     checkLitterOrder
       .mockResolvedValueOnce({
         success: true,
@@ -600,7 +602,11 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
       })
       .mockResolvedValueOnce({
         success: true,
-        data: { consistent: false, conflicts: [conflict], digest: "d2" },
+        data: {
+          consistent: false,
+          conflicts: [{ ...conflict, current_litter_number: 4 }],
+          digest: "d2",
+        },
       })
       .mockResolvedValueOnce({
         success: true,
@@ -615,9 +621,14 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     renderDialog();
     await confirm();
     await screen.findByText(/Kullarna har ändrats sedan listan visades/);
+    // the new list, not the first one: kull 4 now, where it was 3
+    expect(screen.getByRole("cell", { name: "4" })).toBeTruthy();
+    expect(screen.queryByRole("cell", { name: "3" })).toBeNull();
     expect(promoteBunny).toHaveBeenCalledTimes(1);
     await confirmRenumber();
-    await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
+    await screen.findByText("Kanin registrerad som G1-2511");
+    expect(promoteBunny).toHaveBeenCalledTimes(2);
+    expect(checkLitterOrder).toHaveBeenCalledTimes(3);
     expect(renumberLitters).toHaveBeenLastCalledWith(
       "G1",
       2025,
@@ -832,11 +843,7 @@ describe("RegisterRabbitDialog after a registration", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
     const historyBack = vi.spyOn(window.history, "back");
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Registrera en till i kullen",
-      }),
-    );
+    await clickInAct("Registrera en till i kullen");
     expect(onRegisterAnother).toHaveBeenCalledTimes(1);
     // the dialog's history entry goes with it (drift #165)
     expect(historyBack).toHaveBeenCalledTimes(1);
