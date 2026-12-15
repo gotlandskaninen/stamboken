@@ -7,8 +7,6 @@ Hej!
 {% else %}{% if manager %}Genbanksansvarig{% else %}{{ seller_herd }}{% endif %} har avvisat din begäran om {{ number }}.
 
 Skäl: {{ reason }}
-{% if not manager %}
-Kontakta genbanksansvarig om du har köpt kaninen och inte kommer överens med säljaren.
-{% endif %}{% endif %}
+{% endif %}
 Har du frågor? Svara på det här mejlet.
 {% endblock %}

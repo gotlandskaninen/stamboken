@@ -8,12 +8,14 @@ import {
   changeLitter,
   dryRun,
   dryRunCompletion,
+  findPurchaseRabbit,
   getFathers,
   getGenebankHerds,
   getMothers,
   getMine,
   getReport,
   reportPurchase,
+  requestPurchase,
   saveDraft,
   sendPurchasePhotos,
   submitReport,
@@ -38,6 +40,8 @@ const actions = {
   getMothers,
   reportPurchase,
   sendPurchasePhotos,
+  findPurchaseRabbit,
+  requestPurchase,
 };
 
 // The page behind a member's personal link. The server renders from the code session in the cookie; LinkGate, in the

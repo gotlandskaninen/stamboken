@@ -40,6 +40,7 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/actions";
 import {
   getGenebankHerds as linkHerds,
+  findPurchaseRabbit as linkFindPurchaseRabbit,
   dryRun as linkDryRun,
   dryRunCompletion as linkDryRunCompletion,
   submitCompletion as linkSubmitCompletion,
@@ -421,6 +422,20 @@ describe("arsrapport actions", () => {
       problem: { status: 400 },
     });
     expect(fetchApi).not.toHaveBeenCalled();
+  });
+});
+
+describe("Anmäl köpet's lookup (#542)", () => {
+  it("sends the number with the link's via=lank, and without it logged in", async () => {
+    fetchApi.mockResolvedValue({
+      number: "G9002-2501",
+      name: null,
+      herd: "G9002",
+    });
+    await linkFindPurchaseRabbit("G9001", 2025, "G9002 2501");
+    expect(fetchApi.mock.calls[0][0]).toBe(
+      "/v2/arsrapport/besattning/G9001/2025/kop/kanin?number=G9002%202501&via=lank",
+    );
   });
 });
 

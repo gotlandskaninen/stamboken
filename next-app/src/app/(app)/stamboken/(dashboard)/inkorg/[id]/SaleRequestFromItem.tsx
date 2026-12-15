@@ -378,7 +378,17 @@ export function EscalatedSaleCard({ sale }: { sale: EscalatedSale }) {
         att försäljningen registreras. Köparen anger att den gjordes{" "}
         {fmtDate(sale.sale_date)}.
       </p>
-      {sale.why && <p className={styles.muted}>{sale.why}</p>}
+      {sale.why && (
+        <p className={styles.muted}>
+          {sale.why}
+          {sale.state === "vantar" && sale.reason
+            ? ` Säljarens skäl: ${sale.reason}`
+            : ""}
+          {sale.state === "vantar" && sale.seller_date
+            ? ` Säljaren angav säljdatum ${fmtDate(sale.seller_date)}.`
+            : ""}
+        </p>
+      )}
       {sale.state !== "vantar" ? (
         <p className={styles.muted}>Begäran är avgjord.</p>
       ) : sale.decides ? (

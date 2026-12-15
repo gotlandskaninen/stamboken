@@ -937,22 +937,30 @@ Säljaren får en notis och ett mejl. Under tiden står begäran i rutan **Köpt
 "väntar på svar från säljaren", och du kan klicka **Dra tillbaka**. Säljaren får då veta att hen
 inte behöver göra något. När försäljningen är avgjord
 får du en notis och ett mejl. Godkänd står kaninen i din besättning. Avvisad visas
-skälet i rutan i 14 dagar; har du köpt kaninen och kommer inte överens med
-säljaren, kontakta genbanksansvarig.
+skälet i rutan i 14 dagar. Säljer säljaren kaninen till dig med **Sälj individ** under tiden,
+blir begäran godkänd. Säljs den till en annan besättning blir begäran inte godkänd. Du får
+ett mejl i båda fallen. Säger säljaren nej går begäran först till genbanksansvarig, som
+avgör den. Du får inget mejl förrän genbanksansvarig har svarat, och rutan visar
+"hos genbanksansvarig".
 
 Svarar säljaren inte får hen en påminnelse efter 7 dagar. Efter 14 dagar går begäran till
 genbanksansvarig, och rutan visar "hos genbanksansvarig". Dit går den också direkt när säljaren
 inte kan få frågan i Stamboken, till exempel när säljaren saknar e-post eller kaninen står utanför
-genbanken. Genbanksansvarig godkänner eller avvisar i säljarens ställe.
+genbanken, eller när kaninen redan har en registrerad händelse på säljdatumet eller senare, till
+exempel säljarens svar **Finns kvar** den 31 december i årsrapporten. Genbanksansvarig godkänner
+eller avvisar i säljarens ställe.
 
 **Du är säljaren.** Begäran visas under **Att göra** med märket **Försäljning**, till
 exempel "G9001 (Anna Andersson) ber dig godkänna försäljningen av G9002-2512 Kanel."
 Klicka raden. Kontrollera **Säljdatum**, som köparen har fyllt i, och rätta det om det är
 fel. Klicka **Godkänn försäljningen**, så registreras en vanlig försäljning till köparens
 besättning med samma regler som under [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin).
-Stämmer det inte, klicka **Avvisa**, skriv ett **Skäl** (köparen får läsa det) och klicka
-**Avvisa begäran**. En familjemedlem eller skötare med åtkomst svarar på samma sätt. Har
-begäran gått till genbanksansvarig säger raden det, men du kan fortfarande svara.
+Stämmer det inte, klicka **Avvisa**, skriv ett **Skäl** (genbanksansvarig får läsa det) och
+klicka **Avvisa begäran**. Begäran går då till genbanksansvarig, som avgör försäljningen, och
+raden säger att du har avvisat den. Har du svarat **Finns kvar** för kaninen den 31 december i
+årsrapporten, och säljdatumet är tidigare, går begäran också till genbanksansvarig när du
+godkänner. En familjemedlem eller skötare med åtkomst svarar på samma sätt. Har begäran gått
+till genbanksansvarig säger raden det, men du kan fortfarande svara.
 
 Har du skickat ett intyg på en kanin som står i en annan besättning, kan genbanksansvarig skicka
 samma fråga åt dig. Du får då ett mejl om att frågan är skickad, och begäran syns i rutan
@@ -1405,10 +1413,18 @@ Under listan:
   intyget och fyll i uppgifterna. Kaninen registreras i Stamboken direkt och finns kvar
   även om du drar tillbaka rapporten.
 - **Saknas ett köp?** – klicka **Anmäl köpet**. I dialogen **Anmäl ett köp** skriver du
-  **Kaninens nummer**, väljer **Säljarens besättning** (**Besättning i genbanken** eller
-  **Utanför genbanken**) och **Datum för köpet**, och klickar **Skicka anmälan**.
-  Anmälan går till genbanksansvarig, och kaninen kommer in i din besättning när köpet
-  är registrerat.
+  **Kaninens nummer** och klickar **Fortsätt**. Dialogen visar kaninens namn och besättningen
+  den står i. Fyll i **Datum för köpet** och klicka **Skicka begäran till** besättningen. Det
+  blir en begäran som i [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt): säljaren
+  får frågan, och du får ett mejl när köpet är avgjort. Har säljaren redan rapporterat
+  försäljningen behöver du inte göra något mer.
+  Finns kaninen inte i Stamboken ber dialogen om foto av intyget, **Säljarens besättning**
+  (**Besättning i genbanken** eller **Utanför genbanken**) och datum, och du klickar
+  **Skicka till genbanksansvarig**. Är kaninen registrerad som död eller saknar intyg, eller har
+  säljaren rapporterat en annan försäljning av den, skickar du på samma sätt en anmälan till
+  genbanksansvarig.
+- **Köp du har begärt** – årets begäranden och var de står: väntar på svar från säljaren, hos
+  genbanksansvarig, registrerad i din besättning eller inte godkänd.
 - **Ärenden hos genbanksansvarig** – det som ligger i inkorgen för besättningen.
 - **Kullar under** året – kullarna med **Kull**, **Född**, **Mor**, **Far**, **Födda** och
   **Levande vid 6 veckor**. **Lägg till kull** lägger till en kull. En kull som lagts
@@ -1970,8 +1986,12 @@ från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Är
 begäran är besvarad.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
-dagar, eller som säljaren inte kan få, blir ett ärende i kön med rubriken **Försäljningsbegäran**.
-Det visar kaninen, köparen, säljaren, säljdatumet och varför begäran har kommit hit. Ärendet tas
+dagar, som säljaren inte kan få, som säljaren har avvisat, eller där kaninen har en registrerad
+händelse på säljdatumet eller senare (till exempel säljarens **Finns kvar** den 31 december), blir
+ett ärende i kön med rubriken **Försäljningsbegäran**. Det visar kaninen, köparen, säljaren,
+säljdatumet och varför begäran har kommit hit, och säljarens skäl när säljaren har avvisat den.
+Har säljaren angett ett annat säljdatum än köparen står det också.
+Gäller det en händelse efter säljdatumet rättar du först historiken på kaninens sida. Ärendet tas
 inte som andra ärenden. Är du genbanksansvarig i köparens genbank klickar du **Svara i säljarens
 ställe**. Kontrollera **Säljdatum** och klicka **Godkänn försäljningen**, så registreras
 försäljningen från säljarens besättning till köparens. Stämmer det inte, klicka **Avvisa**, skriv
