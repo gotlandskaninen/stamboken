@@ -18,6 +18,7 @@ import type { getGenebankHerds } from "../individ/[number]/actions";
 import type { ActionResult } from "../inkorg/actions";
 import {
   BEVIS_FROM_YEAR,
+  INDIVIDUAL_NUMBER_PATTERN,
   PROPOSED_TEXT,
   PURCHASE_SENT_TEXT,
   REQUEST_ESCALATED_TEXT,
@@ -54,6 +55,8 @@ export const NOT_IN_STAMBOKEN_TEXT =
 export const PHOTOS_SENT_TEXT =
   "Fotona är skickade till genbanksansvarig. Kaninen kommer in i din besättning när den är registrerad och överförd.";
 const PHOTO_REQUIRED_TEXT = "Ladda upp ett foto av intyget.";
+const SELECT_OR_ENTER_NUMBER =
+  "Välj en kanin i listan eller skriv hela numret från intyget.";
 // The number first: a typo is corrected before any photo is asked for.
 export const notInStamboken = (number: string) =>
   `${number} finns inte i Stamboken. Stämmer numret?`;
@@ -274,8 +277,10 @@ function Body({
     setFound(null);
     setCannotAsk(null);
   };
+  const validNumber = INDIVIDUAL_NUMBER_PATTERN.test(number.trim());
   const problem =
     (!number.trim() && "Skriv kaninens nummer.") ||
+    (!validNumber && SELECT_OR_ENTER_NUMBER) ||
     (notice &&
       !outside &&
       !code &&
@@ -438,7 +443,11 @@ function Body({
               genebankId={genebankId}
               search={search}
               freeSolo
-              noOptionsText="Hittar ingen kanin. Klicka Fortsätt för att lägga till den med numret."
+              noOptionsText={
+                validNumber
+                  ? "Hittar ingen kanin. Klicka Fortsätt för att lägga till den med numret."
+                  : SELECT_OR_ENTER_NUMBER
+              }
               inputRef={numberField}
               readOnly={busy}
               value={number}

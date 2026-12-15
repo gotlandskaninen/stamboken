@@ -20,7 +20,7 @@ from utils.herd_tracking import HerdTrackingConflict
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.ht_helpers import ht_row
+from tests.ht_helpers import ht_row, make_individual
 
 DAY0 = date(2026, 1, 10)
 BASE = "/api/v2/arsrapport/besattning/G9001/2025"
@@ -115,7 +115,7 @@ class TestReportRequest(ReportRequestTest):
                 "name": "Kanel",
                 "sex": self.a.sex,
                 "birth_date": "2024-05-01",
-                "status": "active",
+                "status": "",
                 "herd": "",
             }
         ]
@@ -123,6 +123,18 @@ class TestReportRequest(ReportRequestTest):
         self.assertEqual(self.search(other.number), [])
         self.login("owner")
         self.assertEqual(self.search(" aNe "), expected)
+
+    def test_link_cannot_search_or_look_up_a_rabbit_moved_to_another_genebank(self):
+        other = db.Herd.create(genebank=self.mellerud, herd="M9002")
+        ht_row("TRANSFER", individual=self.a, from_herd=self.seller, herd=other, herd_tracking_date=date(2025, 5, 14))
+        untracked = make_individual(self.seller, "G9002-24999", date(2024, 5, 1))
+        visible = [self.b, *self.rabbits(self.seller, 8), untracked]
+        self.open_link()
+        self.assertEqual([row["number"] for row in self.search(self.seller.herd)], [r.number for r in visible])
+        refused = self.find(self.a.number)
+        missing = self.find("G9002-9999")
+        self.assertEqual((refused.status_code, refused.get_json()), (missing.status_code, missing.get_json()))
+        self.assertEqual(self.find(untracked.number).get_json()["herd"], self.seller.herd)
 
     def test_search_requires_three_characters_and_returns_the_first_ten_numbers(self):
         rabbits = [self.a, self.b, *self.rabbits(self.seller, 10)]

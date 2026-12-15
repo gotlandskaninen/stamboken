@@ -9,6 +9,7 @@ import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import type { InboxDetail } from "../inkorg/lib";
 
 export const BEVIS_FROM_YEAR = 2027;
+export const INDIVIDUAL_NUMBER_PATTERN = /^[A-Za-z]+\d*-\d+[A-Za-z]?$/;
 
 export function wordForm(
   count: number | null,

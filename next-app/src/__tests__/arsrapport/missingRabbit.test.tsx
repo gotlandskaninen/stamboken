@@ -96,13 +96,13 @@ describe("a rabbit missing from the annual report", () => {
     name: "Kanel",
     herd: "",
     sex: "male",
-    status: "active",
+    status: "",
     birth_date: null,
   };
   const noMatch =
     "Hittar ingen kanin. Klicka Fortsätt för att lägga till den med numret.";
 
-  it("shows a name after three characters and looks up the selected number using the report", async () => {
+  it("shows a match without a status badge and looks up the selected number using the report", async () => {
     actions.searchPurchaseRabbits.mockResolvedValue({
       ok: true,
       data: { items: [hit] },
@@ -117,6 +117,7 @@ describe("a rabbit missing from the annual report", () => {
     const field = screen.getByLabelText("Kaninens nummer");
     fireEvent.change(field, { target: { value: "Kan" } });
     const option = await screen.findByRole("option", { name: /Kanel/ });
+    expect(option.querySelector(".MuiChip-root")).toBeNull();
     expect(actions.searchPurchaseRabbits).toHaveBeenCalledWith(
       "G9001",
       2026,
@@ -142,6 +143,17 @@ describe("a rabbit missing from the annual report", () => {
     expect(field).toHaveAttribute("readonly");
     await act(async () => finishLookup(found));
     await screen.findByLabelText("Säljdatum");
+  });
+
+  it("asks for a selection or a full number when Fortsätt is pressed with a name", async () => {
+    actions.findPurchaseRabbit.mockResolvedValue(missing);
+    openReport();
+    await lookUp("Kanel");
+    expect(actions.findPurchaseRabbit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Välj en kanin i listan eller skriv hela numret från intyget.",
+    );
+    expect(screen.queryByLabelText("Foto 1")).toBeNull();
   });
 
   it("keeps an unmatched number for Fortsätt", async () => {

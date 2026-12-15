@@ -191,7 +191,8 @@ export function IndividualAutocomplete({
                 component="span"
                 sx={{
                   fontWeight: isOwnHerd ? "bold" : "normal",
-                  opacity: option.status === "active" ? 1 : 0.6,
+                  opacity:
+                    option.status && option.status !== "active" ? 0.6 : 1,
                 }}
               >
                 {option.name || option.number}
@@ -204,17 +205,19 @@ export function IndividualAutocomplete({
                 {!isOwnHerd && option.herd ? ` · ${option.herd}` : ""}
               </Box>
             </Box>
-            <Chip
-              label={
-                search
-                  ? (statusLabels[option.status] ?? option.status)
-                  : option.status
-              }
-              size="small"
-              color={statusColors[option.status] || "default"}
-              variant={isOwnHerd ? "filled" : "outlined"}
-              sx={{ fontSize: "0.7em", height: 20 }}
-            />
+            {option.status && (
+              <Chip
+                label={
+                  search
+                    ? (statusLabels[option.status] ?? option.status)
+                    : option.status
+                }
+                size="small"
+                color={statusColors[option.status] || "default"}
+                variant={isOwnHerd ? "filled" : "outlined"}
+                sx={{ fontSize: "0.7em", height: 20 }}
+              />
+            )}
           </Box>
         );
       }}
