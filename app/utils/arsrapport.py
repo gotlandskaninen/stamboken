@@ -1617,8 +1617,8 @@ def _sale_flags(round_, reports):
     The status view's sale flags per herd, from the submitted `reports` (herd id -> report) in three queries: pending
     proposals (5.14), the rabbits a rejection left to choose again, which its submission stores without a choice
     (FB3), and the moves into a herd of the round's year whose report does not answer them yet (FB4, #540,
-    _purchases, _answers_purchase). Each submission holds every rabbit chosen so far, and a rejection's copies the latest, so
-    only the buyer's own choice for the rabbit answers it (P3).
+    _purchases, _answers_purchase). Each submission holds every rabbit chosen so far, and a rejection's copies
+    the latest, so only the buyer's own choice for the rabbit answers it (P3).
     """
     herd_of = {report.id: herd_id for herd_id, report in reports.items()}
     open_ = list(
