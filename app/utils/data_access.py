@@ -3267,6 +3267,38 @@ BIRTH_KEPT = "Kullen har en registrerad födsel och tas inte bort."
 HAS_ROSTER = "Kullen har ungar i kullistan. Ta bort dem i kullistan först."
 
 
+def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False):
+    """
+    The part of delete_breeding that runs under the Breeding row lock, without its permission check: `breeding` is
+    the row as locked, and the caller has decided who may delete it (undoing a registration, #429, has).
+    Answers like delete_breeding.
+    """
+    if keep_roster and Bunny.select().where(Bunny.breeding == breeding).exists():
+        return {"status": "error", "message": HAS_ROSTER}
+    if only_open and (breeding.birth_date or breeding.birth_notes):
+        return {"status": "error", "message": BIRTH_KEPT}
+
+    # check if the breeding has any registered individuals
+    individuals = Individual.select(Individual.number).where(Individual.breeding_id == breeding.id).count()
+    if individuals > 0:
+        return {
+            "status": "error",
+            "message": f"Parningstillfället innehåller {individuals} individer \
+                kan ej ta bort! prova att uppdatera sidan.",
+        }
+
+    # Unpromoted Bunny roster rows go with the litter. Legacy shows its
+    # delete button exactly when the litter has no individuals and
+    # cannot see roster rows, so refusing here would break the flow;
+    # the individuals check above already returned for promoted kits.
+    bunny_count = Bunny.delete().where(Bunny.breeding == breeding).execute()
+    if bunny_count:
+        logger.info(f"User:{user_id} deleted {bunny_count} bunny roster rows with breeding {breeding.id}")
+    Breeding.delete().where(Breeding.id == breeding.id).execute()
+    logger.info(f"User:{user_id} deleted empty breeding: {breeding.id}")
+    return {"status": "success"}
+
+
 def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
     """
     Delete an empty breeding with `id` (if the
@@ -3312,30 +3344,7 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
             # Authorize again under the lock: the litter may have moved to another herd since the check above.
             if not user.can_edit(breeding.breeding_herd_id.herd):
                 return {"status": "error", "message": "Du har inte rätt behörighet"}
-            if keep_roster and Bunny.select().where(Bunny.breeding == breeding).exists():
-                return {"status": "error", "message": HAS_ROSTER}
-            if only_open and (breeding.birth_date or breeding.birth_notes):
-                return {"status": "error", "message": BIRTH_KEPT}
-
-            # check if the breeding has any registered individuals
-            individuals = Individual.select(Individual.number).where(Individual.breeding_id == breeding.id).count()
-            if individuals > 0:
-                return {
-                    "status": "error",
-                    "message": f"Parningstillfället innehåller {individuals} individer \
-                kan ej ta bort! prova att uppdatera sidan.",
-                }
-
-            # Unpromoted Bunny roster rows go with the litter. Legacy shows its
-            # delete button exactly when the litter has no individuals and
-            # cannot see roster rows, so refusing here would break the flow;
-            # the individuals check above already returned for promoted kits.
-            bunny_count = Bunny.delete().where(Bunny.breeding == breeding).execute()
-            if bunny_count:
-                logger.info(f"User:{user.id} deleted {bunny_count} bunny roster rows with breeding {id}")
-            Breeding.delete().where(Breeding.id == id).execute()
-            logger.info(f"User:{user.id} deleted empty breeding: {breeding.id}")
-            return {"status": "success"}
+            return delete_empty_litter(breeding, user.id, only_open=only_open, keep_roster=keep_roster)
     except DoesNotExist:
         return {
             "status": "error",
