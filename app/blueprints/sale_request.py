@@ -83,12 +83,13 @@ def approve_request(request_id):
 @json_login_required
 def reject_request(request_id):
     try:
-        sale_request.reject(_user(), request_id, _body().get("reason"))
+        rejected = sale_request.reject(_user(), request_id, _body().get("reason"))
     except sale_request.SaleRequestError as exc:
         return _refused(exc)
     except HerdTrackingError as exc:
         return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
-    return jsonify({"state": "avvisad"}), 200
+    # the seller's no waits for genbanksansvarig (#542): "vantar", escalated
+    return jsonify({"state": rejected.state, "escalated": sale_request.escalated(rejected)}), 200
 
 
 @sale_request_bp.route("/forsaljningsbegaran/<int:request_id>/dra-tillbaka", methods=["POST"])

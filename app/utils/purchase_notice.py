@@ -163,7 +163,7 @@ def report_purchase(
 
     `photo_document_id` is a photo of the transfer proof or the certificate (`doc_type` "bevis" or "intyg") that this
     session uploaded through the report (`photos`, its items). It moves to the notice, and its own item goes; the same
-    request again answers with the notice. The queue's workers hear of a notice once, when its first photo comes.
+    request again answers with the notice. The queue's workers hear of a notice once, when it is made (#542).
     """
     year = round_.report_year
     individual = _in_genebank(number.strip().upper(), herd.genebank_id) if isinstance(number, str) else None
@@ -204,7 +204,7 @@ def report_purchase(
             photo, item = _locked_photo(herd, document, photos, item)
         elif item is not None:
             return item
-        first = item is None or not item.documents.exists()  # the queue hears of a notice with its first photo
+        new = item is None
         if item is None:
             item = InboxItem.create(
                 kind="kontroll",
@@ -232,7 +232,7 @@ def report_purchase(
             InboxItem.delete().where(InboxItem.id == photo.id).execute()  # the photo's own item, empty now
             detail["documents"] = 1
         inbox.log_event(item, None if by_link else user.id, "inkommen", **detail)
-        if photo is not None and first:
+        if new:  # #542: the queue hears of a notice once, at once, with a photo or without
             inbox._notify_workers(item, None if by_link else user)  # pylint: disable=protected-access
     return item
 

@@ -49,6 +49,11 @@ class SaleRequestCase(ArsrapportTest):
     def holder(self):
         return db.Individual.get_by_id(self.rabbit.id).current_herd.herd
 
+    def refuse(self, request_id, reason="Inte såld."):
+        """The seller's no goes to genbanksansvarig (#542), whose no ends the request: their response."""
+        self.assertEqual(self.answer(request_id, "avvisa", reason=reason).status_code, 200)
+        return self.answer(request_id, "avvisa", user=self.manager, reason=reason)
+
     def mails(self, kind):
         """The kind's queued mails that would still go: (row, subject, text)."""
         rows = db.MailMessage.select().where(db.MailMessage.kind == kind).order_by(db.MailMessage.id)
@@ -179,7 +184,7 @@ class TestSaleRequest(SaleRequestCase):
     def test_rejected_with_a_reason(self):
         request_id = self.ask().get_json()["id"]
         self.assertEqual(self.answer(request_id, "avvisa", reason="  ").status_code, 400)
-        response = self.answer(request_id, "avvisa", reason="Kaninen är inte såld.")
+        response = self.refuse(request_id, "Kaninen är inte såld.")
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual((db.SaleRequest.get_by_id(request_id).state, self.holder()), ("avvisad", "G2"))
         self.assertEqual(self.notices("forsaljning_avvisad"), [(self.owner.id, self.rabbit.id)])
@@ -206,7 +211,7 @@ class TestSaleRequest(SaleRequestCase):
 
     def test_the_notice_is_not_mailed_twice(self):
         request_id = self.ask().get_json()["id"]
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(request_id).status_code, 200)
         unmailed = db.Notice.select().where(db.Notice.kind.startswith("forsaljning"), db.Notice.mailed_at.is_null())
         self.assertEqual(list(unmailed), [])  # each party's own mail tells: the daily digest leaves them out
 
@@ -299,7 +304,7 @@ class TestSaleRequest(SaleRequestCase):
 
     def test_a_notice_links_to_its_herd(self):
         request_id = self.ask().get_json()["id"]
-        self.answer(request_id, "avvisa", reason="Inte såld.")
+        self.refuse(request_id)
         for user, kind, herd in ((self.seller, "forsaljning_begard", "G2"), (self.owner, "forsaljning_avvisad", "G1")):
             with self.subTest(kind):
                 self.as_(user)
@@ -317,7 +322,7 @@ class TestSaleRequest(SaleRequestCase):
         db.Member.update(user=other_user.id).where(db.Member.id == member.id).execute()
         later = self.ask(user=other_user, herd="G5", seller="G4", sale_date="2026-06-03")
         self.assertEqual(later.status_code, 201, later.get_json())
-        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(first).status_code, 200)
         self.as_(self.owner)
         notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
         self.assertEqual([(n["kind"], n["herd"]) for n in notices], [("forsaljning_avvisad", "G1")])
@@ -402,7 +407,7 @@ class TestSaleRequest(SaleRequestCase):
     def test_a_family_member_who_asked_is_mailed_the_answer(self):
         family = self.user("familj", ("owner", self.buyer_herd.id))
         request_id = self.ask(user=family).get_json()["id"]
-        self.answer(request_id, "avvisa", reason="Inte såld.")
+        self.refuse(request_id)
         recipients = [(row.recipient_kind, row.recipient_id) for row, *_ in self.mails("forsaljning.svar")]
         member = db.Member.get(db.Member.user == self.owner.id)
         self.assertEqual(recipients, [("member", member.id), ("user", family.id)])
@@ -614,6 +619,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 self.take()
                 request_id = self.from_item().get_json()["id"]
                 response = self.answer(request_id, action, **body)
+                if action == "avvisa":  # the seller's no waits for genbanksansvarig (#542)
+                    response = self.answer(request_id, action, user=self.manager, **body)
                 self.assertEqual(response.status_code, 200, response.get_json())
                 self.assertEqual(self.state(), "klar")
                 last = self.reload(self.queue_item).events.order_by(db.InboxEvent.id.desc()).get()
@@ -641,7 +648,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.take()
         request_id = self.from_item().get_json()["id"]
         db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(request_id).status_code, 200)
         self.assertEqual(self.state(), "tagen")  # the other document is left
         last = self.reload(self.queue_item).events.order_by(db.InboxEvent.id.desc()).get()
         self.assertEqual((last.kind, last.detail["state"]), (sale_request.ENDED_EVENT, "avvisad"))
@@ -653,7 +660,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         )
         self.take()
         request_id = self.from_item().get_json()["id"]
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(request_id).status_code, 200)
         self.assertEqual(self.state(), "tagen")
         self.assertIn((self.helper.id, None), self.notices("svar"))
 
@@ -674,7 +681,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         [(row, _, text)] = self.mails("forsaljning.skickad")
         self.assertEqual(row.recipient_kind, "inbox_sender")
         self.assertNotIn("min-besattning", text)  # no account to open it
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(request_id).status_code, 200)
         kinds = sorted(r.recipient_kind for r, *_ in self.mails("forsaljning.svar"))
         self.assertEqual(kinds, ["inbox_sender", "member"])
         self.assertEqual(self.state(), "klar")
@@ -705,7 +712,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         request_id = self.from_item().get_json()["id"]
         item = self.reload(self.queue_item)
         inbox.log_event(item, self.helper, "fraga", to="avsandaren", text="Vilket datum?")  # after Arbeta vidare
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(request_id).status_code, 200)
         self.assertEqual(self.state(), "vantar_uppfodare")  # still waits for the sender
         self.assertIn((self.helper.id, None), self.notices("svar"))
 
@@ -733,11 +740,11 @@ class TestSaleRequestFromItem(SaleRequestCase):
         )
         self.take()
         first = self.from_item().get_json()["id"]
-        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(first).status_code, 200)
         self.assertEqual(self.state(), "tagen")
         response = self.from_item(document=second.id, number=other.number)
         self.assertEqual(response.status_code, 201, response.get_json())
-        self.assertEqual(self.answer(response.get_json()["id"], "avvisa", reason="Inte heller.").status_code, 200)
+        self.assertEqual(self.refuse(response.get_json()["id"], "Inte heller.").status_code, 200)
         self.assertEqual(self.state(), "klar")
 
     def test_a_changed_buyer_is_refused(self):
@@ -774,7 +781,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
                     state="tagen", assigned_to=self.helper.id, sender_authenticated=True, **sender
                 ).where(db.InboxItem.id == self.queue_item.id).execute()
                 request_id = self.from_item().get_json()["id"]
-                self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+                self.assertEqual(self.refuse(request_id).status_code, 200)
                 self.assertEqual([r.recipient_kind for r, *_ in self.mails("forsaljning.svar")], kinds)
 
     def test_min_besattning_settles_an_ordinary_sale(self):
@@ -803,16 +810,16 @@ class TestSaleRequestFromItem(SaleRequestCase):
         first = self.from_item().get_json()["id"]
         db.InboxItem.update(state="tagen").where(db.InboxItem.id == self.queue_item.id).execute()  # Arbeta vidare
         later = self.from_item(document=second.id, number=other.number).get_json()["id"]
-        self.assertEqual(self.answer(later, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(later).status_code, 200)
         self.assertEqual(self.state(), "vantar_uppfodare")  # the first still waits (#450)
-        self.assertEqual(self.answer(first, "avvisa", reason="Inte heller.").status_code, 200)
+        self.assertEqual(self.refuse(first, "Inte heller.").status_code, 200)
         self.assertEqual(self.state(), "klar")
 
     def test_a_saved_certificate_keeps_its_copy_to_make(self):
         db.InboxDocument.update(individual=self.rabbit.id).where(db.InboxDocument.id == self.document_id).execute()
         self.take()
         request_id = self.from_item().get_json()["id"]
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(request_id).status_code, 200)
         self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).done_at)
         self.assertEqual(self.state(), "tagen")
 
@@ -839,7 +846,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.take()
         request_id = self.from_item().get_json()["id"]
         inbox.log_event(self.reload(self.queue_item), self.helper, "fraga", to="avsandaren", text="Vilket datum?")
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(request_id).status_code, 200)
         self.assertEqual(self.state(), "vantar_uppfodare")  # open: closing would drop it anyway
         document = db.InboxDocument.get_by_id(self.document_id)
         self.assertNotIn("sale", document.proposal)
@@ -853,7 +860,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.InboxItem.update(state="hos_genbanksansvarig", assigned_to=None).where(
             db.InboxItem.id == self.queue_item.id
         ).execute()
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.answer(request_id, "godkann").status_code, 200)  # the seller's answer
         self.assertEqual(self.state(), "hos_genbanksansvarig")
         self.assertIn((self.manager.id, None), self.notices("svar"))
 
@@ -1071,7 +1078,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         response = self.from_item(document=second.id, number=other.number, seller="GX1", user=self.manager, decide=True)
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(self.state(), "tagen")
-        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(first).status_code, 200)
         self.assertEqual(self.state(), "klar")
 
     def test_the_handler_asks_for_the_next_certificate_while_the_item_waits(self):
@@ -1083,7 +1090,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         response = self.from_item(document=second.id, number=other.number)
         self.assertEqual(response.status_code, 201, response.get_json())
         later = response.get_json()["id"]
-        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(first).status_code, 200)
         self.assertEqual(self.state(), "vantar_uppfodare")  # it waits for the other
         self.assertEqual(self.answer(later, "godkann").status_code, 200)
         self.assertEqual(self.state(), "klar")
@@ -1135,7 +1142,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
             body = {"state": state, "duplicate_of": self.queue_item.id + 1}
             response = self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/lage", json=body)
             self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.SALES_WAITING), state)
-        self.assertEqual(self.answer(first, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(first).status_code, 200)
         self.assertEqual(self.state(), "klar")
 
     def test_a_document_whose_sale_was_approved_stays_done(self):
@@ -1206,7 +1213,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         db.Herd.create(genebank=self.gotland, herd="G3", herd_name="Tredje")  # nor another buyer (final round)
         response = self.client.post(url, json={**body, "individual": self.rabbit.number, "herd": "G3"})
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, inbox.WAITING_ELSEWHERE))
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(request_id).status_code, 200)
         self.assertIsNone(inbox.bound_rabbit(db.InboxDocument.get_by_id(self.document_id)))  # the no lets it go
 
     def test_a_sale_to_the_requests_buyer_settles_it(self):
@@ -1250,7 +1257,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.second_document()  # left: the item goes back to its handler
         self.take()
         request_id = self.from_item().get_json()["id"]
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertEqual(self.refuse(request_id).status_code, 200)
         self.assertEqual((self.detail()["documents"][0]["sale_ended"], self.state()), ("avvisad", "tagen"))
         for dismissed in (False, True):
             url = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"
@@ -1332,8 +1339,12 @@ class TestEscalation(SaleRequestCase):
 
     def test_the_seller_hears_that_genbanksansvarig_answered(self):
         """Jonas 2026-12-05: the seller gets forsaljning.avgjord; nobody when the seller answers."""
-        self.answer(self.ask().get_json()["id"], "avvisa", reason="Inte såld.")
+        first = self.ask().get_json()["id"]
+        self.answer(first, "avvisa", reason="Inte såld.")  # the seller's no waits for genbanksansvarig (#542)
         self.assertEqual(self.mails("forsaljning.avgjord"), [])
+        self.answer(first, "avvisa", user=self.manager, reason="Inte såld.")
+        [(_, _, text)] = self.mails("forsaljning.avgjord")
+        self.assertIn("Du avvisade begäran, så den gick till genbanksansvarig.", text)
         for action, body, subject, line in (
             ("avvisa", {"reason": "Inte såld."}, "avvisat", "Genbanksansvarig har avvisat begäran."),
             ("godkann", {}, "registrerat", "från G2 till G1"),
