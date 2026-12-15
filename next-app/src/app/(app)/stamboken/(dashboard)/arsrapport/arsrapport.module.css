@@ -217,6 +217,10 @@ button.confirmDanger:hover:not(:disabled) {
   background: var(--sb-card);
   margin: 0 -16px;
 }
+/* The table's column heads: only on a wide screen. */
+.columns {
+  display: none;
+}
 .row {
   border: 0;
   border-bottom: 1px solid var(--sb-line-faint);
@@ -489,6 +493,11 @@ button.confirmDanger:hover:not(:disabled) {
 }
 .errorBox li {
   margin: 4px 0;
+}
+/* An error summary's links in its own tone, not the browser's blue. */
+.errorBox a {
+  color: var(--sb-danger);
+  text-underline-offset: 2px;
 }
 .table {
   width: 100%;
@@ -863,179 +872,198 @@ table.statusTable th {
   max-width: 28ch;
 }
 
-/* A wide screen (issue 75): one row per rabbit, and the side column stacked as
-   counter, progress bar, search, filters, shortcuts and Skicka. Mobile keeps the
-   base rules above. Paper pages are not .wide and keep their own layout. */
+/* A wide screen (#536): a table. The state and the error box stand in the flow above, so a long error box never
+   pushes the filters away (#478); search, filters and the counter stick over the list, and Skicka sticks in a bar
+   at the bottom. Mobile keeps the base rules above; paper pages and a closed round are not .wide. */
 @media (min-width: 1000px) {
   .wide {
     max-width: none;
+    --control-h: 44px;
   }
   .wide .layout {
-    grid-template-columns: minmax(0, 1fr) 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
-  .wide .main {
-    grid-row: 1 / span 2;
+  .wide .alerts {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
-  /* One sticky block in two grid items: the side column sticks at the top and
-     Skicka sticks right under it (--side-h is set by trackSideHeight). */
+  .wide .alerts:empty {
+    display: none;
+  }
+  .wide .errorBox ul {
+    columns: 2 360px;
+    column-gap: 32px;
+  }
+  .wide .errorBox li {
+    break-inside: avoid;
+  }
+
+  /* The toolbar: search, filters and the counter on a line, the shortcuts under them, the progress bar its edge. */
   .wide .side {
-    grid-row: 1 / span 2;
-    max-height: max(160px, calc(100vh - var(--report-sticky-top) - 240px));
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    position: sticky;
+    top: var(--report-sticky-top);
+    z-index: 6;
+    align-self: stretch;
+    max-height: none;
+    overflow: visible;
+    margin: 0 calc(-1 * var(--sb-page-pad));
+    padding: 10px var(--sb-page-pad) 14px;
+    background: var(--sb-paper);
+    border-bottom: 1px solid var(--sb-line);
   }
-  .wide .sideSend {
-    grid-row: 1 / span 2;
-    align-self: start;
-    margin-top: calc(var(--side-h, 360px) + 16px);
-    top: calc(var(--report-sticky-top) + 16px + var(--side-h, 360px) + 16px);
-    bottom: auto;
+  .wide .side.noRabbits {
+    display: none;
   }
+  .wide .sticky,
   .wide .stickyRow {
     display: contents;
   }
+  .wide .searchLabel {
+    order: 1;
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .wide .searchLabel .field {
+    width: 220px;
+  }
+  .wide .filters {
+    order: 2;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  /* The filters are a tool, not an answer: a word of their own in front, and a lower, lighter button. */
+  .wide .filters::before {
+    content: "Visa" / "";
+    align-self: center;
+    margin-right: 10px;
+  }
+  .wide .filters button {
+    border-radius: 0;
+    margin-left: -1px;
+    white-space: nowrap;
+    min-height: 36px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+  .wide .filters button:not([aria-pressed="true"]) {
+    background: transparent;
+  }
+  .wide .filters button[aria-pressed="true"],
+  .wide .filters button:focus-visible {
+    position: relative;
+    z-index: 1;
+  }
+  .wide .filters button:first-of-type {
+    border-radius: var(--sb-r-3) 0 0 var(--sb-r-3);
+    margin-left: 0;
+  }
+  .wide .filters button:last-of-type {
+    border-radius: 0 var(--sb-r-3) var(--sb-r-3) 0;
+  }
   .wide .counter {
-    order: 0;
-    font-size: 18px;
+    order: 3;
+    margin-left: auto;
+    margin-right: 32px; /* clear of the Tyck till tab at the window's edge */
+    font-family: var(--sb-display);
+    font-size: 20px;
   }
   .wide .progress {
-    order: 1;
-  }
-  .wide .searchLabel {
-    order: 2;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    width: auto;
+    height: 4px;
   }
   .wide .hints {
-    display: block;
+    order: 4;
+    flex-basis: 100%;
+    display: flex;
+    gap: 24px;
     margin: 0;
     padding: 0;
     list-style: none;
     color: var(--sb-ink-2);
     font-size: var(--sb-fs-sm);
   }
-  .wide .hints li + li {
-    margin-top: 4px;
-  }
   .wide .hints kbd {
     font-family: var(--sb-mono);
     border: 1px solid var(--sb-ink-3);
-    border-radius: 4px;
+    border-radius: var(--sb-r-2);
     background: var(--sb-card);
     padding: 0 4px;
   }
 
-  /* The row: the whole name over the facts, the three choices, then what belongs to
-     the choice (under them here, beside them from 1280 px). The name takes the free
-     width and wraps; the second column is three choices and their gaps. */
+  /* The table: a status column, the number, the whole name over its facts; the three answers; Vikt and Hull. */
+  .wide .main > :global(.sb-card-flat) {
+    border: 1px solid var(--sb-line-strong);
+    border-radius: 8px;
+    overflow: clip;
+  }
+  .wide .list {
+    border: 0;
+    margin: 0;
+  }
+  .wide .columns,
   .wide .row {
     display: grid;
-    grid-template-columns: minmax(216px, 1fr) 352px;
-    grid-template-rows: auto 1fr;
-    align-items: start;
-    column-gap: 12px;
-    padding: 8px 16px;
-    min-height: 64px;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    column-gap: 24px;
   }
-  .wide .row > * {
-    grid-column: 1 / -1;
-    margin-top: 8px;
+  .wide .columns {
+    background: var(--sb-paper-2);
+    border-bottom: 1px solid var(--sb-line-strong);
+    padding: 8px 16px;
+    font-size: var(--sb-fs-sm);
+    font-weight: 600;
+    color: var(--sb-ink-2);
+  }
+  .wide .columns > span:first-child {
+    padding-left: 32px;
+  }
+  .wide .columns > span:last-child {
+    display: none;
+  }
+  .wide .row {
+    align-items: center;
+    padding: 10px 16px;
+    min-height: 0;
+    scroll-margin-top: calc(var(--report-sticky-top) + 120px);
+  }
+  .wide .row:nth-child(even of .row):not(.quiet, .rowError) {
+    background: color-mix(in srgb, var(--sb-paper) 45%, var(--sb-card));
+  }
+  .wide .row :is(input, select, button, textarea) {
+    scroll-margin: calc(var(--report-sticky-top) + 120px) 0 96px;
   }
   .wide .head {
     grid-area: 1 / 1;
-    position: relative;
-    margin: 0;
+    display: grid;
+    grid-template-columns: 20px 112px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: baseline;
+    align-self: end;
     font-size: 16px;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
   }
-  /* Klar has its place from the start, so the row does not grow while the weight is typed. */
-  .wide .head::before {
-    content: "";
-    float: right;
-    width: 3.5em;
-    height: 1.5em;
+  .wide .head:has(.klar)::before {
+    content: "✓" / "";
+    grid-area: 1 / 1;
+    text-align: center;
+    color: var(--sb-skog);
+    font-weight: 700;
   }
   .wide .klar {
-    position: absolute;
-    top: 0;
-    right: 0;
-  }
-  .wide .row > .meta {
-    margin-bottom: 0;
-    font-size: 13px;
-    line-height: 1.25;
-  }
-  .wide .head + .meta {
-    grid-area: 2 / 1;
-    margin-top: 0;
-  }
-  .wide .row > .choices {
-    grid-area: 1 / 2 / span 2;
-    margin-top: 0;
-    flex-wrap: nowrap;
-  }
-  .wide .row > .choices .choice {
-    flex: 0 0 112px;
-    min-width: 0;
-  }
-  .wide .row > .choices .choice span {
-    padding: 4px 18px 4px 6px;
-  }
-  .wide .row .detail {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 16px;
-  }
-  .wide .row .detail > .note,
-  .wide .row .detail > .grid2 {
-    flex-basis: 100%;
-  }
-  .wide .row > p:not(.meta) {
-    margin-bottom: 0;
-  }
-}
-
-/* 1280 px and up (issue 75): weight, Ej vägd and Hull fit on the choices line, so a
-   Finns kvar row stays about 70 px. Hull's visible label is shortened; its
-   accessible name stays "Hull (frivilligt)". */
-@media (min-width: 1280px) {
-  .wide .layout {
-    grid-template-columns: minmax(0, 1fr) 260px;
-  }
-  /* The third column is as wide as Vikt, Ej vägd and Hull on one line, when the name leaves room for it. */
-  .wide .row {
-    grid-template-columns: minmax(204px, 420px) 286px minmax(
-        min(400px, 100% - 514px),
-        1fr
-      );
-  }
-  .wide .row > .detail {
-    grid-area: 1 / 3 / span 2;
-    margin-top: 0;
-  }
-  .wide .row > .choices .choice {
-    flex-basis: 90px;
-  }
-  .wide .row > .choices .choice span {
-    padding: 4px 16px 4px 4px;
-  }
-  .wide .row .detail {
-    column-gap: 12px;
-  }
-  .wide .row .detail .line {
-    flex: 0 0 auto;
-    gap: 6px;
-    flex-wrap: nowrap;
-  }
-  .wide .row .weight {
-    width: 5ch;
-  }
-  .wide .row .detail .line .secondary {
-    padding-inline: 10px;
-  }
-  .wide .row .hull {
-    width: 132px;
-    padding: 0 6px;
-  }
-  .wide .row .optional {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1043,24 +1071,256 @@ table.statusTable th {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-}
+  .wide .num {
+    grid-area: 1 / 2;
+    margin: 0;
+    white-space: nowrap;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--sb-ink-2);
+  }
+  .wide .name {
+    grid-area: 1 / 3;
+    font-size: 18px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .wide .head > :global(.sb-badge) {
+    grid-area: 2 / 3;
+    justify-self: start;
+    margin: 4px 0 0 !important;
+  }
+  .wide .head + .meta {
+    grid-area: 2 / 1;
+    align-self: start;
+    margin: 2px 0 0;
+    padding-left: 156px;
+    font-size: var(--sb-fs-sm);
+  }
 
-/* A short window: the side column and Skicka flow with the page, so nothing sticks
-   over a focusable control (WCAG 2.4.11). */
-@media (min-width: 1000px) and (max-height: 559px) {
-  .wide .layout {
-    grid-template-rows: auto 1fr;
+  /* The three answers as one segmented control on one line. */
+  .wide .row > .choices {
+    grid-area: 1 / 2 / span 2;
+    gap: 0;
+    flex-wrap: nowrap;
   }
-  .wide .side {
-    grid-row: 1;
+  .wide .row > .choices .choice {
+    flex: 0 0 88px;
+    min-width: 0;
+    margin-left: -1px;
+  }
+  .wide .row > .choices .choice:first-child {
+    flex-basis: 124px;
+    margin-left: 0;
+  }
+  .wide .row > .choices .choice span {
+    min-height: var(--control-h);
+    padding: 0 10px;
+    gap: 6px;
+    border-radius: 0;
+    white-space: nowrap;
+  }
+  .wide .row > .choices .choice:first-child span {
+    border-radius: 6px 0 0 6px;
+  }
+  .wide .row > .choices .choice:last-child span {
+    border-radius: 0 6px 6px 0;
+  }
+  .wide .row > .choices .choice:has(input:checked, input:focus-visible) {
+    z-index: 1;
+  }
+  .wide .row > .choices .choice input:checked + span::after {
+    content: none;
+  }
+  .wide .row > .choices .choice input:checked + span::before {
+    content: "✓" / "";
+  }
+  .wide .row > .choices .choice:hover input:not(:checked) + span {
+    background: var(--sb-paper-2);
+  }
+
+  /* What belongs to the answer: on its own line under the rabbit, until there is room beside it (1280 px). */
+  .wide .row > .detail,
+  .wide .row > p:not(.meta),
+  .wide .row > .choices ~ .meta,
+  .wide .row > .meta + .meta {
+    grid-column: 1 / -1;
+    padding-left: 156px;
+    margin: 10px 0 2px;
+  }
+  .wide .row .field,
+  .wide .row :global(.sb-btn) {
+    min-height: var(--control-h);
+  }
+  .wide .row .detail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+  }
+  .wide .row .detail > .note,
+  .wide .row .detail > .grid2:not(:has(> label)) {
+    flex-basis: 100%;
+  }
+  .wide .row .detail > .line {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .wide .row .detail :is(.line, .grid2) :global(.sb-btn) {
+    padding-block: 0;
+    padding-inline: 12px;
+  }
+  .wide .row .weight {
+    width: 48px;
+    text-align: right;
+  }
+  .wide .row .hull {
+    width: 160px;
+  }
+  .wide .row .grid2 .choice {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .wide .row .grid2 .choice span {
+    min-height: var(--control-h);
+    padding: 0 12px;
+    gap: 6px;
+  }
+  .wide .row .grid2 .choice input:checked + span::after {
     position: static;
-    max-height: none;
-    overflow: visible;
   }
+  /* Död: År, Månad, Dag, Slaktad and Anteckning on one line. */
+  .wide .row > .detail:has(> .grid2 > label) {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+  .wide .row > .detail > .grid2:has(> label) {
+    flex: 0 0 auto;
+    grid-template-columns: 120px 160px 110px 140px;
+    gap: 12px;
+    align-items: end;
+  }
+  .wide .row > .detail > .label {
+    flex: 1 1 200px;
+    font-size: var(--sb-fs-sm);
+  }
+  .wide .row > .detail > .label textarea {
+    height: var(--control-h);
+    min-height: var(--control-h);
+  }
+  .wide .row .detail .label {
+    font-size: var(--sb-fs-sm);
+  }
+
+  /* Under the list: a question with its answers on one line, and the short cards two by two. */
+  .wide .main {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .wide .main > * {
+    grid-column: 1 / -1;
+  }
+  .wide .main > section:not(:has(table, .cardList, .list, .stacked)) {
+    grid-column: auto;
+  }
+  .wide .main > .detail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+    margin: 0;
+  }
+  .wide .main > section .detail > .choices {
+    flex-wrap: wrap;
+  }
+  .wide .main > section .detail > .choices .choice {
+    flex: 0 0 auto;
+  }
+  .wide .main > section .detail > .choices .choice span {
+    white-space: nowrap;
+    padding-inline: 16px 40px;
+  }
+  .wide .main textarea.field {
+    max-width: 72ch;
+    display: block;
+  }
+
+  /* Skicka and the saved state in a bar at the bottom. */
   .wide .sideSend {
-    grid-row: 2;
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    z-index: 6;
+    flex-direction: row;
+    align-items: center;
+    align-self: stretch;
+    gap: 24px;
+    margin: 0 calc(-1 * var(--sb-page-pad));
+    padding: 12px var(--sb-page-pad);
+    background: var(--sb-card);
+    border-top: 1px solid var(--sb-line-strong);
+  }
+  .wide .sideSend .status {
+    flex: 1;
+    border: 0;
+    padding: 0;
+    background: none;
+  }
+  .wide .sideSend > :global(.sb-btn) {
+    padding-inline: 28px;
+  }
+}
+/* The receipt on a wide screen: the tables of what was reported take the width, the text keeps its measure. */
+@media (min-width: 1000px) {
+  .receiptRoot {
+    max-width: calc(1120px + 2 * var(--sb-page-pad));
+  }
+  .receiptRoot > :not(:has(table)) {
+    max-width: 760px;
+  }
+}
+/* With a mouse the controls may be lower (ADR-0010). */
+@media (min-width: 1000px) and (pointer: fine) {
+  .wide {
+    --control-h: 40px;
+  }
+}
+/* From 1280 px Vikt, Ej vägd and Hull stand beside the answers, in a column of their own. Hull's visible label
+   goes to the column head; its accessible name stays "Hull (frivilligt)". */
+@media (min-width: 1280px) {
+  .wide .columns,
+  .wide .row {
+    grid-template-columns: minmax(0, 1fr) 300px 400px;
+  }
+  .wide .columns > span:last-child {
+    display: block;
+  }
+  .wide .row > .detail:not(:has(> .grid2 > label)),
+  .wide .row > p.line:not(.meta) {
+    grid-area: 1 / 3 / span 2;
+    padding-left: 0;
+    margin: 0;
+  }
+  .wide .row .detail > .line > .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .wide .row .detail > .line:first-child {
+    width: 196px;
+  }
+}
+/* A short window: the toolbar and Skicka flow with the page, so nothing sticks over a focusable control
+   (WCAG 2.4.11). */
+@media (min-width: 1000px) and (max-height: 559px) {
+  .wide .side,
+  .wide .sideSend {
     position: static;
-    margin-top: 0;
   }
 }
 

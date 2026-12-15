@@ -337,18 +337,6 @@ const refusalField: Record<string, string> = {
   epost_kan_inte_anvandas: "paper-email",
 };
 
-// Publishes the side column's height as --side-h on the layout, so that Skicka, which
-// comes after the list in the DOM, can stick right under the sticky side column.
-function trackSideHeight(el: HTMLDivElement | null) {
-  const layout = el?.parentElement;
-  if (!el || !layout || typeof ResizeObserver === "undefined") return;
-  const ro = new ResizeObserver(() =>
-    layout.style.setProperty("--side-h", `${el.offsetHeight}px`),
-  );
-  ro.observe(el);
-  return () => ro.disconnect();
-}
-
 export function ReportForm({
   view,
   actions,
@@ -1681,7 +1669,7 @@ export function ReportForm({
   }
   if (mode === "receipt" && (view.report || receipt)) {
     return (
-      <div className={styles.root} style={root}>
+      <div className={`${styles.root} ${styles.receiptRoot}`} style={root}>
         {heading}
         {editor && (
           <ReportStatus status={{ kind: "editor", herd: herd.herd }} />
@@ -2199,12 +2187,15 @@ export function ReportForm({
         />
       ) : (
         <div className={styles.layout}>
-          <div className={styles.side} ref={trackSideHeight}>
-            <div>
-              {deadline && <ReportStatus status={deadline} />}
-              {timeoutAlert}
-              {errorBox}
-            </div>
+          <div className={styles.alerts}>
+            {deadline && <ReportStatus status={deadline} />}
+            {timeoutAlert}
+            {errorBox}
+          </div>
+          {/* no list, so no search, filters or counter on a wide screen */}
+          <div
+            className={`${styles.side} ${rabbits.length || isPaper ? "" : styles.noRabbits}`}
+          >
             {isPaper && (
               <div className={styles.sticky}>
                 <span className={styles.counter} aria-live="polite">
@@ -2425,6 +2416,11 @@ export function ReportForm({
             ) : (
               <div className="sb-card-flat">
                 <div className={styles.list}>
+                  <div className={styles.columns} aria-hidden="true">
+                    <span>Kanin</span>
+                    <span>Den 31 december</span>
+                    <span>Vikt och hull (hull är frivilligt)</span>
+                  </div>
                   {visible.map(memberRow)}
                   {visible.length === 0 && (
                     <p className={styles.meta} style={{ padding: 16 }}>
