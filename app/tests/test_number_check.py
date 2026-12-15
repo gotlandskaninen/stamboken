@@ -402,7 +402,7 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
         self.assertEqual((rabbit.certificate, db.Breeding.get_by_id(self.litter.id).litter_size6w), ("P-NEW", 4))
         # The paper's number is stored nowhere on the rabbit, only in its change history.
         self.assertNotIn("G1-2512", [str(v) for v in rabbit.__data__.values()])
-        entry = db.IndividualCommand.get(db.IndividualCommand.individual == rabbit)
+        entry = db.IndividualCommand.get(individual=rabbit, command="UseStambokenNumber")
         self.assertEqual(
             (entry.command, entry.actor_id, entry.before, entry.after),
             (
@@ -593,7 +593,8 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
         resolution = {"expected_number": "G1-2521", "choice": "use_stamboken_number"}
         response = self._promote(first, paper_number="G1-2512", resolution=resolution)
         self.assertEqual((response.status_code, response.get_json()["individual"]["number"]), (201, "G1-2521"))
-        self.assertEqual(db.IndividualCommand.get().before, {"paper_number": "G1-2512"})
+        choice = db.IndividualCommand.get(command="UseStambokenNumber")
+        self.assertEqual(choice.before, {"paper_number": "G1-2512"})
 
     def test_promote_a_taken_paper_position_is_position(self):
         first, second = self._roster()

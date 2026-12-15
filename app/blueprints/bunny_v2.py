@@ -330,7 +330,9 @@ def unpromote_bunny(bunny_id):
             raise RosterActionError(409, "certificate_issued", "Cannot unpromote an individual with a certificate")
         # A rabbit whose first signing failed has no certificate and can be sold: voiding it would void the sale
         if sold_before_certificate(individual):
-            raise RosterActionError(409, "sold", "Kaninen är såld. Registreringen kan inte ångras.")
+            raise RosterActionError(
+                409, "sold", "Kaninen är såld eller flyttad till en annan besättning. Registreringen kan inte ångras."
+            )
         # #368: a request left from when it had a certificate would wait for a rabbit nobody can open. Read under
         # the rabbit's lock, which a new request takes too.
         if open_request(individual.id) is not None:
@@ -351,7 +353,7 @@ def unpromote_bunny(bunny_id):
 
         try:
             void_all_for_unpromote(individual, User.get_by_id(current_user.id), files=files, items=items)
-        except HerdTrackingError as exc:  # e.g. an admin's genebank correction: rolled back with the void above
+        except HerdTrackingError as exc:  # rolled back with the void above
             raise RosterActionError(exc.status, exc.title, exc.detail) from exc
 
         bunny.individual = None

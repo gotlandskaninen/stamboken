@@ -1027,7 +1027,7 @@ def register_rabbit(
                 before=litter_before,
                 row=row_before,
                 certificate_type=certificate_type,
-                paper_number=paper_number if certificate_type == "paper" else None,
+                paper_number=check["paper_number"] if check is not None else None,
                 source=source or {"kind": "dialog"},
             )
             if created is not None:

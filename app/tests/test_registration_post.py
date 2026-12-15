@@ -59,6 +59,7 @@ class TestTheDialog(ShortcutMixin, DatabaseTest):
                 "number": "G1-2511",
                 "origin_herd": self.herds[0].id,
                 "certificate_type": "paper",
+                "certificate": "SC-1",
                 "paper_number": "G1-2511",
                 "birth_row": birth_row(rabbit),
                 "row": None,
@@ -111,17 +112,39 @@ class TestTheDialog(ShortcutMixin, DatabaseTest):
         self.assertEqual(post.after["litter"]["before"], post.after["litter"]["after"])
         self.assertEqual(post.after["source"], {"kind": "dialog"})
 
+    def test_a_dead_row_the_number_belongs_to_keeps_its_fate_in_the_post(self):
+        litter = self._litter(date(2025, 5, 10), 1)
+        dead = db.Bunny.create(breeding=litter, slot_order=1, fate="died")
+        db.Bunny.create(breeding=litter, slot_order=2)
+        post = self._register(**self._paper(litter))
+        self.assertEqual(db.Bunny.get_by_id(dead.id).fate, "registered")
+        self.assertEqual(post.after["row"], {"id": dead.id, "fate": "died"})
+
+    def test_the_counts_the_registration_wrote_on_an_existing_litter(self):
+        litter = self._litter(date(2025, 5, 10), 1)
+        db.Breeding.update(litter_size=None, litter_size6w=None, litter_size6w_preliminary=True).where(
+            db.Breeding.id == litter.id
+        ).execute()
+        wrote = self._register(**self._paper(litter, litter_size=5, litter_size6w=4)).after["litter"]
+        counts = ("litter_size", "litter_size6w", "litter_size6w_preliminary")
+        self.assertEqual([wrote["before"][key] for key in counts], [None, None, True])
+        self.assertEqual([wrote["after"][key] for key in counts], [5, 4, False])
+
     def test_the_papers_number_is_kept_when_the_rabbit_gets_another(self):
         litter = self._litter(date(2025, 5, 10), 1)
         db.Bunny.create(breeding=litter, slot_order=1)
         row = db.Bunny.create(breeding=litter, slot_order=2)
         body = self._paper(litter, resolution={"expected_number": "G1-2512", "choice": "use_stamboken_number"})
+        body["paper_number"] = " g1-2511 "  # kept as number_check reads it
         body.pop("breeding_id")
         post = self._register(f"/api/v2/bunny/{row.id}/promote", **body)
         self.assertEqual((post.after["number"], post.after["paper_number"]), ("G1-2512", "G1-2511"))
 
     def test_a_retry_writes_no_second_post_and_a_refusal_none(self):
         self.assertEqual(self.client.post(URL, json=self._body(sex="unknown")).status_code, 422)
+        # refused by the photo's rules, which run after the post is written
+        refused = self.client.post(URL, json=self._body(photo_item_id=999999, attested=True))
+        self.assertEqual((refused.status_code, refused.get_json()["field"]), (409, "photo"))
         self.assertEqual(posts(), [])
         body = self._body(registration_key=KEY)
         self._register(**body)

@@ -139,8 +139,8 @@ ingen användare att pseudonymisera, och koden följer med rapporten.
 `register_rabbit` ([ADR-0021](0021-en-kanin-registreras-genom-register-rabbit.md))
 skriver en rad `RegisterRabbit` i `individual_command`, i samma transaktion som
 kaninen (`app/utils/registration_post.py`). Posten säger vad registreringen
-gjorde, så att den kan ångras utan att gissa: kaninens nummer och BIRTH-rad,
-raden i kullistan och dess öde före, om kullen skapades eller en öppen parning
+gjorde, så att den kan ångras utan att gissa: kaninens nummer, pappersintygets
+nummer och BIRTH-raden, raden i kullistan och dess öde före, om kullen skapades eller en öppen parning
 fick sin födsel, kullens antal, kullnummer och datum före och efter, och var
 registreringen gjordes.
 

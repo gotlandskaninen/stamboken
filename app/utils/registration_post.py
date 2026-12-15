@@ -31,8 +31,8 @@ def write_post(individual, actor, *, litter, before, row, certificate_type, pape
     """
     The registration's row. `litter`: the Breeding as saved; `before`: its litter_values before the registration, or
     None when the registration created it. `row`: {"id", "fate"} of the kullista row before it took the rabbit, or
-    None. `paper_number`: the number on the paper, also when the rabbit got another. `source`: where the
-    registration came from, as ids.
+    None. `paper_number`: the number on the paper (number_check's), also when the rabbit got another. `source`: where
+    the registration came from, as ids.
     """
     birth = HerdTracking.get(HerdTracking.individual == individual.id, HerdTracking.kind == "BIRTH", ht_not_voided())
     IndividualCommand.create(
@@ -46,6 +46,7 @@ def write_post(individual, actor, *, litter, before, row, certificate_type, pape
             "number": individual.number,
             "origin_herd": individual.origin_herd_id,
             "certificate_type": certificate_type,
+            "certificate": individual.certificate,
             "paper_number": paper_number,
             "birth_row": birth.id,
             "row": row,
