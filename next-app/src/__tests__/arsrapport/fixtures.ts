@@ -52,6 +52,7 @@ export const view = (over: Partial<ReportView> = {}): ReportView => ({
   forslag: [],
   kopanmalningar: [],
   kopbegaranden: [],
+  vantande: [],
   arenden: [],
   herds: ["G9002"],
   report: null,

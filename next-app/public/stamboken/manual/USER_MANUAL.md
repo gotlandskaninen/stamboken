@@ -1416,6 +1416,9 @@ Under listan:
   **Skicka till genbanksansvarig**. Är kaninen registrerad som död eller saknar intyg, eller har
   säljaren rapporterat en annan försäljning av den, skickar du på samma sätt en anmälan till
   genbanksansvarig.
+- Under **Väntande kaniner** ser du kaniner du har köpt som ännu inte står i din besättning.
+  Du kan välja **Finns kvar** eller **Död** redan nu eller skicka årsrapporten utan att svara för dem.
+  När kaninen kommer in i besättningen fylls ditt sparade svar i på kaninens rad, där du kan granska det innan du skickar rapporten.
 - **Köp du har begärt** – årets begäranden och var de står: väntar på svar från säljaren, hos
   genbanksansvarig, registrerad i din besättning eller inte godkänd.
 - **Ärenden hos genbanksansvarig** – det som ligger i inkorgen för besättningen.

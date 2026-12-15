@@ -49,6 +49,7 @@ from utils.database import (
     PublicationConsentChange,
     ReportAccessCode,
     SaleProposal,
+    SaleRequest,
     User,
     Weight,
     YearlyHerdReport,
@@ -815,6 +816,7 @@ def _holds_private(body):
     entries = rabbits.values() if isinstance(rabbits, dict) else ()
     return (
         body.get("matrikel") is not None
+        or _has_private(body.get("vantande"))
         or any(
             isinstance(entry, dict) and isinstance(entry.get("sald"), dict) and entry["sald"].get("kopare") is not None
             for entry in entries
@@ -979,6 +981,16 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
         draft = _draft(herd, round_)
         report = current_report(herd, round_)
         listed = report_list(herd, round_.report_year, report)
+        # As for ordinary rabbits, the form copy can hold a partly typed weight or death date.
+        waiting_keys = set()
+        for copy in (stored, stored.get("form") or {}):
+            if "vantande" in copy:
+                _waiting_choices(copy["vantande"])
+                waiting_keys.update(copy["vantande"])
+        if waiting_keys:
+            _require_waiting(
+                waiting_keys, _waiting_rabbits(herd, round_.report_year).keys() - {row["id"] for row in listed}
+            )
         choosing = {str(row["id"]) for row in listed if row["state"] == "att_valja"}
         if report is not None and (submissions := _submissions(report)):
             # Skicka also accepts an unchanged submitted entry after a later event.
@@ -1300,6 +1312,57 @@ def _forslag_json(report):
     return [{**row, "sale_date": _iso(row["sale_date"])} for row in query.dicts()]
 
 
+def _waiting_rabbits(herd, year):
+    """Purchases in this year that still await transfer, once per rabbit."""
+    from utils.purchase_notice import open_notices  # pylint: disable=import-outside-toplevel
+
+    sources = {
+        item.ref_data["individual_id"]: {"from": item.ref_data["from_herd"], "source": "anmalan"}
+        for item in open_notices([herd.id])
+        if date.fromisoformat(item.ref_data["date"]).year == year
+    }
+    requests = (
+        SaleRequest.select(SaleRequest.individual, Herd.herd)
+        .join(Herd, on=(SaleRequest.from_herd == Herd.id))
+        .where(
+            SaleRequest.to_herd == herd.id,
+            SaleRequest.state == "vantar",
+            SaleRequest.sale_date.between(date(year, 1, 1), date(year, 12, 31)),
+        )
+    )
+    for rabbit, seller in requests.tuples():
+        sources[rabbit] = {"from": seller, "source": "begaran"}
+    if not sources:
+        return {}
+    holder = (
+        latest_ht_per_individual(distinct_on=True).where(HerdTracking.individual.in_(list(sources))).alias("holder")
+    )
+    rows = (
+        Individual.select(
+            Individual.id.alias("individual_id"),
+            Individual.number,
+            Individual.name,
+            Individual.sex,
+            Breeding.birth_date,
+        )
+        .join(holder, JOIN.LEFT_OUTER, on=(holder.c.i_id == Individual.id))
+        .switch(Individual)
+        .join(Breeding, JOIN.LEFT_OUTER, on=(Breeding.id == Individual.breeding))
+        .where(
+            Individual.id.in_(list(sources)),
+            not_voided(),
+            fn.COALESCE(holder.c.herd, Individual.origin_herd) != herd.id,
+        )
+        .order_by(Individual.number)
+    )
+    return {row["individual_id"]: row | sources[row["individual_id"]] for row in rows.dicts()}
+
+
+def _require_waiting(keys, waiting):
+    if set(keys) - {str(rabbit) for rabbit in waiting}:
+        raise _bad("vantande", "Kaninen är inte väntande för besättningen. Ladda om sidan.", code="vantande_andrade")
+
+
 def report_view(herd, round_, access, user):
     """ReportView for the herd and the round's year, as `access` sees it ."""
     import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel  # it imports this module
@@ -1404,6 +1467,21 @@ def report_view(herd, round_, access, user):
         for sale in dates:
             key = "registered_buyer_date" if sale.voided_at is None else "kept_buyer_date"
             rabbits[sale.individual_id][key] = _iso(sale.herd_tracking_date)
+    notices = purchase_notice.report_notices(herd, round_, access)
+    requests = sale_request.report_requests(herd, year)  # settle registered purchases before listing waiting rabbits
+    report_json = _report_json(report, round_, access, is_open) if report else None
+    submitted = (report_json or {}).get("submitted") or {}
+    data = draft.data if draft else submitted
+    answers = data.get("vantande", submitted.get("vantande", {}))
+    own_answers = data.get("rabbits")
+    for rabbit, row in rabbits.items():
+        key = str(rabbit)
+        if key not in answers or row["state"] != "att_valja":
+            continue
+        own = own_answers.get(key) if isinstance(own_answers, dict) else None
+        sent = (submitted.get("rabbits") or {}).get(key) or {}
+        if not (isinstance(own, dict) and own.get("val")) and not sent.get("val"):
+            row["svar"] = answers[key]
     return {
         "herd": {
             "id": herd.id,
@@ -1426,13 +1504,16 @@ def report_view(herd, round_, access, user):
             for sale, row in zip(_sales_json(report, sales), sales, strict=True)
         ],
         "forslag": _forslag_json(report),
-        "kopanmalningar": purchase_notice.report_notices(herd, round_, access),  # closes the registered ones first
-        "kopbegaranden": sale_request.report_requests(herd, year),  # #542: Anmäl köpet asks the seller
+        "kopanmalningar": notices,
+        "kopbegaranden": requests,
+        "vantande": [
+            {key: value for key, value in row.items() if key != "birth_date"} | {"svar": answers.get(str(rabbit))}
+            for rabbit, row in _waiting_rabbits(herd, year).items()
+            if rabbit not in rabbits
+        ],
         "arenden": purchase_notice.report_cases(herd, year),  # after the closing above (S8)
         "herds": [] if access.code else sorted(row.herd for row in others),  # a link sees no other herd
-        "report": {**_report_json(report, round_, access, is_open), "villkor": herd_conditions(herd, round_, report)}
-        if report
-        else None,
+        "report": {**report_json, "villkor": herd_conditions(herd, round_, report)} if report else None,
         "draft": draft_json(draft, user) if draft else None,
         "member_details": member_details(herd, report, access, user),
         "item": {
@@ -1918,6 +1999,7 @@ BODY_KEYS = (
     "revision",
     "reason",
     "rabbits",
+    "vantande",
     "ending_genbank",
     "membership_after_end",
     "health",
@@ -2086,6 +2168,17 @@ def _entries(rabbits):
     return {entry.individual_id: entry for entry in entries if entry is not None}
 
 
+def _waiting_choices(raw):
+    if not isinstance(raw, dict):
+        raise _bad("vantande", "Fältet ska vara ett objekt.")
+    for key, answer in raw.items():
+        if not isinstance(key, str) or not key.isascii() or not key.isdecimal() or len(key) > 10 or key.startswith("0"):
+            raise _bad("vantande", "Ange väntande kaniner med sitt id.")
+        _keys(answer, ENTRY_KEYS, "vantande")
+        if answer.get("val") not in ("kvar", "dod") or answer.get("sald") is not None:
+            raise _bad("vantande", "Välj Finns kvar eller Död för en väntande kanin.")
+
+
 def _diseases(value):
     diseases = {}
     for name, raw in _keys(value or {}, DISEASES, "diseases").items():
@@ -2189,6 +2282,9 @@ def parse_submission(body: dict, *, paper: bool) -> Submission:
         "not_stated": sorted(rabbit for rabbit, entry in rabbits.items() if entry.val == "ej_angiven"),
         "message": _text(body.get("message"), "message") or "",
     }
+    if raw := body.get("vantande", {}):  # absent when empty: a report without waiting rabbits stores as before
+        _waiting_choices(raw)
+        report["vantande"] = {str(rabbit): _draft_entry(entry, False) for rabbit, entry in _entries(raw).items()}
     reason = _text(body.get("reason"), "reason")
     matrikel = None if paper else _matrikel(body, digital=True)
     return Submission(key, revision, reason, rabbits, report, _paper(body) if paper else None, matrikel)
@@ -2748,6 +2844,37 @@ def _waiting_buyers(proposals):
     return [buyer["name"] for buyer in pending if isinstance(buyer.get("name"), str)]
 
 
+def _death_refusal(entry, birth, registered, last, ops, on):
+    rabbit = entry.individual_id
+    if registered:
+        day, precision = registered
+        if entry.dod:  # each part both give is the same: year, then month, then day
+            given = (entry.dod["ar"], entry.dod["manad"], entry.dod["dag"])
+            known = (day.year, day.month, day.day)[:precision]
+            agrees = all(part is None or part == real for part, real in zip(given, known, strict=False))
+        else:
+            agrees = day > last
+        if not agrees:
+            when = death_text(day, precision)
+            text = f"Kaninen är redan registrerad som död {when}. Genbanksansvarig kan rätta det."
+            return _refusal(rabbit, "dodsdatum_registrerat", text)
+    if entry.dod and not _death_possible(entry.dod, birth, on):
+        return _refusal(rabbit, "dodsdatum_ogiltigt")
+    if entry.dod and not registered and (refusal := _lived_after(rabbit, entry.dod, ops, on)):
+        return refusal
+    return None
+
+
+def _check_weight(entry, adult, ending, refusals, warnings):
+    rabbit = entry.individual_id
+    if entry.vikt is not None and not 0 < entry.vikt <= 20:
+        refusals.append(_refusal(rabbit, "vikt_ogiltig"))
+    elif warning := _vikt_ovanlig(rabbit, entry.vikt):
+        warnings.append(warning)
+    if entry.val == "kvar" and adult and entry.vikt is None and not entry.ej_vagd and not ending:
+        refusals.append(_refusal(rabbit, "vikt_saknas"))
+
+
 def check(
     herd, round_, access, report, sub, *, on: date, check_email=True, transfers=None, completion=False
 ) -> tuple[list[Refusal], list[Refusal]]:
@@ -2784,6 +2911,14 @@ def check(
     if access.source != "paper" and sub.report["health"] is None and not kept_null and not ending:
         refusals.append(_refusal(None, "halsa_saknas"))
     rows = {row["id"]: row for row in report_list(herd, year, report)}
+    if not completion and (answers := sub.report.get("vantande")):
+        waiting = _waiting_rabbits(herd, year)
+        _require_waiting(answers, waiting.keys() - rows.keys())
+        for rabbit, entry in _entries(answers).items():
+            birth = waiting[rabbit]["birth_date"]
+            if refusal := _death_refusal(entry, _iso(birth), _registered_death(rabbit, ops), last, ops, on):
+                refusals.append(refusal)
+            _check_weight(entry, birth is None or birth.year < year, ending, refusals, warnings)
     strangers = [rabbit for rabbit in sub.rabbits if rabbit not in rows]
     # a rabbit sold out of the herd in the year (the sale dialog's, or Sälj) leaves the list, not its defect
     eligible = _listed_or_sold(herd, year, rows)
@@ -2840,40 +2975,13 @@ def check(
         # latest life sign does not apply to it (Opus #167); birth and today still do, as the answer is stored.
         told = latest is not None and str(rabbit) in (latest.get("rabbits") or {})
         registered = (entry.dod or (_lived(entry, last, on) and told)) and _registered_death(rabbit, ops)
-        if registered:
-            day, precision = registered
-            if entry.dod:  # each part both give is the same: year, then month, then day
-                given = (entry.dod["ar"], entry.dod["manad"], entry.dod["dag"])
-                known = (day.year, day.month, day.day)[:precision]
-                agrees = all(part is None or part == real for part, real in zip(given, known, strict=False))
-            else:
-                agrees = day > last
-            if not agrees:
-                when = death_text(day, precision)
-                text = f"Kaninen är redan registrerad som död {when}. Genbanksansvarig kan rätta det."
-                refusals.append(_refusal(rabbit, "dodsdatum_registrerat", text))
-                continue
-        if entry.dod and not _death_possible(entry.dod, row["birth_date"], on):
-            refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt"))
-            continue
-        if entry.dod and not registered and (refusal := _lived_after(rabbit, entry.dod, ops, on)):
+        if refusal := _death_refusal(entry, row["birth_date"], registered, last, ops, on):
             refusals.append(refusal)
             continue
         if _lived(entry, last, on) and _holder_on(rabbit, last, ops) != herd.id:  # 5.4 point 1, before the attest
             refusals.append(_refusal(rabbit, "inte_innehavare"))
             continue
-        if entry.vikt is not None and not 0 < entry.vikt <= 20:
-            refusals.append(_refusal(rabbit, "vikt_ogiltig"))
-        elif warning := _vikt_ovanlig(rabbit, entry.vikt):
-            warnings.append(warning)
-        if (
-            entry.val == "kvar"
-            and row["adult"]
-            and entry.vikt is None
-            and not entry.ej_vagd
-            and not sub.report["ending_genbank"]
-        ):
-            refusals.append(_refusal(rabbit, "vikt_saknas"))
+        _check_weight(entry, row["adult"], ending, refusals, warnings)
         want = wanted(entry, row, report, herd, year, on)
         if _keeps(proposals.get(rabbit), before, entry):  # the pending proposal holds the sale
             want = _without_sale(want)
@@ -3953,7 +4061,8 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
         kept = {int(key): claim["kopare_id"] for key, claim in (_kept_claims(draft.data) if draft else {}).items()}
         # Ångra can put a sold rabbit back on the list. Hold it from the completeness check through the receipt.
         listed_or_sold = _listed_or_sold(herd, year, _listed_5_2(herd, last))
-        ids = sorted(listed_or_sold | sub.rabbits.keys() | kept.keys())
+        waiting = {int(key) for key in sub.report.get("vantande", {})} if not completion else set()
+        ids = sorted(listed_or_sold | sub.rabbits.keys() | kept.keys() | waiting)
         items = _lock_items(ids, access.item.id if paper else None, report, kept.values())
         item, pages = _lock_form(access, user, herd) if paper else (None, [])
         _lock_rabbits(ids, items)

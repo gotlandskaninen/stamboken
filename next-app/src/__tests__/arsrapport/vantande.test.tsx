@@ -1,0 +1,141 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  forgetTabWrites,
+  ReportForm,
+  type ReportActions,
+} from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
+import { rabbit, view } from "./fixtures";
+import "@/i18n";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+const waiting = {
+  individual_id: 3,
+  number: "G9002-2601",
+  name: "Kanel",
+  sex: "female",
+  from: "G9002",
+  source: "begaran" as const,
+  svar: null,
+};
+const actions = {
+  saveDraft: vi.fn<ReportActions["saveDraft"]>(),
+  dryRun: vi.fn(),
+  submitReport: vi.fn(),
+  withdrawReport: vi.fn(),
+  reportPurchase: vi.fn(),
+  sendPurchasePhotos: vi.fn(),
+  findPurchaseRabbit: vi.fn(),
+  requestPurchase: vi.fn(),
+  getGenebankHerds: vi.fn(),
+} satisfies ReportActions;
+
+afterEach(() => {
+  cleanup();
+  forgetTabWrites();
+  localStorage.clear();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+it.each([true, false])(
+  "shows the two waiting choices and keeps them outside the counter (link %s)",
+  (link) => {
+    const { rerender } = render(
+      <ReportForm
+        env="demo"
+        link={link || undefined}
+        view={view({ vantande: [waiting] })}
+        actions={actions}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Väntande kaniner" }),
+    ).toBeTruthy();
+    const row = within(
+      screen.getByRole("group", { name: /G9002-2601 Kanel från G9002/ }),
+    );
+    expect(row.getByRole("radio", { name: "Finns kvar" })).toBeTruthy();
+    expect(row.queryByRole("radio", { name: "Såld" })).toBeNull();
+    fireEvent.click(row.getByRole("radio", { name: "Död" }));
+    expect(row.getByLabelText("År")).toBeTruthy();
+    fireEvent.click(row.getByRole("button", { name: "Rensa svar" }));
+    expect(row.queryByLabelText("År")).toBeNull();
+    expect(screen.getByText("0 av 2 klara")).toBeTruthy();
+    rerender(
+      <ReportForm
+        env="demo"
+        link={link || undefined}
+        view={view({ vantande: [] })}
+        actions={actions}
+      />,
+    );
+    expect(
+      screen.queryByRole("heading", { name: "Väntande kaniner" }),
+    ).toBeNull();
+  },
+);
+
+it("autosaves a waiting answer and uses it on the ordinary row after transfer", async () => {
+  vi.useFakeTimers();
+  actions.saveDraft.mockResolvedValue({
+    ok: true,
+    data: { updated_at: "2026-12-31T12:00:00Z", submission_key: null },
+  });
+  const form = render(
+    <ReportForm
+      env="demo"
+      view={view({ vantande: [waiting] })}
+      actions={actions}
+    />,
+  );
+  const row = within(screen.getByRole("group", { name: /G9002-2601 Kanel/ }));
+  fireEvent.click(row.getByRole("radio", { name: "Finns kvar" }));
+  fireEvent.change(row.getByLabelText("Vikt"), { target: { value: "2,8" } });
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  const body = actions.saveDraft.mock.calls[0][2];
+  expect(body.vantande?.[3]).toMatchObject({ val: "kvar", vikt: 2.8 });
+  expect(body.rabbits[3]).toBeUndefined();
+  form.unmount();
+  forgetTabWrites();
+  render(
+    <ReportForm
+      env="demo"
+      view={view({
+        rabbits: [
+          rabbit(3, {
+            number: waiting.number,
+            name: waiting.name,
+            svar: body.vantande![3],
+          }),
+        ],
+        vantande: [],
+        draft: {
+          data: body,
+          own: true,
+          updated_at: "2026-12-31T12:00:00Z",
+          submission_key: null,
+        },
+      })}
+      actions={actions}
+    />,
+  );
+  expect(
+    (screen.getByRole("radio", { name: "Finns kvar" }) as HTMLInputElement)
+      .checked,
+  ).toBe(true);
+  expect((screen.getByLabelText("Vikt") as HTMLInputElement).value).toBe("2,8");
+  fireEvent.change(screen.getByLabelText("Vikt"), { target: { value: "3,1" } });
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  const confirmed = actions.saveDraft.mock.calls[1][2];
+  expect(confirmed.rabbits[3]).toMatchObject({ val: "kvar", vikt: 3.1 });
+  expect(confirmed.vantande?.[3]).toBeUndefined();
+});

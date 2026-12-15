@@ -149,8 +149,10 @@ const enteredFrom = (rabbits: ReportView["rabbits"], s: FormState) =>
 // report wait behind a gate (5.5).
 const startFrom = (v: ReportView, isPaper: boolean) =>
   isPaper
-    ? fromBody(v.draft?.own ? v.draft.data : {})
-    : fromBody(v.draft?.data ?? v.report?.submitted ?? {});
+    ? v.draft?.own
+      ? fromBody(v.draft.data, v)
+      : emptyState()
+    : fromBody(v.draft?.data ?? v.report?.submitted ?? {}, v);
 const gateOf = (v: ReportView, isPaper: boolean): Gate =>
   !isPaper
     ? null
@@ -313,7 +315,7 @@ const localChoice = (v: ReportView, store: Mode | "link", isPaper: boolean) => {
   const current =
     local.updated_at === (v.draft?.updated_at ?? null) &&
     local.revision === (v.report?.revision ?? null);
-  return current ? { adopt: fromBody(local.data) } : { older: local.data };
+  return current ? { adopt: fromBody(local.data, v) } : { older: local.data };
 };
 
 // Focus the first control on a rabbit's row that still needs input.
@@ -593,7 +595,7 @@ export function ReportForm({
   // The server's draft replaces the whole editing state: form, mode and key.
   const adoptDraft = (d: ServerDraft) => {
     wrote(key); // the server is past the view
-    const s = fromBody(d.data);
+    const s = fromBody(d.data, view);
     setState(s);
     setEntered(enteredFrom(view.rabbits, s));
     updatedAt.current = d.updated_at;
@@ -716,7 +718,7 @@ export function ReportForm({
         const mine = versionRef.current;
         const sentAt = submissions.current;
         const slow = setTimeout(() => setSaveState("saving"), 1000);
-        const sent = toDraft(stateRef.current);
+        const sent = toDraft(stateRef.current, viewRef.current.vantande);
         const res = await safe(
           track(
             key,
@@ -752,7 +754,7 @@ export function ReportForm({
           // a newer edit waits: its copy now builds on the version just saved
           else
             writeLocal(store, herd.herd, year, {
-              data: toDraft(stateRef.current),
+              data: toDraft(stateRef.current, viewRef.current.vantande),
               updated_at: res.data.updated_at,
               revision: viewRef.current.report?.revision ?? null,
               writer,
@@ -765,6 +767,9 @@ export function ReportForm({
           if (ext.draft) adoptDraft(ext.draft as ServerDraft);
           else reload();
           setSaveState("conflict");
+        } else if (p.status === 400 && ext.code === "vantande_andrade") {
+          keepLocal.current = true;
+          reload();
         } else if (p.status === 409 && ext.code === "rundan_stangd") {
           stopped.current = true;
           autosavePending.current = true;
@@ -807,7 +812,7 @@ export function ReportForm({
       copy.writer === writer
     )
       writeLocal(store, herd.herd, year, {
-        data: toDraft(stateRef.current),
+        data: toDraft(stateRef.current, viewRef.current.vantande),
         updated_at: updatedAt.current,
         revision: viewRef.current.report?.revision ?? null,
         writer,
@@ -1216,7 +1221,10 @@ export function ReportForm({
     const ext = p.extensions ?? {};
     if (gone(p)) router.replace("/rapport/ogiltig");
     else if (p.status === 401) setSaveState("loggedout");
-    else if (p.status === 422 && Array.isArray(ext.refusals))
+    else if (p.status === 400 && ext.code === "vantande_andrade") {
+      keepLocal.current = true;
+      reload();
+    } else if (p.status === 422 && Array.isArray(ext.refusals))
       showRefusals(ext.refusals as Refusal[]);
     // one rabbit's answer the server cannot read: shown at its row
     else if (p.status === 400 && typeof ext.individual_id === "number")
@@ -1311,22 +1319,29 @@ export function ReportForm({
       view.report?.revision ?? null,
       view.rabbits.map((r) => r.id),
       view.sales.map((s) => s.individual_id),
+      view.vantande,
     );
     // toBody omits a half-filled death or sale, an impossible day too, and a report that ends the herd needs no
     // answer for its row: the server would take it without the death or sale. Show what the row still needs.
     // Only a row still to answer: a moved one counts by its move, and may not be on the paper form's page.
-    const incomplete = view.rabbits.filter((r) => {
-      const val = state.rabbits[r.id]?.val;
-      return (
-        r.state === "att_valja" &&
-        (val === "dod" || val === "sald") &&
-        !body.rabbits[r.id]
-      );
-    });
+    const incomplete = view.rabbits
+      .filter((r) => {
+        const val = state.rabbits[r.id]?.val;
+        return (
+          r.state === "att_valja" &&
+          (val === "dod" || val === "sald") &&
+          !body.rabbits[r.id]
+        );
+      })
+      .map((r) => r.id);
+    for (const { individual_id: id } of view.vantande) {
+      if (state.rabbits[id]?.val === "dod" && !body.vantande?.[id])
+        incomplete.push(id);
+    }
     if (incomplete.length)
       return showRefusals(
-        incomplete.map((r) => ({
-          individual_id: r.id,
+        incomplete.map((id) => ({
+          individual_id: id,
           code: "inte_klar",
           message: "",
         })),
@@ -1461,7 +1476,7 @@ export function ReportForm({
       keepMissingEdits.current = false;
       const d = res.data.draft;
       if (d) {
-        setState(fromBody(d.data));
+        setState(fromBody(d.data, view));
         updatedAt.current = d.updated_at;
       }
       lastDraft.set(key, d ? d.updated_at : null);
@@ -1493,7 +1508,7 @@ export function ReportForm({
     const local = localChoice(view, store, isPaper);
     const next =
       local?.adopt ??
-      fromBody(view.draft?.data ?? view.report?.submitted ?? {});
+      fromBody(view.draft?.data ?? view.report?.submitted ?? {}, view);
     if (keepMissingEdits.current)
       for (const id of view.report?.not_stated ?? []) {
         const e = state.rabbits[id];
@@ -1618,7 +1633,7 @@ export function ReportForm({
           type="button"
           className={`sb-btn ${styles.btn}`}
           onClick={() => {
-            const s = fromBody(olderCopy);
+            const s = fromBody(olderCopy, view);
             setState(s);
             setEntered(enteredFrom(rabbits, s));
             setLocalCopy(true);
@@ -1740,7 +1755,7 @@ export function ReportForm({
                 type="button"
                 className={`sb-btn ${styles.btn}`}
                 onClick={() => {
-                  const s = fromBody(view.draft!.data);
+                  const s = fromBody(view.draft!.data, view);
                   setState(s);
                   setEntered(enteredFrom(rabbits, s));
                   writeLocal(store, herd.herd, year, null);
@@ -1803,6 +1818,7 @@ export function ReportForm({
                     view.draft?.own
                       ? view.draft.data
                       : (view.report!.submitted ?? {}),
+                    view,
                   );
                   setState({ ...base, reason: state.reason });
                   setEntered(enteredFrom(rabbits, base));
@@ -1854,7 +1870,8 @@ export function ReportForm({
       </h2>
       <ul>
         {rabbitErrors.map((id) => {
-          const r = byId.get(id!);
+          const r =
+            byId.get(id!) ?? view.vantande.find((r) => r.individual_id === id);
           const text = rowErrors.get(id!);
           return (
             <li key={id}>
@@ -2492,6 +2509,30 @@ export function ReportForm({
                   )}
                 </div>
               )}
+
+            {!isPaper && view.vantande.length > 0 && (
+              <MbCard title="Väntande kaniner">
+                <p>
+                  Kaninerna står inte i din besättning än. Ditt svar sparas och
+                  fylls i när kaninen har kommit in.
+                </p>
+                {view.vantande.map((r) => (
+                  <RabbitRow
+                    key={r.individual_id}
+                    r={{ ...r, id: r.individual_id, state: "att_valja" }}
+                    waitingFrom={r.from}
+                    entry={state.rabbits[r.individual_id]}
+                    ending={state.ending}
+                    year={year}
+                    canSell={false}
+                    done={false}
+                    error={rowErrors.get(r.individual_id)}
+                    onChange={onRow}
+                    onNextWeight={noop}
+                  />
+                ))}
+              </MbCard>
+            )}
 
             {!isPaper && view.kopbegaranden.length > 0 && (
               // #542: Anmäl köpet asks the seller; the herd sees each request's state
