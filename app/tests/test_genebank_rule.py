@@ -213,12 +213,17 @@ class GenebankRuleTest(DatabaseTest):
         self.assertEqual(self.stored(other).father_id, parent.id)
 
     def test_sql_a_herd_changing_genebank(self):
-        self.litter(None, None)  # also a litter that would follow: the numbers keep their letter
-        text = self.assertGuarded(
-            lambda: db.Herd.update(genebank=self.genebanks[1].id).where(db.Herd.id == self.g1.id).execute()
-        )
-        self.assertEqual(text, "Besättningen har kullar eller kaniner födda i den och kan inte byta genbank.")
-        self.assertEqual(db.Herd.get_by_id(self.g1.id).genebank_id, self.genebanks[0].id)
+        # each alone stops it: a litter without parents, and a rabbit without a litter (the numbers keep their letter)
+        with_litter = db.Herd.create(genebank=self.genebanks[0], herd="G7", herd_name="Bara en kull")
+        self.litter(None, None, herd=with_litter)
+        with_rabbit = db.Herd.create(genebank=self.genebanks[0], herd="G6", herd_name="Bara en kanin")
+        db.Individual.create(origin_herd=with_rabbit, number="G6-2511", sex="male")
+        for herd in (with_litter, with_rabbit):
+            with self.subTest(herd=herd.herd):
+                move = db.Herd.update(genebank=self.genebanks[1].id).where(db.Herd.id == herd.id)
+                text = self.assertGuarded(move.execute)
+                self.assertEqual(text, "Besättningen har kullar eller kaniner födda i den och kan inte byta genbank.")
+                self.assertEqual(db.Herd.get_by_id(herd.id).genebank_id, self.genebanks[0].id)
 
     def test_the_guard_error_is_a_409_with_the_text(self):
         with APP.test_request_context("/api/v2/individual"):
