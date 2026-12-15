@@ -715,8 +715,9 @@ function Sheet({
                     : "Bilder mejlas bara till föreningen. De läggs aldrig ut öppet."}
                 </p>
                 <p className={styles.hint}>
-                  I bilden av sidan döljs det du har fyllt i. Vill du visa vad
-                  du skrev, skriv det i texten.
+                  I bilden döljs det du har skrivit i fälten, men annan text på
+                  sidan kan synas. Vill du visa vad du skrev, skriv det i
+                  texten.
                 </p>
               </div>
 

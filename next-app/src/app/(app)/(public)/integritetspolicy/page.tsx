@@ -494,14 +494,16 @@ export default function IntegritetspolicyPage() {
               Bilder och ditt konto-id hamnar aldrig på GitHub, och inte heller
               ditt namn och din e-postadress när du vill ha svar. De mejlas till
               föreningen, så att vi kan se vilket konto som hade problemet och
-              svara dig. I bilden som Stamboken tar av sidan döljs det du har
-              fyllt i och köparens uppgifter. Bilder som du bifogar själv ändrar
-              vi inte. Mejlet sparas i tolv månader efter att vi har svarat
-              eller avslutat ärendet, och kopian på vår server tas bort efter 30
-              dagar. Kopian i Stambokens skickade mejl tas bort efter 13
-              månader. Ärendena på GitHub sparas som en del av Stambokens
-              historik. Vi gör detta för att kunna rätta fel och förbättra
-              Stamboken (berättigat intresse).
+              svara dig. I bilden som Stamboken tar döljs det du har skrivit i
+              formulär, och köparens namn och adress i rutorna för köp och
+              försäljning. Annan text på sidan kan synas i bilden. Du ser bilden
+              innan du skickar den och kan ta bort den. I bilder som du bifogar
+              själv döljs ingenting. Mejlet sparas i tolv månader efter att vi
+              har svarat eller avslutat ärendet, och kopian på vår server tas
+              bort efter 30 dagar. Kopian i Stambokens skickade mejl tas bort
+              efter 13 månader. Ärendena på GitHub sparas som en del av
+              Stambokens historik. Vi gör detta för att kunna rätta fel och
+              förbättra Stamboken (berättigat intresse).
             </p>
           </Section>
 

@@ -232,9 +232,10 @@ rutan finns kvar när du stänger Tyck till.
 2. Skriv i rutan **Beskriv med egna ord**.
 3. Vill du visa vad du menar: klicka **Peka på sidan**, tryck på det som är fel och
    klicka **Använd**. Då tar Stamboken en bild av sidan, eller av rutan om en är öppen.
-   Det du har fyllt i syns inte i bilden: där står bara "ifyllt". Köparens namn och
-   adress visas som "dolt". Vill du visa vad du skrev, skriv det i texten. Med **Bifoga
-   bild** lägger du till en egen bild. Du kan skicka högst fyra bilder. Bilderna mejlas
+   Det du har skrivit i fälten syns inte i bilden: där står bara "ifyllt". Köparens namn
+   och adress i rutorna för köp och försäljning syns inte heller. Annan text på sidan kan
+   synas, så titta på bilden innan du skickar. Vill du visa vad du skrev, skriv det i
+   texten. Med **Bifoga bild** lägger du till en egen bild. Du kan skicka högst fyra bilder. Bilderna mejlas
    bara till föreningen och läggs aldrig ut öppet.
 4. Välj under **Vem får läsa det du skriver?**:
    - **Bara föreningen** – de som utvecklar Stamboken läser den.
