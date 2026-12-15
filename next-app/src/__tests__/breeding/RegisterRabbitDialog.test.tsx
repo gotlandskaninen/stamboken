@@ -18,6 +18,7 @@ import {
   tickAttestation,
   uploadedPhoto,
 } from "./certificatePhoto";
+import { clickInAct, confirmRenumber } from "./clickInAct";
 
 const {
   registerIndividual,
@@ -999,11 +1000,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       ).toBe(false),
     );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Ja, numrera om och registrera",
-      }),
-    );
+    await confirmRenumber();
     expect(
       await screen.findByText("G1-2531 blir G1-2521 (digitalt intyg)"),
     ).toBeTruthy();
@@ -1087,11 +1084,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     const save = screen.getByRole("button", { name: "Registrera" });
     await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
     fireEvent.click(save);
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Ja, numrera om och registrera",
-      }),
-    );
+    await confirmRenumber();
     await screen.findByText(/Kanin registrerad som G1-2511/);
     const sent = registerIndividual.mock.calls.map((c) => c[0].litter_number);
     expect(sent).toEqual([2, undefined]);
@@ -1179,11 +1172,7 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     const save = screen.getByRole("button", { name: "Registrera" });
     await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
     fireEvent.click(save);
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Ja, numrera om och registrera",
-      }),
-    );
+    await confirmRenumber();
     await screen.findByText(/Kanin registrerad som G1-2511/);
     const sent = registerIndividual.mock.calls.map((c) => c[0].litter_number);
     expect(sent).toEqual([2, 2]);
@@ -1854,9 +1843,7 @@ describe("RegisterRabbitDialog Registrera en till", () => {
       await screen.findByText("Kanin registrerad som G1-2511");
     };
     await registerOne();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Registrera en till i kullen" }),
-    );
+    await clickInAct("Registrera en till i kullen");
     await registerOne();
     const [first, second] = registerIndividual.mock.calls.map(
       (c) => c[0].registration_key,
@@ -2153,8 +2140,11 @@ describe("RegisterRabbitDialog with a photo of the paper certificate", () => {
     });
     fireEvent.click(save());
     expect(await screen.findByText("Fotot finns inte längre.")).toBeDefined();
-    expect(document.activeElement).toBe(
-      screen.getByLabelText("Ta foto av intyget"),
+    // the field takes the focus in an effect, right after the render that shows the text
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByLabelText("Ta foto av intyget"),
+      ),
     );
   }, 20000);
 
