@@ -4772,14 +4772,16 @@ def queue_kop_besked(row, user):
     #540: a TRANSFER row (the writer's transaction, only from a user's route) into a herd whose report is in, dated
     in the round's year, while the round is open. Not when the report is a paper form: it has no link to change it
     with, and the status view's flag tells the genebank manager. One mail per row; the build skips a repeat of a
-    corrected move. The buyer's report lock is taken first, so a first Skicka in flight commits before this looks.
+    corrected move. The buyer's report lock is tried, never waited for.
     """
     when = coerce_date(row.herd_tracking_date)
     round_ = YearlyReportRound.get_or_none(YearlyReportRound.report_year == when.year)
     herd = row.herd
     if round_ is None:
         return
-    lock_report(round_, herd)
+    # Not a waiting lock: the writer holds the rabbit's and the seller's locks already, and a Skicka or a notice holds
+    # this one and waits for those (a deadlock in CI). A Skicka in flight is then missed, and the flag shows it.
+    DB_PROXY.execute_sql("SELECT pg_try_advisory_xact_lock(%s, hashtext(%s))", (_REPORT_LOCK, f"{round_.id}/{herd.id}"))
     report = current_report(herd, round_)
     if report is None or report.source == "paper" or not round_open(round_, herd.genebank_id, today()):
         return
