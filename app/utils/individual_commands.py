@@ -42,6 +42,7 @@ from utils.database import (
     not_voided,
     validate_date,
 )
+from utils.genebank_rule import genebank_mixed, genebank_refusal
 from utils.herd_tracking import (
     BIRTH_DATE_CHANGED_REASON,
     BIRTH_HERD_CHANGED_REASON,
@@ -990,9 +991,13 @@ class MoveToLitter(PolicyCommand):
         known_litter(self.breeding_id)
 
     def check_litter(self, ctx):
-        herd = Breeding.get_by_id(self.breeding_id).breeding_herd_id
+        litter = Breeding.get_by_id(self.breeding_id)
+        herd = litter.breeding_herd_id
         if herd.genebank_id != ctx.stored.origin_herd.genebank_id or not ctx.user.can_edit(herd.herd):
             raise IndividualRefused("Forbidden")
+        # the litter's parents against the rabbit's origin (the rabbit against the litter's herd is the test above)
+        if text := genebank_refusal(ctx.stored.origin_herd, litter.mother, litter.father):
+            raise IndividualRefused(envelope=genebank_mixed(text))
 
     def check_cycle(self, ctx):
         litter = Breeding.get_by_id(self.breeding_id)
@@ -1318,6 +1323,8 @@ class RegisterLitter(PolicyCommand):
         # one text for a father missing and one of another genebank: nothing is told outside the genebank
         if father is None or father.voided or father.origin_herd.genebank_id != herd.genebank_id:
             raise IndividualRefused("Fadern måste vara registrerad i samma genbank som modern.")
+        if text := genebank_refusal(herd, ctx.individual):
+            raise IndividualRefused(envelope=genebank_mixed(text))
 
     def check_dates(self, ctx):
         if self.birth_date > date.today():

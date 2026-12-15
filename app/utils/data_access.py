@@ -59,6 +59,8 @@ from utils.herd_contact import ContactConflict, apply_contact_patch, check_flat_
 from utils.herd_contact import contact_field, herd_contact, herd_contacts, legacy_contact_form, lock_herd  # isort: skip
 from utils.search import every_word, every_word_in, search_words, words_or_number  # isort: skip
 from utils.database import lock_individuals  # isort: skip
+from utils.database import GenebankMixed  # isort: skip
+from utils.genebank_rule import genebank_mixed, genebank_refusal  # isort: skip
 from utils.database import not_voided  # isort: skip
 from utils.database import snapshot_read  # isort: skip
 from utils.database import validate_date  # isort: skip
@@ -2076,6 +2078,18 @@ def update_herd(form, user_uuid, *, legacy=False):
             if not user.can_edit(herd.herd):
                 return {"status": "error", "message": "Forbidden"}
 
+            if user.is_admin and "genebank" in form and str(form["genebank"]) != str(herd.genebank_id):
+                # The genebank rule (#484): the numbers start with the genebank's letter and the litters and rabbits
+                # born here belong to it; the trigger guards the same, for what is not born here yet.
+                born_here = Breeding.breeding_herd_id == herd.id
+                if (
+                    Breeding.select().where(born_here).exists()
+                    or Individual.select().where(Individual.origin_herd == herd.id).exists()
+                ):
+                    return {
+                        "status": "error",
+                        "message": "Besättningen har kullar eller kaniner födda i den och kan inte byta genbank.",
+                    }
             # Bank privacy is fixed at 'private' (issue #33): dropped before validation, so a bad
             # stored value echoed by the legacy SPA cannot block the save. Response unchanged.
             form = {k: v for k, v in form.items() if k not in BANK_PRIVACY_FIELDS}
@@ -2430,6 +2444,10 @@ def update_herdtracking_values(
 ):
     """Legacy entry point, kept for its callers — delegates to the central writer."""
     return record_herd_tracking(individual, new_herd, tracking_date, kind, user_signature, operation_id, notes=notes)
+
+
+# The litter's unique indexes: mother, father and birth date; herd, year and litter number.
+BREEDING_UNIQUE_INDEXES = ("breeding_mother_id_father_id_birth_date", "idx_breeding_herd_year_litter")
 
 
 # Legacy PATCH cannot carry a reason (ADR-0006): its admin genebank changes get this note.
@@ -3225,6 +3243,9 @@ def register_breeding(form, user_uuid):
         # An unpromoted (voided) rabbit cannot become a parent; decided under the lock unpromote takes.
         if mother.voided or father.voided:
             return {"status": "error", "message": "Unknown mother" if mother.voided else "Unknown father"}
+        # The genebank rule (#484), for every role: the litter's herd and both parents in one genebank
+        if text := genebank_refusal(herd, mother, father):
+            return {**genebank_mixed(text), "problem_status": 409, "title": "Conflict"}
         # Ownership check: the mother must be in the breeding herd now or have been
         # there at breed_date (Story 2.7, relaxed for the bought-pregnant case).
         # Admins and managers of the breeding herd's genebank bypass this check
@@ -3623,7 +3644,7 @@ def update_breeding(form, user_uuid):
     # Check if the parents are valid
     if "mother" in form:
         try:
-            old_mother = breeding.mother.number
+            old_mother = breeding.mother.number if breeding.mother_id is not None else None
             mother = Individual.get(Individual.number == form["mother"])
             if old_mother != mother.number:
                 changes["mother"] = mother
@@ -3631,7 +3652,7 @@ def update_breeding(form, user_uuid):
             errors += ["Unknown mother"]
     if "father" in form:
         try:
-            old_father = breeding.father.number
+            old_father = breeding.father.number if breeding.father_id is not None else None
             father = Individual.get(Individual.number == form["father"])
             if old_father != father.number:
                 changes["father"] = father
@@ -3816,6 +3837,18 @@ def update_breeding(form, user_uuid):
                     errors += date_errors
             if errors:
                 return {"status": "error", "message": ", ".join(errors)}
+            # The genebank rule (#484), for every role, admin too: the parents this request sets, or both when the
+            # litter moves, and the kits as parents of litters of another genebank when it does.
+            if parents_changed or herd_changed:
+                target = new_herd if herd_changed else stored.breeding_herd_id
+                text = genebank_refusal(
+                    target,
+                    stored.mother if herd_changed or "mother" in changes else None,
+                    stored.father if herd_changed or "father" in changes else None,
+                    list(kits.clone()) if herd_changed else (),
+                )
+                if text:
+                    return {**genebank_mixed(text), "problem_status": 409, "title": "Conflict"}
             # Under the litter + parent locks, before any write: no kit may become its own ancestor.
             # After the validation errors, so an existing refusal keeps its message.
             if parents_changed:
@@ -3862,6 +3895,17 @@ def update_breeding(form, user_uuid):
         }
     except LitterMoveRefused as exc:  # a rabbit's number that cannot follow the litter: rolled back
         return {"status": "error", "message": str(exc), "problem_status": 409, "title": "Conflict"}
+    except GenebankMixed as exc:  # the database's guard, at commit: a write the checks above did not see
+        return {**genebank_mixed(str(exc)), "problem_status": 409, "title": "Conflict"}
+    except IntegrityError as exc:  # another litter has the mother, father and date, or the herd's year has the number
+        if not any(index in str(exc) for index in BREEDING_UNIQUE_INDEXES):
+            raise
+        return {
+            "status": "error",
+            "message": "En annan kull har redan samma mor, far och datum eller samma kullnummer. Inget har ändrats.",
+            "problem_status": 409,
+            "title": "Conflict",
+        }
     result = {"status": "success"}
     if date_warnings:
         result["warnings"] = date_warnings
