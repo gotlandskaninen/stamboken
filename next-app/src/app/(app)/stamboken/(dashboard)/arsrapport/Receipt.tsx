@@ -190,19 +190,19 @@ export function Receipt({
             {mark(v.kull, "Kull")} {mark(v.i_tid, "I tid")}
           </p>
           {!v.hane && (
-            <p className={styles.line}>
+            <p className={styles.line} style={{ margin: "4px 0" }}>
               Stamboken räknar ingen okastrerad hane i {view.herd.herd} den 31
               december {view.year}.{addRabbitHint}
             </p>
           )}
           {!v.hona && (
-            <p className={styles.line}>
+            <p className={styles.line} style={{ margin: "4px 0" }}>
               Stamboken räknar ingen okastrerad hona i {view.herd.herd} den 31
               december {view.year}.{addRabbitHint}
             </p>
           )}
           {!v.kull && (
-            <p className={styles.line}>
+            <p className={styles.line} style={{ margin: "4px 0" }}>
               Ingen kull med minst en unge född {view.year} är registrerad i{" "}
               {view.herd.herd}.
               {report.can_change &&
@@ -210,7 +210,7 @@ export function Receipt({
             </p>
           )}
           {!v.i_tid && (
-            <p className={styles.line}>
+            <p className={styles.line} style={{ margin: "4px 0" }}>
               Rapporten räknas inte som inkommen i tid för stödet.
               {view.round.deadline &&
                 ` Sista dag var ${fmtDate(view.round.deadline)}.`}
