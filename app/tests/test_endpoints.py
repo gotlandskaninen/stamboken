@@ -1487,10 +1487,10 @@ class TestUpdateHerdAllowList(FlaskTest):
         self.assertEqual((herd.genebank_id, herd.herd, herd.herd_name), (gb0.id, "G1", "Ny"))
 
     def test_admin_can_still_change_identity_columns(self):
-        g1 = self.herds[0]
+        empty = db.Herd.create(genebank=self.genebanks[0], herd="G8")
         client = self._client_for(self.admin.email)
-        resp = client.patch("/api/manage/herd", json={"id": g1.id, "genebank": self.genebanks[1].id, "herd": "Z1"})
-        herd = db.Herd.get_by_id(g1.id)
+        resp = client.patch("/api/manage/herd", json={"id": empty.id, "genebank": self.genebanks[1].id, "herd": "Z1"})
+        herd = db.Herd.get_by_id(empty.id)
         self.assertEqual(resp.get_json(), {"status": "updated"})
         self.assertEqual((herd.genebank_id, herd.herd), (self.genebanks[1].id, "Z1"))
 

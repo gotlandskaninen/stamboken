@@ -693,8 +693,8 @@ class TestBirthRegistrationDecidesOnTheLockedLitter(DatabaseTest):
             (3, "notes corrected", {"breed_notes": "rättad"}, {"status": "success"}),
             (
                 7,
-                "litter moved to M3",
-                {"breeding_herd_id": self.herds[2], "breed_notes": "rättad"},
+                "litter moved to G2",  # of the same genebank: the parents are gotlandskaniner (#484)
+                {"breeding_herd_id": self.herds[1], "breed_notes": "rättad"},
                 {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."},
             ),
         ):

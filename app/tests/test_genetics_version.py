@@ -30,11 +30,11 @@ class TestGeneticsVersion(DatabaseTest):
 
     def test_breeding_parent_change_bumps(self):
         b = self.individuals[0].breeding
+        other = db.Individual.create(origin_herd=self.herds[1], number="G2-1811", sex="male")
         before = self.v()
         b.birth_notes = "x"
         b.save()
         self.assertEqual(self.v(), before)
-        other = next(p for p in self.parents if p.id not in (b.father_id, b.mother_id))
         b.father = other
         b.save()
         self.assertEqual(db.Breeding.get_by_id(b.id).father_id, other.id)

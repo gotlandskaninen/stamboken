@@ -1388,12 +1388,13 @@ class TestDataAccess(DatabaseTest):
 
     def test_half_sibling_warning(self):
         """Half siblings (sharing one parent) should produce inbreeding warning."""
-        # Create a half-sibling of individuals[0]: same mother (parents[0]), different father (parents[3])
+        # Create a half-sibling of individuals[0] with the same mother and an unrelated Gotland father.
+        other_father = db.Individual.create(origin_herd=self.herds[1], number="G2-1811", sex="male")
         half_sib_breeding = db.Breeding.create(
             breed_date=datetime(2021, 6, 1),
             birth_date=datetime(2021, 7, 1),
             mother=self.parents[0],
-            father=self.parents[3],
+            father=other_father,
             litter_size=2,
             breeding_herd_id=self.herds[0],
         )
@@ -1477,7 +1478,7 @@ class TestDataAccess(DatabaseTest):
         """+ Ny kull sends the mating, then the birth: an open mating after that birth stops neither (#352)."""
         # parents[2] has breeding[3]: breed_date=2022-01-01, no birth_date
         form = {
-            "father": self.parents[1].number,
+            "father": self.parents[3].number,
             "mother": self.parents[2].number,
             "breeding_herd": self.herds[2].herd,
             "date": "2021-11-26",
@@ -1491,8 +1492,9 @@ class TestDataAccess(DatabaseTest):
         """Mating on the exact same date as an existing mating should be rejected."""
         # parents[2] has breeding[3]: breed_date=2022-01-01, no birth_date
         # New mating on same date with different father → blocked
+        other_father = db.Individual.create(origin_herd=self.herds[2], number="M3-1812", sex="male")
         form = {
-            "father": self.parents[1].number,
+            "father": other_father.number,
             "mother": self.parents[2].number,
             "breeding_herd": self.herds[2].herd,
             "date": "2022-01-01",
@@ -1594,10 +1596,11 @@ class TestDataAccess(DatabaseTest):
 
     def test_breeding_ownership_owner_past_herd(self):
         """Owner registers mating for doe that WAS in their herd at breed_date but since sold → allowed."""
-        # individuals[2] was in herds[0] (owner's herd) at 2021-06-01
+        doe = self.parents[0]
+        ht_row("TRANSFER", from_herd=self.herds[0], herd=self.herds[1], individual=doe, herd_tracking_date="2021-07-01")
         form = {
             "father": self.parents[1].number,
-            "mother": self.individuals[2].number,
+            "mother": doe.number,
             "breeding_herd": self.herds[0].herd,
             "date": "2021-06-01",
         }
