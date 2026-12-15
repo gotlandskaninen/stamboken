@@ -926,7 +926,7 @@ table.statusTable th {
      width and wraps; the second column is three choices and their gaps. */
   .wide .row {
     display: grid;
-    grid-template-columns: minmax(216px, 420px) 352px;
+    grid-template-columns: minmax(216px, 1fr) 352px;
     grid-template-rows: auto 1fr;
     align-items: start;
     column-gap: 12px;
@@ -949,8 +949,8 @@ table.statusTable th {
   .wide .head::before {
     content: "";
     float: right;
-    width: 56px;
-    height: 1lh;
+    width: 3.5em;
+    height: 1.5em;
   }
   .wide .klar {
     position: absolute;

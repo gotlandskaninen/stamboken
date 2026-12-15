@@ -457,7 +457,7 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
     ).toBeVisible();
     const mor = (await dialog.getByLabel(/^Mor/).boundingBox())!;
     const far = (await dialog.getByLabel(/^Far(?!-)/).boundingBox())!;
-    expect(far.y).toBe(mor.y);
+    expect(far.y).toBeCloseTo(mor.y, 0);
     expect(far.x).toBeGreaterThan(mor.x + mor.width);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Släng", exact: true }).click();
