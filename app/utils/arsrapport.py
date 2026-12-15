@@ -4530,7 +4530,7 @@ def _kvitto(params):
 
     shown = receipt_context(report, submission)  # one read for the mail text and the attachment
     return {
-        "arenden": _open_cases(report),
+        "arenden": _open_cases(report, submission),
         "attachments": [("kvittens.pdf", "application/pdf", render_pdf(shown))],
         "herd": report.herd.herd,
         "kvittens": render_text(shown),
@@ -4550,15 +4550,18 @@ def _kvitto(params):
     }
 
 
-def _open_cases(report):
-    """One line per open case the herd's report sent to the queue this year, as the receipt lists them: no buyer."""
+def _open_cases(report, submission):
+    """
+    One line per open case the herd's report sent to the queue this year, as the receipt lists them: no buyer. Only
+    cases that came in by the submission, so a mail that waits never lists a later one.
+    """
     import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel,cyclic-import
 
     year, herd_ids = report.round.report_year, [report.herd_id]
     notices = [i for i in purchase_notice.open_notices(herd_ids) if purchase_notice._day(i).year == year]  # pylint: disable=protected-access
     sent = [i for i in purchase_notice.open_sent(herd_ids) if purchase_notice._day(i).year == year]  # pylint: disable=protected-access
     what = {**{i.id: "köpanmälan" for i in notices}, **{i.id: "foton av intyg och bevis" for i in sent}}
-    cases = sorted(notices + sent, key=lambda i: i.id)
+    cases = sorted((i for i in notices + sent if i.received_at <= submission.created_at), key=lambda i: i.id)
     return [f"Ärende {i.id}: {what[i.id]} för {i.ref_data['number']}" for i in cases]
 
 

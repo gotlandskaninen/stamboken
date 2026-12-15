@@ -11,7 +11,8 @@ import io
 import os
 import threading
 import time
-from datetime import date, datetime, timedelta
+import uuid
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 import utils.arsrapport as arsrapport
@@ -930,15 +931,30 @@ class PurchaseNoticeTest(ArsrapportTest):
         report = db.YearlyHerdReport.create(
             round=self.round_, herd=self.h, revision=1, data="{}", report_date=DAY0, status="submitted"
         )
+        sent_at = datetime(2026, 1, 9, 12, tzinfo=timezone.utc)
+        db.InboxItem.update(received_at=sent_at - timedelta(hours=1)).execute()  # came in before the submission
+        submission = db.YearlyReportSubmission.create(
+            report=report,
+            submission_key=uuid.uuid4(),
+            created_at=sent_at,
+            source="login",
+            user=self.owner,
+            data={},
+            request_hash="",
+        )
         self.assertEqual(
-            arsrapport._open_cases(report),  # pylint: disable=protected-access
+            arsrapport._open_cases(report, submission),  # pylint: disable=protected-access
             [
                 f"Ärende {sent_id}: foton av intyg och bevis för {self.NEW}",
                 f"Ärende {notice_id}: köpanmälan för {self.a.number}",
             ],
         )
         db.InboxItem.update(state="klar", closed_at=inbox.now()).where(db.InboxItem.id == sent_id).execute()
-        self.assertEqual(len(arsrapport._open_cases(report)), 1)  # pylint: disable=protected-access
+        self.assertEqual(len(arsrapport._open_cases(report, submission)), 1)  # pylint: disable=protected-access
+        later = self.notify(number=self.b.number).get_json()["id"]
+        db.InboxItem.update(received_at=sent_at + timedelta(hours=1)).where(db.InboxItem.id == later).execute()
+        cases = arsrapport._open_cases(report, submission)  # pylint: disable=protected-access
+        self.assertEqual(len(cases), 1)  # the case that came in after the submission is not listed
 
     def test_a_link_sent_case_mails_its_member_when_it_is_done(self):
         """Codex P1: the queue's mails about a link's sent photos go to the member the link went to."""

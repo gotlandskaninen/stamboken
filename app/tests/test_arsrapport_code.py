@@ -7,7 +7,7 @@ isort:skip_file
 """
 
 import threading
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 import utils.arsrapport as arsrapport
@@ -99,6 +99,7 @@ class CodeReportTest(ArsrapportTest):
         item = db.InboxItem.create(
             kind="kontroll", state="ny", genebank=self.h.genebank_id, herd=self.h, ref_type="kopanmalan", ref_data=data
         )
+        db.InboxItem.update(received_at=datetime(2026, 1, 9, tzinfo=timezone.utc)).execute()  # before the submission
         self.send(self.body(*self.entries))
         row = db.MailMessage.get(db.MailMessage.kind == "arsrapport.kvitto")
         _, text = mail.render("arsrapport.kvitto", arsrapport._kvitto(row.params))  # pylint: disable=protected-access
