@@ -3,7 +3,7 @@
 {% block body %}
 Hej!
 
-{{ number }} är registrerad i din besättning från {{ datum }}. Ändra din årsrapport och välj Finns kvar för kaninen, så räknas den den 31 december.
+{{ number }} är registrerad i din besättning från {{ datum }}. Öppna din årsrapport, tryck Ändra och svara för kaninen: Finns kvar, Död eller Såld. Skicka sedan rapporten igen.
 
 Har du frågor? Svara på det här mejlet.
 {% endblock %}

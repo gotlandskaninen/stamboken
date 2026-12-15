@@ -180,7 +180,9 @@ class LegacyHerdEvent(Command):
         if target.herd == _holder(ctx).herd and self.buyer is None:
             RecordAttestation(target, self.date).apply(ctx)
         else:  # with a buyer also GX1 to GX1: one buyer outside the association selling to another (ADR-0016)
-            TransferIndividual(target, self.date, self.reason, self.buyer, self.legacy).apply(ctx)
+            TransferIndividual(target, self.date, self.reason, self.buyer, self.legacy, notify=not self.legacy).apply(
+                ctx
+            )
 
 
 def _rename(form, stored):
