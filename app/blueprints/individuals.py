@@ -15,6 +15,7 @@ import utils.sex_request as sex_request
 from flask import Blueprint, jsonify, request, session
 from utils.database import (
     DB_PROXY,
+    GENEBANK_MIXED_CODE,
     OUTSIDE_GENEBANK_HERDS,
     DigitalCertificateV2,
     GenebankMixed,
@@ -477,8 +478,8 @@ def update_individual_v2(number):
         return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
     except ValueError as exc:
         return problem(400, "Update failed", str(exc))
-    except GenebankMixed:  # the database's guard, at this transaction's commit: a 409 from its handler
-        raise
+    except GenebankMixed as exc:  # the database's guard, at this transaction's commit
+        return problem(409, "Conflict", str(exc), code=GENEBANK_MIXED_CODE)
     except Exception:
         logging.exception("Failed to update individual %s", number)
         return problem(500, "Internal error", "Kunde inte uppdatera individen")

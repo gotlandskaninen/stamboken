@@ -3893,7 +3893,15 @@ def update_breeding(form, user_uuid):
     except GenebankMixed as exc:  # the database's guard, at commit: a write the checks above did not see
         return genebank_mixed(str(exc))
     except IntegrityError as exc:  # another litter has the mother, father and date, or the herd's year has the number
-        if getattr(getattr(exc.__context__, "diag", None), "table_name", None) != "breeding":
+        table = getattr(getattr(exc.__context__, "diag", None), "table_name", None)
+        if table == "individual":  # a kit's number moving with a litter without a litter number
+            return {
+                "status": "error",
+                "message": "Ett av kullens individnummer finns redan. Inget har ändrats.",
+                "problem_status": 409,
+                "title": "Conflict",
+            }
+        if table != "breeding":
             raise
         return {
             "status": "error",

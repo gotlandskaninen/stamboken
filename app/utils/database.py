@@ -5687,7 +5687,6 @@ GENEBANK_GUARD_SQL = [
     DECLARE
         msg text;
         herd_moved bool;
-        row_id int;
     BEGIN
         IF TG_TABLE_NAME = 'breeding' THEN
             IF TG_OP = 'INSERT' THEN
@@ -5707,17 +5706,10 @@ GENEBANK_GUARD_SQL = [
             msg := genebank_rabbit_offence(
                 NEW.individual_id, true, TG_OP = 'INSERT' OR OLD.origin_herd_id IS DISTINCT FROM NEW.origin_herd_id
             );
-        ELSE
-            FOR row_id IN SELECT breeding_id FROM breeding WHERE breeding_herd_id = NEW.herd_id LOOP
-                msg := genebank_litter_offence(row_id, true, true, true);
-                EXIT WHEN msg IS NOT NULL;
-            END LOOP;
-            IF msg IS NULL THEN
-                FOR row_id IN SELECT individual_id FROM individual WHERE origin_herd_id = NEW.herd_id LOOP
-                    msg := genebank_rabbit_offence(row_id, true, true);
-                    EXIT WHEN msg IS NOT NULL;
-                END LOOP;
-            END IF;
+        ELSIF EXISTS (SELECT 1 FROM breeding WHERE breeding_herd_id = NEW.herd_id)
+              OR EXISTS (SELECT 1 FROM individual WHERE origin_herd_id = NEW.herd_id) THEN
+            -- as update_herd: the numbers start with the genebank's letter, also for an undo in the audit log
+            msg := 'Besättningen har kullar eller kaniner födda i den och kan inte byta genbank.';
         END IF;
         IF msg IS NOT NULL THEN
             RAISE EXCEPTION '%%', msg USING ERRCODE = 'RB001';

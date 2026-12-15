@@ -213,11 +213,11 @@ class GenebankRuleTest(DatabaseTest):
         self.assertEqual(self.stored(other).father_id, parent.id)
 
     def test_sql_a_herd_changing_genebank(self):
-        self.litter(self.doe, self.buck)  # G1's litter has a father of G2
+        self.litter(None, None)  # also a litter that would follow: the numbers keep their letter
         text = self.assertGuarded(
             lambda: db.Herd.update(genebank=self.genebanks[1].id).where(db.Herd.id == self.g1.id).execute()
         )
-        self.assertIn("Raserna får aldrig blandas.", text)
+        self.assertEqual(text, "Besättningen har kullar eller kaniner födda i den och kan inte byta genbank.")
         self.assertEqual(db.Herd.get_by_id(self.g1.id).genebank_id, self.genebanks[0].id)
 
     def test_the_guard_error_is_a_409_with_the_text(self):
@@ -305,6 +305,17 @@ class GenebankRuleTest(DatabaseTest):
         self.assertEqual(result["status"], "success", result)
         self.assertEqual((self.stored(litter).mother_id, self.stored(litter).father_id), (None, self.buck.id))
 
+    def test_a_kit_number_taken_where_a_litter_moves_is_a_409(self):
+        litter = self.litter(None, None)  # no litter number: the kits' numbers change their herd only
+        kit = db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2511", sex="male")
+        ht_row("BIRTH", herd=self.g1, individual=kit, herd_tracking_date=BORN)
+        make_individual(self.g2, "G2-2511", date(2024, 5, 1))
+        result = da.update_breeding({"id": litter.id, "breeding_herd": "G2"}, self.admin.uuid)
+        self.assertEqual((result["status"], result.get("problem_status")), ("error", 409), result)
+        self.assertEqual(
+            (self.stored(litter).breeding_herd_id_id, db.Individual.get_by_id(kit.id).number), (self.g1.id, "G1-2511")
+        )
+
     def test_a_change_that_collides_with_another_litter_is_a_409(self):
         other_buck = make_individual(self.g2, "G2-2022", date(2024, 5, 1), sex="male")
         self.litter(self.doe, self.buck)
@@ -329,4 +340,7 @@ class GenebankGuardHttpTest(FlaskTest):
                 with self.subTest(url=url):
                     response = ctx.patch(url, json=body)
                     self.assertEqual(response.status_code, 409, response.get_json())
-                    self.assertEqual(response.get_json()["code"], "raser_blandas")
+                    answer = response.get_json()
+                    # the old app reads its envelope, the new app's page Problem Details
+                    text = answer["message"] if url == "/api/individual" else answer["detail"]
+                    self.assertEqual((answer["code"], text), ("raser_blandas", TEXT_MOTHER))

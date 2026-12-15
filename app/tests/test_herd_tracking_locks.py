@@ -693,18 +693,14 @@ class TestBirthRegistrationDecidesOnTheLockedLitter(DatabaseTest):
             (3, "notes corrected", {"breed_notes": "rättad"}, {"status": "success"}),
             (
                 7,
-                "litter moved to G2",  # of the same genebank: the parents are gotlandskaniner (#484)
-                {"breeding_herd_id": self.herds[1], "breed_notes": "rättad"},
+                "litter moved to M3",
+                {"breeding_herd_id": self.herds[2], "breed_notes": "rättad"},
                 {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."},
             ),
         ):
             with self.subTest(name):
-                litter = db.Breeding.create(
-                    breed_date=date(2022, month, 1),
-                    mother=self.parents[0],
-                    father=self.parents[1],
-                    breeding_herd_id=self.herds[0],
-                )
+                # parents unknown, so the move to M3 is lawful (#484): the manager loses the litter
+                litter = db.Breeding.create(breed_date=date(2022, month, 1), breeding_herd_id=self.herds[0])
 
                 def committed_meanwhile(*args, litter=litter, concurrent=concurrent, **kwargs):
                     db.Breeding.update(**concurrent).where(db.Breeding.id == litter.id).execute()
