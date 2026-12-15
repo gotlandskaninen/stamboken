@@ -420,6 +420,34 @@ describe("ReportForm on paper", () => {
     ).toBe(true);
   });
 
+  it("clears the missing choices only for rows marked absent from the paper", async () => {
+    const a = actions();
+    a.dryRun.mockImplementationOnce(() =>
+      ok({
+        ok: false,
+        refusals: [1, 2, 3].map((id) => ({
+          individual_id: id,
+          code: "inte_klar",
+          message: "",
+        })),
+        warnings: [],
+      }),
+    );
+    renderPaper(paperView(), a);
+    typeNumber("1");
+    fireEvent.click(sendButton());
+    await screen.findByText("3 kaniner är inte klara");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Markera som ej angivna på blanketten",
+      }),
+    );
+    expect(within(row(2)).getByText("✓ Klar")).toBeTruthy();
+    expect(within(row(3)).getByText("✓ Klar")).toBeTruthy();
+    const box = screen.getByText("1 kanin är inte klar").closest("div")!;
+    expect(within(box).getByRole("link", { name: /G9001-1/ })).toBeTruthy();
+  });
+
   it("sends the item, the dates and the contact changes with ?post=, and leaves on a clean receipt", async () => {
     const { a, p } = renderPaper();
     typeNumber("1");
