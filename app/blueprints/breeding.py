@@ -31,7 +31,8 @@ def create_breeding():
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
         if "problem_status" in result:
-            return problem(result["problem_status"], result["title"], msg, code=result["code"])
+            extra = {"code": result["code"]} if "code" in result else {}
+            return problem(result["problem_status"], result["title"], msg, **extra)
         if msg == "Forbidden":
             code = 403
         elif "already registered" in msg.lower():

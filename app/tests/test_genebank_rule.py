@@ -7,16 +7,18 @@ isort:skip_file
 
 from contextlib import contextmanager
 from datetime import date
+from unittest import mock
 
 import utils.data_access as da
 import utils.database as db
 import utils.registration as create
 from herdbook import APP
-from utils.individual_commands import IndividualRefused, MoveToLitter, execute, register_litter
+from utils.individual_commands import ChangeOriginHerd, IndividualRefused, MoveToLitter, execute, register_litter
 from utils.individual_number_v2 import RosterActionError
 
 from tests.database_test import DatabaseTest
 from tests.ht_helpers import ht_row, make_individual
+from tests.test_legacy_api_contracts import FlaskTest
 
 BORN = date(2025, 5, 10)
 TEXT_MOTHER = "Modern är en mellerudskanin. Raserna får aldrig blandas."
@@ -77,7 +79,8 @@ class GenebankRuleTest(DatabaseTest):
                 create.new_litter_refusal(self.g1, mother, father, BORN, lambda herd: True)
             self.assertEqual(raised.exception.status, 400 if field == "father" else 409)
             if field == "mother":
-                self.assertEqual((raised.exception.title, raised.exception.detail), ("raser_blandas", TEXT_MOTHER))
+                answer = (raised.exception.detail, raised.exception.extra["code"])
+                self.assertEqual(answer, (TEXT_MOTHER, "raser_blandas"))
 
     def test_a_litter_created_under_the_lock_refuses_a_mother_of_the_other_genebank(self):
         before = self.litters()
@@ -236,9 +239,14 @@ class GenebankRuleTest(DatabaseTest):
         self.assertEqual(result["status"], "success")
 
     def test_the_origin_decides_not_where_a_rabbit_was_sold(self):
-        outside = db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför genbanken")
+        # sold to a herd of the other genebank (outside the association): the buck is still a gotlandskanin
+        outside = db.Herd.create(genebank=self.genebanks[1], herd="MX1", herd_name="Utanför genbanken")
         ht_row("TRANSFER", herd=outside, individual=self.buck, herd_tracking_date=date(2025, 1, 1))
-        self.litter(self.doe, self.buck)  # a father sold to GX1 is still of G2
+        result = da.register_breeding(
+            {"breeding_herd": "G1", "date": "2025-04-01", "mother": self.doe.number, "father": self.buck.number},
+            self.admin.uuid,
+        )
+        self.assertEqual(result["status"], "success", result)
 
     def test_a_note_on_an_old_wrong_row_saves_and_the_litter_is_corrected_step_by_step(self):
         with unguarded():
@@ -253,13 +261,34 @@ class GenebankRuleTest(DatabaseTest):
         self.assertEqual((self.stored(litter).mother_id, self.stored(litter).father_id), (self.doe.id, self.buck.id))
 
     def test_rabbit_and_litter_changed_in_one_transaction(self):
+        litter = self.litter(self.doe, self.buck)
         with db.DATABASE.atomic():
-            litter = self.litter(self.m_doe, self.m_buck, herd=self.m3)
-            kit = db.Individual.create(origin_herd=self.m3, breeding=litter, number="M3-2511", sex="male")
-            db.Individual.update(breeding=self.litter(None, None, herd=self.m3, birth_date=date(2025, 6, 1)).id).where(
-                db.Individual.id == kit.id
-            ).execute()
-        self.assertTrue(db.Individual.select().where(db.Individual.number == "M3-2511").exists())
+            # breaks the rule in between: a mellerudskanin in a G1 litter, given a G1 origin before the commit
+            kit = db.Individual.create(origin_herd=self.m3, breeding=litter, number="G1-2511", sex="male")
+            db.Individual.update(origin_herd=self.g1.id).where(db.Individual.id == kit.id).execute()
+        self.assertEqual(db.Individual.get_by_id(kit.id).origin_herd_id, self.g1.id)
+
+    def test_a_litter_without_parents_moves_to_the_other_genebank_with_its_kit(self):
+        litter = self.litter(None, None)
+        kit = db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2531", sex="male")
+        ht_row("BIRTH", herd=self.g1, individual=kit, herd_tracking_date=BORN)
+        result = da.update_breeding({"id": litter.id, "breeding_herd": "M3"}, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+        self.assertEqual(
+            (self.stored(litter).breeding_herd_id_id, db.Individual.get_by_id(kit.id).origin_herd_id), (self.m3.id,) * 2
+        )
+
+    def test_an_origin_change_refuses_a_litter_that_follows_with_parents_of_the_other_genebank(self):
+        litter = self.litter(self.doe, self.buck)
+        kit = db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2531", sex="male")
+        ht_row("BIRTH", herd=self.g1, individual=kit, herd_tracking_date=BORN)
+        with self.assertRaises(IndividualRefused) as raised:
+            execute(self.admin, kit.id, lambda ctx: [ChangeOriginHerd("M3", reason="fel genbank")])
+        self.assertEqual(
+            (raised.exception.envelope["message"], raised.exception.envelope["code"]),
+            ("Modern är en gotlandskanin. Raserna får aldrig blandas.", "raser_blandas"),
+        )
+        self.assertEqual(db.Individual.get_by_id(kit.id).origin_herd_id, self.g1.id)
 
     # T4
 
@@ -270,6 +299,12 @@ class GenebankRuleTest(DatabaseTest):
             self.assertEqual(result["status"], "success", result)
         self.assertEqual((self.stored(litter).mother_id, self.stored(litter).father_id), (self.doe.id, self.buck.id))
 
+    def test_a_parent_set_on_a_litter_whose_other_parent_is_echoed_as_unknown(self):
+        litter = self.litter(None, None)
+        result = da.update_breeding({"id": litter.id, "mother": None, "father": self.buck.number}, self.admin.uuid)
+        self.assertEqual(result["status"], "success", result)
+        self.assertEqual((self.stored(litter).mother_id, self.stored(litter).father_id), (None, self.buck.id))
+
     def test_a_change_that_collides_with_another_litter_is_a_409(self):
         other_buck = make_individual(self.g2, "G2-2022", date(2024, 5, 1), sex="male")
         self.litter(self.doe, self.buck)
@@ -277,3 +312,21 @@ class GenebankRuleTest(DatabaseTest):
         result = da.update_breeding({"id": litter.id, "father": self.buck.number}, self.admin.uuid)
         self.assertEqual((result["status"], result["problem_status"]), ("error", 409))
         self.assertEqual(self.stored(litter).father_id, other_buck.id)
+
+
+class GenebankGuardHttpTest(FlaskTest):
+    """The guard's error at a route's commit is the 409 of its handler, not the route's own 500 or error."""
+
+    def test_the_individual_routes_let_the_guard_through(self):
+        rabbit = make_individual(self.herds[0], "G1-2041", date(2024, 5, 1))
+        guard = mock.patch.object(da, "update_individual", side_effect=db.GenebankMixed(TEXT_MOTHER))
+        with self.app as ctx, guard:
+            self.login(ctx, self.admin)
+            for url, body in (
+                ("/api/individual", {"id": rabbit.id, "number": rabbit.number}),
+                (f"/api/individual/{rabbit.number}", {"notes": "ny anteckning"}),
+            ):
+                with self.subTest(url=url):
+                    response = ctx.patch(url, json=body)
+                    self.assertEqual(response.status_code, 409, response.get_json())
+                    self.assertEqual(response.get_json()["code"], "raser_blandas")

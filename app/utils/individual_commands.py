@@ -1076,7 +1076,11 @@ class ChangeOriginHerd(PolicyCommand):
                 )
             reason = f"{BIRTH_HERD_CHANGED_REASON}: {require_reason(self.reason)}"
         if Individual.select().where(Individual.breeding_id == ind.breeding_id).count() == 1:
-            self._move_litter(ctx, Breeding.get_by_id(ind.breeding_id), new)
+            litter = Breeding.get_by_id(ind.breeding_id)
+            # the genebank rule (#484): the litter follows with its parents, and the litters the rabbit is a parent of
+            if text := genebank_refusal(new, litter.mother, litter.father, [ind]):
+                raise IndividualRefused(envelope=genebank_mixed(text))
+            self._move_litter(ctx, litter, new)
         replace_birth_row(ind, ctx.user, herd=new, reason=reason)
 
     @staticmethod

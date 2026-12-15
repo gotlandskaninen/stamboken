@@ -2446,10 +2446,6 @@ def update_herdtracking_values(
     return record_herd_tracking(individual, new_herd, tracking_date, kind, user_signature, operation_id, notes=notes)
 
 
-# The litter's unique indexes: mother, father and birth date; herd, year and litter number.
-BREEDING_UNIQUE_INDEXES = ("breeding_mother_id_father_id_birth_date", "idx_breeding_herd_year_litter")
-
-
 # Legacy PATCH cannot carry a reason (ADR-0006): its admin genebank changes get this note.
 LEGACY_GENEBANK_CHANGE_NOTE = "Genbanksbyte av admin via legacy"
 
@@ -2525,6 +2521,8 @@ def update_individual(
             "title": exc.title,
             "rows": exc.rows,
         }
+    except GenebankMixed as exc:  # the database's guard at the commit execute made
+        return genebank_mixed(str(exc))
     except Exception as e:
         if hasattr(e, "individual_stage"):  # today's checks before the lock: legacy 500, v2 400/500
             raise
@@ -3245,7 +3243,7 @@ def register_breeding(form, user_uuid):
             return {"status": "error", "message": "Unknown mother" if mother.voided else "Unknown father"}
         # The genebank rule (#484), for every role: the litter's herd and both parents in one genebank
         if text := genebank_refusal(herd, mother, father):
-            return {**genebank_mixed(text), "problem_status": 409, "title": "Conflict"}
+            return genebank_mixed(text)
         # Ownership check: the mother must be in the breeding herd now or have been
         # there at breed_date (Story 2.7, relaxed for the bought-pregnant case).
         # Admins and managers of the breeding herd's genebank bypass this check
@@ -3642,20 +3640,17 @@ def update_breeding(form, user_uuid):
     # change to breed_date, birth_date, mother, father or litter_size triggers validation.
     changes = {}
     # Check if the parents are valid
-    if "mother" in form:
+    # An unknown parent echoed back as null is no change: the litter keeps it unknown (S7, #484).
+    old_mother = breeding.mother.number if breeding.mother_id is not None else None
+    if "mother" in form and form["mother"] != old_mother:
         try:
-            old_mother = breeding.mother.number if breeding.mother_id is not None else None
-            mother = Individual.get(Individual.number == form["mother"])
-            if old_mother != mother.number:
-                changes["mother"] = mother
+            changes["mother"] = Individual.get(Individual.number == form["mother"])
         except DoesNotExist:
             errors += ["Unknown mother"]
-    if "father" in form:
+    old_father = breeding.father.number if breeding.father_id is not None else None
+    if "father" in form and form["father"] != old_father:
         try:
-            old_father = breeding.father.number if breeding.father_id is not None else None
-            father = Individual.get(Individual.number == form["father"])
-            if old_father != father.number:
-                changes["father"] = father
+            changes["father"] = Individual.get(Individual.number == form["father"])
         except DoesNotExist:
             errors += ["Unknown father"]
 
@@ -3848,7 +3843,7 @@ def update_breeding(form, user_uuid):
                     list(kits.clone()) if herd_changed else (),
                 )
                 if text:
-                    return {**genebank_mixed(text), "problem_status": 409, "title": "Conflict"}
+                    return genebank_mixed(text)
             # Under the litter + parent locks, before any write: no kit may become its own ancestor.
             # After the validation errors, so an existing refusal keeps its message.
             if parents_changed:
@@ -3896,9 +3891,9 @@ def update_breeding(form, user_uuid):
     except LitterMoveRefused as exc:  # a rabbit's number that cannot follow the litter: rolled back
         return {"status": "error", "message": str(exc), "problem_status": 409, "title": "Conflict"}
     except GenebankMixed as exc:  # the database's guard, at commit: a write the checks above did not see
-        return {**genebank_mixed(str(exc)), "problem_status": 409, "title": "Conflict"}
+        return genebank_mixed(str(exc))
     except IntegrityError as exc:  # another litter has the mother, father and date, or the herd's year has the number
-        if not any(index in str(exc) for index in BREEDING_UNIQUE_INDEXES):
+        if getattr(getattr(exc.__context__, "diag", None), "table_name", None) != "breeding":
             raise
         return {
             "status": "error",

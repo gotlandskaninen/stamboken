@@ -2122,6 +2122,8 @@ def edit_individual():
             )
         if request.method == "POST":
             retval = da.add_individual(form, session.get("user_id", None))
+    except GenebankMixed:  # the database's guard: a 409 from its handler, not this 500
+        raise
     except Exception as error:
         APP.logger.error("Unexpected error when edit individual: " + str(error))
         return (

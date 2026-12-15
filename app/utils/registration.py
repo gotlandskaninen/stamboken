@@ -368,7 +368,7 @@ def _require_same_genebank(herd, mother, father):
     """The genebank rule (#484), for every role; the database holds it too."""
     if text := genebank_refusal(herd, mother, father):
         field = "mother" if text.startswith("Modern") else "father"
-        raise RosterActionError(409, GENEBANK_MIXED_CODE, text, field=field)
+        raise RosterActionError(409, "Conflict", text, field=field, code=GENEBANK_MIXED_CODE)
 
 
 def _require_age(birth_date):

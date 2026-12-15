@@ -8,8 +8,8 @@ from utils.database import GENEBANK_MIXED_CODE, Breeding, Herd
 
 
 def genebank_mixed(text):
-    """The error envelope of a refusal: the text and the machine-readable code."""
-    return {"status": "error", "message": text, "code": GENEBANK_MIXED_CODE}
+    """The error envelope of a refusal: the text and the machine-readable code, a 409 on every path."""
+    return {"status": "error", "message": text, "code": GENEBANK_MIXED_CODE, "problem_status": 409, "title": "Conflict"}
 
 
 def mixed_text(role, rabbit_herd):

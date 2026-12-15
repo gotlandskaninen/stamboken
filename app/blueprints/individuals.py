@@ -17,6 +17,7 @@ from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
     DigitalCertificateV2,
+    GenebankMixed,
     Herd,
     Individual,
     IndividualCommand,
@@ -476,6 +477,8 @@ def update_individual_v2(number):
         return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
     except ValueError as exc:
         return problem(400, "Update failed", str(exc))
+    except GenebankMixed:  # the database's guard, at this transaction's commit: a 409 from its handler
+        raise
     except Exception:
         logging.exception("Failed to update individual %s", number)
         return problem(500, "Internal error", "Kunde inte uppdatera individen")
