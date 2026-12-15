@@ -103,6 +103,10 @@ export function Receipt({
       ? ` · ändrad ${fmtDate(report.report_date)}`
       : "";
   const v = report?.villkor;
+  const changeLabel = hasDraft ? "Fortsätt ändra" : "Ändra";
+  const addRabbitHint = report?.can_change
+    ? ` Har du en? Tryck ${changeLabel} och lägg till den.`
+    : "";
   // 5.11: the link's changes that wait for the receipt mail, and those that expired
   const details = view.member_details;
   const changes = details?.mode === "link" ? details.changes : [];
@@ -174,15 +178,45 @@ export function Receipt({
       {expired.length > 0 && (
         <p className={styles.meta}>
           Ändringen av {labels(expired)} gällde till{" "}
-          {fmtDate(expired.map((c) => c.expires_at).sort()[0])}. Vill du ändå
-          ändra? Tryck Ändra och fyll i den igen.
+          {fmtDate(expired.map((c) => c.expires_at).sort()[0])}.
+          {report?.can_change &&
+            ` Vill du ändå ändra? Tryck ${changeLabel} och fyll i den igen.`}
         </p>
       )}
       {v && (
-        <p className={styles.line}>
-          Villkor för stödet: {mark(v.hane, "Hane")} {mark(v.hona, "Hona")}{" "}
-          {mark(v.kull, "Kull")} {mark(v.i_tid, "I tid")}
-        </p>
+        <>
+          <p className={styles.line}>
+            Villkor för stödet: {mark(v.hane, "Hane")} {mark(v.hona, "Hona")}{" "}
+            {mark(v.kull, "Kull")} {mark(v.i_tid, "I tid")}
+          </p>
+          {!v.hane && (
+            <p className={styles.line}>
+              Stamboken räknar ingen okastrerad hane i {view.herd.herd} den 31
+              december {view.year}.{addRabbitHint}
+            </p>
+          )}
+          {!v.hona && (
+            <p className={styles.line}>
+              Stamboken räknar ingen okastrerad hona i {view.herd.herd} den 31
+              december {view.year}.{addRabbitHint}
+            </p>
+          )}
+          {!v.kull && (
+            <p className={styles.line}>
+              Ingen kull med minst en unge född {view.year} är registrerad i{" "}
+              {view.herd.herd}.
+              {report.can_change &&
+                ` Har du fått en kull? Tryck ${changeLabel} och lägg till kullen.`}
+            </p>
+          )}
+          {!v.i_tid && (
+            <p className={styles.line}>
+              Rapporten räknas inte som inkommen i tid för stödet.
+              {view.round.deadline &&
+                ` Sista dag var ${fmtDate(view.round.deadline)}.`}
+            </p>
+          )}
+        </>
       )}
       {receipt && receipt.warnings.length > 0 && (
         <div className={`${styles.status} ${styles.warning}`}>
@@ -208,7 +242,7 @@ export function Receipt({
             onClick={onChange}
             disabled={busy}
           >
-            {hasDraft ? "Fortsätt ändra" : "Ändra"}
+            {changeLabel}
           </button>
           <span
             className={styles.meta}

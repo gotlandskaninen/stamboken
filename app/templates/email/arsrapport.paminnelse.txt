@@ -12,7 +12,8 @@ Logga gärna in i Stamboken först, med din e-postadress hos föreningen. Vi mej
 
 Vill du inte logga in går det bra att använda länken ovan.
 {% endif %}
-{% if late %}Sista dag för stödet var {{ deadline }}. Rapportera ändå, så räknas dina kaniner.{% else %}Sista dag för stödet är {{ deadline }}.{% endif %} Länken gäller till och med {{ end_date }}.
+{% if late %}Sista dag för stödet var {{ deadline }}. Rapportera ändå, så räknas dina kaniner.{% else %}Sista dag för stödet är {{ deadline }}.{% endif %} Länken gäller till och med {{ end_date }}.{% if not late %}
+Saknas något när du är klar? Skicka in i tid ändå. Datumet räknas från första gången du skickar, och du kan ändra rapporten till och med {{ end_date }}.{% endif %}
 
 Har du redan skickat en blankett behöver du inte skicka den igen.
 

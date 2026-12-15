@@ -1668,10 +1668,18 @@ export function ReportForm({
             : status.kind === "conflict"
               ? "Ändrad på en annan enhet"
               : null;
-  const deadline = round.deadline
+  const deadline: StatusKind | null = round.deadline
     ? round.deadline < todayStockholm()
-      ? ({ kind: "late", deadline: fmtDate(round.deadline) } as const)
-      : ({ kind: "deadline", deadline: fmtDate(round.deadline) } as const)
+      ? { kind: "late", deadline: fmtDate(round.deadline) }
+      : {
+          kind: "deadline",
+          deadline: fmtDate(round.deadline),
+          paper: isPaper,
+          endDate:
+            !view.report && round.end_date
+              ? fmtDate(round.end_date)
+              : undefined,
+        }
     : null;
   const closedText = !view.report && !canEdit;
   const heading = item ? (
@@ -2528,6 +2536,10 @@ export function ReportForm({
                 {showMissingRabbit
                   ? ADD_FROM_CERTIFICATE
                   : "Saknas kaniner? Kontakta genbanksansvarig."}{" "}
+                {!view.report &&
+                  (deadline?.kind === "deadline"
+                    ? "Skicka in rapporten i tid ändå. "
+                    : "Skicka in rapporten ändå. ")}
                 Har du inga kaniner kvar? Välj Jag avslutar min besättning.
               </p>
             ) : (

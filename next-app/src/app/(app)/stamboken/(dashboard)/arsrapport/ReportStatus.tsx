@@ -18,7 +18,7 @@ export type StatusKind =
   | { kind: "withdrawn"; date: string }
   | { kind: "closed"; opens?: string }
   | { kind: "late"; deadline: string }
-  | { kind: "deadline"; deadline: string }
+  | { kind: "deadline"; deadline: string; endDate?: string; paper?: boolean }
   | { kind: "editor"; herd: string }
   | { kind: "submitted"; text: string };
 
@@ -79,8 +79,13 @@ function text(s: StatusKind): React.ReactNode {
       return "Rundan är stängd. Kontakta genbanksansvarig om något behöver ändras.";
     case "late":
       return `Sista dag för stödet var ${s.deadline}. Rapportera ändå, så räknas dina kaniner.`;
-    case "deadline":
-      return `Sista dag för stödet är ${s.deadline}.`;
+    case "deadline": {
+      const deadline = `Sista dag för stödet är ${s.deadline}.`;
+      if (!s.endDate) return deadline;
+      if (s.paper)
+        return `${deadline} Saknas något på blanketten? Registrera den ändå. För den första blanketten räknas mottagningsdatumet. Besättningen kan ändra rapporten till och med ${s.endDate}.`;
+      return `${deadline} Saknas något? Skicka in i tid ändå. Datumet räknas från första gången du skickar, och du kan ändra rapporten till och med ${s.endDate}.`;
+    }
     case "editor":
       return `Du ser ${s.herd}:s rapport som genbanksansvarig.`;
     case "submitted":

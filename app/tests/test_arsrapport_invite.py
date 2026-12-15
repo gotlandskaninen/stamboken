@@ -169,8 +169,22 @@ class InviteTest(ArsrapportTest):
         self.assertEqual(report_code.resolve(token).id, self.codes(row.herd)[0].id)
         self.assertEqual(subject, f"Årsrapporten 2025 för {row.herd.herd}: rapportera senast 31 januari 2026")
         self.assertIn("Kaninerna som står registrerade på din besättning är redan ifyllda. Välj för varje kanin", body)
+        self.assertIn(
+            "Saknas något när du är klar? Skicka in i tid ändå. Datumet räknas från första gången du skickar, "
+            "och du kan ändra rapporten till och med 30 mars 2026.",
+            body,
+        )
         ((name, mime, data),) = variables["attachments"]
         self.assertEqual((mime, data[:4]), ("application/pdf", b"%PDF"))
+
+    def test_invitation_delivered_after_the_deadline(self):
+        self.run_job()
+        row = self.mails()[0]
+        self.at(date(2026, 2, 1))
+        subject, body = mail.render(row.kind, self.build(row))
+        self.assertNotIn("rapportera senast", subject)
+        self.assertIn("Sista dag för stödet var 31 januari 2026. Rapportera ändå", body)
+        self.assertNotIn("Skicka in i tid ändå", body)
 
     def test_new_link_revokes_old(self):
         self.run_job()
