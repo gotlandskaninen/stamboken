@@ -339,6 +339,48 @@ class TestReportRequest(ReportRequestTest):
 
 
 class TestConflicts(ReportRequestTest):
+    def test_sale_date_boundary_is_the_last_litter_outside_the_buyers_herd(self):
+        for herd, born in (
+            (self.seller, date(2025, 3, 10)),
+            (self.seller, date(2025, 5, 2)),
+            (self.h, date(2025, 7, 1)),
+        ):
+            db.Breeding.create(breeding_herd_id=herd, mother=self.a, birth_date=born)
+        self.open_link()
+        refused = self.ask(when="2025-02-01")
+        self.assertEqual(refused.status_code, 400, refused.get_json())
+        self.assertEqual(refused.get_json()["field"], "sale_date")
+        self.assertEqual(
+            refused.get_json()["detail"],
+            f"{self.a.number} fick en kull i {self.seller.herd} den 2 maj 2025. "
+            "Säljdatumet kan tidigast vara 2 maj 2025.",
+        )
+        self.assertFalse(db.SaleRequest.select().exists())
+        accepted = self.ask(when="2025-05-02")
+        self.assertEqual(accepted.status_code, 201, accepted.get_json())
+
+    def test_approval_rechecks_the_stored_date_against_her_litters(self):
+        db.Member.update(email=None).where(db.Member.user == self.seller_user.id).execute()
+        self.open_link()
+        request_id = self.ask(when="2025-05-01").get_json()["id"]
+        db.Breeding.create(breeding_herd_id=self.seller, mother=self.a, birth_date=date(2025, 5, 2))
+        for user in (self.seller_user, self.manager):
+            refused = self.answer(request_id, "godkann", user)
+            self.assertEqual(refused.status_code, 400, refused.get_json())
+            self.assertEqual(refused.get_json()["field"], "sale_date")
+            self.assertEqual(
+                refused.get_json()["detail"],
+                f"{self.a.number} fick en kull i {self.seller.herd} den 2 maj 2025. "
+                "Säljdatumet kan tidigast vara 2 maj 2025.",
+            )
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")
+
+    def test_a_buck_may_sire_a_litter_at_the_sellers_after_his_sale(self):
+        db.Breeding.create(breeding_herd_id=self.seller, father=self.b, birth_date=date(2025, 5, 20))
+        self.open_link()
+        accepted = self.ask(self.b.number, when="2025-05-01")
+        self.assertEqual(accepted.status_code, 201, accepted.get_json())
+
     def test_a_sale_before_the_sellers_finns_kvar_goes_to_genbanksansvarig(self):
         self.seller_reports_kvar()
         self.open_link()

@@ -356,18 +356,6 @@ const refusalField: Record<string, string> = {
   epost_kan_inte_anvandas: "paper-email",
 };
 
-// Publishes the side column's height as --side-h on the layout, so that Skicka, which
-// comes after the list in the DOM, can stick right under the sticky side column.
-function trackSideHeight(el: HTMLDivElement | null) {
-  const layout = el?.parentElement;
-  if (!el || !layout || typeof ResizeObserver === "undefined") return;
-  const ro = new ResizeObserver(() =>
-    layout.style.setProperty("--side-h", `${el.offsetHeight}px`),
-  );
-  ro.observe(el);
-  return () => ro.disconnect();
-}
-
 export function ReportForm({
   view,
   actions,
@@ -957,16 +945,30 @@ export function ReportForm({
   const lastId = rabbits.length ? rabbits[rabbits.length - 1].id : null;
   const lastVisible = React.useRef(false);
 
+  const rowErrors = React.useMemo(() => {
+    const m = new Map<number, string>();
+    for (const r of refusals ?? [])
+      if (r.individual_id !== null && !m.has(r.individual_id))
+        m.set(
+          r.individual_id,
+          (r.code === "inte_klar" &&
+            incompleteText(state.rabbits[r.individual_id])) ||
+            refusalText(r),
+        );
+    return m;
+  }, [refusals, state.rabbits]);
+  // A row the server refused is not klar until its error settles (#481): never both the error and "Klar".
   const done = React.useMemo(() => {
     const m = new Map<number, boolean>();
     for (const r of view.rabbits) {
       const entry = state.rabbits[r.id];
       m.set(
         r.id,
-        (!missing ||
-          (answeredHere.has(r.id) &&
-            !!entry?.val &&
-            entry.val !== "ej_angiven")) &&
+        !rowErrors.has(r.id) &&
+          (!missing ||
+            (answeredHere.has(r.id) &&
+              !!entry?.val &&
+              entry.val !== "ej_angiven")) &&
           isDone(
             r,
             entry,
@@ -985,6 +987,7 @@ export function ReportForm({
     view.can_sell,
     missing,
     answeredHere,
+    rowErrors,
   ]);
   const notDone = rabbits.filter((r) => !done.get(r.id));
   // A sale outside the genebank that is not klar for want of its buyer says so on its row (fynd G).
@@ -1008,19 +1011,6 @@ export function ReportForm({
     return ids;
   }, [view.rabbits, state.rabbits, done, view.report, view.can_sell]);
   const doneCount = rabbits.length - notDone.length;
-
-  const rowErrors = React.useMemo(() => {
-    const m = new Map<number, string>();
-    for (const r of refusals ?? [])
-      if (r.individual_id !== null && !m.has(r.individual_id))
-        m.set(
-          r.individual_id,
-          (r.code === "inte_klar" &&
-            incompleteText(state.rabbits[r.individual_id])) ||
-            refusalText(r),
-        );
-    return m;
-  }, [refusals, state.rabbits]);
 
   const chooseFilter = (f: Filter) => {
     if (f === "inte_klara")
@@ -1140,20 +1130,32 @@ export function ReportForm({
     setEntered((e) => [...e, id]);
     focusLater(`val-${id}-kvar`);
   };
-  const markNotStated = () => {
-    const on = new Set(entered);
+  const unanswered = rabbits.filter(
+    (r) => r.state === "att_valja" && !state.rabbits[r.id]?.val,
+  );
+  const clearMissingChoices = (rows: RabbitView[]) => {
+    const ids = new Set(rows.map((r) => r.id));
+    setRefusals((rs) => {
+      const left = rs?.filter(
+        (r) =>
+          r.code !== "inte_klar" ||
+          r.individual_id === null ||
+          !ids.has(r.individual_id),
+      );
+      return left?.length ? left : null;
+    });
+  };
+  const markRows = (rows: RabbitView[], val: "kvar" | "ej_angiven") => {
     edit((s) => {
       const next = { ...s.rabbits };
-      for (const r of viewRef.current.rabbits)
-        if (
-          r.state === "att_valja" &&
-          !r.frivillig && // #541: not asked about afterwards
-          !on.has(r.id) &&
-          !next[r.id]?.val
-        )
-          next[r.id] = { ...EMPTY_ENTRY, val: "ej_angiven" };
+      for (const { id } of rows)
+        next[id] =
+          val === "ej_angiven"
+            ? UNSTATED
+            : { ...(next[id] ?? EMPTY_ENTRY), val };
       return { ...s, rabbits: next };
     });
+    clearMissingChoices(rows);
   };
 
   const onRow = React.useCallback(
@@ -1293,20 +1295,6 @@ export function ReportForm({
     if (next !== undefined) document.getElementById(`vikt-${next}`)?.focus();
   }, []);
 
-  const restCount = rabbits.filter(
-    (r) => r.state === "att_valja" && !state.rabbits[r.id]?.val,
-  ).length;
-  const markRest = () => {
-    edit((s) => {
-      const next = { ...s.rabbits };
-      for (const r of viewRef.current.rabbits)
-        if (r.state === "att_valja" && !r.frivillig && !next[r.id]?.val)
-          next[r.id] = { ...(next[r.id] ?? EMPTY_ENTRY), val: "kvar" };
-      return { ...s, rabbits: next };
-    });
-    setAskRest(false);
-  };
-
   const soldRabbit = view.rabbits.find((r) => r.id === soldFor); // the optional part too (#541)
   // The years from the birth for the optional part, and for a sale saved before the year, the draft's or the
   // report's, where its rabbit has left the part. Such a sale goes with Skicka: one before the year would leave
@@ -1320,12 +1308,28 @@ export function ReportForm({
       ].some((y) => y !== undefined && y < year));
 
   // ---- Skicka -------------------------------------------------------------
-  const showRefusals = (rs: FormRefusal[]) => {
+  // The rows a half-filled death or sale keeps out of the body, from the last Skicka: said with the dry run's refusals.
+  const halfDone = React.useRef<FormRefusal[]>([]);
+  const showRefusals = (rs: React.SetStateAction<FormRefusal[] | null>) => {
     setRefusals(rs);
     setFailTick((t) => t + 1);
   };
+  const showRowRefusals = (rs: Refusal[]) => {
+    const half = halfDone.current;
+    const ids = new Set(half.map((r) => r.individual_id));
+    showRefusals([
+      ...half,
+      ...rs.filter((r) => r.code !== "inte_klar" || !ids.has(r.individual_id)),
+    ]);
+  };
+  // A failure outside row validation leaves the last assessment of each row in place.
+  const showProblem = (problem: FormRefusal) =>
+    showRefusals((rs) => [
+      ...(rs ?? []).filter((r) => r.individual_id !== null),
+      problem,
+    ]);
   const fail = (message: string) =>
-    showRefusals([{ individual_id: null, code: "fel", message }]);
+    showProblem({ individual_id: null, code: "fel", message });
 
   // A submission is over: autosave may run again, and changes that Skicka held back are saved.
   const submitOver = () => {
@@ -1343,10 +1347,10 @@ export function ReportForm({
     else if (p.status === 400 && ext.code === "vantande_andrade") {
       reloadWaiting();
     } else if (p.status === 422 && Array.isArray(ext.refusals))
-      showRefusals(ext.refusals as Refusal[]);
+      showRowRefusals(ext.refusals as Refusal[]);
     // one rabbit's answer the server cannot read: shown at its row
     else if (p.status === 400 && typeof ext.individual_id === "number")
-      showRefusals([
+      showRowRefusals([
         {
           individual_id: ext.individual_id,
           code: "fel",
@@ -1359,22 +1363,18 @@ export function ReportForm({
       !missing &&
       (ext.code === "rundan_stangd" || ext.code === "epost_kan_inte_anvandas")
     )
-      showRefusals([
-        { individual_id: null, code: ext.code, message: p.detail },
-      ]);
+      showProblem({ individual_id: null, code: ext.code, message: p.detail });
     else if (p.status === 409) {
       // Someone changed or sent the report: show the current one.
       setSaveState("conflict");
       reload();
     } else
-      showRefusals([
-        {
-          individual_id: null,
-          code: "fel",
-          message: p.detail,
-          error: reportError("Rapporten", "skickas", p),
-        },
-      ]);
+      showProblem({
+        individual_id: null,
+        code: "fel",
+        message: p.detail,
+        error: reportError("Rapporten", "skickas", p),
+      });
     setPhase("idle");
   };
 
@@ -1456,14 +1456,11 @@ export function ReportForm({
       if (state.rabbits[id]?.val === "dod" && !body.vantande?.[id])
         incomplete.push(id);
     }
-    if (incomplete.length)
-      return showRefusals(
-        incomplete.map((id) => ({
-          individual_id: id,
-          code: "inte_klar",
-          message: "",
-        })),
-      );
+    halfDone.current = incomplete.map((id) => ({
+      individual_id: id,
+      code: "inte_klar",
+      message: "",
+    }));
     if (!ownMembership)
       body = {
         ...body,
@@ -1502,15 +1499,11 @@ export function ReportForm({
     const submissionKey = newKey(); // its own, never the draft's (keyRef)
     const { rabbits } = toBody(state, submissionKey, report.revision, answered);
     // toBody omits a half-filled death or sale. Show what its row still needs.
-    const incomplete = answered.filter((id) => !rabbits[id]);
-    if (incomplete.length)
-      return showRefusals(
-        incomplete.map((id) => ({
-          individual_id: id,
-          code: "inte_klar",
-          message: "",
-        })),
-      );
+    halfDone.current = answered
+      .filter((id) => !rabbits[id])
+      .map((id) => ({ individual_id: id, code: "inte_klar", message: "" }));
+    if (halfDone.current.length === answered.length)
+      return showRefusals(halfDone.current);
     return {
       submission_key: submissionKey,
       revision: report.revision,
@@ -1537,7 +1530,6 @@ export function ReportForm({
       refreshing
     )
       return;
-    setRefusals(null);
     setAnswerSaved(false);
     if (!link && readModeCookieClient() !== env) return fail(ENV_TEXT);
     const body = missing ? prepareCompletion() : prepareReport();
@@ -1564,11 +1556,14 @@ export function ReportForm({
     if (!dry.ok) {
       return handle(dry.problem);
     }
-    if (!dry.data.ok) {
-      showRefusals(dry.data.refusals);
+    // A half answer never goes, but the dry run without it says what else is missing: one box for all of it,
+    // which agrees with the counter (#536).
+    if (!dry.data.ok || halfDone.current.length) {
+      showRowRefusals(dry.data.refusals);
       submitOver();
       return setPhase("idle");
     }
+    setRefusals(null);
     await send(body);
   };
 
@@ -1813,7 +1808,7 @@ export function ReportForm({
   }
   if (mode === "receipt" && (view.report || receipt)) {
     return (
-      <div className={styles.root} style={root}>
+      <div className={`${styles.root} ${styles.receiptRoot}`} style={root}>
         {heading}
         {editor && (
           <ReportStatus status={{ kind: "editor", herd: herd.herd }} />
@@ -2224,9 +2219,11 @@ export function ReportForm({
             <input
               type="checkbox"
               checked={state.ending}
-              onChange={(e) =>
-                edit((s) => ({ ...s, ending: e.target.checked }))
-              }
+              onChange={(e) => {
+                const ending = e.target.checked;
+                edit((s) => ({ ...s, ending }));
+                if (ending) clearMissingChoices(unanswered);
+              }}
             />
             <span>Jag avslutar min besättning</span>
           </label>
@@ -2288,7 +2285,15 @@ export function ReportForm({
     (r) => r.state === "att_valja" && !enteredSet.has(r.id),
   );
   const restRabbits = allRest.filter((r) => onFilter(r.id));
-  const unchosen = allRest.filter((r) => !state.rabbits[r.id]?.val).length;
+  const unchosen = unanswered.filter((r) => !enteredSet.has(r.id));
+  // The state and the error box: above the table on a wide screen (#478), at the top of the side column on paper.
+  const alerts = (
+    <div className={styles.alerts}>
+      {deadline && <ReportStatus status={deadline} />}
+      {timeoutAlert}
+      {errorBox}
+    </div>
+  );
 
   return (
     <div
@@ -2340,12 +2345,12 @@ export function ReportForm({
         />
       ) : (
         <div className={styles.layout}>
-          <div className={styles.side} ref={trackSideHeight}>
-            <div>
-              {deadline && <ReportStatus status={deadline} />}
-              {timeoutAlert}
-              {errorBox}
-            </div>
+          {!isPaper && alerts}
+          {/* no list, so no search, filters or counter on a wide screen */}
+          <div
+            className={`${styles.side} ${rabbits.length || isPaper ? "" : styles.noRabbits}`}
+          >
+            {isPaper && alerts}
             {isPaper && (
               <div className={styles.sticky}>
                 <span className={styles.counter} aria-live="polite">
@@ -2524,13 +2529,13 @@ export function ReportForm({
                   </div>
                 </div>
                 <MbCard
-                  title={`Kvar i Stamboken men inte på blanketten (${unchosen})`}
+                  title={`Kvar i Stamboken men inte på blanketten (${unchosen.length})`}
                 >
-                  {unchosen > 0 && (
+                  {unchosen.length > 0 && (
                     <button
                       type="button"
                       className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-                      onClick={markNotStated}
+                      onClick={() => markRows(unchosen, "ej_angiven")}
                     >
                       Markera som ej angivna på blanketten
                     </button>
@@ -2568,6 +2573,11 @@ export function ReportForm({
             ) : (
               <div className="sb-card-flat">
                 <div className={styles.list}>
+                  <div className={styles.columns} aria-hidden="true">
+                    <span>Kanin</span>
+                    <span>Den 31 december</span>
+                    <span>Vikt och hull (hull är frivilligt)</span>
+                  </div>
                   {visible.map(memberRow)}
                   {visible.length === 0 && (
                     <p className={styles.meta} style={{ padding: 16 }}>
@@ -2595,7 +2605,7 @@ export function ReportForm({
             {!isPaper &&
               rabbits.length > BIG_LIST &&
               seenEnd &&
-              restCount > 0 && (
+              unanswered.length > 0 && (
                 <div className={styles.detail}>
                   {askRest ? (
                     <div
@@ -2604,14 +2614,18 @@ export function ReportForm({
                       aria-label="Markera resten"
                     >
                       <span>
-                        Markera {restCount}{" "}
-                        {wordForm(restCount, "kanin", "kaniner")} som finns
-                        kvar? Vuxna kaniner behöver ändå vikt eller Ej vägd.
+                        Markera {unanswered.length}{" "}
+                        {wordForm(unanswered.length, "kanin", "kaniner")} som
+                        finns kvar? Vuxna kaniner behöver ändå vikt eller Ej
+                        vägd.
                       </span>
                       <button
                         type="button"
                         className={`sb-btn ${styles.btn}`}
-                        onClick={markRest}
+                        onClick={() => {
+                          markRows(unanswered, "kvar");
+                          setAskRest(false);
+                        }}
                       >
                         Ja, markera
                       </button>

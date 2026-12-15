@@ -128,6 +128,24 @@ def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False):
     """
     from blueprints.individuals import _validate_sale  # pylint: disable=import-outside-toplevel  # it imports utils
 
+    litter = (
+        Breeding.select(Breeding.birth_date, Herd.herd)
+        .join(Herd)
+        .where(
+            Breeding.mother == rabbit,  # a doe kindles where she stands; a buck may sire one elsewhere before his sale
+            Breeding.breeding_herd_id != to_herd,
+            Breeding.birth_date > sale_date,
+        )
+        .order_by(Breeding.birth_date.desc(), Breeding.id.desc())
+        .first()
+    )
+    if litter:
+        born = sv_date(litter.birth_date)
+        return (
+            f"{rabbit.number} fick en kull i {litter.breeding_herd_id.herd} den {born}. "
+            f"Säljdatumet kan tidigast vara {born}."
+        )
+
     individual = rabbit.as_dict()
     if later:
         day = sale_date.isoformat()

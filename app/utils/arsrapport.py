@@ -5369,7 +5369,7 @@ def _save_litter_if_waiting(herd, round_, access, actor, fields, saved, item):
     father = litter_father(herd, fields["father_id"])
     check_litter_date_and_counts(round_.report_year, birth, fields["litter_size"], fields["litter_size6w"])
     mating = open_mating(herd, mother.id, father.id, birth) if mother else None
-    check_litter_breeding_dates(mother, father, birth, fields["litter_size"], mating)
+    check_litter_breeding_dates(mother, father, birth, fields["litter_size"], mating, herd.id)
     if saved is None:
         saved = PendingLitter.create(herd=herd, round=round_, **fields, created_by=actor.id)
     else:

@@ -551,6 +551,7 @@ def _resolve_litter(litter, may, scope, litter_size, litter_size6w, paper_number
         mother=mother,
         father=father,
         litter_size=litter_size,
+        breeding_herd_id=herd.id,
         exclude_breeding_id=mating.id if mating is not None else None,
         new_litter=True,
     )
@@ -600,6 +601,7 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
         mother=mother_now,
         father=father_now,
         litter_size=litter_size,
+        breeding_herd_id=herd.id,
         exclude_breeding_id=mating.id if mating is not None else None,
         new_litter=True,
     )
