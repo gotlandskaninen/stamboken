@@ -1,4 +1,5 @@
 import Link from "next/link";
+import sv from "../../../../../../messages/sv.json";
 
 import { fetchApi } from "@/lib/api";
 import { TyckTillLink } from "@/components/tyck-till/TyckTillDialog.client";
@@ -6,13 +7,14 @@ import { TyckTillLink } from "@/components/tyck-till/TyckTillDialog.client";
 interface VerificationResponse {
   verified: boolean;
   certificate_type: string;
-  individual_name: string;
-  individual_number: string;
+  individual_name: string | null;
+  individual_number: string | null;
   genebank: string;
   // null once a paper certificate has replaced the digital one, or the number was lost (ADR-0019)
   digital_certificate: number | null;
   issued_at: string;
   is_current: boolean;
+  revoked_at: string | null;
   replaced_by_date: string | null;
   // The issuer's full name when she chose it, else her role (stamboken #6)
   attested_by: string;
@@ -94,6 +96,25 @@ export default async function VerifieraPage({
         <footer className="vf-foot">
           Ett äkta digitalt intyg har alltid en QR-kod som leder till
           gotlandskaninen.se. <TyckTillLink />
+        </footer>
+      </>
+    );
+  }
+
+  if (data.revoked_at) {
+    return (
+      <>
+        <main className="vf-body">
+          <h1>{sv.individual.registration.revoked}</h1>
+          <p className="sub">
+            {sv.individual.registration.revokedDate.replace(
+              "{{datum}}",
+              svDate(data.revoked_at),
+            )}
+          </p>
+        </main>
+        <footer className="vf-foot">
+          <TyckTillLink />
         </footer>
       </>
     );

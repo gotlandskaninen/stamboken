@@ -43,6 +43,10 @@ import { IdentitySection } from "@/components/individual/IdentitySection";
 import { PedigreeSection } from "@/components/individual/PedigreeSection";
 import { HealthSection } from "@/components/individual/HealthSection";
 import { HerdHistorySection } from "@/components/individual/HerdHistorySection";
+import {
+  RegistrationBox,
+  type RegistrationStatus,
+} from "@/components/individual/RegistrationBox";
 import { NotesSection } from "@/components/individual/NotesSection";
 import { PaperCertificate } from "@/components/individual/PaperCertificate";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
@@ -291,6 +295,7 @@ interface Props {
   individual: Individual;
   pedigree?: PedigreeNode | null;
   history: HerdTrackingHistory | null;
+  registration?: RegistrationStatus | null;
   auditEntries?: AuditLogEntry[];
   withoutPhoto?: WithoutPhotoNote | null;
   hasPaperCertificate?: boolean;
@@ -301,6 +306,7 @@ export function IndividualDetail({
   individual,
   pedigree,
   history,
+  registration,
   auditEntries = [],
   withoutPhoto = null,
   hasPaperCertificate = false,
@@ -923,6 +929,12 @@ export function IndividualDetail({
                   setCorrectionOpen(true);
                 }}
               />
+              {registration && (
+                <RegistrationBox
+                  individual={individual}
+                  status={registration}
+                />
+              )}
               {individual.number && hasPaperCertificate && (
                 <PaperCertificate number={individual.number} />
               )}

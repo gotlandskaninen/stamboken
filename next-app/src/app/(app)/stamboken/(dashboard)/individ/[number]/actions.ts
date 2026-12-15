@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Mode } from "@/lib/mode";
 import type { GenebankHerd } from "@/utils/saleRules";
@@ -160,7 +161,28 @@ export async function undoHerdTrackingOperation(
   }
 }
 
-type SexActionResult = { success: true } | { success: false; error: string };
+type ActionResult = { success: true } | { success: false; error: string };
+
+export async function undoRegistration(
+  individualId: number,
+  body: { number: string; reason?: string },
+  env: Mode,
+): Promise<ActionResult> {
+  try {
+    await fetchApi(`/v2/individual/${individualId}/undo-registration`, {
+      method: "POST",
+      expectedMode: env,
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    if (e instanceof ApiError) return { success: false, error: e.detail };
+    console.error("undoRegistration failed", individualId, e);
+    return { success: false, error: "unexpected_error" };
+  }
+  revalidatePath(`/stamboken/individ/${body.number}`);
+  revalidatePath("/stamboken/min-besattning");
+  redirect("/stamboken/min-besattning");
+}
 
 async function sexAction(
   number: string,
@@ -173,7 +195,7 @@ async function sexAction(
     expectedMode?: Mode;
     timeout?: number;
   } = {},
-): Promise<SexActionResult> {
+): Promise<ActionResult> {
   const {
     url = `/v2/individual/${encodeURIComponent(number)}/kon${path}`,
     method = "POST",
@@ -209,7 +231,7 @@ export async function requestSexChange(
   id: number,
   sex: "female" | "male",
   expectedMode: Mode,
-): Promise<SexActionResult> {
+): Promise<ActionResult> {
   return sexAction(number, "", { id, sex }, "requestSexChange", {
     expectedMode,
   });
@@ -219,7 +241,7 @@ export async function requestSexChange(
 export async function updateCertificate(
   number: string,
   expectedMode: Mode,
-): Promise<SexActionResult> {
+): Promise<ActionResult> {
   const url = `/v2/certificates/update/${encodeURIComponent(number)}`;
   return sexAction(number, "", {}, "updateCertificate", {
     url,
@@ -235,7 +257,7 @@ export async function correctCertificate(
   number: string,
   token: string, // the certificate the page showed: a renumber or a second click replaces nothing
   expectedMode: Mode,
-): Promise<SexActionResult> {
+): Promise<ActionResult> {
   const url = `/v2/certificates/correct/${encodeURIComponent(number)}`;
   const body = { verification_token: token };
   const result = await sexAction(number, "", body, "correctCertificate", {
@@ -253,7 +275,7 @@ export async function issueCertificate(
   number: string,
   id: number, // the rabbit the page showed: a number can move to another one
   expectedMode: Mode,
-): Promise<SexActionResult> {
+): Promise<ActionResult> {
   const url = `/v2/certificates/issue/${encodeURIComponent(number)}`;
   const result = await sexAction(number, "", { id }, "issueCertificate", {
     url,
@@ -272,7 +294,7 @@ export async function decideSexChange(
   approve: boolean,
   reason: string | undefined,
   expectedMode: Mode,
-): Promise<SexActionResult> {
+): Promise<ActionResult> {
   const body = approve ? { approve } : { approve, reason };
   return sexAction(number, `/${itemId}`, body, "decideSexChange", {
     expectedMode,

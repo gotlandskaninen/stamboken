@@ -288,6 +288,23 @@
     "birthAlreadyRegistered": "Geburt bereits registriert"
   },
   "individual": {
+    "registration": {
+      "title": "Registrierung",
+      "until": "Ist bei der Registrierung ein Fehler passiert? Bis einschließlich {{datum}} kannst du sie rückgängig machen oder korrigieren.",
+      "withReason": "Du kannst die Registrierung rückgängig machen oder korrigieren, wenn du einen Grund angibst.",
+      "undo": "Rückgängig machen",
+      "correct": "Rückgängig machen und korrigieren",
+      "confirmTitle": "Registrierung rückgängig machen?",
+      "removeRabbit": "Das Kaninchen {{number}} wird aus dem Zuchtbuch entfernt. Seine Individualnummer wird wieder frei.",
+      "releasePaper": "Die Papierbescheinigung kann erneut registriert werden.",
+      "revokeDigital": "Die digitale Bescheinigung Nr. {{number}} wird widerrufen.",
+      "keepRoster": "Der Wurf bleibt bestehen. Der Platz in der Wurfliste wird mit derselben Individualnummer wieder frei.",
+      "litterOutcome": "Ein bei einer Registrierung angelegter Wurf wird entfernt, wenn er leer und unverändert ist. Ein Wurf, der vor den Registrierungen bestand, bleibt erhalten, ebenso ein Wurf mit weiteren Kaninchen, Einträgen in der Wurfliste oder späteren Änderungen. Eine zu einer Paarung eingetragene Geburt wird nur rückgängig gemacht, wenn sie unverändert und der Wurf leer ist.",
+      "reason": "Grund",
+      "failed": "Die Registrierung konnte nicht rückgängig gemacht werden. Bitte versuche es erneut.",
+      "revoked": "Die Bescheinigung wurde widerrufen.",
+      "revokedDate": "Die Registrierung wurde am {{datum}} rückgängig gemacht."
+    },
     "history": {
       "undoSale": "Verkauf rückgängig machen",
       "undone": "Der Verkauf wurde rückgängig gemacht.",

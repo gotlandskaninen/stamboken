@@ -290,6 +290,23 @@
     "litterChipTooltip": "Kullens nummer i besättningen det året — ingår i ungarnas individnummer."
   },
   "individual": {
+    "registration": {
+      "title": "Registreringen",
+      "until": "Registrerade du fel? Du kan ångra eller rätta till och med {{datum}}.",
+      "withReason": "Du kan ångra eller rätta registreringen om du anger en anledning.",
+      "undo": "Ångra",
+      "correct": "Ångra och rätta",
+      "confirmTitle": "Ångra registreringen?",
+      "removeRabbit": "Kaninen {{number}} tas bort ur stamboken. Individnumret blir ledigt igen.",
+      "releasePaper": "Pappersintyget kan registreras igen.",
+      "revokeDigital": "Det digitala intyget nr {{number}} återkallas.",
+      "keepRoster": "Kullen står kvar. Raden i kullistan blir ledig igen med samma individnummer.",
+      "litterOutcome": "En kull som skapades genom en registrering tas bort om den är tom och oförändrad. En kull som fanns före registreringarna står kvar, liksom en kull med andra kaniner, rader i kullistan eller senare ändringar. En födsel som registrerades på en parning ångras bara om den är oförändrad och kullen är tom.",
+      "reason": "Anledning",
+      "failed": "Det gick inte att ångra registreringen. Försök igen.",
+      "revoked": "Intyget är återkallat.",
+      "revokedDate": "Registreringen ångrades {{datum}}."
+    },
     "history": {
       "undoSale": "Ångra försäljning",
       "undone": "Försäljningen är ångrad.",
