@@ -3831,13 +3831,18 @@ def update_breeding(form, user_uuid):
                     exclude_breeding_id=stored.id,
                     litter_size=stored.litter_size,
                     include_parent_roles=False,
+                    new_litter=locked_birth is None and stored.birth_date is not None,
                 )
                 if date_errors and (
                     user.is_admin or (user.is_manager and stored.breeding_herd_id.genebank_id in user.is_manager)
                 ):
                     # Admins and genebank managers may correct historical rows that no
                     # longer satisfy today's rules — same bypass as register_breeding.
-                    date_warnings += date_errors
+                    for error in date_errors:
+                        if isinstance(error, ParentDeathMessage):
+                            errors.append(error)  # a first birth date registers a new litter
+                        else:
+                            date_warnings.append(error)
                 else:
                     errors += date_errors
             if errors:

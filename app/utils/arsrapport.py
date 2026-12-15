@@ -4871,7 +4871,7 @@ def _litter_refused(exc):
     if exc.envelope.get("code") == "parent_death":
         return ArsrapportError(
             422,
-            message + " Stämmer inte dödsdatumet? Tryck Hittar du inte modern eller fadern? "
+            message + " Stämmer inte dödsdatumet? Tryck på ”Hittar du inte modern eller fadern?” "
             "och skriv det till genbanksansvarig.",
         )
     if message == "Forbidden":
@@ -4974,7 +4974,6 @@ MISSING_PARENT_REASONS = {
     "finns_inte": "Föräldern finns inte i Stamboken och jag har inget intyg",
     "annat": "Annat",
 }
-MISSING_PARENT_REF = "arsrapport_foralder"
 
 
 def report_missing_parent(herd, round_, access, user, *, number, reason, text):
@@ -5004,20 +5003,19 @@ def report_missing_parent(herd, round_, access, user, *, number, reason, text):
 
     with DB_PROXY.atomic():
         round_ = _lock_round(round_)
+        on = require_round_open(herd, round_, access)
         lock_report(round_, herd)
-        code = access.code
-        if code is not None:
-            require_valid_code(code.id, herd, lock=True)
-        require_open(round_, herd, access, today())
+        _recheck_access(access, user, herd, on)
+        if access.item is not None:
+            raise ArsrapportError(409, "Pappersrapporten skickar inga sådana ärenden.")
         existing = list(
             InboxItem.select(InboxItem.id, InboxItem.ref_data).where(
                 InboxItem.herd == herd,
-                InboxItem.ref_type == MISSING_PARENT_REF,
-                InboxItem.ref_data.contains({"year": year}),
+                InboxItem.ref_data.contains({inbox.MISSING_PARENT: {"year": year}}),
             )
         )
         for item in existing:
-            if item.ref_data["number"] == number:
+            if item.ref_data[inbox.MISSING_PARENT]["number"] == number:
                 raise ArsrapportError(
                     409, f"Du har redan skickat det här till genbanksansvarig (ärende {item.id}).", field="number"
                 )
@@ -5027,6 +5025,7 @@ def report_missing_parent(herd, round_, access, user, *, number, reason, text):
                 "Du har redan skickat fem sådana ärenden för den här rapporten. "
                 "Skriv i rapportens meddelande i stället.",
             )
+        code = access.code
         detail = {"via": user.username, "access_code_id": code.id} if code else {}
         item, _ = inbox.create_upload(
             None if code else user,
@@ -5034,13 +5033,10 @@ def report_missing_parent(herd, round_, access, user, *, number, reason, text):
             message,
             [],
             kind="meddelande",
-            ref_type=MISSING_PARENT_REF,
+            ref_data={inbox.MISSING_PARENT: {"number": number, "year": year, "reason": reason}},
             member=code.member_id if code else resolve_own_membership(user),
             **detail,
         )
-        InboxItem.update(ref_data={"number": number, "year": year, "reason": reason}).where(
-            InboxItem.id == item.id
-        ).execute()
     return {"id": item.id}
 
 

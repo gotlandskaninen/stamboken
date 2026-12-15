@@ -87,7 +87,7 @@ class TestAddLitter(LitterApiTest):
         self.assertEqual(
             response.get_json()["detail"],
             "Modern är registrerad som död den 3 mars 2025, före kullens födelse. Stämmer inte dödsdatumet? "
-            "Tryck Hittar du inte modern eller fadern? och skriv det till genbanksansvarig.",
+            "Tryck på ”Hittar du inte modern eller fadern?” och skriv det till genbanksansvarig.",
         )
         self.assertEqual(next(row["death_date"] for row in mothers if row["id"] == self.doe.id), "2025-03-03")
 
@@ -319,24 +319,69 @@ class TestMissingParent(LitterApiTest):
             "Årsrapport 2025, kull: hittar inte föräldern G9002-1001 i Stamboken. "
             "Skäl: Jag har anmält köpet, men föräldern syns inte i listan. Far till majkullen.",
         )
-        self.assertEqual(item.ref_type, "arsrapport_foralder")
-        self.assertEqual(item.ref_data, {"number": "G9002-1001", "year": 2025, "reason": "kop_syns_inte"})
         self.assertFalse(item.documents.exists())
         self.assertEqual(self.litters(), 0)
         return item
 
     def test_owner_reports_a_missing_parent(self):
         db.Member.update(user=self.owner).where(db.Member.id == self.member.id).execute()
-        self.login("owner")
+        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
+        self.login("agare@example.org")
         item = self.sent_item()
         self.assertEqual((item.sender_user_id, item.member_id), (self.owner.id, self.member.id))
+        self.assertEqual(inbox.reply_recipient(item), ("user", self.owner.id))
+        self.assertIsNone(item.ref_type)
+        self.assertEqual(item.ref_data, {"foralder": {"number": "G9002-1001", "year": 2025, "reason": "kop_syns_inte"}})
 
     def test_link_reports_a_missing_parent_as_its_member(self):
         self.open_link()
         item = self.sent_item()
         self.assertEqual((item.sender_user_id, item.member_id), (None, self.member.id))
+        self.assertEqual(inbox.reply_recipient(item), ("member", self.member.id))
         event = item.events.get()
         self.assertEqual(event.detail, {"documents": 0, "via": "länk G9001/2025", "access_code_id": self.code.id})
+
+    def test_an_unverified_email_message_cannot_be_answered_via_its_matched_member(self):
+        item = db.InboxItem.create(
+            kind="meddelande", sender_address=self.member.email, sender_authenticated=False, member=self.member
+        )
+        self.assertIsNone(inbox.sender_recipient(item))
+
+    def test_the_handler_can_save_a_certificate_from_a_reply(self):
+        self.open_link()
+        item = self.sent_item()
+        inbox.take(item, self.manager, over=False)
+        document = db.InboxDocument.create(item=item, mime="image/jpeg", sha256="a" * 64)
+        inbox.add_answer(item, {"documents": [document.id]})
+        inbox.require_saving(item, document, self.manager)
+
+    def test_access_revoked_after_the_route_check_creates_no_item(self):
+        self.owner.remove_role("owner", self.h.id)
+        db.Member.update(user=self.owner).where(db.Member.id == self.member.id).execute()
+        self.login("owner")
+        lock_report = arsrapport.lock_report
+
+        def lock_after_revocation(round_, herd):
+            db.Member.update(user=None).where(db.Member.id == self.member.id).execute()
+            lock_report(round_, herd)
+
+        with mock.patch.object(arsrapport, "lock_report", side_effect=lock_after_revocation) as locked:
+            response = self.send()
+        locked.assert_called_once()
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
+
+    def test_a_paper_report_cannot_send_a_missing_parent(self):
+        item, _ = inbox.create_upload(self.owner, self.h, None, [])
+        db.InboxDocument.create(item=item, mime="image/jpeg", sha256="a" * 64, doc_type="arsblankett")
+        inbox.take(item, self.helper, over=False)
+        self.login("hjalp")
+        response = self.api("POST", f"{REPORT}/kull/foralder?post={item.id}", number="G1-211A", reason="finns_inte")
+        self.assertEqual(
+            (response.status_code, response.get_json().get("detail")),
+            (409, "Pappersrapporten skickar inga sådana ärenden."),
+        )
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
 
     def test_invalid_missing_parent_fields_are_refused(self):
         self.login("owner")

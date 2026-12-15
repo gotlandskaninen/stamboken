@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -198,36 +199,81 @@ describe("LitterDialog", () => {
     expect(screen.getByRole("alert").textContent).toBe("Välj modern.");
   });
 
-  it("finds an unlisted father by full number and saves the selected father", async () => {
-    const old = {
-      id: 9,
-      number: "G9002-1001",
-      name: "Pelle",
-      birth_date: "2010-05-01",
-    };
-    const loadFathers = vi.fn((number?: string) =>
-      ok({
-        hanar: number ? [old] : [{ id: 3, number: "G9001-3", name: "Hane" }],
-      }),
-    );
-    const p = setup({ loadFathers });
-    await fill();
-    const far = screen.getByRole("combobox", { name: "Far" });
-    fireEvent.focus(far);
-    fireEvent.change(far, { target: { value: " g9002-1001 " } });
-    fireEvent.click(
-      await screen.findByRole("option", {
-        name: "G9002-1001 – Pelle (f. 2010)",
-      }),
-    );
-    expect(loadFathers.mock.calls).toEqual([[], ["g9002-1001"]]);
-    fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
-    await waitFor(() =>
-      expect(p.add).toHaveBeenCalledWith(
-        expect.objectContaining({ father_id: 9 }),
-      ),
-    );
-  });
+  it.each(["G9002-1001", "G1-211A"])(
+    "finds an unlisted father by full number %s and saves the selected father",
+    async (number) => {
+      const old = {
+        id: 9,
+        number,
+        name: "Pelle",
+        birth_date: "2010-05-01",
+      };
+      const loadFathers = vi.fn((number?: string) =>
+        ok({
+          hanar: number ? [old] : [{ id: 3, number: "G9001-3", name: "Hane" }],
+        }),
+      );
+      const p = setup({ loadFathers });
+      await fill();
+      const far = screen.getByRole("combobox", { name: "Far" });
+      fireEvent.focus(far);
+      fireEvent.change(far, { target: { value: ` ${number.toLowerCase()} ` } });
+      fireEvent.click(
+        await screen.findByRole("option", {
+          name: `${number} – Pelle (f. 2010)`,
+        }),
+      );
+      expect(loadFathers.mock.calls).toEqual([[], [number.toLowerCase()]]);
+      fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+      await waitFor(() =>
+        expect(p.add).toHaveBeenCalledWith(
+          expect.objectContaining({ father_id: 9 }),
+        ),
+      );
+    },
+  );
+
+  it.each(["server", "network"])(
+    "shows a %s lookup failure and retries the same number",
+    async (failure) => {
+      const lookup = Promise.withResolvers<{ ok: false }>();
+      const otherNumber = Promise.withResolvers<never>();
+      const retry = Promise.withResolvers<{ ok: true; data: { hanar: [] } }>();
+      const loadFathers = vi
+        .fn()
+        .mockImplementationOnce(() => ok({ hanar: [] }))
+        .mockReturnValueOnce(lookup.promise)
+        .mockReturnValueOnce(otherNumber.promise)
+        .mockReturnValueOnce(retry.promise);
+      setup({ loadFathers });
+      await screen.findByRole("option", { name: "G9001-1" });
+      const far = screen.getByRole("combobox", { name: "Far" });
+      fireEvent.focus(far);
+      fireEvent.change(far, { target: { value: "G1-211" } });
+      await waitFor(() => expect(loadFathers).toHaveBeenCalledWith("G1-211"));
+      expect(screen.getByText("Söker …")).toBeTruthy();
+      if (failure === "server") lookup.resolve({ ok: false });
+      else lookup.reject(new Error("offline"));
+      expect(
+        await screen.findByText("Det gick inte att söka. Skriv numret igen."),
+      ).toBeTruthy();
+      fireEvent.change(far, { target: { value: "G1-" } });
+      expect(screen.getByText("Ingen hane matchar")).toBeTruthy();
+      fireEvent.change(far, { target: { value: "G1-212" } });
+      await waitFor(() => expect(loadFathers).toHaveBeenCalledWith("G1-212"));
+      fireEvent.change(far, { target: { value: "G1-211" } });
+      await act(async () => otherNumber.reject(new Error("offline")));
+      expect(screen.getByText("Söker …")).toBeTruthy();
+      retry.resolve({ ok: true, data: { hanar: [] } });
+      expect(await screen.findByText("Ingen hane matchar")).toBeTruthy();
+      expect(loadFathers.mock.calls).toEqual([
+        [],
+        ["G1-211"],
+        ["G1-212"],
+        ["G1-211"],
+      ]);
+    },
+  );
 
   it("sends a missing parent to the manager without saving a litter", async () => {
     const reportParent = vi.fn(() => ok({ id: 12 }));

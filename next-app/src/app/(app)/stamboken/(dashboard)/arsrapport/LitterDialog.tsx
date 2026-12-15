@@ -149,6 +149,7 @@ function MissingParentForm({
           Förälderns nummer
           <input
             className={styles.field}
+            style={{ width: "100%" }}
             name="number"
             required
             maxLength={32}
@@ -175,6 +176,7 @@ function MissingParentForm({
           {reason !== "annat" && " (frivilligt)"}
           <input
             className={styles.field}
+            style={{ width: "100%" }}
             name="text"
             required={reason === "annat"}
             maxLength={300}
@@ -215,7 +217,8 @@ function Body({
   const [mother, setMother] = React.useState("");
   const [father, setFather] = React.useState<Father | null>(null);
   const [fatherText, setFatherText] = React.useState("");
-  const searched = React.useRef(new Set<string>());
+  const [unmatchedNumbers, setUnmatchedNumbers] = React.useState<string[]>([]);
+  const [lookupFailed, setLookupFailed] = React.useState(false);
   const [showMissingParent, setShowMissingParent] = React.useState(false);
   const [born, setBorn] = React.useState("");
   const [size, setSize] = React.useState("");
@@ -233,32 +236,36 @@ function Body({
     () => loadFathers().then((r) => (r.ok ? { ...r, data: r.data.hanar } : r)),
     "Hanarna",
   );
+  const number = fatherText.toUpperCase();
+  const needsLookup =
+    Array.isArray(fathers) &&
+    /^[A-Za-z]+\d*-\d+[A-Za-z]?$/.test(fatherText) &&
+    !fathers.some((f) => f.number === number) &&
+    !unmatchedNumbers.includes(number);
   React.useEffect(() => {
-    const number = fatherText.toUpperCase();
-    if (
-      !Array.isArray(fathers) ||
-      !/^[A-Za-z]+\d*-\d+$/.test(fatherText) ||
-      fathers.some((f) => f.number === number) ||
-      searched.current.has(number)
-    )
-      return;
+    if (!needsLookup || lookupFailed) return;
+    let active = true;
     const timer = setTimeout(async () => {
-      searched.current.add(number);
       try {
         const result = await loadFathers(fatherText);
+        if (!active) return;
         if (!result.ok) {
-          searched.current.delete(number);
+          setLookupFailed(true);
           return;
         }
         const [match] = result.data.hanar;
         if (match)
           setFathers((list) => (Array.isArray(list) ? [...list, match] : list));
+        else setUnmatchedNumbers((previous) => [...previous, number]);
       } catch {
-        searched.current.delete(number); // allow a new search after a network failure
+        if (active) setLookupFailed(true);
       }
     }, 250);
-    return () => clearTimeout(timer);
-  }, [fatherText, fathers, loadFathers, setFathers]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [fatherText, number, needsLookup, lookupFailed, loadFathers, setFathers]);
 
   const born6 = size6w.trim() === "" ? null : toInt(size6w);
   const total = toInt(size);
@@ -424,15 +431,22 @@ function Body({
               options={Array.isArray(fathers) ? fathers : []}
               value={father}
               onChange={(_, f) => setFather(f)}
-              onInputChange={(_, text, reason) =>
-                setFatherText(reason === "input" ? text.trim() : "")
-              }
+              onInputChange={(_, text, reason) => {
+                setFatherText(reason === "input" ? text.trim() : "");
+                setLookupFailed(false);
+              }}
               filterOptions={filterFathers}
               getOptionLabel={parentLabel}
               isOptionEqualToValue={(a, b) => a.id === b.id}
               loading={fathers === null}
               loadingText="Hämtar hanar …"
-              noOptionsText="Ingen hane matchar"
+              noOptionsText={
+                !needsLookup
+                  ? "Ingen hane matchar"
+                  : lookupFailed
+                    ? "Det gick inte att söka. Skriv numret igen."
+                    : "Söker …"
+              }
               renderInput={(params) => <TextField {...params} label="Far" />}
             />
             {fathers && !Array.isArray(fathers) && (

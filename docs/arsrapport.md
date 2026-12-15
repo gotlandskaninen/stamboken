@@ -116,16 +116,17 @@ helt nummer som inte står i listan. En länk når som förut bara besättningen
 
 Länken "Hittar du inte modern eller fadern?" i kulldialogen visar först vägen in i Stamboken (Anmäl köpet,
 Lägg till kanin från intyget) och sedan ett formulär. `POST …/kull/foralder` med `{number, reason, text}`
-skapar ett textärende i kön (`kind` `meddelande`, `ref_type` `arsrapport_foralder`, `ref_data` med numret,
-året och skälet), under rapportens lås och bara medan rapporten kan ändras. Skälet är `kop_syns_inte`,
+skapar ett textärende i kön (`kind` `meddelande`, med numret, året och skälet i `ref_data.foralder`),
+under rapportens lås medan rundan är öppen för den som anmäler via konto eller rapportlänk. Skälet är `kop_syns_inte`,
 `finns_inte` eller `annat`, och `annat` kräver en text. Samma nummer två gånger för samma rapportår ger
 409 med ärendets nummer, och en besättning kan skicka högst fem sådana ärenden per rapportår. Kullen
 sparas inte, och rapporten kan skickas utan den.
 
 En ny kull nekas om modern dog före kullens födelse eller fadern mer än `MAX_GESTATION_DAYS` dagar före
 (`validate_breeding_dates(..., new_litter=True)`; Jonas 2026-12-15). Kontrollen gäller bara när en kull
-skapas (RegisterLitter, registreringen och Min besättnings födelse-route), inte när en befintlig kull
-ändras eller i legacy-vägarna. I årsrapporten pekar texten på "Hittar du inte modern eller fadern?", och
+skapas via RegisterLitter, registreringen eller Min besättnings födelse-route, och när en öppen parning
+får sitt första födelsedatum via `update_breeding`. En befintlig kull kan fortfarande rättas.
+I årsrapporten pekar texten på "Hittar du inte modern eller fadern?", och
 morväljaren döljer en mor som dog före det ifyllda födelsedatumet.
 
 ## Dödsfall

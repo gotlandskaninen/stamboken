@@ -93,6 +93,24 @@ class TestRegisterLitter(LitterTest):
         )
         self.assertEqual(self.add(born=died + timedelta(days=10)).father_id, self.buck.id)
 
+    def test_setting_an_open_matings_birth_date_refuses_a_mother_who_died_before_birth(self):
+        mating = db.Breeding.create(
+            breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN - timedelta(days=31)
+        )
+        self.doe.death_date = BORN - timedelta(days=1)
+        self.doe.save()
+        for user in (self.owner, self.manager):
+            with self.subTest(user=user.id):
+                result = da.update_breeding({"id": mating.id, "birth_date": str(BORN)}, user.uuid)
+                self.assertEqual(
+                    result,
+                    {
+                        "status": "error",
+                        "message": "Modern är registrerad som död den 9 maj 2025, före kullens födelse.",
+                    },
+                )
+                self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
+
     def test_existing_litter_can_be_edited_after_a_mothers_death_date_is_recorded(self):
         litter = self.add()
         self.doe.death_date = BORN - timedelta(days=2)
