@@ -159,12 +159,25 @@ export interface LitterBody {
   litter_size6w: number | null;
 }
 
+export interface MissingParentBody {
+  number: string;
+  reason: "kop_syns_inte" | "finns_inte" | "annat";
+  text: string;
+}
+
+export function fathersPath(number?: string) {
+  return number === undefined
+    ? "/hanar"
+    : `/hanar?nummer=${encodeURIComponent(number)}`;
+}
+
 // A father of the picker: the genebank's living males, and nothing else about them.
 export interface Father {
   id: number;
   number: string;
   name: string | null;
   birth_date?: string | null; // #541: the picker shows the year, so an old rabbit is seen as one
+  death_date?: string | null;
 }
 
 // The pickers' text: number, name and birth year (#541).

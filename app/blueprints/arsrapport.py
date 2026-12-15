@@ -559,6 +559,26 @@ def add_litter(herd, year):
     return jsonify(litter), 201
 
 
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kull/foralder", methods=["POST"])
+@report_actor_required
+def report_missing_parent(herd, year):
+    herd, round_, access = _report_target(herd, year)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise ArsrapportError(400, "Skicka meddelandet som JSON.")
+    return jsonify(
+        arsrapport.report_missing_parent(
+            herd,
+            round_,
+            access,
+            _actor(access),
+            number=body.get("number"),
+            reason=body.get("reason"),
+            text=body.get("text", ""),
+        )
+    )
+
+
 # [Next.js] A litter's counts, confirmed (the 6-week count) or changed; the dialog's "Ja, ändra den" after samma_kull.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kull/<int:breeding_id>", methods=["PATCH"])
 @report_actor_required
@@ -580,7 +600,7 @@ def litter_mothers(herd, year):
 @report_actor_required
 def litter_fathers(herd, year):
     herd, _, _ = _report_target(herd, year)
-    return jsonify({"hanar": arsrapport.report_fathers(herd, year)})
+    return jsonify({"hanar": arsrapport.report_fathers(herd, year, request.args.get("nummer"))})
 
 
 # [Next.js] "I tid" for a submitted report: body {on_time: true | false | null}; the genebank's manager or admin.

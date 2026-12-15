@@ -462,6 +462,7 @@ def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
         father=father,
         litter_size=litter_size,
         exclude_breeding_id=mating.id if mating is not None else None,
+        new_litter=True,
     )
     if errors:
         raise RosterActionError(400, "Bad Request", " ".join(errors))
@@ -504,6 +505,7 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
         father=father_now,
         litter_size=litter_size,
         exclude_breeding_id=mating.id if mating is not None else None,
+        new_litter=True,
     )
     if errors:
         raise RosterActionError(400, "Bad Request", " ".join(errors))

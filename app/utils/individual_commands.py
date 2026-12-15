@@ -1370,9 +1370,13 @@ class RegisterLitter(PolicyCommand):
             father=Individual.get_by_id(self.father_id),
             litter_size=self.litter_size,
             exclude_breeding_id=self.mating_id,
+            new_litter=True,
         )
         if errors:
-            raise IndividualRefused(" ".join(errors))
+            message = " ".join(errors)
+            if any(isinstance(error, data_access.ParentDeathMessage) for error in errors):
+                raise IndividualRefused(envelope={"status": "error", "message": message, "code": "parent_death"})
+            raise IndividualRefused(message)
 
     def apply(self, ctx):
         preliminary = self.litter_size6w is None

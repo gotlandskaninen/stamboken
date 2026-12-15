@@ -7,6 +7,7 @@ import type { ActionResult } from "../inkorg/actions";
 import { reportYears, type QueueList, type RoundRow } from "../inkorg/lib";
 import {
   SUBMIT_TIMEOUT_MS,
+  fathersPath,
   todayStockholm,
   type Completion,
   type DraftData,
@@ -14,6 +15,7 @@ import {
   type Litter,
   type LitterBody,
   type Matrikel,
+  type MissingParentBody,
   type PurchaseBody,
   type PurchaseRabbit,
   type PurchaseRequestBody,
@@ -42,7 +44,8 @@ function path(herd: string, year: number, tail: string, post?: number) {
     return null;
   if (post !== undefined && !(Number.isSafeInteger(post) && post > 0))
     return null;
-  const q = post === undefined ? "" : `?post=${post}`;
+  const q =
+    post === undefined ? "" : `${tail.includes("?") ? "&" : "?"}post=${post}`;
   return `/v2/arsrapport/besattning/${herd}/${year}${tail}${q}`;
 }
 
@@ -406,12 +409,28 @@ export async function getFathers(
   year: number,
   env: Mode,
   post?: number,
+  number?: string,
 ) {
   return call<{ hanar: Father[] }>(
     env,
-    path(herd, year, "/hanar", post),
+    path(herd, year, fathersPath(number), post),
     "GET",
     undefined,
+  );
+}
+
+export async function reportMissingParent(
+  herd: string,
+  year: number,
+  body: MissingParentBody,
+  env: Mode,
+  post?: number,
+) {
+  return call<{ id: number }>(
+    env,
+    path(herd, year, "/kull/foralder", post),
+    "POST",
+    body,
   );
 }
 
