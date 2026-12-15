@@ -1065,6 +1065,24 @@ class TestReplyToReportReceipt(GmailTest):
         (event,) = self.reply_to(item, row, "Fel kanin.")
         self.assertEqual(event.detail["sender_user"], self.owner.id)
 
+    def test_an_accounts_reply_is_its_own_when_the_holder_shares_the_address_and_leaves_the_wait_alone(self):
+        db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()
+        self.holder(self.herds[0], address=SENDER)  # the herd's main member has the same address
+        item = self.notice()
+        db.InboxItem.update(state="vantar_uppfodare").where(db.InboxItem.id == item.id).execute()
+        purchase_notice.receipt_for(item, 0, SimpleNamespace(code=None), db.User.get_by_id(self.owner.id))
+        (row,) = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto")
+        (event,) = self.reply_to(item, row, "Fel kanin.")
+        self.assertEqual((event.detail["sender_user"], event.detail.get("uploader")), (self.owner.id, True))
+        self.assertNotIn("sender_member", event.detail)
+        self.assertEqual(db.InboxItem.get_by_id(item.id).state, "vantar_uppfodare")  # the seller's answer is awaited
+
+    def test_a_closed_notice_without_documents_is_purged_with_its_text_answers(self):
+        item = self.notice()
+        db.InboxItem.update(state="klar", closed_at=inbox.now()).where(db.InboxItem.id == item.id).execute()
+        later = inbox.now() + inbox.months(purge.MESSAGE_MONTHS + 1)
+        self.assertEqual(purge.purge_messages(later), 1)
+
     def test_a_reply_from_the_members_earlier_address_lands_on_the_notice(self):
         member = self.holder(self.herds[0], address="ny@example.org")
         item = self.notice(member)

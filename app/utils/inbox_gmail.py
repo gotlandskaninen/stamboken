@@ -593,8 +593,19 @@ def _reply_sender(msg, sender, item, mailed=None):
     shared address.
     """
     found = _reply_identity(msg, sender, item, mailed)
-    if found is None or "uploader" in found or mailed is None or mailed != inbox.sender_recipient(item):
+    if found is None or "uploader" in found or mailed is None:
         return found
+    receipt = MailMessage.select().where(  # the report's receipt (#543) to a case that has no sender of its own
+        (MailMessage.kind == "inlasning.kvitto")
+        & (MailMessage.ref_type == "inbox_item")
+        & (MailMessage.ref_id == item.id)
+        & (MailMessage.recipient_kind == mailed[0])
+        & (MailMessage.recipient_id == mailed[1])
+    )
+    if mailed != inbox.sender_recipient(item) and not receipt.exists():
+        return found
+    if mailed[0] == "user" and found.get("sender_user") == mailed[1]:
+        return {**found, "uploader": True}
     if mailed[0] == "inbox_sender" and sender == _normalize(item.sender_address):
         return {**found, "uploader": True}
     if mailed[0] == "member" and found.get("sender_member") == item.member_id:
@@ -612,6 +623,10 @@ def _reply_identity(msg, sender, item, mailed):
     # Mina inskick shows them (`uploader`). An address alone can be shared, so nothing else is marked.
     if mailed == ("user", item.sender_user_id) and sender == _normalize(item.sender_user.email):
         return {"sender_user": item.sender_user_id, "uploader": True}
+    if mailed is not None and mailed[0] == "user":  # the account our mail went to, from its own address (#543)
+        account = User.get_or_none(User.id == mailed[1])
+        if account is not None and account.email and sender == _normalize(account.email):
+            return {"sender_user": account.id}
     asked = MailMessage.select(MailMessage.recipient_id).where(
         (MailMessage.kind == "inlasning.fraga")
         & (MailMessage.ref_type == "inbox_item")
