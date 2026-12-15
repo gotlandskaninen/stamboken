@@ -172,6 +172,8 @@ själv, från ärendet den kom från.
   behörigheten läses efter låsen, så den andra av två samtidiga ångra får 409
   `already_undone`.
 
+**Tillägg 2026-12-15 (#429).** `CorrectRegistration` använder samma spärrar och fönster som ångra och låser båda kullarnas besättningsår tillsammans. Ett nummer som frigörs vid ångra eller rättelse kan delas ut igen.
+
 ## Mer information
 
 * [ADR-0014: Behörighetsmodell för Stambokens API](0014-authorization-model.md)

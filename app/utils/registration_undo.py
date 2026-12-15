@@ -9,21 +9,35 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-from peewee import DoesNotExist, fn
+from peewee import DoesNotExist, IntegrityError, fn
 
 import utils.data_access as da
 from utils import number_assets
+from utils.cert_service_v2 import (
+    ATTESTER_GONE,
+    ATTESTER_NAME_MISSING,
+    CORRECTOR_NAME_MISSING,
+    ONLY_V2_CORRECTED,
+    AttesterGone,
+    attester_name,
+    generate_and_store,
+    store_correction,
+)
 from utils.certificate_lifecycle import CertState, Event, check
+from utils.certificates_v2 import SigningUnavailableError
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
     Breeding,
     Bunny,
     DigitalCertificateV2,
     HerdTracking,
+    InboxDocument,
+    InboxItem,
     Individual,
     IndividualCommand,
     SaleProposal,
     SaleRequest,
+    User,
     YearlyHerdReport,
     YearlyReportSubmission,
     ht_not_voided,
@@ -36,14 +50,14 @@ from utils.herd_tracking import (
     require_reason,
     void_all_for_unpromote,
 )
-from utils.inbox import lock_item
-from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, state_for
-from utils.individual_number_v2 import RosterActionError, lock_litter
+from utils.inbox import lock_item, log_event, parent_registered
+from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, assign_certificate_number, state_for
+from utils.individual_number_v2 import RosterActionError, litter_year, lock_herd_year, lock_litter, parse_number
 from utils.individual_policy import EDITORS, HOLDERS, Role, allowed
-from utils.registration_post import litter_values
+from utils.registration import DIGITAL_FORBIDDEN, Registered, may_register, register_rabbit, registration_args
+from utils.registration_post import POST_COMMANDS, litter_values, posts_of, tombstone
 from utils.sex_request import open_request
 
-POST_COMMANDS = ("RegisterRabbit", "CorrectRegistration")  # a correction's post has the same shape
 # Columns that are restored together: the count and its preliminary mark, the births of a mating as one unit.
 COLUMNS = (("litter_size",), ("litter_size6w", "litter_size6w_preliminary"), ("litter_number",))
 BIRTH = (("birth_date",), *COLUMNS)
@@ -55,20 +69,6 @@ class LitterReleased(NamedTuple):
     kept: tuple[str, ...]  # columns someone changed since: left as they are
     birth_kept: bool  # a mating's birth that someone changed since: left as it is
     released: bool  # no valid rabbit was left, so the litter is released: the undo logs it (`released_litter`)
-
-
-def tombstone(individual_id):
-    """The number of a released rabbit: it fits no individual number, so nothing finds or reuses it."""
-    return f"VOID-{individual_id}"
-
-
-def posts_of(individual_id):
-    """The registration posts of a rabbit, oldest first."""
-    return list(
-        IndividualCommand.select()
-        .where(IndividualCommand.individual == individual_id, IndividualCommand.command.in_(POST_COMMANDS))
-        .order_by(IndividualCommand.id)
-    )
 
 
 def litter_posts(breeding_id):
@@ -203,7 +203,12 @@ def undo_block(individual, posts, shown_number=None):
         or shown_number not in (None, individual.number)
         or individual.breeding_id != last["litter"]["id"]
         or individual.origin_herd_id != last["origin_herd"]
-        or (row and not Bunny.select().where(Bunny.id == row["id"], Bunny.individual == individual.id).exists())
+        or (
+            row
+            and not Bunny.select()
+            .where(Bunny.id == row["id"], Bunny.individual == individual.id, Bunny.breeding == individual.breeding_id)
+            .exists()
+        )
     ):
         return "rabbit_changed", CHANGED
     others = HerdTracking.select().where(
@@ -226,24 +231,30 @@ def undo_block(individual, posts, shown_number=None):
     return None
 
 
-def _standing(user, individual, posts, grant, item):
+def _handlers_registration(user, posts, grant, item):
+    return (
+        grant is not None
+        and item is not None
+        and grant.item_id == item.id
+        and bool(posts)
+        and bool(actor_role(user, posts[0]))
+        and posts[0].after["source"] == {"kind": "inkorg", "item": item.id}
+    )
+
+
+def _standing(user, individual, posts, grant, item, command="UndoRegistration"):
     """
     (editor, holder) for a user who may undo, else None. The rights are those in the herd it was registered in, also
     after a sale, so the seller is told that it was sold and the buyer's herd is no one. A handler's rights come from
     the item, and count only for a registration she made from that item. `holder`: the registration is the user's own
     to undo within the window.
     """
-    roles = _herd_roles(user, individual.origin_herd) | (grant.roles(user, individual) if grant else frozenset())
-    handler = (
-        Role.HANDLAGGARE in roles
-        and item is not None
-        and bool(posts)
-        and bool(actor_role(user, posts[0]))
-        and posts[0].after["source"] == {"kind": "inkorg", "item": item.id}
-    )
-    roles = roles if handler else roles - {Role.HANDLAGGARE}
+    roles = _herd_roles(user, individual.origin_herd)
+    if _handlers_registration(user, posts, grant, item):
+        roles |= grant.roles(user, individual)
+    handler = Role.HANDLAGGARE in roles
     state = replace(state_for(individual), outside_genebank=False, at_origin=True)  # as registered, whatever came after
-    if not allowed("UndoRegistration", roles, state):
+    if not allowed(command, roles, state):
         return None
     return bool(roles & set(EDITORS)), bool(roles & set(HOLDERS)) or handler
 
@@ -252,10 +263,38 @@ def _window_open(posts):
     return bool(posts) and datetime.now(timezone.utc) <= posts[0].created_at + UNDO_WINDOW
 
 
+def _form_values(individual, post):
+    """Prefill the form with the rabbit and litter as they stand and the number transcribed from the paper."""
+    litter = individual.breeding
+    row = post.after["row"]
+    certificate_type = post.after["certificate_type"]  # includes a digital registration still awaiting its first PDF
+    if individual.digital_certificate is not None:
+        certificate_type = "digital"
+    elif individual.certificate:
+        certificate_type = "paper"
+    return {
+        "number": individual.number,
+        "position": parse_number(individual.number)[3],
+        "breeding_id": litter.id,
+        "bunny_id": row["id"] if row else None,
+        "litter_size": litter.litter_size,
+        "litter_size6w": None if litter.litter_size6w_preliminary else litter.litter_size6w,
+        "sex": individual.sex,
+        "color": individual.color.name if individual.color_id else None,
+        **{
+            field: getattr(individual, field)
+            for field in ("name", "color_note", "eye_color", "claw_color", "belly_color", "hair_notes", "rex")
+        },
+        "certificate_type": certificate_type,
+        "paper_certificate": individual.certificate,
+        "paper_number": post.after["paper_number"],
+    }
+
+
 def registration_status(user, individual, grant=None, item=None):
     """What the registration box shows: may the user undo, with a reason or not, until when, and what stops it."""
     status = {"can_undo": False, "can_correct": False, "needs_reason": False, "until": None, "blocked": None}
-    status["values"] = None  # the correction's form values: Task 5
+    status["values"] = None
     posts = posts_of(individual.id)
     standing = _standing(user, individual, posts, grant, item)
     if standing is None:
@@ -271,6 +310,7 @@ def registration_status(user, individual, grant=None, item=None):
         status["blocked"] = {"title": block[0], "detail": block[1]}
         return status
     status["can_undo"] = status["can_correct"] = True
+    status["values"] = _form_values(individual, posts[-1])
     return status
 
 
@@ -278,12 +318,76 @@ def _refuse(status, title, detail):
     raise RosterActionError(status, title, detail)
 
 
+def _lock_litters(litter_ids):
+    """Take both herd-years before either litter. A litter moved while waiting must be retried."""
+    if len(litter_ids) == 1:
+        (litter_id,) = litter_ids
+        try:
+            return {litter_id: lock_litter(litter_id)}
+        except DoesNotExist:
+            return {}
+    rows = Breeding.select().where(Breeding.id.in_(litter_ids)).order_by(Breeding.id)
+    seen = {row.id: (row.breeding_herd_id_id, litter_year(row)) for row in rows}
+    years = sorted({key for key in seen.values() if key[1] is not None})
+    if years:
+        lock_herd_year(*years[0], other=years[1] if len(years) == 2 else None)
+    locked = {row.id: row for row in rows.for_update()}
+    if any((row.breeding_herd_id_id, litter_year(row)) != seen.get(row.id) for row in locked.values()):
+        _refuse(409, "Conflict", "Kullen ändrades samtidigt. Försök igen.")
+    return locked
+
+
+def _paper_items(individual_id):
+    """Both the bound photo and a document saved through the queue are checked under their item's lock."""
+    documents = InboxDocument.select(InboxDocument.item).where(
+        InboxDocument.individual == individual_id, InboxDocument.doc_type == "intyg"
+    )
+    return InboxItem.select(InboxItem.id).where(
+        ((InboxItem.ref_type == "individual") & (InboxItem.ref_id == individual_id)) | InboxItem.id.in_(documents)
+    )
+
+
+def _locked_registration(user, individual_id, command, shown_number, reason, grant, item, target_id=None):
+    if not Individual.select().where(Individual.id == individual_id).exists():
+        _refuse(404, "Not Found", "Kaninen finns inte.")
+    posts = posts_of(individual_id)
+    items = {post.after["source"]["item"] for post in posts if post.after["source"]["kind"] == "inkorg"}
+    if item is not None:
+        items.add(item.id)
+    if target_id is not None:
+        items.update(row.id for row in _paper_items(individual_id))
+    for item_id in sorted(items):
+        lock_item(item_id)
+    old_id = posts[-1].after["litter"]["id"] if posts else None
+    litters = _lock_litters({i for i in (old_id, target_id) if i is not None})
+    lock_individuals([individual_id])
+    individual = Individual.get_by_id(individual_id)
+    user = User.get_by_id(user.id)
+    posts = posts_of(individual_id)
+    if individual.origin_herd.genebank_id not in user.accessible_genebanks:
+        _refuse(404, "Not Found", "Kaninen finns inte.")
+    standing = _standing(user, individual, posts, grant, item, command)
+    if standing is None:
+        detail = "Du får inte rätta den här registreringen." if command == "CorrectRegistration" else NOT_ALLOWED
+        _refuse(403, "Forbidden", detail)
+    editor, holder = standing
+    note = None
+    if posts and not (holder and _window_open(posts)):
+        if not editor:
+            _refuse(403, "window_closed", TOO_OLD)
+        note = require_reason(reason)
+    block = undo_block(individual, posts, shown_number)
+    if block is not None:
+        _refuse(409, *block)
+    if individual.breeding_id != old_id or old_id not in litters:
+        _refuse(409, "rabbit_changed", CHANGED)
+    if target_id is not None and not {row.id for row in _paper_items(individual_id)} <= items:
+        _refuse(409, "rabbit_changed", CHANGED)
+    return user, individual, posts, note, litters, items
+
+
 def undo_registration(user, individual_id, *, shown_number, reason=None, grant=None, item=None):
-    """
-    Undoes the rabbit's registration: steps A and B, the certificate retired, one UndoRegistration row. Locks, in
-    order: the inbox item the registration came from, the litter's herd-year, the rabbit; everything is read after.
-    A refusal is a RosterActionError, rolled back.
-    """
+    """Release the rabbit and its litter, retire the certificate and log the undo in one transaction."""
     try:
         return _undo(user, individual_id, shown_number, reason, grant, item)
     except HerdTrackingError as exc:
@@ -293,46 +397,19 @@ def undo_registration(user, individual_id, *, shown_number, reason=None, grant=N
 @number_assets.finishing
 def _undo(user, individual_id, shown_number, reason, grant, item):
     with DATABASE.atomic():
-        seen = Individual.get_or_none(Individual.id == individual_id)
-        if seen is None:
-            _refuse(404, "Not Found", "Kaninen finns inte.")
-        posts = posts_of(individual_id)
-        items = {post.after["source"]["item"] for post in posts if post.after["source"]["kind"] == "inkorg"}
-        for item_id in sorted(items | ({item.id} if item is not None else set())):
-            lock_item(item_id)
-        litter_id = posts[-1].after["litter"]["id"] if posts else None
-        try:
-            if litter_id is not None:
-                lock_litter(litter_id)
-        except DoesNotExist:  # the litter is gone: another undo took it
-            litter_id = None
-        # lock_litter has taken the herd-year and the litter; the rabbit's own lock comes after
-        lock_individuals([individual_id])
-        individual = Individual.get_by_id(individual_id)
-        posts = posts_of(individual_id)
-        if individual.origin_herd.genebank_id not in user.accessible_genebanks:
-            _refuse(404, "Not Found", "Kaninen finns inte.")
-        standing = _standing(user, individual, posts, grant, item)
-        if standing is None:
-            _refuse(403, "Forbidden", NOT_ALLOWED)
-        editor, holder = standing
-        note = None
-        if posts and not (holder and _window_open(posts)):
-            if not editor:
-                _refuse(403, "window_closed", TOO_OLD)
-            note = require_reason(reason)
-        block = undo_block(individual, posts, shown_number)
-        if block is not None:
-            _refuse(409, *block)
+        user, individual, posts, note, _, _ = _locked_registration(
+            user, individual_id, "UndoRegistration", shown_number, reason, grant, item
+        )
         last = posts[-1]
+        litter_id = individual.breeding_id
         state = individual.cert_state()
         if state == CertState.DIGITAL:
             DigitalCertificateV2.retire_current(individual.id)
             check(state, Event.REVOKE, individual.cert_state())
         old_number = individual.number
         release_rabbit(individual, last, user)
-        released = release_litter(last.after["litter"]["id"], user) if litter_id is not None else None
-        freed = litter_id if released and released.released else None
+        released = release_litter(litter_id, user)
+        freed = litter_id if released.released else None
         IndividualCommand.create(
             operation_id=uuid.uuid4(),
             request_id=uuid.uuid4(),
@@ -345,5 +422,148 @@ def _undo(user, individual_id, shown_number, reason, grant, item):
             undoes=posts[0].operation_id,
             reason=note,
         )
-    kept = [*released.kept, *(("birth_date",) if released.birth_kept else ())] if released else []
-    return {"number": old_number, "litter_deleted": bool(released and released.deleted), "kept": kept}
+    kept = [*released.kept, *(("birth_date",) if released.birth_kept else ())]
+    return {"number": old_number, "litter_deleted": released.deleted, "kept": kept}
+
+
+def _first_digital_number(individual):
+    # MAX + 1 is shared by all herds. Retry a collision in a savepoint, as for a new registration.
+    for attempt in range(3):
+        try:
+            with DATABASE.atomic():
+                assign_certificate_number(individual)
+            return individual
+        except IntegrityError as exc:
+            if "digital_certificate" not in str(exc):
+                raise
+            if attempt == 2:
+                raise RosterActionError(409, "Conflict", "Ett intyg utfärdades samtidigt. Försök igen.") from exc
+            individual = Individual.get_by_id(individual.id)
+
+
+def _sign_correction(individual, user):
+    """Issue a first PDF, reissue as the breeder, or retain the attester on a manager's correction."""
+    if user.can_issue_certificate(individual):
+        if not attester_name(user):
+            _refuse(400, "attester_name_missing", ATTESTER_NAME_MISSING)
+        if individual.digital_certificate is None:
+            individual = _first_digital_number(individual)
+        generate_and_store(individual, user, individual.as_dict(), user.uuid)
+    elif individual.cert_state() == CertState.DIGITAL and user.can_correct_certificate(individual):
+        if not attester_name(user):
+            _refuse(400, "corrector_name_missing", CORRECTOR_NAME_MISSING)
+        store_correction(individual, user, user.uuid)
+    else:
+        _refuse(403, "digital_certificate_forbidden", DIGITAL_FORBIDDEN)
+    return individual
+
+
+def _invalidate_paper_checks(rabbit, previous, items, user):
+    current = _form_values(rabbit, posts_of(rabbit.id)[-1])
+    # The paper shows the number (including its position), the rabbit's particulars and the litter's counts.
+    if all(current[key] == previous[key] for key in previous.keys() - {"bunny_id", "position"}):
+        return
+    InboxDocument.update(verified_at=None, verified_by=None).where(
+        InboxDocument.individual == rabbit.id, InboxDocument.doc_type == "intyg"
+    ).execute()
+    for item_id in sorted(items):
+        log_event(item_id, user, "kanin_rattad", individual=rabbit.id)
+
+
+def _correction_args(values):
+    if not isinstance(values, dict) or values.get("breeding_id") is None:
+        raise RosterActionError(400, "Bad Request", "Välj en befintlig kull.", field="breeding_id")
+    for key in ("registration_key", "photo_item_id", "attested"):
+        if key in values:
+            raise RosterActionError(400, "Bad Request", "Fältet ingår inte i en rättelse.", field=key)
+    for key in ("breeding_id", "bunny_id"):
+        if values.get(key) is not None and type(values[key]) is not int:
+            raise RosterActionError(400, "Bad Request", f"{key} måste vara ett heltal.", field=key)
+    return {**registration_args(values), "bunny_id": values.get("bunny_id")}
+
+
+@number_assets.finishing
+def correct_registration(
+    user, individual_id, values: dict, *, shown: dict, reason=None, grant=None, item=None, check=None
+) -> Registered:
+    """Correct a registration on its original row. Signing and the caller's paper check can roll back every write."""
+    if not isinstance(shown, dict):
+        raise RosterActionError(400, "Bad Request", "Ange uppgifterna som visades.", field="shown")
+    args = _correction_args(values)
+    target_id = args["breeding_id"]
+    try:
+        with DATABASE.atomic():
+            user, individual, posts, note, litters, items = _locked_registration(
+                user, individual_id, "CorrectRegistration", None, reason, grant, item, target_id
+            )
+            previous = _form_values(individual, posts[-1])
+            if previous != shown:
+                _refuse(409, "rabbit_changed", "Någon har ändrat kaninen. Ladda om sidan.")
+            target = litters.get(target_id)
+            if target is None or target.breeding_herd_id.genebank_id != individual.origin_herd.genebank_id:
+                _refuse(404, "Not Found", "Kullen finns inte i kaninens genbank.")
+            if target.birth_date is None or (individual.death_date and target.birth_date > individual.death_date):
+                raise RosterActionError(
+                    400, "Bad Request", "Välj en född kull som stämmer med kaninens livstid.", field="breeding_id"
+                )
+            if individual.digital_certificate is not None and args.get("certificate_type") == "paper":
+                _refuse(400, "Bad Request", "Ångra registreringen och registrera kaninen igen med pappersintyget.")
+            if individual.digital_certificate is not None and individual.cert_state() != CertState.DIGITAL:
+                _refuse(409, "Conflict", ONLY_V2_CORRECTED)
+
+            old_id, old_number = individual.breeding_id, individual.number
+            kept = None
+            if all(
+                args.get(k) == previous[k] for k in ("breeding_id", "bunny_id", "paper_number", "paper_certificate")
+            ):
+                kept = previous["position"]
+                args["expected_number"] = old_number
+
+            def may(herd):
+                return may_register(user, herd) or (
+                    _handlers_registration(user, posts, grant, item) and grant.allows(user, herd)
+                )
+
+            def after_registration(row):
+                if check is not None:
+                    check(row)
+                if old_id != row.breeding_id and release_litter(old_id, user).released:
+                    return old_id
+                return None
+
+            active = individual.is_active
+            release_rabbit(individual, posts[-1], user)
+            individual.is_active = active
+            registered = register_rabbit(
+                user,
+                may,
+                individual=individual,
+                kept_position=kept,
+                correction_from={
+                    **posts[-1].after,
+                    "certificate": previous["paper_certificate"],
+                    "certificate_type": previous["certificate_type"],
+                },
+                reason=note,
+                created=after_registration,
+                source={"kind": "inkorg", "item": item.id} if item is not None else None,
+                **args,
+            )
+            if args["certificate_type"] == "digital":
+                registered = registered._replace(individual=_sign_correction(registered.individual, user))
+            rabbit = registered.individual
+            if rabbit.number != old_number:
+                parent_registered(rabbit.number)
+            if items:
+                _invalidate_paper_checks(rabbit, previous, items, user)
+            return registered
+    except HerdTrackingError as exc:
+        raise RosterActionError(exc.status, exc.title, exc.detail) from exc
+    except AttesterGone as exc:
+        raise RosterActionError(409, "Conflict", ATTESTER_GONE) from exc
+    except SigningUnavailableError as exc:
+        raise RosterActionError(503, "Service Unavailable", "Certifikatsignering är tillfälligt otillgänglig") from exc
+    except (number_assets.AssetMoveError, OSError) as exc:
+        raise RosterActionError(
+            503, "Service Unavailable", "Registreringen kunde inte rättas. Försök igen senare."
+        ) from exc

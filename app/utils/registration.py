@@ -10,6 +10,7 @@ from typing import NamedTuple
 from peewee import DataError, DoesNotExist, IntegrityError, fn
 
 import utils.data_access as da
+from utils.certificate_lifecycle import CertState
 from utils.database import (
     DATABASE,
     Breeding,
@@ -55,8 +56,7 @@ from utils.individual_number_v2 import (
     row_positions,
     validate_first_certificate,
 )
-from utils.registration_post import litter_values, write_post
-from utils.registration_undo import tombstone
+from utils.registration_post import litter_values, posts_of, tombstone, write_post
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +180,18 @@ def digital_certificate_refusal(user, herd):
     if not attester_name(user):
         return 400, "attester_name_missing", ATTESTER_NAME_MISSING
     return None
+
+
+def _digital_registration_refusal(user, herd, correcting):
+    # A manager may replace an existing PDF with the original attester. The target herd decides the role.
+    if (
+        correcting is not None
+        and correcting.cert_state() == CertState.DIGITAL
+        and (user.is_admin or herd.genebank_id in (user.is_manager or []))
+        and not user.owns_herd_of(herd)
+    ):
+        return None
+    return digital_certificate_refusal(user, herd)
 
 
 def certificate_choice_problem(certificate_type, paper_certificate, paper_number=None, resolution=None):
@@ -375,6 +387,41 @@ def _as_int(value):
         return None
 
 
+def registration_args(form):
+    """Parse the registration fields shared by the dialog, queue, report and correction."""
+    args = {}
+    if form.get("breeding_id") is None:
+        names = ("mother", "father", "birth_date", "breed_date", "open_mating_id")
+        args["litter"] = {name: form.get(name) for name in names}
+    else:
+        try:
+            args["breeding_id"] = int(form["breeding_id"])
+        except (TypeError, ValueError):
+            raise RosterActionError(400, "Bad Request", "breeding_id måste vara ett heltal.") from None
+    if form.get("litter_number") is not None:  # chosen for a litter without a number (#513)
+        if type(form["litter_number"]) is not int:
+            detail = "litter_number måste vara ett heltal."
+            raise RosterActionError(400, "Bad Request", detail, field="litter_number")
+        args["litter_number"] = form["litter_number"]
+    for name in ("position", "litter_size6w", "expected_row"):
+        if form.get(name) is not None:
+            try:
+                args[name] = int(form[name])
+            except (TypeError, ValueError):
+                raise RosterActionError(400, "Bad Request", f"{name} måste vara ett heltal.", field=name) from None
+    if form.get("expected_number") is not None:
+        if not isinstance(form["expected_number"], str):
+            raise RosterActionError(400, "Bad Request", "expected_number måste vara text.", field="expected_number")
+        args["expected_number"] = form["expected_number"]
+    if "rex" in form and not isinstance(form["rex"], bool):
+        raise RosterActionError(400, "Bad Request", "rex must be true or false", field="rex")
+    keys = ("sex", "color", "name", "color_note", "eye_color", "claw_color", "belly_color", "hair_notes", "rex")
+    keys += ("certificate_type", "paper_certificate", "paper_number", "resolution")
+    args.update({key: form[key] for key in keys if key in form})
+    args["litter_size"] = _as_int(form.get("litter_size"))
+    return args
+
+
 def unlisted_individuals(breeding):
     """The litter's rabbits without a roster row: migrated from legacy, or added with "Lägg till kanin"."""
     # This litter's rows only: a MoveToLitter before 2026-12 left the rabbit's row in the old litter
@@ -559,12 +606,12 @@ def _first_certificate(breeding, reviving=0):
         ) from exc
 
 
-def _named_row(breeding, bunny_id):
+def _named_row(breeding, bunny_id, *, released_row=None):
     """The open kullista row the caller named, or None when it named none. Any open row may be registered (#454)."""
     if bunny_id is None:
         return None
     row = Bunny.get_or_none((Bunny.id == bunny_id) & (Bunny.breeding == breeding))
-    if row is None or row.individual_id is not None or row.fate != "undecided":
+    if row is None or row.individual_id is not None or (row.fate != "undecided" and row.id != released_row):
         raise RosterActionError(409, "not_open", NOT_OPEN)
     return row
 
@@ -574,6 +621,33 @@ def _row_holding(breeding, position):
     row takes it, as the certificate's number trumps the kullista (#454). None when no row holds it."""
     held = {p: row for row, p in row_positions(breeding).items() if p is not None}
     return Bunny.get_by_id(held[position]) if position in held else None
+
+
+def _refuse_released_retry(key, may, scope, *, litter_id=None, litter=None):
+    """The original litter may be gone or an open mating again. Its key still belongs to the released registration."""
+    if key is None:
+        return
+    first = (
+        IndividualCommand.select(IndividualCommand, Individual)
+        .join(Individual)
+        .where(Individual.registration_key == key, IndividualCommand.command == "RegisterRabbit")
+        .first()
+    )
+    if first is None:
+        return
+    original = first.after["litter"]
+    rabbit = first.individual
+    if rabbit.breeding_id == original["id"]:
+        return
+    if litter_id is not None:
+        if litter_id != original["id"]:
+            return
+    elif not litter or litter.get("birth_date") != original["after"]["birth_date"]:
+        return
+    herd = Herd.get_or_none(Herd.id == first.after["origin_herd"])
+    if herd is not None and scope.holds(herd) and may(herd):
+        detail = "Registreringen är ångrad." if rabbit.voided and rabbit.number == tombstone(rabbit.id) else KEY_REUSED
+        raise RosterActionError(409, "registration_key_reused", detail)
 
 
 def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
@@ -590,19 +664,27 @@ def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
         raise RosterActionError(409, "registration_key_reused", "Registreringen är ångrad.")
     if found.voided or found.origin_herd_id != herd.id or not in_litter(found.breeding):
         raise RosterActionError(409, "registration_key_reused", KEY_REUSED)
-    certificate_type, paper_certificate, paper_number, _resolution, sex, color, traits = call
+    certificate_type, paper_certificate, paper_number, sex, color, traits, position, expected_number = call
     held = "paper" if found.certificate else "digital" if found.digital_certificate else None
     same = held in (None, "digital") if certificate_type == "digital" else held == "paper"
+    posts = posts_of(found.id)
+    if posts and posts[-1].command == "CorrectRegistration":
+        # A retry cannot name a different place in the same litter, even if it originally took the default slot.
+        same = same and found.number == posts[0].after["number"] and expected_number in (None, found.number)
+        if certificate_type == "digital" and bunny_id is None and position is not None:
+            same = same and parse_number(found.number)[3] == position
     if same and certificate_type == "paper":
-        # The paper's number is the one recorded when a conflict was resolved, else the registered one
-        choice = (
-            IndividualCommand.select()
-            .where((IndividualCommand.individual == found) & (IndividualCommand.command == "UseStambokenNumber"))
-            .order_by(IndividualCommand.id)
-            .first()
-        )
-        first = choice.before["paper_number"] if choice is not None else found.number
-        same = found.certificate.strip() == paper_certificate and parse_number(paper_number) == parse_number(first)
+        if posts:
+            recorded = posts[-1].after["paper_number"] or found.number
+        else:  # Older registrations only logged the number from the paper when there was a conflict.
+            choice = (
+                IndividualCommand.select()
+                .where(IndividualCommand.individual == found, IndividualCommand.command == "UseStambokenNumber")
+                .order_by(IndividualCommand.id)
+                .first()
+            )
+            recorded = choice.before["paper_number"] if choice is not None else found.number
+        same = found.certificate.strip() == paper_certificate and parse_number(paper_number) == parse_number(recorded)
     # sex and colour from a roster row's observation (None here) were saved with the rabbit
     same = same and (sex is None or found.sex == sex)
     same = same and (color is None or (found.color is not None and found.color.name == color))
@@ -669,6 +751,10 @@ def register_rabbit(
     expected_row=None,
     litter_number=None,
     source=None,
+    individual: Individual | None = None,
+    kept_position: int | None = None,
+    correction_from=None,
+    reason=None,
 ) -> Registered:
     """
     The one way a registered rabbit is created (every way in calls it), with `actor` as the signer and `may(herd)`
@@ -683,12 +769,28 @@ def register_rabbit(
     the user chose for a litter without a number (first_litter_choice), for a digital certificate only, as a paper
     says its own; a litter that cannot take it, or has another by now, is a 409 litter_numbers_changed. `source`:
     where the registration came from, for its post (registration_post; None: the app's dialog).
+    A correction passes the individual released under lock, its previous post's after, and the original position
+    when it must keep its number. Its created(individual) may release the old litter and return its id for the post.
 
     Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
     It never commits the outer transaction, touches the cache or issues the certificate: the caller does, after its
     own commit (finish_registration). `created(individual)` runs in the transaction. Raises RosterActionError.
     """
     scope = _Scope(genebank)
+    correcting = individual is not None
+    keeping_number = correcting and kept_position is not None
+    if correcting:
+        if not individual.voided or individual.number != tombstone(individual.id) or individual.breeding_id is not None:
+            raise RosterActionError(409, "Conflict", "Kaninen måste frigöras innan registreringen kan rättas.")
+        if breeding_id is None:
+            raise RosterActionError(400, "Bad Request", "Välj en befintlig kull.", field="breeding_id")
+        # A correction never mints or replays a registration key.
+        registration_key = None
+        if correction_from is None:
+            posts = posts_of(individual.id)
+            if not posts:
+                raise RosterActionError(409, "no_registration_post", "Registreringsposten saknas.")
+            correction_from = posts[-1].after
     # 1. The particulars
     if certificate_type == "paper":
         if paper_certificate is not None and (
@@ -736,7 +838,7 @@ def register_rabbit(
         hair_notes=hair_notes,
         rex=rex,
     )
-    call = (certificate_type, paper_certificate, paper_number, resolution, sex, color, traits)
+    call = (certificate_type, paper_certificate, paper_number, sex, color, traits, position, expected_number)
 
     # 2. The litter (the named row's litter, when only the row is named)
     existing = plan = None
@@ -749,13 +851,20 @@ def register_rabbit(
     if breeding_id is not None:
         existing = litter_in(Breeding.get_or_none(Breeding.id == breeding_id), genebank)
         if existing is None:
+            _refuse_released_retry(registration_key, may, scope, litter_id=breeding_id)
             raise RosterActionError(404, "Not Found", f"Kullen {breeding_id} finns inte.")
     else:
-        existing, plan = _plan_new_litter(litter or {}, may, scope, litter_size, litter_size6w)
+        try:
+            existing, plan = _plan_new_litter(litter or {}, may, scope, litter_size, litter_size6w)
+        except RosterActionError as exc:
+            # A retry need not satisfy the rules for creating its former litter again.
+            if exc.status != 403:
+                _refuse_released_retry(registration_key, may, scope, litter=litter)
+            raise
         by_key = existing is not None
     if certificate_type == "digital":
         herd = existing.breeding_herd_id if existing is not None else plan["herd"]
-        if refusal := digital_certificate_refusal(actor, herd):
+        if refusal := _digital_registration_refusal(actor, herd, individual):
             raise RosterActionError(*refusal)
 
     litter_created, check, litter_before = False, None, None
@@ -815,6 +924,7 @@ def register_rabbit(
                 try:
                     breeding = lock_litter(existing.id)
                 except DoesNotExist as exc:  # a concurrent breeding delete
+                    _refuse_released_retry(registration_key, may, scope, litter_id=existing.id)
                     raise RosterActionError(404, "Not Found", "Kullen finns inte längre.") from exc
                 # Found by its parents and birth date: still the litter of them under the lock
                 if by_key and (breeding.mother_id, breeding.father_id, breeding.birth_date) != (
@@ -822,6 +932,7 @@ def register_rabbit(
                     existing.father_id,
                     existing.birth_date,
                 ):
+                    _refuse_released_retry(registration_key, may, scope, litter_id=existing.id)
                     raise RosterActionError(409, "mating_changed", MATING_CHANGED)
                 litter_before = litter_values(breeding)
             herd = breeding.breeding_herd_id
@@ -845,7 +956,7 @@ def register_rabbit(
                     raise scope.unusable("paper")
                 raise RosterActionError(409, "Conflict", DIGITAL_AS_PAPER, field="paper_certificate")
             if certificate_type == "digital":
-                if refusal := digital_certificate_refusal(actor, herd):
+                if refusal := _digital_registration_refusal(actor, herd, individual):
                     raise RosterActionError(*refusal)
                 if breeding.litter_size6w_preliminary and litter_size6w is None:
                     raise RosterActionError(
@@ -904,7 +1015,8 @@ def register_rabbit(
                     )
 
             # 7. The roster row the caller named
-            row = _named_row(breeding, bunny_id)
+            released_row = (correction_from["row"] or {}).get("id") if correcting else None
+            row = _named_row(breeding, bunny_id, released_row=released_row)
 
             # 8. The rabbit: the values come from the call, inherited only from a row the caller named
             if bunny_id is not None:
@@ -927,12 +1039,17 @@ def register_rabbit(
 
             # 10. The number. A named row's is its own (#454), worked out before an unnumbered litter is numbered
             row_position = None
-            if row is not None:
+            if keeping_number:
+                # The remaining free slots may have changed since registration, even for the same roster row.
+                position = row_position = kept_position
+            elif row is not None:
                 row_position = row_positions(breeding).get(row.id)
                 if row_position is None:
                     raise ValueError("max_reached")
             chosen = litter_number if certificate_type == "digital" else None
             if breeding.litter_number is None:  # a litter added without a certificate: this first one numbers it
+                if keeping_number:
+                    raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
                 if chosen is not None and not chosen_number_fits(herd, breeding.birth_date, chosen, breeding):
                     raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
                 try:
@@ -964,7 +1081,7 @@ def register_rabbit(
                 shown = f"{herd.herd}-{breeding.birth_date:%y}{breeding.litter_number}{position}"
                 if expected_number is not None and expected_number != shown:
                     raise RosterActionError(409, "number_changed", NUMBER_CHANGED.format(number=shown), number=shown)
-            if certificate_type == "paper" and check is None:
+            if certificate_type == "paper" and check is None and not keeping_number:
                 check = number_check(
                     actor,
                     paper_number,
@@ -976,7 +1093,8 @@ def register_rabbit(
             if row is None:  # no row named: the row that holds the number takes the rabbit
                 if position is None:
                     position = default_position(breeding)
-                row = _row_holding(breeding, position)
+                if not keeping_number:  # a name correction on an unlisted rabbit must leave its siblings' rows alone
+                    row = _row_holding(breeding, position)
                 # the dialog asked about the row it saw (0: none); another row now holds the number
                 if expected_row is not None and (row.id if row is not None else 0) != expected_row:
                     raise RosterActionError(409, "row_changed", ROW_CHANGED)
@@ -1015,6 +1133,7 @@ def register_rabbit(
                 paper_certificate=paper_certificate,
                 signature=actor,
                 registration_key=registration_key,
+                individual=individual,
             )
             row_before = {"id": row.id, "fate": row.fate} if row is not None else None
             if row is not None:
@@ -1023,6 +1142,7 @@ def register_rabbit(
                 row.save()
             if check is not None and check["status"] != "match":
                 record_number_choice(individual, actor, check)
+            released_litter = created(individual) if correcting and created is not None else None
             write_post(
                 individual,
                 actor,
@@ -1030,10 +1150,15 @@ def register_rabbit(
                 before=litter_before,
                 row=row_before,
                 certificate_type=certificate_type,
-                paper_number=check["paper_number"] if check is not None else None,
+                paper_number=check["paper_number"]
+                if check is not None
+                else (correction_from["paper_number"] if correcting and certificate_type == "paper" else None),
                 source=source or {"kind": "dialog"},
+                correction_from=correction_from,
+                reason=reason,
+                released_litter=released_litter,
             )
-            if created is not None:
+            if created is not None and not correcting:
                 created(individual)
     except ValueError as exc:  # number_to_register / _create_individual_record: a cap or a position
         text = str(exc)

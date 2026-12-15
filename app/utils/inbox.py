@@ -1153,6 +1153,26 @@ def _whole(document_or_format):
     return fmt in WHOLE_COPY_FORMATS
 
 
+def _paper_corrections(item_ids):
+    """Last correction of fields on the paper, per item and rabbit (an item may have several certificates)."""
+    events = (
+        InboxEvent.select(InboxEvent.id, InboxEvent.item, InboxEvent.detail)
+        .where(InboxEvent.item.in_(item_ids), InboxEvent.kind == "kanin_rattad")
+        .order_by(InboxEvent.id)
+    )
+    return {
+        (event.item_id, event.detail["individual"]): event.id
+        for event in events
+        if (event.detail or {}).get("individual")
+    }
+
+
+def _require_current_comparison(item, document, seen_correction):
+    current = _paper_corrections([item.id]).get((item.id, document.individual_id))
+    if current != seen_correction:
+        raise InboxError(409, "Kaninen har rättats. Ladda om sidan och kontrollera uppgifterna mot fotot igen.")
+
+
 def confirm_mask(
     item,
     document,
@@ -1165,6 +1185,7 @@ def confirm_mask(
     straighten=None,
     cert_format=...,
     seen_cert_format=...,
+    seen_correction=None,
 ):
     """
     POST …/maskning: the rotation and the straighten (None: the document's), and the rectangles covering the seller
@@ -1221,6 +1242,8 @@ def confirm_mask(
         )
     if matches_registry is not None and not isinstance(matches_registry, bool):
         raise InboxError(400, "matches_registry är true eller false.")
+    if matches_registry:
+        _require_current_comparison(item, document, seen_correction)
     if matches_registry and (document.saved_certificate is None or document.saved_number is None):
         raise InboxError(
             409, "Fotot sparades innan Stamboken sparade intygets nummer, så det kan inte markeras kontrollerat."
@@ -1389,7 +1412,9 @@ def documents_json(documents, report=False, user=None):
         query = InboxDocument.select(InboxDocument.id, InboxDocument.item, InboxDocument.sha256)
         for other in query.where(InboxDocument.sha256.in_(shas)).order_by(InboxDocument.id):
             same.setdefault(other.sha256, []).append({"item_id": other.item_id, "document_id": other.id})
-    checked = report_checks({d.item_id for d in documents}) if report and documents else {}
+    item_ids = {d.item_id for d in documents}
+    corrections = _paper_corrections(item_ids) if individual_ids else {}
+    checked = report_checks(item_ids) if report and documents else {}
     dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
     return [
         {
@@ -1425,6 +1450,11 @@ def documents_json(documents, report=False, user=None):
             "has_original": d.original_path is not None,
             "has_copy": d.public_path is not None,
             "verified_at": _iso(d.verified_at),
+            **(
+                {"seen_correction": corrections[(d.item_id, d.individual_id)]}
+                if (d.item_id, d.individual_id) in corrections
+                else {}
+            ),
             "done_at": _iso(d.done_at),
             **({"checked": checked.get(d.id)} if report else {}),
         }
@@ -1485,7 +1515,7 @@ def report_checks(item_ids):
     return {doc: outcome for doc, (_, outcome) in checks.items()}
 
 
-def check_report_photo(item, document, user, outcome):
+def check_report_photo(item, document, user, outcome, seen_correction=None):
     """
     A report photo compared with its rabbit by the item's handler (4b): the outcome goes in the item's history and
     the document waits for its masking (confirm_mask), which makes the copy and closes it, or for its dismissal (a
@@ -1502,6 +1532,7 @@ def check_report_photo(item, document, user, outcome):
         raise InboxError(409, "Fotot är inte kopplat till någon registrerad kanin. Det kan inte kontrolleras.")
     if document.done_at is not None:
         raise InboxError(409, "Dokumentet är redan klart.")
+    _require_current_comparison(item, document, seen_correction)
     log_event(item, user, "kontrollerad", document=document.id, outcome=outcome)
 
 
