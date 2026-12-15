@@ -1,9 +1,22 @@
-import { toCanvas } from "html-to-image";
+import { toSvg } from "html-to-image";
 
-// Marks what never goes into the picture or the description (the code of a certificate).
-export const HIDE = '[data-tyck-till="dolj"]';
+// Marks what never goes into the picture or the description: the code of a
+// certificate, a buyer's name and address. Open suggestions always count.
+export const HIDE = '[data-tyck-till="dolj"], [role="listbox"]';
+// Marks a list whose choice is a person or an address: hidden as a filled-in field.
+const PRIVATE_CHOICE = '[data-tyck-till="ifyllt"]';
+const HIDDEN_TEXT = "dolt";
+const FILLED_TEXT = "ifyllt";
 const MAX_SIDE = 2000;
 const BACKGROUND = "#F4F1EA";
+
+/** The dialog on top, if one is open: each MUI dialog is added last in body. */
+export function openDialog(): HTMLElement | null {
+  return (
+    [...document.querySelectorAll<HTMLElement>(".MuiDialog-paper")].at(-1) ??
+    null
+  );
+}
 
 // What a tap may land on: the nearest of these around the element under the finger.
 const PICKABLE =
@@ -31,6 +44,7 @@ function kindOf(el: Element): string {
 }
 
 const CONTROLS = "input, textarea, select";
+const SCROLLER = ".MuiDialogContent-root";
 
 // Elements that render on their own line or in their own cell. The clone is
 // detached, so innerText cannot tell, and textContent glues their text.
@@ -73,7 +87,7 @@ export function describe(el: Element): string {
     el.matches("input, textarea, select")
       ? fieldName(el as HTMLInputElement)
       : el.getAttribute("aria-label") ||
-        textWithout(el, `${HIDE}, textarea, select`) ||
+        textWithout(el, `${HIDE}, textarea, select, [contenteditable]`) ||
         el.getAttribute("alt") ||
         ""
   )
@@ -102,41 +116,125 @@ function jpeg(
   return new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
 }
 
+const DATE_PARTS = ".MuiPickersSectionList-root";
+// Fields that are not inputs. MUI's own select shows a choice.
+const EDITABLE =
+  '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="spinbutton"], [role="combobox"]:not(.MuiSelect-select)';
+// Inputs that show a choice or a label, not something typed.
+const NOT_TYPED =
+  "[type=checkbox], [type=radio], [type=button], [type=submit], [type=reset]";
+
+/**
+ * Hides in the copy what the sender has not agreed to show: a filled-in field
+ * says only that it is filled in. Ticks and choices in lists stay. A field of
+ * an unknown kind is hidden too. `fields` are the page's own inputs, textareas
+ * and selects in the order of the copy's: the copy does not know what is chosen.
+ */
+export function hideFilledIn(copy: ParentNode, fields: Element[]) {
+  copy.querySelectorAll(HIDE).forEach((n) => {
+    n.textContent = HIDDEN_TEXT;
+    n.removeAttribute("src"); // a photo: its box and its alt text stay
+    n.removeAttribute("srcset");
+  });
+  copy.querySelectorAll(CONTROLS).forEach((n, i) => {
+    const field = fields[i] as
+      | HTMLInputElement
+      | HTMLTextAreaElement
+      | HTMLSelectElement;
+    if (n.localName === "select") {
+      const at = (field as HTMLSelectElement).selectedIndex;
+      const chosen = n.querySelectorAll("option")[at];
+      if (chosen && field.value && n.closest(PRIVATE_CHOICE))
+        chosen.textContent = FILLED_TEXT;
+      chosen?.setAttribute("selected", "");
+      n.replaceChildren(...(chosen ? [chosen] : []));
+    } else if (n.matches(NOT_TYPED)) {
+      n.toggleAttribute("checked", (field as HTMLInputElement).checked);
+    } else if (!field.value) {
+      return;
+    } else if (n.localName === "textarea") {
+      n.textContent = FILLED_TEXT;
+    } else {
+      n.setAttribute("type", "text"); // a date or a number cannot hold the word
+      n.setAttribute("value", FILLED_TEXT);
+    }
+  });
+  // MUI's date field is a list of editable parts: the format (ÅÅÅÅ-MM-DD) until one has a value.
+  copy.querySelectorAll(DATE_PARTS).forEach((n) => {
+    if (n.querySelector("[aria-valuenow]")) n.textContent = FILLED_TEXT;
+  });
+  copy.querySelectorAll(EDITABLE).forEach((n) => {
+    if (!n.closest(DATE_PARTS) && n.textContent?.trim())
+      n.textContent = FILLED_TEXT;
+  });
+}
+
 /**
  * A region about 4:5 around `el`, so the preview stays readable on a phone, as
- * JPEG within MAX_SIDE. Null when the browser cannot draw the page.
+ * JPEG within MAX_SIDE. Null when the browser cannot draw the page. Everything
+ * that differs from the page is done in the copy: the page is never changed.
  */
 export async function captureAround(
   el: Element,
   root: HTMLElement,
 ): Promise<Blob | null> {
   try {
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    const full = await toCanvas(root, {
-      pixelRatio: ratio,
-      backgroundColor: BACKGROUND,
-      filter: (n) => !(n instanceof Element && n.closest(HIDE)),
+    const fields: Element[] = [];
+    const scrolled: number[] = [];
+    const svg = await toSvg(root, {
+      // A dialog's margin would push it out of the picture, and its limits are counted from the window.
+      style: { margin: "0", maxHeight: "none", maxWidth: "none" },
+      // Called for each node in the order of the copy. What is hidden keeps its
+      // empty box, so that the rest stays where `el` was measured.
+      filter: (n: Node) => {
+        if (n.parentElement?.closest(HIDE)) return false;
+        if (!(n instanceof Element)) return true;
+        if (n.matches("[data-tyck-ui]")) return false;
+        // Copied as a picture of what they show, not as an empty box.
+        if (n.matches("canvas, video, iframe") && n.matches(HIDE)) return false;
+        if (n.matches(CONTROLS)) fields.push(n);
+        if (n.matches(SCROLLER)) scrolled.push(n.scrollTop);
+        return true;
+      },
     });
+    const copy = new DOMParser().parseFromString(
+      decodeURIComponent(svg.slice(svg.indexOf(",") + 1)),
+      "image/svg+xml",
+    );
+    if (copy.querySelector("parsererror")) throw new Error("parsererror");
+    hideFilledIn(copy, fields);
+    // The copy is not scrolled: its content is moved there instead.
+    copy.querySelectorAll<HTMLElement>(SCROLLER).forEach((n, i) => {
+      n.style.overflow = "hidden";
+      for (const child of n.children)
+        (child as HTMLElement).style.transform =
+          `translateY(${-scrolled[i]}px)`;
+    });
+    const image = new Image();
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+      new XMLSerializer().serializeToString(copy),
+    )}`;
+    await image.decode();
+
     const pr = root.getBoundingClientRect();
     const er = el.getBoundingClientRect();
-    const pageH = pr.height;
     const h = Math.min(
       window.innerHeight,
       Math.round(pr.width * 1.25),
-      pageH || Infinity,
+      pr.height || Infinity,
     );
     const top = Math.max(
       0,
-      Math.min(er.top - pr.top + er.height / 2 - h / 2, pageH - h),
+      Math.min(er.top - pr.top + er.height / 2 - h / 2, pr.height - h),
     );
-    // html-to-image shrinks a canvas over 16384 px, so the scale is read off the canvas.
-    const scale = pageH ? full.height / pageH : ratio;
-    const sy = Math.round(top * scale);
-    const sh = Math.min(Math.round(h * scale), full.height - sy);
-    const [w, oh] = fit(full.width, sh);
-    return await jpeg(w, oh, (ctx) =>
-      ctx.drawImage(full, 0, sy, full.width, sh, 0, 0, w, oh),
-    );
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const [w, oh] = fit(pr.width * ratio, h * ratio);
+    const k = w / pr.width;
+    return await jpeg(w, oh, (ctx) => {
+      ctx.fillStyle = BACKGROUND;
+      ctx.fillRect(0, 0, w, oh);
+      ctx.drawImage(image, 0, -top * k, w, pr.height * k);
+    });
   } catch (err) {
     console.warn("Bildtagningen misslyckades", err);
     return null;

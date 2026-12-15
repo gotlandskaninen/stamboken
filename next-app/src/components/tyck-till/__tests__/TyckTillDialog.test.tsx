@@ -32,7 +32,12 @@ vi.mock("../pointing", async (orig) => ({
   shrink: (...a: unknown[]) => shrinkMock(...a),
 }));
 
-import { TyckTillDialog, TyckTillLink } from "../TyckTillDialog.client";
+import { Dialog } from "@mui/material";
+import {
+  TyckTillDialog,
+  TyckTillLink,
+  TyckTillTab,
+} from "../TyckTillDialog.client";
 
 const member = { id: 1, email: "anna@exempel.se" } as UserContext;
 
@@ -270,5 +275,80 @@ describe("two entries on one page", () => {
     const open = document.querySelector("dialog[open]")!;
     fireEvent.click(open.querySelector('button[type="submit"]')!);
     expect(open.contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe("while a dialog is open (#537)", () => {
+  const onClose = vi.fn();
+  beforeEach(() => onClose.mockReset());
+  const page = (open: boolean) => (
+    <>
+      <TyckTillTab />
+      <Dialog open={open} onClose={onClose} transitionDuration={0}>
+        <input aria-label="Köparens namn" />
+      </Dialog>
+    </>
+  );
+  const tab = () => screen.findByRole("button", { name: "Tyck till om sidan" });
+  const paper = () => document.querySelector(".MuiDialog-paper")!;
+  const sheet = () => document.querySelector("dialog[open]");
+  const escape = () =>
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+
+  it("moves the tab into the dialog, where focus and screen readers reach it, and back", async () => {
+    const { rerender } = render(page(true));
+    // By role: what MUI hides from screen readers is not found.
+    await waitFor(async () => expect(paper().contains(await tab())).toBe(true));
+    rerender(page(false));
+    await waitFor(() => expect(paper()).toBeNull());
+    expect(await tab()).toBeInTheDocument();
+  });
+
+  it("shows the sheet to screen readers also when it was used before the dialog opened", async () => {
+    const { rerender } = render(page(false));
+    fireEvent.click(await tab());
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    rerender(page(true));
+    await waitFor(async () => expect(paper().contains(await tab())).toBe(true));
+    fireEvent.click(await tab());
+    expect(sheet()).not.toHaveAttribute("aria-hidden");
+  });
+
+  it("keeps focus in the bar while pointing, and Escape there leaves the dialog and its text", async () => {
+    render(page(true));
+    await waitFor(async () => expect(paper().contains(await tab())).toBe(true));
+    fireEvent.change(screen.getByLabelText("Köparens namn"), {
+      target: { value: "Test Köpare" },
+    });
+    (await tab()).focus();
+    fireEvent.click(await tab());
+    fireEvent.click(screen.getByRole("button", { name: "Peka på sidan" }));
+    expect(document.activeElement).toHaveTextContent("Avbryt");
+    expect(paper().contains(document.activeElement)).toBe(true);
+
+    // A tap on the page leaves focus in the dialog itself.
+    act(() =>
+      document.querySelector<HTMLElement>(".MuiDialog-container")!.focus(),
+    );
+    escape();
+    await waitFor(() => expect(sheet()).not.toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      sheet()!.querySelector<HTMLElement>('button[aria-label="Stäng"]')!,
+    );
+    expect(document.activeElement).toBe(await tab());
+    expect(screen.getByLabelText("Köparens namn")).toHaveValue("Test Köpare");
+  });
+
+  it("Escape in a sheet opened from a link inside the dialog closes only the sheet", () => {
+    render(
+      <Dialog open onClose={onClose}>
+        <TyckTillLink />
+      </Dialog>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Tyck till" }));
+    fireEvent.keyDown(sheet()!, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

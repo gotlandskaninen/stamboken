@@ -7,7 +7,13 @@ import { useOptionalUser } from "@/lib/user-context";
 import { useOptionalMode } from "@/lib/mode-context";
 import { readModeCookieClient } from "@/lib/mode";
 import { sendTyckTill, type TyckTillResult } from "./actions";
-import { captureAround, describe, pickable, shrink } from "./pointing";
+import {
+  captureAround,
+  describe,
+  openDialog,
+  pickable,
+  shrink,
+} from "./pointing";
 import styles from "./tyck-till.module.css";
 
 const MAX_IMAGES = 4;
@@ -77,12 +83,17 @@ function Sheet({
   const [errors, setErrors] = useState<Errors>({});
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
-  const [pointing, setPointing] = useState(false);
+  // What is pointed at, the open dialog or the page; null when not pointing.
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const pointing = host !== null;
   const [pickMsg, setPickMsg] = useState("");
   const [canUse, setCanUse] = useState(false);
   const [capturing, setCapturing] = useState(false);
   // Read by the dialog's close event, which fires inside the effect that closes it for pointing.
   const pointingRef = useRef(false);
+  const openerRef = useRef<Element | null>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const touchY = useRef(0);
   const hovered = useRef<Element | null>(null);
   const marked = useRef<Element | null>(null);
 
@@ -95,8 +106,16 @@ function Sheet({
     const dlg = dlgRef.current;
     if (!dlg) return;
     if (open && !pointing) {
-      if (!dlg.open) dlg.showModal();
-    } else if (dlg.open) dlg.close();
+      if (dlg.open) return;
+      openerRef.current ??= document.activeElement;
+      // A MUI dialog that opened after the first use has hidden this one from screen readers.
+      dlg.removeAttribute("aria-hidden");
+      dlg.showModal();
+    } else if (dlg.open) {
+      dlg.close();
+      // Not autoFocus: the bar mounts while the sheet still makes the rest inert.
+      cancelRef.current?.focus();
+    }
   }, [open, pointing]);
 
   useEffect(
@@ -184,16 +203,26 @@ function Sheet({
   };
 
   // ---- pointing ----
-  const pickAt = (x: number, y: number): Element | null => {
+  const under = (x: number, y: number): Element | null => {
     const layer = layerRef.current;
     if (!layer) return null;
     layer.style.pointerEvents = "none";
     const hit = document.elementFromPoint(x, y);
     layer.style.pointerEvents = "";
-    if (!hit || hit === document.body || hit === document.documentElement)
-      return null;
-    if (hit.closest("[data-tyck-ui]")) return null;
-    return pickable(hit);
+    return hit !== host && host?.contains(hit) ? hit : null;
+  };
+  const pickAt = (x: number, y: number): Element | null => {
+    const hit = under(x, y);
+    return hit && !hit.closest("[data-tyck-ui]") ? pickable(hit) : null;
+  };
+  // The page scrolls by itself under the layer; the content of a dialog does not.
+  const scrollUnder = (x: number, y: number, dy: number) => {
+    if (host === document.body) return;
+    for (let n = under(x, y); n && n !== host; n = n.parentElement) {
+      const before = n.scrollTop;
+      n.scrollTop += dy;
+      if (n.scrollTop !== before) return;
+    }
   };
 
   const startPointing = () => {
@@ -202,7 +231,7 @@ function Sheet({
     document.body.setAttribute("data-tyck-pointing", "");
     setPickMsg("Tryck på det som är fel på sidan.");
     setCanUse(false);
-    setPointing(true);
+    setHost(openDialog() ?? document.body);
   };
   const stopPointing = () => {
     pointingRef.current = false;
@@ -210,19 +239,21 @@ function Sheet({
     unmark(hovered.current);
     unmark(marked.current);
     hovered.current = marked.current = null;
-    setPointing(false);
+    setHost(null);
   };
   // The sheet reopens on the next tick: a modal opened inside this keydown
-  // would take the same Escape and close at once.
+  // would take the same Escape and close at once. Caught on window, before the
+  // dialog pointed at closes on it and loses what is typed there.
   useEffect(() => {
     if (!pointing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
+      e.stopPropagation();
       setTimeout(stopPointing);
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- stopPointing only touches refs and setters
   }, [pointing]);
 
@@ -248,13 +279,13 @@ function Sheet({
   };
   const usePicked = async () => {
     const el = marked.current;
-    if (!el) return;
+    if (!el || !host) return;
     const desc = describe(el);
     setCapturing(true);
     unmark(hovered.current);
     hovered.current = null;
     setPickMsg("Tar bild av sidan …");
-    const blob = await captureAround(el, document.body);
+    const blob = await captureAround(el, host);
     const shot: Shot = blob
       ? {
           id: nextId.current++,
@@ -377,50 +408,67 @@ function Sheet({
 
   return (
     <>
-      {pointing && (
-        <>
-          <div
-            ref={layerRef}
-            className={styles.layer}
-            data-tyck-ui=""
-            data-tyck-till="dolj"
-            onMouseMove={onLayerMove}
-            onClick={onLayerClick}
-          />
-          <div className={styles.pickbar} data-tyck-ui="" data-tyck-till="dolj">
-            <p role="status" aria-live="polite">
-              {pickMsg}
-            </p>
-            <div className={styles.pickActions}>
-              {canUse && (
+      {host &&
+        createPortal(
+          <>
+            <div
+              ref={layerRef}
+              className={styles.layer}
+              data-tyck-ui=""
+              onMouseMove={onLayerMove}
+              onClick={onLayerClick}
+              onWheel={(e) => scrollUnder(e.clientX, e.clientY, e.deltaY)}
+              onTouchStart={(e) => {
+                touchY.current = e.touches[0].clientY;
+              }}
+              onTouchMove={(e) => {
+                const { clientX: x, clientY: y } = e.touches[0];
+                scrollUnder(x, y, touchY.current - y);
+                touchY.current = y;
+              }}
+            />
+            <div className={styles.pickbar} data-tyck-ui="">
+              <p role="status" aria-live="polite">
+                {pickMsg}
+              </p>
+              <div className={styles.pickActions}>
+                {canUse && (
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-accent"
+                    disabled={capturing}
+                    onClick={usePicked}
+                  >
+                    Använd
+                  </button>
+                )}
                 <button
+                  ref={cancelRef}
                   type="button"
-                  className="sb-btn sb-btn-accent"
+                  className="sb-btn sb-btn-ghost"
                   disabled={capturing}
-                  onClick={usePicked}
+                  onClick={stopPointing}
                 >
-                  Använd
+                  Avbryt
                 </button>
-              )}
-              <button
-                type="button"
-                className="sb-btn sb-btn-ghost"
-                autoFocus
-                disabled={capturing}
-                onClick={stopPointing}
-              >
-                Avbryt
-              </button>
+              </div>
             </div>
-          </div>
-        </>
-      )}
+          </>,
+          host,
+        )}
       <dialog
         ref={dlgRef}
         className={styles.sheet}
         aria-labelledby={id(done ? "tt-done-title" : "tt-title")}
+        // A link to Tyck till inside a dialog is its React child: Escape must not close that one too.
+        onKeyDown={(e) => e.stopPropagation()}
         onClose={() => {
           if (pointingRef.current) return;
+          // After pointing the browser would give focus back to the bar, which is gone.
+          (openerRef.current as HTMLElement | null)?.focus({
+            preventScroll: true,
+          });
+          openerRef.current = null;
           onClose();
           if (done) onFinished();
         }}
@@ -637,6 +685,10 @@ function Sheet({
                     ? "Högst fyra bilder. Ta bort en om du vill lägga till en annan."
                     : "Bilder mejlas bara till föreningen. De läggs aldrig ut öppet."}
                 </p>
+                <p className={styles.hint}>
+                  I bilden av sidan döljs det du har fyllt i. Vill du visa vad
+                  du skrev, skriv det i texten.
+                </p>
               </div>
 
               {loggedIn ? (
@@ -788,35 +840,52 @@ export function TyckTillLink({
   className,
   label,
   tour,
+  host,
   children = "Tyck till",
 }: {
   className?: string;
   label?: string;
   /** Target name for the tour (data-tour). */
   tour?: string;
+  /** Where the button is shown instead of in place. */
+  host?: Element | null;
   children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const button = (
+    <button
+      type="button"
+      className={className ?? styles.link}
+      aria-label={label}
+      data-tour={tour}
+      onClick={() => setOpen(true)}
+    >
+      {children}
+    </button>
+  );
   return (
     <>
-      <button
-        type="button"
-        className={className ?? styles.link}
-        aria-label={label}
-        data-tour={tour}
-        onClick={() => setOpen(true)}
-      >
-        {children}
-      </button>
+      {host ? createPortal(button, host) : button}
       <TyckTillDialog open={open} onClose={() => setOpen(false)} />
     </>
   );
 }
 
 // Always at the right edge of every page (Jonas 2026-11-24), as the old site's feedback tab.
+// While a dialog is open the tab moves into it (#537): MUI covers the rest of the page, hides it
+// from screen readers and keeps focus in the dialog.
 export function TyckTillTab() {
+  const [host, setHost] = useState<Element | null>(null);
+  useEffect(() => {
+    const find = () => setHost(openDialog());
+    find();
+    const dialogs = new MutationObserver(find);
+    dialogs.observe(document.body, { childList: true });
+    return () => dialogs.disconnect();
+  }, []);
   return (
     <TyckTillLink
+      host={host}
       className={styles.sidetab}
       label="Tyck till om sidan"
       tour="tyck-till"

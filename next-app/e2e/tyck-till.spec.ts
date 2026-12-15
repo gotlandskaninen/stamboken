@@ -189,6 +189,127 @@ test.describe("Tyck till, inloggad", () => {
   });
 });
 
+// #537: a dialog lies over the page, keeps focus and closes on Escape.
+test.describe("Tyck till, över en öppen dialog", () => {
+  const NAME = "Test Köpare";
+  const ADDRESS = "Påhittade gatan 1, 999 99 Teststad";
+  const tab = (page: Page) =>
+    page.getByRole("button", { name: "Tyck till om sidan" });
+  const buyer = (page: Page) =>
+    page.getByRole("textbox", { name: "Köparens namn" });
+
+  // The dialog for a försäljningsbevis, with a made-up buyer typed in. Nothing is saved.
+  async function openBevis(page: Page) {
+    const item = page.getByRole("menuitem", {
+      name: "Skriv ut försäljningsbevis",
+    });
+    await page.goto("/stamboken/individ/G1274-2113");
+    // A click before React has hydrated the button is lost.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Fler åtgärder" }).click();
+      await expect(item).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    await item.click();
+    await page
+      .getByRole("group", { name: "Vet du köparens namn och adress?" })
+      .getByRole("radio", { name: "Ja" })
+      .check();
+    await buyer(page).fill(NAME);
+    await page.getByLabel(/^Postadress/).fill(ADDRESS);
+  }
+
+  for (const width of [375, 1280])
+    test(`${width} px: covers nothing, keeps what is typed, and Escape closes only Tyck till`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await openBevis(page);
+      const covered = await page
+        .locator(".MuiDialog-paper")
+        .evaluate((paper) => {
+          const tab = paper.querySelector("[data-tour=tyck-till]")!;
+          const content = paper.querySelector(".MuiDialogContent-root")!;
+          const t = tab.getBoundingClientRect();
+          const end = content.getBoundingClientRect().bottom;
+          return [...paper.querySelectorAll("button, input, a, label")]
+            .filter((el) => {
+              const r = el.getBoundingClientRect();
+              // what is scrolled out of view is not covered
+              const bottom = content.contains(el)
+                ? Math.min(r.bottom, end)
+                : r.bottom;
+              return (
+                el !== tab &&
+                r.right > t.left &&
+                r.left < t.right &&
+                bottom > Math.max(t.top, r.top) &&
+                r.top < t.bottom
+              );
+            })
+            .map((el) => el.textContent);
+        });
+      expect(covered).toEqual([]);
+
+      await tab(page).focus(); // MUI takes focus back from what is outside the dialog
+      await expect(tab(page)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(dialog(page)).toBeVisible();
+      await noHorizontalScroll(page);
+      await page.keyboard.press("Escape");
+      await expect(dialog(page)).toBeHidden();
+      await expect(tab(page)).toBeFocused();
+      await expect(buyer(page)).toHaveValue(NAME);
+
+      await tab(page).click();
+      await dialog(page).getByRole("button", { name: "Peka på sidan" }).click();
+      await expect(
+        page.getByRole("button", { name: "Avbryt", exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(dialog(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog(page)).toBeHidden();
+      await expect(buyer(page)).toHaveValue(NAME);
+    });
+
+  test("points in the dialog, and the picture shows the dialog without the buyer", async ({
+    page,
+  }) => {
+    // The copy of the page, just before it is drawn.
+    await page.addInitScript(() => {
+      const { decode } = HTMLImageElement.prototype;
+      HTMLImageElement.prototype.decode = function () {
+        if (this.src.startsWith("data:image/svg+xml"))
+          document.documentElement.dataset.copy = decodeURIComponent(this.src)
+            .replace(/url\([^)]*\)/g, "")
+            .replace(/ style="[^"]*"/g, "");
+        return decode.call(this);
+      };
+    });
+    await openBevis(page);
+    await tab(page).click();
+    await dialog(page).getByRole("button", { name: "Peka på sidan" }).click();
+    await buyer(page).scrollIntoViewIfNeeded();
+    const box = (await buyer(page).boundingBox())!;
+    await page.mouse.click(box.x + 8, box.y + box.height / 2);
+    await expect(
+      page.getByText("Du har valt fältet ”Köparens namn”."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Använd" }).click();
+    await expect(
+      dialog(page).getByRole("img", { name: /Bild av sidan/ }),
+    ).toBeVisible();
+
+    const copy = (await page.locator("html").getAttribute("data-copy"))!;
+    expect(copy).toContain("Vet du köparens namn och adress?");
+    expect(copy).toContain('value="ifyllt"');
+    expect(copy).not.toContain(NAME);
+    expect(copy).not.toContain("Påhittade gatan");
+    expect(copy).not.toContain("<main"); // the dialog alone, not the page behind it
+    await expect(buyer(page)).toHaveValue(NAME);
+  });
+});
+
 test.describe("Tyck till, utloggad", () => {
   test.use({ storageState: LOGGED_OUT });
 
