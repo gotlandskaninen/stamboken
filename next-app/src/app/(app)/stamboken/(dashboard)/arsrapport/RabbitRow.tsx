@@ -25,7 +25,9 @@ import {
 import styles from "./arsrapport.module.css";
 
 export interface RabbitRowProps {
-  r: RabbitView;
+  r: Pick<RabbitView, "id" | "number" | "name" | "sex" | "state"> &
+    Partial<Omit<RabbitView, "svar">>;
+  waitingFrom?: string;
   entry: Entry | undefined;
   ending: boolean;
   year: number;
@@ -37,7 +39,7 @@ export interface RabbitRowProps {
   // a sale outside the genebank whose buyer Skicka still needs: a reload keeps no buyer (fynd G)
   needsBuyer?: boolean;
   onChange: (id: number, patch: Partial<Entry>) => void;
-  onSell: (id: number) => void;
+  onSell?: (id: number) => void;
   onUndo?: (herdTrackingId: number) => void; // Ångra a sale after 31 December (r.undo)
   onNextWeight: (id: number) => void;
   onClear?: (id: number) => void; // #541: takes an optional row's answer back
@@ -78,7 +80,7 @@ function BoughtBadge({ kopt }: { kopt: NonNullable<RabbitView["kopt"]> }) {
 // The death's years: from the birth to the year after the report's, and the entry's own first when it is not
 // among them (a draft's). Without a birth date, from the last report's year or the year before, the earlier.
 export function deathYears(
-  r: RabbitView,
+  r: RabbitRowProps["r"],
   year: number,
   chosen: number | null,
 ): number[] {
@@ -92,6 +94,7 @@ export function deathYears(
 
 function RabbitRowImpl({
   r,
+  waitingFrom,
   entry,
   ending,
   year,
@@ -123,7 +126,7 @@ function RabbitRowImpl({
   const set = (patch: Partial<Entry>) => onChange(r.id, patch);
 
   const choose = (val: Val) => {
-    if (val === "sald") return onSell(r.id); // a dialog; the choice is made when it is saved
+    if (val === "sald") return onSell?.(r.id); // a dialog; the choice is made when it is saved
     set({
       val,
       dod:
@@ -161,6 +164,7 @@ function RabbitRowImpl({
         {paper && <span className={styles.meta}>{sexText(r)} </span>}
         <span className={styles.num}>{r.number}</span>{" "}
         <span className={styles.name}>{r.name}</span>
+        {waitingFrom && <span> från {waitingFrom}</span>}
         {r.kopt && <BoughtBadge kopt={r.kopt} />}
         {paper && r.color && <span className={styles.meta}> {r.color}</span>}
         {done && <span className={styles.klar}>✓ Klar</span>}
@@ -169,7 +173,11 @@ function RabbitRowImpl({
       {r.death_date && (
         <p className={styles.meta}>
           Dödsfall registrerat{" "}
-          {fmtDayOrMonth(r.death_date, r.death_day_known, r.death_month_known)}
+          {fmtDayOrMonth(
+            r.death_date,
+            r.death_day_known ?? true,
+            r.death_month_known,
+          )}
         </p>
       )}
 
@@ -210,7 +218,9 @@ function RabbitRowImpl({
                     label: "Ej angiven på blanketten",
                   },
                 ]
-              : CHOICES
+              : waitingFrom
+                ? CHOICES.filter(({ val }) => val !== "sald")
+                : CHOICES
             ).map(({ val, label }) => {
               return (
                 <label key={val} className={styles.choice}>
@@ -228,6 +238,15 @@ function RabbitRowImpl({
                 </label>
               );
             })}
+            {waitingFrom && e.val && (
+              <button
+                type="button"
+                className={`sb-btn sb-btn-ghost ${styles.btn}`}
+                onClick={() => set(EMPTY_ENTRY)}
+              >
+                Rensa svar
+              </button>
+            )}
           </div>
           {onClear && e.val && (
             <button
@@ -528,7 +547,7 @@ function RabbitRowImpl({
             <button
               type="button"
               className={`sb-btn sb-btn-ghost ${styles.btn}`}
-              onClick={() => onSell(r.id)}
+              onClick={() => onSell?.(r.id)}
             >
               Ändra
             </button>

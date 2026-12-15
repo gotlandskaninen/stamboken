@@ -388,8 +388,7 @@ class TestSexRequest(FlaskTest):
 
     def test_the_audit_log_swaps_no_parents_into_the_wrong_roles(self):
         """A restore that swaps the stored parents, or names one twice, is checked too (Opus r6)."""
-        father = self.individuals[4]
-        db.Individual.update(sex="male").where(db.Individual.id == father.id).execute()
+        father = db.Individual.create(origin_herd=self.herds[1], number="G2-1811", sex="male")
         litter = db.Breeding.create(
             breeding_herd_id=self.herds[0], litter_size=1, mother_id=self.rabbit.id, father_id=father.id
         )

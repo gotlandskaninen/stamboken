@@ -1,9 +1,11 @@
 "use server";
 
 import { fetchApi, ApiError } from "@/lib/api";
+import type { Mode } from "@/lib/mode";
 import type { GenebankHerd } from "@/utils/saleRules";
 import type { ActionResult } from "../stamboken/(dashboard)/inkorg/actions";
 import {
+  fathersPath,
   reportLinkPath,
   SUBMIT_TIMEOUT_MS,
   type Completion,
@@ -11,9 +13,13 @@ import {
   type Father,
   type Litter,
   type LitterBody,
+  type MissingParentBody,
   type PurchaseBody,
   type PurchasePhotosBody,
   type PurchaseNotice,
+  type PurchaseRabbit,
+  type PurchaseSearchResult,
+  type PurchaseRequestBody,
   type Receipt,
   type ReportView,
   type Refusal,
@@ -182,6 +188,39 @@ export async function sendPurchasePhotos(
   return call<PurchaseNotice>(path(herd, year, "/kop/inskick"), "POST", body);
 }
 
+export async function searchPurchaseRabbits(
+  herd: string,
+  year: number,
+  text: string,
+) {
+  // the query inside the path: reportLinkPath then adds via=lank with "&"
+  const tail = `/kop/sok?q=${encodeURIComponent(text)}`;
+  return call<PurchaseSearchResult>(path(herd, year, tail), "GET");
+}
+
+// The rabbit and the herd that holds it, then the köpbegäran, as the logged-in actions.
+export async function findPurchaseRabbit(
+  herd: string,
+  year: number,
+  number: string,
+) {
+  // the query inside the path: reportLinkPath then adds via=lank with "&"
+  const tail = `/kop/kanin?number=${encodeURIComponent(number)}`;
+  return call<PurchaseRabbit>(path(herd, year, tail), "GET");
+}
+
+export async function requestPurchase(
+  herd: string,
+  year: number,
+  body: PurchaseRequestBody,
+) {
+  return call<{ id: number; escalated: boolean }>(
+    path(herd, year, "/kop/begaran"),
+    "POST",
+    body,
+  );
+}
+
 // The sale dialog's herd picker: the report herd's genebank, as the logged-in picker has it (4a). The page binds
 // the herd and the year, so the dialog calls it with the genebank id alone, as it calls the logged-in one.
 export async function getGenebankHerds(
@@ -226,8 +265,25 @@ export async function changeLitter(
   );
 }
 
-export async function getFathers(herd: string, year: number) {
-  return call<{ hanar: Father[] }>(path(herd, year, "/hanar"), "GET");
+export async function getFathers(
+  herd: string,
+  year: number,
+  _env?: Mode,
+  _post?: number,
+  number?: string,
+) {
+  return call<{ hanar: Father[] }>(
+    path(herd, year, fathersPath(number)),
+    "GET",
+  );
+}
+
+export async function reportMissingParent(
+  herd: string,
+  year: number,
+  body: MissingParentBody,
+) {
+  return call<{ id: number }>(path(herd, year, "/kull/foralder"), "POST", body);
 }
 
 export async function getMothers(herd: string, year: number) {

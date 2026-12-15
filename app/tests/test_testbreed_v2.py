@@ -18,6 +18,7 @@ from utils import genetics_service  # noqa: E402
 
 from tests.database_test import DatabaseTest  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
+from tests.test_genebank_rule import unguarded  # noqa: E402
 
 limiter.enabled = False
 
@@ -181,8 +182,10 @@ class TestTestbreedV2(DatabaseTest):
         kid_f = self._ind("G1-KF", "female", self._breed(self.ids["f2"], voided))
         kid_m = self._ind("G1-KM", "male", self._breed(self.ids["f2"], voided))
         foreign_mother = self._ind("M3-FM", "female", herd=self.herds[2])
-        kid_f2 = self._ind("G1-KF2", "female", self._breed(foreign_mother, foreign))
-        kid_m2 = self._ind("G1-KM2", "male", self._breed(foreign_mother, foreign))
+        # These recorded parents could predate the genebank rule.
+        with unguarded():
+            kid_f2 = self._ind("G1-KF2", "female", self._breed(foreign_mother, foreign))
+            kid_m2 = self._ind("G1-KM2", "male", self._breed(foreign_mother, foreign))
         self.assertTrue(kid_f and kid_m and kid_f2 and kid_m2)
         self._login()
         res = self._single("G1-KF", "G1-KM")["results"][0]
@@ -206,8 +209,9 @@ class TestTestbreedV2(DatabaseTest):
     def test_voided_and_foreign_ancestors_absent_from_whole_response_and_trees(self):
         voided = db.Individual.create(origin_herd=self.herds[0], number="G1-VOID", sex="male", voided=True)
         foreign_mother = self._ind("M3-FM", "female", herd=self.herds[2], name="Främmande")
-        # Grandparents on the female side: voided grandfather + foreign grandmother.
-        mother = self._ind("G1-GM", "female", self._breed(foreign_mother, voided))
+        # The link to the foreign grandmother could predate the genebank rule.
+        with unguarded():
+            mother = self._ind("G1-GM", "female", self._breed(foreign_mother, voided))
         father = self._ind("G1-GF", "male", self._breed(self.ids["f2"], self.ids["f1"]))
         kid_f = self._ind("G1-TF", "female", self._breed(mother, father))
         kid_m = self._ind("G1-TM", "male", self._breed(mother, father))

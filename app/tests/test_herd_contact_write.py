@@ -10,6 +10,7 @@ import utils.database as db  # noqa: E402
 from herdbook import APP  # noqa: E402
 
 from tests.database_test import _USE_POSTGRES  # noqa: E402
+from tests.test_genebank_rule import unguarded  # noqa: E402
 from tests.test_herd_contact_read import HerdContactReadTest  # noqa: E402
 
 HOME = "Byvägen 1|62300|Roma"  # the membership's address
@@ -656,8 +657,10 @@ class TestReviewRound1(HerdContactWriteTest):
         resolve = herdbook._resolve_admin_herd
 
         def resolve_then_move(h_ref):
-            herd = resolve(h_ref)  # the route checks this copy; an admin moves the herd before the lock
-            db.Herd.update(genebank=self.genebanks[1]).where(db.Herd.id == herd.id).execute()
+            herd = resolve(h_ref)
+            # Simulate a genebank change between lookup and lock even though this herd already has litters.
+            with unguarded():
+                db.Herd.update(genebank=self.genebanks[1]).where(db.Herd.id == herd.id).execute()
             return herd
 
         with patch.object(herdbook, "_resolve_admin_herd", resolve_then_move):

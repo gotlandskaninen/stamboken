@@ -25,6 +25,7 @@ from peewee import (
     BooleanField,
     CharField,
     Check,
+    DatabaseError,
     DateField,
     DateTimeField,
     DeferredForeignKey,
@@ -51,11 +52,43 @@ import utils.settings as settings
 from utils.certificate_lifecycle import state_of
 from utils.postal import format_postal_address, split_postal_address
 
+# The database guard against mixing the two genebanks in a litter (#484) raises this SQLSTATE. Outside class 23, so
+# that register_rabbit does not read it as a taken certificate number (IntegrityError).
+GENEBANK_SQLSTATE = "RB001"
+GENEBANK_MIXED_CODE = "raser_blandas"
+
+
+class GenebankMixed(Exception):
+    """The guard stopped a write that mixes the genebanks; `args[0]` is the rule's text."""
+
+
+def _genebank_mixed(exc):
+    """GenebankMixed for a peewee error that carries the guard's SQLSTATE, otherwise None."""
+    cause = exc.__context__  # peewee raises its own error while handling psycopg2's
+    if getattr(cause, "pgcode", None) == GENEBANK_SQLSTATE:
+        return GenebankMixed(cause.diag.message_primary)
+    return None
+
 
 class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
     """PostgresqlDatabase with automatic reconnect on connection loss."""
 
-    pass
+    # The guard is a deferred constraint trigger: it fires at COMMIT, or at the statement outside a transaction.
+    def commit(self):
+        try:
+            return super().commit()
+        except DatabaseError as exc:
+            if mixed := _genebank_mixed(exc):
+                raise mixed from exc
+            raise
+
+    def execute_sql(self, sql, params=None):
+        try:
+            return super().execute_sql(sql, params)
+        except DatabaseError as exc:
+            if mixed := _genebank_mixed(exc):
+                raise mixed from exc
+            raise
 
 
 # 23 from develop (DigitalCertificateV2, litter_number, bunny roster) + the two
@@ -89,8 +122,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # membership.bevis_family_allowed_by (67) + the mark that a mail's copy in the mailbox's Sent is to be trashed,
 # mail_message.trash_sent_copy (68) + the buyers
 # already stored marked as kept five years, buyer_contact.eight_year_rule (69) + why a sale
-# has no försäljningsbevis, herd_tracking.no_proof_reason (70), the sender's transcription of a certificate (71).
-CURRENT_SCHEMA_VERSION = 71
+# has no försäljningsbevis, herd_tracking.no_proof_reason (70), the sender's transcription of a certificate (71), the
+# trigger that keeps the genebanks apart in a litter (72).
+CURRENT_SCHEMA_VERSION = 72
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -3079,6 +3113,7 @@ def init():
     _create_support_account_guards()
 
     _create_sale_request_index()  # migrate_63_to_64
+    _create_genebank_guard()  # migrate_71_to_72
 
 
 def verify(try_init=True):
@@ -5585,6 +5620,165 @@ def migrate_70_to_71():
         ).execute()
 
 
+# The genebank rule (#484): a litter's herd, its known mother and father and every rabbit in it belong to one
+# genebank, a rabbit by its origin herd. A deferred constraint trigger, so a command may change rabbit and litter in
+# one transaction. It tests only the relations a change touches (and only when a column really changes, as save()
+# writes them all), so a litter that already breaks the rule can be corrected step by step. The breed word is the
+# herd number's letter, as in docs/ORDLISTA.md. (% is doubled: execute_sql passes an empty parameter tuple.)
+GENEBANK_GUARD_SQL = [
+    """
+    CREATE OR REPLACE FUNCTION genebank_litter_offence(bid int, chk_mother bool, chk_father bool, chk_kits bool)
+    RETURNS text LANGUAGE sql STABLE AS $$
+        SELECT x.role || ' är en ' || CASE WHEN x.herd LIKE 'M%%' THEN 'mellerudskanin' ELSE 'gotlandskanin' END
+               || '. Raserna får aldrig blandas.'
+        FROM (
+            SELECT 'Modern' AS role, ih.herd, ih.genebank_id
+            FROM breeding b JOIN individual i ON i.individual_id = b.mother_id
+                 JOIN herd ih ON ih.herd_id = i.origin_herd_id
+            WHERE b.breeding_id = bid AND chk_mother
+            UNION ALL
+            SELECT 'Fadern', ih.herd, ih.genebank_id
+            FROM breeding b JOIN individual i ON i.individual_id = b.father_id
+                 JOIN herd ih ON ih.herd_id = i.origin_herd_id
+            WHERE b.breeding_id = bid AND chk_father
+            UNION ALL
+            SELECT 'Kaninen', ih.herd, ih.genebank_id
+            FROM individual i JOIN herd ih ON ih.herd_id = i.origin_herd_id
+            WHERE i.breeding_id = bid AND chk_kits
+        ) x,
+        (SELECT h.genebank_id FROM breeding b JOIN herd h ON h.herd_id = b.breeding_herd_id
+         WHERE b.breeding_id = bid) lh
+        WHERE x.genebank_id <> lh.genebank_id
+        LIMIT 1
+    $$
+    """,
+    """
+    CREATE OR REPLACE FUNCTION genebank_rabbit_offence(iid int, as_kit bool, as_parent bool)
+    RETURNS text LANGUAGE sql STABLE AS $$
+        SELECT x.role || ' är en ' || CASE WHEN x.herd LIKE 'M%%' THEN 'mellerudskanin' ELSE 'gotlandskanin' END
+               || '. Raserna får aldrig blandas.'
+        FROM (
+            SELECT 'Kaninen' AS role, ih.herd, ih.genebank_id AS own, bh.genebank_id AS litter
+            FROM individual i JOIN herd ih ON ih.herd_id = i.origin_herd_id
+                 JOIN breeding b ON b.breeding_id = i.breeding_id
+                 JOIN herd bh ON bh.herd_id = b.breeding_herd_id
+            WHERE i.individual_id = iid AND as_kit
+            UNION ALL
+            SELECT CASE WHEN b.mother_id = p.individual_id THEN 'Modern' ELSE 'Fadern' END,
+                   ph.herd, ph.genebank_id, ih.genebank_id
+            FROM individual i JOIN herd ih ON ih.herd_id = i.origin_herd_id
+                 JOIN breeding b ON b.breeding_id = i.breeding_id
+                 JOIN individual p ON p.individual_id IN (b.mother_id, b.father_id)
+                 JOIN herd ph ON ph.herd_id = p.origin_herd_id
+            WHERE i.individual_id = iid AND as_kit
+            UNION ALL
+            SELECT CASE WHEN b.mother_id = iid THEN 'Modern' ELSE 'Fadern' END, ih.herd, ih.genebank_id, bh.genebank_id
+            FROM breeding b JOIN herd bh ON bh.herd_id = b.breeding_herd_id
+                 JOIN individual i ON i.individual_id = iid
+                 JOIN herd ih ON ih.herd_id = i.origin_herd_id
+            WHERE (b.mother_id = iid OR b.father_id = iid) AND as_parent
+        ) x
+        WHERE x.own <> x.litter
+        LIMIT 1
+    $$
+    """,
+    """
+    CREATE OR REPLACE FUNCTION genebank_guard_func() RETURNS trigger LANGUAGE plpgsql AS $$
+    DECLARE
+        msg text;
+        herd_moved bool;
+    BEGIN
+        IF TG_TABLE_NAME = 'breeding' THEN
+            IF TG_OP = 'INSERT' THEN
+                msg := genebank_litter_offence(NEW.breeding_id, true, true, true);
+            ELSE
+                herd_moved := OLD.breeding_herd_id IS DISTINCT FROM NEW.breeding_herd_id;
+                msg := genebank_litter_offence(
+                    NEW.breeding_id,
+                    herd_moved OR OLD.mother_id IS DISTINCT FROM NEW.mother_id,
+                    herd_moved OR OLD.father_id IS DISTINCT FROM NEW.father_id,
+                    herd_moved
+                );
+            END IF;
+        ELSIF TG_TABLE_NAME = 'individual' THEN
+            -- a litter change touches the rabbit against its litter; a new origin herd also against the litters
+            -- it is a parent of
+            msg := genebank_rabbit_offence(
+                NEW.individual_id, true, TG_OP = 'INSERT' OR OLD.origin_herd_id IS DISTINCT FROM NEW.origin_herd_id
+            );
+        ELSIF EXISTS (SELECT 1 FROM breeding WHERE breeding_herd_id = NEW.herd_id)
+              OR EXISTS (SELECT 1 FROM individual WHERE origin_herd_id = NEW.herd_id) THEN
+            -- as update_herd: the numbers start with the genebank's letter, also for an undo in the audit log
+            msg := 'Besättningen har kullar eller kaniner födda i den och kan inte byta genbank.';
+        END IF;
+        IF msg IS NOT NULL THEN
+            RAISE EXCEPTION '%%', msg USING ERRCODE = 'RB001';
+        END IF;
+        RETURN NULL;
+    END
+    $$
+    """,
+    """
+    CREATE CONSTRAINT TRIGGER genebank_guard_ins AFTER INSERT ON breeding
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION genebank_guard_func()
+    """,
+    """
+    CREATE CONSTRAINT TRIGGER genebank_guard_upd AFTER UPDATE ON breeding
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+    WHEN (OLD.breeding_herd_id IS DISTINCT FROM NEW.breeding_herd_id
+          OR OLD.mother_id IS DISTINCT FROM NEW.mother_id
+          OR OLD.father_id IS DISTINCT FROM NEW.father_id)
+    EXECUTE FUNCTION genebank_guard_func()
+    """,
+    """
+    CREATE CONSTRAINT TRIGGER genebank_guard_ins AFTER INSERT ON individual
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION genebank_guard_func()
+    """,
+    """
+    CREATE CONSTRAINT TRIGGER genebank_guard_upd AFTER UPDATE ON individual
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+    WHEN (OLD.breeding_id IS DISTINCT FROM NEW.breeding_id OR OLD.origin_herd_id IS DISTINCT FROM NEW.origin_herd_id)
+    EXECUTE FUNCTION genebank_guard_func()
+    """,
+    """
+    CREATE CONSTRAINT TRIGGER genebank_guard_upd AFTER UPDATE ON herd
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+    WHEN (OLD.genebank_id IS DISTINCT FROM NEW.genebank_id)
+    EXECUTE FUNCTION genebank_guard_func()
+    """,
+]
+
+# Rows that break the whole rule today, also a mating without kits: the migration only counts them.
+GENEBANK_VIOLATIONS_SQL = """
+    SELECT count(*) FROM breeding b JOIN herd bh ON bh.herd_id = b.breeding_herd_id
+    WHERE EXISTS (SELECT 1 FROM individual i JOIN herd h ON h.herd_id = i.origin_herd_id
+                  WHERE i.individual_id IN (b.mother_id, b.father_id) AND h.genebank_id <> bh.genebank_id)
+       OR EXISTS (SELECT 1 FROM individual i JOIN herd h ON h.herd_id = i.origin_herd_id
+                  WHERE i.breeding_id = b.breeding_id AND h.genebank_id <> bh.genebank_id)
+"""
+
+
+def _create_genebank_guard():
+    """The genebank rule's constraint triggers (#484): migration 71→72 and init(). Idempotent. Skipped on SQLite."""
+    if isinstance(DATABASE, SqliteDatabase):
+        return
+    for statement in GENEBANK_GUARD_SQL:
+        if "CONSTRAINT TRIGGER" in statement:  # no OR REPLACE for these, and no gap with the guard dropped
+            statement = f"DO $do$ BEGIN {statement}; EXCEPTION WHEN duplicate_object THEN NULL; END $do$"
+        DATABASE.execute_sql(statement)
+
+
+def migrate_71_to_72():
+    """The database guard against litters that mix the genebanks (#484); logs how many litters break the rule."""
+    with DATABASE.atomic():
+        _create_genebank_guard()
+        broken = DATABASE.execute_sql(GENEBANK_VIOLATIONS_SQL).fetchone()[0]
+        logger.info("Genebank rule (#484): %s litters already break it; they are left as they are", broken)
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=72, comment="genebank rule trigger", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6127,6 +6321,7 @@ MIGRATIONS = {
     (68, 69): migrate_68_to_69,  # buyer_contact.eight_year_rule
     (69, 70): migrate_69_to_70,  # herd_tracking.no_proof_reason
     (70, 71): migrate_70_to_71,  # inbox_document.transcription
+    (71, 72): migrate_71_to_72,  # genebank rule trigger
 }
 
 

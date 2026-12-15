@@ -9,6 +9,7 @@ isort:skip_file
 """
 
 import json
+import re
 from datetime import date, datetime, timedelta, timezone
 from datetime import time as clock
 from unittest import mock
@@ -33,6 +34,11 @@ REPORT = "/api/v2/arsrapport/besattning/{herd}/2025"
 EMAIL, PHONE = "g9001@example.invalid", "0709-111 222"
 OLD_ACCOUNT = "8327-4471 5512"  # G9001's, ends in 12
 OLD_DIGITS = ("8327", "4471", "5512")
+
+
+def _without_times(text):
+    """A response's timestamps carry microseconds, which may hold four digits of an account by chance."""
+    return re.sub(r"\d{2}:\d{2}:\d{2}(\.\d+)?", "", text)
 NEW_KONTO = {"clearing": "9420", "konto": "4618 0377", "bank": "Nya banken"}  # stored as 9420-46180377
 NEW_PHONE = "0709-777 888"
 NEW_ADRESS = {"address": " Nya gatan 2 ", "postal_code": "62355", "city": "Visby"}
@@ -326,7 +332,7 @@ class KontaktTest(PaperTest):
         response = self.client.get(f"{REPORT.format(herd='G9001')}?post={item.id}")
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         self.assertEqual(response.json["item"]["account_end"], "12")
-        text = response.get_data(as_text=True)
+        text = _without_times(response.get_data(as_text=True))
         for secret in (*OLD_DIGITS, "Gamla vägen", "Slite", "621 41", PHONE, EMAIL, "Gamla banken"):
             self.assertNotIn(secret, text)
 
@@ -341,7 +347,7 @@ class KontaktTest(PaperTest):
         herd = self.client.get("/api/herd/G9002")
         self.assertEqual(herd.status_code, 200, herd.get_data(as_text=True))
         self.assertNotIn("bank_account_number", herd.json or {})
-        self.assertNotIn("6161", herd.get_data(as_text=True))
+        self.assertNotIn("6161", _without_times(herd.get_data(as_text=True)))
 
         self.login("man")
         found = self.client.get("/api/v2/members?search=Test")
@@ -349,7 +355,7 @@ class KontaktTest(PaperTest):
         self.assertEqual(found.json["total"], 2)
         self.assertEqual({key for key in keys(found.json) if "bank" in key or "account" in key}, set())
         for secret in (*OLD_DIGITS, "6161", "9393"):
-            self.assertNotIn(secret, found.get_data(as_text=True))
+            self.assertNotIn(secret, _without_times(found.get_data(as_text=True)))
 
     def test_manager_sees_only_the_account_end(self):
         manager = db.User.get_by_id(self.manager.id)

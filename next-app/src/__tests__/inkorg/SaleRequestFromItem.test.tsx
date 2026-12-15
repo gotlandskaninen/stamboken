@@ -634,7 +634,12 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
       screen.getByRole("button", { name: "Godkänn försäljningen" }),
     );
     await waitFor(() =>
-      expect(approveSaleRequest).toHaveBeenCalledWith(7, "2026-06-01", "prod"),
+      expect(approveSaleRequest).toHaveBeenCalledWith(
+        7,
+        "2026-06-01",
+        "prod",
+        true, // in the seller's place (#542)
+      ),
     );
   });
 
@@ -702,8 +707,30 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
       screen.getByRole("button", { name: "Godkänn försäljningen" }),
     );
     await waitFor(() =>
-      expect(approveSaleRequest).toHaveBeenCalledWith(7, "2026-06-01", "prod"),
+      expect(approveSaleRequest).toHaveBeenCalledWith(
+        7,
+        "2026-06-01",
+        "prod",
+        true, // in the seller's place (#542)
+      ),
     );
+  });
+
+  it("shows the seller's reason and own date while it waits (#542)", () => {
+    render(
+      <EscalatedSaleCard
+        sale={sale({
+          why: "Säljaren har avvisat begäran.",
+          reason: "Inte såld.",
+          seller_date: "2026-05-20",
+        })}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Säljaren har avvisat begäran. Säljarens skäl: Inte såld. Säljaren angav säljdatum 20 maj 2026.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("offers no answer to others, nor once decided", () => {

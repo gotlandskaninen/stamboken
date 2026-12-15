@@ -204,7 +204,16 @@ export function AnswerSaleDialog({
         )}
         {rejecting ? (
           <TextField
-            label="Skäl (köparen får läsa det)"
+            label={
+              seller
+                ? "Skäl (köparen får läsa det)"
+                : "Skäl (genbanksansvarig får läsa det)"
+            }
+            helperText={
+              seller
+                ? undefined
+                : "Begäran går till genbanksansvarig, som avgör försäljningen."
+            }
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             multiline
@@ -233,7 +242,14 @@ export function AnswerSaleDialog({
             variant="contained"
             disabled={pending || !reason.trim()}
             onClick={() =>
-              answer(() => rejectSaleRequest(request.id, reason, env))
+              answer(() =>
+                rejectSaleRequest(
+                  request.id,
+                  reason,
+                  env,
+                  seller !== undefined,
+                ),
+              )
             }
           >
             Avvisa begäran
@@ -247,7 +263,14 @@ export function AnswerSaleDialog({
               variant="contained"
               disabled={pending || !date}
               onClick={() =>
-                answer(() => approveSaleRequest(request.id, date, env))
+                answer(() =>
+                  approveSaleRequest(
+                    request.id,
+                    date,
+                    env,
+                    seller !== undefined,
+                  ),
+                )
               }
             >
               Godkänn försäljningen

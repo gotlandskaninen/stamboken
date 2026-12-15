@@ -1391,7 +1391,7 @@ class TestAuditBlueprint(DatabaseTest):
         """update_herd drops herd and genebank unless the caller is admin (herd_id is never written); a revert or
         restore of a herd row must not be a way round that. A manager's revert is refused, a manager's restore
         skips them."""
-        herd = self.herds[0]
+        herd = db.Herd.create(genebank=self.genebanks[0], herd="G8")
         entries = {
             "herd": self._audit_update("herd", herd.id, herd="G9"),
             "genebank_id": self._audit_update("herd", herd.id, genebank_id=self.genebanks[1].id),
@@ -1403,7 +1403,7 @@ class TestAuditBlueprint(DatabaseTest):
                     self.assertEqual(resp.status_code, status, resp.get_json())
                     self.assertIn(column, resp.get_json()["message"])
         stored = db.Herd.get_by_id(herd.id)
-        self.assertEqual((stored.herd, stored.genebank_id), ("G1", self.genebanks[0].id))
+        self.assertEqual((stored.herd, stored.genebank_id), ("G8", self.genebanks[0].id))
 
         self._login_as("admin")
         for column, entry in entries.items():
@@ -1745,9 +1745,15 @@ class TestUpdateBreedingV2(DatabaseTest):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:200])
         self.assertEqual((litter.breeding_herd_id.herd, kit.number), ("G1", "G1-2011"))
 
+    def _prepare_litter_for_genebank_move(self):
+        # G2-2011 can move with its litter if it has no known parents and is not a parent itself.
+        db.Breeding.update(mother=None, father=None).where(db.Breeding.id == self.breeding[2].id).execute()
+        db.Breeding.update(father=None).where(db.Breeding.father == self.individuals[1]).execute()
+
     def test_cross_genebank_litter_move_is_admin_only(self):
         """Moving a litter into another genebank moves its kits there too, which only an
         admin may do (as a correction). A manager of one genebank, or of both, is refused."""
+        self._prepare_litter_for_genebank_move()
         self.login("man")  # manager of Gotland only
         response = self.client.patch(f"/api/v2/breeding/{self.breeding[2].id}", json={"breeding_herd": "M3"})
         litter, kit, _ = self._foreign_litter()
@@ -1783,6 +1789,8 @@ class TestUpdateBreedingV2(DatabaseTest):
         """Final review: above, the manager of both genebanks was refused only because a never-sold kit's
         holder changed genebank. With every kit sold on within its genebank, or no kit at all, nothing
         downstream sees the change: the litter rule itself refuses it (legacy keeps its 200 envelope)."""
+        self._prepare_litter_for_genebank_move()
+        db.Breeding.update(mother=None, father=None).where(db.Breeding.id == self.breeding[3].id).execute()
         ht_row(
             "TRANSFER",
             from_herd=self.herds[1],
@@ -1981,9 +1989,10 @@ class TestRegisterBirthV2(DatabaseTest):
 
         # Different mother: the same doe can't have two litters 17 days apart
         # (the birth-interval validation would reject the registration).
+        other_mother = db.Individual.create(origin_herd=self.herds[2], number="M3-1912", sex="female")
         earlier = db.Breeding.create(
             breed_date=datetime(2021, 12, 15),
-            mother=self.parents[0],
+            mother=other_mother,
             father=first.father,
             breeding_herd_id=first.breeding_herd_id,
         )

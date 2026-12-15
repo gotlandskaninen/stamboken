@@ -105,6 +105,8 @@ export interface EscalatedSale extends SaleRequest {
   seller: string;
   /** Why the request came to genbanksansvarig, in words. */
   why: string | null;
+  /** The sale date the seller gave when a later row stopped the approval (#542), if not the buyer's. */
+  seller_date?: string | null;
   /** The user answers it now, in the seller's place: a manager of the buyer's genebank, while it waits. */
   decides: boolean;
 }

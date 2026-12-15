@@ -15,6 +15,7 @@ from unittest import mock
 import utils.arsrapport as arsrapport
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_purge as inbox_purge
 import utils.mail as mail
 import utils.report_code as report_code
 import utils.settings as settings
@@ -76,6 +77,20 @@ class LitterApiTest(ArsrapportTest):
 
 
 class TestAddLitter(LitterApiTest):
+    def test_dead_parent_refusal_points_to_the_reports_missing_parent_link(self):
+        self.doe.death_date = date(2025, 3, 3)
+        self.doe.save()
+        self.login("owner")
+        mothers = self.api("GET", f"{REPORT}/honor").get_json()["honor"]
+        response = self.litter()
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(
+            response.get_json()["detail"],
+            "Modern är registrerad som död den 3 mars 2025, före kullens födelse. Stämmer inte dödsdatumet? "
+            "Tryck på ”Hittar du inte modern eller fadern?” och skriv det till genbanksansvarig.",
+        )
+        self.assertEqual(next(row["death_date"] for row in mothers if row["id"] == self.doe.id), "2025-03-03")
+
     def test_add_litter_from_report_counts_for_support(self):
         self.assertFalse(arsrapport.herd_conditions(self.h, self.round_, None)["kull"])
         self.login("owner")
@@ -290,7 +305,173 @@ class TestLitterRights(LitterApiTest):
         self.assertEqual(self.litters(), 0)
 
 
+class TestMissingParent(LitterApiTest):
+    def send(self, number=" g9002-1001 ", reason="kop_syns_inte", text="Far till majkullen.", year=2025):
+        return self.api("POST", f"/besattning/G9001/{year}/kull/foralder", number=number, reason=reason, text=text)
+
+    def sent_item(self):
+        response = self.send()
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        item = db.InboxItem.get_by_id(response.get_json()["id"])
+        self.assertEqual((item.kind, item.herd_id, item.genebank_id), ("meddelande", self.h.id, self.gotland.id))
+        self.assertEqual(
+            item.message,
+            "Årsrapport 2025, kull: hittar inte föräldern G9002-1001 i Stamboken. "
+            "Skäl: Jag har anmält köpet, men föräldern syns inte i listan. Far till majkullen.",
+        )
+        self.assertFalse(item.documents.exists())
+        self.assertEqual(self.litters(), 0)
+        return item
+
+    def test_owner_reports_a_missing_parent(self):
+        db.Member.update(user=self.owner).where(db.Member.id == self.member.id).execute()
+        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
+        self.login("agare@example.org")
+        item = self.sent_item()
+        self.assertEqual((item.sender_user_id, item.member_id), (self.owner.id, self.member.id))
+        self.assertEqual(inbox.reply_recipient(item), ("user", self.owner.id))
+        self.assertIsNone(item.ref_type)
+        self.assertEqual(item.ref_data, {"foralder": {"number": "G9002-1001", "year": 2025, "reason": "kop_syns_inte"}})
+
+    def test_link_reports_a_missing_parent_as_its_member(self):
+        self.open_link()
+        item = self.sent_item()
+        self.assertEqual((item.sender_user_id, item.member_id), (None, self.member.id))
+        self.assertEqual(inbox.reply_recipient(item), ("member", self.member.id))
+        event = item.events.get()
+        self.assertEqual(event.detail, {"documents": 0, "via": "länk G9001/2025", "access_code_id": self.code.id})
+
+    def test_an_unverified_email_message_cannot_be_answered_via_its_matched_member(self):
+        item = db.InboxItem.create(
+            kind="meddelande", sender_address=self.member.email, sender_authenticated=False, member=self.member
+        )
+        self.assertIsNone(inbox.sender_recipient(item))
+
+    def test_the_handler_can_save_a_certificate_from_a_reply(self):
+        self.open_link()
+        item = self.sent_item()
+        inbox.take(item, self.manager, over=False)
+        document = db.InboxDocument.create(item=item, mime="image/jpeg", sha256="a" * 64)
+        inbox.add_answer(item, {"documents": [document.id]})
+        inbox.require_saving(item, document, self.manager)
+
+    def test_access_revoked_after_the_route_check_creates_no_item(self):
+        self.owner.remove_role("owner", self.h.id)
+        db.Member.update(user=self.owner).where(db.Member.id == self.member.id).execute()
+        self.login("owner")
+        lock_report = arsrapport.lock_report
+
+        def lock_after_revocation(round_, herd):
+            db.Member.update(user=None).where(db.Member.id == self.member.id).execute()
+            lock_report(round_, herd)
+
+        with mock.patch.object(arsrapport, "lock_report", side_effect=lock_after_revocation) as locked:
+            response = self.send()
+        locked.assert_called_once()
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
+
+    def test_a_paper_report_cannot_send_a_missing_parent(self):
+        item, _ = inbox.create_upload(self.owner, self.h, None, [])
+        db.InboxDocument.create(item=item, mime="image/jpeg", sha256="a" * 64, doc_type="arsblankett")
+        inbox.take(item, self.helper, over=False)
+        self.login("hjalp")
+        response = self.api("POST", f"{REPORT}/kull/foralder?post={item.id}", number="G1-211A", reason="finns_inte")
+        self.assertEqual(
+            (response.status_code, response.get_json().get("detail")),
+            (409, "Pappersrapporten skickar inga sådana ärenden."),
+        )
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
+
+    def test_invalid_missing_parent_fields_are_refused(self):
+        self.login("owner")
+        for field, value in (("number", ""), ("number", " "), ("number", "G" * 33), ("text", "a" * 301)):
+            with self.subTest(field=field, value=value):
+                response = self.send(**{field: value})
+                self.assertEqual((response.status_code, response.get_json()["field"]), (422, field))
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
+
+    def test_closed_round_refuses_a_missing_parent(self):
+        self.login("owner")
+        self.at(NOW + timedelta(days=200))
+        response = self.send()
+        self.assertEqual((response.status_code, response.get_json()["code"]), (409, "rundan_stangd"))
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
+
+    def test_reason_is_known_and_other_needs_text(self):
+        self.login("owner")
+        for reason, field, detail in (
+            ("okant", "reason", "Välj varför."),
+            (None, "reason", "Välj varför."),
+            ("annat", "text", "Skriv ett meddelande när du väljer Annat."),
+        ):
+            with self.subTest(reason=reason):
+                response = self.send(reason=reason, text="   ")
+                problem = response.get_json()
+                self.assertEqual(
+                    (response.status_code, problem.get("field"), problem.get("detail")), (422, field, detail)
+                )
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
+
+    def test_duplicate_parent_names_the_original_case_even_if_closed(self):
+        self.login("owner")
+        item = self.sent_item()
+        self.assertIn(item.id, [row.id for row in inbox.herd_items(self.h, self.manager)])
+        inbox.take(item, self.manager, over=False)
+        inbox.change_state(item, self.manager, "klar")
+        response = self.send(number="G9002-1001", reason="annat")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json()["field"], "number")
+        self.assertEqual(
+            response.get_json()["detail"], f"Du har redan skickat det här till genbanksansvarig (ärende {item.id})."
+        )
+        self.assertEqual(inbox_purge.purge_messages(item.closed_at + inbox.months(13)), 0)
+        self.assertEqual(inbox_purge.purge_messages(item.closed_at + inbox.months(13) + timedelta(days=1)), 1)
+
+    def test_five_cases_per_report_and_a_fresh_limit_next_year(self):
+        self.login("owner")
+        for i in range(5):
+            response = self.send(number=f"G9002-{i}", reason="finns_inte", text="")
+            self.assertEqual(response.status_code, 200, response.get_json())
+            item = db.InboxItem.get_by_id(response.get_json()["id"])
+            self.assertTrue(item.message.endswith("Skäl: Föräldern finns inte i Stamboken och jag har inget intyg."))
+        response = self.send()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            response.get_json()["detail"],
+            "Du har redan skickat fem sådana ärenden för den här rapporten. Skriv i rapportens meddelande i stället.",
+        )
+        self.at(NOW.replace(year=2027))
+        self.round(2026)
+        self.assertEqual(self.send(number="G9002-0", year=2026).status_code, 200)
+
+
 class TestFathers(LitterApiTest):
+    def test_a_link_can_find_an_unlisted_older_father_by_exact_number(self):
+        [old] = self.rabbits(self.h2, 1, born=date(2010, 5, 1), sexes=("male",), registered=OLD.replace(year=2010))
+        self.open_link()
+        url = f"{REPORT}/hanar"
+        self.assertNotIn(old.id, [row["id"] for row in self.api("GET", url).get_json()["hanar"]])
+        found = self.api("GET", f"{url}?nummer=%20{old.number.lower()}%20")
+        self.assertEqual(
+            found.get_json()["hanar"],
+            [
+                {"id": old.id, "number": old.number, "name": old.name, "birth_date": "2010-05-01", "death_date": None},
+            ],
+        )
+
+    def test_exact_father_lookup_keeps_the_parent_rules_and_rejects_an_empty_number(self):
+        [dead] = self.rabbits(self.h2, 1, sexes=("male",))
+        dead.death_date = date(2024, 11, 1)
+        dead.save()
+        elsewhere = db.Herd.create(genebank=self.mellerud, herd="M9001", is_active=True)
+        [other] = self.rabbits(elsewhere, 1, sexes=("male",))
+        self.open_link()
+        for number in (dead.number, other.number, self.doe.number, "", "G" * 33, self.buck.number[:-1]):
+            with self.subTest(number=number):
+                result = self.api("GET", f"{REPORT}/hanar?nummer={number}")
+                self.assertEqual(result.get_json()["hanar"], [])
+
     def test_a_link_gets_the_genebanks_living_males_and_nothing_else(self):
         castrated = self.rabbits(self.h, 1, sexes=("male",))[0]
         castrated.castration_date = date(2025, 1, 1)
@@ -309,7 +490,7 @@ class TestFathers(LitterApiTest):
         self.assertEqual(
             [m["number"] for m in males], sorted([self.buck.number, in_other_herd.number, castrated.number])
         )
-        self.assertEqual({tuple(sorted(m)) for m in males}, {("birth_date", "id", "name", "number")})
+        self.assertEqual({tuple(sorted(m)) for m in males}, {("birth_date", "death_date", "id", "name", "number")})
 
     def test_a_father_who_died_in_december_can_sire_a_january_litter(self):
         """A litter born 10 January 2025 was mated around 10 December 2024: the father may have died after that."""
@@ -376,7 +557,7 @@ class TestMothers(LitterApiTest):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         does = response.get_json()["honor"]
         self.assertIn(self.doe2.id, [d["id"] for d in does])
-        self.assertEqual({tuple(sorted(d)) for d in does}, {("birth_date", "id", "name", "number")})
+        self.assertEqual({tuple(sorted(d)) for d in does}, {("birth_date", "death_date", "id", "name", "number")})
         self.assertNotIn(self.other_doe.id, [d["id"] for d in does])
         self.assertNotIn(self.buck.id, [d["id"] for d in does])
         saved = self.litter(mother=self.doe2)

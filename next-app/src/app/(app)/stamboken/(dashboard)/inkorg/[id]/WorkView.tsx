@@ -118,6 +118,7 @@ const EVENT_LABEL: Record<string, string> = {
   besattning: "Besättning vald",
   forsaljning: "Försäljningsbegäran skickad",
   forsaljning_slut: "Försäljningsbegäran avslutad",
+  saljaren_svarade: "Säljaren svarade", // #542: a no, or a later event, sends it here
 };
 
 function eventText(e: InboxEvent): string {
@@ -138,6 +139,10 @@ function eventText(e: InboxEvent): string {
     return d.direct && d.note // registered at once: no request was sent to end (Jonas 2026-12-08)
       ? d.note
       : `${label}${d.note ? `: ${d.note}` : ""}`; // a purged item's history has no note
+  if (e.kind === "saljaren_svarade")
+    return d.why === "avvisad"
+      ? "Säljaren avvisade begäran"
+      : "Säljaren kunde inte godkänna: kaninen har en händelse på säljdatumet eller senare";
   if (e.kind === "fraga")
     return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
