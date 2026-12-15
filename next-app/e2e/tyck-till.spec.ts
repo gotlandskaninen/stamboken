@@ -262,9 +262,13 @@ test.describe("Tyck till, över en öppen dialog", () => {
 
       await tab(page).click();
       await dialog(page).getByRole("button", { name: "Peka på sidan" }).click();
-      await expect(
-        page.getByRole("button", { name: "Avbryt", exact: true }),
-      ).toBeFocused();
+      const cancel = page.getByRole("button", { name: "Avbryt", exact: true });
+      await expect(cancel).toBeFocused();
+      // Tab stays in the bar: the dialog's own buttons lie under the layer.
+      for (const key of ["Shift+Tab", "Tab", "Tab"]) {
+        await page.keyboard.press(key);
+        await expect(cancel).toBeFocused();
+      }
       await page.keyboard.press("Escape");
       await expect(dialog(page)).toBeVisible();
       await page.keyboard.press("Escape");

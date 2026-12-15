@@ -45,6 +45,12 @@ function kindOf(el: Element): string {
 
 const CONTROLS = "input, textarea, select";
 const SCROLLER = ".MuiDialogContent-root";
+const DATE_PARTS = ".MuiPickersSectionList-root";
+// Fields that are not inputs. MUI's own select shows a choice.
+const EDITABLE =
+  '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="spinbutton"], [role="combobox"]:not(.MuiSelect-select)';
+// The calendar button of a date field is named by the date chosen (MUI's aria-label).
+const TYPED = `${EDITABLE}, ${DATE_PARTS}, .MuiInputAdornment-root`;
 
 // Elements that render on their own line or in their own cell. The clone is
 // detached, so innerText cannot tell, and textContent glues their text.
@@ -83,18 +89,26 @@ function fieldName(el: HTMLInputElement): string {
 
 export function describe(el: Element): string {
   if (el.closest(HIDE)) return "en dold uppgift";
+  // A part of a field that is no input (MUI's date field): named by the field's label.
+  const typed = !el.matches(CONTROLS) && el.closest(TYPED);
+  const label =
+    typed && typed.closest(".MuiFormControl-root")?.querySelector("label");
   let t = (
-    el.matches("input, textarea, select")
-      ? fieldName(el as HTMLInputElement)
-      : el.getAttribute("aria-label") ||
-        textWithout(el, `${HIDE}, textarea, select, [contenteditable]`) ||
-        el.getAttribute("alt") ||
-        ""
+    typed
+      ? label
+        ? textWithout(label, HIDE)
+        : ""
+      : el.matches(CONTROLS)
+        ? fieldName(el as HTMLInputElement)
+        : el.getAttribute("aria-label") ||
+          textWithout(el, `${HIDE}, ${CONTROLS}, ${TYPED}`) ||
+          el.getAttribute("alt") ||
+          ""
   )
     .replace(/\s+/g, " ")
     .trim();
   if (t.length > 50) t = t.slice(0, 50) + "…";
-  return kindOf(el) + (t ? ` ”${t}”` : "");
+  return (typed ? "fältet" : kindOf(el)) + (t ? ` ”${t}”` : "");
 }
 
 function fit(w: number, h: number): [number, number] {
@@ -116,10 +130,6 @@ function jpeg(
   return new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
 }
 
-const DATE_PARTS = ".MuiPickersSectionList-root";
-// Fields that are not inputs. MUI's own select shows a choice.
-const EDITABLE =
-  '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="spinbutton"], [role="combobox"]:not(.MuiSelect-select)';
 // Inputs that show a choice or a label, not something typed.
 const NOT_TYPED =
   "[type=checkbox], [type=radio], [type=button], [type=submit], [type=reset]";
@@ -150,8 +160,8 @@ export function hideFilledIn(copy: ParentNode, fields: Element[]) {
       n.replaceChildren(...(chosen ? [chosen] : []));
     } else if (n.matches(NOT_TYPED)) {
       n.toggleAttribute("checked", (field as HTMLInputElement).checked);
-    } else if (!field.value) {
-      return;
+    } else if (!field.value && !(n.getAttribute("value") || n.textContent)) {
+      return; // empty in the copy, and on the page when it is masked
     } else if (n.localName === "textarea") {
       n.textContent = FILLED_TEXT;
     } else {

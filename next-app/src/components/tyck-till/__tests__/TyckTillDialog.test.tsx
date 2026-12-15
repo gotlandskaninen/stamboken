@@ -27,9 +27,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 const shrinkMock = vi.hoisted(() => vi.fn());
+const captureMock = vi.hoisted(() => vi.fn());
 vi.mock("../pointing", async (orig) => ({
   ...(await orig<typeof import("../pointing")>()),
   shrink: (...a: unknown[]) => shrinkMock(...a),
+  captureAround: (...a: unknown[]) => captureMock(...a),
 }));
 
 import { Dialog } from "@mui/material";
@@ -281,11 +283,14 @@ describe("two entries on one page", () => {
 describe("while a dialog is open (#537)", () => {
   const onClose = vi.fn();
   beforeEach(() => onClose.mockReset());
-  const page = (open: boolean) => (
+  const page = (open: boolean, second = false) => (
     <>
       <TyckTillTab />
       <Dialog open={open} onClose={onClose} transitionDuration={0}>
         <input aria-label="Köparens namn" />
+      </Dialog>
+      <Dialog open={second} transitionDuration={0}>
+        Du har blivit utloggad.
       </Dialog>
     </>
   );
@@ -339,6 +344,45 @@ describe("while a dialog is open (#537)", () => {
     );
     expect(document.activeElement).toBe(await tab());
     expect(screen.getByLabelText("Köparens namn")).toHaveValue("Test Köpare");
+  });
+
+  it("goes back to the sheet when the dialog pointed at closes by itself", async () => {
+    const { rerender } = render(page(true));
+    await waitFor(async () => expect(paper().contains(await tab())).toBe(true));
+    fireEvent.click(await tab());
+    fireEvent.click(screen.getByRole("button", { name: "Peka på sidan" }));
+    expect(sheet()).toBeNull();
+    rerender(page(false));
+    await waitFor(() => expect(sheet()).not.toBeNull());
+    expect(document.body).not.toHaveAttribute("data-tyck-pointing");
+    expect(screen.queryByText("Tryck på det som är fel på sidan.")).toBeNull();
+  });
+
+  it("goes back to the sheet when a new dialog covers the one pointed at", async () => {
+    const { rerender } = render(page(true));
+    await waitFor(async () => expect(paper().contains(await tab())).toBe(true));
+    fireEvent.click(await tab());
+    fireEvent.click(screen.getByRole("button", { name: "Peka på sidan" }));
+    rerender(page(true, true));
+    await waitFor(() => expect(sheet()).not.toBeNull());
+    expect(document.body).not.toHaveAttribute("data-tyck-pointing");
+  });
+
+  it("drops a picture that is finished after Escape", async () => {
+    render(page(true));
+    await waitFor(async () => expect(paper().contains(await tab())).toBe(true));
+    let finish = (_: Blob) => {};
+    captureMock.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    document.elementFromPoint = () => screen.getByLabelText("Köparens namn");
+    fireEvent.click(await tab());
+    fireEvent.click(screen.getByRole("button", { name: "Peka på sidan" }));
+    fireEvent.click(document.querySelector("[data-tyck-ui]")!);
+    fireEvent.click(screen.getByRole("button", { name: "Använd" }));
+    escape();
+    await waitFor(() => expect(sheet()).not.toBeNull());
+    await act(async () => finish(new Blob(["x"], { type: "image/jpeg" })));
+    expect(screen.queryByText(/Bild av sidan/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Peka på sidan" })).toBeVisible();
   });
 
   it("Escape in a sheet opened from a link inside the dialog closes only the sheet", () => {

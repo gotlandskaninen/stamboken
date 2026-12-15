@@ -146,6 +146,24 @@ suite("describe", () => {
     expect(describe(q("li"))).toBe("en dold uppgift");
   });
 
+  it("names a part of a date field by the field, not by the date", () => {
+    document.body.innerHTML =
+      "<div class='MuiFormControl-root'><label>Säljdatum</label><div class='MuiPickersSectionList-root' contenteditable='false'><span role='spinbutton' contenteditable='true' aria-valuenow='2026'>2026</span></div></div>" +
+      "<p><span contenteditable='true'>Testadress 17</span></p>";
+    expect(describe(document.querySelector("[role=spinbutton]")!)).toBe(
+      "fältet ”Säljdatum”",
+    );
+    expect(
+      describe(document.querySelector("span[contenteditable]:not([role])")!),
+    ).toBe("fältet");
+    expect(describe(document.querySelector("p")!)).toBe("texten");
+    document.body.innerHTML =
+      "<div class='MuiFormControl-root'><label>Säljdatum</label><div class='MuiInputAdornment-root'><button aria-label='Choose date, selected date is Dec 15, 2026'></button></div></div>";
+    expect(describe(document.querySelector("button")!)).toBe(
+      "fältet ”Säljdatum”",
+    );
+  });
+
   it("reads .value from nothing", () => {
     document.body.innerHTML =
       "<ul><li value='3'>Ada</li></ul><progress value='0.5'></progress><button value='x'>Spara</button>";
@@ -320,6 +338,27 @@ suite("captureAround", () => {
     expect(drawn).toContain('value="ifyllt"');
     expect(drawn).not.toContain("Test Köpare");
     expect(field.value).toBe("Test Köpare");
+  });
+
+  it("hides what was typed when the copy was made, also if the field is emptied after", async () => {
+    const root = html("<div><input><textarea></textarea></div>");
+    const [field, area] = [
+      root.querySelector("input")!,
+      root.querySelector("textarea")!,
+    ];
+    field.value = "Test Köpare";
+    area.value = "Påhittade gatan 1";
+    toSvg.mockImplementationOnce(
+      async (r: HTMLElement, o: { filter: (n: Node) => boolean }) => {
+        r.querySelectorAll("*").forEach((n) => o.filter(n));
+        const svg = svgOf(r);
+        field.value = area.value = "";
+        return svg;
+      },
+    );
+    await captureAround(field, root);
+    expect(drawn).not.toContain("Test Köpare");
+    expect(drawn).not.toContain("Påhittade");
   });
 
   it("draws a dialog as it is scrolled, without scrolling it", async () => {

@@ -93,6 +93,7 @@ function Sheet({
   const pointingRef = useRef(false);
   const openerRef = useRef<Element | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const touchY = useRef(0);
   const hovered = useRef<Element | null>(null);
   const marked = useRef<Element | null>(null);
@@ -247,6 +248,14 @@ function Sheet({
   useEffect(() => {
     if (!pointing) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Tab") {
+        // Tab stays in the bar: the dialog's own buttons (Ta bort) lie under the layer.
+        const buttons = [...(barRef.current?.querySelectorAll("button") ?? [])];
+        const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        e.preventDefault();
+        buttons.at((i + (e.shiftKey ? -1 : 1)) % buttons.length)?.focus();
+        return;
+      }
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
@@ -256,6 +265,17 @@ function Sheet({
     return () => window.removeEventListener("keydown", onKey, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- stopPointing only touches refs and setters
   }, [pointing]);
+  // A save that closes the dialog pointed at takes the bar with it, and a new
+  // dialog covers it: back to the sheet.
+  useEffect(() => {
+    if (!host) return;
+    const gone = new MutationObserver(
+      () => (openDialog() ?? document.body) !== host && stopPointing(),
+    );
+    gone.observe(document.body, { childList: true });
+    return () => gone.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- stopPointing only touches refs and setters
+  }, [host]);
 
   const onLayerMove = (e: React.MouseEvent) => {
     const el = pickAt(e.clientX, e.clientY);
@@ -286,6 +306,8 @@ function Sheet({
     hovered.current = null;
     setPickMsg("Tar bild av sidan …");
     const blob = await captureAround(el, host);
+    setCapturing(false);
+    if (!pointingRef.current) return; // Escape while the picture was taken
     const shot: Shot = blob
       ? {
           id: nextId.current++,
@@ -307,7 +329,6 @@ function Sheet({
       (s) => s.kind === "pek" && s.url && URL.revokeObjectURL(s.url),
     );
     setShots((prev) => [shot, ...prev.filter((s) => s.kind !== "pek")]);
-    setCapturing(false);
     stopPointing();
   };
 
@@ -431,7 +452,7 @@ function Sheet({
               <p role="status" aria-live="polite">
                 {pickMsg}
               </p>
-              <div className={styles.pickActions}>
+              <div ref={barRef} className={styles.pickActions}>
                 {canUse && (
                   <button
                     type="button"
@@ -465,9 +486,11 @@ function Sheet({
         onClose={() => {
           if (pointingRef.current) return;
           // After pointing the browser would give focus back to the bar, which is gone.
-          (openerRef.current as HTMLElement | null)?.focus({
-            preventScroll: true,
-          });
+          // A tab moved into or out of a dialog is a new button.
+          const opener = openerRef.current?.isConnected
+            ? openerRef.current
+            : document.querySelector("[data-tour=tyck-till]");
+          (opener as HTMLElement | null)?.focus({ preventScroll: true });
           openerRef.current = null;
           onClose();
           if (done) onFinished();
