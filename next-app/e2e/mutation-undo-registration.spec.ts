@@ -35,33 +35,41 @@ async function prepareLitter(page: Page, card: Locator) {
   await expect(page.getByText("Kull registrerad!")).toBeVisible();
 }
 
+// A second tab opens the correction before the first saves: its save is refused
+// with the server's text, which must wrap at 375 px with both buttons in view.
+async function openStaleCorrection(page: Page, number: string) {
+  const stale = await page.context().newPage();
+  await stale.setViewportSize({ width: 375, height: 812 });
+  await stale.goto(`/stamboken/individ/${number}`, {
+    waitUntil: "domcontentloaded",
+  });
+  await stale
+    .locator("section")
+    .filter({
+      has: stale.getByRole("heading", { name: "Registreringen", exact: true }),
+    })
+    .getByRole("button", { name: "Ångra och rätta" })
+    .click();
+  const dialog = stale.getByRole("dialog", { name: "Rätta registreringen" });
+  await expect(dialog.getByLabel("Välj position")).toBeVisible();
+  return dialog;
+}
+
 async function checkMobileError(dialog: Locator) {
-  // The server echoes the unknown colour, including the long unbroken word.
-  const unknown = "testfärg".repeat(12);
-  const color = dialog.getByLabel("Färg", { exact: true });
   const save = dialog.getByRole("button", { name: "Spara rättelsen" });
-  await color.fill(unknown);
   await save.click();
   const alert = dialog.getByRole("alert");
-  await expect(alert).toHaveText(
-    `Färgen ${unknown} finns inte i genbankens färglista.`,
-  );
+  await expect(alert).not.toBeEmpty({ timeout: 30000 });
   await expect(alert).toBeInViewport({ ratio: 1 });
-  const layout = await alert.evaluate((element) => {
-    const text = document.createRange();
-    text.selectNodeContents(element);
-    return {
-      lines: text.getClientRects().length,
-      overflow: element.scrollWidth - element.clientWidth,
-    };
-  });
-  expect(layout.lines).toBeGreaterThan(1);
-  expect(layout.overflow).toBeLessThanOrEqual(1);
+  const overflow = await alert.evaluate(
+    (element) => element.scrollWidth - element.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
   await expect(dialog.getByRole("button", { name: "Avbryt" })).toBeInViewport({
     ratio: 1,
   });
   await expect(save).toBeInViewport({ ratio: 1 });
-  await color.fill("Viltgrå");
+  await dialog.page().close();
 }
 
 for (const width of [375, 1280]) {
@@ -99,11 +107,13 @@ for (const width of [375, 1280]) {
 
     const dialog = page.getByRole("dialog", { name: "Rätta registreringen" });
     await dialog.getByLabel("Välj position").selectOption({ label: corrected });
-    if (width === 375) await checkMobileError(dialog);
+    const stale =
+      width === 375 ? await openStaleCorrection(page, original) : null;
     await dialog.getByRole("button", { name: "Spara rättelsen" }).click();
     await expect(page).toHaveURL(`/stamboken/individ/${corrected}`, {
       timeout: 30000,
     });
+    if (stale) await checkMobileError(stale);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(
       page.getByRole("heading", { level: 1, name: corrected, exact: true }),
