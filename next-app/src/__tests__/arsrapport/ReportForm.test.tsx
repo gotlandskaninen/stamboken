@@ -3225,6 +3225,29 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     expect(within(row(2)).queryByText(/Skriv en dag/)).toBeNull();
   });
 
+  it("never shows a refused row as Klar, and counts it as not klar (#481)", async () => {
+    const a = actions();
+    a.dryRun.mockImplementation(() =>
+      fail(
+        400,
+        { field: "vikt", individual_id: 2 },
+        "Ange vikten i kilo, till exempel 2,8.",
+      ),
+    );
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    fillAll();
+    expect(within(row(2)).getByText("✓ Klar")).toBeTruthy();
+    send();
+    await screen.findByText("1 kanin är inte klar");
+    expect(within(row(2)).queryByText("✓ Klar")).toBeNull();
+    expect(screen.getByText("1 av 2 klara")).toBeTruthy();
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "2,9" },
+    });
+    expect(within(row(2)).getByText("✓ Klar")).toBeTruthy();
+    expect(screen.getByText("2 av 2 klara")).toBeTruthy();
+  });
+
   it("shows a 400 about one rabbit at its row, until its own field changes", async () => {
     const a = actions();
     a.dryRun.mockImplementation(() =>

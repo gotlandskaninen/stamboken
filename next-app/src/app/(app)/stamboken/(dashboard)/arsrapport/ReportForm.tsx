@@ -836,16 +836,30 @@ export function ReportForm({
   const lastId = rabbits.length ? rabbits[rabbits.length - 1].id : null;
   const lastVisible = React.useRef(false);
 
+  const rowErrors = React.useMemo(() => {
+    const m = new Map<number, string>();
+    for (const r of refusals ?? [])
+      if (r.individual_id !== null && !m.has(r.individual_id))
+        m.set(
+          r.individual_id,
+          (r.code === "inte_klar" &&
+            incompleteText(state.rabbits[r.individual_id])) ||
+            refusalText(r),
+        );
+    return m;
+  }, [refusals, state.rabbits]);
+  // A row the server refused is not klar until its error settles (#481): never both the error and "Klar".
   const done = React.useMemo(() => {
     const m = new Map<number, boolean>();
     for (const r of rabbits) {
       const entry = state.rabbits[r.id];
       m.set(
         r.id,
-        (!missing ||
-          (answeredHere.has(r.id) &&
-            !!entry?.val &&
-            entry.val !== "ej_angiven")) &&
+        !rowErrors.has(r.id) &&
+          (!missing ||
+            (answeredHere.has(r.id) &&
+              !!entry?.val &&
+              entry.val !== "ej_angiven")) &&
           isDone(
             r,
             entry,
@@ -864,6 +878,7 @@ export function ReportForm({
     view.can_sell,
     missing,
     answeredHere,
+    rowErrors,
   ]);
   const notDone = rabbits.filter((r) => !done.get(r.id));
   // A sale outside the genebank that is not klar for want of its buyer says so on its row (fynd G).
@@ -887,19 +902,6 @@ export function ReportForm({
     return ids;
   }, [rabbits, state.rabbits, done, view.report, view.can_sell]);
   const doneCount = rabbits.length - notDone.length;
-
-  const rowErrors = React.useMemo(() => {
-    const m = new Map<number, string>();
-    for (const r of refusals ?? [])
-      if (r.individual_id !== null && !m.has(r.individual_id))
-        m.set(
-          r.individual_id,
-          (r.code === "inte_klar" &&
-            incompleteText(state.rabbits[r.individual_id])) ||
-            refusalText(r),
-        );
-    return m;
-  }, [refusals, state.rabbits]);
 
   const chooseFilter = (f: Filter) => {
     if (f === "inte_klara")
