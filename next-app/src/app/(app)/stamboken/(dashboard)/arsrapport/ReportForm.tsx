@@ -101,6 +101,7 @@ export type ReportActions = Pick<
       | "changeLitter"
       | "getFathers"
       | "getMothers"
+      | "reportMissingParent"
       | "dryRunCompletion" // the focused page for the rabbits a paper form left out
       | "submitCompletion"
       | "sellNow"
@@ -3079,9 +3080,34 @@ export function ReportForm({
         <>
           <LitterDialog
             open={litterOpen && !syncing}
+            onAddMissing={
+              showMissingRabbit
+                ? () => {
+                    setLitterOpen(false);
+                    setBuying(true);
+                  }
+                : undefined
+            }
             year={year}
             loadMothers={() => actions.getMothers!(herd.herd, year, env, post)}
-            loadFathers={() => actions.getFathers!(herd.herd, year, env, post)}
+            loadFathers={(number?: string) =>
+              actions.getFathers!(herd.herd, year, env, post, number)
+            }
+            reportParent={
+              !isPaper && actions.reportMissingParent
+                ? (body) =>
+                    track(
+                      key,
+                      actions.reportMissingParent!(
+                        herd.herd,
+                        year,
+                        body,
+                        env,
+                        post,
+                      ),
+                    )
+                : undefined
+            }
             litters={litters}
             add={(body) =>
               track(key, actions.addLitter!(herd.herd, year, body, env, post))

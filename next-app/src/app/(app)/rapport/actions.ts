@@ -1,9 +1,11 @@
 "use server";
 
 import { fetchApi, ApiError } from "@/lib/api";
+import type { Mode } from "@/lib/mode";
 import type { GenebankHerd } from "@/utils/saleRules";
 import type { ActionResult } from "../stamboken/(dashboard)/inkorg/actions";
 import {
+  fathersPath,
   reportLinkPath,
   SUBMIT_TIMEOUT_MS,
   type Completion,
@@ -11,6 +13,7 @@ import {
   type Father,
   type Litter,
   type LitterBody,
+  type MissingParentBody,
   type PurchaseBody,
   type PurchasePhotosBody,
   type PurchaseNotice,
@@ -262,8 +265,25 @@ export async function changeLitter(
   );
 }
 
-export async function getFathers(herd: string, year: number) {
-  return call<{ hanar: Father[] }>(path(herd, year, "/hanar"), "GET");
+export async function getFathers(
+  herd: string,
+  year: number,
+  _env?: Mode,
+  _post?: number,
+  number?: string,
+) {
+  return call<{ hanar: Father[] }>(
+    path(herd, year, fathersPath(number)),
+    "GET",
+  );
+}
+
+export async function reportMissingParent(
+  herd: string,
+  year: number,
+  body: MissingParentBody,
+) {
+  return call<{ id: number }>(path(herd, year, "/kull/foralder"), "POST", body);
 }
 
 export async function getMothers(herd: string, year: number) {

@@ -21,6 +21,7 @@ import {
   cancelReportEmailCode,
   dryRun,
   dryRunCompletion,
+  getFathers,
   newLink,
   nextPaperForm,
   requestReportEmailCode,
@@ -41,6 +42,7 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/actions";
 import {
   getGenebankHerds as linkHerds,
+  getFathers as linkFathers,
   findPurchaseRabbit as linkFindPurchaseRabbit,
   searchPurchaseRabbits as linkSearchPurchaseRabbits,
   dryRun as linkDryRun,
@@ -71,6 +73,16 @@ beforeEach(() => {
 });
 
 describe("arsrapport actions", () => {
+  it("encodes the father number and preserves the paper item or personal link", async () => {
+    const url = "/v2/arsrapport/besattning/G9002/2025/hanar";
+    await getFathers("G9002", 2025, "demo", 8, "G9002-1&2");
+    await linkFathers("G9002", 2025, "prod", undefined, "G9002-1&2");
+    expect(fetchApi.mock.calls.map(([path]) => path)).toEqual([
+      `${url}?nummer=G9002-1%262&post=8`,
+      `${url}?nummer=G9002-1%262&via=lank`,
+    ]);
+  });
+
   const rounds = {
     rounds: [
       {
