@@ -18,8 +18,8 @@ högerkanten; man rullar då förbi den.
 När en dialog är öppen flyttar fliken in i den (`TyckTillTab` följer vilken
 `.MuiDialog-paper` som ligger överst). MUI täcker resten av sidan, döljer den för
 skärmläsare och håller kvar fokus i dialogen, så en högre `z-index` räcker inte.
-Under 1024 px är fliken en egen rad längst ned i dialogen och täcker därför
-ingenting. En ny dialog behöver ingen egen kod så länge den är en MUI `Dialog`.
+Under 1024 px, och i en dialog som fyller skärmen, är fliken en egen rad längst ned
+i dialogen och täcker därför ingenting. En ny dialog behöver ingen egen kod så länge den är en MUI `Dialog`.
 
 ## Bilden av sidan
 
