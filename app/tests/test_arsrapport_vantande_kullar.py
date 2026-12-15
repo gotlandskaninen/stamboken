@@ -209,6 +209,24 @@ class TestPendingLitters(ReportRequestTest):
             (422, "Kullen föddes före säljdatumet 14 maj 2025. Då är det säljarens kull."),
         )
 
+    def test_conflicting_litter_names_the_sellers_herd(self):
+        db.Breeding.create(
+            breeding_herd_id=self.seller, mother=self.a, breed_date=date(2025, 5, 10), birth_date=date(2025, 6, 10)
+        )
+        db.Breeding.create(breeding_herd_id=self.h, mother=self.a, father=self.b, breed_date=date(2025, 6, 9))
+        for born, text in (
+            ("2025-05-14", f"Kullen som föddes 2025-06-10 i {self.seller.herd} har parningen 2025-05-10"),
+            ("2025-06-30", f"Honan har en kull som föddes 2025-06-10 i {self.seller.herd}."),
+            (
+                "2025-07-08",
+                f"Honan har en kull som föddes 2025-06-10 i {self.seller.herd}, efter parningen 2025-06-09.",
+            ),
+        ):
+            with self.subTest(born=born):
+                refused = self.add(birth_date=born)
+                self.assertEqual(refused.status_code, 422, refused.get_json())
+                self.assertIn(text, refused.get_json()["detail"])
+
     def test_waiting_mother_still_requires_valid_father_year_and_counts(self):
         for fields, detail in (
             ({"father_id": self.a.id}, "föräldr"),

@@ -250,6 +250,7 @@ def validate_breeding_dates(
     litter_size=None,
     include_parent_roles=True,
     *,
+    breeding_herd_id=None,
     new_litter=False,
 ):
     """Validate date constraints for breeding/birth records.
@@ -333,21 +334,28 @@ def validate_breeding_dates(
             query = query.where(Breeding.id != exclude_breeding_id)
         mother_breedings = list(query)
 
+    def birth_in_herd(litter):
+        born = _to_date(litter.birth_date)
+        if breeding_herd_id is not None and litter.breeding_herd_id_id != breeding_herd_id:
+            return f"{born} i {litter.breeding_herd_id.herd}"
+        return str(born)
+
     # Overlapping birth check
     too_close = None
     if birth_date_d and mother:
-        too_close = next(
+        close_litter = next(
             (
-                _to_date(b.birth_date)
+                b
                 for b in mother_breedings
                 if b.birth_date and abs((birth_date_d - _to_date(b.birth_date)).days) < MIN_DAYS_BETWEEN_LITTERS
             ),
             None,
         )
-        if too_close:
+        if close_litter:
+            too_close = _to_date(close_litter.birth_date)
             errors.append(
-                f"Honan har en kull som föddes {too_close}. Kullar av samma hona måste födas med minst "
-                f"{MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum."
+                f"Honan har en kull som föddes {birth_in_herd(close_litter)}. "
+                f"Kullar av samma hona måste födas med minst {MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum."
             )
 
     # Gestation window. Too short from a mating on the birth day of the litter too close is left out: that litter
@@ -370,7 +378,7 @@ def validate_breeding_dates(
             # none, or one more than 38 days before its birth); the one too close is told by the 26-day rule above.
             if kindled and birth_date_d and kindled < birth_date_d and kindled != too_close:
                 errors.append(
-                    f"Honan har en kull som föddes {kindled}, efter parningen {breed_date_d}. "
+                    f"Honan har en kull som föddes {birth_in_herd(b)}, efter parningen {breed_date_d}. "
                     f"Parningsdatumet kan tidigast vara {kindled}."
                 )
                 break
@@ -400,7 +408,7 @@ def validate_breeding_dates(
                 and (kindled is None or kindled > birth_date_d)
             ):
                 errors.append(
-                    f"Kullen som föddes {kindled} har parningen {existing_breed}, före den här kullens födsel "
+                    f"Kullen som föddes {birth_in_herd(b)} har parningen {existing_breed}, före den här kullens födsel "
                     f"{birth_date_d}. Ändra den kullens parningsdatum till {birth_date_d} eller senare först."
                     if kindled
                     else f"Honan har en parning {existing_breed:%Y-%m-%d} inom dräktighetstiden"
@@ -3482,6 +3490,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             birth_date=birth_date,
             mother=breeding.mother,
             father=breeding.father,
+            breeding_herd_id=breeding.breeding_herd_id_id,
             exclude_breeding_id=breeding.id,
             litter_size=litter_size,
             new_litter=new_litter,
@@ -3546,6 +3555,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             birth_date=birth_date,
             mother=locked.mother,
             father=locked.father,
+            breeding_herd_id=locked.breeding_herd_id_id,
             exclude_breeding_id=locked.id,
             litter_size=litter_size,
             new_litter=new_litter,
@@ -3847,6 +3857,7 @@ def update_breeding(form, user_uuid):
                     birth_date=stored.birth_date,
                     mother=stored.mother,
                     father=stored.father,
+                    breeding_herd_id=stored.breeding_herd_id_id,
                     exclude_breeding_id=stored.id,
                     litter_size=stored.litter_size,
                     include_parent_roles=False,

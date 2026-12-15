@@ -1323,7 +1323,7 @@ def check_litter_date_and_counts(year, birth_date, litter_size, litter_size6w):
             raise IndividualRefused(LITTER_SIZE6W_ABOVE_BORN)
 
 
-def check_litter_breeding_dates(mother, father, birth_date, litter_size, mating):
+def check_litter_breeding_dates(mother, father, birth_date, litter_size, mating, herd_id):
     from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
 
     errors, _warnings = data_access.validate_breeding_dates(
@@ -1332,6 +1332,7 @@ def check_litter_breeding_dates(mother, father, birth_date, litter_size, mating)
         mother=mother,
         father=father,
         litter_size=litter_size,
+        breeding_herd_id=herd_id,
         exclude_breeding_id=mating.id if mating else None,
         new_litter=True,
     )
@@ -1393,21 +1394,20 @@ class RegisterLitter(PolicyCommand):
         near = near.order_by(Breeding.birth_date, Breeding.id)
         if (found := near.first()) is not None:  # includes the unique (mother, father, birth_date)
             raise SameLitter(found, f"Modern har redan en kull född {found.birth_date}.")
+        herd = self._herd()
         mating = self._mating()
-        if mating is None and (
-            elsewhere := mating_elsewhere(self._herd(), ctx.individual.id, self.father_id, self.birth_date)
-        ):
+        if mating is None and (elsewhere := mating_elsewhere(herd, ctx.individual.id, self.father_id, self.birth_date)):
             raise IndividualRefused(elsewhere)
         if self.mating_id is not None and not (
             mating is not None
             and mating.mother_id == ctx.individual.id
             and mating.father_id == self.father_id
-            and mating.breeding_herd_id_id == self._herd().id
+            and mating.breeding_herd_id_id == herd.id
             and mating_unchanged(mating, mating)
         ):
             raise IndividualRefused(LITTER_CHANGED)
         check_litter_breeding_dates(
-            ctx.individual, Individual.get_by_id(self.father_id), self.birth_date, self.litter_size, mating
+            ctx.individual, Individual.get_by_id(self.father_id), self.birth_date, self.litter_size, mating, herd.id
         )
 
     def apply(self, ctx):
