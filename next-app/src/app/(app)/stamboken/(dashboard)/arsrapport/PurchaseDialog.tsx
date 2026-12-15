@@ -12,6 +12,8 @@ import {
   useTheme,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
+import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import type { getGenebankHerds } from "../individ/[number]/actions";
 import type { ActionResult } from "../inkorg/actions";
 import {
@@ -76,6 +78,7 @@ interface Props {
   loadHerds: typeof getGenebankHerds; // as SoldDialog gets it; the link's own list behind the link
   send: (body: PurchaseBody) => Promise<ActionResult<PurchaseNotice>>; // to genbanksansvarig
   find: (number: string) => Promise<ActionResult<PurchaseRabbit>>; // #542: before the köpbegäran
+  search: (text: string) => Promise<PaginatedIndividualItem[]>;
   request: (
     body: PurchaseRequestBody,
   ) => Promise<ActionResult<{ id: number; escalated: boolean }>>;
@@ -223,6 +226,7 @@ function Body({
   loadHerds,
   send,
   find,
+  search,
   request,
   sendPhotos,
   upload,
@@ -262,6 +266,14 @@ function Body({
   const [asking, setAsking] = React.useState(false);
   useLeaveWarning(unsent);
   const close = () => (unsent ? setAsking(true) : onClose());
+  const changeNumber = (text: string) => {
+    setNumber(text);
+    setRefused(null);
+    setRegisterNumber(null);
+    setMissing(false);
+    setFound(null);
+    setCannotAsk(null);
+  };
   const problem =
     (!number.trim() && "Skriv kaninens nummer.") ||
     (notice &&
@@ -414,25 +426,26 @@ function Body({
       </DialogTitle>
       <DialogContent dividers={mobile} className={styles.detail}>
         {!asking && !sent && (
-          <label className={styles.label}>
-            Kaninens nummer
-            <input
-              ref={numberField}
-              className={styles.field}
-              style={{ width: "100%", boxSizing: "border-box" }}
-              autoComplete="off"
-              readOnly={busy} // the lookup's answer is for the number it asked
+          <>
+            {/* the label above the field, as the dialog's other fields: MUI's shrunk label is cut by the filled field */}
+            <label htmlFor="kop-nummer" className={styles.label}>
+              Kaninens nummer
+            </label>
+            <IndividualAutocomplete
+              id="kop-nummer"
+              label=""
+              sex="female"
+              genebankId={genebankId}
+              search={search}
+              freeSolo
+              noOptionsText="Hittar ingen kanin. Klicka Fortsätt för att lägga till den med numret."
+              inputRef={numberField}
+              readOnly={busy}
               value={number}
-              onChange={(e) => {
-                setNumber(e.target.value);
-                setRefused(null);
-                setRegisterNumber(null);
-                setMissing(false);
-                setFound(null);
-                setCannotAsk(null);
-              }}
+              onChange={(rabbit) => changeNumber(rabbit?.number ?? "")}
+              onInputChange={changeNumber}
             />
-          </label>
+          </>
         )}
         {asking ? (
           <p role="alertdialog" aria-label="Anmälan är inte skickad">

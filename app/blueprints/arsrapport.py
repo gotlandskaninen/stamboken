@@ -317,6 +317,14 @@ def _request_refused(exc):
     return ArsrapportError(exc.status, exc.detail, **extra)
 
 
+# [Next.js] Search by number or name. Only the exact lookup below shows the holder.
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop/sok", methods=["GET"])
+@report_actor_required
+def search_purchase_rabbits(herd, year):
+    herd, _, _ = _report_target(herd, year)
+    return jsonify({"items": sale_request.search_for_report(herd, request.args.get("q", ""))})
+
+
 # [Next.js] Missing rabbit lookup: the rabbit and the herd holding it, what Min besättning's köpbegäran shows the buyer.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop/kanin", methods=["GET"])
 @report_actor_required

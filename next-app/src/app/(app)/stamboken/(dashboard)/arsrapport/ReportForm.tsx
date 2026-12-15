@@ -91,6 +91,7 @@ export type ReportActions = Pick<
   | "reportPurchase"
   | "sendPurchasePhotos"
   | "findPurchaseRabbit"
+  | "searchPurchaseRabbits"
   | "requestPurchase"
 > & { getGenebankHerds: typeof getGenebankHerds } & Partial<
     // the sale and purchase dialogs' herd picker
@@ -387,6 +388,29 @@ export function ReportForm({
 }) {
   const router = useRouter();
   const { herd, year, round } = view;
+  const searchPurchaseRabbits = React.useCallback(
+    async (text: string) => {
+      const res = await actions.searchPurchaseRabbits(
+        herd.herd,
+        year,
+        text,
+        env,
+      );
+      if (!res.ok) throw new Error(res.problem.detail);
+      return res.data.items.map((item) => ({
+        ...item,
+        color: null,
+        has_photo: false,
+        litter_size: null,
+        litter_size6w: null,
+        mother_number: null,
+        mother_name: null,
+        father_number: null,
+        father_name: null,
+      }));
+    },
+    [actions, herd.herd, year, env],
+  );
   const store = link ? "link" : env;
   const linkApi = React.useContext(LinkApiBase);
   const key = localKey(store, herd.herd, year);
@@ -3076,6 +3100,7 @@ export function ReportForm({
         find={(number) =>
           actions.findPurchaseRabbit(herd.herd, year, number, env)
         }
+        search={searchPurchaseRabbits}
         request={(body) =>
           track(key, actions.requestPurchase(herd.herd, year, body, env))
         }

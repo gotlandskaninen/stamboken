@@ -11,6 +11,9 @@ import {
 } from "@testing-library/react";
 
 const refresh = vi.fn();
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchIndividualsQuery: () => ({ isFetching: false }),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const saveReportContact = vi.fn();
@@ -78,6 +81,9 @@ const actions = (): {
     withdrawReport: vi.fn(),
     reportPurchase: vi.fn(),
     sendPurchasePhotos: vi.fn(),
+    searchPurchaseRabbits: vi
+      .fn()
+      .mockResolvedValue({ ok: true, data: { items: [] } }),
     findPurchaseRabbit: vi.fn(),
     requestPurchase: vi.fn(),
     // the genebank's herds, as GET /v2/genebank/<id>/herds lists them

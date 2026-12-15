@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Autocomplete,
   Box,
@@ -15,6 +15,7 @@ import {
 import { useDebounce } from "@/hooks/useDebounce";
 
 interface IndividualAutocompleteProps {
+  id?: string; // the input's id, for a label outside the field
   label: string;
   sex: "male" | "female";
   genebankId?: number | null;
@@ -25,8 +26,14 @@ interface IndividualAutocompleteProps {
    * (false). Defaults to the long-standing behaviour: true for females.
    */
   includeHistorical?: boolean;
-  value: PaginatedIndividualItem | null;
+  value: PaginatedIndividualItem | string | null;
   onChange: (value: PaginatedIndividualItem | null) => void;
+  search?: (text: string) => Promise<PaginatedIndividualItem[]>;
+  freeSolo?: boolean;
+  onInputChange?: (text: string) => void;
+  noOptionsText?: string;
+  readOnly?: boolean;
+  inputRef?: React.Ref<HTMLInputElement>;
   error?: boolean;
   helperText?: string;
   required?: boolean;
@@ -43,12 +50,17 @@ const statusColors: Record<
   avlivad: "error",
   försvunnen: "error",
 };
+const statusLabels: Record<string, string> = {
+  active: "Aktiv",
+  inactive: "Inaktiv",
+};
 
 /**
  * Async Autocomplete for selecting individuals from the paginated API.
  * Searches server-side with debounce, shows status badges, sorts herd's own first.
  */
 export function IndividualAutocomplete({
+  id,
   label,
   sex,
   genebankId,
@@ -56,14 +68,46 @@ export function IndividualAutocomplete({
   includeHistorical = sex === "female",
   value,
   onChange,
+  search,
+  freeSolo,
+  onInputChange,
+  noOptionsText,
+  readOnly,
+  inputRef,
   error,
   helperText,
   required,
 }: IndividualAutocompleteProps) {
-  const [inputValue, setInputValue] = useState("");
+  const [inputValue, setInputValue] = useState(
+    typeof value === "string" ? value : "",
+  );
   const debouncedSearch = useDebounce(inputValue, 300);
+  const [open, setOpen] = useState(false);
+  const [reply, setReply] = useState<{
+    text: string;
+    items: PaginatedIndividualItem[];
+    failed?: boolean;
+  } | null>(null);
+  const result = reply?.text === inputValue ? reply : null;
+  const canSearch =
+    open && !readOnly && (!search || inputValue.trim().length >= 3);
+  useEffect(() => {
+    if (!search || !canSearch || inputValue !== debouncedSearch) return;
+    let current = true;
+    search(debouncedSearch.trim()).then(
+      (items) => {
+        if (current) setReply({ text: inputValue, items });
+      },
+      () => {
+        if (current) setReply({ text: inputValue, items: [], failed: true });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [search, canSearch, inputValue, debouncedSearch]);
 
-  const { data, isFetching } = useFetchIndividualsQuery(
+  const { data, isFetching: fetchingIndividuals } = useFetchIndividualsQuery(
     {
       sex,
       search: debouncedSearch,
@@ -74,40 +118,71 @@ export function IndividualAutocomplete({
       sort: "name",
       order: "asc",
     },
-    { skip: !genebankId },
+    { skip: !!search || !genebankId },
   );
 
   // Sort active individuals first for breeding selection — keeps dead/inactive
   // rabbits available but visually deprioritized alongside the opacity styling.
-  const options = [...(data?.items || [])].sort((a, b) => {
-    if (a.status === "active" && b.status !== "active") return -1;
-    if (a.status !== "active" && b.status === "active") return 1;
-    return 0;
-  });
+  const options = search
+    ? (result?.items ?? [])
+    : [...(data?.items || [])].sort((a, b) => {
+        if (a.status === "active" && b.status !== "active") return -1;
+        if (a.status !== "active" && b.status === "active") return 1;
+        return 0;
+      });
 
-  const getOptionLabel = (option: PaginatedIndividualItem) =>
-    `${option.number}${option.name ? ` – ${option.name}` : ""}`;
+  const isFetching = search ? canSearch && !result : fetchingIndividuals;
+  const emptyText = result?.failed
+    ? "Sökningen misslyckades. Försök igen."
+    : noOptionsText;
+  // MUI suppresses noOptionsText in freeSolo mode. Show it as field help when the search finishes.
+  const showEmptyHelp = freeSolo && canSearch && !isFetching && !options.length;
+  const getOptionLabel = (option: PaginatedIndividualItem | string) => {
+    if (typeof option === "string") return option;
+    return freeSolo || !option.name
+      ? option.number
+      : `${option.number} – ${option.name}`;
+  };
 
   return (
-    <Autocomplete
+    <Autocomplete<PaginatedIndividualItem, false, false, boolean>
+      id={id}
+      freeSolo={freeSolo}
+      readOnly={readOnly}
       options={options}
+      getOptionKey={(option) =>
+        typeof option === "string" ? option : option.number
+      }
       getOptionLabel={getOptionLabel}
       value={value}
-      onChange={(_, newValue) => onChange(newValue)}
+      onChange={(_, newValue) => {
+        if (typeof newValue === "string") onInputChange?.(newValue);
+        else onChange(newValue);
+      }}
       openOnFocus
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
       inputValue={inputValue}
-      onInputChange={(_, newInputValue) => setInputValue(newInputValue)}
+      onInputChange={(_, text, reason) => {
+        setInputValue(text);
+        if (reason === "input" || reason === "clear") onInputChange?.(text);
+      }}
       loading={isFetching}
-      noOptionsText={isFetching ? "Söker..." : "Skriv för att söka"}
+      loadingText={search ? "Söker..." : undefined}
+      noOptionsText={
+        isFetching ? "Söker..." : (emptyText ?? "Skriv för att söka")
+      }
       filterOptions={(x) => x} // Server-side filtering, don't filter client-side
-      isOptionEqualToValue={(opt, val) => opt.number === val.number}
+      isOptionEqualToValue={(opt, val) =>
+        opt.number === (typeof val === "string" ? val : val.number)
+      }
       renderOption={(props, option) => {
-        const { key, ...rest } = props as any;
+        const { key, ...rest } = props;
         const isOwnHerd = herdId && option.herd === herdId;
         return (
           <Box
             component="li"
-            key={option.number}
+            key={key}
             {...rest}
             sx={{ display: "flex", justifyContent: "space-between", gap: 1 }}
           >
@@ -130,7 +205,11 @@ export function IndividualAutocomplete({
               </Box>
             </Box>
             <Chip
-              label={option.status}
+              label={
+                search
+                  ? (statusLabels[option.status] ?? option.status)
+                  : option.status
+              }
               size="small"
               color={statusColors[option.status] || "default"}
               variant={isOwnHerd ? "filled" : "outlined"}
@@ -143,8 +222,9 @@ export function IndividualAutocomplete({
         <TextField
           {...params}
           label={label}
+          inputRef={inputRef}
           error={error}
-          helperText={helperText}
+          helperText={(showEmptyHelp && emptyText) || helperText}
           required={required}
           slotProps={{
             ...params.slotProps,

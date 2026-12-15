@@ -58,6 +58,11 @@ class ReportRequestTest(ArsrapportTest):
     def find(self, number):
         return self.client.get(f"{BASE}/kop/kanin", query_string={"number": number})
 
+    def search(self, text):
+        response = self.client.get(f"{BASE}/kop/sok", query_string={"q": text})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()["items"]
+
     def ask(self, number=None, seller="G9002", when="2025-05-14"):
         body = {"number": number or self.a.number, "seller": seller, "date": when}
         return self.client.post(f"{BASE}/kop/begaran", json=body)
@@ -98,6 +103,37 @@ class ReportRequestTest(ArsrapportTest):
 
 
 class TestReportRequest(ReportRequestTest):
+    def test_search_only_shows_rabbits_born_in_the_reports_genebank(self):
+        other = self.individuals[2]
+        self.assertNotEqual(other.origin_herd.genebank_id, self.gotland.id)
+        db.Individual.update(name="Kanel").where(db.Individual.id == other.id).execute()
+        db.Individual.update(name="Kanel", voided=True).where(db.Individual.id == self.b.id).execute()
+        self.open_link()
+        expected = [
+            {
+                "number": self.a.number,
+                "name": "Kanel",
+                "sex": self.a.sex,
+                "birth_date": "2024-05-01",
+                "status": "active",
+                "herd": "",
+            }
+        ]
+        self.assertEqual(self.search(" aNe "), expected)
+        self.assertEqual(self.search(other.number), [])
+        self.login("owner")
+        self.assertEqual(self.search(" aNe "), expected)
+
+    def test_search_requires_three_characters_and_returns_the_first_ten_numbers(self):
+        rabbits = [self.a, self.b, *self.rabbits(self.seller, 10)]
+        db.Individual.update(death_note="avlivad").where(db.Individual.id == self.b.id).execute()
+        self.open_link()
+        self.assertEqual(self.search(" g9 "), [])
+        items = self.search(" g9002 ")
+        self.assertEqual([row["number"] for row in items], sorted(r.number for r in rabbits)[:10])
+        self.assertEqual(items[1]["status"], "avlivad")
+        self.assertTrue(all(row["herd"] == "" for row in items))
+
     def test_the_link_sees_what_a_logged_in_buyer_sees(self):
         self.open_link()
         found = self.find(f" {self.a.number.lower()} ")

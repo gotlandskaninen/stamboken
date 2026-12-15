@@ -15,6 +15,7 @@ import {
   type PurchasePhotosBody,
   type PurchaseNotice,
   type PurchaseRabbit,
+  type PurchaseSearchResult,
   type PurchaseRequestBody,
   type Receipt,
   type ReportView,
@@ -182,6 +183,16 @@ export async function sendPurchasePhotos(
   body: PurchasePhotosBody,
 ) {
   return call<PurchaseNotice>(path(herd, year, "/kop/inskick"), "POST", body);
+}
+
+export async function searchPurchaseRabbits(
+  herd: string,
+  year: number,
+  text: string,
+) {
+  // the query inside the path: reportLinkPath then adds via=lank with "&"
+  const tail = `/kop/sok?q=${encodeURIComponent(text)}`;
+  return call<PurchaseSearchResult>(path(herd, year, tail), "GET");
 }
 
 // The rabbit and the herd that holds it, then the köpbegäran, as the logged-in actions.

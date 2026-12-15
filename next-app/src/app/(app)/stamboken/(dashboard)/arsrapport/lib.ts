@@ -5,6 +5,7 @@ import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { newOperationId } from "@/lib/herdTracking";
 import { NO_PROOF_REASONS, type NoProofReason } from "@/lib/noProofReason";
 import type { Mode } from "@/lib/mode";
+import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import type { InboxDetail } from "../inkorg/lib";
 
 export const BEVIS_FROM_YEAR = 2027;
@@ -87,6 +88,13 @@ export interface PurchaseRabbit {
   number: string;
   name: string | null;
   herd: string;
+}
+
+export interface PurchaseSearchResult {
+  items: Pick<
+    PaginatedIndividualItem,
+    "number" | "name" | "herd" | "sex" | "birth_date" | "status"
+  >[];
 }
 
 // The body of …/kop/begaran: a köpbegäran to `seller`, the herd the buyer was shown.

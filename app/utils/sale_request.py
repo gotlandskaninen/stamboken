@@ -22,15 +22,17 @@ import re
 from collections import Counter
 from datetime import date, timedelta
 
-from peewee import IntegrityError, fn
+from peewee import JOIN, IntegrityError, fn
 
 import utils.arsrapport as arsrapport
 import utils.inbox as inbox
 from utils.buyer_mail import sv_date
+from utils.data_access import individual_death_status
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
     AuditLog,
+    Breeding,
     Herd,
     HerdTracking,
     InboxDocument,
@@ -50,7 +52,7 @@ from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_c
 from utils.individual_commands import lock_individual_for_edit, record_sale
 from utils.mail import MAIL_KINDS, MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind
 from utils.members import STOCKHOLM
-from utils.purchase_notice import MATCH_DAYS, _in_genebank
+from utils.purchase_notice import MATCH_DAYS, _in_genebank, individuals_in_genebank
 
 logger = logging.getLogger("herdbook.sale_request")
 
@@ -182,6 +184,39 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
     """
     herd, rabbit, _ = find(user, herd_code, number)
     return _create(user, herd, rabbit, _date(sale_date), seller_code, requested_by=user.id)
+
+
+def search_for_report(herd, text):
+    text = text.strip()
+    if len(text) < 3:
+        return []
+    rabbits = (
+        individuals_in_genebank(herd.genebank_id)
+        .select(
+            Individual.number,
+            Individual.name,
+            Individual.sex,
+            Breeding.birth_date,
+            Individual.death_date,
+            Individual.death_note,
+            Individual.butchered,
+        )
+        .join_from(Individual, Breeding, JOIN.LEFT_OUTER)
+        .where(Individual.number.startswith(text.upper()) | Individual.name.contains(text))
+        .order_by(Individual.number)
+        .limit(10)
+    )
+    return [
+        {
+            "number": row["number"],
+            "name": row["name"],
+            "sex": row["sex"],
+            "birth_date": row["birth_date"].isoformat() if row["birth_date"] else None,
+            "status": individual_death_status(row) or "active",
+            "herd": "",
+        }
+        for row in rabbits.dicts()
+    ]
 
 
 def find_for_report(herd, number):

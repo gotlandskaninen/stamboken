@@ -2646,11 +2646,8 @@ def get_individuals(genebank_id, user_uuid=None):
         return []
 
 
-def _derive_individual_status(ind, max_report_time):
-    """
-    Derive individual status matching frontend IndividualCard.tsx getStatusInfo().
-    Returns a lowercase English status string for API consumption.
-    """
+def individual_death_status(ind):
+    """The v2 list's status for a dead or missing rabbit, or None for a living rabbit."""
     note = (ind.get("death_note") or "").lower()
     is_escaped = any(w in note for w in ("rymt", "rymde", "försvann", "stulen"))
     is_slaughtered = ind.get("butchered") or any(w in note for w in ("slakt", "kött"))
@@ -2672,6 +2669,12 @@ def _derive_individual_status(ind, max_report_time):
         return "avlivad"
     if not alive:
         return "död"
+    return None
+
+
+def _derive_individual_status(ind, max_report_time):
+    if status := individual_death_status(ind):
+        return status
 
     # Derive is_active (same logic as get_individuals)
     def as_date_val(value):

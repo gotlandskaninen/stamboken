@@ -9,6 +9,9 @@ import {
   within,
 } from "@testing-library/react";
 
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchIndividualsQuery: () => ({ isFetching: false }),
+}));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare", () => ({
   prepare: vi.fn(async (file: File) => file),
 }));
@@ -82,6 +85,7 @@ function dialog(
       ownHerd="G9001"
       loadHerds={herds}
       send={send}
+      search={vi.fn().mockResolvedValue([])}
       find={find}
       request={request}
       sendPhotos={sendPhotos}
@@ -338,6 +342,7 @@ describe("PurchaseDialog", () => {
         ownHerd="G9001"
         loadHerds={herds}
         send={vi.fn()}
+        search={vi.fn().mockResolvedValue([])}
         find={dead()}
         request={vi.fn()}
         sendPhotos={vi.fn()}

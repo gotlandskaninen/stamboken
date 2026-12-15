@@ -9,12 +9,16 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { useFetchIndividualsQuery } from "@/redux/api/apiSlice";
 import { ReportForm } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
 import { PurchaseDialog } from "@/app/(app)/stamboken/(dashboard)/arsrapport/PurchaseDialog";
 import { draftKey } from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit";
 import { view } from "./fixtures";
 
 const refresh = vi.fn();
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchIndividualsQuery: vi.fn(() => ({ isFetching: false })),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/rabbitActions", () => ({
   getFormSetup: vi.fn(async () => ({
@@ -54,6 +58,7 @@ const actions = {
   reportPurchase: vi.fn(),
   sendPurchasePhotos: vi.fn(),
   findPurchaseRabbit: vi.fn(),
+  searchPurchaseRabbits: vi.fn(),
   requestPurchase: vi.fn(),
   getGenebankHerds: vi.fn(async () => ({ success: true as const, herds: [] })),
 };
@@ -74,11 +79,113 @@ async function lookUp(number: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  actions.searchPurchaseRabbits.mockResolvedValue({
+    ok: true,
+    data: { items: [] },
+  });
   localStorage.clear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("a rabbit missing from the annual report", () => {
+  const hit = {
+    ...found.data,
+    name: "Kanel",
+    herd: "",
+    sex: "male",
+    status: "active",
+    birth_date: null,
+  };
+  const noMatch =
+    "Hittar ingen kanin. Klicka Fortsätt för att lägga till den med numret.";
+
+  it("shows a name after three characters and looks up the selected number using the report", async () => {
+    actions.searchPurchaseRabbits.mockResolvedValue({
+      ok: true,
+      data: { items: [hit] },
+    });
+    let finishLookup!: (result: typeof found) => void;
+    actions.findPurchaseRabbit.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishLookup = resolve;
+      }),
+    );
+    openReport();
+    const field = screen.getByLabelText("Kaninens nummer");
+    fireEvent.change(field, { target: { value: "Kan" } });
+    const option = await screen.findByRole("option", { name: /Kanel/ });
+    expect(actions.searchPurchaseRabbits).toHaveBeenCalledWith(
+      "G9001",
+      2026,
+      "Kan",
+      "demo",
+    );
+    expect(useFetchIndividualsQuery).toHaveBeenCalledWith(
+      expect.objectContaining({ genebank_id: 1 }),
+      { skip: true },
+    );
+    for (const [, options] of vi.mocked(useFetchIndividualsQuery).mock.calls) {
+      expect(options?.skip).toBe(true);
+    }
+    fireEvent.click(option);
+    expect(field).toHaveValue(hit.number);
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    expect(actions.findPurchaseRabbit).toHaveBeenCalledWith(
+      "G9001",
+      2026,
+      hit.number,
+      "demo",
+    );
+    expect(field).toHaveAttribute("readonly");
+    await act(async () => finishLookup(found));
+    await screen.findByLabelText("Säljdatum");
+  });
+
+  it("keeps an unmatched number for Fortsätt", async () => {
+    actions.findPurchaseRabbit.mockResolvedValue(missing);
+    openReport();
+    const field = screen.getByLabelText("Kaninens nummer");
+    fireEvent.change(field, { target: { value: "G9002-9999" } });
+    expect(await screen.findByText(noMatch)).toBeVisible();
+    fireEvent.blur(field);
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    expect(actions.findPurchaseRabbit).toHaveBeenCalledWith(
+      "G9001",
+      2026,
+      "G9002-9999",
+      "demo",
+    );
+    await screen.findByLabelText("Foto 1");
+  });
+
+  it("drops a late reply when the text becomes too short to search", async () => {
+    vi.useFakeTimers();
+    let reply!: (result: unknown) => void;
+    actions.searchPurchaseRabbits.mockReturnValueOnce(
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+    );
+    openReport();
+    const field = screen.getByLabelText("Kaninens nummer");
+    fireEvent.change(field, { target: { value: "Kan" } });
+    await act(() => vi.advanceTimersByTimeAsync(299));
+    expect(actions.searchPurchaseRabbits).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(actions.searchPurchaseRabbits).toHaveBeenCalledTimes(1);
+    fireEvent.change(field, { target: { value: "Ka" } });
+    await act(async () => {
+      reply({ ok: true, data: { items: [hit] } });
+    });
+    expect(screen.queryByText("Kanel")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(actions.searchPurchaseRabbits).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(noMatch)).toBeNull();
+  });
+
   it("offers one button under the list", () => {
     render(<ReportForm env="demo" view={view()} actions={actions} />);
     const button = screen.getByRole("button", { name: title });
@@ -207,6 +314,7 @@ describe("a rabbit missing from the annual report", () => {
           canNotify
           loadHerds={actions.getGenebankHerds}
           find={vi.fn().mockResolvedValue(result)}
+          search={vi.fn().mockResolvedValue([])}
           send={vi.fn()}
           request={vi.fn()}
           sendPhotos={vi.fn()}

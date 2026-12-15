@@ -1402,7 +1402,8 @@ Vill du lämna föreningen, se [Avsluta ett medlemskap](#avsluta-ett-medlemskap)
 
 Under listan:
 
-- Klicka **Lägg till en kanin som saknas**. Skriv **Kaninens nummer** från intyget och klicka **Fortsätt**.
+- Klicka **Lägg till en kanin som saknas**. Fältet **Kaninens nummer** söker på nummer eller namn
+  medan du skriver. Välj kaninen eller skriv hela numret från intyget och klicka **Fortsätt**.
   - Står kaninen i en annan besättning visar dialogen vilken. Fyll i **Säljdatum** och klicka
     **Skicka begäran till** besättningen. Säljaren får frågan och du får ett mejl när köpet är
     avgjort. Har säljaren redan rapporterat försäljningen behöver du inte göra något mer.

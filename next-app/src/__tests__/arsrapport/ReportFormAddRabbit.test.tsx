@@ -12,6 +12,9 @@ import {
 
 // The registration dialog stands in with what it hands back to the report after saving.
 const refresh = vi.fn();
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchIndividualsQuery: () => ({ isFetching: false }),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 let where = "hos_mig"; // what the stand-in hands back as "var är kaninen nu"
 vi.mock(
@@ -55,6 +58,9 @@ const actions = () =>
         data: { updated_at: "2026-12-31T10:00:00+00:00", submission_key: null },
       }),
     ),
+    searchPurchaseRabbits: vi
+      .fn()
+      .mockResolvedValue({ ok: true, data: { items: [] } }),
     findPurchaseRabbit: vi.fn().mockResolvedValue({
       ok: false,
       problem: { status: 422, extensions: { code: "inte_i_stamboken" } },

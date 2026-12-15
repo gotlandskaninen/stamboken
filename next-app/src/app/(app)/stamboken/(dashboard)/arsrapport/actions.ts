@@ -16,6 +16,7 @@ import {
   type Matrikel,
   type PurchaseBody,
   type PurchaseRabbit,
+  type PurchaseSearchResult,
   type PurchaseRequestBody,
   type PurchasePhotosBody,
   type PurchaseNotice,
@@ -423,6 +424,21 @@ export async function reportPurchase(
   env: Mode,
 ) {
   return call<PurchaseNotice>(env, path(herd, year, "/kop"), "POST", body);
+}
+
+export async function searchPurchaseRabbits(
+  herd: string,
+  year: number,
+  text: string,
+  env: Mode,
+) {
+  const tail = `/kop/sok?q=${encodeURIComponent(text)}`;
+  return call<PurchaseSearchResult>(
+    env,
+    path(herd, year, tail),
+    "GET",
+    undefined,
+  );
 }
 
 // The rabbit and the herd that holds it, before the köpbegäran.
