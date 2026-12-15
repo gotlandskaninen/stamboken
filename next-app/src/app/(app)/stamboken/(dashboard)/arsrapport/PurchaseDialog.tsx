@@ -12,10 +12,13 @@ import {
   useTheme,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
+import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import type { getGenebankHerds } from "../individ/[number]/actions";
 import type { ActionResult } from "../inkorg/actions";
 import {
   BEVIS_FROM_YEAR,
+  INDIVIDUAL_NUMBER_PATTERN,
   PROPOSED_TEXT,
   PURCHASE_SENT_TEXT,
   REQUEST_ESCALATED_TEXT,
@@ -30,7 +33,7 @@ import {
 import { HerdPicker } from "./SoldDialog";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { PhotoThumb } from "@/components/register/PhotoThumb";
-import { MAX_BYTES } from "./AddRabbit";
+import { MAX_BYTES, MISSING_RABBIT } from "./AddRabbit";
 import { prepare } from "../inskick/ny/prepare";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
@@ -52,6 +55,8 @@ export const NOT_IN_STAMBOKEN_TEXT =
 export const PHOTOS_SENT_TEXT =
   "Fotona är skickade till genbanksansvarig. Kaninen kommer in i din besättning när den är registrerad och överförd.";
 const PHOTO_REQUIRED_TEXT = "Ladda upp ett foto av intyget.";
+const SELECT_OR_ENTER_NUMBER =
+  "Välj en kanin i listan eller skriv hela numret från intyget.";
 // The number first: a typo is corrected before any photo is asked for.
 export const notInStamboken = (number: string) =>
   `${number} finns inte i Stamboken. Stämmer numret?`;
@@ -70,10 +75,13 @@ interface Props {
   open: boolean;
   year: number;
   genebankId: number;
-  ownHerd: string; // the buyer's herd: not a seller
+  ownHerd: string;
+  canNotify: boolean;
+  onRegister?: (number: string) => void; // available when the report allows registration
   loadHerds: typeof getGenebankHerds; // as SoldDialog gets it; the link's own list behind the link
   send: (body: PurchaseBody) => Promise<ActionResult<PurchaseNotice>>; // to genbanksansvarig
   find: (number: string) => Promise<ActionResult<PurchaseRabbit>>; // #542: before the köpbegäran
+  search: (text: string) => Promise<PaginatedIndividualItem[]>;
   request: (
     body: PurchaseRequestBody,
   ) => Promise<ActionResult<{ id: number; escalated: boolean }>>;
@@ -211,17 +219,17 @@ function PhotoField({
   );
 }
 
-// "Anmäl ett köp" (4a Task 5): a rabbit bought during the year that Stamboken
-// has not moved into the herd. The number first: a rabbit Stamboken has is a
-// köpbegäran to the herd that holds it (#542); one it lacks, or one its seller
-// cannot be asked about, goes to genbanksansvarig.
+// Look up the number before asking for a registration, a purchase request or photos.
 function Body({
   year,
   genebankId,
   ownHerd,
+  canNotify,
+  onRegister,
   loadHerds,
   send,
   find,
+  search,
   request,
   sendPhotos,
   upload,
@@ -238,10 +246,14 @@ function Body({
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [refused, setRefused] = React.useState<React.ReactNode>(null);
+  const [registerNumber, setRegisterNumber] = React.useState<string | null>(
+    null,
+  );
   const [missing, setMissing] = React.useState(false); // the number is not in Stamboken: photos to the queue (S7)
   const [found, setFound] = React.useState<PurchaseRabbit | null>(null); // #542: asked of found.herd
   const [cannotAsk, setCannotAsk] = React.useState<string | null>(null); // why not: a notice instead
   const notice = missing || cannotAsk !== null; // the form to genbanksansvarig
+  const purchaseClosed = !canNotify && (found !== null || notice);
   const [sent, setSent] = React.useState<string | null>(null); // what was sent, in words
   const [photo, setPhoto] = React.useState<Photo>(EMPTY); // the notice's
   const [photos, setPhotos] = React.useState<Photo[]>([EMPTY, EMPTY]); // the certificate's and the proof's
@@ -257,13 +269,23 @@ function Body({
   const [asking, setAsking] = React.useState(false);
   useLeaveWarning(unsent);
   const close = () => (unsent ? setAsking(true) : onClose());
+  const changeNumber = (text: string) => {
+    setNumber(text);
+    setRefused(null);
+    setRegisterNumber(null);
+    setMissing(false);
+    setFound(null);
+    setCannotAsk(null);
+  };
+  const validNumber = INDIVIDUAL_NUMBER_PATTERN.test(number.trim());
   const problem =
     (!number.trim() && "Skriv kaninens nummer.") ||
+    (!validNumber && SELECT_OR_ENTER_NUMBER) ||
     (notice &&
       !outside &&
       !code &&
       "Välj en besättning i genbanken, eller Utanför genbanken.") ||
-    ((found || notice) && !date && "Välj datum för köpet.") ||
+    ((found || notice) && !date && "Välj säljdatum.") ||
     (missing && uploaded.length === 0 && PHOTO_REQUIRED_TEXT) ||
     (notice &&
       allowBevis &&
@@ -275,9 +297,10 @@ function Body({
 
   const submit = async () => {
     setTried(true);
-    if (problem || busy || uploading) return;
+    if (problem || busy || uploading || purchaseClosed) return;
     setBusy(true);
     setRefused(null);
+    setRegisterNumber(null);
     const fields = {
       number: number.trim(),
       from_herd: outside ? "utanfor" : code,
@@ -287,11 +310,24 @@ function Body({
       if (!found && !notice) {
         const res = await find(number.trim());
         const why = res.ok ? null : res.problem.extensions?.code;
+        const certificateNumber = number.trim().toUpperCase();
+        const bornHere =
+          certificateNumber.split("-", 1)[0].trim() ===
+          ownHerd.trim().toUpperCase();
         if (res.ok) setFound(res.data);
-        else if (why === "inte_i_stamboken") setMissing(true);
-        else if (CANNOT_ASK.includes(String(why)))
+        else if (why === "inte_i_stamboken") {
+          if (!bornHere) setMissing(true);
+          else if (onRegister) onRegister(certificateNumber);
+          else
+            setRefused("Kontakta genbanksansvarig för att registrera kaninen.");
+        } else if (CANNOT_ASK.includes(String(why)))
           setCannotAsk(res.problem.detail ?? "");
-        else setRefused(reportError("Kaninen", "hämtas", res.problem));
+        else {
+          setRefused(reportError("Kaninen", "hämtas", res.problem));
+          // The lookup's uncoded 409 means the herd already holds this rabbit.
+          if (bornHere && res.problem.status === 409 && !why)
+            setRegisterNumber(certificateNumber);
+        }
         setTried(false); // the next step's fields are asked for, not yet missing
         return;
       }
@@ -383,7 +419,7 @@ function Body({
       aria-labelledby="purchase-title"
     >
       <DialogTitle id="purchase-title" sx={{ pr: 6 }}>
-        Anmäl ett köp
+        {MISSING_RABBIT}
         <IconButton
           aria-label="Stäng"
           onClick={close}
@@ -394,31 +430,45 @@ function Body({
         </IconButton>
       </DialogTitle>
       <DialogContent dividers={mobile} className={styles.detail}>
+        {!asking && !sent && (
+          <>
+            {/* the label above the field, as the dialog's other fields: MUI's shrunk label is cut by the filled field */}
+            <label htmlFor="kop-nummer" className={styles.label}>
+              Kaninens nummer
+            </label>
+            <IndividualAutocomplete
+              id="kop-nummer"
+              label=""
+              sex="female"
+              genebankId={genebankId}
+              search={search}
+              freeSolo
+              noOptionsText={
+                validNumber
+                  ? "Hittar ingen kanin. Klicka Fortsätt för att lägga till den med numret."
+                  : SELECT_OR_ENTER_NUMBER
+              }
+              inputRef={numberField}
+              readOnly={busy}
+              value={number}
+              onChange={(rabbit) => changeNumber(rabbit?.number ?? "")}
+              onInputChange={changeNumber}
+            />
+          </>
+        )}
         {asking ? (
           <p role="alertdialog" aria-label="Anmälan är inte skickad">
             Anmälan är inte skickad. Stäng ändå?
           </p>
         ) : sent ? (
           <p role="status">{sent}</p>
+        ) : purchaseClosed ? (
+          <p role="status">
+            {cannotAsk && `${cannotAsk} `}Köpet kan anmälas medan rapporten är
+            öppen.
+          </p>
         ) : (
           <>
-            <label className={styles.label}>
-              Kaninens nummer
-              <input
-                ref={numberField}
-                className={styles.field}
-                style={{ width: "100%", boxSizing: "border-box" }}
-                autoComplete="off"
-                readOnly={busy} // the lookup's answer is for the number it asked
-                value={number}
-                onChange={(e) => {
-                  setNumber(e.target.value);
-                  setMissing(false);
-                  setFound(null);
-                  setCannotAsk(null);
-                }}
-              />
-            </label>
             {found && (
               <p role="status">
                 {found.number}
@@ -471,7 +521,7 @@ function Body({
             )}
             {(found || notice) && (
               <label className={styles.label}>
-                Datum för köpet
+                Säljdatum
                 <input
                   type="date"
                   className={styles.field}
@@ -484,8 +534,7 @@ function Body({
               </label>
             )}
             {missing ? (
-              // Not "Lägg till från intyget": a rabbit of another herd's litter is registered for that herd, never
-              // by its buyer. Its photos go to the queue as an upload, and the manager registers and transfers it.
+              // The manager registers the rabbit in its birth herd and transfers it to the buyer.
               <>
                 <p role="status">{notInStamboken(number.trim())}</p>
                 <button
@@ -546,6 +595,15 @@ function Body({
                 {(tried && problem) || refused}
               </p>
             )}
+            {registerNumber && onRegister && (
+              <button
+                type="button"
+                className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
+                onClick={() => onRegister(registerNumber)}
+              >
+                Registrera kaninen från intyget
+              </button>
+            )}
           </>
         )}
       </DialogContent>
@@ -597,7 +655,7 @@ function Body({
               type="button"
               className={`sb-btn ${styles.btn}`}
               onClick={submit}
-              disabled={busy || uploading}
+              disabled={busy || uploading || purchaseClosed}
             >
               {busy
                 ? "Skickar…"

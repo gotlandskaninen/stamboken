@@ -1409,20 +1409,23 @@ svaret**.
 
 Under listan:
 
-- **Lägg till kanin från intyget** – för en kanin som saknas i listan. Ta foto av
-  intyget och fyll i uppgifterna. Kaninen registreras i Stamboken direkt och finns kvar
-  även om du drar tillbaka rapporten.
-- **Saknas ett köp?** – klicka **Anmäl köpet**. I dialogen **Anmäl ett köp** skriver du
-  **Kaninens nummer** och klickar **Fortsätt**. Dialogen visar kaninens namn och besättningen
-  den står i. Fyll i **Datum för köpet** och klicka **Skicka begäran till** besättningen. Det
-  blir en begäran som i [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt): säljaren
-  får frågan, och du får ett mejl när köpet är avgjort. Har säljaren redan rapporterat
-  försäljningen behöver du inte göra något mer.
-  Finns kaninen inte i Stamboken ber dialogen om foto av intyget, **Säljarens besättning**
-  (**Besättning i genbanken** eller **Utanför genbanken**) och datum, och du klickar
-  **Skicka till genbanksansvarig**. Är kaninen registrerad som död eller saknar intyg, eller har
-  säljaren rapporterat en annan försäljning av den, skickar du på samma sätt en anmälan till
-  genbanksansvarig.
+- Klicka **Lägg till en kanin som saknas**. Fältet **Kaninens nummer** söker på nummer eller namn
+  medan du skriver. Välj kaninen eller skriv hela numret från intyget och klicka **Fortsätt**.
+  - Står kaninen i en annan besättning visar dialogen vilken. Fyll i **Säljdatum** och klicka
+    **Skicka begäran till** besättningen. Säljaren får frågan och du får ett mejl när köpet är
+    avgjort. Har säljaren redan rapporterat försäljningen behöver du inte göra något mer.
+    Se [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).
+  - Saknas kaninen i Stamboken och numret börjar med ditt besättningsnummer öppnas registreringen
+    med individnumret ifyllt. Ta foto av intyget och fyll i uppgifterna. När du sparar registreras
+    kaninen direkt och finns kvar även om du drar tillbaka rapporten.
+  - Saknas kaninen i Stamboken och är född i en annan besättning laddar du upp ett foto av intyget.
+    Ange **Säljarens besättning** (**Besättning i genbanken** eller **Utanför genbanken**) och
+    **Säljdatum**. Klicka **Skicka till genbanksansvarig**.
+  - Är kaninen registrerad som död, saknar den intyg eller har säljaren rapporterat en annan
+    försäljning av den kan du också skicka en anmälan till genbanksansvarig.
+- Under **Väntande kaniner** ser du kaniner du har köpt som ännu inte står i din besättning.
+  Du kan välja **Finns kvar** eller **Död** redan nu eller skicka årsrapporten utan att svara för dem.
+  När kaninen kommer in i besättningen fylls ditt sparade svar i på kaninens rad, där du kan granska det innan du skickar rapporten.
 - **Köp du har begärt** – årets begäranden och var de står: väntar på svar från säljaren, hos
   genbanksansvarig, registrerad i din besättning eller inte godkänd.
 - **Ärenden hos genbanksansvarig** – det som ligger i inkorgen för besättningen.
@@ -1432,8 +1435,8 @@ Under listan:
   antalet**. Minst en kull krävs för stödet.
   En äldre hane som inte står i listan över fäder hittar du genom att skriva hans fulla
   nummer i fältet **Far**. Saknas modern eller fadern ändå, klicka **Hittar du inte modern
-  eller fadern?**. Där står hur du lägger till föräldern först, med **Anmäl köpet** eller
-  **Lägg till kanin från intyget**. Går inget av det, skriver du förälderns nummer, väljer
+  eller fadern?**. Där står hur du lägger till föräldern först, med **Lägg till en kanin
+  som saknas** och numret från intyget. Går inget av det, skriver du förälderns nummer, väljer
   varför och klickar **Skicka till genbanksansvarig**. Rapporten kan sedan skickas in utan
   kullen. En mor som är registrerad som död före kullens födelse kan inte väljas, och inte
   heller en far som dog mer än 38 dagar före. Stämmer inte dödsdatumet, skriv det till

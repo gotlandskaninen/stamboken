@@ -116,14 +116,17 @@ def _locked_photo(herd, document, photos, notice):
     return photo, notice if notice is not None and notice.state not in inbox.CLOSED_STATES else None
 
 
-def _in_genebank(number, genebank_id):
-    """The live rabbit `number` born in the genebank, or None: as the queue's _live_individual, a voided slot is not."""
+def individuals_in_genebank(genebank_id):
+    """Non-voided rabbits born in this genebank, regardless of their current holder."""
     return (
         Individual.select()
         .join(Herd, on=(Individual.origin_herd == Herd.id))
-        .where(Individual.number == number, not_voided(), Herd.genebank == genebank_id)
-        .first()
+        .where(not_voided(), Herd.genebank == genebank_id)
     )
+
+
+def _in_genebank(number, genebank_id):
+    return individuals_in_genebank(genebank_id).where(Individual.number == number).first()
 
 
 def _seller(herd, year, from_herd, date):

@@ -9,6 +9,7 @@ import {
   dryRun,
   dryRunCompletion,
   findPurchaseRabbit,
+  searchPurchaseRabbits,
   getFathers,
   getGenebankHerds,
   getMothers,
@@ -43,6 +44,7 @@ const actions = {
   reportPurchase,
   sendPurchasePhotos,
   findPurchaseRabbit,
+  searchPurchaseRabbits,
   requestPurchase,
 };
 

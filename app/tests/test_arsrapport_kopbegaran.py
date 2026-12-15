@@ -20,7 +20,7 @@ from utils.herd_tracking import HerdTrackingConflict
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
-from tests.ht_helpers import ht_row
+from tests.ht_helpers import ht_row, make_individual
 
 DAY0 = date(2026, 1, 10)
 BASE = "/api/v2/arsrapport/besattning/G9001/2025"
@@ -57,6 +57,11 @@ class ReportRequestTest(ArsrapportTest):
 
     def find(self, number):
         return self.client.get(f"{BASE}/kop/kanin", query_string={"number": number})
+
+    def search(self, text):
+        response = self.client.get(f"{BASE}/kop/sok", query_string={"q": text})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()["items"]
 
     def ask(self, number=None, seller="G9002", when="2025-05-14"):
         body = {"number": number or self.a.number, "seller": seller, "date": when}
@@ -98,6 +103,49 @@ class ReportRequestTest(ArsrapportTest):
 
 
 class TestReportRequest(ReportRequestTest):
+    def test_search_only_shows_rabbits_born_in_the_reports_genebank(self):
+        other = self.individuals[2]
+        self.assertNotEqual(other.origin_herd.genebank_id, self.gotland.id)
+        db.Individual.update(name="Kanel").where(db.Individual.id == other.id).execute()
+        db.Individual.update(name="Kanel", voided=True).where(db.Individual.id == self.b.id).execute()
+        self.open_link()
+        expected = [
+            {
+                "number": self.a.number,
+                "name": "Kanel",
+                "sex": self.a.sex,
+                "birth_date": "2024-05-01",
+                "status": "",
+                "herd": "",
+            }
+        ]
+        self.assertEqual(self.search(" aNe "), expected)
+        self.assertEqual(self.search(other.number), [])
+        self.login("owner")
+        self.assertEqual(self.search(" aNe "), expected)
+
+    def test_link_cannot_search_or_look_up_a_rabbit_moved_to_another_genebank(self):
+        other = db.Herd.create(genebank=self.mellerud, herd="M9002")
+        ht_row("TRANSFER", individual=self.a, from_herd=self.seller, herd=other, herd_tracking_date=date(2025, 5, 14))
+        untracked = make_individual(self.seller, "G9002-24999", date(2024, 5, 1))
+        visible = [self.b, *self.rabbits(self.seller, 8), untracked]
+        self.open_link()
+        self.assertEqual([row["number"] for row in self.search(self.seller.herd)], [r.number for r in visible])
+        refused = self.find(self.a.number)
+        missing = self.find("G9002-9999")
+        self.assertEqual((refused.status_code, refused.get_json()), (missing.status_code, missing.get_json()))
+        self.assertEqual(self.find(untracked.number).get_json()["herd"], self.seller.herd)
+
+    def test_search_requires_three_characters_and_returns_the_first_ten_numbers(self):
+        rabbits = [self.a, self.b, *self.rabbits(self.seller, 10)]
+        db.Individual.update(death_note="avlivad").where(db.Individual.id == self.b.id).execute()
+        self.open_link()
+        self.assertEqual(self.search(" g9 "), [])
+        items = self.search(" g9002 ")
+        self.assertEqual([row["number"] for row in items], sorted(r.number for r in rabbits)[:10])
+        self.assertEqual(items[1]["status"], "avlivad")
+        self.assertTrue(all(row["herd"] == "" for row in items))
+
     def test_the_link_sees_what_a_logged_in_buyer_sees(self):
         self.open_link()
         found = self.find(f" {self.a.number.lower()} ")

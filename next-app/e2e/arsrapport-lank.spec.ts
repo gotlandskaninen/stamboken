@@ -319,7 +319,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
     buffer: Buffer.from(drawn, "base64"),
   };
   const dialog = page.getByRole("dialog", {
-    name: "Lägg till kanin från intyget",
+    name: "Registrera kanin från intyget",
   });
   const field = (label: RegExp) => dialog.getByLabel(label);
   const sendPhoto = async () => {
@@ -330,10 +330,15 @@ test("9. A kit and its mother from their certificates, then the report", async (
   };
 
   await page
-    .getByRole("button", { name: "Lägg till kanin från intyget" })
+    .getByRole("button", { name: "Lägg till en kanin som saknas" })
     .click();
+  await page.getByLabel("Kaninens nummer").fill("M9202-2511");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Fortsätt" })
+    .click();
+  await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2511");
   await sendPhoto();
-  await field(/^Individnummer på pappret/).fill("M9202-2511");
   await field(/^Intygsnummer/).fill("E2E-2511");
   await field(/^Namn/).fill("Ungen");
   await dialog.getByLabel("Hona", { exact: true }).check();

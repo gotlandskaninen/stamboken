@@ -18,6 +18,7 @@ import {
   type MissingParentBody,
   type PurchaseBody,
   type PurchaseRabbit,
+  type PurchaseSearchResult,
   type PurchaseRequestBody,
   type PurchasePhotosBody,
   type PurchaseNotice,
@@ -434,7 +435,7 @@ export async function reportMissingParent(
   );
 }
 
-// "Anmäl köpet": a purchase notice for the genebank manager (4a Task 5).
+// A purchase notice for the genebank manager (4a Task 5).
 export async function reportPurchase(
   herd: string,
   year: number,
@@ -444,7 +445,22 @@ export async function reportPurchase(
   return call<PurchaseNotice>(env, path(herd, year, "/kop"), "POST", body);
 }
 
-// "Anmäl köpet" (#542): the rabbit and the herd that holds it, before the köpbegäran.
+export async function searchPurchaseRabbits(
+  herd: string,
+  year: number,
+  text: string,
+  env: Mode,
+) {
+  const tail = `/kop/sok?q=${encodeURIComponent(text)}`;
+  return call<PurchaseSearchResult>(
+    env,
+    path(herd, year, tail),
+    "GET",
+    undefined,
+  );
+}
+
+// The rabbit and the herd that holds it, before the köpbegäran.
 export async function findPurchaseRabbit(
   herd: string,
   year: number,
@@ -455,7 +471,7 @@ export async function findPurchaseRabbit(
   return call<PurchaseRabbit>(env, path(herd, year, tail), "GET", undefined);
 }
 
-// "Anmäl köpet" (#542): a köpbegäran to the herd that holds the rabbit.
+// A köpbegäran to the herd that holds the rabbit.
 export async function requestPurchase(
   herd: string,
   year: number,

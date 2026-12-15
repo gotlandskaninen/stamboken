@@ -1,7 +1,18 @@
 import type {
   RabbitView,
   ReportView,
+  WaitingRabbit,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
+
+export const waiting: WaitingRabbit = {
+  individual_id: 3,
+  number: "G9002-2601",
+  name: "Kanel",
+  sex: "female",
+  from: "G9002",
+  source: "begaran",
+  svar: null,
+};
 
 export const rabbit = (
   id: number,
@@ -52,6 +63,7 @@ export const view = (over: Partial<ReportView> = {}): ReportView => ({
   forslag: [],
   kopanmalningar: [],
   kopbegaranden: [],
+  vantande: [],
   arenden: [],
   herds: ["G9002"],
   report: null,

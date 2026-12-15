@@ -81,58 +81,42 @@ function openMissingParent() {
 }
 
 describe("LitterDialog", () => {
-  it("shows the guidance first and opens the available registration options", () => {
-    const onBuy = vi.fn();
-    const onAddRabbit = vi.fn();
-    setup({ reportParent: vi.fn(), onBuy, onAddRabbit });
-    expect(
-      screen.queryByText(
-        "Saknas föräldern i listan? Lägg först till den i Stamboken:",
-      ),
-    ).toBeNull();
+  it("shows the guidance first and opens the missing rabbit dialog", () => {
+    const onAddMissing = vi.fn();
+    setup({ reportParent: vi.fn(), onAddMissing });
+    const GUIDE =
+      "Saknas föräldern i listan? Lägg först till den i Stamboken: tryck Lägg till en kanin som saknas och skriv numret från intyget.";
+    expect(screen.queryByText(GUIDE)).toBeNull();
     expect(openMissingParent().classList.contains("sb-link")).toBe(true);
-    const guide = screen.getByText(
-      "Saknas föräldern i listan? Lägg först till den i Stamboken:",
-    );
-    const buy = screen.getByRole("button", { name: "Anmäl köpet" });
     const add = screen.getByRole("button", {
-      name: "Lägg till kanin från intyget",
+      name: "Lägg till en kanin som saknas",
     });
-    expect(buy.parentElement?.textContent).toBe(
-      "– Har du köpt den: tryck Anmäl köpet.",
-    );
-    expect(add.parentElement?.textContent).toBe(
-      "– Har du den på pappersintyg men den finns inte i Stamboken: tryck Lägg till kanin från intyget.",
-    );
+    expect(add.parentElement?.textContent).toBe(GUIDE);
+    expect(screen.queryByRole("button", { name: "Anmäl köpet" })).toBeNull();
     const last = screen.getByText(
       "Går inget av det, skriv till genbanksansvarig här. Rapporten kan skickas in utan kullen.",
     );
     const number = screen.getByLabelText("Förälderns nummer");
-    for (const line of [guide, buy, add, last]) {
+    for (const line of [add, last]) {
       expect(
         line.compareDocumentPosition(number) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
-    fireEvent.click(buy);
     fireEvent.click(add);
-    expect(onBuy).toHaveBeenCalledOnce();
-    expect(onAddRabbit).toHaveBeenCalledOnce();
+    expect(onAddMissing).toHaveBeenCalledOnce();
   });
 
-  it("shows the registration options as plain text without callbacks", () => {
+  it("shows the way in as plain text without a callback", () => {
     setup({ reportParent: vi.fn() });
     openMissingParent();
     expect(
-      screen.getByText("– Har du köpt den: tryck Anmäl köpet."),
-    ).toBeTruthy();
-    expect(
       screen.getByText(
-        "– Har du den på pappersintyg men den finns inte i Stamboken: tryck Lägg till kanin från intyget.",
+        "Saknas föräldern i listan? Lägg först till den i Stamboken: tryck Lägg till en kanin som saknas och skriv numret från intyget.",
       ),
     ).toBeTruthy();
-    for (const name of ["Anmäl köpet", "Lägg till kanin från intyget"]) {
-      expect(screen.queryByRole("button", { name })).toBeNull();
-    }
+    expect(
+      screen.queryByRole("button", { name: "Lägg till en kanin som saknas" }),
+    ).toBeNull();
   });
 
   it("requires a reason and a message for Annat before sending", async () => {

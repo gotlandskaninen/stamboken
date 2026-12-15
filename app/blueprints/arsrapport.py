@@ -283,8 +283,8 @@ def buyer_herds(herd, year):
     return jsonify({"herds": arsrapport.buyer_herds(herd)})
 
 
-# [Next.js] "Anmäl köpet": body {number, from_herd, date, document_id?, doc_type?}; a purchase notice in the genebank's
-# queue (4a Task 5), with the photo of its proof or certificate that this session uploaded through …/foto.
+# [Next.js] A purchase notice for the genebank's queue: body {number, from_herd, date, document_id?, doc_type?}.
+# The optional photo of the proof or certificate comes from this session's upload through …/foto.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop", methods=["POST"])
 @report_actor_required
 def report_purchase(herd, year):
@@ -317,7 +317,15 @@ def _request_refused(exc):
     return ArsrapportError(exc.status, exc.detail, **extra)
 
 
-# [Next.js] Anmäl köpet (#542): the rabbit and the herd holding it, what Min besättning's köpbegäran shows the buyer.
+# [Next.js] Search by number or name. Only the exact lookup below shows the holder.
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop/sok", methods=["GET"])
+@report_actor_required
+def search_purchase_rabbits(herd, year):
+    herd, _, _ = _report_target(herd, year)
+    return jsonify({"items": sale_request.search_for_report(herd, request.args.get("q", ""))})
+
+
+# [Next.js] Missing rabbit lookup: the rabbit and the herd holding it, what Min besättning's köpbegäran shows the buyer.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop/kanin", methods=["GET"])
 @report_actor_required
 def purchase_rabbit(herd, year):
@@ -329,7 +337,7 @@ def purchase_rabbit(herd, year):
     return jsonify({"number": rabbit.number, "name": rabbit.name, "herd": seller.herd})
 
 
-# [Next.js] Anmäl köpet (#542): body {number, seller, date}; a köpbegäran to `seller`, the herd the buyer was shown.
+# [Next.js] Purchase request: body {number, seller, date}; a köpbegäran to `seller`, the herd the buyer was shown.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop/begaran", methods=["POST"])
 @report_actor_required
 def purchase_request(herd, year):
@@ -727,7 +735,7 @@ def send_reminder(herd, year):
     return jsonify({"queued": queued is not None})
 
 
-# "Lägg till kanin från intyget" (4b Task 4, spec 5.8): the certificate's photo first, a `kontroll` item held from the
+# Registration from the report: the certificate's photo first, a `kontroll` item held from the
 # queue (G5, inbox.HELD_RABBIT), then the rabbit, registered at once with the report actor's own right and bound to
 # that photo, which only then becomes the queue's work.
 

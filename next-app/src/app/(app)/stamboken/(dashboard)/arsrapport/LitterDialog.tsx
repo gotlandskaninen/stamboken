@@ -18,6 +18,7 @@ import type { ActionResult } from "../inkorg/actions";
 import type { Father, Litter, LitterBody, MissingParentBody } from "./lib";
 import { fmtDate, parentLabel, wordForm } from "./lib";
 import { reportError } from "./reportError";
+import { MISSING_RABBIT } from "./AddRabbit";
 import styles from "./arsrapport.module.css";
 import herdStyles from "../min-besattning/min-besattning.module.css";
 
@@ -73,8 +74,7 @@ interface Props {
   reportParent?: (
     body: MissingParentBody,
   ) => Promise<ActionResult<{ id: number }>>;
-  onBuy?: () => void;
-  onAddRabbit?: () => void;
+  onAddMissing?: () => void; // opens "Lägg till en kanin som saknas"
   litters: Litter[]; // the year's litters: the one `samma_kull` names
   add: (body: LitterBody) => Promise<ActionResult<Saved>>;
   change: (id: number, body: Counts) => Promise<ActionResult<Saved>>;
@@ -89,11 +89,10 @@ const parentReasons = [
 ] as const;
 
 function MissingParentForm({
-  onBuy,
-  onAddRabbit,
+  onAddMissing,
   send,
   busy,
-}: Pick<Props, "onBuy" | "onAddRabbit"> & {
+}: Pick<Props, "onAddMissing"> & {
   send: (body: MissingParentBody) => void;
   busy: boolean;
 }) {
@@ -128,11 +127,9 @@ function MissingParentForm({
   return (
     <>
       <div>
-        <p>Saknas föräldern i listan? Lägg först till den i Stamboken:</p>
-        <p>– Har du köpt den: tryck {action("Anmäl köpet", onBuy)}.</p>
         <p>
-          – Har du den på pappersintyg men den finns inte i Stamboken: tryck{" "}
-          {action("Lägg till kanin från intyget", onAddRabbit)}.
+          Saknas föräldern i listan? Lägg först till den i Stamboken: tryck{" "}
+          {action(MISSING_RABBIT, onAddMissing)} och skriv numret från intyget.
         </p>
         <p>
           Går inget av det, skriv till genbanksansvarig här. Rapporten kan
@@ -204,8 +201,7 @@ function Body({
   loadMothers,
   loadFathers,
   reportParent,
-  onBuy,
-  onAddRabbit,
+  onAddMissing,
   litters,
   add,
   change,
@@ -474,8 +470,7 @@ function Body({
                 </button>
                 {showMissingParent && (
                   <MissingParentForm
-                    onBuy={onBuy}
-                    onAddRabbit={onAddRabbit}
+                    onAddMissing={onAddMissing}
                     send={sendMissingParent}
                     busy={!!busy}
                   />

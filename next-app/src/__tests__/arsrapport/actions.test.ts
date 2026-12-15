@@ -29,6 +29,7 @@ import {
   saveReportContact,
   saveReportConsent,
   saveRound,
+  searchPurchaseRabbits,
   sellNow,
   sendReminder,
   sendTestMail,
@@ -43,6 +44,7 @@ import {
   getGenebankHerds as linkHerds,
   getFathers as linkFathers,
   findPurchaseRabbit as linkFindPurchaseRabbit,
+  searchPurchaseRabbits as linkSearchPurchaseRabbits,
   dryRun as linkDryRun,
   dryRunCompletion as linkDryRunCompletion,
   submitCompletion as linkSubmitCompletion,
@@ -437,7 +439,18 @@ describe("arsrapport actions", () => {
   });
 });
 
-describe("Anmäl köpet's lookup (#542)", () => {
+describe("the report's missing rabbit lookup (#542)", () => {
+  it("encodes search text and adds via=lank only for the link", async () => {
+    fetchApi.mockResolvedValue({ items: [] });
+    const url = "/v2/arsrapport/besattning/G9001/2025/kop/sok?q=Kan%20%26";
+    await linkSearchPurchaseRabbits("G9001", 2025, "Kan &");
+    await searchPurchaseRabbits("G9001", 2025, "Kan &", "demo");
+    expect(fetchApi.mock.calls.map(([path]) => path)).toEqual([
+      `${url}&via=lank`,
+      url,
+    ]);
+  });
+
   it("sends the number with the link's via=lank, and without it logged in", async () => {
     fetchApi.mockResolvedValue({
       number: "G9002-2501",

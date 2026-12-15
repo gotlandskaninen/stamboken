@@ -22,15 +22,17 @@ import re
 from collections import Counter
 from datetime import date, timedelta
 
-from peewee import IntegrityError, fn
+from peewee import JOIN, IntegrityError, fn
 
 import utils.arsrapport as arsrapport
 import utils.inbox as inbox
 from utils.buyer_mail import sv_date
+from utils.data_access import individual_death_status
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
     AuditLog,
+    Breeding,
     Herd,
     HerdTracking,
     InboxDocument,
@@ -45,12 +47,13 @@ from utils.database import (
     User,
     current_holder_row,
     ht_not_voided,
+    latest_ht_per_individual,
 )
 from utils.herd_tracking import HerdTrackingError, HerdTrackingInvalid, reject_contact_details
 from utils.individual_commands import lock_individual_for_edit, record_sale
 from utils.mail import MAIL_KINDS, MAIL_NO_LONGER_RELEVANT, enqueue_mail, is_address, mail_kind
 from utils.members import STOCKHOLM
-from utils.purchase_notice import MATCH_DAYS, _in_genebank
+from utils.purchase_notice import MATCH_DAYS, _in_genebank, individuals_in_genebank
 
 logger = logging.getLogger("herdbook.sale_request")
 
@@ -153,9 +156,9 @@ def find(user, herd_code, number):
     return herd, rabbit, _seller(rabbit, herd)
 
 
-def _seller(rabbit, herd):
+def _seller(rabbit, herd, seller=None):
     """The herd that holds the rabbit, which sells it to `herd`; 409 when there is no such sale to ask for."""
-    seller = rabbit.current_herd
+    seller = seller or rabbit.current_herd
     if seller.id == herd.id:
         raise SaleRequestError(409, f"{rabbit.number} står redan i din besättning.", field="number")
     if not rabbit.alive:
@@ -184,16 +187,54 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
     return _create(user, herd, rabbit, _date(sale_date), seller_code, requested_by=user.id)
 
 
+def search_for_report(herd, text):
+    text = text.strip()
+    if len(text) < 3:
+        return []
+    latest = latest_ht_per_individual(distinct_on=True).alias("latest_ht")
+    genebank_herds = Herd.select(Herd.id).where(Herd.genebank == herd.genebank_id)
+    rabbits = (
+        individuals_in_genebank(herd.genebank_id)
+        .select(
+            Individual.number,
+            Individual.name,
+            Individual.sex,
+            Breeding.birth_date,
+            Individual.death_date,
+            Individual.death_note,
+            Individual.butchered,
+        )
+        .join_from(Individual, Breeding, JOIN.LEFT_OUTER)
+        .join_from(Individual, latest, JOIN.LEFT_OUTER, on=(Individual.id == latest.c.i_id))
+        .where(fn.COALESCE(latest.c.herd, Individual.origin_herd_id).in_(genebank_herds))
+        .where(Individual.number.startswith(text.upper()) | Individual.name.contains(text))
+        .order_by(Individual.number)
+        .limit(10)
+    )
+    return [
+        {
+            "number": row["number"],
+            "name": row["name"],
+            "sex": row["sex"],
+            "birth_date": row["birth_date"].isoformat() if row["birth_date"] else None,
+            "status": individual_death_status(row) or "",
+            "herd": "",
+        }
+        for row in rabbits.dicts()
+    ]
+
+
 def find_for_report(herd, number):
     """
     Anmäl köp in the report before it sends (#542): what find shows a logged-in buyer, the rabbit and the herd that
-    holds it, for a rabbit born in the herd's genebank only, so a link reaches no other. A number Stamboken lacks is
+    holds it, for a rabbit born and still held in the report's genebank. A number Stamboken lacks is
     the report's photos instead (purchase_notice.send_photos).
     """
     rabbit = _in_genebank(number.strip().upper(), herd.genebank_id) if isinstance(number, str) else None
-    if rabbit is None:
+    seller = rabbit.current_herd if rabbit is not None else None
+    if seller is None or seller.genebank_id != herd.genebank_id:
         raise SaleRequestError(422, "Kaninen finns inte i Stamboken.", field="number", code="inte_i_stamboken")
-    return rabbit, _seller(rabbit, herd)
+    return rabbit, _seller(rabbit, herd, seller)
 
 
 def create_for_report(herd, round_, access, user, *, number, sale_date, seller_code) -> SaleRequest:
