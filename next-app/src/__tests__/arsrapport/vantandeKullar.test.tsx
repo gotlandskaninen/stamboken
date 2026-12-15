@@ -469,7 +469,11 @@ it("sends a kit certificate under its litter with the member's answer", async ()
   const number = dialog.getByLabelText("Ungens nummer") as HTMLInputElement;
   expect(number.value).toBe("G9001-");
   fireEvent.change(number, { target: { value: submitted.number } });
+  expect(
+    dialog.getByRole("group", { name: "Den 31 december 2026" }),
+  ).toBeTruthy();
   fireEvent.click(dialog.getByRole("radio", { name: "Finns kvar" }));
+  fireEvent.change(dialog.getByLabelText(/Vikt/), { target: { value: "2,8" } });
   expect(dialog.queryByLabelText(/Köparens besättning/)).toBeNull();
   expect(dialog.queryByLabelText("Såld den (frivilligt)")).toBeNull();
   fireEvent.click(dialog.getByRole("radio", { name: "Såld" }));
@@ -479,7 +483,7 @@ it("sends a kit certificate under its litter with the member's answer", async ()
   fireEvent.change(dialog.getByLabelText(/Köparens besättning/), {
     target: { value: "G9002" },
   });
-  fireEvent.change(dialog.getByLabelText(/Vikt/), { target: { value: "2,8" } });
+  expect(dialog.queryByLabelText(/Vikt/)).toBeNull(); // only a kept kit's weight is asked for
   const send = dialog.getByRole("button", {
     name: "Skicka intyget",
   }) as HTMLButtonElement;
@@ -504,7 +508,7 @@ it("sends a kit certificate under its litter with the member's answer", async ()
     {
       ...submitted,
       document_id: 23,
-      weight: "2,8",
+      weight: null,
       buyer_herd: "G9002",
       sold_on: "2026-10-12",
     },

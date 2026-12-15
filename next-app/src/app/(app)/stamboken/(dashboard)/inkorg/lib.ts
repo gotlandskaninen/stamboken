@@ -406,7 +406,7 @@ export const STATE_LABEL: Record<ItemState, string> = {
   ny: "Ny",
   tagen: "Tagen",
   vantar_uppfodare: "Väntar på svar",
-  vantar_kull: "Väntar på moderns innehav vid födseln",
+  vantar_kull: "Väntar på att modern överförs",
   vantar_foralder: "Väntar på förälder",
   hos_genbanksansvarig: "Hos genbanksansvarig",
   ofullstandig: "Ofullständig",

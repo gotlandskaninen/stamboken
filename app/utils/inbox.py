@@ -565,7 +565,7 @@ def take(item, user, *, over, expected=None, paper_entry=False):
     """ "Jag tar den", or with `over` "Ta över": the item becomes the user's, in "tagen"."""
     require_worker_of(item, user)
     if item.state == WAITING_FOR_LITTER:
-        raise InboxError(409, "Posten väntar på att modern står i födelsebesättningen på födelsedagen.")
+        raise InboxError(409, "Ärendet väntar på att modern överförs. Registrera först henne och köpet.")
     not_a_sex_request(item)
     if (
         paper_entry
@@ -598,7 +598,7 @@ def assign(item, by, to):
     if not manages(by, item.genebank_id):
         raise InboxError(403, "Bara genbanksansvarig och admin kan tilldela poster.")
     if item.state == WAITING_FOR_LITTER:
-        raise InboxError(409, "Posten väntar på att modern står i födelsebesättningen på födelsedagen.")
+        raise InboxError(409, "Ärendet väntar på att modern överförs. Registrera först henne och köpet.")
     not_a_sex_request(item)
     if item.state in CLOSED_STATES:
         raise InboxError(409, "Posten är stängd.")
