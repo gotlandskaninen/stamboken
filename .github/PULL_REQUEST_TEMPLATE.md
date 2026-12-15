@@ -17,3 +17,5 @@ Manual: ändrad / ingen användarvänd ändring
 
 <!-- GitHub Actions är grinden: alla kontroller ska vara gröna på head-SHA:n.
 Skriv här det du provat utöver dem, till exempel för hand i webbläsaren. -->
+
+<!-- Bilder före och efter: lägg dem på en egen gren pr-bilder/<nr> och bädda in dem från raw.githubusercontent.com. Bara testdata, och grenen raderas inte. -->
