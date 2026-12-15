@@ -1435,7 +1435,12 @@ Under listan:
   antalet**. Minst en kull krävs för stödet.
   Har du köpt en hona som ännu inte står i din besättning kan du välja henne som **Mor**
   och spara kullen under **Kullar som väntar på modern**. Du kan skicka årsrapporten medan
-  kullen väntar. När köpet har registrerats visar rapporten att kullen är klar att slutföra.
+  kullen väntar. När köpet har registrerats klickar du på **Slutför kullen**. Mor, far,
+  födelsedatum och antal är ifyllda. Kontrollera antalen och klicka på **Spara kullen**.
+  Om säljdatumet ligger efter födelsedagen kan beskedet till exempel lyda
+  ”Kanel stod inte i din besättning den 14 maj 2025 enligt Stamboken. Säljdatumet behöver
+  rättas, och genbanksansvarig har fått ett ärende om det.” Kullen finns kvar i rapporten.
+  När datumet är rättat kan du slutföra den.
   En äldre hane som inte står i listan över fäder hittar du genom att skriva hans fulla
   nummer i fältet **Far**. Saknas modern eller fadern ändå, klicka **Hittar du inte modern
   eller fadern?**. Där står hur du lägger till föräldern först, med **Lägg till en kanin
@@ -1545,6 +1550,9 @@ besättningar vars blankett lämnade ut kaniner som avgör stödet, och besättn
 avvisad försäljning lämnade en sådan kanin för medlemmen att välja igen. Varje rad visar
 besättningen (koden öppnar rapporten), läget, villkoren för stöd (**Hane**, **Hona**,
 **Kull**, **I tid**, med bock eller kryss), flaggor, när rapporten togs emot och åtgärder.
+Bland flaggorna ser du också hur många köpta kaniner som väntar på överföring och hur många
+kullar som väntar på modern i rundan. Till exempel visas **2 väntande kaniner** och
+**1 kull väntar på modern**. Varje antal visas bara när det är större än noll.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
 medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring väntar på bekräftelse**, **Kontobyte väntar

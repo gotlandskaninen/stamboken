@@ -131,6 +131,7 @@ HANDLED = "Ditt inskick är behandlat"
 WHOLE_COPY_FORMATS = ("intyg_b",)
 OPENED_EVERY = timedelta(hours=1)
 PURPOSE = "syfte"  # ref_data's key on a report photo held for a purchase: "kop" (a notice's) or "inskick" (S7, to send)
+PENDING_LITTER = "vantande_kull"
 MISSING_PARENT = "foralder"  # ref_data's key on a report's missing-parent text item (#551): number, year, reason
 PURPOSES = ("kop", "inskick")
 HELD_RABBIT = "kanin"  # PURPOSE of a photo for "Lägg till kanin", held until Spara registers the rabbit (not sent)
@@ -938,14 +939,16 @@ def sender_recipient(item):
     """
     Who a mail to the item's sender goes to, (recipient kind, id): its uploader, or else the address a mailed item
     came from, but only when Gmail authenticated it: a forged From must never make us mail its victim. An upload with
-    no account (a link's, S7) or a report's missing-parent item (#551, MISSING_PARENT) goes to its `member`, whom the
-    link names; a mail's `member` is matched from its From, so never that. None without any.
+    no account or a report's message about a parent or a waiting litter goes to the member identified by the link.
+    A mail's member is matched from its From address. None without a verified recipient.
     """
     if item.sender_user_id is not None:
         return ("user", item.sender_user_id)
     if item.sender_address and item.sender_authenticated:
         return ("inbox_sender", item.id)
-    if item.member_id is not None and (item.kind == "upload" or MISSING_PARENT in (item.ref_data or {})):
+    if item.member_id is not None and (
+        item.kind == "upload" or {MISSING_PARENT, PENDING_LITTER}.intersection(item.ref_data or {})
+    ):
         return ("member", item.member_id)
     return None
 

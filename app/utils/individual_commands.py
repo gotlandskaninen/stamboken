@@ -119,6 +119,10 @@ class IndividualRefused(Exception):
         super().__init__(self.envelope.get("message"))
 
 
+class MotherOutsideHerdAtBirth(IndividualRefused):
+    """The registered holder on the birth date differs from the litter's herd."""
+
+
 class SameLitter(IndividualRefused):
     """
     409, code samma_kull: the mother has a litter (`breeding`) born within LITTER_DUPLICATE_DAYS, which the caller
@@ -1360,7 +1364,7 @@ class RegisterLitter(PolicyCommand):
         holder = current_holder_row(ctx.individual.id, as_of=self.birth_date)
         in_herd = holder.herd if holder is not None and holder.herd_id else ctx.stored.origin_herd
         if in_herd.id != herd.id:
-            raise IndividualRefused("Modern fanns inte i besättningen vid födelsedatumet.")
+            raise MotherOutsideHerdAtBirth("Modern fanns inte i besättningen vid födelsedatumet.")
         litter_father(herd, self.father_id)
 
     def check_dates(self, ctx):

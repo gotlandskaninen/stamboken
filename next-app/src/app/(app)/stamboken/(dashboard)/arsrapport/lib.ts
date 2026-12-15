@@ -172,7 +172,7 @@ export interface Litter {
 export interface PendingLitter {
   id: number;
   mother: Pick<Father, "id" | "number" | "name">;
-  father: Pick<Father, "number" | "name">;
+  father: Pick<Father, "id" | "number" | "name">;
   birth_date: string;
   litter_size: number;
   litter_size6w: number | null;
@@ -180,11 +180,12 @@ export interface PendingLitter {
 }
 
 export type AddedLitter =
-  | { id: number; litters: Litter[] }
+  | { id: number; litters: Litter[]; vantande_kullar?: PendingLitter[] }
   | { pending_id: number; litters: Litter[]; vantande_kullar: PendingLitter[] };
 
 // POST kull; an empty litter_size6w is a preliminary count.
 export interface LitterBody {
+  pending_id?: number;
   mother_id: number;
   father_id: number;
   birth_date: string;
@@ -1134,6 +1135,7 @@ export const notRecorded = (k: Buyer | null | undefined) =>
 export function toDraft(
   state: FormState,
   waiting: readonly WaitingRabbit[] = [],
+  listed?: readonly RabbitView[],
 ): DraftData {
   const { submission_key, revision, ...draft } = toBody(
     state,
@@ -1166,6 +1168,16 @@ export function toDraft(
     if (form.rabbits[id]) {
       if (form.rabbits[id].val) vantande[id] = form.rabbits[id];
       delete form.rabbits[id];
+    }
+  }
+  if (listed) {
+    // A refresh can remove a waiting purchase while the form still holds its answer.
+    const ids = new Set(listed.map((r) => r.id));
+    for (const id of Object.keys(form.rabbits).map(Number)) {
+      if (!ids.has(id)) {
+        delete form.rabbits[id];
+        delete draft.rabbits[id];
+      }
     }
   }
   return { ...draft, form: waiting.length ? { ...form, vantande } : form };
@@ -1567,6 +1579,8 @@ export interface StatusRow {
     forsaljning_avvisad: number; // rabbits a rejected sale left to choose again (FB3)
     forsaljning_avvisad_paverkar: boolean;
     kopt_efter_inskick: number; // sales into the herd approved after its report (FB4)
+    vantande_kaniner: number;
+    vantande_kullar: number;
     kop_anmalt: number; // the herd's open purchase notices that no pending sale matches (4a Task 5)
     // 5.11, 5.14: the link's changes, without any value
     andring_vantar?: number;

@@ -42,10 +42,14 @@ const SIX_WEEKS_HINT =
 const FETCH_FAILED = "Det gick inte att nå servern. Försök igen.";
 const filterFathers = createFilterOptions<Father>({ trim: true });
 
-function useList<T>(load: () => Promise<ActionResult<T[]>>, what: string) {
+function useList<T>(
+  load: () => Promise<ActionResult<T[]>>,
+  what: string,
+  initial?: T[],
+) {
   const [list, setList] = React.useState<
     T[] | { error: React.ReactNode } | null
-  >(null);
+  >(initial ?? null);
   const loader = React.useRef(load);
   React.useEffect(() => {
     loader.current = load;
@@ -75,6 +79,7 @@ const toInt = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : null);
 
 interface Props {
   open: boolean;
+  pending?: PendingLitter;
   year: number;
   // the herd's does in the year, also those sold or dead since, and the genebank's males
   loadMothers: () => Promise<ActionResult<{ honor: Mother[] }>>;
@@ -205,6 +210,7 @@ function MissingParentForm({
 }
 
 function Body({
+  pending,
   year,
   loadMothers,
   loadFathers,
@@ -218,15 +224,23 @@ function Body({
 }: Props) {
   const theme = useTheme();
   const mobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const [mother, setMother] = React.useState("");
-  const [father, setFather] = React.useState<Father | null>(null);
+  const [mother, setMother] = React.useState(
+    pending ? String(pending.mother.id) : "",
+  );
+  const [father, setFather] = React.useState<Father | null>(
+    pending?.father ?? null,
+  );
   const [fatherText, setFatherText] = React.useState("");
   const [unmatchedNumbers, setUnmatchedNumbers] = React.useState<string[]>([]);
   const [lookupFailed, setLookupFailed] = React.useState(false);
   const [showMissingParent, setShowMissingParent] = React.useState(false);
-  const [born, setBorn] = React.useState("");
-  const [size, setSize] = React.useState("");
-  const [size6w, setSize6w] = React.useState("");
+  const [born, setBorn] = React.useState(pending?.birth_date ?? "");
+  const [size, setSize] = React.useState(
+    pending ? String(pending.litter_size) : "",
+  );
+  const [size6w, setSize6w] = React.useState(
+    String(pending?.litter_size6w ?? ""),
+  );
   const [tried, setTried] = React.useState(false);
   const [busy, setBusy] = React.useState<"litter" | "message" | null>(null);
   const [error, setError] = React.useState<React.ReactNode>(null);
@@ -235,10 +249,12 @@ function Body({
   const [mothers, setMothers] = useList<Mother>(
     () => loadMothers().then((r) => (r.ok ? { ...r, data: r.data.honor } : r)),
     "Honorna",
+    pending && [pending.mother],
   );
   const [fathers, setFathers] = useList<Father>(
     () => loadFathers().then((r) => (r.ok ? { ...r, data: r.data.hanar } : r)),
     "Hanarna",
+    pending && [pending.father],
   );
   const number = fatherText.toUpperCase();
   const needsLookup =
@@ -295,13 +311,13 @@ function Body({
 
   const done = (data: AddedLitter) => {
     setSame(null);
-    if ("pending_id" in data) {
-      onSaved(data.litters, data.vantande_kullar);
-      setReceipt("Kullen är sparad och väntar på att köpet registreras.");
-    } else {
-      onSaved(data.litters);
-      setReceipt(SAVED_NOTE);
-    }
+    if (data.vantande_kullar) onSaved(data.litters, data.vantande_kullar);
+    else onSaved(data.litters);
+    setReceipt(
+      "pending_id" in data
+        ? "Kullen är sparad och väntar på att köpet registreras."
+        : SAVED_NOTE,
+    );
   };
 
   const sendMissingParent = async (body: MissingParentBody) => {
@@ -333,6 +349,7 @@ function Body({
     let res;
     try {
       res = await add({
+        ...(pending && { pending_id: pending.id }),
         mother_id: selectedMother!.id,
         father_id: father!.id,
         birth_date: born,
@@ -346,7 +363,7 @@ function Body({
     }
     if (res.ok) return done(res.data);
     const p = res.problem;
-    if (p.status === 409 && p.extensions?.code === "samma_kull")
+    if (!pending && p.status === 409 && p.extensions?.code === "samma_kull")
       return setSame(Number(p.extensions.breeding_id));
     setError(reportError("Kullen", "sparas", p));
   };
@@ -383,7 +400,7 @@ function Body({
       aria-labelledby="litter-title"
     >
       <DialogTitle id="litter-title" sx={{ pr: 6 }}>
-        Lägg till kull
+        {pending ? "Slutför kullen" : "Lägg till kull"}
         <IconButton
           aria-label="Stäng"
           onClick={onClose}
@@ -414,6 +431,7 @@ function Body({
                 aria-describedby={
                   selectedMother?.vantande ? "waiting-mother-hint" : undefined
                 }
+                disabled={!!pending}
                 value={selectedMother?.id ?? ""}
                 onChange={(e) => setMother(e.target.value)}
               >
@@ -447,6 +465,7 @@ function Body({
               </p>
             )}
             <Autocomplete
+              disabled={!!pending}
               options={Array.isArray(fathers) ? fathers : []}
               value={father}
               onChange={(_, f) => setFather(f)}
@@ -480,7 +499,7 @@ function Body({
                 </button>
               </p>
             )}
-            {reportParent && (
+            {!pending && reportParent && (
               <>
                 <button
                   type="button"
@@ -509,6 +528,7 @@ function Body({
                   style={{ width: "100%", boxSizing: "border-box" }}
                   min={`${year}-01-01`}
                   max={`${year}-12-31`}
+                  disabled={!!pending}
                   value={born}
                   onChange={(e) => setBorn(e.target.value)}
                 />

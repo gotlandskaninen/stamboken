@@ -4,6 +4,7 @@ from datetime import date
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.mail as mail
 
 from tests.database_test import DatabaseTest, rewind_migrations
 from tests.ht_helpers import ht_row
@@ -100,7 +101,7 @@ class TestPendingLitters(ReportRequestTest):
                 {
                     "id": pending.id,
                     "mother": {"id": self.a.id, "number": self.a.number, "name": "Kanel"},
-                    "father": {"number": self.b.number, "name": self.b.name},
+                    "father": {"id": self.b.id, "number": self.b.number, "name": self.b.name},
                     "birth_date": "2025-05-14",
                     "litter_size": 5,
                     "litter_size6w": None,
@@ -156,6 +157,151 @@ class TestPendingLitters(ReportRequestTest):
             self.assertEqual(result.status_code, 200, result.get_json())
         self.open_link()
         self.assertEqual(self.view()["vantande_kullar"][0]["state"], "inaktuell")
+
+    def approve(self, **fields):
+        result = self.answer(self.request_id, "godkann", self.seller_user, **fields)
+        self.assertEqual(result.status_code, 200, result.get_json())
+        self.open_link()
+
+    def test_finish_registers_changed_counts_once(self):
+        pending = self.pending()
+        self.approve()
+        self.assertEqual(self.mails("arsrapport.kop_godkant"), [])
+        count = db.Breeding.select().count()
+        result = self.add(pending_id=pending, litter_size=6, litter_size6w=4)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        litter = db.Breeding.get_by_id(result.get_json()["id"])
+        self.assertEqual(
+            (litter.mother_id, litter.father_id, litter.litter_size, litter.litter_size6w), (self.a.id, self.b.id, 6, 4)
+        )
+        self.assertEqual(result.get_json()["vantande_kullar"], [])
+        self.assertEqual(self.view()["vantande_kullar"], [])
+        retry = self.add(pending_id=pending)
+        self.assertEqual((retry.status_code, retry.get_json()["detail"]), (409, "Kullen är redan slutförd."))
+        self.assertEqual(db.Breeding.select().count(), count + 1)
+
+    def test_finish_requires_the_ready_litter_of_this_herd_and_round(self):
+        pending = self.pending()
+        self.assertEqual(self.add(pending_id=pending).status_code, 409)
+        self.approve()
+        self.assertEqual(self.add(pending_id=pending, birth_date="2025-08-01").status_code, 409)
+        for changes in ({"herd": self.seller}, {"round": self.round(2024), "herd": self.h}):
+            db.PendingLitter.update(**changes).where(db.PendingLitter.id == pending).execute()
+            self.assertEqual(self.add(pending_id=pending).status_code, 409)
+        self.assertFalse(self.view()["litters"])
+        self.assertTrue(db.PendingLitter.get_by_id(pending))
+
+    def test_late_sale_leaves_one_case_and_keeps_the_litter(self):
+        pending = self.pending()
+        self.approve(sale_date="2025-05-20")
+        for _ in range(2):
+            result = self.add(pending_id=pending)
+            self.assertEqual(
+                (result.status_code, result.get_json()["detail"]),
+                (
+                    422,
+                    "Kanel stod inte i din besättning den 14 maj 2025 enligt Stamboken. "
+                    "Säljdatumet behöver rättas, och genbanksansvarig har fått ett ärende om det.",
+                ),
+            )
+            (item,) = db.InboxItem.select().where(db.InboxItem.herd == self.h, db.InboxItem.kind == "meddelande")
+            self.assertEqual(item.genebank_id, self.gotland.id)
+            self.assertEqual(inbox.reply_recipient(item), ("member", self.code.member_id))
+            self.assertEqual(
+                item.ref_data,
+                {
+                    "vantande_kull": {
+                        "year": 2025,
+                        "pending_id": pending,
+                        "mother": self.a.number,
+                        "birth_date": "2025-05-14",
+                        "sale_date": "2025-05-20",
+                    }
+                },
+            )
+        self.assertEqual(self.view()["vantande_kullar"][0]["id"], pending)
+        self.assertEqual(self.view()["litters"], [])
+
+    def test_purchase_mail_reads_the_waiting_litter_when_built(self):
+        pending = self.pending()
+        report = self.reported(self.h)
+        self.approve()
+
+        def message():
+            [(_, _, body)] = self.mails("arsrapport.kop_godkant")
+            return body
+
+        note = "Du har en kull efter Kanel som väntar. Öppna årsrapporten och klicka Slutför kullen."
+        self.assertIn(note, message())
+        # Older queued messages identify the approved proposal. The buyer's report determines the waiting litters.
+        seller_report = self.reported(self.seller)
+        proposal = db.SaleProposal.create(
+            report=seller_report,
+            submission=db.YearlyReportSubmission.get(db.YearlyReportSubmission.report == seller_report),
+            individual=self.a,
+            to_herd=self.h,
+            sale_date=date(2025, 5, 14),
+            state="godkand",
+            herd_tracking_id=db.SaleRequest.get_by_id(self.request_id).herd_tracking_id,
+        )
+        kind = "arsrapport.kop_godkant"
+        legacy = {"proposal_id": proposal.id}
+        self.assertIn(note, mail.render(kind, mail.MAIL_KINDS[kind].build(legacy))[1])
+        self.assertEqual(self.client.delete(f"{BASE}/kull/vantande/{pending}").status_code, 200)
+        self.assertNotIn(note, message())
+        withdrawn = self.client.post(f"{BASE}/dra-tillbaka", json={"revision": report.revision})
+        self.assertEqual(withdrawn.status_code, 200, withdrawn.get_json())
+        self.assertEqual(self.mails(kind), [])
+        self.assertIsNone(mail.MAIL_KINDS[kind].build(legacy))
+
+    def test_ready_litter_cannot_be_finished_on_paper(self):
+        pending = self.pending()
+        self.approve()
+        item, (page,) = inbox.create_upload(self.owner, self.h, None, [("inkorg/original/test.jpg", "a" * 64, QUALITY)])
+        page.doc_type = "arsblankett"
+        page.save()
+        inbox.take(item, self.helper, over=False)
+        self.login("hjalp")
+        self.assertEqual(self.add(f"?post={item.id}", pending_id=pending).status_code, 409)
+        self.assertTrue(db.PendingLitter.get_by_id(pending))
+
+    def save_waiting_answer(self):
+        self.pending()
+        answers = {str(self.a.id): {"val": "kvar", "vikt": 2.8}}
+        data = {"vantande": answers, "form": {"vantande": answers}}
+        result = self.client.put(f"{BASE}/utkast", json={"data": data})
+        self.assertEqual(result.status_code, 200, result.get_json())
+        self.assertEqual(self.view()["vantande"][0]["svar"], answers[str(self.a.id)])
+
+    def check_purchase_ended(self):
+        self.open_link()
+        view = self.view()
+        self.assertEqual(view["vantande_kullar"][0]["state"], "inaktuell")
+        self.assertEqual(view["vantande"], [])
+        data = view["draft"]["data"]
+        for copy in (data, data["form"]):
+            self.assertNotIn(str(self.a.id), copy.get("vantande", {}))
+        result = self.client.put(f"{BASE}/utkast", json={"data": data, "updated_at": view["draft"]["updated_at"]})
+        self.assertEqual(result.status_code, 200, result.get_json())
+        sent = self.client.post(f"{BASE}/skicka", json=self.body(vantande=data.get("vantande", {})))
+        self.assertEqual(sent.status_code, 200, sent.get_json())
+
+    def test_rejected_purchase_drops_the_draft_answer(self):
+        self.save_waiting_answer()
+        for user in (self.seller_user, self.manager):
+            self.assertEqual(self.answer(self.request_id, "avvisa", user, reason="Inte såld.").status_code, 200)
+        self.check_purchase_ended()
+
+    def test_retracted_purchase_drops_the_draft_answer(self):
+        self.save_waiting_answer()
+        self.assertEqual(self.answer(self.request_id, "dra-tillbaka", self.owner).status_code, 200)
+        self.check_purchase_ended()
+
+    def test_sale_to_another_herd_drops_the_draft_answer(self):
+        self.save_waiting_answer()
+        other = db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
+        ht_row("TRANSFER", individual=self.a, from_herd=self.seller, herd=other, herd_tracking_date=date(2025, 6, 1))
+        self.check_purchase_ended()
 
     def test_delete_is_scoped_to_herd_and_round(self):
         pending = self.pending()

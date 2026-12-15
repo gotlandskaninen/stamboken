@@ -558,7 +558,9 @@ export function ReportForm({
   const [deletingPending, setDeletingPending] = React.useState(false);
   const [deletePendingError, setDeletePendingError] =
     React.useState<React.ReactNode>(null);
-  const [litterOpen, setLitterOpen] = React.useState(false);
+  const [litterOpen, setLitterOpen] = React.useState<boolean | PendingLitter>(
+    false,
+  );
   const [rabbitNumber, setRabbitNumber] = React.useState<string | null>(null);
   const [rabbitSaved, setRabbitSaved] = React.useState(false);
   const [confirming, setConfirming] = React.useState<Litter | null>(null);
@@ -814,7 +816,11 @@ export function ReportForm({
         const mine = versionRef.current;
         const sentAt = submissions.current;
         const slow = setTimeout(() => setSaveState("saving"), 1000);
-        const sent = toDraft(stateRef.current, waitingRef.current);
+        const sent = toDraft(
+          stateRef.current,
+          waitingRef.current,
+          viewRef.current.rabbits,
+        );
         const res = await safe(
           track(
             key,
@@ -850,7 +856,11 @@ export function ReportForm({
           // a newer edit waits: its copy now builds on the version just saved
           else
             writeLocal(store, herd.herd, year, {
-              data: toDraft(stateRef.current, waitingRef.current),
+              data: toDraft(
+                stateRef.current,
+                waitingRef.current,
+                viewRef.current.rabbits,
+              ),
               updated_at: res.data.updated_at,
               revision: viewRef.current.report?.revision ?? null,
               writer,
@@ -907,7 +917,11 @@ export function ReportForm({
       copy.writer === writer
     )
       writeLocal(store, herd.herd, year, {
-        data: toDraft(stateRef.current, waitingRef.current),
+        data: toDraft(
+          stateRef.current,
+          waitingRef.current,
+          viewRef.current.rabbits,
+        ),
         updated_at: updatedAt.current,
         revision: viewRef.current.report?.revision ?? null,
         writer,
@@ -2815,6 +2829,15 @@ export function ReportForm({
                           {state === "inaktuell" &&
                             `Köpet av ${name} är inte registrerat. Ta bort kullen eller skriv till genbanksansvarig.`}
                         </p>
+                        {state === "klar" && round.open && canLitter && (
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            onClick={() => setLitterOpen(litter)}
+                          >
+                            Slutför kullen
+                          </button>
+                        )}
                         {state === "inaktuell" &&
                           round.open &&
                           actions.deletePendingLitter && (
@@ -3151,7 +3174,8 @@ export function ReportForm({
       {canLitter && (
         <>
           <LitterDialog
-            open={litterOpen && !syncing}
+            open={!!litterOpen && !syncing}
+            pending={typeof litterOpen === "object" ? litterOpen : undefined}
             onAddMissing={
               showMissingRabbit
                 ? () => {

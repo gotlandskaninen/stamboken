@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -12,7 +13,7 @@ import {
   forgetTabWrites,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
 import type { PendingLitter } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
-import { submittedReport, view } from "./fixtures";
+import { submittedReport, view, waiting } from "./fixtures";
 import "@/i18n";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -20,6 +21,7 @@ afterEach(() => {
   cleanup();
   forgetTabWrites();
   localStorage.clear();
+  vi.useRealTimers();
 });
 const title = "Kullar som väntar på modern";
 const mother = { id: 21, number: "G9002-2411", name: "Kanel" };
@@ -133,6 +135,7 @@ it("shows the section on the herd's form and hides it on paper and in completion
     <ReportForm env="demo" view={ordinary} actions={actions} />,
   );
   expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Slutför kullen" })).toBeTruthy();
   form.unmount();
   const paper = render(
     <ReportForm
@@ -162,6 +165,7 @@ it("shows the section on the herd's form and hides it on paper and in completion
     screen.getByRole("heading", { name: "Kullar under 2026" }),
   ).toBeTruthy();
   expect(screen.queryByRole("heading", { name: title })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Slutför kullen" })).toBeNull();
   paper.unmount();
   render(
     <ReportForm
@@ -178,4 +182,113 @@ it("shows the section on the herd's form and hides it on paper and in completion
     />,
   );
   expect(screen.queryByRole("heading", { name: title })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Slutför kullen" })).toBeNull();
+});
+
+it("finishes the ready litter with its saved parents, date and edited counts", async () => {
+  const ready = { ...rows[1], litter_size6w: 0 };
+  const addLitter = vi.fn(() =>
+    ok({ id: 8, litters: [], vantande_kullar: [] }),
+  );
+  render(
+    <ReportForm
+      env="demo"
+      view={view({ vantande_kullar: [ready] })}
+      actions={{ ...actions, addLitter }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Slutför kullen" }));
+  expect(screen.getByDisplayValue(/Kanel/)).toBeTruthy();
+  expect(screen.getByDisplayValue(/Peppar/)).toBeTruthy();
+  expect(screen.getByDisplayValue("2026-05-14")).toBeTruthy();
+  expect(screen.getByDisplayValue("4")).toBe(
+    screen.getByLabelText("Antal födda"),
+  );
+  expect(screen.getByDisplayValue("0")).toBe(
+    screen.getByLabelText("Levande vid 6 veckor"),
+  );
+  fireEvent.change(screen.getByLabelText("Levande vid 6 veckor"), {
+    target: { value: "3" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+  await within(screen.getByRole("dialog")).findByText(
+    /Kullen är registrerad i Stamboken/,
+  );
+  expect(addLitter).toHaveBeenCalledWith(
+    "G9001",
+    2026,
+    {
+      pending_id: ready.id,
+      mother_id: mother.id,
+      father_id: father.id,
+      birth_date: ready.birth_date,
+      litter_size: 4,
+      litter_size6w: 3,
+    },
+    "demo",
+    undefined,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Klart" }));
+  expect(screen.queryByRole("heading", { name: title })).toBeNull();
+});
+
+it("drops a vanished waiting answer from the next autosave and submission", async () => {
+  vi.useFakeTimers();
+  const api = {
+    ...actions,
+    saveDraft: vi.fn().mockResolvedValue({
+      ok: true,
+      data: { updated_at: "2027-01-03T13:32:00Z" },
+    }),
+    dryRun: vi.fn().mockResolvedValue({
+      ok: true,
+      data: { ok: true, warnings: [], refusals: [] },
+    }),
+    submitReport: vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        id: 7,
+        source: "login",
+        created_at: "2027-01-03T13:32:00Z",
+        summary: { kvar: 0, doda: 0, salda: 0, ej_angivna: 0 },
+        matrikel: [],
+        warnings: [],
+      },
+    }),
+  };
+  const original = view({ rabbits: [], vantande: [waiting] });
+  const form = render(<ReportForm env="demo" view={original} actions={api} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Finns kvar" }));
+  fireEvent.change(screen.getByLabelText("Vikt"), { target: { value: "2,8" } });
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  expect(
+    api.saveDraft.mock.calls[0][2].vantande[waiting.individual_id].val,
+  ).toBe("kvar");
+  form.rerender(
+    <ReportForm
+      env="demo"
+      view={{ ...original, vantande: [] }}
+      actions={api}
+    />,
+  );
+  expect(
+    screen.queryByRole("heading", { name: "Väntande kaniner" }),
+  ).toBeNull();
+  fireEvent.change(screen.getByLabelText(/Meddelande till genbanksansvarig/), {
+    target: { value: "Köpet återtaget." },
+  });
+  await act(() => vi.advanceTimersByTimeAsync(2100));
+  const draft = api.saveDraft.mock.calls[1][2];
+  for (const copy of [draft, draft.form]) {
+    expect(copy.vantande ?? {}).toEqual({});
+    expect(copy.rabbits).toEqual({});
+  }
+  await act(async () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skicka årsrapporten" }),
+    ),
+  );
+  const submission = api.submitReport.mock.calls[0][2];
+  expect(submission.vantande ?? {}).toEqual({});
+  expect(submission.rabbits).toEqual({});
 });
