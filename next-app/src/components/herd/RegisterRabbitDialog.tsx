@@ -2486,9 +2486,11 @@ export function RegistrationCorrectionForm({
   const [suggestion, setSuggestion] =
     useState<IndividualNumberSuggestion | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  // after the save settles: the layout can still move while it runs
   useEffect(() => {
-    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [error]);
+    if (error && !busy)
+      errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error, busy]);
   const [paperPreview, setPaperPreview] = useState<{
     key: string;
     number: string | null;
@@ -2984,7 +2986,11 @@ export function RegistrationCorrectionForm({
           <p
             role="alert"
             ref={errorRef}
-            style={{ color: "var(--sb-danger)", overflowWrap: "anywhere" }}
+            style={{
+              color: "var(--sb-danger)",
+              overflowWrap: "anywhere",
+              scrollMarginBottom: "var(--sb-s-3)",
+            }}
           >
             {error}
           </p>
