@@ -134,6 +134,25 @@ skrev raden.
 Fritexten i loggraden rensas efter 13 månader som för användare. En kodrad har
 ingen användare att pseudonymisera, och koden följer med rapporten.
 
+## Tillägg 2026-12-15 (#429): registreringsposten
+
+`register_rabbit` ([ADR-0021](0021-en-kanin-registreras-genom-register-rabbit.md))
+skriver en rad `RegisterRabbit` i `individual_command`, i samma transaktion som
+kaninen (`app/utils/registration_post.py`). Posten säger vad registreringen
+gjorde, så att den kan ångras utan att gissa: kaninens nummer och BIRTH-rad,
+raden i kullistan och dess öde före, om kullen skapades eller en öppen parning
+fick sin födsel, kullens antal, kullnummer och datum före och efter, och var
+registreringen gjordes.
+
+* Posten innehåller bara id:n, nummer, antal och datum. Namn, fritext och
+  köpares uppgifter skrivs aldrig i den, så rensningen efter 13 månader har inget
+  att ta bort. När ett konto raderas står aktörens id kvar som pseudonym, som
+  för andra rader.
+* Posten är inget kommando i policytabellen, och `Undo` nekar den med 400. Att
+  ångra en registrering blir ett eget kommando.
+* En kanin som registrerats före tillägget, eller i gamla appen
+  (`add_individual`), saknar post. Dess registrering går inte att ångra.
+
 ## Mer information
 
 * [ADR-0014: Behörighetsmodell för Stambokens API](0014-authorization-model.md)
@@ -150,3 +169,4 @@ interna dokumentation.
 | 2026-11-06 | Jonas | MADR-format, kortad |
 | 2026-11-14 | Jonas | Tillägg: årsrapportens rätt att makulera och ångra sina egna rader (`Role.RAPPORT`, `report_ops`) |
 | 2026-11-16 | Jonas | Tillägg: rapportkoden som aktör (`CodeActor`, `access_code_id`) |
+| 2026-12-15 | Jonas | Tillägg: registreringsposten (`RegisterRabbit`, #429) |

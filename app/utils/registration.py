@@ -55,6 +55,7 @@ from utils.individual_number_v2 import (
     row_positions,
     validate_first_certificate,
 )
+from utils.registration_post import litter_values, write_post
 
 logger = logging.getLogger(__name__)
 
@@ -664,6 +665,7 @@ def register_rabbit(
     expected_number=None,
     expected_row=None,
     litter_number=None,
+    source=None,
 ) -> Registered:
     """
     The one way a registered rabbit is created (every way in calls it), with `actor` as the signer and `may(herd)`
@@ -676,7 +678,8 @@ def register_rabbit(
     showed for a digital certificate. `expected_row`: without a named row, the
     kullista row the dialog showed for the number (0: none); another is a 409 row_changed. `litter_number`: the one
     the user chose for a litter without a number (first_litter_choice), for a digital certificate only, as a paper
-    says its own; a litter that cannot take it, or has another by now, is a 409 litter_numbers_changed.
+    says its own; a litter that cannot take it, or has another by now, is a 409 litter_numbers_changed. `source`:
+    where the registration came from, for its post (registration_post; None: the app's dialog).
 
     Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
     It never commits the outer transaction, touches the cache or issues the certificate: the caller does, after its
@@ -752,7 +755,7 @@ def register_rabbit(
         if refusal := digital_certificate_refusal(actor, herd):
             raise RosterActionError(*refusal)
 
-    litter_created, check = False, None
+    litter_created, check, litter_before = False, None, None
     try:
         with DATABASE.atomic():
             if plan is not None:
@@ -801,6 +804,8 @@ def register_rabbit(
                     if not chosen_number_fits(*parts):
                         raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
                     plan = {**plan, "wanted": litter_number}
+                if plan["mating"] is not None:
+                    litter_before = litter_values(plan["mating"])
                 breeding = _create_litter(**plan)
                 litter_created = plan["mating"] is None
             else:
@@ -815,6 +820,7 @@ def register_rabbit(
                     existing.birth_date,
                 ):
                     raise RosterActionError(409, "mating_changed", MATING_CHANGED)
+                litter_before = litter_values(breeding)
             herd = breeding.breeding_herd_id
 
             # 3. May: on the locked litter (a new litter's, again once every lock is held)
@@ -1007,12 +1013,23 @@ def register_rabbit(
                 signature=actor,
                 registration_key=registration_key,
             )
+            row_before = {"id": row.id, "fate": row.fate} if row is not None else None
             if row is not None:
                 row.individual = individual
                 row.fate = "registered"
                 row.save()
             if check is not None and check["status"] != "match":
                 record_number_choice(individual, actor, check)
+            write_post(
+                individual,
+                actor,
+                litter=breeding,
+                before=litter_before,
+                row=row_before,
+                certificate_type=certificate_type,
+                paper_number=paper_number if certificate_type == "paper" else None,
+                source=source or {"kind": "dialog"},
+            )
             if created is not None:
                 created(individual)
     except ValueError as exc:  # number_to_register / _create_individual_record: a cap or a position

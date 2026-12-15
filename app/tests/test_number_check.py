@@ -463,7 +463,8 @@ class TestRegistration(NumberCheckMixin, DatabaseTest):
         response = self.client.post(CREATE, json=self._body(paper_number="G1-2524", position=1))
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["individual"]["number"], "G1-2524")
-        self.assertFalse(db.IndividualCommand.select().exists())  # a match is not a choice
+        (logged,) = db.IndividualCommand.select()
+        self.assertEqual(logged.command, "RegisterRabbit")  # a match is not a choice
 
     def test_missing_litter_with_a_wrong_digit(self):
         self._login()
