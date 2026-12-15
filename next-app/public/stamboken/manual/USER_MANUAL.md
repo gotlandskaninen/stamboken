@@ -1383,7 +1383,9 @@ du från och med den 1 januari 2027 också **Varför saknas försäljningsbevise
 beviset skrevs aldrig eller annan orsak); årsrapporten för 2026 frågar inte. **Köparen ville inte lämna uppgifter** finns bara när du inte fyller i
 köparens uppgifter. Har du 15
 kaniner eller fler kan du söka med **Hitta en kanin**. Knapparna **Inte klara** (med antal), **Finns kvar**, **Döda**,
-**Sålda**, **Köpta** och **Alla** visar en del av listan. Har du fler än 30 kaniner finns
+**Sålda**, **Köpta** och **Alla** visar en del av listan. På en dator är listan en tabell:
+sökrutan, knapparna och hur många kaniner som är klara står kvar överst när du bläddrar, och
+**Skicka årsrapporten** står längst ned. Har du fler än 30 kaniner finns
 **Markera resten som finns kvar** när du har kommit till slutet av listan; vuxna kaniner
 behöver ändå vikt eller **Ej vägd**. Under **Hälsa** svarar du **Inga sjukdomsfall eller
 defekter** eller **Ja, fyll i**; skador på grund av olycksfall eller liknande behöver inte
@@ -1450,7 +1452,10 @@ adressen får ett meddelande. En ändring som inte bekräftats i tid står på k
 på, står **Skapa konto**: du loggar in med en kod som mejlas till din adress, och ett konto
 skapas som är kopplat till ditt medlemskap.
 
-Det du fyller i sparas medan du skriver. **Skicka årsrapporten** visar ett kvitto.
+Det du fyller i sparas medan du skriver. Är någon kanin inte klar när du klickar **Skicka
+årsrapporten**, visar en röd ruta överst varje sådan kanin och vad som saknas, och raderna
+blir röda i listan. **Visa bara dem som inte är klara** visar bara de raderna. Annars visar
+**Skicka årsrapporten** ett kvitto.
 Under **Det här rapporterades** står vad du rapporterade: **Finns kvar 31 december**,
 **Döda**, **Sålda** (med läge), **Ej angivna på blanketten**, **Hälsa** och om besättningen
 avslutas. Därefter kan du **Ändra** och skicka ändringarna, eller klicka **Dra tillbaka** (det
