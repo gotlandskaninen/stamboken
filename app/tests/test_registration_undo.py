@@ -140,7 +140,7 @@ class TestReleaseTheLitter(ReleaseTest):
         litter = first.breeding
         self._second(litter)
         before = self._values(litter)
-        self.assertEqual(self._release(first), LitterReleased(False, (), (), False))
+        self.assertEqual(self._release(first), LitterReleased(False, (), (), False, False))
         self.assertEqual(self._values(litter), before)
 
     def test_a_litter_an_unpromoted_rabbit_names_is_kept(self):  # Review Focus 2
@@ -158,7 +158,7 @@ class TestReleaseTheLitter(ReleaseTest):
         second = self._second(litter)
         self.assertEqual(self._release(first).deleted, False)
         self.assertIsNotNone(db.Breeding.get_or_none(db.Breeding.id == litter.id))
-        self.assertEqual(self._release(second), LitterReleased(True, (), (), False))
+        self.assertEqual(self._release(second), LitterReleased(True, (), (), False, True))
         self.assertIsNone(db.Breeding.get_or_none(db.Breeding.id == litter.id))
 
     def test_the_litter_is_unnumbered_again_when_the_last_registration_goes(self):
@@ -167,12 +167,12 @@ class TestReleaseTheLitter(ReleaseTest):
         second = self._second(litter)
         self.assertEqual(self._values(litter)["litter_number"], 1)
         # A goes first: the number and the confirmed count stay, B holds the litter
-        self.assertEqual(self._release(first), LitterReleased(False, (), (), False))
+        self.assertEqual(self._release(first), LitterReleased(False, (), (), False, False))
         self.assertEqual((self._values(litter)["litter_number"], self._values(litter)["litter_size6w"]), (1, 4))
         released = self._release(second)
         self.assertEqual(
-            (released.deleted, released.restored, released.kept),
-            (False, ("litter_size6w", "litter_number"), ()),
+            (released.deleted, released.restored, released.kept, released.released),
+            (False, ("litter_size6w", "litter_number"), (), True),
         )
         values = self._values(litter)
         self.assertEqual((values["litter_number"], values["litter_size6w"]), (None, None))
@@ -254,7 +254,7 @@ class TestReleaseTheLitter(ReleaseTest):
         db.Breeding.update(**born).where(db.Breeding.id == mating.id).execute()  # the same birth, by hand
         again = self._first(mating)
         released = self._release(again)
-        self.assertEqual(released, LitterReleased(False, (), (), False))
+        self.assertEqual(released, LitterReleased(False, (), (), False, True))
         self.assertEqual(self._values(mating), born)
 
     def test_the_first_certificate_can_be_given_again_after_the_undo(self):

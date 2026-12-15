@@ -56,6 +56,7 @@ from utils.individual_number_v2 import (
     validate_first_certificate,
 )
 from utils.registration_post import litter_values, write_post
+from utils.registration_undo import tombstone
 
 logger = logging.getLogger(__name__)
 
@@ -585,6 +586,8 @@ def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
     found = Individual.get_or_none(Individual.registration_key == key)
     if found is None:
         return None
+    if found.voided and found.number == tombstone(found.id):  # undone (#429)
+        raise RosterActionError(409, "registration_key_reused", "Registreringen är ångrad.")
     if found.voided or found.origin_herd_id != herd.id or not in_litter(found.breeding):
         raise RosterActionError(409, "registration_key_reused", KEY_REUSED)
     certificate_type, paper_certificate, paper_number, _resolution, sex, color, traits = call
