@@ -20,7 +20,7 @@ from utils.database import (
     User,
     lock_individuals,
 )
-from utils.herd_tracking import HerdTrackingError, lock_buyer_items, void_all_for_unpromote
+from utils.herd_tracking import HerdTrackingError, lock_buyer_items, sold_before_certificate, void_all_for_unpromote
 from utils.inbox_purge import remove_originals
 from utils.individual_number_v2 import (
     RosterActionError,
@@ -287,7 +287,7 @@ def unpromote_bunny(bunny_id):
 
     Manager/admin only (``check_genebank_access`` — relies on ``current_user``,
     so call only from a request context). Same ``FOR UPDATE`` lock. Blocked once
-    a certificate (paper or digital) has been issued.
+    a certificate (paper or digital) has been issued, or the rabbit is sold.
 
     Returns ``(individual, bunny)`` (the voided Individual + the freed bunny).
     Raises ``RosterActionError`` (403/404/409).
@@ -328,6 +328,11 @@ def unpromote_bunny(bunny_id):
         )
         if individual.certificate or individual.digital_certificate or current_pdf.exists():
             raise RosterActionError(409, "certificate_issued", "Cannot unpromote an individual with a certificate")
+        # A rabbit whose first signing failed has no certificate and can be sold: voiding it would void the sale
+        if sold_before_certificate(individual):
+            raise RosterActionError(
+                409, "sold", "Kaninen är såld eller flyttad till en annan besättning. Registreringen kan inte ångras."
+            )
         # #368: a request left from when it had a certificate would wait for a rabbit nobody can open. Read under
         # the rabbit's lock, which a new request takes too.
         if open_request(individual.id) is not None:
@@ -348,7 +353,7 @@ def unpromote_bunny(bunny_id):
 
         try:
             void_all_for_unpromote(individual, User.get_by_id(current_user.id), files=files, items=items)
-        except HerdTrackingError as exc:  # e.g. an admin's genebank correction: rolled back with the void above
+        except HerdTrackingError as exc:  # rolled back with the void above
             raise RosterActionError(exc.status, exc.title, exc.detail) from exc
 
         bunny.individual = None
