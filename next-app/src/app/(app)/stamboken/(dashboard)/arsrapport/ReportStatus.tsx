@@ -17,7 +17,7 @@ export type StatusKind =
   | { kind: "timeout" }
   | { kind: "withdrawn"; date: string }
   | { kind: "closed"; opens?: string }
-  | { kind: "late"; deadline: string }
+  | { kind: "late"; deadline: string; paper?: boolean }
   | { kind: "deadline"; deadline: string; endDate?: string; paper?: boolean }
   | { kind: "editor"; herd: string }
   | { kind: "submitted"; text: string };
@@ -78,6 +78,8 @@ function text(s: StatusKind): React.ReactNode {
       if (s.opens) return `Rundan öppnar ${s.opens}.`;
       return "Rundan är stängd. Kontakta genbanksansvarig om något behöver ändras.";
     case "late":
+      if (s.paper)
+        return `Sista dag för stödet var ${s.deadline}. För den första blanketten räknas mottagningsdatumet.`;
       return `Sista dag för stödet var ${s.deadline}. Rapportera ändå, så räknas dina kaniner.`;
     case "deadline": {
       const deadline = `Sista dag för stödet är ${s.deadline}.`;

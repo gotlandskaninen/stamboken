@@ -973,6 +973,21 @@ describe("ReportForm", () => {
     );
   });
 
+  it("does not tell an editor to submit before the round opens", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-30T12:00:00Z"));
+    const base = view({ rabbits: [], access: "manager" });
+    render(
+      <ReportForm
+        env="demo"
+        view={{ ...base, round: { ...base.round, open: false } }}
+        actions={actions()}
+      />,
+    );
+    expect(screen.getByText(/Har du inga kaniner kvar\?/)).toBeTruthy();
+    expect(screen.queryByText(/Skicka in/)).toBeNull();
+  });
+
   it("still asks for an empty report after the support deadline", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2099-02-01T12:00:00Z"));

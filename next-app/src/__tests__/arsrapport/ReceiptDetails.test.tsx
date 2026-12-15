@@ -9,7 +9,10 @@ import type {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import { submittedReport, view } from "./fixtures";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 // the receipt Skicka returned: submission 2, which reported one dead rabbit
 const receipt: ReceiptData = {
@@ -59,7 +62,7 @@ const conditions = [
   ],
   [
     "i_tid",
-    "Rapporten räknas inte som inkommen i tid för stödet. Sista dag var 31 januari 2099.",
+    "Rapporten räknas inte som inkommen i tid för stödet. Sista dag är 31 januari 2099.",
     "",
   ],
 ] as const;
@@ -85,6 +88,24 @@ describe("Receipt's support conditions", () => {
       }
     },
   );
+
+  it("says the last day was, once it has passed", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-02-01T12:00:00Z"));
+    const villkor = { hane: true, hona: true, kull: true, i_tid: false };
+    show(null, { ...submittedReport(), villkor });
+    expect(screen.getByText(/Sista dag var 31 januari 2099\./)).toBeTruthy();
+  });
+
+  it("waits for the view of this submission before it explains anything", () => {
+    const villkor = { hane: false, hona: true, kull: true, i_tid: true };
+    show(receipt, { ...at(1)!, villkor });
+    expect(screen.queryByText(/Villkor för stödet/)).toBeNull();
+    expect(screen.queryByText(/okastrerad hane/)).toBeNull();
+    cleanup();
+    show(receipt, { ...at(2)!, villkor });
+    expect(screen.getByText(/okastrerad hane/)).toBeTruthy();
+  });
 
   it("lists the four reasons in order without edit instructions on a closed receipt", () => {
     const villkor = { hane: false, hona: false, kull: false, i_tid: false };

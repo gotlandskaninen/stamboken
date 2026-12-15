@@ -62,6 +62,10 @@ const cases: [StatusKind, string][] = [
     "Sista dag för stödet var 31 januari 2027. Rapportera ändå, så räknas dina kaniner.",
   ],
   [
+    { kind: "late", deadline: "31 januari 2027", paper: true },
+    "Sista dag för stödet var 31 januari 2027. För den första blanketten räknas mottagningsdatumet.",
+  ],
+  [
     { kind: "editor", herd: "G9001" },
     "Du ser G9001:s rapport som genbanksansvarig.",
   ],

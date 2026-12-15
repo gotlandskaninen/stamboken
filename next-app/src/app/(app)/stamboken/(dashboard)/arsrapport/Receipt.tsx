@@ -18,6 +18,7 @@ import {
   type Receipt as ReceiptData,
   type ReportView,
   type Summary,
+  todayStockholm,
 } from "./lib";
 import { ReportStatus } from "./ReportStatus";
 import { DETAIL_ID, SubmittedDetails } from "./SubmittedDetails";
@@ -102,7 +103,7 @@ export function Receipt({
     report.report_date.slice(0, 10) !== report.received_at.slice(0, 10)
       ? ` · ändrad ${fmtDate(report.report_date)}`
       : "";
-  const v = report?.villkor;
+  const v = fresh ? report?.villkor : undefined; // an older view would explain what this submission put right
   const changeLabel = hasDraft ? "Fortsätt ändra" : "Ändra";
   const addRabbitHint = report?.can_change
     ? ` Har du en? Tryck ${changeLabel} och lägg till den.`
@@ -205,7 +206,7 @@ export function Receipt({
             <p className={styles.line} style={{ margin: "4px 0" }}>
               Ingen kull med minst en unge född {view.year} är registrerad i{" "}
               {view.herd.herd}.
-              {report.can_change &&
+              {report?.can_change &&
                 ` Har du fått en kull? Tryck ${changeLabel} och lägg till kullen.`}
             </p>
           )}
@@ -213,7 +214,7 @@ export function Receipt({
             <p className={styles.line} style={{ margin: "4px 0" }}>
               Rapporten räknas inte som inkommen i tid för stödet.
               {view.round.deadline &&
-                ` Sista dag var ${fmtDate(view.round.deadline)}.`}
+                ` Sista dag ${view.round.deadline < todayStockholm() ? "var" : "är"} ${fmtDate(view.round.deadline)}.`}
             </p>
           )}
         </>
