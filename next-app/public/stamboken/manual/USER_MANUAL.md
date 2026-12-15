@@ -937,7 +937,9 @@ Säljaren får en notis och ett mejl. Under tiden står begäran i rutan **Köpt
 "väntar på svar från säljaren", och du kan klicka **Dra tillbaka**. Säljaren får då veta att hen
 inte behöver göra något. När försäljningen är avgjord
 får du en notis och ett mejl. Godkänd står kaninen i din besättning. Avvisad visas
-skälet i rutan i 14 dagar. Säger säljaren nej går begäran först till genbanksansvarig, som
+skälet i rutan i 14 dagar. Säljer säljaren kaninen till dig med **Sälj individ** under tiden,
+blir begäran godkänd. Säljs den till en annan besättning blir begäran inte godkänd. Du får
+ett mejl i båda fallen. Säger säljaren nej går begäran först till genbanksansvarig, som
 avgör den. Du får inget mejl förrän genbanksansvarig har svarat, och rutan visar
 "hos genbanksansvarig".
 

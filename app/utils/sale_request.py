@@ -771,14 +771,18 @@ def _decided(request, user, state, manager=False, **fields):
         inbox.notify(request.requested_by_id, notice, None, individual=request.individual_id, mailed=True)
 
 
+SOLD_ELSEWHERE = "Kaninen såldes till en annan besättning."  # never which one (#542)
+
+
 def _settle_sold(requests, user=None):
     """
-    Waiting requests whose rabbit the seller sold to the buyer the ordinary way (Sälj individ): approved with that
-    sale, not a second one, and nobody is told. Returns the ids settled.
+    Waiting requests whose rabbit the seller sold the ordinary way (Sälj individ): to the buyer, approved with that
+    sale, not a second one; to another herd, not approved (SOLD_ELSEWHERE). The buyer is told either way, as by an
+    answer (stamboken-main 2026-12-15, #542). Returns the ids settled.
     """
     settled = []
     for request in requests:
-        if not _sold_to_buyer(request):
+        if not _moved_on(request):
             continue
         try:
             with DB_PROXY.atomic():  # the queue's order: item, rabbit, request; then look again
@@ -795,11 +799,26 @@ def _settle_sold(requests, user=None):
 
 
 def _settle_locked(request, user):
-    """Under the queue's locks: a request whose rabbit stands with the buyer ends approved with that sale."""
-    if not _sold_to_buyer(request):
+    """
+    Under the queue's locks: a request whose rabbit stands with the buyer ends approved with that sale, dated as it
+    is; one whose rabbit went to another herd ends not approved.
+    """
+    if not _moved_on(request):
         return False
     holder = current_holder_row(request.individual_id)  # None: back in its origin herd, the buyer's
-    return _end(request, "godkand", user, herd_tracking_id=holder.id if holder else None)
+    if request.inbox_item_id is not None:  # sent from a queue item: the item tells its sender, and its handler acts
+        return _sold_to_buyer(request) and _end(request, "godkand", user, herd_tracking_id=holder and holder.id)
+    if not _sold_to_buyer(request):
+        _decided(request, user, "avvisad", reason=SOLD_ELSEWHERE)
+        return True
+    moved = {"herd_tracking_id": holder.id, "sale_date": holder.herd_tracking_date} if holder else {}
+    _decided(request, user, "godkand", **moved)
+    return True
+
+
+def _moved_on(request):
+    """The rabbit no longer stands with the seller: sold the ordinary way, to the buyer or to another herd."""
+    return Individual.get_by_id(request.individual_id).current_herd.id != request.from_herd_id
 
 
 def _sold_to_buyer(request):
@@ -820,7 +839,7 @@ def approve(user, request_id, sale_date=None, as_manager=False) -> SaleRequest:
         seller = request.from_herd
         # from the queue (`as_manager`) a genbanksansvarig holding the seller herd answers in the seller's place
         manager = not user.owns_herd_of(seller) or (as_manager and decides_for_seller(user, request))
-        if _settle_sold([request], user):
+        if _sold_to_buyer(request) and _settle_sold([request], user):  # moved elsewhere: MOVED below
             return SaleRequest.get_by_id(request.id)
         rabbit = Individual.get_by_id(request.individual_id)
         if rabbit.current_herd.id != seller.id:

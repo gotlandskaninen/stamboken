@@ -243,7 +243,24 @@ class TestSaleRequest(SaleRequestCase):
             db.HerdTracking.individual == self.rabbit.id, db.HerdTracking.kind == "TRANSFER"
         )
         self.assertEqual(transfers.count(), 1)  # no second sale
-        self.assertEqual(self.mails("forsaljning.svar"), [])  # nobody is told
+        # the buyer is told, as by an answer, dated as the sale was (#542)
+        [(row, subject, text)] = self.mails("forsaljning.svar")
+        self.assertEqual(row.recipient_kind, "member")
+        self.assertEqual(subject, f"{self.rabbit.number} är registrerad i din besättning")
+        self.assertIn("från 2 juni 2026", text)
+
+    def test_sold_to_another_herd_meanwhile(self):
+        request_id = self.ask().get_json()["id"]
+        other = db.Herd.create(genebank=self.gotland, herd="G3", herd_name="Tredje")
+        ht_row("TRANSFER", herd=other, individual=self.rabbit, herd_tracking_date=date(2026, 6, 2))
+        self.as_(self.owner)
+        [shown] = self.client.get(URL, query_string={"herd": "G1"}).get_json()["sent"]
+        self.assertEqual((shown["state"], shown["reason"]), ("avvisad", sale_request.SOLD_ELSEWHERE))
+        [(_, subject, text)] = self.mails("forsaljning.svar")
+        self.assertEqual(subject, f"Försäljningen av {self.rabbit.number} är inte godkänd")
+        self.assertIn(f"Skäl: {sale_request.SOLD_ELSEWHERE}", text)
+        self.assertNotIn("G3", text)  # never which herd
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "avvisad")
 
     def test_approving_after_the_ordinary_sale_settles_it(self):
         request_id = self.ask().get_json()["id"]
