@@ -9,16 +9,25 @@ import {
   within,
 } from "@testing-library/react";
 
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchIndividualsQuery: () => ({ isFetching: false }),
+}));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare", () => ({
   prepare: vi.fn(async (file: File) => file),
 }));
 
 import {
   NOT_IN_STAMBOKEN_TEXT,
+  NOTICE_INSTEAD_TEXT,
   PHOTOS_SENT_TEXT,
   PurchaseDialog,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/PurchaseDialog";
-import { PURCHASE_SENT_TEXT } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
+import {
+  PROPOSED_TEXT,
+  PURCHASE_SENT_TEXT,
+  REQUEST_ESCALATED_TEXT,
+  requestSentText,
+} from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 
 beforeEach(() => {
   vi.setSystemTime(new Date("2028-01-10T12:00:00Z"));
@@ -40,44 +49,85 @@ const herds = () =>
     ],
   });
 
+const refusal = (code: string, detail: string) => ({
+  ok: false,
+  problem: { status: 409, title: "Konflikt", detail, extensions: { code } },
+});
+const DEAD = "Kaninen är registrerad som död.";
+// #542: the seller of a dead rabbit cannot be asked, so the notice to genbanksansvarig is the way
+const dead = () => vi.fn().mockResolvedValue(refusal("dod", DEAD));
+const lacking = () =>
+  vi.fn().mockResolvedValue({
+    ok: false,
+    problem: {
+      status: 422,
+      title: "Kan inte sparas",
+      detail: "x",
+      extensions: { code: "inte_i_stamboken" },
+    },
+  });
+
 function dialog(
   send = vi.fn(),
   onSent = vi.fn(),
   upload = vi.fn(),
   sendPhotos = vi.fn(),
   year = 2027,
+  find = dead(),
+  request = vi.fn(),
 ) {
   render(
     <PurchaseDialog
       open
       year={year}
       genebankId={1}
+      canNotify
       ownHerd="G9001"
       loadHerds={herds}
       send={send}
+      search={vi.fn().mockResolvedValue([])}
+      find={find}
+      request={request}
       sendPhotos={sendPhotos}
       upload={upload}
       onSent={onSent}
       onClose={vi.fn()}
     />,
   );
-  return { send, onSent, upload, sendPhotos };
+  return { send, onSent, upload, sendPhotos, find, request };
 }
 
+const next = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
 const click = () =>
-  fireEvent.click(screen.getByRole("button", { name: "Skicka anmälan" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Skicka till genbanksansvarig" }),
+  );
 const fill = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+// The number, and the notice's form once the dialog says the seller cannot be asked.
+async function toNotice(number = "G9002-2501") {
+  fill("Kaninens nummer", number);
+  next();
+  await screen.findByText(`${DEAD} ${NOTICE_INSTEAD_TEXT}`);
+}
 
 describe("PurchaseDialog", () => {
   it("needs the number, the seller and the date before it sends", async () => {
-    const { send } = dialog();
-    expect(screen.getByRole("dialog", { name: /Anmäl ett köp/ })).toBeTruthy();
-    click();
+    const { send, find } = dialog();
+    expect(
+      screen.getByRole("dialog", { name: "Lägg till en kanin som saknas" }),
+    ).toBeTruthy();
+    next();
     expect(screen.getByRole("alert").textContent).toBe(
       "Skriv kaninens nummer.",
     );
+    expect(find).not.toHaveBeenCalled();
     fill("Kaninens nummer", " G9002-2501 ");
+    next();
+    await screen.findByText(`${DEAD} ${NOTICE_INSTEAD_TEXT}`);
+    expect(find).toHaveBeenCalledWith("G9002-2501");
+    expect(screen.queryByRole("alert")).toBeNull(); // asked for, not yet missing
     click();
     expect(screen.getByRole("alert").textContent).toBe(
       "Välj en besättning i genbanken, eller Utanför genbanken.",
@@ -88,10 +138,10 @@ describe("PurchaseDialog", () => {
     expect(screen.queryByText(/G9001 –/)).toBeNull(); // the buyer's own herd
     fireEvent.click(screen.getByText("G9002 – Säljaren"));
     click();
-    expect(screen.getByRole("alert").textContent).toBe("Välj datum för köpet.");
-    const day = screen.getByLabelText("Datum för köpet") as HTMLInputElement;
+    expect(screen.getByRole("alert").textContent).toBe("Välj säljdatum.");
+    const day = screen.getByLabelText("Säljdatum") as HTMLInputElement;
     expect(day.min).toBe("2027-01-01");
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     send.mockResolvedValue({
       ok: false,
       problem: { status: 502, title: "", detail: "x" },
@@ -118,29 +168,24 @@ describe("PurchaseDialog", () => {
       },
     });
     const { onSent } = dialog(send);
-    fill("Kaninens nummer", "G9002-2501");
+    await toNotice();
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     click();
-    expect((await screen.findByRole("status")).textContent).toBe(
-      PURCHASE_SENT_TEXT,
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(PURCHASE_SENT_TEXT),
     );
     expect(send.mock.calls[0][0].from_herd).toBe("utanfor");
     expect(onSent).toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Skicka anmälan" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Skicka till genbanksansvarig" }),
+    ).toBeNull();
     expect(screen.queryByLabelText("Kaninens nummer")).toBeNull();
   });
 
   it("sends the photos of a rabbit Stamboken lacks to the genebank manager (S7)", async () => {
-    const send = vi.fn().mockResolvedValue({
-      ok: false,
-      problem: {
-        status: 422,
-        title: "Kan inte sparas",
-        detail: "x",
-        extensions: { code: "inte_i_stamboken" },
-      },
-    });
+    const send = vi.fn();
+    const find = lacking();
     let n = 30;
     const upload = vi.fn(async () => ({
       ok: true,
@@ -156,12 +201,10 @@ describe("PurchaseDialog", () => {
         state: "ny",
       },
     });
-    const { onSent } = dialog(send, vi.fn(), upload, sendPhotos);
+    const { onSent } = dialog(send, vi.fn(), upload, sendPhotos, 2027, find);
     expect(screen.queryByText(NOT_IN_STAMBOKEN_TEXT)).toBeNull(); // only once the server says so
     fill("Kaninens nummer", "G9002-9999");
-    fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
-    click();
+    next();
     // the number first, in plain text, and nothing in red before the photos are asked for
     expect((await screen.findByRole("status")).textContent).toBe(
       "G9002-9999 finns inte i Stamboken. Stämmer numret?",
@@ -175,8 +218,10 @@ describe("PurchaseDialog", () => {
     const numberField = screen.getByLabelText("Kaninens nummer");
     expect(document.activeElement).toBe(numberField);
     expect(numberField).toHaveProperty("value", "G9002-9999");
-    click();
+    next();
     await screen.findByText(NOT_IN_STAMBOKEN_TEXT);
+    fireEvent.click(screen.getByLabelText("Utanför genbanken"));
+    fill("Säljdatum", "2027-05-14");
     // the buyer never registers into the seller's herd (Codex P2): no form for it here
     expect(
       screen.queryByRole("button", { name: "Lägg till från intyget" }),
@@ -231,19 +276,11 @@ describe("PurchaseDialog", () => {
       PHOTOS_SENT_TEXT,
     );
     expect(onSent).toHaveBeenCalled();
-    expect(send).toHaveBeenCalledTimes(2); // once more after Ändra numret, never with the photos
+    expect(find).toHaveBeenCalledTimes(2); // once more after Ändra numret
+    expect(send).not.toHaveBeenCalled(); // the photos go as an upload, not a notice
   });
 
-  it("uses the certificate without asking its type for either purchase path in 2026", async () => {
-    const send = vi.fn().mockResolvedValue({
-      ok: false,
-      problem: {
-        status: 422,
-        title: "Kan inte sparas",
-        detail: "x",
-        extensions: { code: "inte_i_stamboken" },
-      },
-    });
+  it("uses the certificate without asking its type in 2026", async () => {
     const upload = vi
       .fn()
       .mockResolvedValue({ ok: true, data: { item_id: 7, document_id: 31 } });
@@ -257,28 +294,21 @@ describe("PurchaseDialog", () => {
         state: "ny",
       },
     });
-    dialog(send, vi.fn(), upload, sendPhotos, 2026);
+    dialog(vi.fn(), vi.fn(), upload, sendPhotos, 2026, lacking());
     fill("Kaninens nummer", "G9002-9999");
+    next();
+    await screen.findByText(
+      "Kaninen finns inte i Stamboken än. Skicka foto av intyget. Genbanksansvarig registrerar kaninen och för över den till dig.",
+    );
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2026-05-14");
-    fireEvent.change(screen.getByLabelText("Foto av intyget (om du har)"), {
+    fill("Säljdatum", "2026-05-14");
+    fireEvent.change(screen.getByLabelText("Foto 1"), {
       target: {
         files: [new File(["x"], "intyg.jpg", { type: "image/jpeg" })],
       },
     });
     await screen.findByText("Fotot är uppladdat.");
     expect(screen.queryByLabelText("Försäljningsbevis")).toBeNull();
-    expect(
-      screen.queryByRole("radiogroup", { name: "Vad visar fotot?" }),
-    ).toBeNull();
-    click();
-    await screen.findByText(
-      "Kaninen finns inte i Stamboken än. Skicka foto av intyget. Genbanksansvarig registrerar kaninen och för över den till dig.",
-    );
-    expect(send.mock.calls[0][0]).toMatchObject({
-      document_id: 31,
-      doc_type: "intyg",
-    });
     expect(
       screen.queryByRole("radiogroup", { name: "Vad visar foto 1?" }),
     ).toBeNull();
@@ -293,8 +323,8 @@ describe("PurchaseDialog", () => {
         documents: [{ id: 31, doc_type: "intyg" }],
       }),
     );
-    expect(upload).toHaveBeenCalledTimes(1); // not uploaded again
-    expect((upload.mock.calls[0] as unknown[])[1]).toBe("kop");
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect((upload.mock.calls[0] as unknown[])[1]).toBe("inskick");
   });
 
   it("asks before closing with an unsent photo, and warns before the tab is left", async () => {
@@ -308,18 +338,22 @@ describe("PurchaseDialog", () => {
         open
         year={2027}
         genebankId={1}
+        canNotify
         ownHerd="G9001"
         loadHerds={herds}
         send={vi.fn()}
+        search={vi.fn().mockResolvedValue([])}
+        find={dead()}
+        request={vi.fn()}
         sendPhotos={vi.fn()}
         upload={upload}
         onSent={vi.fn()}
         onClose={onClose}
       />,
     );
-    fill("Kaninens nummer", "G9002-2501");
+    await toNotice();
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     const beforeAny = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(beforeAny);
     expect(beforeAny.defaultPrevented).toBe(false); // nothing uploaded yet
@@ -372,9 +406,9 @@ describe("PurchaseDialog", () => {
       },
     });
     dialog(send, vi.fn(), upload);
-    fill("Kaninens nummer", "G9002-2501");
+    await toNotice();
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     const file = new File(["x"], "bevis.jpg", { type: "image/jpeg" });
     fireEvent.change(
       screen.getByLabelText(
@@ -387,14 +421,12 @@ describe("PurchaseDialog", () => {
     expect(
       (
         screen.getByRole("button", {
-          name: "Skicka anmälan",
+          name: "Skicka till genbanksansvarig",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true); // waits for the photo
     uploaded({ ok: true, data: { item_id: 7, document_id: 31 } });
-    expect((await screen.findByRole("status")).textContent).toBe(
-      "Fotot är uppladdat.",
-    );
+    expect(await screen.findByText("Fotot är uppladdat.")).toBeTruthy();
     click();
     expect(screen.getByRole("alert").textContent).toBe(
       "Välj om fotot visar försäljningsbeviset eller intyget.",
@@ -427,9 +459,9 @@ describe("PurchaseDialog", () => {
       },
     });
     dialog(send, vi.fn(), upload);
-    fill("Kaninens nummer", "G9002-2501");
+    await toNotice();
     fireEvent.click(screen.getByLabelText("Utanför genbanken"));
-    fill("Datum för köpet", "2027-05-14");
+    fill("Säljdatum", "2027-05-14");
     fireEvent.change(
       screen.getByLabelText(
         "Foto av försäljningsbeviset eller intyget (om du har)",
@@ -454,12 +486,195 @@ describe("PurchaseDialog", () => {
   });
 });
 
+describe("PurchaseDialog, the köpbegäran (#542)", () => {
+  const kanel = {
+    ok: true,
+    data: { number: "G9002-2501", name: "Kanel", herd: "G9002" },
+  };
+  const ask = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skicka begäran till G9002" }),
+    );
+
+  it("asks the herd that holds the rabbit, with no seller or photo to give", async () => {
+    const find = vi.fn().mockResolvedValue(kanel);
+    const request = vi
+      .fn()
+      .mockResolvedValue({ ok: true, data: { id: 5, escalated: false } });
+    const { onSent, send } = dialog(
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      2027,
+      find,
+      request,
+    );
+    expect(screen.queryByLabelText("Säljdatum")).toBeNull(); // the number first
+    fill("Kaninens nummer", "g9002-2501");
+    next();
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "G9002-2501 Kanel står i G9002. Vi ber G9002 godkänna köpet.",
+    );
+    expect(
+      screen.queryByRole("radiogroup", { name: "Säljarens besättning" }),
+    ).toBeNull();
+    expect(screen.queryByLabelText(/Foto/)).toBeNull();
+    ask();
+    expect(screen.getByRole("alert").textContent).toBe("Välj säljdatum.");
+    fill("Säljdatum", "2027-05-14");
+    ask();
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith({
+        number: "G9002-2501",
+        seller: "G9002",
+        date: "2027-05-14",
+      }),
+    );
+    expect(await screen.findByText(requestSentText("G9002"))).toBeTruthy();
+    expect(onSent).toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("says when the request went to genbanksansvarig at once", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValue({ ok: true, data: { id: 5, escalated: true } });
+    dialog(
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      2027,
+      vi.fn().mockResolvedValue(kanel),
+      request,
+    );
+    fill("Kaninens nummer", "G9002-2501");
+    next();
+    await screen.findByText(/står i G9002/);
+    fill("Säljdatum", "2027-05-14");
+    ask();
+    expect(await screen.findByText(REQUEST_ESCALATED_TEXT)).toBeTruthy();
+  });
+
+  it("needs nothing more when the seller already reported the sale", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValue(refusal("foreslagen", "Säljaren har redan…"));
+    const { onSent } = dialog(
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      2027,
+      vi.fn().mockResolvedValue(kanel),
+      request,
+    );
+    fill("Kaninens nummer", "G9002-2501");
+    next();
+    await screen.findByText(/står i G9002/);
+    fill("Säljdatum", "2027-05-14");
+    ask();
+    expect(await screen.findByText(PROPOSED_TEXT)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onSent).not.toHaveBeenCalled(); // nothing was made
+  });
+
+  it("names no herd for a rabbit sold outside the genebank", async () => {
+    dialog(
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      2027,
+      vi.fn().mockResolvedValue({
+        ok: true,
+        data: { number: "G9002-2501", name: null, herd: "GX1" },
+      }),
+    );
+    fill("Kaninens nummer", "G9002-2501");
+    next();
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "G9002-2501 står som såld utanför genbanken. Genbanksansvarig avgör köpet.",
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Skicka begäran till genbanksansvarig",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("sends a notice when the seller reported the sale to another herd", async () => {
+    const OTHER =
+      "Säljaren har rapporterat en annan försäljning av kaninen, och genbanksansvarig avgör den.";
+    const request = vi
+      .fn()
+      .mockResolvedValue(refusal("foreslagen_annan", OTHER));
+    const send = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        id: 7,
+        number: "G9002-2501",
+        from_herd: "G9002",
+        date: "2027-05-14",
+        state: "ny",
+      },
+    });
+    dialog(
+      send,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      2027,
+      vi.fn().mockResolvedValue(kanel),
+      request,
+    );
+    fill("Kaninens nummer", "G9002-2501");
+    next();
+    await screen.findByText(/står i G9002/);
+    fill("Säljdatum", "2027-05-14");
+    ask();
+    expect(
+      await screen.findByText(`${OTHER} ${NOTICE_INSTEAD_TEXT}`),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Säljdatum")).toHaveProperty(
+      "value",
+      "2027-05-14",
+    );
+  });
+
+  it("shows the lookup's conflict for a rabbit already in the herd", async () => {
+    const detail = "G9001-2501 står redan i din besättning.";
+    const find = vi.fn().mockResolvedValue({
+      ok: false,
+      problem: { status: 409, title: "Konflikt", detail },
+    });
+    dialog(vi.fn(), vi.fn(), vi.fn(), vi.fn(), 2027, find);
+    fill("Kaninens nummer", "G9001-2501");
+    next();
+    expect((await screen.findByRole("alert")).textContent).toBe(detail);
+    expect(screen.queryByLabelText("Säljdatum")).toBeNull();
+  });
+
+  it("asks again for another number", async () => {
+    const find = vi.fn().mockResolvedValue(kanel);
+    dialog(vi.fn(), vi.fn(), vi.fn(), vi.fn(), 2027, find);
+    fill("Kaninens nummer", "G9002-2501");
+    next();
+    await screen.findByText(/står i G9002/);
+    fill("Kaninens nummer", "G9002-2502");
+    expect(screen.queryByText(/står i G9002/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Fortsätt" })).toBeTruthy();
+  });
+});
+
 describe("PurchaseDialog, the uploaded photo", () => {
   it("shows the member the photo they uploaded", async () => {
     const upload = vi
       .fn()
       .mockResolvedValue({ ok: true, data: { item_id: 7, document_id: 31 } });
     dialog(vi.fn(), vi.fn(), upload);
+    await toNotice();
     fireEvent.change(
       screen.getByLabelText(
         "Foto av försäljningsbeviset eller intyget (om du har)",
@@ -492,6 +707,7 @@ describe("PurchaseDialog, the uploaded photo", () => {
       .fn()
       .mockResolvedValue({ ok: true, data: { item_id: 7, document_id: 31 } });
     dialog(vi.fn(), vi.fn(), upload);
+    await toNotice();
     fireEvent.change(
       screen.getByLabelText(
         "Foto av försäljningsbeviset eller intyget (om du har)",

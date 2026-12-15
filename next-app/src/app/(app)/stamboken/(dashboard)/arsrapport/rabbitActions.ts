@@ -7,7 +7,7 @@ import type { Found } from "@/components/register/RegisterFromCertificate";
 import type { ActionResult } from "../inkorg/actions";
 import { reportLinkPath } from "./lib";
 
-// "Lägg till kanin från intyget" (4b): the certificate's photo, the registration and the form's lookups. `env` is
+// Registration from the report: the certificate's photo, the registration and the form's lookups. `env` is
 // the logged-in page's data environment, checked against the mode cookie as its other actions are; without it the
 // call is the personal link's and uses the API of its host with the report code
 // (rapport/actions.ts). Flask decides who may do what.

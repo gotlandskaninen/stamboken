@@ -193,7 +193,7 @@ def register_birth_v2(breeding_id):
         return problem(400, "Bad Request", "litter_number must be an integer")
 
     form["id"] = breeding_id
-    result = da.register_birth(form, user_uuid, litter_number=litter_number)
+    result = da.register_birth(form, user_uuid, litter_number=litter_number, new_litter=True)
 
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")

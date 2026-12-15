@@ -21,6 +21,7 @@ import utils.inbox as inbox
 import utils.member_changes as member_changes
 import utils.purchase_notice as purchase_notice
 import utils.sale_proposal as sale_proposal
+import utils.sale_request as sale_request
 from extensions import limiter
 from flask import Blueprint, current_app, g, jsonify, request, send_file, session
 from flask_login import current_user
@@ -36,6 +37,7 @@ from utils.database import (
     SaleProposal,
     YearlyReportRound,
 )
+from utils.herd_tracking import HerdTrackingError
 from utils.individual_number_v2 import RosterActionError
 from utils.legacy_compat import report_link_only
 from utils.matrikel import LinkError, resolve_own_membership
@@ -281,8 +283,8 @@ def buyer_herds(herd, year):
     return jsonify({"herds": arsrapport.buyer_herds(herd)})
 
 
-# [Next.js] "Anmäl köpet": body {number, from_herd, date, document_id?, doc_type?}; a purchase notice in the genebank's
-# queue (4a Task 5), with the photo of its proof or certificate that this session uploaded through …/foto.
+# [Next.js] A purchase notice for the genebank's queue: body {number, from_herd, date, document_id?, doc_type?}.
+# The optional photo of the proof or certificate comes from this session's upload through …/foto.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop", methods=["POST"])
 @report_actor_required
 def report_purchase(herd, year):
@@ -309,6 +311,60 @@ def report_purchase(herd, year):
     return jsonify(purchase_notice.notice_json(item))
 
 
+def _request_refused(exc):
+    """A köpbegäran's refusal as the report's: its field, and a code the dialog acts on (inte_i_stamboken, dod, …)."""
+    extra = {key: value for key, value in (("field", exc.field), ("code", exc.code)) if value}
+    return ArsrapportError(exc.status, exc.detail, **extra)
+
+
+# [Next.js] Search by number or name. Only the exact lookup below shows the holder.
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop/sok", methods=["GET"])
+@report_actor_required
+def search_purchase_rabbits(herd, year):
+    herd, _, _ = _report_target(herd, year)
+    return jsonify({"items": sale_request.search_for_report(herd, request.args.get("q", ""))})
+
+
+# [Next.js] Missing rabbit lookup: the rabbit and the herd holding it, what Min besättning's köpbegäran shows the buyer.
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop/kanin", methods=["GET"])
+@report_actor_required
+def purchase_rabbit(herd, year):
+    herd, _, _ = _report_target(herd, year)
+    try:
+        rabbit, seller = sale_request.find_for_report(herd, request.args.get("number"))
+    except sale_request.SaleRequestError as exc:
+        raise _request_refused(exc) from None
+    return jsonify({"number": rabbit.number, "name": rabbit.name, "herd": seller.herd})
+
+
+# [Next.js] Purchase request: body {number, seller, date}; a köpbegäran to `seller`, the herd the buyer was shown.
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop/begaran", methods=["POST"])
+@report_actor_required
+def purchase_request(herd, year):
+    herd, round_, access = _report_target(herd, year)  # a link writes only its own herd and year
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise ArsrapportError(400, "Skicka köpet som JSON.")
+    if (limited := _send_limit(access)) is not None:
+        return limited
+    try:
+        created = sale_request.create_for_report(
+            herd,
+            round_,
+            access,
+            _actor(access),
+            number=body.get("number"),
+            sale_date=_dates("date").get("date"),
+            seller_code=body.get("seller"),
+        )
+    except sale_request.SaleRequestError as exc:
+        raise _request_refused(exc) from None
+    except HerdTrackingError as exc:  # the lock helper's 409: the rabbit's litter changed meanwhile
+        return problem(exc.status, exc.title, exc.detail)
+    _count_send(access)
+    return jsonify({"id": created.id, "escalated": sale_request.escalated(created)}), 201
+
+
 # [Next.js] "Skicka till genbanksansvarig" (S7): body {number, from_herd, date, documents: [{id, doc_type}]}; a rabbit
 # Stamboken lacks, its photos uploaded through …/foto?syfte=inskick sent to the queue as an ordinary upload.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kop/inskick", methods=["POST"])
@@ -333,10 +389,7 @@ def send_purchase_photos(herd, year):
         documents=body.get("documents"),
         photos=_session_photos(access),
     )
-    try:
-        limiter.limiter.hit(SEND_LIMIT, "arsrapport-inskick", _send_key(access))
-    except Exception:  # pylint: disable=broad-except
-        current_app.logger.exception("Send rate limit count failed")
+    _count_send(access)
     return jsonify(purchase_notice.notice_json(item))
 
 
@@ -514,6 +567,26 @@ def add_litter(herd, year):
     return jsonify(litter), 201
 
 
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kull/foralder", methods=["POST"])
+@report_actor_required
+def report_missing_parent(herd, year):
+    herd, round_, access = _report_target(herd, year)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise ArsrapportError(400, "Skicka meddelandet som JSON.")
+    return jsonify(
+        arsrapport.report_missing_parent(
+            herd,
+            round_,
+            access,
+            _actor(access),
+            number=body.get("number"),
+            reason=body.get("reason"),
+            text=body.get("text", ""),
+        )
+    )
+
+
 # [Next.js] A litter's counts, confirmed (the 6-week count) or changed; the dialog's "Ja, ändra den" after samma_kull.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kull/<int:breeding_id>", methods=["PATCH"])
 @report_actor_required
@@ -535,7 +608,7 @@ def litter_mothers(herd, year):
 @report_actor_required
 def litter_fathers(herd, year):
     herd, _, _ = _report_target(herd, year)
-    return jsonify({"hanar": arsrapport.report_fathers(herd, year)})
+    return jsonify({"hanar": arsrapport.report_fathers(herd, year, request.args.get("nummer"))})
 
 
 # [Next.js] "I tid" for a submitted report: body {on_time: true | false | null}; the genebank's manager or admin.
@@ -662,7 +735,7 @@ def send_reminder(herd, year):
     return jsonify({"queued": queued is not None})
 
 
-# "Lägg till kanin från intyget" (4b Task 4, spec 5.8): the certificate's photo first, a `kontroll` item held from the
+# Registration from the report: the certificate's photo first, a `kontroll` item held from the
 # queue (G5, inbox.HELD_RABBIT), then the rabbit, registered at once with the report actor's own right and bound to
 # that photo, which only then becomes the queue's work.
 
@@ -721,6 +794,14 @@ def _photo_limit(access):
 
 def _send_key(access):
     return "/".join(map(str, actor_key(_actor(access))))
+
+
+def _count_send(access):
+    """A successful send counts against SEND_LIMIT; a failed count lets it be."""
+    try:
+        limiter.limiter.hit(SEND_LIMIT, "arsrapport-inskick", _send_key(access))
+    except Exception:  # pylint: disable=broad-except
+        current_app.logger.exception("Send rate limit count failed")
 
 
 def _send_limit(access):

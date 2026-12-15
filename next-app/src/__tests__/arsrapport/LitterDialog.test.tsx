@@ -1,11 +1,13 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import {
   ConfirmCountDialog,
@@ -70,7 +72,240 @@ async function fill(size6w = "") {
   });
 }
 
+function openMissingParent() {
+  const link = screen.getByRole("button", {
+    name: "Hittar du inte modern eller fadern?",
+  });
+  fireEvent.click(link);
+  return link;
+}
+
 describe("LitterDialog", () => {
+  it("shows the guidance first and opens the missing rabbit dialog", () => {
+    const onAddMissing = vi.fn();
+    setup({ reportParent: vi.fn(), onAddMissing });
+    const GUIDE =
+      "Saknas föräldern i listan? Lägg först till den i Stamboken: tryck Lägg till en kanin som saknas och skriv numret från intyget.";
+    expect(screen.queryByText(GUIDE)).toBeNull();
+    expect(openMissingParent().classList.contains("sb-link")).toBe(true);
+    const add = screen.getByRole("button", {
+      name: "Lägg till en kanin som saknas",
+    });
+    expect(add.parentElement?.textContent).toBe(GUIDE);
+    expect(screen.queryByRole("button", { name: "Anmäl köpet" })).toBeNull();
+    const last = screen.getByText(
+      "Går inget av det, skriv till genbanksansvarig här. Rapporten kan skickas in utan kullen.",
+    );
+    const number = screen.getByLabelText("Förälderns nummer");
+    for (const line of [add, last]) {
+      expect(
+        line.compareDocumentPosition(number) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    fireEvent.click(add);
+    expect(onAddMissing).toHaveBeenCalledOnce();
+  });
+
+  it("shows the way in as plain text without a callback", () => {
+    setup({ reportParent: vi.fn() });
+    openMissingParent();
+    expect(
+      screen.getByText(
+        "Saknas föräldern i listan? Lägg först till den i Stamboken: tryck Lägg till en kanin som saknas och skriv numret från intyget.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Lägg till en kanin som saknas" }),
+    ).toBeNull();
+  });
+
+  it("requires a reason and a message for Annat before sending", async () => {
+    const reportParent = vi.fn(() => ok({ id: 12 }));
+    setup({ reportParent });
+    openMissingParent();
+    fireEvent.change(screen.getByLabelText("Förälderns nummer"), {
+      target: { value: "G9002-1" },
+    });
+    const send = screen.getByRole("button", {
+      name: "Skicka till genbanksansvarig",
+    });
+    fireEvent.click(send);
+    expect(screen.getByText("Välj varför.")).toBeTruthy();
+    expect(reportParent).not.toHaveBeenCalled();
+    const group = screen.getByRole("group", {
+      name: "Varför hittar du inte föräldern?",
+    });
+    fireEvent.click(within(group).getByRole("radio", { name: "Annat" }));
+    fireEvent.change(
+      screen.getByLabelText("Meddelande till genbanksansvarig"),
+      { target: { value: "   " } },
+    );
+    fireEvent.click(send);
+    expect(
+      screen.getByText("Skriv ett meddelande när du väljer Annat."),
+    ).toBeTruthy();
+    expect(reportParent).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(group).getByRole("radio", {
+        name: "Föräldern finns inte i Stamboken och jag har inget intyg",
+      }),
+    );
+    fireEvent.click(send);
+    await screen.findByRole("status");
+    expect(reportParent).toHaveBeenCalledWith({
+      number: "G9002-1",
+      reason: "finns_inte",
+      text: "",
+    });
+  });
+
+  it("removes a mother who died before the entered birth date, including her selection", async () => {
+    setup({
+      loadMothers: () =>
+        ok({
+          honor: [
+            { id: 1, number: "G9001-1", death_date: "2026-05-09" },
+            { id: 2, number: "G9001-2", death_date: "2026-05-10" },
+          ],
+        }),
+    });
+    await screen.findByRole("option", { name: "G9001-1" });
+    const mother = screen.getByRole<HTMLSelectElement>("combobox", {
+      name: "Mor",
+    });
+    fireEvent.change(mother, { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Född"), {
+      target: { value: "2026-05-10" },
+    });
+    expect(screen.queryByRole("option", { name: "G9001-1" })).toBeNull();
+    expect(screen.getByRole("option", { name: "G9001-2" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+    expect(screen.getByRole("alert").textContent).toBe("Välj modern.");
+  });
+
+  it.each(["G9002-1001", "G1-211A"])(
+    "finds an unlisted father by full number %s and saves the selected father",
+    async (number) => {
+      const old = {
+        id: 9,
+        number,
+        name: "Pelle",
+        birth_date: "2010-05-01",
+      };
+      const loadFathers = vi.fn((number?: string) =>
+        ok({
+          hanar: number ? [old] : [{ id: 3, number: "G9001-3", name: "Hane" }],
+        }),
+      );
+      const p = setup({ loadFathers });
+      await fill();
+      const far = screen.getByRole("combobox", { name: "Far" });
+      fireEvent.focus(far);
+      fireEvent.change(far, { target: { value: ` ${number.toLowerCase()} ` } });
+      fireEvent.click(
+        await screen.findByRole("option", {
+          name: `${number} – Pelle (f. 2010)`,
+        }),
+      );
+      expect(loadFathers.mock.calls).toEqual([[], [number.toLowerCase()]]);
+      fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+      await waitFor(() =>
+        expect(p.add).toHaveBeenCalledWith(
+          expect.objectContaining({ father_id: 9 }),
+        ),
+      );
+    },
+  );
+
+  it.each(["server", "network"])(
+    "shows a %s lookup failure and retries the same number",
+    async (failure) => {
+      const lookup = Promise.withResolvers<{ ok: false }>();
+      const otherNumber = Promise.withResolvers<never>();
+      const retry = Promise.withResolvers<{ ok: true; data: { hanar: [] } }>();
+      const loadFathers = vi
+        .fn()
+        .mockImplementationOnce(() => ok({ hanar: [] }))
+        .mockReturnValueOnce(lookup.promise)
+        .mockReturnValueOnce(otherNumber.promise)
+        .mockReturnValueOnce(retry.promise);
+      setup({ loadFathers });
+      await screen.findByRole("option", { name: "G9001-1" });
+      const far = screen.getByRole("combobox", { name: "Far" });
+      fireEvent.focus(far);
+      fireEvent.change(far, { target: { value: "G1-211" } });
+      await waitFor(() => expect(loadFathers).toHaveBeenCalledWith("G1-211"));
+      expect(screen.getByText("Söker …")).toBeTruthy();
+      if (failure === "server") lookup.resolve({ ok: false });
+      else lookup.reject(new Error("offline"));
+      expect(
+        await screen.findByText("Det gick inte att söka. Skriv numret igen."),
+      ).toBeTruthy();
+      fireEvent.change(far, { target: { value: "G1-" } });
+      expect(screen.getByText("Ingen hane matchar")).toBeTruthy();
+      fireEvent.change(far, { target: { value: "G1-212" } });
+      await waitFor(() => expect(loadFathers).toHaveBeenCalledWith("G1-212"));
+      fireEvent.change(far, { target: { value: "G1-211" } });
+      await act(async () => otherNumber.reject(new Error("offline")));
+      expect(screen.getByText("Söker …")).toBeTruthy();
+      retry.resolve({ ok: true, data: { hanar: [] } });
+      expect(await screen.findByText("Ingen hane matchar")).toBeTruthy();
+      expect(loadFathers.mock.calls).toEqual([
+        [],
+        ["G1-211"],
+        ["G1-212"],
+        ["G1-211"],
+      ]);
+    },
+  );
+
+  it("sends a missing parent to the manager without saving a litter", async () => {
+    const reportParent = vi.fn(() => ok({ id: 12 }));
+    const p = setup({ reportParent });
+    expect(screen.queryByLabelText("Förälderns nummer")).toBeNull();
+    openMissingParent();
+    fireEvent.click(
+      screen.getByRole("radio", {
+        name: "Jag har anmält köpet, men föräldern syns inte i listan",
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("Förälderns nummer"), {
+      target: { value: "G9002-1001" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("Meddelande till genbanksansvarig (frivilligt)"),
+      {
+        target: { value: "Far till majkullen." },
+      },
+    );
+    const send = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Skicka till genbanksansvarig",
+    });
+    fireEvent.click(send);
+    expect(send.disabled).toBe(true);
+    expect(reportParent).toHaveBeenCalledWith({
+      number: "G9002-1001",
+      reason: "kop_syns_inte",
+      text: "Far till majkullen.",
+    });
+    expect(
+      await screen.findByText(
+        "Genbanksansvarig har fått ditt meddelande. Du kan skicka rapporten utan kullen.",
+      ),
+    ).toBeTruthy();
+    expect(p.add).not.toHaveBeenCalled();
+    expect(p.onSaved).not.toHaveBeenCalled();
+  });
+
+  it("hides the missing parent button when the action is absent", () => {
+    setup();
+    expect(
+      screen.queryByRole("button", {
+        name: "Hittar du inte modern eller fadern?",
+      }),
+    ).toBeNull();
+  });
+
   it("shows the hint for the 6-week count", () => {
     setup();
     expect(

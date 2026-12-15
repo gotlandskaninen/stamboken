@@ -71,6 +71,7 @@ from utils.database import IndividualDisease  # isort: skip
 from utils.database import YearlyReportRound  # isort:skip
 from utils.database import YearlyReportRoundGenebank  # isort:skip
 from utils.csv_safe import csv_cell  # isort:skip
+from utils.buyer_mail import sv_date  # isort:skip
 from utils.herd_tracking import BIRTH_HERD_CHANGED_REASON  # isort:skip
 from utils.herd_tracking import HerdTrackingError  # isort:skip
 from utils.herd_tracking import record_herd_tracking, replace_birth_row  # isort:skip
@@ -234,6 +235,10 @@ def validate_parent_roles(mother, father):
     return errors
 
 
+class ParentDeathMessage(str):
+    """A date error the report can attach its missing-parent guidance to."""
+
+
 def validate_breeding_dates(
     breed_date=None,
     birth_date=None,
@@ -242,6 +247,8 @@ def validate_breeding_dates(
     exclude_breeding_id=None,
     litter_size=None,
     include_parent_roles=True,
+    *,
+    new_litter=False,
 ):
     """Validate date constraints for breeding/birth records.
 
@@ -249,6 +256,8 @@ def validate_breeding_dates(
     errors = list of error messages (blocks save).
     warnings = list of warning messages (informational, does not block).
     All messages in Swedish for frontend display.
+
+    New registrations set ``new_litter`` to check parent death dates. Historical edits and legacy calls use the default.
 
     ``include_parent_roles=False`` leaves out the identity/sex findings of
     ``validate_parent_roles`` so a caller can keep them blocking while treating
@@ -267,6 +276,21 @@ def validate_breeding_dates(
 
     if birth_date_d and birth_date_d > today:
         errors.append("Födelsedatum kan inte vara i framtiden.")
+
+    if new_litter and birth_date_d:
+        if mother and mother.death_date and mother.death_date < birth_date_d:
+            errors.append(
+                ParentDeathMessage(
+                    f"Modern är registrerad som död den {sv_date(mother.death_date)}, före kullens födelse."
+                )
+            )
+        if father and father.death_date and (birth_date_d - father.death_date).days > MAX_GESTATION_DAYS:
+            errors.append(
+                ParentDeathMessage(
+                    f"Fadern är registrerad som död den {sv_date(father.death_date)}, "
+                    f"mer än {MAX_GESTATION_DAYS} dagar före kullens födelse."
+                )
+            )
 
     # Check parent age at birth
     if birth_date_d:
@@ -2646,11 +2670,8 @@ def get_individuals(genebank_id, user_uuid=None):
         return []
 
 
-def _derive_individual_status(ind, max_report_time):
-    """
-    Derive individual status matching frontend IndividualCard.tsx getStatusInfo().
-    Returns a lowercase English status string for API consumption.
-    """
+def individual_death_status(ind):
+    """The v2 list's status for a dead or missing rabbit, or None for a living rabbit."""
     note = (ind.get("death_note") or "").lower()
     is_escaped = any(w in note for w in ("rymt", "rymde", "försvann", "stulen"))
     is_slaughtered = ind.get("butchered") or any(w in note for w in ("slakt", "kött"))
@@ -2672,6 +2693,12 @@ def _derive_individual_status(ind, max_report_time):
         return "avlivad"
     if not alive:
         return "död"
+    return None
+
+
+def _derive_individual_status(ind, max_report_time):
+    if status := individual_death_status(ind):
+        return status
 
     # Derive is_active (same logic as get_individuals)
     def as_date_val(value):
@@ -3346,7 +3373,7 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
 CHOSEN_NUMBER_TAKEN = "Årets kullnummer har ändrats sedan du valde. Kontrollera svaret och försök igen."
 
 
-def register_birth(form, user_uuid, litter_number=None):
+def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
     """
     Updates a breeding event with birth information, defined by `form` (if the
     given `user` has sufficient permissions).
@@ -3438,6 +3465,7 @@ def register_birth(form, user_uuid, litter_number=None):
             father=breeding.father,
             exclude_breeding_id=breeding.id,
             litter_size=litter_size,
+            new_litter=new_litter,
         )
         errors += date_errors
 
@@ -3497,10 +3525,11 @@ def register_birth(form, user_uuid, litter_number=None):
         date_errors, date_warnings = validate_breeding_dates(
             breed_date=locked.breed_date,
             birth_date=birth_date,
-            mother=breeding.mother,
-            father=breeding.father,
+            mother=locked.mother,
+            father=locked.father,
             exclude_breeding_id=locked.id,
             litter_size=litter_size,
+            new_litter=new_litter,
         )
         if date_errors:
             return {"status": "error", "message": ", ".join(date_errors)}
@@ -3805,13 +3834,18 @@ def update_breeding(form, user_uuid):
                     exclude_breeding_id=stored.id,
                     litter_size=stored.litter_size,
                     include_parent_roles=False,
+                    new_litter=locked_birth is None and stored.birth_date is not None,
                 )
                 if date_errors and (
                     user.is_admin or (user.is_manager and stored.breeding_herd_id.genebank_id in user.is_manager)
                 ):
                     # Admins and genebank managers may correct historical rows that no
                     # longer satisfy today's rules — same bypass as register_breeding.
-                    date_warnings += date_errors
+                    for error in date_errors:
+                        if isinstance(error, ParentDeathMessage):
+                            errors.append(error)  # a first birth date registers a new litter
+                        else:
+                            date_warnings.append(error)
                 else:
                     errors += date_errors
             if errors:

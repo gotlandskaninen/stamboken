@@ -7,6 +7,7 @@ import type { ActionResult } from "../inkorg/actions";
 import { reportYears, type QueueList, type RoundRow } from "../inkorg/lib";
 import {
   SUBMIT_TIMEOUT_MS,
+  fathersPath,
   todayStockholm,
   type Completion,
   type DraftData,
@@ -14,7 +15,11 @@ import {
   type Litter,
   type LitterBody,
   type Matrikel,
+  type MissingParentBody,
   type PurchaseBody,
+  type PurchaseRabbit,
+  type PurchaseSearchResult,
+  type PurchaseRequestBody,
   type PurchasePhotosBody,
   type PurchaseNotice,
   type Receipt,
@@ -40,7 +45,8 @@ function path(herd: string, year: number, tail: string, post?: number) {
     return null;
   if (post !== undefined && !(Number.isSafeInteger(post) && post > 0))
     return null;
-  const q = post === undefined ? "" : `?post=${post}`;
+  const q =
+    post === undefined ? "" : `${tail.includes("?") ? "&" : "?"}post=${post}`;
   return `/v2/arsrapport/besattning/${herd}/${year}${tail}${q}`;
 }
 
@@ -404,16 +410,32 @@ export async function getFathers(
   year: number,
   env: Mode,
   post?: number,
+  number?: string,
 ) {
   return call<{ hanar: Father[] }>(
     env,
-    path(herd, year, "/hanar", post),
+    path(herd, year, fathersPath(number), post),
     "GET",
     undefined,
   );
 }
 
-// "Anmäl köpet": a purchase notice for the genebank manager (4a Task 5).
+export async function reportMissingParent(
+  herd: string,
+  year: number,
+  body: MissingParentBody,
+  env: Mode,
+  post?: number,
+) {
+  return call<{ id: number }>(
+    env,
+    path(herd, year, "/kull/foralder", post),
+    "POST",
+    body,
+  );
+}
+
+// A purchase notice for the genebank manager (4a Task 5).
 export async function reportPurchase(
   herd: string,
   year: number,
@@ -421,6 +443,47 @@ export async function reportPurchase(
   env: Mode,
 ) {
   return call<PurchaseNotice>(env, path(herd, year, "/kop"), "POST", body);
+}
+
+export async function searchPurchaseRabbits(
+  herd: string,
+  year: number,
+  text: string,
+  env: Mode,
+) {
+  const tail = `/kop/sok?q=${encodeURIComponent(text)}`;
+  return call<PurchaseSearchResult>(
+    env,
+    path(herd, year, tail),
+    "GET",
+    undefined,
+  );
+}
+
+// The rabbit and the herd that holds it, before the köpbegäran.
+export async function findPurchaseRabbit(
+  herd: string,
+  year: number,
+  number: string,
+  env: Mode,
+) {
+  const tail = `/kop/kanin?number=${encodeURIComponent(number)}`;
+  return call<PurchaseRabbit>(env, path(herd, year, tail), "GET", undefined);
+}
+
+// A köpbegäran to the herd that holds the rabbit.
+export async function requestPurchase(
+  herd: string,
+  year: number,
+  body: PurchaseRequestBody,
+  env: Mode,
+) {
+  return call<{ id: number; escalated: boolean }>(
+    env,
+    path(herd, year, "/kop/begaran"),
+    "POST",
+    body,
+  );
 }
 
 // "Skicka till genbanksansvarig": photos of a bought rabbit Stamboken lacks, to the queue (S7).

@@ -108,6 +108,27 @@ När rapporten har skrivit svaret vet registret mer om kaninen, och den står i 
 rapporten visas eller ändras. Dialogen Såld erbjuder då fortfarande åren från födelsen. En ny kull är
 ett livstecken för föräldrarna, så formuläret läser om rapporten när en kull har sparats.
 
+## En förälder som saknas (#551)
+
+`GET …/hanar?nummer=<nummer>` ger den hane som har exakt det numret, med listans regler för genbank, död
+och makulering men utan gränsen för ålder och livstecken. Kulldialogen frågar när fältet Far innehåller ett
+helt nummer som inte står i listan. En länk når som förut bara besättningens genbank.
+
+Länken "Hittar du inte modern eller fadern?" i kulldialogen visar först vägen in i Stamboken (Lägg till en
+kanin som saknas) och sedan ett formulär. `POST …/kull/foralder` med `{number, reason, text}`
+skapar ett textärende i kön (`kind` `meddelande`, med numret, året och skälet i `ref_data.foralder`),
+under rapportens lås medan rundan är öppen för den som anmäler via konto eller rapportlänk. Skälet är `kop_syns_inte`,
+`finns_inte` eller `annat`, och `annat` kräver en text. Samma nummer två gånger för samma rapportår ger
+409 med ärendets nummer, och en besättning kan skicka högst fem sådana ärenden per rapportår. Kullen
+sparas inte, och rapporten kan skickas utan den.
+
+En ny kull nekas om modern dog före kullens födelse eller fadern mer än `MAX_GESTATION_DAYS` dagar före
+(`validate_breeding_dates(..., new_litter=True)`; Jonas 2026-12-15). Kontrollen gäller bara när en kull
+skapas via RegisterLitter, registreringen eller Min besättnings födelse-route, och när en öppen parning
+får sitt första födelsedatum via `update_breeding`. En befintlig kull kan fortfarande rättas.
+I årsrapporten pekar texten på "Hittar du inte modern eller fadern?", och
+morväljaren döljer en mor som dog före det ifyllda födelsedatumet.
+
 ## Dödsfall
 
 Ett dödsfall anges med år, och med månad och dag om de är kända (#167, Jonas 2026-12-05). Utan dag sparas
@@ -149,6 +170,14 @@ skrevs under rapportens lås, inte efter `created_at`. Vägrar registret `kvar` 
 `arsrapport.forsaljning_avvisad`. Ett förslag som redan är avgjort ger 409.
 
 ## Köpanmälan
+
+Med **Lägg till en kanin som saknas** under kaninlistan slår rapporten upp numret från intyget
+via `GET …/besattning/<besättning>/<år>/kop/kanin`. Står kaninen i en annan besättning kan
+uppfödaren ange säljdatum och skicka en köpbegäran till den besättningen. Svaret
+`inte_i_stamboken` öppnar registreringen med numret ifyllt om det börjar med den egna
+besättningens kod före bindestrecket. Saknas behörighet att registrera hänvisas uppfödaren
+till genbanksansvarig. För ett saknat nummer från en annan besättning visas köpanmälan med
+foto och säljdatum.
 
 `POST …/besattning/<besättning>/<år>/kop` med `{"number", "from_herd", "date"}` anmäler att
 besättningen köpt kaninen `number` från besättningen `from_herd` (`"utanfor"` blir genbankens GX1
@@ -221,7 +250,7 @@ kontrolleras som nya.
   aldrig: varken en ny typ, Tolka igen eller ett läge satt till `vantar` får bildmodellen att läsa det.
   Ett sådant foto som efter ett dygn varken har skickats, blivit en anmälans eller bundits raderas med
   sin fil av nattjobbet (`purge_held`).
-- Ett foto till "Lägg till kanin från intyget" (`…/foto` utan `syfte`) hålls på samma sätt med
+- Ett foto vid registrering av en kanin född i den egna besättningen (`…/foto` utan `syfte`) hålls på samma sätt med
   `{"syfte": "kanin"}` tills Spara registrerar kaninen. Först då blir det en vanlig `kontroll`-post
   i kön, en per kanin, som läses och som köns arbetare får notis om. Ett hållet foto listas inte i
   kön, kan inte skickas som ett köps foto, och raderas efter ett dygn om ingen kanin har sparats från

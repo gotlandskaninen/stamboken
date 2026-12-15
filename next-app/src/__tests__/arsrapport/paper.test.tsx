@@ -19,11 +19,14 @@ import {
   type ReportActions,
   forgetTabWrites,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
-import type {
-  Receipt,
-  ReportView,
+import {
+  EMPTY_ENTRY,
+  emptyState,
+  toDraft,
+  type Receipt,
+  type ReportView,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
-import { rabbit, view } from "./fixtures";
+import { rabbit, view, waiting } from "./fixtures";
 import "@/i18n";
 
 const receipt: Receipt = {
@@ -763,6 +766,41 @@ describe("ReportForm on paper", () => {
     renderPaper(paperView(), actions(), paperProps({ intygPending: true }));
     expect(screen.getByText(/Registrera intygen i ärendet först/)).toBeTruthy();
     expect(screen.queryByLabelText("Mottagen")).toBeNull();
+  });
+
+  it("submits a member's draft on paper with an unfinished waiting death", async () => {
+    vi.useFakeTimers();
+    const state = emptyState();
+    state.rabbits[waiting.individual_id] = { ...EMPTY_ENTRY, val: "dod" };
+    const { a } = renderPaper(
+      paperView({
+        rabbits: [],
+        vantande: [waiting],
+        draft: {
+          data: toDraft(state, [waiting]),
+          updated_at: "2027-01-02T09:00:00+00:00",
+          submission_key: null,
+          own: false,
+        },
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fortsätt på medlemmens utkast" }),
+    );
+    fireEvent.change(
+      screen.getByLabelText(/Meddelande till genbanksansvarig/),
+      {
+        target: { value: "Från blanketten" },
+      },
+    );
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    await act(async () => fireEvent.click(sendButton()));
+    expect(a.submitReport).toHaveBeenCalledTimes(1);
+    expect(a.submitReport.mock.calls[0][2]).not.toHaveProperty("vantande");
+    const draft = a.saveDraft.mock.calls[0][2];
+    expect(draft).not.toHaveProperty("vantande");
+    expect(draft.form).not.toHaveProperty("vantande");
+    expect(draft.form.rabbits).toEqual({});
   });
 
   it("shows a member's draft behind a gate, but not the helper's own", () => {

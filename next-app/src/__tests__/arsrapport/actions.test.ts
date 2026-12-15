@@ -21,6 +21,7 @@ import {
   cancelReportEmailCode,
   dryRun,
   dryRunCompletion,
+  getFathers,
   newLink,
   nextPaperForm,
   requestReportEmailCode,
@@ -28,6 +29,7 @@ import {
   saveReportContact,
   saveReportConsent,
   saveRound,
+  searchPurchaseRabbits,
   sellNow,
   sendReminder,
   sendTestMail,
@@ -40,6 +42,9 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/actions";
 import {
   getGenebankHerds as linkHerds,
+  getFathers as linkFathers,
+  findPurchaseRabbit as linkFindPurchaseRabbit,
+  searchPurchaseRabbits as linkSearchPurchaseRabbits,
   dryRun as linkDryRun,
   dryRunCompletion as linkDryRunCompletion,
   submitCompletion as linkSubmitCompletion,
@@ -68,6 +73,16 @@ beforeEach(() => {
 });
 
 describe("arsrapport actions", () => {
+  it("encodes the father number and preserves the paper item or personal link", async () => {
+    const url = "/v2/arsrapport/besattning/G9002/2025/hanar";
+    await getFathers("G9002", 2025, "demo", 8, "G9002-1&2");
+    await linkFathers("G9002", 2025, "prod", undefined, "G9002-1&2");
+    expect(fetchApi.mock.calls.map(([path]) => path)).toEqual([
+      `${url}?nummer=G9002-1%262&post=8`,
+      `${url}?nummer=G9002-1%262&via=lank`,
+    ]);
+  });
+
   const rounds = {
     rounds: [
       {
@@ -421,6 +436,31 @@ describe("arsrapport actions", () => {
       problem: { status: 400 },
     });
     expect(fetchApi).not.toHaveBeenCalled();
+  });
+});
+
+describe("the report's missing rabbit lookup (#542)", () => {
+  it("encodes search text and adds via=lank only for the link", async () => {
+    fetchApi.mockResolvedValue({ items: [] });
+    const url = "/v2/arsrapport/besattning/G9001/2025/kop/sok?q=Kan%20%26";
+    await linkSearchPurchaseRabbits("G9001", 2025, "Kan &");
+    await searchPurchaseRabbits("G9001", 2025, "Kan &", "demo");
+    expect(fetchApi.mock.calls.map(([path]) => path)).toEqual([
+      `${url}&via=lank`,
+      url,
+    ]);
+  });
+
+  it("sends the number with the link's via=lank, and without it logged in", async () => {
+    fetchApi.mockResolvedValue({
+      number: "G9002-2501",
+      name: null,
+      herd: "G9002",
+    });
+    await linkFindPurchaseRabbit("G9001", 2025, "G9002 2501");
+    expect(fetchApi.mock.calls[0][0]).toBe(
+      "/v2/arsrapport/besattning/G9001/2025/kop/kanin?number=G9002%202501&via=lank",
+    );
   });
 });
 
