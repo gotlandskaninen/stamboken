@@ -584,6 +584,13 @@ export function ReportForm({
       }),
     [edit],
   );
+  const clearPaperRow = React.useCallback(
+    (id: number) => {
+      clearRow(id);
+      setEntered((e) => e.filter((x) => x !== id)); // the form did not name it
+    },
+    [clearRow],
+  );
 
   // The local copy (localChoice), once React has hydrated. An outdated view
   // waits for the reload below and is compared after it.
@@ -928,7 +935,8 @@ export function ReportForm({
   };
 
   const q = search.trim().toLowerCase();
-  const visible = rabbits.filter((r) => {
+  // the list proper on screen; paper and the completion page show what they enter or ask, the optional part too
+  const visible = (isPaper || missing ? view.rabbits : rabbits).filter((r) => {
     if (missing) return view.report?.not_stated.includes(r.id);
     if (
       q &&
@@ -1217,13 +1225,16 @@ export function ReportForm({
   };
 
   const soldRabbit = view.rabbits.find((r) => r.id === soldFor); // the optional part too (#541)
-  // A sale saved before the year keeps the earlier years on Ändra, where its rabbit is off the optional part.
-  const savedSale =
-    soldFor !== null
-      ? (state.rabbits[soldFor]?.sald ??
-        view.report?.submitted?.rabbits?.[soldFor]?.sald ??
-        null)
-      : null;
+  // The years from the birth for the optional part, and for a sale saved before the year, the draft's or the
+  // report's, where its rabbit has left the part. Such a sale goes with Skicka: one before the year would leave
+  // no trace on the form (#541).
+  const earlyYears =
+    !!soldRabbit &&
+    (soldRabbit.frivillig ||
+      [
+        state.rabbits[soldRabbit.id]?.sald?.ar,
+        view.report?.submitted?.rabbits?.[soldRabbit.id]?.sald?.ar,
+      ].some((y) => y !== undefined && y < year));
 
   // ---- Skicka -------------------------------------------------------------
   const showRefusals = (rs: FormRefusal[]) => {
@@ -1971,7 +1982,7 @@ export function ReportForm({
         number={soldRabbit?.number ?? ""}
         year={year}
         firstYear={
-          soldRabbit && (soldRabbit.frivillig || (savedSale?.ar ?? year) < year)
+          soldRabbit && earlyYears
             ? deathYears(soldRabbit, year, null)[0]
             : undefined
         }
@@ -1990,8 +2001,7 @@ export function ReportForm({
         guardTyping={!!link}
         rabbit={soldRabbit}
         isPaper={isPaper}
-        // an older rabbit's sale goes with Skicka: one before the year would leave no trace on the form (#541)
-        onRegister={direct && !soldRabbit?.frivillig ? register : undefined}
+        onRegister={direct && !earlyYears ? register : undefined}
         undoable={
           (view.access === "owner" || view.access === "caretaker") && !isPaper
         }
@@ -2405,6 +2415,7 @@ export function ReportForm({
                           onChange={onRow}
                           onSell={onSell}
                           onNextWeight={noop}
+                          onClear={r.frivillig ? clearPaperRow : undefined}
                         />
                       ))}
                     <NumberRow

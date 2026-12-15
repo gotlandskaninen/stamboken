@@ -229,7 +229,7 @@ function RabbitRowImpl({
               );
             })}
           </div>
-          {onClear && e.val && !paper && (
+          {onClear && e.val && (
             <button
               type="button"
               className="sb-btn sb-btn-secondary sb-btn-sm"

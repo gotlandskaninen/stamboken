@@ -188,6 +188,15 @@ describe("paper omissions", () => {
   const sendAnswer = () =>
     fireEvent.click(screen.getByRole("button", { name: "Skicka svar" }));
 
+  it("asks for an older rabbit the paper left out on the completion page (#541)", () => {
+    const v = missingView([4]);
+    v.rabbits = v.rabbits.map((r) =>
+      r.id === 4 ? { ...r, frivillig: true } : r,
+    );
+    render(<ReportForm env="demo" view={v} actions={completionActions()} />);
+    expect(within(row(4)).getByLabelText("Finns kvar")).toBeTruthy();
+  });
+
   it("shows the paper's day, not a time, after the last answer by link", () => {
     const v = missingView([]);
     v.report = {
@@ -1704,6 +1713,68 @@ describe("ReportForm", () => {
       val: "sald",
       sald: { ar: 2024, manad: 6 },
     });
+  });
+
+  it("keeps a sale before the year for Skicka after its rabbit left the optional part (#541)", () => {
+    // a litter made the rabbit seen: off the part, its draft's sale from the year before stays
+    const draft = {
+      data: {
+        rabbits: {
+          "1": {
+            val: "sald",
+            sald: { till: "G9002", ar: 2025, manad: 6, dag: null },
+          },
+        },
+      },
+      updated_at: "2026-12-31T11:00:00+00:00",
+      submission_key: null,
+      own: true,
+    } as unknown as ReportView["draft"];
+    const a = sellingActions();
+    render(
+      <ReportForm env="demo" view={view({ draft })} actions={a as never} />,
+    );
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ändra" }));
+    const years = [
+      ...(
+        within(screen.getByRole("dialog")).getByLabelText(
+          "År",
+        ) as HTMLSelectElement
+      ).options,
+    ].map((o) => o.value);
+    expect(years[0]).toBe("2022");
+    spara();
+    expect(screen.queryByRole("dialog")).toBeNull(); // no tick box: not registered at once
+    expect(a.sellNow).not.toHaveBeenCalled();
+  });
+
+  it("keeps the earlier years when a draft moves a sent sale into the year (#541)", () => {
+    const sale = { till: "G9002", ar: 2024, manad: 6, dag: null };
+    const report = {
+      ...submittedReport(),
+      submitted: { rabbits: { "1": { val: "sald", sald: sale } } as never },
+    };
+    render(
+      <ReportForm env="demo" view={view({ report })} actions={actions()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ändra" }));
+    fireEvent.change(screen.getByLabelText("År"), {
+      target: { value: "2026" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Spara försäljningen" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ändra" }));
+    const years = [
+      ...(
+        within(screen.getByRole("dialog")).getByLabelText(
+          "År",
+        ) as HTMLSelectElement
+      ).options,
+    ].map((o) => o.value);
+    expect(years[0]).toBe("2022"); // 2024 can be chosen back
   });
 
   it("shows a tappable sale checkbox with its validation message", () => {

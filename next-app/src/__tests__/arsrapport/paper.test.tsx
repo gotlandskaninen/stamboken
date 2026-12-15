@@ -821,6 +821,37 @@ describe("ReportForm on paper", () => {
     ).toBe(true); // the helper sees the answer Skicka would send
   });
 
+  it("takes out an older rabbit's answer that the helper took from the member's draft (#541)", () => {
+    const draft = {
+      data: {
+        rabbits: {
+          "4": { val: "dod", dod: { ar: 2024, manad: null, dag: null } },
+        },
+      } as never,
+      updated_at: "2027-01-02T09:00:00+00:00",
+      submission_key: null,
+      own: false,
+    };
+    const older = rabbit(4, { frivillig: true, birth_date: "2021-05-01" });
+    renderPaper(
+      paperView({
+        draft,
+        rabbits: [rabbit(1), rabbit(2), rabbit(3), older],
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fortsätt på medlemmens utkast" }),
+    );
+    fireEvent.click(
+      within(row(4)).getByRole("button", { name: "Ta bort svaret" }),
+    );
+    expect(screen.queryByRole("group", { name: /G9001-4\b/ })).toBeNull(); // the form did not name it
+    typeNumber("4");
+    expect(
+      (within(row(4)).getByLabelText("Död") as HTMLInputElement).checked,
+    ).toBe(false);
+  });
+
   it("offers no Ej angiven for an older rabbit typed in: it needs no answer (#541)", () => {
     const older = rabbit(4, { frivillig: true, birth_date: "2021-05-01" });
     renderPaper(paperView({ rabbits: [rabbit(1), older] }));
