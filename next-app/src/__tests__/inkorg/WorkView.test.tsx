@@ -2101,6 +2101,37 @@ describe("the registration on a finished certificate", () => {
     ).toBeVisible();
     expect(actions.undoDocument).not.toHaveBeenCalled();
   });
+  it("does not ask about a rabbit the document left while the status loaded", async () => {
+    let answer = (_: Awaited<ReturnType<typeof getReceiptRegistration>>) => {};
+    vi.mocked(getReceiptRegistration).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { rerender } = render(view(item({ documents: [finished] })));
+    await clickInAct("Ångra");
+    const other = {
+      ...finished,
+      registration: {
+        individual_id: 8,
+        values: { ...registration.values, number: "G9001-2513" },
+      },
+    };
+    rerender(view(item({ documents: [other] })));
+    await act(async () =>
+      answer({
+        can_undo: true,
+        can_correct: true,
+        needs_reason: false,
+        blocked: null,
+        until: null,
+        values: registration.values,
+      }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await clickInAct("Ångra");
+    expect(screen.getByRole("dialog")).toHaveTextContent("G9001-2513");
+  });
   it("says so when the registration cannot be read for an undo", async () => {
     vi.mocked(getReceiptRegistration).mockRejectedValueOnce(new Error("503"));
     render(view(item({ documents: [finished] })));

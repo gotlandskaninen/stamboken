@@ -274,6 +274,10 @@ export function WorkView({
   const [undoing, setUndoing] = useState<
     NonNullable<typeof registration> & { docId: number; needsReason: boolean }
   >();
+  // a late status must not ask about a rabbit the document has left
+  const undoCurrent =
+    undoing?.docId === doc?.id &&
+    undoing?.individual_id === registration?.individual_id;
   const openUndo = () => {
     if (!registration || !doc) return;
     start(async () => {
@@ -1178,7 +1182,7 @@ export function WorkView({
               </button>
             </div>
           )}
-          {undoing && undoing.docId === doc?.id && (
+          {undoing && doc && undoCurrent && (
             <UndoRegistrationDialog
               open
               number={undoing.values.number}
