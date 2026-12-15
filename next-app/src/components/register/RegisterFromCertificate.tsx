@@ -405,24 +405,23 @@ export function RegisterFromCertificate({
     label: string,
     required = true,
   ) => (
-    <>
+    <div className={styles.field}>
       {text(key, label, {
         required,
         placeholder: "G1274-2512",
         helperText: <RegistryHint rabbit={registry[key]} />,
       })}
       {key !== "individual" && registry[key] === null && onAddParent && (
-        <div className={styles.field}>
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={() => onAddParent(key, form[key].trim().toUpperCase())}
-          >
-            {ADD_PARENT[key]}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          style={{ marginTop: 8 }}
+          onClick={() => onAddParent(key, form[key].trim().toUpperCase())}
+        >
+          {ADD_PARENT[key]}
+        </button>
       )}
-    </>
+    </div>
   );
 
   return (
@@ -512,11 +511,6 @@ export function RegisterFromCertificate({
                 })
               )}
               {onRexChange && <CoatChoice rex={rex} onChange={onRexChange} />}
-              {text("birth_date", "Födelsedatum", {
-                required: true,
-                type: "date",
-                slotProps: { inputLabel: { shrink: true } },
-              })}
               <Field source={sources.color}>
                 <Autocomplete
                   options={colors}
@@ -539,7 +533,11 @@ export function RegisterFromCertificate({
                   )}
                 />
               </Field>
-              {number("mother", "Mor")}
+              {/* A row of their own, whatever is shown around them; the litter's facts come after Kull, which fills them in. */}
+              <div className={`${styles.fields} ${styles.wide}`}>
+                {number("mother", "Mor")}
+                {number("father", "Far")}
+              </div>
               {litters.length > 0 && (
                 <Field>
                   <TextField
@@ -560,7 +558,11 @@ export function RegisterFromCertificate({
                   </TextField>
                 </Field>
               )}
-              {number("father", "Far")}
+              {text("birth_date", "Födelsedatum", {
+                required: true,
+                type: "date",
+                slotProps: { inputLabel: { shrink: true } },
+              })}
               {text("litter_size", "Antal födda", {
                 type: "number",
                 slotProps: { htmlInput: { min: 1 } },

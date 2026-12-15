@@ -442,6 +442,22 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
       ),
     ).toBe(true);
 
+    // Lägg till kanin: Far stands beside Mor, also when Mor's own button is shown (#536).
+    await page
+      .getByRole("button", { name: "Lägg till kanin från intyget" })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel(/^Mor/).fill("M9003-2399");
+    await expect(
+      dialog.getByRole("button", { name: /^Lägg till modern/ }),
+    ).toBeVisible();
+    const mor = (await dialog.getByLabel(/^Mor/).boundingBox())!;
+    const far = (await dialog.getByLabel(/^Far(?!-)/).boundingBox())!;
+    expect(far.y).toBe(mor.y);
+    expect(far.x).toBeGreaterThan(mor.x + mor.width);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Släng", exact: true }).click();
+
     // A short window: Tab from the search field reaches a filter that nothing covers.
     await page.setViewportSize({ width: 1280, height: 500 });
     await page.evaluate(() => window.scrollTo(0, 0));
