@@ -11,6 +11,7 @@ import type { ActionResult } from "../inkorg/actions";
 import {
   CASE_STATE_TEXT,
   caseText,
+  requestStateText,
   CONFLICT_TEXT,
   DISEASES,
   EMPTY_ENTRY,
@@ -88,6 +89,8 @@ export type ReportActions = Pick<
   | "withdrawReport"
   | "reportPurchase"
   | "sendPurchasePhotos"
+  | "findPurchaseRabbit"
+  | "requestPurchase"
 > & { getGenebankHerds: typeof getGenebankHerds } & Partial<
     // the sale and purchase dialogs' herd picker
     Pick<
@@ -2489,6 +2492,21 @@ export function ReportForm({
                 </div>
               )}
 
+            {!isPaper && view.kopbegaranden.length > 0 && (
+              // #542: Anmäl köpet asks the seller; the herd sees each request's state
+              <MbCard title="Köp du har begärt">
+                <ul className={styles.cardList}>
+                  {view.kopbegaranden.map((r) => (
+                    <li key={r.id}>
+                      {r.number}
+                      {r.name ? ` ${r.name}` : ""} från {r.seller} ·{" "}
+                      {requestStateText(r)}
+                    </li>
+                  ))}
+                </ul>
+              </MbCard>
+            )}
+
             {!isPaper && view.arenden.length > 0 && (
               // S8: what the queue still has for the herd, also after the round has closed
               <MbCard title="Ärenden hos genbanksansvarig">
@@ -3003,6 +3021,12 @@ export function ReportForm({
         }
         sendPhotos={(body) =>
           actions.sendPurchasePhotos(herd.herd, year, body, env)
+        }
+        find={(number) =>
+          actions.findPurchaseRabbit(herd.herd, year, number, env)
+        }
+        request={(body) =>
+          track(key, actions.requestPurchase(herd.herd, year, body, env))
         }
         upload={(data, purpose) =>
           uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)

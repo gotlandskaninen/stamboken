@@ -82,13 +82,13 @@ WHY = {
     # #542: conflicts are the queue's (Jonas 2026-12-15)
     "avvisad": "Säljaren har avvisat begäran.",
     "finns_kvar": (
-        "Kaninen har en registrerad händelse på köpdatumet eller senare, till exempel säljarens Finns kvar den "
+        "Kaninen har en registrerad händelse på säljdatumet eller senare, till exempel säljarens Finns kvar den "
         "31 december. Rätta historiken på kaninens sida, och godkänn sedan."
     ),
 }
 REJECTED_TO_MANAGER = "Begäran går nu till genbanksansvarig, som avgör försäljningen."
 LATER_EVENT = (
-    "Kaninen har en registrerad händelse på försäljningsdatumet eller senare, till exempel ditt svar Finns kvar den "
+    "Kaninen har en registrerad händelse på säljdatumet eller senare, till exempel ditt svar Finns kvar den "
     "31 december. Begäran går nu till genbanksansvarig, som rättar det."
 )
 
@@ -908,7 +908,7 @@ def _json(request, side, escalated_ids=frozenset()):
         "name": request.individual.name,
         "sale_date": request.sale_date.isoformat(),
         "state": request.state,
-        "reason": request.reason,
+        "reason": request.reason if side == "seller" or request.state == "avvisad" else None,  # #542: the seller's no
         "herd": other.herd,
         "holder_name": holder_name(other) if side == "seller" else None,
         "created_at": request.created_at.isoformat(),

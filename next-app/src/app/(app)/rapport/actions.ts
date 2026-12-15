@@ -14,6 +14,8 @@ import {
   type PurchaseBody,
   type PurchasePhotosBody,
   type PurchaseNotice,
+  type PurchaseRabbit,
+  type PurchaseRequestBody,
   type Receipt,
   type ReportView,
   type Refusal,
@@ -180,6 +182,31 @@ export async function sendPurchasePhotos(
   body: PurchasePhotosBody,
 ) {
   return call<PurchaseNotice>(path(herd, year, "/kop/inskick"), "POST", body);
+}
+
+// "Anmäl köpet" (#542): the rabbit and the herd that holds it, then the köpbegäran, as the logged-in actions.
+export async function findPurchaseRabbit(
+  herd: string,
+  year: number,
+  number: string,
+) {
+  const url = path(herd, year, "/kop/kanin");
+  return call<PurchaseRabbit>(
+    url && `${url}?number=${encodeURIComponent(number)}`,
+    "GET",
+  );
+}
+
+export async function requestPurchase(
+  herd: string,
+  year: number,
+  body: PurchaseRequestBody,
+) {
+  return call<{ id: number; escalated: boolean }>(
+    path(herd, year, "/kop/begaran"),
+    "POST",
+    body,
+  );
 }
 
 // The sale dialog's herd picker: the report herd's genebank, as the logged-in picker has it (4a). The page binds

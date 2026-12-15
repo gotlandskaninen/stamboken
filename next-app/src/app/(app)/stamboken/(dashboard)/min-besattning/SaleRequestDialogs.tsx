@@ -192,7 +192,16 @@ export function AnswerSaleDialog({
         )}
         {rejecting ? (
           <TextField
-            label="Skäl (köparen får läsa det)"
+            label={
+              seller
+                ? "Skäl (köparen får läsa det)"
+                : "Skäl (genbanksansvarig får läsa det)"
+            }
+            helperText={
+              seller
+                ? undefined
+                : "Begäran går till genbanksansvarig, som avgör försäljningen."
+            }
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             multiline

@@ -224,7 +224,7 @@ class TestConflicts(ReportRequestTest):
         self.assertEqual((item.ref_data, item.herd_id, item.state), ({"why": "finns_kvar"}, self.h.id, "ny"))
         self.assertEqual(self.mails("forsaljning.begaran"), [])  # the seller is not asked
         [(_, _, text)] = self.mails("forsaljning.skickad")
-        self.assertIn("G9002 har redan rapporterat kaninen efter köpdatumet", text)
+        self.assertIn("G9002 har redan rapporterat kaninen efter säljdatumet", text)
         self.login("man")
         detail = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
         self.assertEqual(detail["sale_request"]["why"], sale_request.WHY["finns_kvar"])
@@ -260,6 +260,9 @@ class TestConflicts(ReportRequestTest):
         self.assertEqual(item.ref_data, {"why": "avvisad"})
         self.assertIn(self.manager.id, [n.user_id for n in db.Notice.select().where(db.Notice.item == item.id)])
         self.assertEqual(self.mails("forsaljning.svar"), [])  # the buyer hears the end
+        self.login("owner")  # Min besättning shows the buyer where it is, not the seller's reason
+        [sent] = self.client.get("/api/v2/forsaljningsbegaran", query_string={"herd": "G9001"}).get_json()["sent"]
+        self.assertEqual((sent["state"], sent["escalated"], sent["reason"]), ("vantar", True, None))
         self.open_link()
         [row] = self.view()["kopbegaranden"]
         self.assertEqual((row["state"], row["escalated"], row["reason"]), ("vantar", True, None))
