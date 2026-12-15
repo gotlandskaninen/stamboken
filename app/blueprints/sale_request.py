@@ -70,7 +70,8 @@ def create_request():
 @json_login_required
 def approve_request(request_id):
     try:
-        approved = sale_request.approve(_user(), request_id, _body().get("sale_date"))
+        # "manager": the queue's answer in the seller's place (#542)
+        approved = sale_request.approve(_user(), request_id, _body().get("sale_date"), _body().get("manager") is True)
     except sale_request.SaleRequestError as exc:
         return _refused(exc)
     except (IndividualRefused, HerdTrackingError) as exc:  # the register's no: the request keeps waiting
@@ -83,7 +84,7 @@ def approve_request(request_id):
 @json_login_required
 def reject_request(request_id):
     try:
-        rejected = sale_request.reject(_user(), request_id, _body().get("reason"))
+        rejected = sale_request.reject(_user(), request_id, _body().get("reason"), _body().get("manager") is True)
     except sale_request.SaleRequestError as exc:
         return _refused(exc)
     except HerdTrackingError as exc:

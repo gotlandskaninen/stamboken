@@ -4,6 +4,7 @@ dated before the seller's Finns kvar go to genbanksansvarig. Synthetic herds and
 """
 
 from datetime import date
+from types import SimpleNamespace
 from unittest import mock
 
 import utils.arsrapport as arsrapport
@@ -14,6 +15,7 @@ import utils.sale_request as sale_request
 import utils.settings as settings
 from blueprints.arsrapport import SEND_LIMIT
 from herdbook import APP, limiter
+from utils.herd_tracking import HerdTrackingConflict
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
@@ -202,6 +204,35 @@ class TestReportRequest(ReportRequestTest):
         )
         self.assertEqual(notice.status_code, 200, notice.get_json())
 
+    def test_a_sale_the_seller_reported_on_another_date_is_for_genbanksansvarig(self):
+        access = arsrapport.code_access(self.seller, self.round_, [self.seller_code.id])
+        body = self.body(self.sald(self.a, "G9001", 2025, 5, 10), self.kvar(self.b, vikt=2.8))
+        arsrapport.submit(
+            self.seller,
+            self.round_,
+            access,
+            CodeActor(self.seller_code),
+            arsrapport.parse_submission(body, paper=False),
+        )
+        self.open_link()
+        refused = self.ask(when="2025-07-01")  # 52 days from the seller's date: not the same sale
+        self.assertEqual((refused.status_code, refused.get_json()["code"]), (409, "foreslagen_annan"))
+        self.assertEqual(refused.get_json()["detail"], sale_request.PROPOSED_OTHER_DATE)
+
+    def test_a_paper_post_asks_no_seller(self):
+        with self.assertRaises(sale_request.SaleRequestError) as refused:
+            sale_request.create_for_report(
+                self.h,
+                self.round_,
+                SimpleNamespace(source="paper", role="manager", code=None),
+                self.manager,
+                number=self.a.number,
+                sale_date=date(2025, 5, 14),
+                seller_code="G9002",
+            )
+        self.assertEqual(refused.exception.status, 403)
+        self.assertFalse(db.SaleRequest.select().exists())
+
     def test_a_finns_kvar_leaves_the_age_rule(self):
         [young] = self.rabbits(self.seller, 1, born=date(2025, 5, 1))
         ht_row("ATTESTATION", herd=self.seller, individual=young, herd_tracking_date=date(2025, 12, 31))
@@ -270,9 +301,10 @@ class TestConflicts(ReportRequestTest):
         self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, sale_request.LATER_EVENT))
         item = self.escalation(request_id)  # written before the refusal, kept after it, with the seller's date
         self.assertEqual(item.ref_data, {"why": "finns_kvar", "seller_date": "2025-06-01"})
-        self.login("man")
-        shown = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sale_request"]
-        self.assertEqual((shown["sale_date"], shown["seller_date"]), ("2025-05-14", "2025-06-01"))
+        for user, seller_date in ((self.manager, "2025-06-01"), (self.helper, None)):  # genbanksansvarig's to read
+            self.login(user.email)
+            shown = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sale_request"]
+            self.assertEqual((shown["sale_date"], shown["seller_date"]), ("2025-05-14", seller_date))
         self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")
         self.assertEqual(db.Individual.get_by_id(self.a.id).current_herd.herd, "G9002")
         # genbanksansvarig is refused by the register until the history is corrected, as today
@@ -300,10 +332,12 @@ class TestConflicts(ReportRequestTest):
         self.manager.add_role("owner", self.seller.id)
         self.open_link()
         request_id = self.ask().get_json()["id"]
-        first = self.answer(request_id, "avvisa", self.manager, reason="Inte såld.")
-        self.assertEqual(first.get_json(), {"state": "vantar", "escalated": True})  # Min besättning: the seller's no
-        second = self.answer(request_id, "avvisa", self.manager, reason="Inte såld.")
-        self.assertEqual(second.get_json()["state"], "avvisad")  # the queue: in the seller's place
+        for _ in range(2):  # Min besättning, also once more after a lost answer: the seller's no, for the queue
+            again = self.answer(request_id, "avvisa", self.manager, reason="Inte såld.")
+            self.assertEqual(again.get_json(), {"state": "vantar", "escalated": True})
+        self.assertEqual(self.mails("forsaljning.svar"), [])
+        decided = self.answer(request_id, "avvisa", self.manager, reason="Inte såld.", manager=True)
+        self.assertEqual(decided.get_json()["state"], "avvisad")  # the queue: in the seller's place
 
     def test_the_sellers_no_goes_to_genbanksansvarig(self):
         self.open_link()
@@ -348,6 +382,22 @@ class TestConflicts(ReportRequestTest):
         item = self.escalation(request_id)
         self.assertEqual(item.ref_data, {"why": "avvisad"})
         self.assertEqual(item.events.order_by(db.InboxEvent.id.desc()).get().kind, "saljaren_svarade")
+        told = db.Notice.select().where(db.Notice.item == item.id, db.Notice.kind == "svar")
+        self.assertIn(self.manager.id, [notice.user_id for notice in told])  # the queue hears the no
+
+    def test_a_date_before_the_seller_had_the_rabbit_is_refused(self):
+        g3 = db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
+        ht_row("TRANSFER", herd=g3, individual=self.a, herd_tracking_date=date(2025, 7, 1))
+        self.open_link()
+        refused = self.ask(seller="G9003", when="2025-05-14")  # G9003 got it on 1 July: no Finns kvar
+        self.assertEqual((refused.status_code, refused.get_json()["field"]), (400, "sale_date"))
+        self.assertFalse(db.SaleRequest.select().exists())
+
+    def test_a_change_meanwhile_is_a_conflict(self):
+        self.open_link()
+        with mock.patch.object(sale_request, "lock_individual_for_edit", side_effect=HerdTrackingConflict("Ändrad.")):
+            response = self.ask()
+        self.assertEqual(response.status_code, 409, response.get_json())
 
     def test_one_mail_when_the_report_tells_of_the_transfer(self):
         """#540 queues arsrapport.kop_godkant with the transfer: forsaljning.svar does not go too."""

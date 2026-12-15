@@ -634,7 +634,12 @@ describe("SaleRequestFromItem, genbanksansvarig on the item (#450)", () => {
       screen.getByRole("button", { name: "Godkänn försäljningen" }),
     );
     await waitFor(() =>
-      expect(approveSaleRequest).toHaveBeenCalledWith(7, "2026-06-01", "prod"),
+      expect(approveSaleRequest).toHaveBeenCalledWith(
+        7,
+        "2026-06-01",
+        "prod",
+        true, // in the seller's place (#542)
+      ),
     );
   });
 
@@ -702,7 +707,12 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
       screen.getByRole("button", { name: "Godkänn försäljningen" }),
     );
     await waitFor(() =>
-      expect(approveSaleRequest).toHaveBeenCalledWith(7, "2026-06-01", "prod"),
+      expect(approveSaleRequest).toHaveBeenCalledWith(
+        7,
+        "2026-06-01",
+        "prod",
+        true, // in the seller's place (#542)
+      ),
     );
   });
 

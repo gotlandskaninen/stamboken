@@ -37,6 +37,7 @@ from utils.database import (
     SaleProposal,
     YearlyReportRound,
 )
+from utils.herd_tracking import HerdTrackingError
 from utils.individual_number_v2 import RosterActionError
 from utils.legacy_compat import report_link_only
 from utils.matrikel import LinkError, resolve_own_membership
@@ -350,6 +351,8 @@ def purchase_request(herd, year):
         )
     except sale_request.SaleRequestError as exc:
         raise _request_refused(exc) from None
+    except HerdTrackingError as exc:  # the lock helper's 409: the rabbit's litter changed meanwhile
+        return problem(exc.status, exc.title, exc.detail)
     _count_send(access)
     return jsonify({"id": created.id, "escalated": sale_request.escalated(created)}), 201
 

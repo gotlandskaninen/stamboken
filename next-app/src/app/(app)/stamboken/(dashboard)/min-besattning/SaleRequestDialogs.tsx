@@ -230,7 +230,14 @@ export function AnswerSaleDialog({
             variant="contained"
             disabled={pending || !reason.trim()}
             onClick={() =>
-              answer(() => rejectSaleRequest(request.id, reason, env))
+              answer(() =>
+                rejectSaleRequest(
+                  request.id,
+                  reason,
+                  env,
+                  seller !== undefined,
+                ),
+              )
             }
           >
             Avvisa begäran
@@ -244,7 +251,14 @@ export function AnswerSaleDialog({
               variant="contained"
               disabled={pending || !date}
               onClick={() =>
-                answer(() => approveSaleRequest(request.id, date, env))
+                answer(() =>
+                  approveSaleRequest(
+                    request.id,
+                    date,
+                    env,
+                    seller !== undefined,
+                  ),
+                )
               }
             >
               Godkänn försäljningen

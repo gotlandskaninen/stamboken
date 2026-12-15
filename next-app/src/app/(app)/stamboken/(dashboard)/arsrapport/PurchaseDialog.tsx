@@ -409,6 +409,7 @@ function Body({
                 className={styles.field}
                 style={{ width: "100%", boxSizing: "border-box" }}
                 autoComplete="off"
+                readOnly={busy} // the lookup's answer is for the number it asked
                 value={number}
                 onChange={(e) => {
                   setNumber(e.target.value);
