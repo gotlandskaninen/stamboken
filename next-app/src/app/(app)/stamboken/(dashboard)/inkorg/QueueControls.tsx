@@ -26,6 +26,7 @@ function PersonSelect({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       aria-label={label}
+      data-tyck-till="ifyllt"
     >
       <option value="">{t("queueAssignment.choose")}</option>
       {people.map((p) => (

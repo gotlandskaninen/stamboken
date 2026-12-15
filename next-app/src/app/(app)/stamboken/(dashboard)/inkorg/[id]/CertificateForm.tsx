@@ -86,7 +86,11 @@ function TranscriptionNote({
             : "har skrivit av det."}
         {proposal && !note && <> {fill}</>}
       </p>
-      {note && <blockquote className={styles.senderNote}>{note}</blockquote>}
+      {note && (
+        <blockquote className={styles.senderNote} data-tyck-till="dolj">
+          {note}
+        </blockquote>
+      )}
       {proposal && note && <p>{fill}</p>}
       {compared?.same && <p>Samma i avskriften och bildtolkningen.</p>}
       {compared && !compared.same && (

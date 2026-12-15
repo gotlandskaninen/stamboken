@@ -62,6 +62,7 @@ function Thumb({ file }: { file: File }) {
     <img
       src={url}
       alt=""
+      data-tyck-till="dolj"
       className={styles.thumb}
       onError={() => setUrl(null)}
     />

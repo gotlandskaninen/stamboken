@@ -209,6 +209,7 @@ function CorrectionContent({
                 Besättning
                 <select
                   className="sb-input"
+                  data-tyck-till="ifyllt"
                   value={event.herd}
                   onChange={(e) => updateEvent(index, { herd: e.target.value })}
                 >

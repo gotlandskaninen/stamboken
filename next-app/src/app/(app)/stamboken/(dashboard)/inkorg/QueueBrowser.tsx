@@ -74,7 +74,11 @@ function QueueRow({
           {queueSubject(item, t)}
         </div>
         <div className={styles.rowMeta}>
-          {accountOrLink(item) || item.member_name || t("queue.unknownSender")}{" "}
+          <span data-tyck-till="dolj">
+            {accountOrLink(item) ||
+              item.member_name ||
+              t("queue.unknownSender")}
+          </span>{" "}
           ·{" "}
           {item.herd ? (
             <span className={styles.herdCode}>{item.herd}</span>

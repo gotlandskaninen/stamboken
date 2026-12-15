@@ -119,7 +119,7 @@ export function MailThread({ item, paneT }: MailProps) {
       }
     >
       {messages.map(({ id, label, subject, text, meta }) => (
-        <article key={id}>
+        <article key={id} data-tyck-till="dolj">
           <Heading className={paneT ? undefined : styles.cardTitle}>
             {label}
           </Heading>

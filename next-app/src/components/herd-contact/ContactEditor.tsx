@@ -371,6 +371,7 @@ export default function ContactEditor({
               <select
                 id="contact-person"
                 className="sb-input"
+                data-tyck-till="ifyllt"
                 value={form.sel}
                 onChange={(e) => pick(e.target.value)}
               >

@@ -160,7 +160,7 @@ export function CasePane({
         <h3>{t("queueDetail.about")}</h3>
         <dl className={styles.caseFacts}>
           <dt>{t("queueDetail.sender")}</dt>
-          <dd>
+          <dd data-tyck-till="dolj">
             {/* senderText shows item.sender's name first. */}
             {item.sender ? (
               <AccountRef person={item.sender} user={user} />
