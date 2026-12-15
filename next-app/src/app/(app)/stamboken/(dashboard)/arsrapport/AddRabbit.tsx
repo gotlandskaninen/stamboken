@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import type { Mode } from "@/lib/mode";
+import type { IndividualSearch } from "@/components/herd/IndividualAutocomplete";
 import {
   RegisterFromCertificate,
   type Lookup,
@@ -168,12 +169,14 @@ export function AddRabbitDialog({
   year,
   env,
   initialNumber,
+  search,
   onClose,
 }: {
   herd: string;
   year: number;
   env?: Mode; // undefined: the personal link
   initialNumber?: string;
+  search: IndividualSearch;
   /** On closing: the rabbits registered meanwhile, each with "var är kaninen nu". */
   onClose: (registered: [Registered, Where | null][]) => void;
 }) {
@@ -346,6 +349,13 @@ export function AddRabbitDialog({
     (number) => findRabbit(herd, year, number, env),
     [herd, year, env],
   );
+  const searchParents = React.useMemo(() => {
+    const bySex =
+      (sex: "female" | "male"): IndividualSearch =>
+      async (text) =>
+        (await search(text)).filter((item) => item.sex === sex);
+    return { mother: bySex("female"), father: bySex("male") };
+  }, [search]);
   const suggest = React.useCallback(
     (litterId: number) => suggestNumber(herd, year, litterId, env),
     [herd, year, env],
@@ -596,6 +606,7 @@ export function AddRabbitDialog({
               }}
               colors={colors}
               lookup={lookup}
+              searchParents={searchParents}
               suggest={suggest}
               onSave={save}
               canSave

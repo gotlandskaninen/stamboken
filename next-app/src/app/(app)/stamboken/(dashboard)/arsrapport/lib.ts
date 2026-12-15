@@ -100,6 +100,22 @@ export interface PurchaseSearchResult {
   >[];
 }
 
+export function individualItem(
+  item: PurchaseSearchResult["items"][number],
+): PaginatedIndividualItem {
+  return {
+    ...item,
+    color: null,
+    has_photo: false,
+    litter_size: null,
+    litter_size6w: null,
+    mother_number: null,
+    mother_name: null,
+    father_number: null,
+    father_name: null,
+  };
+}
+
 // The body of …/kop/begaran: a köpbegäran to `seller`, the herd the buyer was shown.
 export interface PurchaseRequestBody {
   number: string;
@@ -218,7 +234,7 @@ export type Mother = Father &
   ({ vantande: true; fran: string } | { vantande?: false });
 
 // The pickers' text: number, name and birth year (#541).
-export function parentLabel(p: Father): string {
+export function parentLabel(p: Father | PaginatedIndividualItem): string {
   const text = p.name ? `${p.number} – ${p.name}` : p.number;
   return p.birth_date ? `${text} (f. ${p.birth_date.slice(0, 4)})` : text;
 }

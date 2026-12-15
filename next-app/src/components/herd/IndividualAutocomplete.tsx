@@ -14,6 +14,10 @@ import {
 } from "@/redux/api/apiSlice";
 import { useDebounce } from "@/hooks/useDebounce";
 
+export type IndividualSearch = (
+  text: string,
+) => Promise<PaginatedIndividualItem[]>;
+
 interface IndividualAutocompleteProps {
   id?: string; // the input's id, for a label outside the field
   label: string;
@@ -28,14 +32,16 @@ interface IndividualAutocompleteProps {
   includeHistorical?: boolean;
   value: PaginatedIndividualItem | string | null;
   onChange: (value: PaginatedIndividualItem | null) => void;
-  search?: (text: string) => Promise<PaginatedIndividualItem[]>;
+  search?: IndividualSearch;
+  minChars?: number;
+  formatOptionLabel?: (item: PaginatedIndividualItem) => string;
   freeSolo?: boolean;
   onInputChange?: (text: string) => void;
   noOptionsText?: string;
   readOnly?: boolean;
   inputRef?: React.Ref<HTMLInputElement>;
   error?: boolean;
-  helperText?: string;
+  helperText?: React.ReactNode;
   required?: boolean;
 }
 
@@ -69,6 +75,8 @@ export function IndividualAutocomplete({
   value,
   onChange,
   search,
+  minChars = 3,
+  formatOptionLabel,
   freeSolo,
   onInputChange,
   noOptionsText,
@@ -81,31 +89,48 @@ export function IndividualAutocomplete({
   const [inputValue, setInputValue] = useState(
     typeof value === "string" ? value : "",
   );
-  const debouncedSearch = useDebounce(inputValue, 300);
+  const getOptionLabel = (option: PaginatedIndividualItem | string) => {
+    if (typeof option === "string") return option;
+    if (formatOptionLabel) return formatOptionLabel(option);
+    return freeSolo || !option.name
+      ? option.number
+      : `${option.number} – ${option.name}`;
+  };
+  const query =
+    search &&
+    minChars === 0 &&
+    value &&
+    typeof value !== "string" &&
+    inputValue === getOptionLabel(value)
+      ? ""
+      : inputValue;
+  const debouncedSearch = useDebounce(query, 300);
   const [open, setOpen] = useState(false);
   const [reply, setReply] = useState<{
+    search: typeof search;
     text: string;
     items: PaginatedIndividualItem[];
     failed?: boolean;
   } | null>(null);
-  const result = reply?.text === inputValue ? reply : null;
+  const result =
+    reply?.text === query && reply.search === search ? reply : null;
   const canSearch =
-    open && !readOnly && (!search || inputValue.trim().length >= 3);
+    open && !readOnly && (!search || query.trim().length >= minChars);
   useEffect(() => {
-    if (!search || !canSearch || inputValue !== debouncedSearch) return;
+    if (!search || !canSearch || query !== debouncedSearch) return;
     let current = true;
     search(debouncedSearch.trim()).then(
       (items) => {
-        if (current) setReply({ text: inputValue, items });
+        if (current) setReply({ search, text: query, items });
       },
       () => {
-        if (current) setReply({ text: inputValue, items: [], failed: true });
+        if (current) setReply({ search, text: query, items: [], failed: true });
       },
     );
     return () => {
       current = false;
     };
-  }, [search, canSearch, inputValue, debouncedSearch]);
+  }, [search, canSearch, query, debouncedSearch]);
 
   const { data, isFetching: fetchingIndividuals } = useFetchIndividualsQuery(
     {
@@ -137,12 +162,6 @@ export function IndividualAutocomplete({
     : noOptionsText;
   // MUI suppresses noOptionsText in freeSolo mode. Show it as field help when the search finishes.
   const showEmptyHelp = freeSolo && canSearch && !isFetching && !options.length;
-  const getOptionLabel = (option: PaginatedIndividualItem | string) => {
-    if (typeof option === "string") return option;
-    return freeSolo || !option.name
-      ? option.number
-      : `${option.number} – ${option.name}`;
-  };
 
   return (
     <Autocomplete<PaginatedIndividualItem, false, false, boolean>
@@ -195,13 +214,15 @@ export function IndividualAutocomplete({
                     option.status && option.status !== "active" ? 0.6 : 1,
                 }}
               >
-                {option.name || option.number}
+                {formatOptionLabel
+                  ? formatOptionLabel(option)
+                  : option.name || option.number}
               </Box>
               <Box
                 component="span"
                 sx={{ ml: 1, color: "text.secondary", fontSize: "0.8em" }}
               >
-                {option.number}
+                {!formatOptionLabel && option.number}
                 {!isOwnHerd && option.herd ? ` · ${option.herd}` : ""}
               </Box>
             </Box>

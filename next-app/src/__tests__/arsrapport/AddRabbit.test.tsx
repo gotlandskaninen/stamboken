@@ -33,6 +33,8 @@ import {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit";
 import { prepare } from "@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare";
 import { initialCertForm } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
+import { individualItem } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
+import type { IndividualSearch } from "@/components/herd/IndividualAutocomplete";
 import {
   findRabbit,
   getFormSetup,
@@ -48,6 +50,10 @@ const find = vi.mocked(findRabbit);
 const setup = vi.mocked(getFormSetup);
 const suggest = vi.mocked(suggestNumber);
 const prepared = vi.mocked(prepare);
+const search = vi.fn<IndividualSearch>(async () => []);
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchIndividualsQuery: () => ({ isFetching: false }),
+}));
 
 beforeEach(() => {
   localStorage.clear();
@@ -112,6 +118,7 @@ function open(
       year={2025}
       env={env}
       initialNumber={initialNumber}
+      search={search}
       onClose={onClose}
     />,
   );
@@ -530,6 +537,49 @@ describe("the draft in the browser", () => {
 });
 
 describe("the lookups", () => {
+  it.each([
+    [/^Mor\b/, /Kanel/, "G9001-2411", /Peppar/],
+    [/^Far\b/, /Peppar/, "G9001-2412", /Kanel/],
+  ] as const)(
+    "%s searches the report by sex and accepts a typed number",
+    async (label, name, number, other) => {
+      const common = { herd: "", status: "", birth_date: null };
+      search.mockResolvedValueOnce([
+        individualItem({
+          ...common,
+          number: "G9001-2411",
+          name: "Kanel",
+          sex: "female",
+        }),
+        individualItem({
+          ...common,
+          number: "G9001-2412",
+          name: "Peppar",
+          sex: "male",
+        }),
+      ]);
+      await opened();
+      const field = screen.getByRole("combobox", { name: label });
+      fireEvent.change(field, { target: { value: "G9001" } });
+      const option = await screen.findByRole("option", { name });
+      expect(search).toHaveBeenCalledWith("G9001");
+      expect(screen.queryByRole("option", { name: other })).toBeNull();
+      fireEvent.click(option);
+      expect(field).toHaveValue(number);
+      fireEvent.change(field, { target: { value: "G9001-2499" } });
+      fireEvent.blur(field);
+      expect(field).toHaveValue("G9001-2499");
+      await waitFor(() =>
+        expect(find).toHaveBeenCalledWith(
+          "G9001",
+          2025,
+          "G9001-2499",
+          undefined,
+        ),
+      );
+    },
+  );
+
   it("says Finns inte i Stamboken only when the rabbit does not exist", async () => {
     find.mockImplementation(async () => undefined); // a 401 or 403: nothing to say
     open();

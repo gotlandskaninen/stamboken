@@ -837,10 +837,8 @@ describe("ReportForm", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Lägg till kull" }));
     const dialog = screen.getByRole("dialog");
-    await within(dialog).findByRole("option", { name: "G9001-3" });
-    fireEvent.change(within(dialog).getByLabelText("Mor"), {
-      target: { value: "3" },
-    });
+    fireEvent.focus(within(dialog).getByRole("combobox", { name: "Mor" }));
+    fireEvent.click(await screen.findByRole("option", { name: "G9001-3" }));
     fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Far" }), {
       key: "ArrowDown",
     });

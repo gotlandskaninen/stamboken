@@ -34,6 +34,7 @@ import {
   refusalText,
   reportLinkPath,
   incompleteText,
+  individualItem,
   editClears,
   stockholmDay,
   toBody,
@@ -403,17 +404,7 @@ export function ReportForm({
         env,
       );
       if (!res.ok) throw new Error(res.problem.detail);
-      return res.data.items.map((item) => ({
-        ...item,
-        color: null,
-        has_photo: false,
-        litter_size: null,
-        litter_size6w: null,
-        mother_number: null,
-        mother_name: null,
-        father_number: null,
-        father_name: null,
-      }));
+      return res.data.items.map(individualItem);
     },
     [actions, herd.herd, year, env],
   );
@@ -3237,6 +3228,7 @@ export function ReportForm({
 
       {rabbitNumber !== null && (
         <AddRabbitDialog
+          search={searchPurchaseRabbits}
           herd={herd.herd}
           year={year}
           env={link ? undefined : env}

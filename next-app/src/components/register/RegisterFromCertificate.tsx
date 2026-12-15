@@ -13,6 +13,10 @@ import {
   PAPER_NUMBER,
 } from "@/components/herd/NumberConflictDialog";
 import { CoatChoice } from "@/components/herd/CoatChoice";
+import {
+  IndividualAutocomplete,
+  type IndividualSearch,
+} from "@/components/herd/IndividualAutocomplete";
 import type { NumberCheck } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import type { RegistryRabbit } from "@/app/(app)/stamboken/(dashboard)/inkorg/actions";
 import {
@@ -233,6 +237,7 @@ export function RegisterFromCertificate({
   where,
   onWhere,
   onAddParent,
+  searchParents,
   suggest,
   header,
   table,
@@ -260,6 +265,7 @@ export function RegisterFromCertificate({
   where?: Where | null;
   onWhere?: (where: Where) => void;
   onAddParent?: (parent: Parent, number: string) => void;
+  searchParents?: Record<Parent, IndividualSearch>;
   /** The individual number Stamboken would give a certificate of the litter, or null. */
   suggest?: (litterId: number) => Promise<string | null>;
   header?: React.ReactNode;
@@ -406,11 +412,26 @@ export function RegisterFromCertificate({
     required = true,
   ) => (
     <div className={styles.field}>
-      {text(key, label, {
-        required,
-        placeholder: "G1274-2512",
-        helperText: <RegistryHint rabbit={registry[key]} />,
-      })}
+      {key !== "individual" && searchParents ? (
+        <IndividualAutocomplete
+          label={label}
+          sex={key === "mother" ? "female" : "male"}
+          search={searchParents[key]}
+          freeSolo
+          required={required}
+          error={!!errors[key]}
+          helperText={errors[key] ?? <RegistryHint rabbit={registry[key]} />}
+          value={form[key]}
+          onInputChange={(value) => onChange(key, value)}
+          onChange={(item) => onChange(key, item?.number ?? "")}
+        />
+      ) : (
+        text(key, label, {
+          required,
+          placeholder: "G1274-2512",
+          helperText: <RegistryHint rabbit={registry[key]} />,
+        })
+      )}
       {key !== "individual" && registry[key] === null && onAddParent && (
         <button
           type="button"

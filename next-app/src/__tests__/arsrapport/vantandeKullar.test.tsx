@@ -17,6 +17,9 @@ import { submittedReport, view, waiting } from "./fixtures";
 import "@/i18n";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/redux/api/apiSlice", () => ({
+  useFetchIndividualsQuery: () => ({ isFetching: false }),
+}));
 afterEach(() => {
   cleanup();
   forgetTabWrites();
@@ -62,12 +65,11 @@ const actions = {
 it("shows the seller and explains the pending mother's litter before and after saving", async () => {
   render(<ReportForm env="demo" view={view()} actions={actions} />);
   fireEvent.click(screen.getByRole("button", { name: "Lägg till kull" }));
-  await screen.findByRole("option", {
-    name: "G9002-2411 – Kanel – väntar på överföring från G9002",
-  });
-  fireEvent.change(screen.getByLabelText("Mor"), {
-    target: { value: String(mother.id) },
-  });
+  fireEvent.focus(screen.getByRole("combobox", { name: "Mor" }));
+  const option = await screen.findByRole("option", { name: /Kanel/ });
+  expect(within(option).getByText("väntar på överföring")).toBeTruthy();
+  expect(within(option).getByText(/· G9002/)).toBeTruthy();
+  fireEvent.click(option);
   expect(
     screen.getByText(
       "Modern står inte i din besättning än. Kullen sparas och väntar tills köpet är registrerat. Sedan slutför du den här.",

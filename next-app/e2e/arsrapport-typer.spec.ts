@@ -453,12 +453,15 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Kaninens nummer").fill("M9003-2599");
     await dialog.getByRole("button", { name: "Fortsätt" }).click();
-    await dialog.getByLabel(/^Mor/).fill("M9003-2399");
+    const mother = dialog.getByRole("combobox", { name: /^Mor\b/ });
+    await mother.fill("M9003-2399");
     await expect(
       dialog.getByRole("button", { name: /^Lägg till modern/ }),
     ).toBeVisible();
-    const mor = (await dialog.getByLabel(/^Mor/).boundingBox())!;
-    const far = (await dialog.getByLabel(/^Far(?!-)/).boundingBox())!;
+    const mor = (await mother.boundingBox())!;
+    const far = (await dialog
+      .getByRole("combobox", { name: /^Far\b/ })
+      .boundingBox())!;
     expect(far.y).toBeCloseTo(mor.y, 0);
     expect(far.x).toBeGreaterThan(mor.x + mor.width);
     await page.keyboard.press("Escape");

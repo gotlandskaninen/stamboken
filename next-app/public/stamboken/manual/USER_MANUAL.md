@@ -1433,6 +1433,7 @@ Under listan:
   **Levande vid 6 veckor**. **Lägg till kull** lägger till en kull. En kull som lagts
   till utan antal vid sex veckor står som "(preliminärt)" med knappen **Bekräfta
   antalet**. Minst en kull krävs för stödet.
+  När du lägger till en kull eller registrerar en kanin i årsrapporten söker **Mor** och **Far** på individnummer eller namn medan du skriver.
   Har du köpt en hona som ännu inte står i din besättning kan du välja henne som **Mor**
   och spara kullen under **Kullar som väntar på modern**. Du kan skicka årsrapporten medan
   kullen väntar. När köpet har registrerats klickar du på **Slutför kullen**. Mor, far,
