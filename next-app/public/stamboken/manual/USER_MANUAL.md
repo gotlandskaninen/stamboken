@@ -1389,7 +1389,8 @@ Under listan kan delen **Äldre kaniner** stå. Där finns kaniner som står i d
 i Stamboken men inte har rapporterats sedan året före, och som är högst 8 år den 31
 december. Stamboken vet inte om de lever. Uppdatera dem gärna med **Finns kvar**, **Död**
 eller **Såld**, men du behöver inte: rapporten går att skicka ändå. **Död** och **Såld**
-kan anges med ett tidigare år än rapportåret.
+kan anges med ett tidigare år än rapportåret. Har du svarat av misstag, tryck **Ta bort
+svaret**.
 
 Under listan:
 

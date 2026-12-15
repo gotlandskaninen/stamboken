@@ -94,12 +94,18 @@ inskicket (`salda_direkt`), så kvittot räknar dem bland de sålda, och en defe
 ## Äldre kaniner (#541)
 
 `report_list` tar också med kaniner som klarar listans övriga villkor men inte har synts sedan året före
-(`_seen_since_year_before`), om de är högst 8 år den 31 december (`OLDER_YEARS`, samma gräns som genetikens
-`MAX_RABBIT_AGE_DAYS`). Deras rader har `frivillig: true`. Formuläret visar dem i delen Äldre kaniner, och
-Skicka kräver inget val för dem (`check`). Ett svar skrivs som för listans andra rader. Registerutdraget
-tar inte med dem, och pappersvägen markerar dem inte som ej angivna. Far- och morväljarna erbjuder också
-kaniner av den åldern och visar födelsedatumet. En försäljning av en sådan kanin kan anges från dess
-födelseår, som ett dödsfall.
+(`_seen_since_year_before`), om de är högst 8 år den 31 december (`OLDER_YEARS`, reglernas gräns;
+genetikens `MAX_RABBIT_AGE_DAYS` räknar 8 × 365 dagar och kan skilja en dag eller två). Deras rader har
+`frivillig: true`. Formuläret visar dem i delen Äldre kaniner, och Skicka kräver inget val för dem
+(`check`). Ett svar kan tas bort igen med Ta bort svaret, och det som skickas skrivs som för listans
+andra rader. Registerutdraget tar inte med dem, och pappersvägen markerar dem inte som ej angivna. Far-
+och morväljarna erbjuder också kaniner av den åldern och visar födelsedatumet.
+
+En försäljning av en sådan kanin kan anges från dess födelseår, som ett dödsfall, och registreras med
+Skicka, inte direkt i dialogen: en försäljning före rapportåret syns inte bland årets försäljningar.
+När rapporten har skrivit svaret vet registret mer om kaninen, och den står i listan, inte i delen, när
+rapporten visas eller ändras. Dialogen Såld erbjuder då fortfarande åren från födelsen. En ny kull är
+ett livstecken för föräldrarna, så formuläret läser om rapporten när en kull har sparats.
 
 ## Dödsfall
 

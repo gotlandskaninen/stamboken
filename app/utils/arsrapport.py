@@ -632,7 +632,7 @@ def _seen_since_year_before(year):
     )
 
 
-OLDER_YEARS = 8  # #541: the optional part's rabbits are at most this old on 31/12, as genetics' MAX_RABBIT_AGE_DAYS
+OLDER_YEARS = 8  # #541: the optional part's rabbits are at most this old on 31/12, the rules' age limit
 
 
 def _young_enough(year):
