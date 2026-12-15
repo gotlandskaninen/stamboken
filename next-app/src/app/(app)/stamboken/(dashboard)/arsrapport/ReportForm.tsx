@@ -3365,7 +3365,7 @@ function LitterAction({
   if (!open) return null;
   const born = `kullen född ${fmtDate(litter.birth_date)}`;
   return (
-    <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 8 }}>
+    <>
       {litter.state === "klar" &&
         canLitter &&
         button("Slutför kullen", () => onFinish(litter), `Slutför ${born}`)}
@@ -3378,7 +3378,7 @@ function LitterAction({
           () => onKit(litter),
           `Lämna en unges intyg, ${born}`,
         )}
-    </span>
+    </>
   );
 }
 
