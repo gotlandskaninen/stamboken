@@ -206,7 +206,7 @@ def post_herd_tracking_correction(number):
     actor = _actor()
     try:
         ht.correct_herd_tracking(
-            individual, actor, body.get("operation_id"), void_ids, events, reason=body.get("reason")
+            individual, actor, body.get("operation_id"), void_ids, events, reason=body.get("reason"), notify=True
         )
     except ht.HerdTrackingError as exc:
         return _error(exc)

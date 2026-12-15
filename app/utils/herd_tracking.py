@@ -596,6 +596,7 @@ def record_herd_tracking(
     new_sale=True,
     no_proof_reason=None,
     buyer_stored=False,
+    notify=False,
 ):
     """
     The central writer. Locks the individual, re-reads its
@@ -605,6 +606,8 @@ def record_herd_tracking(
     association as buyer_contact_fields reads it, stored with the row in the same transaction. `holder_contact` (a
     BuyerContact id) links a buyer kept across Dra tillbaka instead (K1): one no active row holds, whose purge_at goes
     back to five years from the sale; only utils.arsrapport passes it, once it has checked where the buyer came from.
+    `notify` (#540) lets a TRANSFER tell a buyer whose report is in already; only a user's route sets it, never a
+    script or a bulk fix.
     """
     if kind not in WRITER_KINDS:
         raise HerdTrackingInvalid(f"Okänd händelsetyp: {kind!r}.")
@@ -715,7 +718,16 @@ def record_herd_tracking(
         if contact_fields and contact is not None and contact.id != holder_contact:
             queue_buyer_mails(contact, row)
         _assert_no_new_violations(ind, before, before + [row])
+        if notify and kind == "TRANSFER":
+            _queue_purchase_mail(row, user)
     return row
+
+
+def _queue_purchase_mail(row, user):
+    """#540: tell the receiving herd in the writer's transaction (utils.arsrapport imports this module)."""
+    from utils import arsrapport  # pylint: disable=import-outside-toplevel
+
+    arsrapport.queue_kop_besked(row, user)
 
 
 BIRTH_HERD_CHANGED_REASON = "Ersatt: ändrad ursprungsbesättning"
@@ -1239,7 +1251,7 @@ def _refuse_buyerless_sales_outside(parsed, pairs):
             raise HerdTrackingInvalid(f"Händelse {index + 1}: en försäljning utanför föreningen: {hint}.")
 
 
-def correct_herd_tracking(individual, user, operation_id, void_ids, events, reason=None):
+def correct_herd_tracking(individual, user, operation_id, void_ids, events, reason=None, notify=False):
     """
     Privileged correction: void `void_ids` and write `events` in the given
     order WITHOUT the "date >= latest" rule; refuses a date that has other active
@@ -1343,6 +1355,13 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                 _set_buyer_sale_date(carried[index], event["date"], born_on(ind))
             written.append(row)
             current.append(row)
+            # #540: only a new move into the herd tells; a changed date or note of a row that told already does not
+            if (
+                notify
+                and event["kind"] == "TRANSFER"
+                and not any(by_id[v].kind == "TRANSFER" and by_id[v].herd_id == row.herd_id for v in void_ids)
+            ):
+                _queue_purchase_mail(row, user)
         # Admin only (rolled back). An event's herd is in the origin genebank, but the holder before it may
         # not be: its reason is the row's note.
         if not user.is_admin and _moves_across_genebanks(ind, before, current):

@@ -103,6 +103,11 @@ class ProposalApiTest(ArsrapportTest):
         self.login(who)
         return self.client.post(f"/api/v2/arsrapport/forslag/{proposal.id}/{action}", json=body)
 
+    def stamp(self, rabbit):
+        """The rabbit's latest transfer row was written at the faked day, not at the real now (created_at is real)."""
+        row = rows(rabbit, "TRANSFER")[-1]
+        db.HerdTracking.update(created_at=arsrapport.now()).where(db.HerdTracking.id == row.id).execute()
+
     def flags(self, herd="G9001"):
         self.login("man")
         response = self.client.get(f"/api/v2/arsrapport/2025/status?genebank_id={self.gotland.id}")
@@ -340,6 +345,7 @@ class ProposalApiTest(ArsrapportTest):
         proposal = self.first(self.sald(self.a, "G9002", 2025, 10, 31))
         self.day(1)
         self.assertEqual(self.decide(proposal, "godkann").status_code, 200)
+        self.stamp(self.a)
         self.assertEqual(self.flags("G9002")["kopt_efter_inskick"], 1)
         (row,) = mails("arsrapport.kop_godkant")
         self.assertEqual(
@@ -492,12 +498,14 @@ class ProposalApiTest(ArsrapportTest):
     def test_bought_back_rabbit_is_not_answered_by_its_older_sale(self):  # Codex round 2: A to B, and back to A
         code = report_code.issue_code(self.g9002, self.round_, self.buyer_member, now=arsrapport.now())
         self.assertEqual(self.decide(self.first(), "godkann").status_code, 200)  # a to G9002 on 3 October
+        self.stamp(self.a)
         self.day(1)
         (y,) = self.rabbits(self.g9002, 1)
         self.send(self.sald(self.a, "G9001", 2025, 11, 5), self.kvar(y, vikt=2.8), herd=self.g9002, code=code)
         (back,) = [p for p in proposals(self.a) if p.state == "foreslagen"]
         self.day(2)
         self.assertEqual(self.decide(back, "godkann").status_code, 200)  # and back to G9001 on 5 November
+        self.stamp(self.a)
         self.assertEqual(self.latest()[str(self.a.id)]["val"], "sald")  # still the October sale
         self.assertEqual(self.flags("G9001")["kopt_efter_inskick"], 1)
         self.day(3)  # G9001 answers for a again: Finns kvar, after the approval

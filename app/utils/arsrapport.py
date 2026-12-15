@@ -1616,8 +1616,8 @@ def _sale_flags(round_, reports):
     """
     The status view's sale flags per herd, from the submitted `reports` (herd id -> report) in three queries: pending
     proposals (5.14), the rabbits a rejection left to choose again, which its submission stores without a choice
-    (FB3), and approved sales on or before 31/12 into a herd whose report does not answer them yet (FB4,
-    _answers_purchase). Each submission holds every rabbit chosen so far, and a rejection's copies the latest, so
+    (FB3), and the moves into a herd of the round's year whose report does not answer them yet (FB4, #540,
+    _purchases, _answers_purchase). Each submission holds every rabbit chosen so far, and a rejection's copies the latest, so
     only the buyer's own choice for the rabbit answers it (P3).
     """
     herd_of = {report.id: herd_id for herd_id, report in reports.items()}
@@ -1627,20 +1627,9 @@ def _sale_flags(round_, reports):
         )
     )
     waiting = Counter(herd_of[p.report_id] for p in open_ if p.state == "foreslagen")
-    approved = list(
-        SaleProposal.select(
-            SaleProposal.to_herd, SaleProposal.individual, SaleProposal.sale_date, SaleProposal.decided_at
-        )
-        .join(YearlyHerdReport)
-        .where(
-            YearlyHerdReport.round == round_.id,
-            SaleProposal.state == "godkand",
-            SaleProposal.sale_date <= date(round_.report_year, 12, 31),
-            SaleProposal.to_herd.in_(list(reports)),
-        )
-    )
+    purchases = _purchases(round_, reports)
     rejected = {p.report_id for p in open_ if p.state == "avvisad"}
-    wanted = sorted(rejected | {reports[p.to_herd_id].id for p in approved})
+    wanted = sorted(rejected | {reports[p.herd_id].id for p in purchases})
     history = {}  # report id -> [(created_at, rabbits)], in the order written
     for submission in (
         YearlyReportSubmission.select(
@@ -1658,10 +1647,49 @@ def _sale_flags(round_, reports):
         for report_id, rabbits in latest.items()
         if report_id in rejected
     }
-    bought = Counter(
-        p.to_herd_id for p in approved if not _answers_purchase(p, history.get(reports[p.to_herd_id].id, []))
-    )
+    bought = Counter(p.herd_id for p in purchases if not _answers_purchase(p, history.get(reports[p.herd_id].id, [])))
     return waiting, again, bought
+
+
+def _purchases(round_, reports):
+    """
+    #540: the moves into the herds of `reports` that the round's year has: active TRANSFER rows dated in it, but not
+    a rabbit that went on to another herd or was unpromoted since. A sale proposal's approval is one of them.
+    """
+    first, last = date(round_.report_year, 1, 1), date(round_.report_year, 12, 31)
+    rows = list(
+        HerdTracking.select(
+            HerdTracking.id,
+            HerdTracking.herd,
+            HerdTracking.individual,
+            HerdTracking.herd_tracking_date,
+            HerdTracking.created_at,
+        )
+        .join(Individual)
+        .where(
+            HerdTracking.kind == "TRANSFER",
+            HerdTracking.herd.in_(list(reports)),
+            HerdTracking.herd_tracking_date.between(first, last),
+            ht_not_voided(),
+            ~Individual.voided,
+        )
+    )
+    if not rows:
+        return []
+    later = {}
+    for move in (
+        HerdTracking.select(HerdTracking.id, HerdTracking.individual, HerdTracking.herd, HerdTracking.from_herd)
+        .where(
+            HerdTracking.individual.in_({r.individual_id for r in rows}),
+            HerdTracking.kind.in_(("TRANSFER", "CORRECTION")),
+            HerdTracking.herd_tracking_date <= last,
+            ht_not_voided(),
+        )
+        .order_by(HerdTracking.id)
+    ):
+        later.setdefault(move.individual_id, []).append(move)
+    # a later row of the rabbit that leaves the herd (a resale, or a correction into another herd)
+    return [r for r in rows if not any(m.id > r.id and m.herd_id != r.herd_id for m in later.get(r.individual_id, ()))]
 
 
 def _answers_purchase(purchase, history):
@@ -1680,10 +1708,12 @@ def _answers_purchase(purchase, history):
         if not isinstance(rabbits.get(key), dict) or _entry(key, rabbits[key]) != entry:
             break
         written = at
-    if purchase.decided_at is not None and written <= purchase.decided_at:
+    if written <= purchase.created_at:
         return False
     when = entry.dod or entry.sald
-    return entry.val == "kvar" or partial_date(when["ar"], when["manad"], when["dag"], today()) >= purchase.sale_date
+    return entry.val == "kvar" or partial_date(when["ar"], when["manad"], when["dag"], today()) >= coerce_date(
+        purchase.herd_tracking_date
+    )
 
 
 def _reminder_json(row):
@@ -4625,12 +4655,54 @@ def _forsaljning_avvisad(params):
 
 @mail_kind("arsrapport.kop_godkant", priority=1, category="T")
 def _kop_godkant(params):
-    """FB4, to the buyer herd's main member: a sale on or before 31/12 was approved after the buyer's report came in."""
-    proposal = SaleProposal.get_or_none(SaleProposal.id == params["proposal_id"])
-    if proposal is None or proposal.state != "godkand":
+    """
+    FB4/#540, to the buyer herd's main member: a move into the herd dated on or before 31/12 was registered after its
+    report came in. None when the row is voided, the rabbit has moved on or been unpromoted since, or a mail for the
+    rabbit and the report has gone already (a voided row and a new one are two rows with their own key).
+    """
+    row = HerdTracking.get_or_none(HerdTracking.id == params["herd_tracking_id"])
+    if row is None or row.voided_at is not None or row.individual.voided:
         return None
-    no_day = dayless(proposal.submission.data, proposal.individual_id, "sald")
-    return {"number": proposal.individual.number, "datum": sv_date(proposal.sale_date, month_only=no_day)}
+    holder = (
+        HerdTracking.select(HerdTracking.herd)
+        .where(
+            HerdTracking.individual == row.individual_id,
+            HerdTracking.kind.in_(("BIRTH", "TRANSFER", "CORRECTION")),
+            ht_not_voided(),
+        )
+        .order_by(*ht_order_desc())
+        .first()
+    )
+    if holder is None or holder.herd_id != row.herd_id:
+        return None
+    sent = MailMessage.select(MailMessage.params).where(
+        MailMessage.kind == "arsrapport.kop_godkant",
+        MailMessage.status == "sent",
+        MailMessage.params.contains({"individual_id": row.individual_id, "report_id": params["report_id"]}),
+    )
+    if any(p.params["herd_tracking_id"] != row.id for p in sent):
+        return None
+    no_day = str(row.operation_id) in month_only([row.operation_id])
+    return {
+        "number": row.individual.number,
+        "datum": sv_date(coerce_date(row.herd_tracking_date), month_only=no_day),
+    }
+
+
+def queue_kop_besked(row, user):
+    """
+    #540: a TRANSFER row (the writer's transaction, only from a user's route) into a herd whose report is in, dated
+    in the round's year, while the round is open. Not when the report is a paper form: it has no link to change it
+    with, and the status view's flag tells the genebank manager. One mail per row; the build skips a second one.
+    """
+    when = coerce_date(row.herd_tracking_date)
+    round_ = YearlyReportRound.get_or_none(YearlyReportRound.report_year == when.year)
+    herd = row.herd
+    report = current_report(herd, round_) if round_ is not None else None
+    if report is None or report.source == "paper" or not round_open(round_, herd.genebank_id, today()):
+        return
+    params = {"herd_tracking_id": row.id, "individual_id": row.individual_id, "report_id": report.id}
+    _mail("arsrapport.kop_godkant", herd, user, params, ("herd_tracking", row.id))
 
 
 def stale_link_retry(key, herd, round_):
