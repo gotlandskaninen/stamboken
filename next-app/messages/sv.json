@@ -291,6 +291,13 @@
   },
   "individual": {
     "registration": {
+      "correctTitle": "Rätta registreringen",
+      "saveCorrection": "Spara rättelsen",
+      "litter": "Kull",
+      "loadFailed": "Registreringen kunde inte hämtas. Försök igen.",
+      "saveFailed": "Rättelsen kunde inte sparas. Försök igen.",
+      "changed": "Registreringen har ändrats. Ladda om sidan.",
+      "previewFailed": "Rättelsen kunde inte provas just nu.",
       "title": "Registreringen",
       "until": "Registrerade du fel? Du kan ångra eller rätta till och med {{datum}}.",
       "withReason": "Du kan ångra eller rätta registreringen om du anger en anledning.",

@@ -64,6 +64,7 @@ async function call<T>(
   method: string,
   env: Mode | undefined,
   body?: unknown,
+  refreshConflict = true,
 ): Promise<ActionResult<T>> {
   const refresh = () => {
     if (method === "GET") return;
@@ -84,7 +85,7 @@ async function call<T>(
   } catch (e) {
     if (e instanceof ApiError) {
       // Someone else changed the item: the view must show how it stands now.
-      if (e.status === 409) refresh();
+      if (e.status === 409 && refreshConflict) refresh();
       return {
         ok: false,
         problem: {
@@ -309,6 +310,50 @@ export async function saveCertificate(
   );
 }
 
+// Keep the identity from the confirmation: the same document can be saved on a different rabbit after an undo.
+export async function undoDocument(
+  itemId: number,
+  doc: { id: number; individual_id: number; number: string; reason?: string },
+  env: Mode,
+) {
+  const { id, ...body } = doc;
+  if (!isId(itemId) || !isId(id)) return refused("Ogiltigt dokument.");
+  return call<DocResult>(
+    itemId,
+    `/${itemId}/dokument/${id}/angra`,
+    "POST",
+    env,
+    body,
+    false, // Keep the open form and its refusal, even if another tab changed the document.
+  );
+}
+
+export async function correctDocument(
+  itemId: number,
+  docId: number,
+  body: Record<string, unknown>,
+  env: Mode,
+) {
+  if (!isId(itemId) || !isId(docId)) return refused("Ogiltigt dokument.");
+  return call<DocResult>(
+    itemId,
+    `/${itemId}/dokument/${docId}/ratta`,
+    "POST",
+    env,
+    body,
+    false, // Keep the open form and its refusal, even if another tab changed the document.
+  );
+}
+
+export async function tryCorrect(
+  itemId: number,
+  docId: number,
+  body: Record<string, unknown>,
+  env: Mode,
+) {
+  return trialDocument(itemId, docId, body, env, "provratta");
+}
+
 /**
  * What Spara would write (…/provspara): the save run with this payload and
  * rolled back. A read, so nothing is revalidated; null when it could not be had.
@@ -318,12 +363,22 @@ export async function trySave(
   doc: number,
   payload: Record<string, unknown>,
   env: Mode,
+) {
+  return trialDocument(id, doc, payload, env, "provspara");
+}
+
+async function trialDocument(
+  id: number,
+  doc: number,
+  payload: Record<string, unknown>,
+  env: Mode,
+  action: "provspara" | "provratta",
 ): Promise<TrialSave | null> {
   if (!isId(id) || !isId(doc) || typeof payload !== "object" || !payload)
     return null;
   try {
     return await fetchApi<TrialSave>(
-      `/v2/inkorg/${id}/dokument/${doc}/provspara`,
+      `/v2/inkorg/${id}/dokument/${doc}/${action}`,
       { method: "POST", expectedMode: env, body: JSON.stringify(payload) },
     );
   } catch {

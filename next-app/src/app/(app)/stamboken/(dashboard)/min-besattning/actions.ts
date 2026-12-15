@@ -1,6 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
+import type {
+  CorrectionValues,
+  RegistrationStatus,
+} from "@/components/individual/RegistrationBox";
 import type { Mode } from "@/lib/mode";
 import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 
@@ -342,6 +346,7 @@ export async function checkIndividualNumber(
     | { mother: string; father: string; birth_date: string }
   ) & {
     paper_number: string;
+    individual_id?: number;
     paper_certificate?: string;
     /** A row of the litter list: Stamboken's number is that row's */
     bunny_id?: number;
@@ -384,6 +389,72 @@ export async function uploadCertificatePhoto(
     console.error("uploadCertificatePhoto failed:", e);
     return { success: false, error: "unexpected_error" };
   }
+}
+
+export type CorrectionBody = {
+  shown: CorrectionValues;
+  values: CorrectionValues & {
+    resolution?: NumberResolution;
+    expected_number?: string;
+  };
+  reason?: string;
+};
+
+export async function correctRegistration(
+  individualId: number,
+  body: CorrectionBody,
+  env: Mode,
+) {
+  try {
+    const { individual } = await fetchApi<{ individual: { number: string } }>(
+      `/v2/individual/${individualId}/correct-registration`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+        expectedMode: env,
+        timeout: 60000,
+      },
+    );
+    for (const number of new Set([body.shown.number, individual.number])) {
+      revalidatePath(`/stamboken/individ/${encodeURIComponent(number)}`);
+    }
+    revalidatePath("/stamboken/min-besattning");
+    return { success: true as const, number: individual.number };
+  } catch (e) {
+    return {
+      success: false as const,
+      error: e instanceof ApiError ? e.detail : "unexpected_error",
+      numberCheck: e instanceof ApiError ? numberConflict(e) : undefined,
+    };
+  }
+}
+
+export async function getCorrectionLitters(herd: string, env: Mode) {
+  const { breedings } = await fetchApi<{ breedings: Breeding[] }>(
+    `/breeding/${encodeURIComponent(herd)}`,
+    { expectedMode: env },
+  );
+  return breedings
+    .filter((b) => b.birth_date)
+    .map((b) => ({
+      id: b.id,
+      mother: b.mother,
+      father: b.father,
+      birth_date: b.birth_date,
+      litter_number:
+        typeof b.litter_number === "number" ? b.litter_number : null,
+      litter_size: typeof b.litter_size === "number" ? b.litter_size : null,
+      litter_size6w:
+        typeof b.litter_size6w === "number" && !b.litter_size6w_preliminary
+          ? b.litter_size6w
+          : null,
+    }));
+}
+
+export async function getReceiptRegistration(id: number, env: Mode) {
+  return fetchApi<RegistrationStatus>(`/v2/individual/${id}/registration`, {
+    expectedMode: env,
+  });
 }
 
 export async function registerIndividual(
@@ -531,6 +602,7 @@ export async function suggestIndividualNumber(
   litter: number | { mother: string; father: string; birth_date: string },
   /** Chosen in "Är det årets första kull?" (#513): the suggestion for that litter number */
   litterNumber?: number,
+  individualId?: number,
 ): Promise<
   | { success: true; data: IndividualNumberSuggestion }
   | {
@@ -544,6 +616,7 @@ export async function suggestIndividualNumber(
     typeof litter === "number"
       ? new URLSearchParams({ breeding_id: String(litter) })
       : new URLSearchParams(litter);
+  if (individualId != null) query.set("individual_id", String(individualId));
   if (litterNumber != null) query.set("litter_number", String(litterNumber));
   try {
     const result = await fetchApi<IndividualNumberSuggestion>(

@@ -291,6 +291,13 @@
   },
   "individual": {
     "registration": {
+      "correctTitle": "Correct the registration",
+      "saveCorrection": "Save correction",
+      "litter": "Litter",
+      "loadFailed": "The registration could not be loaded. Try again.",
+      "saveFailed": "The correction could not be saved. Try again.",
+      "changed": "The registration has changed. Reload the page.",
+      "previewFailed": "The correction could not be checked just now.",
       "title": "Registration",
       "until": "Made a mistake? You can undo or correct the registration up to and including {{datum}}.",
       "withReason": "You can undo or correct the registration if you give a reason.",

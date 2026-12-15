@@ -1,4 +1,5 @@
 import "@/i18n";
+import { clickInAct } from "../breeding/clickInAct";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -20,6 +21,7 @@ const actions = vi.hoisted(() => ({
   removeCopy: vi.fn(),
   takeItem: vi.fn(),
   undoAssignment: vi.fn(),
+  undoDocument: vi.fn(),
   updateDocument: vi.fn(),
   waitForParent: vi.fn(),
 }));
@@ -121,6 +123,12 @@ vi.mock(
     CertificateForm: certificateForm,
   }),
 );
+
+vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  getCorrectionLitters: vi.fn(async () => [
+    { id: 4, birth_date: "2026-03-01" },
+  ]),
+}));
 
 import { WorkView } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/WorkView";
 import type { MaskLayer } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer";
@@ -1952,4 +1960,79 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
       "/stamboken/arsrapport/status/2025?genebank_id=1",
     );
   });
+});
+
+describe("the registration on a finished certificate", () => {
+  const registration = {
+    individual_id: 7,
+    values: {
+      number: "G9001-2512",
+      position: 2,
+      breeding_id: 4,
+      bunny_id: 4,
+      litter_size: 2,
+      litter_size6w: 2,
+      name: null,
+      sex: "male",
+      color: "svart",
+      color_note: null,
+      eye_color: null,
+      claw_color: null,
+      belly_color: null,
+      hair_notes: null,
+      rex: false,
+      certificate_type: "paper" as const,
+      paper_number: "G9001-2512",
+      paper_certificate: "SYN-123",
+    },
+  };
+  const finished = { ...doc({ status: "klar" }), registration };
+  it("offers both actions to the assigned handler, including on a closed item", async () => {
+    render(view(item({ state: "klar", documents: [finished] })));
+    expect(
+      screen.getByRole("button", { name: "Ångra och rätta" }),
+    ).toBeEnabled();
+    await clickInAct("Ångra");
+    expect(screen.getByRole("dialog")).toHaveTextContent("G9001-2512");
+    expect(actions.undoDocument).not.toHaveBeenCalled();
+    actions.undoDocument.mockResolvedValue(ok(doc({ status: "ny" })));
+    await clickInAct("Ångra");
+    expect(actions.undoDocument).toHaveBeenCalledWith(
+      12,
+      expect.objectContaining({
+        id: 31,
+        individual_id: 7,
+        number: "G9001-2512",
+      }),
+      "prod",
+    );
+  });
+  it("opens the certificate form for the finished document beside its photo", async () => {
+    render(view(item({ state: "klar", documents: [finished] })));
+    await clickInAct("Ångra och rätta");
+    expect(certificateForm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        itemId: 12,
+        doc: finished,
+        correct: expect.objectContaining({
+          individualId: 7,
+          values: registration.values,
+        }),
+      }),
+      undefined,
+    );
+    expect(screen.getByTestId("rotation")).toBeVisible();
+  });
+  it.each([
+    item({ assigned_to: other, documents: [finished] }),
+    item({ documents: [doc({ status: "klar" })] }),
+    item({ documents: [{ ...finished, status: "avfardad" }] }),
+  ])(
+    "hides both actions without a correctable finished registration held by this handler",
+    (i) => {
+      render(view(i));
+      for (const name of ["Ångra", "Ångra och rätta"])
+        expect(screen.queryByRole("button", { name })).toBeNull();
+    },
+  );
 });

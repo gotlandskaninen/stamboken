@@ -285,10 +285,18 @@
     "alreadyRegistered": "Paarung bereits registriert",
     "forbidden": "Keine Berechtigung",
     "notLoggedIn": "Nicht angemeldet",
-    "birthAlreadyRegistered": "Geburt bereits registriert"
+    "birthAlreadyRegistered": "Geburt bereits registriert",
+    "litterChip": "Wurf {{number}}"
   },
   "individual": {
     "registration": {
+      "correctTitle": "Registrierung berichtigen",
+      "saveCorrection": "Berichtigung speichern",
+      "litter": "Wurf",
+      "loadFailed": "Die Registrierung konnte nicht geladen werden. Bitte erneut versuchen.",
+      "saveFailed": "Die Berichtigung konnte nicht gespeichert werden. Bitte erneut versuchen.",
+      "changed": "Die Registrierung wurde geändert. Bitte die Seite neu laden.",
+      "previewFailed": "Die Berichtigung konnte gerade nicht geprüft werden.",
       "title": "Registrierung",
       "until": "Ist bei der Registrierung ein Fehler passiert? Bis einschließlich {{datum}} kannst du sie rückgängig machen oder korrigieren.",
       "withReason": "Du kannst die Registrierung rückgängig machen oder korrigieren, wenn du einen Grund angibst.",

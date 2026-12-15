@@ -15,6 +15,7 @@ import {
   removeCopy,
   takeItem,
   updateDocument,
+  undoDocument,
   waitForParent,
   type ActionResult,
 } from "../actions";
@@ -70,6 +71,12 @@ import {
   SaleRequestFromItem,
 } from "./SaleRequestFromItem";
 import { ChooseHerd } from "./ChooseHerd";
+import { UndoRegistrationDialog } from "@/components/individual/UndoRegistrationDialog";
+import type { CorrectionValues } from "@/components/individual/RegistrationBox";
+import {
+  openRegistrationCorrection,
+  type RegistrationCorrection,
+} from "@/components/herd/RegisterRabbitDialog";
 import { CertificateForm } from "./CertificateForm";
 import {
   ItemMails,
@@ -205,7 +212,11 @@ export function WorkView({
   noRole?: boolean;
   /** The years of the form entry link; none leaves it out. */
   reportYears?: number[];
-  item: InboxDetail;
+  item: Omit<InboxDetail, "documents"> & {
+    documents: (InboxDocument & {
+      registration?: { individual_id: number; values: CorrectionValues };
+    })[];
+  };
   user: QueueUser;
   colors: string[];
   /** An item without a genebank: each genebank's colours by its letter (CertificateForm). */
@@ -243,6 +254,39 @@ export function WorkView({
   const [asking, setAsking] = useState<ItemAction | null>(null);
   const [answer, setAnswer] = useState("");
 
+  const registration =
+    !noRole &&
+    item.assigned_to?.id === user.id &&
+    doc?.status === "klar" &&
+    doc.doc_type === "intyg"
+      ? doc.registration
+      : undefined;
+  const [correction, setCorrection] = useState<{
+    docId: number;
+    form: RegistrationCorrection;
+  } | null>(null);
+  const [undoing, setUndoing] = useState<typeof registration>();
+  const [undoNeedsReason, setUndoNeedsReason] = useState(false);
+  const openCorrection = () => {
+    if (!registration || !doc) return;
+    const { individual_id, values } = registration;
+    start(async () => {
+      setError(null);
+      try {
+        setCorrection({
+          docId: doc.id,
+          form: await openRegistrationCorrection(
+            individual_id,
+            values,
+            false,
+            mode,
+          ),
+        });
+      } catch {
+        setError(t("individual.registration.loadFailed"));
+      }
+    });
+  };
   // The photo and masking state of the selected document, reset when it or its step changes.
   // "Gör om maskningen": the editor on a finished document that has a copy.
   const [redo, setRedo] = useState(false);
@@ -335,6 +379,9 @@ export function WorkView({
   });
   if (step !== shownStep) {
     setShownStep(step);
+    setCorrection(null);
+    setUndoing(undefined);
+    setUndoNeedsReason(false);
     setRotation(doc?.rotation ?? 0);
     setRects(doc ? initialRects(doc) : []);
     setCopyFrame(doc ? initialFrame(doc) : null);
@@ -531,7 +578,7 @@ export function WorkView({
           här genbanken.
         </p>
       )}
-      {error && (
+      {error && !undoing && (
         <p role="alert" className={styles.error}>
           {error}
         </p>
@@ -1124,6 +1171,22 @@ export function WorkView({
                 )
               }
             />
+          ) : registration && correction?.docId === doc.id ? (
+            <CertificateForm
+              key={doc.id}
+              itemId={item.id}
+              doc={doc}
+              colors={colors}
+              colorsByLetter={colorsByLetter}
+              canSave
+              correct={correction.form}
+              optionalReason={manages(user, item.genebank_id)}
+              onSkip={() => setCorrection(null)}
+              onSaved={(d) => {
+                setCorrection(null);
+                advance(d);
+              }}
+            />
           ) : (doc.status === "klar" || doc.status === "avfardad") &&
             !masking ? (
             <div className={styles.card}>
@@ -1152,6 +1215,73 @@ export function WorkView({
                 >
                   Nästa dokument
                 </button>
+                {registration && (
+                  <>
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn-secondary"
+                      disabled={pending}
+                      onClick={() => {
+                        setError(null);
+                        setUndoNeedsReason(false);
+                        setUndoing(registration);
+                      }}
+                    >
+                      {t("individual.registration.undo")}
+                    </button>
+                    <button
+                      type="button"
+                      className="sb-btn sb-btn-secondary"
+                      disabled={pending}
+                      onClick={openCorrection}
+                    >
+                      {t("individual.registration.correct")}
+                    </button>
+                  </>
+                )}
+                {undoing && (
+                  <UndoRegistrationDialog
+                    open
+                    number={undoing.values.number}
+                    status={{
+                      values: undoing.values,
+                      can_undo: true,
+                      can_correct: true,
+                      until: null,
+                      blocked: null,
+                      needs_reason: undoNeedsReason,
+                    }}
+                    busy={pending}
+                    error={error}
+                    onClose={() => {
+                      setUndoing(undefined);
+                      setError(null);
+                    }}
+                    onConfirm={(reason) =>
+                      start(async () => {
+                        const result = await undoDocument(
+                          item.id,
+                          {
+                            id: doc.id,
+                            individual_id: undoing.individual_id,
+                            number: undoing.values.number,
+                            reason,
+                          },
+                          mode,
+                        );
+                        if (result.ok) {
+                          setUndoing(undefined);
+                          setError(null);
+                          setSelectedId(doc.id);
+                        } else {
+                          setError(result.problem.detail);
+                          if (result.problem.detail === "Ange en anledning.")
+                            setUndoNeedsReason(true);
+                        }
+                      })
+                    }
+                  />
+                )}
                 {doc.doc_type === "intyg" && doc.has_copy && mayMask && (
                   <button
                     type="button"

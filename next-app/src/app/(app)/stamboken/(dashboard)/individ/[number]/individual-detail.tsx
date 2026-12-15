@@ -42,6 +42,11 @@ import { PhotoUpload } from "@/components/individual/PhotoUpload";
 import { IdentitySection } from "@/components/individual/IdentitySection";
 import { PedigreeSection } from "@/components/individual/PedigreeSection";
 import { HealthSection } from "@/components/individual/HealthSection";
+import {
+  RegisterRabbitDialog,
+  type RegistrationCorrection,
+  openRegistrationCorrection,
+} from "@/components/herd/RegisterRabbitDialog";
 import { HerdHistorySection } from "@/components/individual/HerdHistorySection";
 import {
   RegistrationBox,
@@ -323,6 +328,27 @@ export function IndividualDetail({
   // A draft from before drafts carried the environment is not restored in either.
   const draftKey = `${mode}-${individual.number || ""}`;
   const undoableSale = latestUndoableSale(history);
+  const [registrationCorrection, setRegistrationCorrection] =
+    React.useState<RegistrationCorrection | null>(null);
+  const openRegistration = () => {
+    const values = registration?.values;
+    const id = individual.id;
+    if (!values || id == null) return;
+    startTransition(async () => {
+      try {
+        setRegistrationCorrection(
+          await openRegistrationCorrection(
+            id,
+            values,
+            registration.needs_reason,
+            mode,
+          ),
+        );
+      } catch {
+        showSnackbar(t("individual.registration.loadFailed"), "error");
+      }
+    });
+  };
   const [justSold, setJustSold] = React.useState(false);
   // A new name on a rabbit with a digital certificate, which keeps the name it was issued with (#368).
   const [renamed, setRenamed] = React.useState(false);
@@ -933,6 +959,19 @@ export function IndividualDetail({
                 <RegistrationBox
                   individual={individual}
                   status={registration}
+                  onCorrect={
+                    registration.values && !isPending
+                      ? openRegistration
+                      : undefined
+                  }
+                />
+              )}
+              {registrationCorrection && (
+                <RegisterRabbitDialog
+                  open
+                  herdId={registrationCorrection.number.split("-")[0]}
+                  correct={registrationCorrection}
+                  onClose={() => setRegistrationCorrection(null)}
                 />
               )}
               {individual.number && hasPaperCertificate && (

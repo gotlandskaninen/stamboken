@@ -45,7 +45,14 @@ import { sv } from "date-fns/locale";
 import { useTranslation } from "react-i18next";
 import { CheckPageNameHint } from "@/components/herd/CheckPageNameHint";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type {
+  CorrectionValues,
+  RegistrationStatus,
+} from "@/components/individual/RegistrationBox";
+import { UndoRegistrationDialog } from "@/components/individual/UndoRegistrationDialog";
 import dynamic from "next/dynamic";
+import type { Mode } from "@/lib/mode";
 import { useMode } from "@/lib/mode-context";
 import { useFirstLitter } from "@/components/herd/useFirstLitter";
 import { useUser } from "@/lib/user-context";
@@ -63,6 +70,10 @@ import { CoatChoice } from "@/components/herd/CoatChoice";
 import { ColorPicker, colorsFor } from "@/components/herd/ColorPicker";
 import {
   checkIndividualNumber,
+  correctRegistration,
+  getCorrectionLitters,
+  getReceiptRegistration,
+  type CorrectionBody,
   checkLitterOrder,
   type LitterOrderConflict,
   getColors,
@@ -110,7 +121,28 @@ interface Breeding {
   litter_size6w_preliminary?: boolean;
 }
 
+export interface RegistrationCorrection {
+  individualId: number;
+  number: string;
+  values: CorrectionValues;
+  litters: Breeding[];
+  needsReason: boolean;
+}
+
+export async function openRegistrationCorrection(
+  individualId: number,
+  values: CorrectionValues,
+  needsReason: boolean,
+  mode: Mode,
+): Promise<RegistrationCorrection> {
+  const litters = await getCorrectionLitters(values.number.split("-")[0], mode);
+  if (!litters.some((litter) => litter.id === values.breeding_id))
+    throw new Error("Missing registered litter");
+  return { individualId, number: values.number, values, needsReason, litters };
+}
+
 interface RegisterRabbitDialogProps {
+  correct?: RegistrationCorrection;
   open: boolean;
   onClose: () => void;
   /** The litter the rabbit is born in. Without it ("Lägg till kanin") the form
@@ -140,6 +172,7 @@ interface ConflictState {
 }
 
 interface SuccessData {
+  id: number;
   number: string;
   name: string | null;
   certificate_type: string;
@@ -220,7 +253,21 @@ interface RowAsk {
 const isSex = (s: string | null | undefined): s is "male" | "female" =>
   s === "male" || s === "female";
 
-export function RegisterRabbitDialog({
+export function RegisterRabbitDialog(props: RegisterRabbitDialogProps) {
+  if (props.correct)
+    return (
+      props.open && (
+        <CorrectRegistrationDialog
+          correct={props.correct}
+          herd={props.herdId}
+          onClose={props.onClose}
+        />
+      )
+    );
+  return <NewRegistrationDialog {...props} />;
+}
+
+function NewRegistrationDialog({
   open,
   onClose,
   breeding,
@@ -370,6 +417,44 @@ export function RegisterRabbitDialog({
   // A refusal that names the rabbit the registration already made (registration_key_reused)
   const [existingNumber, setExistingNumber] = useState<string | null>(null);
   const [success, setSuccess] = useState<SuccessData | null>(null);
+
+  const [receiptPending, startReceipt] = useTransition();
+  const [receiptBlocked, setReceiptBlocked] = useState(false);
+  const [receiptUndo, setReceiptUndo] = useState<RegistrationStatus | null>(
+    null,
+  );
+  const [receiptCorrection, setReceiptCorrection] =
+    useState<RegistrationCorrection | null>(null);
+  const openReceipt = (action: "undo" | "correct") => {
+    if (!success) return;
+    startReceipt(async () => {
+      setError(null);
+      try {
+        const status = await getReceiptRegistration(success.id, mode);
+        if (
+          !status.values ||
+          status.values.number !== success.number ||
+          !(action === "undo" ? status.can_undo : status.can_correct)
+        ) {
+          setReceiptBlocked(true);
+          setError(
+            status.blocked?.detail ?? t("individual.registration.changed"),
+          );
+        } else if (action === "undo") setReceiptUndo(status);
+        else
+          setReceiptCorrection(
+            await openRegistrationCorrection(
+              success.id,
+              status.values,
+              status.needs_reason,
+              mode,
+            ),
+          );
+      } catch {
+        setError(t("individual.registration.loadFailed"));
+      }
+    });
+  };
 
   // "Är det årets första kull?" (#513): a digital certificate that gives the litter its number. A paper says its own.
   const firstLitter = useFirstLitter(
@@ -640,6 +725,9 @@ export function RegisterRabbitDialog({
     setError(null);
     setExistingNumber(null);
     setSuccess(null);
+    setReceiptBlocked(false);
+    setReceiptUndo(null);
+    setReceiptCorrection(null);
     setRenumber({ phase: "closed" });
     setUnlocked(false);
     setSuggestion(null);
@@ -812,6 +900,7 @@ export function RegisterRabbitDialog({
       setConflict(null);
       const ind = result.data.individual;
       setSuccess({
+        id: ind.id as number,
         number: ind.number as string,
         name: (ind.name as string) || null,
         certificate_type: certificateType,
@@ -1125,8 +1214,13 @@ export function RegisterRabbitDialog({
   const colorOpen = useRef<(() => void) | null>(null);
   // Back on a phone: from a question to the form, with what was typed; from the form out
   const leave = useBackStep(() => {
-    if (isPending || renumber.phase === "renumbering") return true;
-    if (rowAsk) setRowAsk(null);
+    if (isPending || receiptPending || renumber.phase === "renumbering")
+      return true;
+    if (receiptUndo) {
+      setReceiptUndo(null);
+      setError(null);
+    } else if (receiptCorrection) setReceiptCorrection(null);
+    else if (rowAsk) setRowAsk(null);
     else if (conflict) setConflict(null);
     else if (renumber.phase === "conflict") setRenumber({ phase: "closed" });
     else if (renumber.phase === "done") closeRenumber();
@@ -1344,8 +1438,35 @@ export function RegisterRabbitDialog({
                 gap: 1,
               }}
             >
+              {success.id != null && !receiptBlocked && (
+                <>
+                  <Button
+                    variant="outlined"
+                    disabled={receiptPending}
+                    onClick={() => openReceipt("undo")}
+                  >
+                    {t("individual.registration.undo")}
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    disabled={receiptPending}
+                    onClick={() => openReceipt("correct")}
+                  >
+                    {t("individual.registration.correct")}
+                  </Button>
+                </>
+              )}
+              {error && !receiptUndo && (
+                <Alert severity="error" sx={{ overflowWrap: "anywhere" }}>
+                  {error}
+                </Alert>
+              )}
               {(!rowMode || onRegisterAnother) && (
-                <Button variant="outlined" onClick={handleRegisterAnother}>
+                <Button
+                  variant="outlined"
+                  disabled={receiptPending}
+                  onClick={handleRegisterAnother}
+                >
                   {t("addRabbit.registerAnother")}
                 </Button>
               )}
@@ -2051,10 +2172,55 @@ export function RegisterRabbitDialog({
       )}
       {success && (
         <DialogActions>
-          <Button onClick={handleClose}>{t("common.close")}</Button>
+          <Button onClick={handleClose} disabled={receiptPending}>
+            {t("common.close")}
+          </Button>
         </DialogActions>
       )}
 
+      {receiptCorrection && receiptCorrection.individualId === success?.id && (
+        <CorrectRegistrationDialog
+          correct={receiptCorrection}
+          herd={receiptCorrection.number.split("-")[0]}
+          onClose={() => setReceiptCorrection(null)}
+        />
+      )}
+      {receiptUndo && success && (
+        <UndoRegistrationDialog
+          open
+          number={success.number}
+          status={{
+            ...receiptUndo,
+            currentCertificateNumber: success.certificate_error
+              ? null
+              : success.digital_certificate,
+          }}
+          busy={isPending}
+          error={error}
+          onClose={() => {
+            setReceiptUndo(null);
+            setError(null);
+          }}
+          onConfirm={(reason) =>
+            startTransition(async () => {
+              const { undoRegistration } = await import(
+                "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions"
+              );
+              const result = await undoRegistration(
+                success.id,
+                { number: success.number, reason },
+                mode,
+              );
+              if (!result.success)
+                setError(
+                  result.error === "unexpected_error"
+                    ? t("individual.registration.failed")
+                    : result.error,
+                );
+            })
+          }
+        />
+      )}
       {conflict && (
         <NumberConflictDialog
           check={conflict}
@@ -2212,5 +2378,640 @@ export function RegisterRabbitDialog({
         </Box>
       </Popover>
     </Dialog>
+  );
+}
+
+function CorrectRegistrationDialog({
+  correct,
+  herd,
+  onClose,
+}: {
+  correct: RegistrationCorrection;
+  herd: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const mode = useMode();
+  const [colors, setColors] = useState<string[]>([]);
+  useEffect(() => {
+    let current = true;
+    getColors()
+      .then((all) => {
+        if (current)
+          setColors(colorsFor(all, undefined, herd).map((c) => c.name));
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [herd]);
+  const user = useUser();
+  const canIssue = !!user.is_owner?.includes(herd) && !!user.fullname?.trim();
+  const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
+  return (
+    <Dialog
+      open
+      fullWidth
+      maxWidth="sm"
+      fullScreen={fullScreen}
+      aria-labelledby="correct-registration-title"
+    >
+      <DialogTitle id="correct-registration-title">
+        {t("individual.registration.correctTitle")}
+      </DialogTitle>
+      <RegistrationCorrectionForm
+        correct={correct}
+        colors={colors}
+        canIssue={canIssue}
+        onClose={onClose}
+        onSave={async (body) => {
+          const result = await correctRegistration(
+            correct.individualId,
+            body,
+            mode,
+          );
+          if (result.success) {
+            router.replace(
+              `/stamboken/individ/${encodeURIComponent(result.number)}`,
+            );
+            onClose();
+          }
+          return result;
+        }}
+      />
+    </Dialog>
+  );
+}
+
+const correctionTextFields = [
+  ["name", "addRabbit.name"],
+  ["color_note", "addRabbit.colorNote"],
+  ["eye_color", "addRabbit.eyeColor"],
+  ["claw_color", "addRabbit.clawColor"],
+  ["belly_color", "addRabbit.bellyColor"],
+  ["hair_notes", "addRabbit.hairNotes"],
+] as const;
+
+export function RegistrationCorrectionForm({
+  correct,
+  colors,
+  onSave,
+  onTrial,
+  onClose,
+  optionalReason,
+  canIssue = false,
+}: {
+  correct: RegistrationCorrection;
+  colors: string[];
+  onSave: (
+    body: CorrectionBody,
+  ) => Promise<
+    | { success: true }
+    | { success: false; error: string; numberCheck?: NumberCheck }
+  >;
+  /** In the inbox only the document grant can preview a correction. */
+  onTrial?: (body: CorrectionBody) => Promise<string[] | null>;
+  onClose: () => void;
+  optionalReason?: boolean;
+  canIssue?: boolean;
+}) {
+  const { t } = useTranslation();
+  const mode = useMode();
+  // A refresh while editing must not replace the snapshot Flask compares under its lock.
+  const [shown] = useState(correct.values);
+  const [values, setValues] = useState(shown);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  const [conflict, setConflict] = useState<NumberCheck | null>(null);
+  const [suggestion, setSuggestion] =
+    useState<IndividualNumberSuggestion | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
+  const [paperPreview, setPaperPreview] = useState<{
+    key: string;
+    number: string | null;
+  } | null>(null);
+  const [trial, setTrial] = useState<string[] | null>(null);
+  const body = React.useMemo(
+    (): CorrectionBody => ({
+      shown,
+      values,
+      ...(reason.trim() ? { reason: reason.trim() } : {}),
+    }),
+    [shown, values, reason],
+  );
+  const { breeding_id, bunny_id, paper_number, paper_certificate } = values;
+  const { individualId } = correct;
+  const paper = values.certificate_type === "paper";
+  const set = <K extends keyof CorrectionValues>(
+    key: K,
+    value: CorrectionValues[K],
+  ) => setValues((v) => ({ ...v, [key]: value }));
+
+  useEffect(() => {
+    if (onTrial) return;
+    let active = true;
+    suggestIndividualNumber(breeding_id, undefined, individualId)
+      .then((result) => {
+        if (!active) return;
+        if (!result.success) {
+          setError(
+            result.error === "unexpected_error"
+              ? t("individual.registration.loadFailed")
+              : result.error,
+          );
+          return;
+        }
+        const data = result.data;
+        setSuggestion(data);
+        const position = data.suggested_position;
+        if (breeding_id !== shown.breeding_id && position != null) {
+          setValues((v) => ({
+            ...v,
+            position,
+            bunny_id:
+              data.rows?.find((row) => row.position === position)?.id ?? null,
+          }));
+        }
+      })
+      .catch(() => {
+        if (active) setError(t("individual.registration.loadFailed"));
+      });
+    return () => {
+      active = false;
+    };
+  }, [breeding_id, individualId, shown, onTrial, t]);
+
+  const previewKey = JSON.stringify([
+    breeding_id,
+    bunny_id,
+    paper_number,
+    paper_certificate,
+  ]);
+  useEffect(() => {
+    if (onTrial || !paper || !paper_number || !PAPER_NUMBER.test(paper_number))
+      return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await checkIndividualNumber(
+          {
+            breeding_id,
+            individual_id: individualId,
+            ...(bunny_id == null ? {} : { bunny_id }),
+            paper_number,
+            paper_certificate: paper_certificate ?? undefined,
+          },
+          mode,
+        );
+        if (active) {
+          setPaperPreview(
+            result.success
+              ? { key: previewKey, number: result.data.stamboken_number }
+              : null,
+          );
+          if (!result.success)
+            setError(
+              result.error === "unexpected_error"
+                ? t("individual.registration.previewFailed")
+                : result.error,
+            );
+        }
+      } catch {
+        if (active) setPaperPreview(null);
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      active = false;
+    };
+  }, [
+    onTrial,
+    paper,
+    paper_number,
+    paper_certificate,
+    previewKey,
+    breeding_id,
+    bunny_id,
+    individualId,
+    mode,
+    t,
+  ]);
+
+  const complete =
+    !!values.sex &&
+    !!values.color &&
+    (!paper ||
+      (!!paper_certificate?.trim() && PAPER_NUMBER.test(paper_number ?? ""))) &&
+    (!correct.needsReason || !!reason.trim()) &&
+    (onTrial
+      ? !!values.litter_size && !!values.litter_size6w
+      : !!suggestion?.can_register &&
+        (suggestion.can_issue_certificate ||
+          (suggestion.certificate_blocked_reason === "litter_size6w_required" &&
+            !!values.litter_size6w)));
+  useEffect(() => {
+    if (!onTrial || !complete) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const lines = await onTrial(body).catch(() => null);
+      if (active)
+        setTrial(lines ?? [t("individual.registration.previewFailed")]);
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [body, onTrial, complete, t]);
+
+  const submit = (resolution?: NumberResolution) =>
+    start(async () => {
+      setError(null);
+      const expected = suggestion?.suggested;
+      const result = await onSave({
+        ...body,
+        values: {
+          ...values,
+          ...(!paper && expected
+            ? { expected_number: expected.slice(0, -1) + values.position }
+            : {}),
+          ...(resolution ? { resolution } : {}),
+        },
+      }).catch(() => ({ success: false as const, error: "unexpected_error" }));
+      if (!result.success) {
+        setConflict(
+          "numberCheck" in result ? (result.numberCheck ?? null) : null,
+        );
+        setError(
+          result.error === "unexpected_error"
+            ? t("individual.registration.saveFailed")
+            : result.error,
+        );
+      }
+    });
+  const ownLitter = breeding_id === shown.breeding_id;
+  const selectedLitter = correct.litters.find(
+    (litter) => litter.id === breeding_id,
+  );
+  const knownCount = (field: "litter_size" | "litter_size6w") =>
+    ownLitter
+      ? shown[field]
+      : field === "litter_size6w" && selectedLitter?.litter_size6w_preliminary
+        ? null
+        : selectedLitter?.[field];
+  const selectLitter = (id: number) => {
+    const litter = correct.litters.find((l) => l.id === id);
+    if (!litter) return;
+    setError(null);
+    setSuggestion(null);
+    setPaperPreview(null);
+    setValues((v) => ({
+      ...v,
+      breeding_id: id,
+      position: id === shown.breeding_id ? shown.position : 1,
+      bunny_id: id === shown.breeding_id ? shown.bunny_id : null,
+      // In the inbox the counts are what the paper says. The trial compares them with the target litter.
+      ...(!onTrial && {
+        litter_size:
+          id === shown.breeding_id
+            ? shown.litter_size
+            : (litter.litter_size ?? null),
+        litter_size6w:
+          id === shown.breeding_id
+            ? shown.litter_size6w
+            : litter.litter_size6w_preliminary
+              ? null
+              : (litter.litter_size6w ?? null),
+      }),
+    }));
+  };
+  const rows = (suggestion?.rows ?? []).filter(
+    (row) =>
+      !ownLitter ||
+      row.id !== shown.bunny_id ||
+      row.position === shown.position,
+  );
+  const positions = new Set(rows.map((r) => r.position));
+  if (ownLitter) positions.add(shown.position);
+  else if (!rows.length)
+    for (const p of suggestion?.available_positions ?? []) positions.add(p);
+  const sameNumber =
+    ownLitter &&
+    bunny_id === shown.bunny_id &&
+    paper_number === shown.paper_number &&
+    paper_certificate === shown.paper_certificate;
+  const colorListId = useId();
+  return (
+    <form
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        minHeight: 0,
+        minWidth: 0,
+      }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (complete && !busy) submit();
+      }}
+      onChange={() => {
+        setTrial(null);
+      }}
+    >
+      <div
+        style={{
+          display: "grid",
+          gap: "var(--sb-s-3)",
+          padding: onTrial ? undefined : "var(--sb-s-5)",
+          minWidth: 0,
+          overflowY: "auto",
+          overflowWrap: "anywhere",
+        }}
+      >
+        <label className="sb-label">
+          {t("individual.registration.litter")}
+          <select
+            className="sb-input"
+            value={breeding_id}
+            onChange={(e) => selectLitter(Number(e.target.value))}
+          >
+            {correct.litters
+              .filter((l) => l.birth_date)
+              .map((l) => (
+                <option key={l.id} value={l.id}>
+                  {[
+                    l.birth_date,
+                    l.litter_number != null &&
+                      t("breeding.litterChip", {
+                        number: l.litter_number,
+                      }),
+                    l.mother,
+                    l.father,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </option>
+              ))}
+          </select>
+        </label>
+        {!onTrial && (ownLitter || !paper || rows.length > 0) && (
+          <label className="sb-label">
+            {t("addRabbit.positionLabel")}
+            <select
+              className="sb-input"
+              value={values.position}
+              disabled={!suggestion?.can_register}
+              onChange={(e) => {
+                const position = Number(e.target.value);
+                setValues((v) => ({
+                  ...v,
+                  position,
+                  bunny_id:
+                    ownLitter && position === shown.position
+                      ? shown.bunny_id
+                      : (rows.find((r) => r.position === position)?.id ?? null),
+                }));
+              }}
+            >
+              {Array.from(positions)
+                .sort((a, b) => a - b)
+                .map((pos) => {
+                  const row = rows.find((r) => r.position === pos);
+                  const number =
+                    ownLitter && pos === shown.position
+                      ? shown.number
+                      : (suggestion?.suggested?.slice(0, -1) ?? "") + pos;
+                  return (
+                    <option key={pos} value={pos}>
+                      {[number, row?.label].filter(Boolean).join(" · ")}
+                    </option>
+                  );
+                })}
+            </select>
+          </label>
+        )}
+        {suggestion && !suggestion.can_register && (
+          <p role="status">{t("addRabbit.errorLitterSize")}</p>
+        )}
+        {suggestion?.certificate_blocked_reason ===
+          "certificate_quota_exceeded" && (
+          <p role="status">
+            {t("addRabbit.errorCertificateQuotaExceeded", {
+              max: suggestion.certified_max_count,
+              used: suggestion.certified_count,
+            })}
+          </p>
+        )}
+        <label className="sb-label">
+          {t("addRabbit.sex")}
+          <select
+            className="sb-input"
+            required
+            value={values.sex ?? ""}
+            onChange={(e) => set("sex", e.target.value)}
+          >
+            <option value="" disabled />
+            <option value="female">{t("addRabbit.sexFemale")}</option>
+            <option value="male">{t("addRabbit.sexMale")}</option>
+          </select>
+        </label>
+        <label className="sb-label">
+          {t("addRabbit.color")}
+          <input
+            className="sb-input"
+            list={colorListId}
+            required
+            value={values.color ?? ""}
+            onChange={(e) => set("color", e.target.value)}
+          />
+          <datalist id={colorListId}>
+            {colors.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </label>
+        {correctionTextFields.map(([key, label]) => (
+          <label key={key} className="sb-label">
+            {t(label)}
+            <input
+              className="sb-input"
+              value={values[key] ?? ""}
+              onChange={(e) => set(key, e.target.value || null)}
+            />
+          </label>
+        ))}
+        <label className="sb-label">
+          {t("coat.label")}
+          <select
+            className="sb-input"
+            value={values.rex ? "rex" : "normal"}
+            onChange={(e) => set("rex", e.target.value === "rex")}
+          >
+            <option value="normal">{t("coat.normal")}</option>
+            <option value="rex">{t("coat.rex")}</option>
+          </select>
+        </label>
+        {(["litter_size", "litter_size6w"] as const).map((key) => (
+          <label key={key} className="sb-label">
+            {t(
+              key === "litter_size"
+                ? "breeding.totalBorn"
+                : "addRabbit.litterSize6w",
+            )}
+            <input
+              className="sb-input"
+              type="number"
+              min={1}
+              required
+              readOnly={!onTrial && knownCount(key) != null}
+              value={values[key] ?? ""}
+              onChange={(e) =>
+                set(key, e.target.value ? Number(e.target.value) : null)
+              }
+            />
+          </label>
+        ))}
+        {canIssue && shown.certificate_type === "paper" ? (
+          <label className="sb-label">
+            {t("addRabbit.certificate")}
+            <select
+              className="sb-input"
+              value={values.certificate_type}
+              onChange={(event) => {
+                const digital = event.target.value === "digital";
+                setValues((v) => ({
+                  ...v,
+                  certificate_type: digital ? "digital" : "paper",
+                  paper_number: digital ? null : shown.paper_number,
+                  paper_certificate: digital ? null : shown.paper_certificate,
+                }));
+              }}
+            >
+              <option value="paper">{t("addRabbit.certificatePaper")}</option>
+              <option value="digital">
+                {t("addRabbit.certificateDigital")}
+              </option>
+            </select>
+          </label>
+        ) : (
+          <div>
+            {t("addRabbit.certificate")} ·{" "}
+            {t(
+              paper
+                ? "addRabbit.certificatePaper"
+                : "addRabbit.certificateDigital",
+            )}
+          </div>
+        )}
+        {paper && (
+          <>
+            <label className="sb-label">
+              {t("addRabbit.paperCertificateNumber")}
+              <input
+                className="sb-input"
+                required
+                value={paper_certificate ?? ""}
+                onChange={(e) => set("paper_certificate", e.target.value)}
+              />
+            </label>
+            <label className="sb-label">
+              {t("numberConflict.paperNumber")}
+              <input
+                className="sb-input"
+                required
+                value={paper_number ?? ""}
+                onChange={(e) => {
+                  const number = e.target.value.toUpperCase().trim();
+                  setValues((v) => ({
+                    ...v,
+                    paper_number: number,
+                    ...(onTrial && {
+                      bunny_id:
+                        ownLitter && number === shown.paper_number
+                          ? shown.bunny_id
+                          : null,
+                    }),
+                  }));
+                }}
+              />
+            </label>
+            {!sameNumber &&
+              paperPreview?.key === previewKey &&
+              paperPreview.number && (
+                <p role="status">
+                  {t("addRabbit.litterPreview", {
+                    number: paperPreview.number,
+                  })}
+                </p>
+              )}
+          </>
+        )}
+        {(correct.needsReason || optionalReason) && (
+          <label className="sb-label">
+            {t("individual.registration.reason")}
+            <textarea
+              className="sb-input"
+              required={correct.needsReason}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
+        )}
+        {trial && complete && (
+          <div role="status">
+            {trial.map((line, i) => (
+              <p key={i}>{line}</p>
+            ))}
+          </div>
+        )}
+        {error && (
+          <p
+            role="alert"
+            ref={errorRef}
+            style={{ color: "var(--sb-danger)", overflowWrap: "anywhere" }}
+          >
+            {error}
+          </p>
+        )}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          flexShrink: 0,
+          justifyContent: "flex-end",
+          gap: "var(--sb-s-2)",
+          padding: "var(--sb-s-3)",
+        }}
+      >
+        <button
+          className="sb-btn sb-btn-secondary"
+          type="button"
+          disabled={busy}
+          onClick={onClose}
+        >
+          {t("common.cancel")}
+        </button>
+        <button className="sb-btn" type="submit" disabled={!complete || busy}>
+          {t("individual.registration.saveCorrection")}
+        </button>
+      </div>
+      {conflict && (
+        <NumberConflictDialog
+          check={conflict}
+          isSaving={busy}
+          onClose={() => setConflict(null)}
+          onUseStambokenNumber={() =>
+            submit({
+              choice: "use_stamboken_number",
+              expected_number: conflict.stamboken_number,
+            })
+          }
+        />
+      )}
+    </form>
   );
 }

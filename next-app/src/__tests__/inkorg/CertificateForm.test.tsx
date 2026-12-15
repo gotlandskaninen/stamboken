@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import "@/i18n";
+import { clickInAct } from "../breeding/clickInAct";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -20,6 +21,8 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/forsaljning", () => ({
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   reconcileDocument: vi.fn(async () => null),
   saveCertificate: vi.fn(),
+  correctDocument: vi.fn(),
+  tryCorrect: vi.fn(),
   trySave: vi.fn(async () => null),
 }));
 
@@ -27,6 +30,8 @@ import { CertificateForm } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/C
 import {
   reconcileDocument,
   saveCertificate,
+  correctDocument,
+  tryCorrect,
   trySave,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/actions";
 import type {
@@ -1775,4 +1780,75 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     show(doc());
     expect(screen.queryByText(/har skrivit av det/)).toBeNull();
   });
+});
+
+it("tries and saves the document correction beside the photo with the rabbit as shown", async () => {
+  const values = {
+    number: "G1-2611",
+    position: 1,
+    breeding_id: 4,
+    bunny_id: 8,
+    name: "Unge A",
+    sex: "female",
+    color: "viltgrå",
+    color_note: null,
+    eye_color: null,
+    claw_color: null,
+    belly_color: null,
+    hair_notes: null,
+    rex: false,
+    litter_size: 2,
+    litter_size6w: 2,
+    certificate_type: "paper" as const,
+    paper_number: "G1-2611",
+    paper_certificate: "SYN-123",
+  };
+  const detail = "Någon har ändrat kaninen. Ladda om sidan.";
+  vi.mocked(tryCorrect).mockResolvedValue({
+    plan: ["Rättelsen kan sparas."],
+    refused: false,
+  });
+  vi.mocked(correctDocument).mockResolvedValue({
+    ok: false,
+    problem: { status: 409, title: "rabbit_changed", detail },
+  });
+  render(
+    <CertificateForm
+      itemId={12}
+      doc={doc({ status: "klar" })}
+      canSave
+      colors={["viltgrå"]}
+      onSaved={vi.fn()}
+      onSkip={vi.fn()}
+      correct={{
+        individualId: 7,
+        number: values.number,
+        values,
+        needsReason: false,
+        litters: [{ id: 4, birth_date: "2026-03-01" }],
+      }}
+    />,
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByLabelText("Namn")).toHaveValue("Unge A");
+  type("Namn", "Unge B");
+  const body = expect.objectContaining({
+    individual_id: 7,
+    shown: values,
+    values: expect.objectContaining({
+      name: "Unge B",
+      breeding_id: 4,
+      bunny_id: 8,
+      litter_size6w: 2,
+    }),
+  });
+  await waitFor(() =>
+    expect(tryCorrect).toHaveBeenCalledWith(12, 31, body, "prod"),
+  );
+  expect(await screen.findByText("Rättelsen kan sparas.")).toBeVisible();
+  await clickInAct("Spara rättelsen");
+  expect(correctDocument).toHaveBeenCalledWith(12, 31, body, "prod");
+  expect(screen.getByRole("alert")).toHaveTextContent(detail);
+  expect(screen.getByLabelText("Namn")).toHaveValue("Unge B");
+  expect(trySave).not.toHaveBeenCalled();
 });
