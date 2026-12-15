@@ -383,6 +383,9 @@ export function EscalatedSaleCard({ sale }: { sale: EscalatedSale }) {
           {sale.state === "vantar" && sale.reason
             ? ` Säljarens skäl: ${sale.reason}`
             : ""}
+          {sale.state === "vantar" && sale.seller_date
+            ? ` Säljaren angav säljdatum ${fmtDate(sale.seller_date)}.`
+            : ""}
         </p>
       )}
       {sale.state !== "vantar" ? (

@@ -66,6 +66,8 @@ MOVED = "Kaninen står inte längre i din besättning. Avvisa begäran."
 MOVED_FROM_SELLER = "Kaninen står inte längre i säljarens besättning. Avvisa begäran."  # to genbanksansvarig
 NO_REASON = "Skriv varför du avvisar begäran."
 PROPOSED = "Säljaren har redan rapporterat försäljningen. Den väntar hos genbanksansvarig."
+# the seller's proposal names another buyer: never which one (#542)
+PROPOSED_OTHER = "Säljaren har rapporterat en annan försäljning av kaninen, och genbanksansvarig avgör den."
 NO_CERTIFICATE = (
     "Kaninen har inget intyg. Utan intyg kan den inte säljas till en besättning i genbanken. Kontakta genbanksansvarig."
 )
@@ -114,12 +116,20 @@ def _date(value):
         raise SaleRequestError(400, "Ange datumet som ÅÅÅÅ-MM-DD.", field="sale_date") from None
 
 
-def _sale_refused(rabbit, to_herd, sale_date, user):
-    """The register's rules for a sale (individuals._validate_sale), as the buyer sends and as the seller approves."""
+def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False):
+    """
+    The register's rules for a sale (individuals._validate_sale), as the buyer sends and as the seller approves. With
+    `later` (_registered_since) the rows from the sale date on are genbanksansvarig's to sort out; the age and the
+    other rules still hold (#542).
+    """
     from blueprints.individuals import _validate_sale  # pylint: disable=import-outside-toplevel  # it imports utils
 
+    individual = rabbit.as_dict()
+    if later:
+        day = sale_date.isoformat()
+        individual["herd_tracking"] = [t for t in individual.get("herd_tracking") or [] if (t.get("date") or day) < day]
     form = {"selling_date": sale_date.isoformat(), "herd": to_herd.herd}
-    return _validate_sale(rabbit.as_dict(), form, user)
+    return _validate_sale(individual, form, user)
 
 
 def holder_name(herd):
@@ -192,13 +202,14 @@ def create_for_report(herd, round_, access, user, *, number, sale_date, seller_c
     last = min(date(year, 12, 31), arsrapport.today())
     if not isinstance(sale_date, date) or not date(year, 1, 1) <= sale_date <= last:
         raise SaleRequestError(400, f"Ange ett datum under {year}, inte senare än i dag.", field="sale_date")
+    if access.role == "helper":  # the dialog is the digital report's: a paper post's buyer is not the helper to ask for
+        raise SaleRequestError(403, "Ett köp begärs i den digitala rapporten.")
     rabbit, _ = find_for_report(herd, number)
     with DB_PROXY.atomic():
-        # the report's locks first, as report_purchase takes them: the round row, the report, the code
+        # the report's locks first, as report_purchase takes them: the round row, the report, the code or the account
         round_ = arsrapport._lock_round(round_)  # pylint: disable=protected-access
         arsrapport.lock_report(round_, herd)
-        if access.code is not None:
-            arsrapport.require_valid_code(access.code.id, herd, lock=True)
+        arsrapport._recheck_access(access, user, herd)  # pylint: disable=protected-access
         arsrapport.require_open(round_, herd, access, arsrapport.today())
         request = _create(user, herd, rabbit, sale_date, seller_code, requested_by=user.id)
         if access.code is not None:
@@ -380,14 +391,17 @@ def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id
         if decide and why is None:  # again under the lock: the seller is asked, not passed over
             raise SaleRequestError(409, ASKABLE, field="number")
         later = not decide and _registered_since(rabbit.id, sale_date)  # the seller could not approve it (#542)
-        if not later and (error := _sale_refused(rabbit, herd, sale_date, user)):
+        if error := _sale_refused(rabbit, herd, sale_date, user, later=later):
             raise SaleRequestError(400, error, field="sale_date")
-        if (
+        proposal = (
             SaleProposal.select()
             .where(SaleProposal.individual == rabbit.id, SaleProposal.state == "foreslagen")
-            .exists()
-        ):
+            .first()
+        )
+        if proposal is not None and proposal.to_herd_id == herd.id:
             raise SaleRequestError(409, PROPOSED, field="number", code="foreslagen")
+        if proposal is not None:
+            raise SaleRequestError(409, PROPOSED_OTHER, field="number", code="foreslagen_annan")
         given_way = [request for request in older if request.from_herd_id != seller.id]
         if given_way and _escalated_meanwhile(given_way, locked):
             raise SaleRequestError(409, ESCALATED_MEANWHILE, field="number")  # its new item: never after the rabbit
@@ -404,7 +418,7 @@ def _create(user, herd, rabbit, sale_date, seller_code, *, requested_by, item_id
         except IntegrityError:
             raise SaleRequestError(409, WAITING, field="number") from None
         for old in given_way:  # after the new one: an item waiting for both keeps waiting (_ended)
-            _end(old, "atertagen", user)
+            _end(old, "atertagen", user if user.id is not None else None)  # a link (CodeActor) is no account
         if decide:
             pass  # create_for_item registers it
         elif why is not None or later:
@@ -441,7 +455,7 @@ def escalated(request):
     return _escalations(request).where(InboxItem.state.in_(inbox.OPEN_STATES)).exists()
 
 
-def _escalate(request, why, user=None):
+def _escalate(request, why, user=None, **data):
     """
     The request to the buyer's genebank's managers, once: a kontroll item they decide in, which every end of the
     request closes (_ended). The queue's own actions leave it alone (inbox.DECIDED_ELSEWHERE).
@@ -455,7 +469,7 @@ def _escalate(request, why, user=None):
         herd=buyer.id,
         ref_type=KIND,
         ref_id=request.id,
-        ref_data={"why": why},
+        ref_data={"why": why, **data},
     )
     inbox.log_event(item, None, "inkommen", documents=0)  # nobody sent it: the queue names the buyer herd
     for manager in inbox.queue_workers(item.genebank_id, managers_only=True):
@@ -800,10 +814,10 @@ def approve(user, request_id, sale_date=None) -> SaleRequest:
             raise SaleRequestError(409, "Kaninen är registrerad som död. Avvisa begäran.")
         when = sale_date or request.sale_date
         later = not manager and _registered_since(rabbit.id, when)
-        if not later and (error := _sale_refused(rabbit, request.to_herd, when, user)):
+        if error := _sale_refused(rabbit, request.to_herd, when, user, later=later):
             raise SaleRequestError(400, error, field="sale_date")
-        if later:
-            _to_manager(request, "finns_kvar", user)
+        if later:  # the seller's own date, when it differs from the buyer's, for genbanksansvarig to see
+            _to_manager(request, "finns_kvar", user, seller_date=when if when != request.sale_date else None)
         else:
             _register(request, user, when, manager)
     if later:
@@ -821,16 +835,19 @@ def _register(request, user, when, manager, grant=None):
     _decided(request, user, "godkand", manager=manager, sale_date=when, herd_tracking_id=holder.id)
 
 
-def _to_manager(request, why, user):
+def _to_manager(request, why, user, seller_date=None):
     """
     The seller's answer is a conflict genbanksansvarig decides (#542, Jonas 2026-12-15): the request keeps waiting and
-    goes to them, or, already there, says why now. Under _locked's locks, its escalation's among them.
+    goes to them, or, already there, says why now, with the date the seller gave. Under _locked's locks, its
+    escalation's among them.
     """
+    data = {"seller_date": seller_date.isoformat()} if seller_date else {}
     escalation = _escalations(request).where(InboxItem.state.in_(inbox.OPEN_STATES)).first()
     if escalation is None:
-        _escalate(request, why, user)
+        _escalate(request, why, user, **data)
         return
-    escalation.ref_data = {**(escalation.ref_data or {}), "why": why}
+    kept = {key: value for key, value in (escalation.ref_data or {}).items() if key != "seller_date"}
+    escalation.ref_data = {**kept, "why": why, **data}
     escalation.save()
     inbox.log_event(escalation, user, "saljaren_svarade", why=why)
 
@@ -853,7 +870,8 @@ def reject(user, request_id, reason) -> SaleRequest:
         request = _locked(request_id, user, "from_herd")
         if _sold_to_buyer(request):  # the list settles it as approved
             raise SaleRequestError(409, "Kaninen står redan i köparens besättning. Ladda om sidan.")
-        if user.owns_herd_of(request.from_herd):
+        # a genbanksansvarig who holds the seller herd decides it once it waits for genbanksansvarig
+        if user.owns_herd_of(request.from_herd) and not decides_for_seller(user, request):
             SaleRequest.update(reason=reason).where(SaleRequest.id == request.id).execute()
             _to_manager(request, "avvisad", user)
         else:
@@ -1071,11 +1089,16 @@ def escalation_json(item, user):
     request = SaleRequest.get_or_none(SaleRequest.id == item.ref_id)
     if request is None:
         return None
+    decides = request.state == "vantar" and decides_for_seller(user, request)
+    data = _json(request, "seller", {request.id} if escalated(request) else frozenset())
     return {
-        **_json(request, "seller", {request.id} if escalated(request) else frozenset()),
+        **data,
+        # the seller's reason is genbanksansvarig's to read (#542); a decided no's is the buyer's too
+        "reason": data["reason"] if decides or request.state == "avvisad" else None,
         "seller": request.from_herd.herd,
         "why": WHY.get((item.ref_data or {}).get("why")),
-        "decides": request.state == "vantar" and decides_for_seller(user, request),
+        "seller_date": (item.ref_data or {}).get("seller_date"),
+        "decides": decides,
     }
 
 

@@ -190,11 +190,9 @@ export async function findPurchaseRabbit(
   year: number,
   number: string,
 ) {
-  const url = path(herd, year, "/kop/kanin");
-  return call<PurchaseRabbit>(
-    url && `${url}?number=${encodeURIComponent(number)}`,
-    "GET",
-  );
+  // the query inside the path: reportLinkPath then adds via=lank with "&"
+  const tail = `/kop/kanin?number=${encodeURIComponent(number)}`;
+  return call<PurchaseRabbit>(path(herd, year, tail), "GET");
 }
 
 export async function requestPurchase(

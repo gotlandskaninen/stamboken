@@ -571,6 +571,69 @@ describe("PurchaseDialog, the köpbegäran (#542)", () => {
     expect(onSent).not.toHaveBeenCalled(); // nothing was made
   });
 
+  it("names no herd for a rabbit sold outside the genebank", async () => {
+    dialog(
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      2027,
+      vi.fn().mockResolvedValue({
+        ok: true,
+        data: { number: "G9002-2501", name: null, herd: "GX1" },
+      }),
+    );
+    fill("Kaninens nummer", "G9002-2501");
+    next();
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "G9002-2501 står som såld utanför genbanken. Genbanksansvarig avgör köpet.",
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Skicka begäran till genbanksansvarig",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("sends a notice when the seller reported the sale to another herd", async () => {
+    const OTHER =
+      "Säljaren har rapporterat en annan försäljning av kaninen, och genbanksansvarig avgör den.";
+    const request = vi
+      .fn()
+      .mockResolvedValue(refusal("foreslagen_annan", OTHER));
+    const send = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        id: 7,
+        number: "G9002-2501",
+        from_herd: "G9002",
+        date: "2027-05-14",
+        state: "ny",
+      },
+    });
+    dialog(
+      send,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      2027,
+      vi.fn().mockResolvedValue(kanel),
+      request,
+    );
+    fill("Kaninens nummer", "G9002-2501");
+    next();
+    await screen.findByText(/står i G9002/);
+    fill("Datum för köpet", "2027-05-14");
+    ask();
+    expect(
+      await screen.findByText(`${OTHER} ${NOTICE_INSTEAD_TEXT}`),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Datum för köpet")).toHaveProperty(
+      "value",
+      "2027-05-14",
+    );
+  });
+
   it("asks again for another number", async () => {
     const find = vi.fn().mockResolvedValue(kanel);
     dialog(vi.fn(), vi.fn(), vi.fn(), vi.fn(), 2027, find);

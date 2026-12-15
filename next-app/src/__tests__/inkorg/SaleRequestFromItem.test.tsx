@@ -706,6 +706,23 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
     );
   });
 
+  it("shows the seller's reason and own date while it waits (#542)", () => {
+    render(
+      <EscalatedSaleCard
+        sale={sale({
+          why: "Säljaren har avvisat begäran.",
+          reason: "Inte såld.",
+          seller_date: "2026-05-20",
+        })}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Säljaren har avvisat begäran. Säljarens skäl: Inte såld. Säljaren angav säljdatum 20 maj 2026.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("offers no answer to others, nor once decided", () => {
     for (const [over, text] of [
       [{ decides: false }, "Genbanksansvarig svarar på begäran."],

@@ -28,6 +28,7 @@ import {
   type PurchaseRequestBody,
 } from "./lib";
 import { HerdPicker } from "./SoldDialog";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { PhotoThumb } from "@/components/register/PhotoThumb";
 import { MAX_BYTES } from "./AddRabbit";
 import { prepare } from "../inskick/ny/prepare";
@@ -55,7 +56,8 @@ const PHOTO_REQUIRED_TEXT = "Ladda upp ett foto av intyget.";
 export const notInStamboken = (number: string) =>
   `${number} finns inte i Stamboken. Stämmer numret?`;
 // #542: a rabbit the seller cannot be asked about (dead or without a certificate) goes to genbanksansvarig.
-const CANNOT_ASK = ["dod", "utan_intyg"];
+// the seller cannot be asked: the notice to genbanksansvarig instead (#542)
+const CANNOT_ASK = ["dod", "utan_intyg", "foreslagen_annan"];
 export const NOTICE_INSTEAD_TEXT =
   "Skicka en anmälan till genbanksansvarig i stället. Välj säljarens besättning och datum.";
 
@@ -419,8 +421,10 @@ function Body({
             {found && (
               <p role="status">
                 {found.number}
-                {found.name ? ` ${found.name}` : ""} står i {found.herd}. Vi ber{" "}
-                {found.herd} godkänna köpet.
+                {found.name ? ` ${found.name}` : ""}{" "}
+                {isOutsideGenebankHerd(found.herd)
+                  ? "står som såld utanför genbanken. Genbanksansvarig avgör köpet."
+                  : `står i ${found.herd}. Vi ber ${found.herd} godkänna köpet.`}
               </p>
             )}
             {cannotAsk !== null && (
@@ -599,7 +603,7 @@ function Body({
                 : notice
                   ? "Skicka till genbanksansvarig"
                   : found
-                    ? `Skicka begäran till ${found.herd}`
+                    ? `Skicka begäran till ${isOutsideGenebankHerd(found.herd) ? "genbanksansvarig" : found.herd}`
                     : "Fortsätt"}
             </button>
           </>

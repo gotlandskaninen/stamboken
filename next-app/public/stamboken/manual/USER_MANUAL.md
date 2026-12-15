@@ -1404,8 +1404,9 @@ Under listan:
   försäljningen behöver du inte göra något mer.
   Finns kaninen inte i Stamboken ber dialogen om foto av intyget, **Säljarens besättning**
   (**Besättning i genbanken** eller **Utanför genbanken**) och datum, och du klickar
-  **Skicka till genbanksansvarig**. Är kaninen registrerad som död eller saknar intyg, skickar
-  du på samma sätt en anmälan till genbanksansvarig.
+  **Skicka till genbanksansvarig**. Är kaninen registrerad som död eller saknar intyg, eller har
+  säljaren rapporterat en annan försäljning av den, skickar du på samma sätt en anmälan till
+  genbanksansvarig.
 - **Köp du har begärt** – årets begäranden och var de står: väntar på svar från säljaren, hos
   genbanksansvarig, registrerad i din besättning eller inte godkänd.
 - **Ärenden hos genbanksansvarig** – det som ligger i inkorgen för besättningen.
@@ -1973,6 +1974,7 @@ dagar, som säljaren inte kan få, som säljaren har avvisat, eller där kaninen
 händelse på säljdatumet eller senare (till exempel säljarens **Finns kvar** den 31 december), blir
 ett ärende i kön med rubriken **Försäljningsbegäran**. Det visar kaninen, köparen, säljaren,
 säljdatumet och varför begäran har kommit hit, och säljarens skäl när säljaren har avvisat den.
+Har säljaren angett ett annat säljdatum än köparen står det också.
 Gäller det en händelse efter säljdatumet rättar du först historiken på kaninens sida. Ärendet tas
 inte som andra ärenden. Är du genbanksansvarig i köparens genbank klickar du **Svara i säljarens
 ställe**. Kontrollera **Säljdatum** och klicka **Godkänn försäljningen**, så registreras

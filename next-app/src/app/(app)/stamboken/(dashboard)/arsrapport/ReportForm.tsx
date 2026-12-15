@@ -79,6 +79,7 @@ import { LinkApiBase } from "../../../rapport/apiBase";
 import { reportError } from "./reportError";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 import { VoidHerdTrackingDialog } from "@/components/individual/VoidHerdTrackingDialog";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import styles from "./arsrapport.module.css";
 
 export type ReportActions = Pick<
@@ -2499,8 +2500,11 @@ export function ReportForm({
                   {view.kopbegaranden.map((r) => (
                     <li key={r.id}>
                       {r.number}
-                      {r.name ? ` ${r.name}` : ""} från {r.seller} ·{" "}
-                      {requestStateText(r)}
+                      {r.name ? ` ${r.name}` : ""}
+                      {isOutsideGenebankHerd(r.seller)
+                        ? " (såld utanför genbanken)"
+                        : ` från ${r.seller}`}{" "}
+                      · {requestStateText(r)}
                     </li>
                   ))}
                 </ul>

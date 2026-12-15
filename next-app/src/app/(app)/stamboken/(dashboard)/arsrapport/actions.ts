@@ -432,9 +432,8 @@ export async function findPurchaseRabbit(
   number: string,
   env: Mode,
 ) {
-  const url = path(herd, year, "/kop/kanin");
-  const query = `?number=${encodeURIComponent(number)}`;
-  return call<PurchaseRabbit>(env, url && url + query, "GET", undefined);
+  const tail = `/kop/kanin?number=${encodeURIComponent(number)}`;
+  return call<PurchaseRabbit>(env, path(herd, year, tail), "GET", undefined);
 }
 
 // "Anmäl köpet" (#542): a köpbegäran to the herd that holds the rabbit.

@@ -17,6 +17,7 @@ from herdbook import APP, limiter
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
+from tests.ht_helpers import ht_row
 
 DAY0 = date(2026, 1, 10)
 BASE = "/api/v2/arsrapport/besattning/G9001/2025"
@@ -179,6 +180,38 @@ class TestReportRequest(ReportRequestTest):
         self.assertEqual((refused.status_code, refused.get_json()["code"]), (409, "foreslagen"))
         self.assertEqual(refused.get_json()["detail"], sale_request.PROPOSED)
 
+    def test_a_sale_the_seller_reported_to_another_herd_is_for_genbanksansvarig(self):
+        db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
+        access = arsrapport.code_access(self.seller, self.round_, [self.seller_code.id])
+        body = self.body(self.sald(self.a, "G9003", 2025, 5, 10), self.kvar(self.b, vikt=2.8))
+        arsrapport.submit(
+            self.seller,
+            self.round_,
+            access,
+            CodeActor(self.seller_code),
+            arsrapport.parse_submission(body, paper=False),
+        )
+        self.open_link()
+        refused = self.ask()
+        self.assertEqual((refused.status_code, refused.get_json()["code"]), (409, "foreslagen_annan"))
+        self.assertEqual(refused.get_json()["detail"], sale_request.PROPOSED_OTHER)  # not which herd
+        self.assertFalse(db.SaleRequest.select().exists())
+        # the dialog's notice to genbanksansvarig instead
+        notice = self.client.post(
+            f"{BASE}/kop", json={"number": self.a.number, "from_herd": "G9002", "date": "2025-05-14"}
+        )
+        self.assertEqual(notice.status_code, 200, notice.get_json())
+
+    def test_a_finns_kvar_leaves_the_age_rule(self):
+        [young] = self.rabbits(self.seller, 1, born=date(2025, 5, 1))
+        ht_row("ATTESTATION", herd=self.seller, individual=young, herd_tracking_date=date(2025, 12, 31))
+        self.open_link()
+        refused = self.ask(young.number, when="2025-05-14")  # 13 days old: no sale, whatever the later rows
+        self.assertEqual((refused.status_code, refused.get_json()["field"]), (400, "sale_date"))
+        self.assertFalse(db.SaleRequest.select().exists())
+        asked = self.ask(young.number, when="2025-06-20")  # 50 days: to genbanksansvarig
+        self.assertEqual((asked.status_code, asked.get_json()["escalated"]), (201, True))
+
     def test_a_dead_or_uncertified_rabbit_is_for_genbanksansvarig(self):
         db.Individual.update(certificate=None, digital_certificate=None).where(db.Individual.id == self.b.id).execute()
         self.open_link()
@@ -224,7 +257,7 @@ class TestConflicts(ReportRequestTest):
         self.assertEqual((item.ref_data, item.herd_id, item.state), ({"why": "finns_kvar"}, self.h.id, "ny"))
         self.assertEqual(self.mails("forsaljning.begaran"), [])  # the seller is not asked
         [(_, _, text)] = self.mails("forsaljning.skickad")
-        self.assertIn("G9002 har redan rapporterat kaninen efter säljdatumet", text)
+        self.assertIn("G9002 har redan svarat att kaninen fanns kvar hos dem efter säljdatumet. Därför avgör", text)
         self.login("man")
         detail = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
         self.assertEqual(detail["sale_request"]["why"], sale_request.WHY["finns_kvar"])
@@ -233,10 +266,13 @@ class TestConflicts(ReportRequestTest):
         self.open_link()
         request_id = self.ask().get_json()["id"]
         self.seller_reports_kvar()
-        refused = self.answer(request_id, "godkann", self.seller_user)
+        refused = self.answer(request_id, "godkann", self.seller_user, sale_date="2025-06-01")
         self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, sale_request.LATER_EVENT))
-        item = self.escalation(request_id)  # written before the refusal, kept after it
-        self.assertEqual(item.ref_data, {"why": "finns_kvar"})
+        item = self.escalation(request_id)  # written before the refusal, kept after it, with the seller's date
+        self.assertEqual(item.ref_data, {"why": "finns_kvar", "seller_date": "2025-06-01"})
+        self.login("man")
+        shown = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sale_request"]
+        self.assertEqual((shown["sale_date"], shown["seller_date"]), ("2025-05-14", "2025-06-01"))
         self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "vantar")
         self.assertEqual(db.Individual.get_by_id(self.a.id).current_herd.herd, "G9002")
         # genbanksansvarig is refused by the register until the history is corrected, as today
@@ -247,6 +283,27 @@ class TestConflicts(ReportRequestTest):
         self.assertEqual(approved.status_code, 200, approved.get_json())
         self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "godkand")
         self.assertEqual(item.__class__.get_by_id(item.id).state, "klar")
+
+    def test_a_link_request_ends_an_older_escalated_one(self):
+        self.open_link()
+        request_id = self.ask().get_json()["id"]
+        self.answer(request_id, "avvisa", self.seller_user, reason="Inte såld.")  # waiting, escalated
+        g3 = db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
+        ht_row("TRANSFER", herd=g3, individual=self.a, herd_tracking_date=date(2025, 7, 1))
+        self.open_link()
+        response = self.ask(seller="G9003", when="2025-08-01")
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(db.SaleRequest.get_by_id(request_id).state, "atertagen")
+        self.assertEqual(self.escalation(request_id).state, "klar")
+
+    def test_a_genbanksansvarig_holding_the_seller_herd_decides_once_it_waits_for_them(self):
+        self.manager.add_role("owner", self.seller.id)
+        self.open_link()
+        request_id = self.ask().get_json()["id"]
+        first = self.answer(request_id, "avvisa", self.manager, reason="Inte såld.")
+        self.assertEqual(first.get_json(), {"state": "vantar", "escalated": True})  # Min besättning: the seller's no
+        second = self.answer(request_id, "avvisa", self.manager, reason="Inte såld.")
+        self.assertEqual(second.get_json()["state"], "avvisad")  # the queue: in the seller's place
 
     def test_the_sellers_no_goes_to_genbanksansvarig(self):
         self.open_link()
@@ -263,6 +320,11 @@ class TestConflicts(ReportRequestTest):
         self.login("owner")  # Min besättning shows the buyer where it is, not the seller's reason
         [sent] = self.client.get("/api/v2/forsaljningsbegaran", query_string={"herd": "G9001"}).get_json()["sent"]
         self.assertEqual((sent["state"], sent["escalated"], sent["reason"]), ("vantar", True, None))
+        # the queue: genbanksansvarig reads the reason, a helper (who may be the buyer) does not
+        for user, reason in ((self.manager, "Jag har inte sålt den."), (self.helper, None)):
+            self.login(user.email)
+            shown = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sale_request"]
+            self.assertEqual(shown["reason"], reason, user.username)
         self.open_link()
         [row] = self.view()["kopbegaranden"]
         self.assertEqual((row["state"], row["escalated"], row["reason"]), ("vantar", True, None))
