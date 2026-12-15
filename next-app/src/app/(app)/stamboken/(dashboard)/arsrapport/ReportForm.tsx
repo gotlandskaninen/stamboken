@@ -62,7 +62,7 @@ import { NumberRow } from "./NumberRow";
 import { MemberDetails, type RemainingDetails } from "./MemberDetails";
 import { PaperChanges } from "./PaperChanges";
 import { PurchaseDialog } from "./PurchaseDialog";
-import { RabbitRow } from "./RabbitRow";
+import { RabbitRow, deathYears } from "./RabbitRow";
 import { Receipt } from "./Receipt";
 import { ReportStatus, type StatusKind } from "./ReportStatus";
 import { SoldDialog } from "./SoldDialog";
@@ -192,6 +192,9 @@ type ServerDraft = {
 
 const AUTOSAVE_MS = 2000;
 const BIG_LIST = 30;
+// #541 (Jonas 2026-12-15): the list's optional part
+export const OLDER_TEXT =
+  "De här kaninerna står i din besättning i Stamboken, men vi vet inte om de lever, har dött, slaktats eller sålts. Uppdatera dem gärna nu, men det behövs inte.";
 // 75 % of herds have 14 rabbits or fewer at year-end (old prod, 2025): a search is for the rest.
 const SEARCH_FROM = 15;
 const NET_TEXT = "Det gick inte att nå servern. Försök igen.";
@@ -832,13 +835,20 @@ export function ReportForm({
     if (anchor.isConnected) window.location.assign(anchor.href);
   };
 
-  const rabbits = view.rabbits;
+  // #541: the optional part (frivillig) is shown apart, and Skicka does not wait for it
+  const [rabbits, older] = React.useMemo(
+    () => [
+      view.rabbits.filter((r) => !r.frivillig),
+      view.rabbits.filter((r) => r.frivillig),
+    ],
+    [view.rabbits],
+  );
   const lastId = rabbits.length ? rabbits[rabbits.length - 1].id : null;
   const lastVisible = React.useRef(false);
 
   const done = React.useMemo(() => {
     const m = new Map<number, boolean>();
-    for (const r of rabbits) {
+    for (const r of view.rabbits) {
       const entry = state.rabbits[r.id];
       m.set(
         r.id,
@@ -857,7 +867,7 @@ export function ReportForm({
     }
     return m;
   }, [
-    rabbits,
+    view.rabbits,
     state.rabbits,
     state.ending,
     view.report,
@@ -1021,7 +1031,12 @@ export function ReportForm({
     edit((s) => {
       const next = { ...s.rabbits };
       for (const r of viewRef.current.rabbits)
-        if (r.state === "att_valja" && !on.has(r.id) && !next[r.id]?.val)
+        if (
+          r.state === "att_valja" &&
+          !r.frivillig && // #541: not asked about afterwards
+          !on.has(r.id) &&
+          !next[r.id]?.val
+        )
           next[r.id] = { ...EMPTY_ENTRY, val: "ej_angiven" };
       return { ...s, rabbits: next };
     });
@@ -1182,14 +1197,14 @@ export function ReportForm({
     edit((s) => {
       const next = { ...s.rabbits };
       for (const r of viewRef.current.rabbits)
-        if (r.state === "att_valja" && !next[r.id]?.val)
+        if (r.state === "att_valja" && !r.frivillig && !next[r.id]?.val)
           next[r.id] = { ...(next[r.id] ?? EMPTY_ENTRY), val: "kvar" };
       return { ...s, rabbits: next };
     });
     setAskRest(false);
   };
 
-  const soldRabbit = rabbits.find((r) => r.id === soldFor);
+  const soldRabbit = view.rabbits.find((r) => r.id === soldFor); // the optional part too (#541)
 
   // ---- Skicka -------------------------------------------------------------
   const showRefusals = (rs: FormRefusal[]) => {
@@ -1821,7 +1836,7 @@ export function ReportForm({
         .map((r) => r.individual_id),
     ),
   ];
-  const byId = new Map(rabbits.map((r) => [r.id, r]));
+  const byId = new Map(view.rabbits.map((r) => [r.id, r]));
   const lonely = (refusals ?? []).filter((r) => r.individual_id === null);
   const emailRefusal = lonely.find(
     (r) => refusalField[r.code] === "paper-email",
@@ -1935,6 +1950,11 @@ export function ReportForm({
         open={soldFor !== null && !syncing}
         number={soldRabbit?.number ?? ""}
         year={year}
+        firstYear={
+          soldRabbit?.frivillig
+            ? deathYears(soldRabbit, year, null)[0]
+            : undefined
+        }
         genebankId={herd.genebank_id}
         ownHerd={herd.herd}
         loadHerds={actions.getGenebankHerds}
@@ -2369,7 +2389,7 @@ export function ReportForm({
                     <NumberRow
                       herd={herd.herd}
                       year={year}
-                      rabbits={rabbits}
+                      rabbits={view.rabbits}
                       entered={entered}
                       onPick={pickRabbit}
                       onReveal={reveal}
@@ -2428,6 +2448,12 @@ export function ReportForm({
                   )}
                 </div>
               </div>
+            )}
+            {!isPaper && older.length > 0 && (
+              <MbCard title="Äldre kaniner">
+                <p className={styles.meta}>{OLDER_TEXT}</p>
+                <div className={styles.list}>{older.map(memberRow)}</div>
+              </MbCard>
             )}
             {!isPaper && (canAddRabbit || canNotify) && (
               <div className={styles.detail}>

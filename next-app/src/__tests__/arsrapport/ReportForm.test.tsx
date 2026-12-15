@@ -26,6 +26,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/actions", () => ({
 }));
 
 import {
+  OLDER_TEXT,
   ReportForm,
   type ReportActions,
   forgetTabWrites,
@@ -687,6 +688,47 @@ describe("ReportForm", () => {
         "Rapporten gäller kaninerna som fanns i din besättning den 31 december 2026.",
       ),
     ).toBeTruthy();
+  });
+
+  it("shows older rabbits apart, and sends without an answer for them (#541)", async () => {
+    const a = actions();
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), rabbit(2), older] })}
+        actions={a}
+      />,
+    );
+    const part = screen
+      .getByRole("heading", { name: "Äldre kaniner" })
+      .closest("section")!;
+    expect(within(part).getByText(OLDER_TEXT)).toBeTruthy();
+    expect(within(part).getByRole("group", { name: /G9001-3\b/ })).toBeTruthy();
+    expect(screen.getByText("0 av 2 klara")).toBeTruthy(); // the optional part is not counted
+    fillAll();
+    send();
+    await waitFor(() => expect(a.submitReport).toHaveBeenCalledTimes(1));
+    const sent = a.submitReport.mock.calls[0][2] as Submission;
+    expect(Object.keys(sent.rabbits).sort()).toEqual(["1", "2"]);
+  });
+
+  it("names an older rabbit in its sale dialog and offers the years from its birth (#541)", () => {
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), older] })}
+        actions={actions()}
+      />,
+    );
+    choose(3, "Såld");
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Såld: G9001-3")).toBeTruthy();
+    const years = [
+      ...(within(dialog).getByLabelText("År") as HTMLSelectElement).options,
+    ].map((o) => o.value);
+    expect(years[0]).toBe("2021");
   });
 
   it("says under Hälsa that injuries from accidents need not be reported", () => {

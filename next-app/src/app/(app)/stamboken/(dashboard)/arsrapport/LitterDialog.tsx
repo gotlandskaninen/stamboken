@@ -15,7 +15,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import type { ActionResult } from "../inkorg/actions";
 import type { Father, Litter, LitterBody } from "./lib";
-import { fmtDate, wordForm } from "./lib";
+import { fmtDate, parentLabel, wordForm } from "./lib";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
 
@@ -179,8 +179,7 @@ function Body({
   const motherNumber = Array.isArray(mothers)
     ? mothers.find((m) => String(m.id) === mother)?.number
     : undefined;
-  const fatherLabel = (f: Father) =>
-    f.name ? `${f.number} – ${f.name}` : f.number;
+  const fatherLabel = parentLabel;
 
   return (
     <Dialog
@@ -228,7 +227,7 @@ function Body({
                 </option>
                 {(Array.isArray(mothers) ? mothers : []).map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name ? `${m.number} – ${m.name}` : m.number}
+                    {parentLabel(m)}
                   </option>
                 ))}
               </select>

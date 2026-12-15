@@ -91,6 +91,16 @@ nu, aldrig en rad som en rapport skrev. Efter sista dagen går försäljningen m
 En försäljning utan dag visas med månad. Skicka sparar årets försäljningar som ingen rapport skrev i
 inskicket (`salda_direkt`), så kvittot räknar dem bland de sålda, och en defekt på en såld kanin följer med.
 
+## Äldre kaniner (#541)
+
+`report_list` tar också med kaniner som klarar listans övriga villkor men inte har synts sedan året före
+(`_seen_since_year_before`), om de är högst 8 år den 31 december (`OLDER_YEARS`, samma gräns som genetikens
+`MAX_RABBIT_AGE_DAYS`). Deras rader har `frivillig: true`. Formuläret visar dem i delen Äldre kaniner, och
+Skicka kräver inget val för dem (`check`). Ett svar skrivs som för listans andra rader. Registerutdraget
+tar inte med dem, och pappersvägen markerar dem inte som ej angivna. Far- och morväljarna erbjuder också
+kaniner av den åldern och visar födelsedatumet. En försäljning av en sådan kanin kan anges från dess
+födelseår, som ett dödsfall.
+
 ## Dödsfall
 
 Ett dödsfall anges med år, och med månad och dag om de är kända (#167, Jonas 2026-12-05). Utan dag sparas

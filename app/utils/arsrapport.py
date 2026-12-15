@@ -632,11 +632,19 @@ def _seen_since_year_before(year):
     )
 
 
-def _listed_5_2(herd, last):
+OLDER_YEARS = 8  # #541: the optional part's rabbits are at most this old on 31/12, as genetics' MAX_RABBIT_AGE_DAYS
+
+
+def _young_enough(year):
+    """#541: born on 31 December OLDER_YEARS years before `year` or later (a rabbit without a birth date is not)."""
+    return Breeding.birth_date >= date(year - OLDER_YEARS, 12, 31)
+
+
+def _listed_5_2(herd, last, rule=None):
     """
     Spec 5.2's list for `herd` on `last` (31 December), with innehav's filters: H holds the rabbit then, it has a
     certificate (an empty paper number is none), is not voided, and is not dead on `last` by date or by note. It was
-    also seen in the year or the year before (_seen_since_year_before).
+    also seen in the year or the year before (_seen_since_year_before), or meets `rule` in its place (_older_5_2).
     """
     in_herd = HerdTracking.select(HerdTracking.individual).where(HerdTracking.herd == herd.id)
     # Limited to the rabbits that were ever in H before the window function runs, as innehav limits to the genebank.
@@ -652,10 +660,19 @@ def _listed_5_2(herd, last):
             (Individual.certificate.is_null(False) & (Individual.certificate != ""))
             | Individual.digital_certificate.is_null(False),
             Individual.death_date.is_null() | (Individual.death_date > last),
-            _seen_since_year_before(last.year),
+            _seen_since_year_before(last.year) if rule is None else rule,
         )
     )
     return {row["id"] for row in rows.dicts() if _alive_by_note(row, last)}
+
+
+def _older_5_2(herd, last, listed):
+    """
+    #541, the list's optional part: rabbits that pass the list's other filters but were not seen since the year before
+    (not in `listed`, _listed_5_2's set), at most OLDER_YEARS old on `last`. The register does not know whether they
+    live, so the member may answer them but need not.
+    """
+    return _listed_5_2(herd, last, _young_enough(last.year)) - listed
 
 
 def _year_sales(herd, year):
@@ -686,7 +703,9 @@ def report_list(herd, year, report=None):
     latest active TRANSFER into H dated in the year: its date and the seller herd (Task 5).
     """
     last = date(year, 12, 31)
-    ids, written = _listed_5_2(herd, last), {}
+    listed = _listed_5_2(herd, last)
+    older = _older_5_2(herd, last, listed)  # #541: shown apart, answered or not as the member likes
+    ids, written = listed | older, {}
     if report is not None:
         submissions = _submissions(report)
         written = {str(op): submission.data for submission in submissions for op in submission.operation_ids}
@@ -728,6 +747,7 @@ def report_list(herd, year, report=None):
             "state": "att_valja",
             "later": None,
             "kopt": None,
+            "frivillig": rabbit["id"] in older,
         }
     signs = (
         HerdTracking.select(
@@ -2717,7 +2737,10 @@ def check(
         entry, before = sub.rabbits.get(rabbit), before_entries.get(rabbit)
         if entry is None:
             if (
-                row["state"] == "att_valja" and not sub.report["ending_genbank"] and not completion
+                row["state"] == "att_valja"
+                and not row["frivillig"]  # #541: the optional part needs no answer
+                and not sub.report["ending_genbank"]
+                and not completion
             ):  # 5.7: an ending genebank needs no choices
                 refusals.append(_refusal(rabbit, "inte_klar"))
             continue
@@ -4892,8 +4915,9 @@ def change_litter(herd, round_, access, user, breeding_id, body):
 def report_fathers(herd, year):
     """
     The father picker: the herd's genebank's males that lived in `year` or in the longest gestation before it, since
-    a litter of early January was mated in December (id, number, name), for a code session too, which has no use of
-    the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before),
+    a litter of early January was mated in December (_parent_row), for a code session too, which has no use of
+    the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before)
+    or at most OLDER_YEARS old (#541),
     born by the year's end and not dead by a death note before the mating's year (_alive_by_note, as on the list).
     """
     mated_from = date(year, 1, 1) - timedelta(days=MAX_GESTATION_DAYS)
@@ -4912,20 +4936,21 @@ def report_fathers(herd, year):
             not_voided(),
             Individual.death_date.is_null(True) | (Individual.death_date >= mated_from),
             Breeding.birth_date.is_null(True) | (Breeding.birth_date <= date(year, 12, 31)),
-            _seen_since_year_before(year),
+            _seen_since_year_before(year) | _young_enough(year),  # #541: as the list's optional part
         )
         .order_by(Individual.number)
     )
     # a note gives the year only: one of the mating's year may have come after it, as a death date of December may
     eve = date(mated_from.year - 1, 12, 31)
-    return [{"id": r["id"], "number": r["number"], "name": r["name"]} for r in males.dicts() if _alive_by_note(r, eve)]
+    return [_parent_row(r) for r in males.dicts() if _alive_by_note(r, eve)]
 
 
 def report_mothers(herd, year):
     """
-    The mother picker, for a code session too: the herd's does at any time in `year` (id, number, name), those sold
+    The mother picker, for a code session too: the herd's does at any time in `year` (_parent_row), those sold
     or dead since included, since a litter of May can be added in the autumn; not a doe that left the herd before
-    the year, nor one not seen since the year before (_seen_since_year_before), born after the year or dead by a
+    the year, nor one neither seen since the year before (_seen_since_year_before) nor at most OLDER_YEARS old (#541),
+    born after the year or dead by a
     death note before it (_alive_by_note, as on the list). The command still checks the doe's holder on the birth
     date.
     """
@@ -4954,13 +4979,18 @@ def report_mothers(herd, year):
             Individual.id.in_(during) | Individual.id.in_(on_first) | untracked,
             Individual.death_date.is_null(True) | (Individual.death_date >= first),
             Breeding.birth_date.is_null(True) | (Breeding.birth_date <= last),
-            _seen_since_year_before(year),
+            _seen_since_year_before(year) | _young_enough(year),  # #541: as the list's optional part
         )
         .order_by(Individual.number)
     )
     # alive on 31 December before: a note of the year itself leaves her a mother in it, as a death date does
     eve = first - timedelta(days=1)
-    return [{"id": r["id"], "number": r["number"], "name": r["name"]} for r in does.dicts() if _alive_by_note(r, eve)]
+    return [_parent_row(r) for r in does.dicts() if _alive_by_note(r, eve)]
+
+
+def _parent_row(row):
+    """A picker's row: id, number, name, and the birth date, so the member sees an old rabbit's age (#541)."""
+    return {"id": row["id"], "number": row["number"], "name": row["name"], "birth_date": _iso(row["birth_date"])}
 
 
 def report_parent(herd, number):

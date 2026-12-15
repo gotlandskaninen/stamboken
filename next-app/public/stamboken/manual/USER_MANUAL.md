@@ -1385,6 +1385,12 @@ kaninerna inget val. Är du huvudmedlem, och har medlemskapet ingen annan aktiv 
 väljer du också vad som händer med medlemskapet.
 Vill du lämna föreningen, se [Avsluta ett medlemskap](#avsluta-ett-medlemskap).
 
+Under listan kan delen **Äldre kaniner** stå. Där finns kaniner som står i din besättning
+i Stamboken men inte har rapporterats sedan året före, och som är högst 8 år den 31
+december. Stamboken vet inte om de lever. Uppdatera dem gärna med **Finns kvar**, **Död**
+eller **Såld**, men du behöver inte: rapporten går att skicka ändå. **Död** och **Såld**
+kan anges med ett tidigare år än rapportåret.
+
 Under listan:
 
 - **Lägg till kanin från intyget** – för en kanin som saknas i listan. Ta foto av
