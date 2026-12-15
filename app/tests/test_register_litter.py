@@ -69,6 +69,62 @@ class LitterTest(ArsrapportTest):
 
 
 class TestRegisterLitter(LitterTest):
+    def test_dead_mother_is_refused_only_before_birth(self):
+        self.doe.death_date = date(2025, 5, 9)
+        self.doe.save()
+        with self.assertRaises(IndividualRefused) as refused:
+            self.add()
+        self.assertEqual(str(refused.exception), "Modern är registrerad som död den 9 maj 2025, före kullens födelse.")
+        self.assertEqual(self.litters(), 0)
+        self.doe.death_date = BORN + timedelta(days=1)
+        self.doe.save()
+        self.assertEqual(self.add().birth_date, BORN)
+
+    def test_dead_father_is_refused_only_beyond_the_longest_gestation(self):
+        died = date(2025, 3, 3)
+        self.buck.death_date = died
+        self.buck.save()
+        with self.assertRaises(IndividualRefused) as refused:
+            self.add(born=died + timedelta(days=da.MAX_GESTATION_DAYS + 1))
+        self.assertEqual(
+            str(refused.exception),
+            f"Fadern är registrerad som död den 3 mars 2025, mer än {da.MAX_GESTATION_DAYS} dagar "
+            "före kullens födelse.",
+        )
+        self.assertEqual(self.add(born=died + timedelta(days=10)).father_id, self.buck.id)
+
+    def test_existing_litter_can_be_edited_after_a_mothers_death_date_is_recorded(self):
+        litter = self.add()
+        self.doe.death_date = BORN - timedelta(days=2)
+        self.doe.save()
+        result = da.update_breeding({"id": litter.id, "birth_date": str(BORN - timedelta(days=1))}, self.owner.uuid)
+        self.assertEqual(result["status"], "success", result)
+        self.assertEqual(db.Breeding.get_by_id(litter.id).birth_date, BORN - timedelta(days=1))
+
+    def test_parent_deaths_on_the_two_cutoff_dates_are_allowed(self):
+        self.doe.death_date = BORN
+        self.doe.save()
+        self.buck.death_date = BORN - timedelta(days=da.MAX_GESTATION_DAYS)
+        self.buck.save()
+        self.assertEqual(self.add().birth_date, BORN)
+
+    def test_new_birth_paths_check_death_dates_while_legacy_keeps_its_rules(self):
+        self.doe.death_date = BORN - timedelta(days=1)
+        self.doe.save()
+        self.login("owner")
+        mating = db.Breeding.create(
+            breeding_herd_id=self.g1, mother=self.doe, father=self.buck, breed_date=BORN - timedelta(days=31)
+        )
+        birth = {"date": str(BORN), "litter_size": 5}
+        for path, body in ((URL, self.shortcut_body(BORN)), (f"/api/v2/breeding/{mating.id}/birth", birth)):
+            with self.subTest(path=path):
+                response = self.client.post(path, json=body)
+                self.assertEqual(response.status_code, 400, response.get_json())
+                self.assertEqual(
+                    response.get_json()["detail"], "Modern är registrerad som död den 9 maj 2025, före kullens födelse."
+                )
+        self.assertEqual(da.register_birth({**birth, "id": mating.id}, self.owner.uuid)["status"], "success")
+
     def test_register_litter_one_step(self):
         litter = self.add()
         self.assertEqual(

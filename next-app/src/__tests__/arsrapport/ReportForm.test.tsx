@@ -762,6 +762,32 @@ describe("ReportForm", () => {
     expect(years[0]).toBe("2022"); // from the birth: 2025 and a correction to 2024 can be chosen
   });
 
+  it("opens the purchase dialog and closes the litter dialog from the missing parent guidance", async () => {
+    const withLitters = {
+      ...actions(),
+      addLitter: vi.fn(),
+      changeLitter: vi.fn(),
+      getFathers: vi.fn(() => ok({ hanar: [] })),
+      getMothers: vi.fn(() => ok({ honor: [] })),
+      reportMissingParent: vi.fn(),
+    };
+    render(<ReportForm env="demo" view={view()} actions={withLitters} />);
+    fireEvent.click(screen.getByRole("button", { name: "Lägg till kull" }));
+    const litter = screen.getByRole("dialog", { name: /Lägg till kull/ });
+    fireEvent.click(
+      within(litter).getByRole("button", {
+        name: "Hittar du inte modern eller fadern?",
+      }),
+    );
+    fireEvent.click(
+      within(litter).getByRole("button", { name: "Anmäl köpet" }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: /Anmäl ett köp/ }),
+    ).toBeTruthy();
+    expect(litter.isConnected).toBe(false);
+  });
+
   it("reads the view again after a litter is saved: a parent from the optional part joins the list (#541)", async () => {
     const older = rabbit(3, {
       frivillig: true,

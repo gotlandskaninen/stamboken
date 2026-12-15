@@ -96,6 +96,7 @@ export type ReportActions = Pick<
       | "changeLitter"
       | "getFathers"
       | "getMothers"
+      | "reportMissingParent"
       | "dryRunCompletion" // the focused page for the rabbits a paper form left out
       | "submitCompletion"
       | "sellNow"
@@ -1170,14 +1171,15 @@ export function ReportForm({
     setUndoing(null);
   };
   const canAddRabbit = canEdit && !isPaper;
+  const openAddRabbit = () => {
+    setRabbitSaved(false);
+    setRabbitOpen(true);
+  };
   const addRabbit = canAddRabbit && (
     <AddRabbitPrompt
       lead={rabbits.length > 0} // an empty list says it in its own words, just above
       saved={rabbitSaved}
-      onOpen={() => {
-        setRabbitSaved(false);
-        setRabbitOpen(true);
-      }}
+      onOpen={openAddRabbit}
     />
   );
   // #330: what becomes of the membership is the main member's choice, as its details are (D1); the paper form is
@@ -2997,9 +2999,42 @@ export function ReportForm({
         <>
           <LitterDialog
             open={litterOpen && !syncing}
+            onBuy={
+              canNotify
+                ? () => {
+                    setLitterOpen(false);
+                    setBuying(true);
+                  }
+                : undefined
+            }
+            onAddRabbit={
+              canAddRabbit
+                ? () => {
+                    setLitterOpen(false);
+                    openAddRabbit();
+                  }
+                : undefined
+            }
             year={year}
             loadMothers={() => actions.getMothers!(herd.herd, year, env, post)}
-            loadFathers={() => actions.getFathers!(herd.herd, year, env, post)}
+            loadFathers={(number?: string) =>
+              actions.getFathers!(herd.herd, year, env, post, number)
+            }
+            reportParent={
+              !isPaper && actions.reportMissingParent
+                ? (body) =>
+                    track(
+                      key,
+                      actions.reportMissingParent!(
+                        herd.herd,
+                        year,
+                        body,
+                        env,
+                        post,
+                      ),
+                    )
+                : undefined
+            }
             litters={litters}
             add={(body) =>
               track(key, actions.addLitter!(herd.herd, year, body, env, post))

@@ -13,6 +13,7 @@ import {
   getMothers,
   getMine,
   getReport,
+  reportMissingParent,
   reportPurchase,
   saveDraft,
   sendPurchasePhotos,
@@ -36,6 +37,7 @@ const actions = {
   changeLitter,
   getFathers,
   getMothers,
+  reportMissingParent,
   reportPurchase,
   sendPurchasePhotos,
 };

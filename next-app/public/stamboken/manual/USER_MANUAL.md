@@ -1414,6 +1414,14 @@ Under listan:
   **Levande vid 6 veckor**. **Lägg till kull** lägger till en kull. En kull som lagts
   till utan antal vid sex veckor står som "(preliminärt)" med knappen **Bekräfta
   antalet**. Minst en kull krävs för stödet.
+  En äldre hane som inte står i listan över fäder hittar du genom att skriva hans fulla
+  nummer i fältet **Far**. Saknas modern eller fadern ändå, klicka **Hittar du inte modern
+  eller fadern?**. Där står hur du lägger till föräldern först, med **Anmäl köpet** eller
+  **Lägg till kanin från intyget**. Går inget av det, skriver du förälderns nummer, väljer
+  varför och klickar **Skicka till genbanksansvarig**. Rapporten kan sedan skickas in utan
+  kullen. En mor som är registrerad som död före kullens födelse kan inte väljas, och inte
+  heller en far som dog mer än 38 dagar före. Stämmer inte dödsdatumet, skriv det till
+  genbanksansvarig på samma sätt.
 - **Sålda under** året – försäljningarna som finns i Stamboken.
 
 Är du inloggad och säljer en kanin innan besättningens rapport är skickad, registreras

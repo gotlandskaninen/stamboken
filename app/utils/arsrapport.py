@@ -114,6 +114,7 @@ from utils.matrikel import (
     AddressValidationError,
     is_anonymized,
     parse_postal_fields,
+    resolve_own_membership,
     set_member_email,
     write_matrikel_audit,
 )
@@ -4867,6 +4868,12 @@ def _litter_refused(exc):
     message = exc.envelope.get("message") or "Kullen kan inte sparas."
     if isinstance(exc, SameLitter):
         return ArsrapportError(409, message, code="samma_kull", breeding_id=exc.envelope["breeding_id"])
+    if exc.envelope.get("code") == "parent_death":
+        return ArsrapportError(
+            422,
+            message + " Stämmer inte dödsdatumet? Tryck Hittar du inte modern eller fadern? "
+            "och skriv det till genbanksansvarig.",
+        )
     if message == "Forbidden":
         return ArsrapportError(403, "Du har inte rätt att ändra kullar i besättningen.")
     if message == "Individual not found":
@@ -4960,6 +4967,81 @@ def add_litter(herd, round_, access, actor, body, *, account):
 
     litter = _litter_write(herd, round_, access, actor, write)
     return {"id": litter.id, "litters": report_litters(herd, round_.report_year)}
+
+
+MISSING_PARENT_REASONS = {
+    "kop_syns_inte": "Jag har anmält köpet, men föräldern syns inte i listan",
+    "finns_inte": "Föräldern finns inte i Stamboken och jag har inget intyg",
+    "annat": "Annat",
+}
+MISSING_PARENT_REF = "arsrapport_foralder"
+
+
+def report_missing_parent(herd, round_, access, user, *, number, reason, text):
+    """
+    #551, "Hittar du inte modern eller fadern?": the last way out when a litter's parent cannot be chosen, after a
+    purchase notice or a rabbit added from its certificate. A text item in the genebank's queue (the queue's own
+    `meddelande` kind, made by create_upload with no documents), with the number, the reason and the member's text;
+    the report can go in without the litter. One item per number and report year, of any state, and at most five,
+    so the queue gets no flood. Written as the report is, under its lock, while the round is open (`access`).
+    """
+    number = number.strip().upper() if isinstance(number, str) else ""
+    if not number or len(number) > 32:
+        raise ArsrapportError(422, "Skriv förälderns nummer.", field="number")
+    if not isinstance(reason, str) or reason not in MISSING_PARENT_REASONS:
+        raise ArsrapportError(422, "Välj varför.", field="reason")
+    if not isinstance(text, str) or len(text) > 300:
+        raise ArsrapportError(422, "Skriv högst 300 tecken.", field="text")
+    text = text.strip()
+    if reason == "annat" and not text:
+        raise ArsrapportError(422, "Skriv ett meddelande när du väljer Annat.", field="text")
+    year = round_.report_year
+    message = (
+        f"Årsrapport {year}, kull: hittar inte föräldern {number} i Stamboken. Skäl: {MISSING_PARENT_REASONS[reason]}."
+    )
+    if text:
+        message += " " + text
+
+    with DB_PROXY.atomic():
+        round_ = _lock_round(round_)
+        lock_report(round_, herd)
+        code = access.code
+        if code is not None:
+            require_valid_code(code.id, herd, lock=True)
+        require_open(round_, herd, access, today())
+        existing = list(
+            InboxItem.select(InboxItem.id, InboxItem.ref_data).where(
+                InboxItem.herd == herd,
+                InboxItem.ref_type == MISSING_PARENT_REF,
+                InboxItem.ref_data.contains({"year": year}),
+            )
+        )
+        for item in existing:
+            if item.ref_data["number"] == number:
+                raise ArsrapportError(
+                    409, f"Du har redan skickat det här till genbanksansvarig (ärende {item.id}).", field="number"
+                )
+        if len(existing) >= 5:
+            raise ArsrapportError(
+                409,
+                "Du har redan skickat fem sådana ärenden för den här rapporten. "
+                "Skriv i rapportens meddelande i stället.",
+            )
+        detail = {"via": user.username, "access_code_id": code.id} if code else {}
+        item, _ = inbox.create_upload(
+            None if code else user,
+            herd,
+            message,
+            [],
+            kind="meddelande",
+            ref_type=MISSING_PARENT_REF,
+            member=code.member_id if code else resolve_own_membership(user),
+            **detail,
+        )
+        InboxItem.update(ref_data={"number": number, "year": year, "reason": reason}).where(
+            InboxItem.id == item.id
+        ).execute()
+    return {"id": item.id}
 
 
 ADDED_KINDS = {"breeding": "arsrapport.ny_kull", "individual": "arsrapport.ny_kanin"}
@@ -5068,16 +5150,9 @@ def change_litter(herd, round_, access, user, breeding_id, body):
     return {"id": litter.id, "litters": report_litters(herd, year)}
 
 
-def report_fathers(herd, year):
-    """
-    The father picker: the herd's genebank's males that lived in `year` or in the longest gestation before it, since
-    a litter of early January was mated in December (_parent_row), for a code session too, which has no use of
-    the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before)
-    or at most OLDER_YEARS old (#541),
-    born by the year's end and not dead by a death note before the mating's year (_alive_by_note, as on the list).
-    """
-    mated_from = date(year, 1, 1) - timedelta(days=MAX_GESTATION_DAYS)
-    males = (
+def _father_query(herd, year, mated_from):
+    """report_fathers' males: the genebank's, alive in the mating's time and born by the year's end (#551)."""
+    return (
         Individual.select(
             Individual.id, Individual.number, Individual.name, Individual.death_date, Individual.death_note
         )
@@ -5092,10 +5167,28 @@ def report_fathers(herd, year):
             not_voided(),
             Individual.death_date.is_null(True) | (Individual.death_date >= mated_from),
             Breeding.birth_date.is_null(True) | (Breeding.birth_date <= date(year, 12, 31)),
-            _seen_since_year_before(year) | _young_enough(year),  # #541: as the list's optional part
         )
-        .order_by(Individual.number)
     )
+
+
+def report_fathers(herd, year, number=None):
+    """
+    The father picker: the herd's genebank's males that lived in `year` or in the longest gestation before it, since
+    a litter of early January was mated in December (_parent_row), for a code session too, which has no use of
+    the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before)
+    or at most OLDER_YEARS old (#541),
+    born by the year's end and not dead by a death note before the mating's year (_alive_by_note, as on the list).
+    With `number`, the one male of that exact number under the same rules, of any age and seen or not (#551): no
+    member is left without a father the register has; an empty or overlong number finds none.
+    """
+    mated_from = date(year, 1, 1) - timedelta(days=MAX_GESTATION_DAYS)
+    males = _father_query(herd, year, mated_from)
+    if number is None:
+        males = males.where(_seen_since_year_before(year) | _young_enough(year)).order_by(Individual.number)
+    elif not number.strip() or len(number) > 32:
+        return []
+    else:
+        males = males.where(Individual.number == number.strip().upper())
     # a note gives the year only: one of the mating's year may have come after it, as a death date of December may
     eve = date(mated_from.year - 1, 12, 31)
     return [_parent_row(r) for r in males.dicts() if _alive_by_note(r, eve)]
@@ -5145,8 +5238,17 @@ def report_mothers(herd, year):
 
 
 def _parent_row(row):
-    """A picker's row: id, number, name, and the birth date, so the member sees an old rabbit's age (#541)."""
-    return {"id": row["id"], "number": row["number"], "name": row["name"], "birth_date": _iso(row["birth_date"])}
+    """
+    A picker's row: id, number, name, and the birth date, so the member sees an old rabbit's age (#541), and the
+    death date, so the dialog leaves out a doe dead before the litter's birth (#551; the command refuses her).
+    """
+    return {
+        "id": row["id"],
+        "number": row["number"],
+        "name": row["name"],
+        "birth_date": _iso(row["birth_date"]),
+        "death_date": _iso(row["death_date"]),
+    }
 
 
 def report_parent(herd, number):
