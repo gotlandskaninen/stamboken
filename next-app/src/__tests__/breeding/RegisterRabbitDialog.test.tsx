@@ -925,6 +925,134 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
     ).toBeTruthy();
   });
 
+  // A renumber can take the position the user chose: the registration then waits for the user, who sees the new number
+  describe("when the renumber took the position the user chose", () => {
+    const renumberAway = async (moved: boolean) => {
+      const base = {
+        ...suggestion,
+        breeding_id: 4,
+        can_issue_certificate: true,
+        certificate_blocked_reason: null,
+      };
+      suggestIndividualNumber
+        .mockResolvedValueOnce({ success: true, data: base })
+        .mockResolvedValue({
+          success: true,
+          data: {
+            ...base,
+            suggested: "G1-2522",
+            suggested_position: 2,
+            used_positions: [1, 3, 4, 5, 6, 7, 8, 9],
+            available_positions: [2],
+            litter_number: 2,
+          },
+        });
+      registerIndividual.mockResolvedValue({
+        success: false,
+        error: "x",
+        errorTitle: "litter_order_conflict",
+      });
+      const rabbits = moved
+        ? [
+            {
+              number: "G1-2531",
+              new_number: "G1-2521",
+              digital: true,
+              paper: false,
+              sold: false,
+            },
+          ]
+        : [];
+      checkLitterOrder.mockResolvedValue({
+        success: true,
+        data: {
+          consistent: false,
+          may_renumber: true,
+          conflicts: [
+            {
+              breeding_id: 4,
+              current_litter_number: 3,
+              suggested_litter_number: 2,
+              birth_date: "2025-05-01",
+              rabbits,
+            },
+          ],
+          digest: "d1",
+        },
+      });
+      renumberLitters.mockResolvedValue({
+        success: true,
+        data: { changes: [] },
+      });
+      render(
+        <RegisterRabbitDialog
+          open
+          onClose={() => {}}
+          herdId="G1"
+          breeding={{
+            id: 4,
+            birth_date: "2025-05-10",
+            litter_number: 1,
+            litter_size: 5,
+            litter_size6w: 4,
+          }}
+        />,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Lås upp" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Ja, lås upp" }),
+      );
+      fireEvent.mouseDown(
+        await screen.findByRole("combobox", { name: "Välj position" }),
+      );
+      fireEvent.click(screen.getByRole("option", { name: "7" }));
+      fireEvent.keyDown(select("Kön"), { key: "ArrowDown" });
+      fireEvent.click(screen.getByRole("option", { name: "Hona" }));
+      fireEvent.change(
+        screen.getByRole("textbox", { name: /^Färg(\s*\*)?$/ }),
+        { target: { value: "Viltgrå" } },
+      );
+      const save = screen.getByRole("button", { name: "Registrera" });
+      await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+      fireEvent.click(save);
+      const confirm = await screen.findByRole("button", {
+        name: "Ja, numrera om och registrera",
+      });
+      await act(async () => {
+        fireEvent.click(confirm);
+      });
+    };
+    const waitsForTheUser = async () => {
+      expect(
+        await screen.findByText(
+          "Kullarna är omnumrerade, och platsen du valde i kullen är inte längre ledig. Kontrollera numret och registrera igen.",
+        ),
+      ).toBeTruthy();
+      expect(await screen.findByText("G1-2522")).toBeTruthy();
+      expect(registerIndividual).toHaveBeenCalledTimes(1);
+      // the next Registrera sends the number shown, without the position that is gone
+      fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+      await waitFor(() => expect(registerIndividual).toHaveBeenCalledTimes(2));
+      expect(registerIndividual.mock.calls[1][0].position).toBeUndefined();
+    };
+
+    it("when nothing else moved", async () => {
+      await renumberAway(false);
+      await waitsForTheUser();
+    }, 20000);
+
+    it("after the list of rabbits that moved, on Klar", async () => {
+      await renumberAway(true);
+      expect(
+        await screen.findByText("G1-2531 blir G1-2521 (digitalt intyg)"),
+      ).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Klar" }));
+      });
+      await waitsForTheUser();
+    }, 20000);
+  });
+
   it("keeps the position the user chose through a renumber that moved registered rabbits (#490)", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,

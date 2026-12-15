@@ -972,17 +972,20 @@ export function RegisterRabbitDialog({
     });
   };
 
+  // The renumber took the position the user chose: the registration waits for the user to see the new number
+  const positionGone = useRef(false);
   // From the list of what to do after a renumber, the registration goes on; otherwise back to the form
   const closeRenumber = () => {
     const done = renumber.phase === "done";
     setRenumber({ phase: "closed" });
-    if (done) handleSubmit();
+    if (done && !positionGone.current) handleSubmit();
   };
 
   const handleRenumberConfirm = async () => {
     if (renumber.phase !== "conflict") return;
     const { data } = renumber;
     setRenumber({ phase: "renumbering", data });
+    positionGone.current = false;
     let result;
     try {
       // The list shown: the server renumbers only that list, or refuses (renumber_changed).
@@ -1024,7 +1027,11 @@ export function RegisterRabbitDialog({
       const next = await fetchSuggestion(); // before the registration goes on: it would replace its error
       if (kept != null && next?.available_positions.includes(kept))
         setSelectedPosition(kept);
-      else if (kept != null) setUnlocked(false);
+      else if (kept != null) {
+        setUnlocked(false);
+        positionGone.current = true;
+        setError(t("addRabbit.conflict.positionGone"));
+      }
     }
     if (
       result?.success &&
@@ -1034,9 +1041,11 @@ export function RegisterRabbitDialog({
       setRenumber({ phase: "done", data });
     } else if (result?.success || (fresh?.success && fresh.data.consistent)) {
       setRenumber({ phase: "closed" });
-      afterRenumber.current = true;
-      numberGiven.current = result?.success === true;
-      handleSubmit(undefined, true);
+      if (!positionGone.current) {
+        afterRenumber.current = true;
+        numberGiven.current = result?.success === true;
+        handleSubmit(undefined, true);
+      }
     } else if (fresh?.success) {
       // The new list, renumbered on the next confirm
       setRenumber({
