@@ -194,7 +194,7 @@ export interface Litter {
 
 export interface PendingLitter {
   id: number;
-  mother: Pick<Father, "id" | "number" | "name">;
+  mother: Mother;
   father: Pick<Father, "id" | "number" | "name">;
   birth_date: string;
   litter_size: number;
@@ -207,14 +207,16 @@ export type AddedLitter =
   | { pending_id: number; litters: Litter[]; vantande_kullar: PendingLitter[] };
 
 // POST kull; an empty litter_size6w is a preliminary count.
-export interface LitterBody {
+export type LitterBody = (
+  | { mother_id: number; mother_item_id?: never }
+  | { mother_item_id: number; mother_id?: never }
+) & {
   pending_id?: number;
-  mother_id: number;
   father_id: number;
   birth_date: string;
   litter_size: number;
   litter_size6w: number | null;
-}
+};
 
 export interface MissingParentBody {
   number: string;
@@ -237,8 +239,18 @@ export interface Father {
   death_date?: string | null;
 }
 
-export type Mother = Father &
-  ({ vantande: true; fran: string; aterkop?: boolean } | { vantande?: false });
+export type Mother =
+  | (Father &
+      (
+        | { vantande: true; fran: string; aterkop?: boolean }
+        | { vantande?: false }
+      ))
+  | {
+      item_id: number;
+      number: string;
+      pending_registration: true;
+      name?: never;
+    };
 
 // The pickers' text: number, name and birth year (#541).
 export function parentLabel(p: Father | PaginatedIndividualItem): string {

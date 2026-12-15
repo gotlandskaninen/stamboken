@@ -7,6 +7,7 @@ import utils.arsrapport as arsrapport
 import utils.database as db
 import utils.inbox as inbox
 import utils.mail as mail
+from peewee import IntegrityError
 
 from tests.database_test import DatabaseTest, rewind_migrations
 from tests.ht_helpers import _void, ht_row
@@ -483,6 +484,147 @@ class TestPendingLitters(ReportRequestTest):
         self.assertEqual(self.view()["vantande_kullar"], [])
 
 
+class TestPurchaseItemLitters(ReportRequestTest):
+    def setUp(self):
+        super().setUp()
+        self.open_link()
+        self.item, (self.photo,) = inbox.create_upload(
+            self.owner, self.h, None, [("inkorg/original/test.jpg", "a" * 64, QUALITY)]
+        )
+        self.data = {"number": "G9002-2409", "from_herd": self.seller.herd, "date": "2025-06-10"}
+        self.item.ref_data = self.data
+        self.item.save()
+
+    def mothers(self):
+        response = self.client.get(f"{BASE}/honor")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()["honor"]
+
+    def add(self, **fields):
+        if "mother_id" not in fields:
+            fields.setdefault("mother_item_id", self.item.id)
+        body = {"father_id": self.b.id, "birth_date": "2025-07-14", "litter_size": 5}
+        return self.client.post(f"{BASE}/kull", json=body | fields)
+
+    def pending(self):
+        result = self.add()
+        self.assertEqual(result.status_code, 201, result.get_json())
+        return result.get_json()["pending_id"]
+
+    def bind(self):
+        sara = db.Individual.create(origin_herd=self.seller, number=self.data["number"], name="Sara", sex="female")
+        with db.DB_PROXY.atomic():
+            inbox.saved(inbox.lock_item(self.item.id), self.photo, self.manager, sara, "ny_kanin", sara.number)
+        return sara
+
+    def test_picker_lists_unbound_purchase_photos_through_year_end(self):
+        row = {"item_id": self.item.id, "number": self.data["number"], "pending_registration": True}
+        for day in ("2024-06-10", "2025-12-31", "2026-01-01"):
+            self.item.ref_data = self.data | {"date": day}
+            self.item.save()
+            self.assertEqual(self.mothers(), [row] if day < "2026" else [])
+
+    def test_pending_litter_is_visible_and_retry_updates_the_same_row(self):
+        pending = self.pending()
+        row = db.PendingLitter.get_by_id(pending)
+        self.assertEqual((row.mother_id, row.mother_item_id), (None, self.item.id))
+        (shown,) = self.view()["vantande_kullar"]
+        self.assertEqual(
+            (shown["id"], shown["mother"]["number"], shown["state"]), (row.id, self.data["number"], "vantar")
+        )
+        self.assertEqual(self.add(litter_size=6).get_json()["pending_id"], pending)
+        (saved,) = db.PendingLitter.select()
+        self.assertEqual(saved.litter_size, 6)
+
+    def test_litter_before_purchase_is_the_sellers(self):
+        result = self.add(birth_date="2025-06-09")
+        self.assertEqual(
+            (result.status_code, result.get_json()["detail"]),
+            (422, "Kullen föddes före köpdatumet 10 juni 2025. Då är det säljarens kull."),
+        )
+        self.assertFalse(db.PendingLitter.select().exists())
+
+    def test_matching_number_alone_does_not_identify_the_mother(self):
+        pending = self.pending()
+        other = db.Individual.create(origin_herd=self.seller, number=self.data["number"], sex="female")
+        ht_row("TRANSFER", individual=other, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 6, 10))
+        self.assertEqual(self.view()["vantande_kullar"][0]["state"], "vantar")
+        self.assertEqual(self.add(mother_id=other.id, pending_id=pending).status_code, 409)
+        self.assertIsNone(db.PendingLitter.get_by_id(pending).mother_id)
+
+    def test_refuses_foreign_closed_unrelated_or_bound_items(self):
+        for changes in ({"herd": self.seller}, {"genebank": self.mellerud}, {"state": "klar"}, {"ref_data": None}):
+            with self.subTest(changes=changes):
+                db.InboxItem.update(**changes).where(db.InboxItem.id == self.item.id).execute()
+                self.assertEqual(self.mothers(), [])
+                self.assertEqual(self.add().status_code, 422)
+                self.item.save()
+        self.bind()
+        self.assertEqual(self.mothers(), [])
+        self.assertEqual(self.add().status_code, 422)
+        self.assertFalse(db.PendingLitter.select().exists())
+
+    def test_requires_one_mother_and_checks_father_year_and_counts(self):
+        for fields, detail in (
+            ({"mother_item_id": self.item.id, "mother_id": self.a.id}, "mor"),
+            ({"father_id": self.a.id}, "föräldraroll"),
+            ({"father_id": self.individuals[2].id}, "samma genbank"),
+            ({"birth_date": "2026-01-01"}, "född under 2025"),
+            ({"litter_size6w": 6}, "fler än"),
+        ):
+            with self.subTest(fields=fields):
+                result = self.add(**fields)
+                self.assertEqual(result.status_code, 422, result.get_json())
+                self.assertIn(detail, result.get_json()["detail"].lower())
+        self.assertFalse(db.PendingLitter.select().exists())
+
+    def finish_as(self, login):
+        pending = self.pending()
+        sara = self.bind()
+        saved = db.PendingLitter.get_by_id(pending)
+        self.assertEqual((saved.mother_id, saved.mother_item_id), (sara.id, None))
+        self.assertEqual(self.view()["vantande_kullar"][0]["state"], "vantar")
+        ht_row("TRANSFER", individual=sara, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 6, 10))
+        self.login(login)
+        (row,) = self.view()["vantande_kullar"]
+        self.assertEqual((row["state"], row["mother"]["id"]), ("klar", sara.id))
+        result = self.add(mother_id=sara.id, pending_id=pending)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        litter = db.Breeding.get_by_id(result.get_json()["id"])
+        self.assertEqual((litter.mother_id, litter.breeding_herd_id_id), (sara.id, self.h.id))
+        self.assertEqual(self.view()["vantande_kullar"], [])
+        item = db.InboxItem.get_by_id(self.item.id)
+        self.assertEqual((item.ref_data, item.ref_id), (self.data, None))
+
+    def test_member_finishes_after_registration_and_transfer(self):
+        self.finish_as("owner")
+
+    def test_manager_finishes_after_registration_and_transfer(self):
+        self.finish_as(self.manager.email)
+
+    def test_late_transfer_does_not_make_litter_ready(self):
+        pending = self.pending()
+        sara = self.bind()
+        ht_row("TRANSFER", individual=sara, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 8, 1))
+        self.assertNotEqual(self.view()["vantande_kullar"][0]["state"], "klar")
+        result = self.add(mother_id=sara.id, pending_id=pending)
+        self.assertEqual(
+            (result.status_code, result.get_json()["detail"]), (422, SALE_DATE_CASE.replace("maj", "juli"))
+        )
+        saved = db.PendingLitter.get_by_id(pending)
+        self.assertEqual((saved.mother_id, saved.mother_item_id), (sara.id, None))
+        self.assertFalse(db.Breeding.select().where(db.Breeding.mother == sara).exists())
+
+    def test_another_unbound_item_cannot_finish_the_litter(self):
+        pending = self.pending()
+        other = db.InboxItem.create(kind="upload", herd=self.h, genebank=self.gotland, ref_data=self.data)
+        for item in (self.item, other):
+            with self.subTest(item=item.id):
+                result = self.add(pending_id=pending, mother_item_id=item.id)
+                self.assertEqual(result.status_code, 409, result.get_json())
+        self.assertEqual(self.view()["vantande_kullar"][0]["state"], "vantar")
+
+
 class TestPendingLitterMigration(DatabaseTest):
     def test_replay_72_to_73_creates_table_and_records_version(self):
         rewind_migrations(73)
@@ -502,6 +644,7 @@ class TestPendingLitterMigration(DatabaseTest):
                 "herd_id",
                 "round_id",
                 "mother_id",
+                "mother_item_id",
                 "father_id",
                 "birth_date",
                 "litter_size",
@@ -510,3 +653,38 @@ class TestPendingLitterMigration(DatabaseTest):
                 "created_at",
             },
         )
+
+    def test_upgrade_73_to_74_keeps_known_mother_and_enforces_both_constraints(self):
+        herd = self.herds[0]
+        mother, father = self.individuals[:2]
+        round_ = db.YearlyReportRound.create(report_year=2025, created_by=self.admin)
+        item = db.InboxItem.create(kind="upload", herd=herd)
+        rewind_migrations(74)
+        self.addCleanup(db.check_migrations)
+        db.DATABASE.execute_sql("DROP TRIGGER IF EXISTS bind_pending_litter_mother ON inbox_document")
+        db.DATABASE.execute_sql("ALTER TABLE pending_litter DROP COLUMN IF EXISTS mother_item_id")
+        db.DATABASE.execute_sql("ALTER TABLE pending_litter ALTER COLUMN mother_id SET NOT NULL")
+        db.DATABASE.execute_sql(
+            "INSERT INTO pending_litter (herd_id, round_id, mother_id, father_id, birth_date, litter_size, created_at) "
+            "VALUES (%s, %s, %s, %s, '2025-07-14', 5, now())",
+            (herd.id, round_.id, mother.id, father.id),
+        )
+        db.check_migrations()
+        self.assertTrue(db.SchemaHistory.select().where(db.SchemaHistory.version == 74).exists())
+        (existing,) = db.PendingLitter.select()
+        self.assertEqual((existing.mother_id, existing.mother_item_id), (mother.id, None))
+        fields = dict(herd=herd, round=round_, father=father, birth_date=date(2025, 7, 14), litter_size=5)
+        duplicate = db.PendingLitter.create(**fields, mother_item=item)
+        for changes in (
+            {},
+            {"mother": mother, "mother_item": item, "birth_date": date(2025, 8, 1)},
+            {"mother_item": item},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(IntegrityError), db.DB_PROXY.atomic():
+                db.PendingLitter.create(**(fields | changes))
+        later = db.PendingLitter.create(**(fields | {"birth_date": date(2025, 9, 1)}), mother_item=item)
+        photo = db.InboxDocument.create(item=item, mime="image/jpeg", sha256="a" * 64)
+        db.InboxDocument.update(individual=mother).where(db.InboxDocument.id == photo.id).execute()
+        self.assertEqual(db.PendingLitter.get_by_id(later.id).mother_id, mother.id)
+        # A second receipt for the same litter must not block binding the document or replace the first report's counts.
+        self.assertEqual(db.PendingLitter.get_by_id(duplicate.id).mother_item_id, item.id)

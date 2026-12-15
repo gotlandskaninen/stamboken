@@ -1215,6 +1215,8 @@ def estimated_mating(mother, birth_date):
     mother's latest litter born in between, since a doe can be mated the day she kindles.
     """
     estimate = birth_date - timedelta(days=GESTATION_DAYS)
+    if mother is None:
+        return estimate
     kindled = (
         Breeding.select(fn.MAX(Breeding.birth_date))
         .where((Breeding.mother == mother) & Breeding.birth_date.between(estimate, birth_date - timedelta(days=1)))
@@ -1342,7 +1344,7 @@ def check_litter_breeding_dates(mother, father, birth_date, litter_size, mating)
     from utils import data_access  # pylint: disable=import-outside-toplevel,cyclic-import
 
     errors, _warnings = data_access.validate_breeding_dates(
-        breed_date=mating.breed_date if mating else estimated_mating(mother.id, birth_date),
+        breed_date=mating.breed_date if mating else estimated_mating(mother.id if mother else None, birth_date),
         birth_date=birth_date,
         mother=mother,
         father=father,

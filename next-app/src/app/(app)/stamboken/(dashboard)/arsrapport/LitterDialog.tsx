@@ -48,59 +48,66 @@ const FETCH_FAILED = "Det gick inte att nå servern. Försök igen.";
 const WAITING = "väntar på överföring";
 const MAX_GESTATION_DAYS = 38;
 
-function parentOption(parent: Mother, sex: "female" | "male") {
+function parentOption<T extends Mother>(parent: T, sex: "female" | "male") {
+  const purchase = "item_id" in parent;
+  const waiting = !purchase && parent.vantande;
   return {
-    id: parent.id,
-    aterkop: parent.vantande && parent.aterkop,
+    parent,
+    ...(purchase && { item_id: parent.item_id }),
+    aterkop: waiting && parent.aterkop,
     ...individualItem({
       number: parent.number,
-      name: parent.name,
+      name: parent.name ?? null,
       sex,
-      birth_date: parent.birth_date ?? null,
-      status: parent.vantande ? WAITING : parent.death_date ? "död" : "",
-      herd: parent.vantande ? parent.fran : "",
+      birth_date: purchase ? null : (parent.birth_date ?? null),
+      status: waiting ? WAITING : !purchase && parent.death_date ? "död" : "",
+      herd: waiting ? parent.fran : "",
     }),
   };
 }
 
-function useParentPicker(
-  list: Mother[] | { error: React.ReactNode } | null,
+function motherLabel(option: PaginatedIndividualItem) {
+  return "item_id" in option
+    ? `${option.number} – intyg inskickat, väntar på genbanksansvarig`
+    : parentLabel(option);
+}
+
+function useParentPicker<T extends Mother>(
+  list: T[] | { error: React.ReactNode } | null,
   sex: "female" | "male",
   born: string,
-  initialId?: number,
+  initial?: T,
 ) {
-  const [id, setId] = React.useState(initialId);
+  const [selected, setSelected] = React.useState(initial);
   const options = React.useMemo(() => {
     if (!Array.isArray(list)) return [];
     const earliestDeath =
       Date.parse(born) - (sex === "male" ? MAX_GESTATION_DAYS : 0) * 86_400_000;
-    return list.filter(
-      (p) =>
-        !born || !p.death_date || Date.parse(p.death_date) >= earliestDeath,
-    );
+    return list
+      .filter(
+        (p) =>
+          !born ||
+          !("death_date" in p) ||
+          !p.death_date ||
+          Date.parse(p.death_date) >= earliestDeath,
+      )
+      .map((p) => parentOption(p, sex));
   }, [list, sex, born]);
-  const selected = options.find((p) => p.id === id);
-  const value = React.useMemo(
-    () => (selected ? parentOption(selected, sex) : null),
-    [selected, sex],
-  );
   const search = React.useCallback(
     async (text: string) => {
       const query = text.toLowerCase();
-      return options
-        .filter(
-          (p) =>
-            p.number.toLowerCase().startsWith(query) ||
-            p.name?.toLowerCase().includes(query),
-        )
-        .map((p) => parentOption(p, sex));
+      return options.filter(
+        (p) =>
+          p.number.toLowerCase().startsWith(query) ||
+          p.name?.toLowerCase().includes(query),
+      );
     },
-    [options, sex],
+    [options],
   );
   return {
-    value,
+    value: options.find((p) => p.parent === selected) ?? null,
     onChange: (item: PaginatedIndividualItem | null) =>
-      setId(options.find((p) => p.number === item?.number)?.id),
+      setSelected(options.find((p) => p === item)?.parent),
     search,
   };
 }
@@ -206,6 +213,10 @@ function MissingParentForm({
         <p>
           Saknas föräldern i listan? Lägg först till den i Stamboken: tryck{" "}
           {action(MISSING_RABBIT, onAddMissing)} och skriv numret från intyget.
+        </p>
+        <p>
+          Saknas fadern i listan? Begär köpet om han är köpt, eller lägg in hans
+          intyg med {MISSING_RABBIT} om han inte finns i Stamboken.
         </p>
         <p>
           Går inget av det, skriv till genbanksansvarig här. Rapporten kan
@@ -346,8 +357,8 @@ function Body({
 
   const born6 = size6w.trim() === "" ? null : toInt(size6w);
   const total = toInt(size);
-  const mother = useParentPicker(mothers, "female", born, pending?.mother.id);
-  const father = useParentPicker(fathers, "male", born, pending?.father.id);
+  const mother = useParentPicker(mothers, "female", born, pending?.mother);
+  const father = useParentPicker(fathers, "male", born, pending?.father);
   const problem =
     (!mother.value && "Välj modern.") ||
     (!father.value && "Välj fadern.") ||
@@ -403,10 +414,13 @@ function Body({
     setBusy("litter");
     let res;
     try {
+      const doe = mother.value!.parent;
       res = await add({
         ...(pending && { pending_id: pending.id }),
-        mother_id: mother.value!.id,
-        father_id: father.value!.id,
+        ...("item_id" in doe
+          ? { mother_item_id: doe.item_id }
+          : { mother_id: doe.id }),
+        father_id: father.value!.parent.id,
         birth_date: born,
         litter_size: total!,
         litter_size6w: born6,
@@ -490,7 +504,10 @@ function Body({
               sex="female"
               minChars={0}
               readOnly={!!pending}
-              formatOptionLabel={parentLabel}
+              optionKey={(p) =>
+                "item_id" in p ? `item-${p.item_id}` : p.number
+              }
+              formatOptionLabel={motherLabel}
               noOptionsText={
                 mothers === null ? "Hämtar honor …" : "Ingen hona matchar"
               }

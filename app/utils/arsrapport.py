@@ -1410,17 +1410,46 @@ def _waiting_rabbits_by_herd(herd_ids, year, genebank_id, *, include_earlier=Fal
     return waiting
 
 
+def _purchase_items(herd):
+    return InboxItem.select().where(
+        InboxItem.herd == herd,
+        InboxItem.genebank == herd.genebank_id,
+        InboxItem.kind == "upload",
+        InboxItem.ref_type.is_null(),
+        InboxItem.ref_id.is_null(),
+        InboxItem.ref_data.contains_all("number", "from_herd", "date"),
+        InboxItem.state.in_(inbox.OPEN_STATES),
+    )
+
+
+def _purchase_mother_row(item):
+    return {"item_id": item.id, "number": item.ref_data["number"], "pending_registration": True}
+
+
+def _bound_documents():
+    return InboxDocument.select(InboxDocument.item, InboxDocument.individual).where(
+        InboxDocument.individual.is_null(False)
+    )
+
+
 def pending_litters(herd, round_):
-    """Litters ready to finish, including a late purchase whose date the member can submit for correction."""
+    """A litter can be finished once the mother is identified and held here on the birth date."""
     pending = PendingLitter.select().where(PendingLitter.herd == herd, PendingLitter.round == round_)
     if not pending.exists():
         return []
     # Read purchases first so an approval between reads shows the new holder.
     waiting = _waiting_rabbits(herd, round_.report_year, include_earlier=True)
+    bound = list(_bound_documents().where(InboxDocument.item.in_(_purchase_items(herd).select(InboxItem.id))).tuples())
+    bound_items = {item for item, _ in bound}
+    waiting_ids = set(waiting) | {rabbit for _, rabbit in bound}
     father = Individual.alias()
     holder = (
         HerdTracking.select(HerdTracking.herd)
-        .where(HerdTracking.individual == PendingLitter.mother, ht_not_voided())
+        .where(
+            HerdTracking.individual == PendingLitter.mother,
+            HerdTracking.herd_tracking_date <= PendingLitter.birth_date,
+            ht_not_voided(),
+        )
         .order_by(*ht_order_desc())
         .limit(1)
     )
@@ -1429,25 +1458,33 @@ def pending_litters(herd, round_):
             PendingLitter,
             Individual,
             father,
-            fn.COALESCE(holder, Individual.origin_herd).alias("holder_id"),
-            fn.COALESCE(
-                holder.where(HerdTracking.herd_tracking_date <= PendingLitter.birth_date), Individual.origin_herd
-            ).alias("birth_herd_id"),
+            InboxItem,
+            fn.COALESCE(holder, Individual.origin_herd).alias("birth_herd_id"),
         )
-        .join(Individual, on=(PendingLitter.mother == Individual.id))
+        .join(InboxItem, JOIN.LEFT_OUTER, on=(PendingLitter.mother_item == InboxItem.id))
+        .join_from(PendingLitter, Individual, JOIN.LEFT_OUTER, on=(PendingLitter.mother == Individual.id))
         .join_from(PendingLitter, father, on=(PendingLitter.father == father.id))
         .order_by(PendingLitter.birth_date, PendingLitter.id)
     )
     litters = []
     for row in rows:
-        if herd.id in (row.birth_herd_id, row.holder_id) and not row.mother.voided:
-            state = "klar"
+        doe = row.mother
+        if doe:
+            mother = {"id": doe.id, "number": doe.number, "name": doe.name}
+            state = "inaktuell"
+            if not doe.voided and doe.sex == "female":
+                if herd.id == row.birth_herd_id:
+                    state = "klar"
+                elif doe.id in waiting_ids:
+                    state = "vantar"
         else:
-            state = "vantar" if row.mother_id in waiting else "inaktuell"
+            item = row.mother_item
+            mother = _purchase_mother_row(item)
+            state = "vantar" if item.state in inbox.OPEN_STATES and item.id not in bound_items else "inaktuell"
         litters.append(
             {
                 "id": row.id,
-                "mother": {"id": row.mother_id, "number": row.mother.number, "name": row.mother.name},
+                "mother": mother,
                 "father": {"id": row.father_id, "number": row.father.number, "name": row.father.name},
                 "birth_date": _iso(row.birth_date),
                 "litter_size": row.litter_size,
@@ -5064,7 +5101,7 @@ def stale_link_retry(key, herd, round_):
 
 # Kullar under Y: register litters directly and keep those awaiting a purchase in the report.
 
-LITTER_KEYS = ("pending_id", "mother_id", "father_id", "birth_date", "litter_size", "litter_size6w")
+LITTER_KEYS = ("pending_id", "mother_id", "mother_item_id", "father_id", "birth_date", "litter_size", "litter_size6w")
 
 
 def _litter_counts(body, new):
@@ -5089,7 +5126,9 @@ def _litter_body(body, *, new):
     _keys(body, LITTER_KEYS if new else ("litter_size", "litter_size6w"), "kull")
     fields = _litter_counts(body, new)
     if new:
-        for key in ("mother_id", "father_id"):
+        if "mother_id" in body and "mother_item_id" in body:
+            raise ArsrapportError(422, "Välj en enda mor till kullen.")
+        for key in ("mother_item_id" if "mother_item_id" in body else "mother_id", "father_id"):
             if not _is_int(body.get(key)):
                 raise _bad(key, "Välj kaninen.")
             fields[key] = body[key]
@@ -5203,14 +5242,19 @@ def delete_pending_litter(herd, round_, access, actor, pending_id):
 
 
 def _lock_pending_litter(herd, round_, pending_id, fields):
-    pending = (
-        PendingLitter.select()
-        .where(PendingLitter.id == pending_id, PendingLitter.herd == herd, PendingLitter.round == round_)
-        .for_update()
-        .first()
-    )
+    query = PendingLitter.select().where(PendingLitter.herd == herd, PendingLitter.round == round_).for_update()
+    if pending_id is None:
+        parent = (
+            PendingLitter.mother_item == fields["mother_item_id"]
+            if "mother_item_id" in fields
+            else PendingLitter.mother == fields["mother_id"]
+        )
+        return query.where(parent, PendingLitter.birth_date == fields["birth_date"]).first()
+    pending = query.where(PendingLitter.id == pending_id).first()
     if pending is None:
         raise ArsrapportError(409, "Kullen är redan slutförd.")
+    if pending.mother_id is None:
+        raise ArsrapportError(409, "Modern är inte registrerad. Ladda om sidan.")
     if (pending.mother_id, pending.father_id, pending.birth_date) != (
         fields["mother_id"],
         fields["father_id"],
@@ -5222,23 +5266,31 @@ def _lock_pending_litter(herd, round_, pending_id, fields):
     return pending
 
 
-def _save_litter_if_waiting(herd, round_, access, actor, fields, saved):
+def _save_litter_if_waiting(herd, round_, access, actor, fields, saved, item):
     birth = fields["birth_date"]
-    mother_id = fields["mother_id"]
-    waiting = _waiting_rabbits(herd, round_.report_year, include_earlier=True).get(mother_id)
-    if not waiting or waiting["sex"] != "female":
-        if saved is not None and saved.mother.voided:
-            raise ArsrapportError(409, "Modern finns inte i din besättning.")
-        return None
-    mother = Individual.get_by_id(mother_id)
-    if litter_mother_in_herd(mother, herd, birth):
-        return None
-    _require_pending_litter_write(herd, round_, access)
-    if birth < waiting["sale_date"]:
-        raise ArsrapportError(422, mother_outside_herd_at_birth(herd.herd, birth))
+    mother = None
+    if item is not None:
+        purchase_date = date.fromisoformat(item.ref_data["date"])
+        if birth < purchase_date:
+            raise ArsrapportError(
+                422, f"Kullen föddes före köpdatumet {sv_date(purchase_date)}. Då är det säljarens kull."
+            )
+    else:
+        mother_id = fields["mother_id"]
+        waiting = _waiting_rabbits(herd, round_.report_year, include_earlier=True).get(mother_id)
+        if not waiting or waiting["sex"] != "female":
+            if saved is not None and saved.mother.voided:
+                raise ArsrapportError(409, "Modern finns inte i din besättning.")
+            return None
+        mother = Individual.get_by_id(mother_id)
+        if litter_mother_in_herd(mother, herd, birth):
+            return None
+        _require_pending_litter_write(herd, round_, access)
+        if birth < waiting["sale_date"]:
+            raise ArsrapportError(422, mother_outside_herd_at_birth(herd.herd, birth))
     father = litter_father(herd, fields["father_id"])
     check_litter_date_and_counts(round_.report_year, birth, fields["litter_size"], fields["litter_size6w"])
-    mating = open_mating(herd, mother_id, father.id, birth)
+    mating = open_mating(herd, mother.id, father.id, birth) if mother else None
     check_litter_breeding_dates(mother, father, birth, fields["litter_size"], mating)
     if saved is None:
         saved = PendingLitter.create(herd=herd, round=round_, **fields, created_by=actor.id)
@@ -5259,17 +5311,20 @@ def add_litter(herd, round_, access, actor, body, *, account):
 
     def write(grant, locked_round):
         year = locked_round.report_year
+        item = None
+        if "mother_item_id" in fields:
+            _require_pending_litter_write(herd, locked_round, access)
+            if pending_id is not None:
+                raise ArsrapportError(409, "Ladda om sidan för att slutföra kullen med den registrerade modern.")
+            item = _purchase_items(herd).where(InboxItem.id == fields["mother_item_id"]).for_update().first()
+            # Registration binds the document under the same item lock. Read it after acquiring that lock.
+            if item is None or _bound_documents().where(InboxDocument.item == item.id).exists():
+                raise ArsrapportError(422, "Välj ett öppet köpinskick som ännu inte är knutet till en kanin.")
         if pending_id is not None:
             _require_pending_litter_write(herd, locked_round, access)
-            pending = _lock_pending_litter(herd, locked_round, pending_id, fields)
-        else:
-            pending = (
-                PendingLitter.select()
-                .filter(herd=herd, round=locked_round, mother=fields["mother_id"], birth_date=fields["birth_date"])
-                .for_update()
-                .first()
-            )
-            if saved := _save_litter_if_waiting(herd, locked_round, access, actor, fields, pending):
+        pending = _lock_pending_litter(herd, locked_round, pending_id, fields)
+        if pending_id is None:
+            if saved := _save_litter_if_waiting(herd, locked_round, access, actor, fields, pending, item):
                 return {"pending_id": saved.id, "vantande_kullar": pending_litters(herd, locked_round)}
             if pending is not None and access.item is None:
                 _require_pending_litter_write(herd, locked_round, access)
@@ -5617,7 +5672,14 @@ def report_mothers(herd, year, *, include_waiting):
             if rabbit in mothers:
                 mother["aterkop"] = True
             mothers[rabbit] = mother
-    return sorted(mothers.values(), key=lambda row: row["number"])
+    choices = list(mothers.values())
+    if include_waiting:
+        items = _purchase_items(herd).where(
+            ~fn.EXISTS(_bound_documents().where(InboxDocument.item == InboxItem.id)),
+            InboxItem.ref_data["date"] <= last.isoformat(),
+        )
+        choices.extend(_purchase_mother_row(item) for item in items)
+    return sorted(choices, key=lambda row: row["number"])
 
 
 def _parent_row(row):

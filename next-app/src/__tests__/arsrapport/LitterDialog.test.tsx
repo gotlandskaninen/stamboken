@@ -57,9 +57,9 @@ function setup(over: Record<string, unknown> = {}) {
   return props;
 }
 
-async function fill(size6w = "") {
+async function fill(size6w = "", mother = "G9001-1") {
   fireEvent.focus(screen.getByRole("combobox", { name: "Mor" }));
-  fireEvent.click(await screen.findByRole("option", { name: "G9001-1" }));
+  fireEvent.click(await screen.findByRole("option", { name: mother }));
   const far = screen.getByRole("combobox", { name: "Far" });
   fireEvent.keyDown(far, { key: "ArrowDown" });
   fireEvent.click(
@@ -85,6 +85,39 @@ function openMissingParent() {
 }
 
 describe("LitterDialog", () => {
+  it("submits the selected purchase photo even if an individual has the same number and id", async () => {
+    const p = setup({
+      loadMothers: () =>
+        ok({
+          honor: [
+            { id: 1, number: "G9002-2409", name: null },
+            { item_id: 1, number: "G9002-2409", pending_registration: true },
+          ],
+        }),
+    });
+    await fill("", "G9002-2409 – intyg inskickat, väntar på genbanksansvarig");
+    fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+    await waitFor(() =>
+      expect(p.add).toHaveBeenCalledWith({
+        mother_item_id: 1,
+        father_id: 3,
+        birth_date: "2026-05-10",
+        litter_size: 5,
+        litter_size6w: null,
+      }),
+    );
+  });
+
+  it("explains how to report a missing father", () => {
+    setup({ reportParent: vi.fn() });
+    openMissingParent();
+    expect(
+      screen.getByText(
+        "Saknas fadern i listan? Begär köpet om han är köpt, eller lägg in hans intyg med Lägg till en kanin som saknas om han inte finns i Stamboken.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("shows the guidance first and opens the missing rabbit dialog", () => {
     const onAddMissing = vi.fn();
     setup({ reportParent: vi.fn(), onAddMissing });
