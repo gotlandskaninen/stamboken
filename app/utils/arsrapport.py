@@ -5238,9 +5238,9 @@ def _save_litter_if_waiting(herd, round_, access, actor, fields, saved):
     if saved is None:
         saved = PendingLitter.create(herd=herd, round=round_, **fields, created_by=actor.id)
     else:
-        saved.father_id = father.id
-        saved.litter_size, saved.litter_size6w = fields["litter_size"], fields["litter_size6w"]
-        saved.save(only=[PendingLitter.father, PendingLitter.litter_size, PendingLitter.litter_size6w])
+        PendingLitter.update(
+            father=father.id, litter_size=fields["litter_size"], litter_size6w=fields["litter_size6w"]
+        ).where(PendingLitter.id == saved.id).execute()
     return saved
 
 

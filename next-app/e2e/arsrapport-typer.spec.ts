@@ -464,6 +464,8 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
       .boundingBox())!;
     expect(far.y).toBeCloseTo(mor.y, 0);
     expect(far.x).toBeGreaterThan(mor.x + mor.width);
+    // Escape in Mor closes its search list first; from a plain field it closes the dialog.
+    await dialog.getByLabel("Intygsnummer").focus();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Släng", exact: true }).click();
 

@@ -557,7 +557,7 @@ describe("the lookups", () => {
       const field = screen.getByRole("combobox", { name: label });
       fireEvent.change(field, { target: { value: "G9001" } });
       const option = await screen.findByRole("option", {
-        name: new RegExp(name),
+        name: (accessible: string) => accessible.includes(name),
       });
       expect(search).toHaveBeenCalledWith("G9001", sex);
       fireEvent.click(option);
