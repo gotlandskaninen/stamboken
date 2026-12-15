@@ -17,6 +17,7 @@ import {
   tickAttestation,
   uploadedPhoto,
 } from "./certificatePhoto";
+import { confirmRenumber } from "./confirmRenumber";
 import { getColors } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 const {
@@ -274,11 +275,7 @@ describe("RegisterRabbitDialog litter renumbering", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Ja, numrera om och registrera",
-      }),
-    );
+    await confirmRenumber();
 
     await screen.findByText("Kunde inte numrera om kullarna");
     // Not stuck: both buttons are usable again and the dialog can be dismissed.
@@ -370,11 +367,7 @@ describe("RegisterRabbitDialog litter renumbering", () => {
     await attachCertificatePhoto();
     checkIndividualNumber.mockResolvedValue(check("G1-2521"));
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Ja, numrera om och registrera",
-      }),
-    );
+    await confirmRenumber();
     await waitFor(() => expect(checkIndividualNumber).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("G1-2521")).toBeTruthy();
   }, 20000);
@@ -493,11 +486,7 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     );
   const confirm = async () => {
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Ja, numrera om och registrera",
-      }),
-    );
+    await confirmRenumber();
   };
 
   it("asks about this litter, confirms with the list's digest and the server's year", async () => {
@@ -627,9 +616,7 @@ describe("RegisterRabbitDialog renumber bound to the list shown (#397)", () => {
     await confirm();
     await screen.findByText(/Kullarna har ändrats sedan listan visades/);
     expect(promoteBunny).toHaveBeenCalledTimes(1);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Ja, numrera om och registrera" }),
-    );
+    await confirmRenumber();
     await waitFor(() => expect(promoteBunny).toHaveBeenCalledTimes(2));
     expect(renumberLitters).toHaveBeenLastCalledWith(
       "G1",
