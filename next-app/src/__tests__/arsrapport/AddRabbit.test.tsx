@@ -538,32 +538,28 @@ describe("the draft in the browser", () => {
 
 describe("the lookups", () => {
   it.each([
-    [/^Mor\b/, /Kanel/, "G9001-2411", /Peppar/],
-    [/^Far\b/, /Peppar/, "G9001-2412", /Kanel/],
+    [/^Mor\b/, "Kanel", "G9001-2411", "female"],
+    [/^Far\b/, "Peppar", "G9001-2412", "male"],
   ] as const)(
     "%s searches the report by sex and accepts a typed number",
-    async (label, name, number, other) => {
-      const common = { herd: "", status: "", birth_date: null };
+    async (label, name, number, sex) => {
       search.mockResolvedValueOnce([
         individualItem({
-          ...common,
-          number: "G9001-2411",
-          name: "Kanel",
-          sex: "female",
-        }),
-        individualItem({
-          ...common,
-          number: "G9001-2412",
-          name: "Peppar",
-          sex: "male",
+          herd: "",
+          status: "",
+          birth_date: null,
+          number,
+          name,
+          sex,
         }),
       ]);
       await opened();
       const field = screen.getByRole("combobox", { name: label });
       fireEvent.change(field, { target: { value: "G9001" } });
-      const option = await screen.findByRole("option", { name });
-      expect(search).toHaveBeenCalledWith("G9001");
-      expect(screen.queryByRole("option", { name: other })).toBeNull();
+      const option = await screen.findByRole("option", {
+        name: new RegExp(name),
+      });
+      expect(search).toHaveBeenCalledWith("G9001", sex);
       fireEvent.click(option);
       expect(field).toHaveValue(number);
       fireEvent.change(field, { target: { value: "G9001-2499" } });

@@ -1296,6 +1296,11 @@ def _authorize_litter(command, ctx, herd, year):
         raise command.denied()
 
 
+def litter_mother_in_herd(mother, herd, birth_date):
+    holder = current_holder_row(mother.id, as_of=birth_date)
+    return (holder.herd_id if holder and holder.herd_id else mother.origin_herd_id) == herd.id
+
+
 def litter_father(herd, father_id):
     father = Individual.get_or_none(Individual.id == father_id)
     # one text for a father missing and one of another genebank: nothing is told outside the genebank
@@ -1370,9 +1375,7 @@ class RegisterLitter(PolicyCommand):
 
     def check_parents(self, ctx):
         herd = self._herd()
-        holder = current_holder_row(ctx.individual.id, as_of=self.birth_date)
-        in_herd = holder.herd if holder is not None and holder.herd_id else ctx.stored.origin_herd
-        if in_herd.id != herd.id:
+        if not litter_mother_in_herd(ctx.stored, herd, self.birth_date):
             raise MotherOutsideHerdAtBirth("Modern fanns inte i besättningen vid födelsedatumet.")
         litter_father(herd, self.father_id)
         if text := genebank_refusal(herd, ctx.individual):

@@ -445,9 +445,19 @@ describe("the report's missing rabbit lookup (#542)", () => {
     const url = "/v2/arsrapport/besattning/G9001/2025/kop/sok?q=Kan%20%26";
     await linkSearchPurchaseRabbits("G9001", 2025, "Kan &");
     await searchPurchaseRabbits("G9001", 2025, "Kan &", "demo");
+    await linkSearchPurchaseRabbits(
+      "G9001",
+      2025,
+      "Kan &",
+      undefined,
+      "female",
+    );
+    await searchPurchaseRabbits("G9001", 2025, "Kan &", "demo", "male");
     expect(fetchApi.mock.calls.map(([path]) => path)).toEqual([
       `${url}&via=lank`,
       url,
+      `${url}&sex=female&via=lank`,
+      `${url}&sex=male`,
     ]);
   });
 

@@ -6,6 +6,7 @@ import type { GenebankHerd } from "@/utils/saleRules";
 import type { ActionResult } from "../stamboken/(dashboard)/inkorg/actions";
 import {
   fathersPath,
+  purchaseSearchPath,
   reportLinkPath,
   SUBMIT_TIMEOUT_MS,
   type AddedLitter,
@@ -16,6 +17,7 @@ import {
   type LitterBody,
   type MissingParentBody,
   type Mother,
+  type ParentSex,
   type PendingLitter,
   type PurchaseBody,
   type PurchasePhotosBody,
@@ -195,10 +197,13 @@ export async function searchPurchaseRabbits(
   herd: string,
   year: number,
   text: string,
+  _env?: Mode,
+  sex?: ParentSex,
 ) {
-  // the query inside the path: reportLinkPath then adds via=lank with "&"
-  const tail = `/kop/sok?q=${encodeURIComponent(text)}`;
-  return call<PurchaseSearchResult>(path(herd, year, tail), "GET");
+  return call<PurchaseSearchResult>(
+    path(herd, year, purchaseSearchPath(text, sex)),
+    "GET",
+  );
 }
 
 // The rabbit and the herd that holds it, then the köpbegäran, as the logged-in actions.

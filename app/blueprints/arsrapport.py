@@ -322,7 +322,10 @@ def _request_refused(exc):
 @report_actor_required
 def search_purchase_rabbits(herd, year):
     herd, _, _ = _report_target(herd, year)
-    return jsonify({"items": sale_request.search_for_report(herd, request.args.get("q", ""))})
+    sex = request.args.get("sex")
+    if sex is not None and sex not in ("female", "male"):
+        raise ArsrapportError(400, "Välj hona eller hane.", field="sex")
+    return jsonify({"items": sale_request.search_for_report(herd, request.args.get("q", ""), sex)})
 
 
 # [Next.js] Missing rabbit lookup: the rabbit and the herd holding it, what Min besättning's köpbegäran shows the buyer.

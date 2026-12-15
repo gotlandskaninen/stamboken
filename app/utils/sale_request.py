@@ -187,7 +187,7 @@ def create(user, herd_code, number, sale_date, seller_code) -> SaleRequest:
     return _create(user, herd, rabbit, _date(sale_date), seller_code, requested_by=user.id)
 
 
-def search_for_report(herd, text):
+def search_for_report(herd, text, sex=None):
     text = text.strip()
     if len(text) < 3:
         return []
@@ -208,9 +208,9 @@ def search_for_report(herd, text):
         .join_from(Individual, latest, JOIN.LEFT_OUTER, on=(Individual.id == latest.c.i_id))
         .where(fn.COALESCE(latest.c.herd, Individual.origin_herd_id).in_(genebank_herds))
         .where(Individual.number.startswith(text.upper()) | Individual.name.contains(text))
-        .order_by(Individual.number)
-        .limit(10)
     )
+    if sex is not None:
+        rabbits = rabbits.where(Individual.sex == sex)
     return [
         {
             "number": row["number"],
@@ -220,7 +220,7 @@ def search_for_report(herd, text):
             "status": individual_death_status(row) or "",
             "herd": "",
         }
-        for row in rabbits.dicts()
+        for row in rabbits.order_by(Individual.number).limit(10).dicts()
     ]
 
 

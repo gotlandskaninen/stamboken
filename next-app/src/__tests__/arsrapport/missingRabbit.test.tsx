@@ -123,6 +123,7 @@ describe("a rabbit missing from the annual report", () => {
       2026,
       "Kan",
       "demo",
+      undefined,
     );
     expect(useFetchIndividualsQuery).toHaveBeenCalledWith(
       expect.objectContaining({ genebank_id: 1 }),

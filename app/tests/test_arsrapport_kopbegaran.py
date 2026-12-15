@@ -58,8 +58,8 @@ class ReportRequestTest(ArsrapportTest):
     def find(self, number):
         return self.client.get(f"{BASE}/kop/kanin", query_string={"number": number})
 
-    def search(self, text):
-        response = self.client.get(f"{BASE}/kop/sok", query_string={"q": text})
+    def search(self, text, **filters):
+        response = self.client.get(f"{BASE}/kop/sok", query_string={"q": text, **filters})
         self.assertEqual(response.status_code, 200, response.get_json())
         return response.get_json()["items"]
 
@@ -103,6 +103,19 @@ class ReportRequestTest(ArsrapportTest):
 
 
 class TestReportRequest(ReportRequestTest):
+    def test_search_filters_sex_before_limiting_results(self):
+        rabbits = self.rabbits(self.seller, 12, sexes=("female",) * 11 + ("male",))
+        db.Individual.update(name="Peppar").where(db.Individual.id.in_([r.id for r in rabbits])).execute()
+        self.open_link()
+        self.assertEqual([r["number"] for r in self.search("epp", sex="male")], [rabbits[-1].number])
+        self.assertEqual([r["number"] for r in self.search("epp", sex="female")], [r.number for r in rabbits[:10]])
+
+    def test_search_refuses_invalid_sex_even_for_short_text(self):
+        self.open_link()
+        for sex in ("unknown", ""):
+            response = self.client.get(f"{BASE}/kop/sok", query_string={"q": "a", "sex": sex})
+            self.assertEqual(response.status_code, 400, response.get_json())
+
     def test_search_only_shows_rabbits_born_in_the_reports_genebank(self):
         other = self.individuals[2]
         self.assertNotEqual(other.origin_herd.genebank_id, self.gotland.id)

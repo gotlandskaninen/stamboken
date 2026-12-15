@@ -2918,6 +2918,7 @@ class PendingLitter(BaseModel):
 
     class Meta:
         table_name = "pending_litter"
+        indexes = ((("herd", "round", "mother", "birth_date"), True),)
 
 
 class YearlyReportDraft(BaseModel):

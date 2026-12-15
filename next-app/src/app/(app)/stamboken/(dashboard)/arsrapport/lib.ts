@@ -100,6 +100,13 @@ export interface PurchaseSearchResult {
   >[];
 }
 
+export type ParentSex = "female" | "male";
+
+export function purchaseSearchPath(text: string, sex?: ParentSex) {
+  const query = `/kop/sok?q=${encodeURIComponent(text)}`;
+  return sex === undefined ? query : `${query}&sex=${encodeURIComponent(sex)}`;
+}
+
 export function individualItem(
   item: PurchaseSearchResult["items"][number],
 ): PaginatedIndividualItem {

@@ -8,6 +8,7 @@ import { reportYears, type QueueList, type RoundRow } from "../inkorg/lib";
 import {
   SUBMIT_TIMEOUT_MS,
   fathersPath,
+  purchaseSearchPath,
   todayStockholm,
   type AddedLitter,
   type Completion,
@@ -18,6 +19,7 @@ import {
   type Matrikel,
   type MissingParentBody,
   type Mother,
+  type ParentSex,
   type PendingLitter,
   type PurchaseBody,
   type PurchaseRabbit,
@@ -464,11 +466,11 @@ export async function searchPurchaseRabbits(
   year: number,
   text: string,
   env: Mode,
+  sex?: ParentSex,
 ) {
-  const tail = `/kop/sok?q=${encodeURIComponent(text)}`;
   return call<PurchaseSearchResult>(
     env,
-    path(herd, year, tail),
+    path(herd, year, purchaseSearchPath(text, sex)),
     "GET",
     undefined,
   );

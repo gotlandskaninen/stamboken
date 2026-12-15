@@ -51,6 +51,7 @@ import {
   type FormState,
   type Litter,
   type Membership,
+  type ParentSex,
   type PendingLitter,
   type PaperField,
   type PaperFields,
@@ -396,12 +397,13 @@ export function ReportForm({
   const router = useRouter();
   const { herd, year, round } = view;
   const searchPurchaseRabbits = React.useCallback(
-    async (text: string) => {
+    async (text: string, sex?: ParentSex) => {
       const res = await actions.searchPurchaseRabbits(
         herd.herd,
         year,
         text,
         env,
+        sex,
       );
       if (!res.ok) throw new Error(res.problem.detail);
       return res.data.items.map(individualItem);

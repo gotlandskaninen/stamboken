@@ -1,13 +1,15 @@
 """Kullar efter köpta honor som väntar på att komma in i besättningen (#542)."""
 
 from datetime import date
+from unittest.mock import patch
 
+import utils.arsrapport as arsrapport
 import utils.database as db
 import utils.inbox as inbox
 import utils.mail as mail
 
 from tests.database_test import DatabaseTest, rewind_migrations
-from tests.ht_helpers import ht_row
+from tests.ht_helpers import _void, ht_row
 from tests.inbox_fixtures import QUALITY
 from tests.test_arsrapport_kopbegaran import BASE, ReportRequestTest
 
@@ -28,6 +30,14 @@ class TestPendingLitters(ReportRequestTest):
         response = self.add()
         self.assertEqual(response.status_code, 201, response.get_json())
         return response.get_json()["pending_id"]
+
+    def paper_query(self):
+        item, (page,) = inbox.create_upload(self.owner, self.h, None, [("inkorg/original/test.jpg", "a" * 64, QUALITY)])
+        page.doc_type = "arsblankett"
+        page.save()
+        inbox.take(item, self.helper, over=False)
+        self.login("hjalp")
+        return f"?post={item.id}"
 
     def test_mothers_include_past_purchases_for_link_and_login_only(self):
         previous = date(2024, 12, 31)
@@ -75,16 +85,85 @@ class TestPendingLitters(ReportRequestTest):
         notice_litter = self.add(mother_id=other.id)
         self.assertEqual(notice_litter.status_code, 201, notice_litter.get_json())
         self.assertEqual(notice_litter.get_json()["vantande_kullar"][0]["state"], "vantar")
-        item, (page,) = inbox.create_upload(self.owner, self.h, None, [("inkorg/original/test.jpg", "a" * 64, QUALITY)])
-        page.doc_type = "arsblankett"
-        page.save()
-        inbox.take(item, self.helper, over=False)
-        self.login("hjalp")
-        query = f"?post={item.id}"
-        self.assertEqual(mothers(query), [])
+        query = self.paper_query()
+        self.assertEqual([row["id"] for row in mothers(query)], [returning.id])
         self.assertEqual(self.add(query).status_code, 409)
         pending = notice_litter.get_json()["pending_id"]
         self.assertEqual(self.client.delete(f"{BASE}/kull/vantande/{pending}{query}").status_code, 409)
+
+    def test_waiting_mothers_require_origin_and_holder_in_buyers_genebank(self):
+        holder = db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
+        requested, reported = self.rabbits(self.seller, 2, sexes=("female",))
+        for doe in (requested, reported):
+            ht_row("TRANSFER", individual=doe, from_herd=self.seller, herd=holder, herd_tracking_date=date(2025, 1, 1))
+        self.assertEqual(self.ask(number=requested.number, seller=holder.herd).status_code, 201)
+        db.InboxItem.create(
+            kind="kontroll",
+            state="ny",
+            genebank=self.gotland,
+            herd=self.h,
+            ref_type="kopanmalan",
+            ref_data={
+                "number": reported.number,
+                "from_herd": holder.herd,
+                "individual_id": reported.id,
+                "date": "2025-05-14",
+            },
+        )
+        db.YearlyReportRoundGenebank.create(
+            round=self.round_,
+            genebank=self.mellerud,
+            activated_by=self.admin,
+            activated_at=arsrapport.now(),
+            send_at=self.round_.start_date,
+        )
+        other = db.Herd.create(genebank=self.mellerud, herd="M9003")
+        (other_father,) = self.rabbits(other, 1, sexes=("male",))
+
+        def mothers():
+            return {r["id"] for r in self.client.get(f"{BASE}/honor").get_json()["honor"]}
+
+        self.assertTrue({requested.id, reported.id} <= mothers())
+        # First only the current holder is outside; then only the origin is outside.
+        for herd, father in ((holder, self.b), (self.h, other_father)):
+            db.Herd.update(genebank=self.mellerud).where(db.Herd.id == herd.id).execute()
+            for doe in (requested, reported):
+                with self.subTest(herd=herd.herd, number=doe.number):
+                    self.assertNotIn(doe.id, mothers())
+                    self.assertEqual(self.add(mother_id=doe.id, father_id=father.id).status_code, 422)
+        self.assertFalse(db.PendingLitter.select().exists())
+
+    def test_litter_held_at_birth_is_registered_before_a_pending_repurchase(self):
+        ht_row("TRANSFER", individual=self.a, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 4, 1))
+        ht_row("TRANSFER", individual=self.a, from_herd=self.h, herd=self.seller, herd_tracking_date=date(2025, 8, 1))
+        db.SaleRequest.update(sale_date=date(2025, 11, 1)).where(db.SaleRequest.id == self.request_id).execute()
+        saved = self.add()
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        self.assertEqual(db.Breeding.get_by_id(saved.get_json()["id"]).mother_id, self.a.id)
+        self.assertFalse(db.PendingLitter.select().exists())
+        paper = self.client.get(f"{BASE}/honor{self.paper_query()}").get_json()["honor"]
+        self.assertEqual([row["id"] for row in paper], [self.a.id])
+
+    def test_retry_updates_counts_on_the_saved_litter(self):
+        pending = self.pending()
+        result = self.add(litter_size=7, litter_size6w=4)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        self.assertEqual(result.get_json()["pending_id"], pending)
+        (row,) = db.PendingLitter.select()
+        self.assertEqual((row.litter_size, row.litter_size6w), (7, 4))
+
+    def test_retry_after_approval_requires_finish(self):
+        pending = self.pending()
+        self.approve()
+        before = db.Breeding.select().count()
+        retry = self.add()
+        self.assertEqual(retry.status_code, 409, retry.get_json())
+        self.assertEqual(retry.get_json()["detail"], "Kullen väntar redan på att slutföras. Klicka Slutför kullen.")
+        self.assertEqual(db.Breeding.select().count(), before)
+        self.assertTrue(db.PendingLitter.get_by_id(pending))
+        self.assertEqual(self.add(pending_id=pending).status_code, 201)
+        self.assertEqual(db.Breeding.select().count(), before + 1)
+        self.assertFalse(db.PendingLitter.select().exists())
 
     def test_pending_litter_is_saved_outside_register_and_report_can_be_submitted(self):
         count = db.Breeding.select().count()
@@ -222,6 +301,41 @@ class TestPendingLitters(ReportRequestTest):
         self.assertEqual(self.view()["vantande_kullar"][0]["id"], pending)
         self.assertEqual(self.view()["litters"], [])
 
+    def test_transfer_undone_before_case_creates_no_case(self):
+        pending = self.pending()
+        self.approve(sale_date="2025-05-20")
+        transfer = db.HerdTracking.get_by_id(db.SaleRequest.get_by_id(self.request_id).herd_tracking_id)
+        create_case = arsrapport._pending_litter_case
+
+        def undo_then_check(*args):
+            _void(transfer, self.manager)
+            return create_case(*args)
+
+        with patch.object(arsrapport, "_pending_litter_case", side_effect=undo_then_check):
+            result = self.add(pending_id=pending)
+        self.assertEqual(result.status_code, 409, result.get_json())
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
+
+    def test_late_sale_case_names_the_first_purchase_after_birth(self):
+        pending = self.pending()
+        self.approve(sale_date="2025-05-20")
+        ht_row("TRANSFER", individual=self.a, from_herd=self.h, herd=self.seller, herd_tracking_date=date(2025, 9, 1))
+        ht_row("TRANSFER", individual=self.a, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 12, 1))
+        self.assertEqual(self.add(pending_id=pending).status_code, 422)
+        case = db.InboxItem.get(db.InboxItem.kind == "meddelande")
+        self.assertEqual(case.ref_data["vantande_kull"]["sale_date"], "2025-05-20")
+        self.assertIn("20 maj 2025", case.message)
+
+    def test_case_without_transfer_after_birth_refers_to_holder_history(self):
+        pending = self.pending()
+        ht_row("TRANSFER", individual=self.a, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 2, 1))
+        ht_row("TRANSFER", individual=self.a, from_herd=self.h, herd=self.seller, herd_tracking_date=date(2025, 3, 1))
+        ht_row("ATTESTATION", individual=self.a, herd=self.h, herd_tracking_date=date(2025, 12, 31))
+        self.assertEqual(self.add(pending_id=pending).status_code, 422)
+        case = db.InboxItem.get(db.InboxItem.kind == "meddelande")
+        self.assertIsNone(case.ref_data["vantande_kull"]["sale_date"])
+        self.assertEqual(case.message, "Kullen föddes den 14 maj 2025. Kontrollera innehavet i historiken.")
+
     def test_purchase_mail_reads_the_waiting_litter_when_built(self):
         pending = self.pending()
         report = self.reported(self.h)
@@ -257,12 +371,7 @@ class TestPendingLitters(ReportRequestTest):
     def test_ready_litter_cannot_be_finished_on_paper(self):
         pending = self.pending()
         self.approve()
-        item, (page,) = inbox.create_upload(self.owner, self.h, None, [("inkorg/original/test.jpg", "a" * 64, QUALITY)])
-        page.doc_type = "arsblankett"
-        page.save()
-        inbox.take(item, self.helper, over=False)
-        self.login("hjalp")
-        self.assertEqual(self.add(f"?post={item.id}", pending_id=pending).status_code, 409)
+        self.assertEqual(self.add(self.paper_query(), pending_id=pending).status_code, 409)
         self.assertTrue(db.PendingLitter.get_by_id(pending))
 
     def save_waiting_answer(self):
@@ -334,6 +443,10 @@ class TestPendingLitterMigration(DatabaseTest):
         self.addCleanup(db.check_migrations)
         db.check_migrations()
         self.assertIn("pending_litter", db.DATABASE.get_tables())
+        self.assertIn(
+            ["herd_id", "round_id", "mother_id", "birth_date"],
+            [index.columns for index in db.DATABASE.get_indexes("pending_litter") if index.unique],
+        )
         self.assertTrue(db.SchemaHistory.select().where(db.SchemaHistory.version == 73).exists())
         self.assertEqual(
             {c.name for c in db.DATABASE.get_columns("pending_litter")},

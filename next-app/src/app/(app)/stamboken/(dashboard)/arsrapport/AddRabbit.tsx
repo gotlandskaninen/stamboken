@@ -34,6 +34,7 @@ import {
 } from "./rabbitActions";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
+import type { ParentSex } from "./lib";
 import styles from "./arsrapport.module.css";
 
 export const MISSING_RABBIT = "Lägg till en kanin som saknas";
@@ -176,7 +177,7 @@ export function AddRabbitDialog({
   year: number;
   env?: Mode; // undefined: the personal link
   initialNumber?: string;
-  search: IndividualSearch;
+  search: (text: string, sex: ParentSex) => ReturnType<IndividualSearch>;
   /** On closing: the rabbits registered meanwhile, each with "var är kaninen nu". */
   onClose: (registered: [Registered, Where | null][]) => void;
 }) {
@@ -349,13 +350,13 @@ export function AddRabbitDialog({
     (number) => findRabbit(herd, year, number, env),
     [herd, year, env],
   );
-  const searchParents = React.useMemo(() => {
-    const bySex =
-      (sex: "female" | "male"): IndividualSearch =>
-      async (text) =>
-        (await search(text)).filter((item) => item.sex === sex);
-    return { mother: bySex("female"), father: bySex("male") };
-  }, [search]);
+  const searchParents = React.useMemo<Record<Parent, IndividualSearch>>(
+    () => ({
+      mother: (text) => search(text, "female"),
+      father: (text) => search(text, "male"),
+    }),
+    [search],
+  );
   const suggest = React.useCallback(
     (litterId: number) => suggestNumber(herd, year, litterId, env),
     [herd, year, env],
