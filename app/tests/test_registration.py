@@ -75,6 +75,33 @@ class TestBirthHerd(RegistrationTest):
             "certificate_type": "paper", "paper_number": "G1-2511", "paper_certificate": "TEST-561",
         }  # fmt: skip
 
+    def test_pending_litter_owns_the_father_and_counts(self):
+        mother, father = self.parents[:2]
+        other = db.Individual.create(origin_herd=self.herds[0], number="G1-2019", sex="male")
+        pending = db.PendingLitter.create(
+            herd=self.herds[0],
+            round=db.YearlyReportRound.create(report_year=2025, created_by=self.admin),
+            mother=mother,
+            father=father,
+            birth_date=date(2025, 3, 3),
+            litter_size=4,
+            litter_size6w=3,
+        )
+        self._login()
+        denied = self.client.post(URL, json=self.paper() | {"father": other.number})
+        self.assertEqual(denied.status_code, 409, denied.get_json())
+        self.assertIn("fadern", denied.get_json()["detail"].lower())
+        failed = self.client.post(URL, json=self.paper() | {"sex": "unknown"})
+        self.assertEqual(failed.status_code, 422, failed.get_json())
+        self.assertTrue(db.PendingLitter.get_by_id(pending.id))
+        response = self.client.post(URL, json=self.paper())
+        self.assertEqual(response.status_code, 201, response.get_json())
+        (litter,) = db.Breeding.select().where(
+            db.Breeding.mother == mother, db.Breeding.birth_date == pending.birth_date
+        )
+        self.assertEqual((litter.litter_size, litter.litter_size6w), (4, 3))
+        self.assertFalse(db.PendingLitter.select().exists())
+
     def test_paper_herd_must_have_held_the_mother_at_birth(self):
         mother = self.parents[0]
         ht_row("TRANSFER", individual=mother, herd=self.herds[1], herd_tracking_date=date(2025, 2, 1))

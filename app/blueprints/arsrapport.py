@@ -33,6 +33,7 @@ from utils.database import (
     OUTSIDE_GENEBANK_HERDS,
     Genebank,
     Herd,
+    PendingLitter,
     ReportAccessCode,
     SaleProposal,
     YearlyReportRound,
@@ -41,7 +42,7 @@ from utils.herd_tracking import HerdTrackingError
 from utils.individual_number_v2 import RosterActionError
 from utils.legacy_compat import report_link_only
 from utils.matrikel import LinkError, resolve_own_membership
-from utils.registration import finish_registration, register_rabbit
+from utils.registration import MotherUnavailable, finish_registration, register_rabbit
 from utils.report_code import CodeActor, actor_key
 
 from .common import check_genebank_access, json_login_required, manager_required, problem
@@ -62,6 +63,16 @@ arsrapport_bp = Blueprint("arsrapport", __name__, url_prefix="/api")
 @arsrapport_bp.errorhandler(ArsrapportError)
 def refused(exc):
     return problem(exc.status, exc.title, exc.detail, **exc.extra)
+
+
+@arsrapport_bp.errorhandler(RosterActionError)
+def registration_refused(exc):
+    detail = exc.detail
+    if isinstance(exc, MotherUnavailable):
+        herd, round_, _ = _report_target(request.view_args["herd"], request.view_args["year"])
+        if PendingLitter.select().where(PendingLitter.herd == herd, PendingLitter.round == round_).exists():
+            detail += " Lämna i stället ungens intyg under kullen i Kullar som väntar på modern."
+    return problem(exc.status, exc.title, detail, **exc.extra)
 
 
 @arsrapport_bp.errorhandler(inbox.InboxError)
@@ -570,6 +581,20 @@ def add_litter(herd, year):
     return jsonify(litter), 201
 
 
+@arsrapport_bp.route(
+    "/v2/arsrapport/besattning/<herd>/<int:year>/kull/vantande/<int:pending_id>/unge", methods=["POST"]
+)
+@report_actor_required
+def send_kit(herd, year, pending_id):
+    if not report_link_only() and (refusal := certificate_upload_refusal()) is not None:
+        return refusal
+    herd, round_, access = _report_target(herd, year)
+    result = arsrapport.send_kit(
+        herd, round_, access, _actor(access), pending_id, _submission_body(), _session_photos(access)
+    )
+    return jsonify(result), 201
+
+
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kull/vantande/<int:pending_id>", methods=["DELETE"])
 @report_actor_required
 def delete_pending_litter(herd, year, pending_id):
@@ -896,7 +921,7 @@ def add_rabbit(herd, year):
     form["certificate_type"] = "paper"  # from the paper certificate only, a link above all (FC1)
     created = []
 
-    def write(_grant, _round):
+    def write(grant, _round):
         try:
             item = inbox.lock_item(item_id)  # after the report's lock and the code's recheck, as a sale proposal's
         except inbox.InboxError as exc:  # a held photo left a day is purged (purge_held)
@@ -915,14 +940,12 @@ def add_rabbit(herd, year):
             may_register_in(actor, herd),
             genebank=herd.genebank_id,
             created=bind,
+            grant=grant,
             source={"kind": "arsrapport", "herd": herd.id, "round": round_.id},
             **registration_args(form),
         )
 
-    try:
-        arsrapport._litter_write(herd, round_, access, actor, write)  # pylint: disable=protected-access
-    except RosterActionError as exc:  # the registration's refusal; nothing was written
-        return problem(exc.status, exc.title, exc.detail, **exc.extra)
+    arsrapport._litter_write(herd, round_, access, actor, write)  # pylint: disable=protected-access
     individual = created[0]
     finish_registration(individual, "paper", None)  # after the commit: the cache
     listed = any(row["id"] == individual.id for row in arsrapport.report_list(herd, round_.report_year))

@@ -192,7 +192,16 @@ export interface Litter {
   preliminary: boolean;
 }
 
+export interface KitCertificate {
+  number: string;
+  answer: "kvar" | "sald";
+  weight: string | null;
+  buyer_herd: string | null;
+  document_id: number;
+}
+
 export interface PendingLitter {
+  ungar?: Pick<KitCertificate, "number" | "answer">[];
   id: number;
   mother: Mother;
   father: Pick<Father, "id" | "number" | "name">;
@@ -1231,17 +1240,20 @@ export function fromBody(
       : fromShape(isObj(data) ? data : {});
     if (view) {
       // The form edits each rabbit once. Its current place in the report decides where the next save puts it.
-      const restore = (id: number, saved?: BodyEntry | null) => {
+      const restore = (id: number, answer?: BodyEntry | null) => {
         if (state.rabbits[id]?.val) return;
         const partial = data.form?.vantande?.[id];
-        const answer = data.vantande ? data.vantande[id] : saved;
         if (partial) state.rabbits[id] = pickEntry(partial);
         else if (answer) state.rabbits[id] = pickEntry(formEntry(answer));
       };
-      for (const r of waiting) restore(r.individual_id, r.svar);
+      for (const r of waiting)
+        restore(
+          r.individual_id,
+          data.vantande ? data.vantande[r.individual_id] : r.svar,
+        );
       for (const r of view.rabbits)
         if (r.state === "att_valja" && (r.svar || r.kopt))
-          restore(r.id, r.svar);
+          restore(r.id, data.vantande?.[r.id] ?? r.svar);
     }
     return state;
   } catch {

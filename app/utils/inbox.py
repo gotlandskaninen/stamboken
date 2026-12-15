@@ -35,6 +35,7 @@ from utils.database import (
     Member,
     Notice,
     NoticeSetting,
+    PendingLitter,
     SaleProposal,
     SaleRequest,
     User,
@@ -46,7 +47,7 @@ from utils.database import (
 from utils.herd_tracking import HerdTrackingError
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
 from utils.inbox_proposal import HERD_NUMBER, SALE_READING, build_proposal, sale_part
-from utils.individual_commands import lock_individual_for_edit
+from utils.individual_commands import litter_mother_in_herd, lock_individual_for_edit
 from utils.individual_number_v2 import NUMBER_PATTERN, parse_number
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
@@ -73,6 +74,7 @@ MESSAGE_DONE_FROM = HELD_STATES
 # What "Mina inskick" shows the uploader instead of the queue's state.
 PLAIN_STATES = {
     "ny": "mottaget",
+    "vantar_kull": "mottaget",
     "tagen": "under_arbete",
     "vantar_foralder": "under_arbete",
     "hos_genbanksansvarig": "under_arbete",
@@ -132,6 +134,8 @@ WHOLE_COPY_FORMATS = ("intyg_b",)
 OPENED_EVERY = timedelta(hours=1)
 PURPOSE = "syfte"  # ref_data's key on a report photo held for a purchase: "kop" (a notice's) or "inskick" (S7, to send)
 PENDING_LITTER = "vantande_kull"
+WAITING_KIT = "vantande_unge"
+WAITING_FOR_LITTER = "vantar_kull"
 MISSING_PARENT = "foralder"  # ref_data's key on a report's missing-parent text item (#551): number, year, reason
 PURPOSES = ("kop", "inskick")
 HELD_RABBIT = "kanin"  # PURPOSE of a photo for "Lägg till kanin", held until Spara registers the rabbit (not sent)
@@ -558,6 +562,8 @@ def paper_entry_filter(user_id):
 def take(item, user, *, over, expected=None, paper_entry=False):
     """ "Jag tar den", or with `over` "Ta över": the item becomes the user's, in "tagen"."""
     require_worker_of(item, user)
+    if item.state == WAITING_FOR_LITTER:
+        raise InboxError(409, "Posten väntar på att modern står i födelsebesättningen på födelsedagen.")
     not_a_sex_request(item)
     if (
         paper_entry
@@ -589,6 +595,8 @@ def assign(item, by, to):
     """A manager or admin gives the item to `to`; an item waiting for something keeps waiting."""
     if not manages(by, item.genebank_id):
         raise InboxError(403, "Bara genbanksansvarig och admin kan tilldela poster.")
+    if item.state == WAITING_FOR_LITTER:
+        raise InboxError(409, "Posten väntar på att modern står i födelsebesättningen på födelsedagen.")
     not_a_sex_request(item)
     if item.state in CLOSED_STATES:
         raise InboxError(409, "Posten är stängd.")
@@ -931,7 +939,10 @@ def retention_start(item):
     """
     events = item.events.select(fn.MAX(InboxEvent.at))
     answered = events.where(InboxEvent.kind == "svar").scalar()
-    marked = events.where((InboxEvent.kind == "lage") & InboxEvent.detail.contains({"to": "ofullstandig"})).scalar()
+    reset = InboxEvent.detail.contains({"to": "ofullstandig"})
+    if WAITING_KIT in (item.ref_data or {}):
+        reset |= InboxEvent.detail.contains({"from": WAITING_FOR_LITTER, "to": "ny"})
+    marked = events.where((InboxEvent.kind == "lage") & reset).scalar()
     return max(when for when in (item.received_at, answered, marked) if when)
 
 
@@ -2519,6 +2530,49 @@ def parent_registered(number):
         _wake(item, {number})
 
 
+def kit_items(herd, **fields):
+    return InboxItem.select().where(
+        InboxItem.herd == herd, InboxItem.kind == "upload", InboxItem.ref_data.contains({WAITING_KIT: fields})
+    )
+
+
+def kit_ready(pending):
+    mother = pending.mother
+    return (
+        mother is not None
+        and not mother.voided
+        and mother.sex == "female"
+        and litter_mother_in_herd(mother, pending.herd, pending.birth_date)
+    )
+
+
+def wake_kits(pending=None, *, finished=False):
+    """Release certificates after a transfer or a litter's completion. The hourly sweep retries locked items."""
+    items = InboxItem.select().where(InboxItem.state == WAITING_FOR_LITTER)
+    if pending is not None:
+        if not finished and not kit_ready(pending):
+            return 0
+        items = items.where(InboxItem.ref_data.contains({WAITING_KIT: {"pending_id": pending.id}}))
+    woken = 0
+    with DB_PROXY.atomic():
+        for item in items.order_by(InboxItem.id).for_update("FOR UPDATE SKIP LOCKED"):
+            if pending is None:
+                row = PendingLitter.get_or_none(PendingLitter.id == item.ref_data[WAITING_KIT]["pending_id"])
+                if row is not None and not kit_ready(row):
+                    continue
+            _set_state(item, "ny")
+            item.save()
+            log_event(item, None, "lage", **{"from": WAITING_FOR_LITTER, "to": "ny"})
+            _notify_workers(item, None)
+            woken += 1
+    return woken
+
+
+def finish_pending_litter(pending):
+    pending.delete_instance()
+    wake_kits(pending, finished=True)
+
+
 def wake_waiting():
     """
     The hourly sweep: wakes the open items still waiting for a rabbit that is in Stamboken (one parent_registered
@@ -2540,7 +2594,7 @@ def wake_waiting():
             item = InboxItem.select().where(InboxItem.id == item_id).for_update().first()
             if item is not None and item.state in OPEN_STATES and _wake(item, registered):
                 woken += 1
-    return woken
+    return woken + wake_kits()
 
 
 @mail_kind("inlasning.klar", priority=1, category="T")

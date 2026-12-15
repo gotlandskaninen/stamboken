@@ -65,6 +65,7 @@ import {
 import { NumberRow } from "./NumberRow";
 import { MemberDetails, type RemainingDetails } from "./MemberDetails";
 import { PaperChanges } from "./PaperChanges";
+import { KitDialog } from "./KitDialog";
 import { PurchaseDialog } from "./PurchaseDialog";
 import { RabbitRow, deathYears } from "./RabbitRow";
 import { Receipt } from "./Receipt";
@@ -103,6 +104,7 @@ export type ReportActions = Pick<
       | "addLitter"
       | "changeLitter"
       | "deletePendingLitter"
+      | "sendKit"
       | "getFathers"
       | "getMothers"
       | "reportMissingParent"
@@ -548,6 +550,7 @@ export function ReportForm({
       : view.vantande_kullar;
   const setPendingLitters = (list: PendingLitter[]) =>
     setSavedPending({ base: view.vantande_kullar, list });
+  const [kitLitter, setKitLitter] = React.useState<number | null>(null);
   const [deletingPending, setDeletingPending] = React.useState(false);
   const [deletePendingError, setDeletePendingError] =
     React.useState<React.ReactNode>(null);
@@ -2822,6 +2825,21 @@ export function ReportForm({
                           {state === "inaktuell" &&
                             `Köpet av ${name} är inte registrerat. Ta bort kullen eller skriv till genbanksansvarig.`}
                         </p>
+                        {litter.ungar?.map((kit) => (
+                          <p key={kit.number}>
+                            {kit.number} · intyg inskickat ·{" "}
+                            {kit.answer === "kvar" ? "finns kvar" : "såld"}
+                          </p>
+                        ))}
+                        {round.open && actions.sendKit && (
+                          <button
+                            type="button"
+                            className="sb-btn sb-btn-secondary sb-btn-sm"
+                            onClick={() => setKitLitter(litter.id)}
+                          >
+                            Lämna en unges intyg
+                          </button>
+                        )}
                         {state === "klar" && round.open && canLitter && (
                           <button
                             type="button"
@@ -3262,6 +3280,28 @@ export function ReportForm({
       )}
 
       {saleDialogs}
+      {kitLitter !== null && actions.sendKit && !syncing && (
+        <KitDialog
+          herd={herd.herd}
+          upload={(data, purpose) =>
+            uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
+          }
+          send={(body) =>
+            safe(
+              track(
+                key,
+                actions.sendKit!(herd.herd, year, kitLitter, body, env),
+              ),
+            )
+          }
+          onSent={(list) => {
+            setPendingLitters(list);
+            setKitLitter(null);
+            refreshView();
+          }}
+          onClose={() => setKitLitter(null)}
+        />
+      )}
       <PurchaseDialog
         open={buying}
         canNotify={canNotify}

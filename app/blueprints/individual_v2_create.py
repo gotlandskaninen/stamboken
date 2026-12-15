@@ -220,6 +220,7 @@ def may_register_in(actor, herd):
 
 @individual_v2_create_bp.route("/v2/individual/suggest-number", methods=["GET"])
 @json_login_required
+@_as_problem
 def suggest_number():
     """Preview the next individual number for a litter without creating one.
 
@@ -229,7 +230,6 @@ def suggest_number():
     return number_suggestion(request.args, lambda herd: may_register(current_user, herd))
 
 
-@_as_problem
 def number_suggestion(args, may, genebank=None):
     """
     suggest-number's answer for the query `args`, with `may(herd)` deciding the litter's herd (the report's too) and
@@ -313,6 +313,7 @@ def _rows_by_position(breeding):
 
 @individual_v2_create_bp.route("/v2/individual/number-check", methods=["POST"])
 @json_login_required
+@_as_problem
 def number_check_route():
     """The dry run of a paper registration: the paper's individual number against Stamboken's.
 
@@ -325,7 +326,6 @@ def number_check_route():
     return paper_number_check(form, current_user, lambda herd: may_register(current_user, herd))
 
 
-@_as_problem
 def paper_number_check(form, actor, may, genebank=None):
     """
     number-check's answer for the body `form`, as `actor` sees the holders, with `may(herd)` deciding the herd and

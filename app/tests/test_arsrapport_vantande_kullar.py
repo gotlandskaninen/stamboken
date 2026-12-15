@@ -1,18 +1,23 @@
 """Kullar efter köpta honor som väntar på att komma in i besättningen (#542)."""
 
-from datetime import date
+import io
+from datetime import date, timedelta
 from unittest.mock import patch
 
 import utils.arsrapport as arsrapport
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_purge as inbox_purge
 import utils.mail as mail
+import utils.purchase_notice as purchase_notice
+from herdbook import APP
 from peewee import IntegrityError
 
 from tests.database_test import DatabaseTest, rewind_migrations
 from tests.ht_helpers import _void, ht_row
-from tests.inbox_fixtures import QUALITY
+from tests.inbox_fixtures import QUALITY, encoded, photo
 from tests.test_arsrapport_kopbegaran import BASE, ReportRequestTest
+from tests.test_purchase_notice import in_thread, lock_waiter, until
 
 WRONG_HERD = "Modern stod inte i G9001 på födelsedagen {}. Registrera först köpet av modern, med rätt datum."
 SALE_DATE_CASE = (
@@ -516,6 +521,286 @@ class TestPurchaseItemLitters(ReportRequestTest):
         with db.DB_PROXY.atomic():
             inbox.saved(inbox.lock_item(self.item.id), self.photo, self.manager, sara, "ny_kanin", sara.number)
         return sara
+
+    def upload_certificate(self):
+        result = self.client.post(
+            f"{BASE}/foto?syfte=inskick", data={"file": (io.BytesIO(encoded(photo())), "unge.jpg")}
+        )
+        self.assertEqual(result.status_code, 201, result.get_json())
+        return result.get_json()
+
+    def send_kit(self, pending, number, answer="kvar", **extra):
+        uploaded = self.upload_certificate()
+        body = {"document_id": uploaded["document_id"], "number": number, "answer": answer, **extra}
+        url = f"{BASE}/kull/vantande/{pending}/unge"
+        result = self.client.post(url, json=body)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        item = db.InboxItem.get_by_id(result.get_json()["id"])
+        self.assertEqual(
+            (item.kind, item.herd_id, item.documents.get().id), ("upload", self.h.id, uploaded["document_id"])
+        )
+        self.assertEqual(
+            item.ref_data,
+            {
+                inbox.WAITING_KIT: {
+                    "pending_id": pending,
+                    "number": number,
+                    "year": 2025,
+                    "answer": answer,
+                    "weight": extra.get("weight"),
+                    "buyer_herd": extra.get("buyer_herd"),
+                }
+            },
+        )
+        repeated = self.client.post(url, json=body)
+        self.assertEqual(
+            (repeated.status_code, repeated.get_json()["detail"]),
+            (409, f"Du har redan lämnat intyget för {number} (ärende {item.id})."),
+        )
+        return item
+
+    def queue_ids(self):
+        response = self.client.get("/api/v2/inkorg", query_string={"mode": "nya"})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return {row["id"] for row in response.get_json()["items"]}
+
+    def register_from(self, item, **fields):
+        self.assertEqual(self.post(f"/{item.id}/ta").status_code, 200)
+        body = {
+            "action": "ny_kanin",
+            "color": "bleighe",
+            "sex": "female",
+            "father": self.b.number,
+            "paper_certificate": f"P-{item.id}",
+            **fields,
+        }
+        response = self.post(f"/{item.id}/dokument/{item.documents.get().id}/spara", **body)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        return item.documents.get().individual
+
+    def test_saras_kits_wait_for_transfer_and_keep_the_members_answers(self):
+        self.item.ref_data = self.data | {"number": "G9002-2421"}
+        self.item.save()
+        pending = self.pending()
+        kept = self.send_kit(pending, "G9001-2511", weight=2.8)
+        self.assertEqual(kept.member_id, self.code.member_id)
+        self.login("owner")
+        sold = self.send_kit(pending, "G9001-2512", "sald", buyer_herd="G9002")
+        third = self.send_kit(pending, "G9001-2513", "sald")
+        self.assertEqual(sold.sender_user_id, self.owner.id)
+        self.assertEqual(
+            self.view()["vantande_kullar"][0]["ungar"],
+            [
+                {"number": "G9001-2511", "answer": "kvar"},
+                {"number": "G9001-2512", "answer": "sald"},
+                {"number": "G9001-2513", "answer": "sald"},
+            ],
+        )
+        self.assertFalse(purchase_notice.sent(kept))
+        self.assertEqual([i.id for i in purchase_notice.open_sent([self.h.id])], [self.item.id])
+        self.assertEqual([r["item_id"] for r in self.mothers() if "item_id" in r], [self.item.id])
+        self.login("man")
+        self.assertNotIn(kept.id, self.queue_ids())
+        self.assertEqual(self.post(f"/{kept.id}/ta").status_code, 409)
+        inbox_purge.purge_originals(inbox.now() + timedelta(days=400))
+        self.assertTrue(kept.documents.get().original_path)
+        sara = self.register_from(
+            self.item,
+            mother=self.a.number,
+            birth_date="2024-12-01",
+            paper_number=self.item.ref_data["number"],
+            litter_size=3,
+            litter_size6w=3,
+        )
+        self.assertEqual(db.PendingLitter.get_by_id(pending).mother_id, sara.id)
+        self.assertNotIn(kept.id, self.queue_ids())
+        moved = self.post(
+            f"/{self.item.id}/dokument/{self.photo.id}/overlat",
+            individual=sara.number,
+            herd=self.h.herd,
+            date="2025-06-10",
+        )
+        self.assertEqual(moved.status_code, 200, moved.get_json())
+        self.assertTrue({kept.id, sold.id, third.id} <= self.queue_ids())
+        for n, item in enumerate((kept, sold, third), 1):
+            kit = self.register_from(
+                item,
+                mother=sara.number,
+                birth_date="2025-07-14",
+                paper_number=f"G9001-251{n}",
+                litter_size=5,
+                litter_size6w=3,
+            )
+            self.assertEqual(kit.current_herd, self.h)
+            self.assertFalse(db.PendingLitter.select().exists())
+        (litter,) = db.Breeding.select().where(db.Breeding.mother == sara)
+        self.assertEqual((litter.breeding_herd_id, litter.litter_size, litter.litter_size6w), (self.h, 5, 3))
+        self.assertEqual(db.Individual.select().where(db.Individual.breeding == litter).count(), 3)
+        # A later reply with another rabbit's document must not give that rabbit the first kit's answer.
+        first_id = kept.documents.get().individual_id
+        sold_id = sold.documents.get().individual_id
+        db.InboxDocument.create(item=kept, mime="image/jpeg", sha256="d" * 64, individual=sold_id)
+        self.open_link()
+        rows = {r["id"]: r for r in self.view()["rabbits"]}
+        self.assertEqual(rows[first_id]["svar"], {"val": "kvar", "vikt": 2.8})
+        self.assertIsNone(rows[sold_id].get("svar"))
+
+    def test_member_finishes_first_and_kit_uses_that_litter(self):
+        pending = self.pending()
+        item = self.send_kit(pending, "G9001-2511")
+        sara = self.bind()
+        with patch.object(inbox, "wake_kits"):  # the transfer skipped a locked certificate
+            ht_row(
+                "TRANSFER", individual=sara, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 6, 10)
+            )
+        self.assertEqual(self.reload(item).state, inbox.WAITING_FOR_LITTER)
+        result = self.add(mother_id=sara.id, pending_id=pending)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        self.login("man")
+        self.assertIn(item.id, self.queue_ids())
+        kit = self.register_from(
+            item, mother=sara.number, birth_date="2025-07-14", paper_number="G9001-2511", litter_size=5, litter_size6w=4
+        )
+        self.assertEqual(kit.breeding_id, result.get_json()["id"])
+
+    def test_kit_save_waits_for_an_uncommitted_member_finish(self):
+        pending = self.pending()
+        kit = self.send_kit(pending, "G9001-2511")
+        sara = self.bind()
+        ht_row("TRANSFER", individual=sara, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 6, 10))
+        worker = APP.test_client()
+        self.assertEqual(worker.post("/api/login", json={"username": "man", "password": "pass"}).status_code, 200)
+        self.assertEqual(worker.post(f"/api/v2/inkorg/{kit.id}/ta", json={}).status_code, 200)
+        url = f"/api/v2/inkorg/{kit.id}/dokument/{kit.documents.get().id}/spara"
+        body = {
+            "action": "ny_kanin",
+            "color": "bleighe",
+            "sex": "female",
+            "mother": sara.number,
+            "father": self.b.number,
+            "birth_date": "2025-07-14",
+            "litter_size": 5,
+            "litter_size6w": 3,
+            "paper_number": "G9001-2511",
+            "paper_certificate": "P-561",
+        }
+        results = {}
+        saving = in_thread(results, "kit", lambda: worker.post(url, json=body).status_code)
+        register = arsrapport.register_litter
+
+        def hold_member_transaction(*args, **kwargs):
+            litter = register(*args, **kwargs)
+            saving.start()
+            self.assertTrue(until(lock_waiter), "the kit save did not wait for the pending row")
+            return litter
+
+        with patch.object(arsrapport, "register_litter", side_effect=hold_member_transaction):
+            result = self.add(mother_id=sara.id, pending_id=pending)
+        saving.join(15)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        self.assertEqual(results, {"kit": 201})
+        self.assertEqual(kit.documents.get().individual.breeding_id, result.get_json()["id"])
+        self.assertEqual(db.Breeding.select().where(db.Breeding.mother == sara).count(), 1)
+
+    def registered_elsewhere(self):
+        """Sara is registered and transferred, and her litter is already in the register (Registrera födsel)."""
+        sara = self.bind()
+        ht_row("TRANSFER", individual=sara, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 6, 10))
+        return sara, db.Breeding.create(
+            breeding_herd_id=self.h,
+            mother=sara,
+            father=self.b,
+            breed_date=date(2025, 6, 13),
+            birth_date=date(2025, 7, 14),
+            litter_size=5,
+            litter_size6w=4,
+        )
+
+    def test_finishing_a_litter_already_registered_settles_the_pending_row(self):
+        pending = self.pending()
+        sara, litter = self.registered_elsewhere()
+        result = self.add(mother_id=sara.id, pending_id=pending)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        self.assertEqual((result.get_json()["id"], result.get_json()["vantande_kullar"]), (litter.id, []))
+        self.assertEqual(db.Breeding.select().where(db.Breeding.mother == sara).count(), 1)
+
+    def test_registering_a_kit_in_an_existing_litter_settles_the_pending_row(self):
+        item = self.send_kit(self.pending(), "G9001-2511")
+        sara, litter = self.registered_elsewhere()
+        self.login("man")
+        kit = self.register_from(
+            item, mother=sara.number, birth_date="2025-07-14", paper_number="G9001-2511", litter_size=5, litter_size6w=4
+        )
+        self.assertEqual(kit.breeding_id, litter.id)
+        self.assertFalse(db.PendingLitter.select().exists())
+
+    def test_member_still_sees_the_certificate_after_the_litter_is_finished(self):
+        pending = self.pending()
+        item = self.send_kit(pending, "G9001-2511")
+        self.assertNotIn(item.id, [row["id"] for row in self.view()["arenden"]])  # shown under the litter
+        sara = self.bind()
+        ht_row("TRANSFER", individual=sara, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 6, 10))
+        self.assertEqual(self.add(mother_id=sara.id, pending_id=pending).status_code, 201)
+        rows = {row["id"]: row for row in self.view()["arenden"]}
+        self.assertEqual((rows[item.id]["what"], rows[item.id]["number"]), ("foto", "G9001-2511"))
+
+    def test_hourly_sweep_only_releases_a_kit_once_the_mother_was_held_at_birth(self):
+        pending = self.pending()
+        kit = self.send_kit(pending, "G9001-2511")
+        sara = self.bind()
+        self.assertEqual(inbox.wake_waiting(), 0)
+        with patch.object(inbox, "wake_kits"):
+            ht_row(
+                "TRANSFER", individual=sara, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 6, 10)
+            )
+        self.assertEqual(self.reload(kit).state, inbox.WAITING_FOR_LITTER)
+        self.assertEqual(inbox.wake_waiting(), 1)
+        self.assertEqual(self.reload(kit).state, "ny")
+        self.assertEqual(inbox.wake_waiting(), 0)
+
+    def test_removing_litter_cannot_release_an_unready_certificate(self):
+        pending = self.pending()
+        kit = self.send_kit(pending, "G9001-2511")
+        result = self.client.delete(f"{BASE}/kull/vantande/{pending}")
+        self.assertEqual(result.status_code, 409, result.get_json())
+        self.assertTrue(db.PendingLitter.get_by_id(pending))
+        self.assertEqual(inbox.wake_waiting(), 0)
+        self.assertEqual(self.reload(kit).state, inbox.WAITING_FOR_LITTER)
+
+    def test_kit_needs_its_own_report_photo_and_an_open_round(self):
+        pending = self.pending()
+        url = f"{BASE}/kull/vantande/{pending}/unge"
+        body = {"number": "G9001-2511", "answer": "kvar"}
+        self.assertEqual(self.client.post(url, json=body).status_code, 400)
+        staged = self.upload_certificate()
+        body["document_id"] = staged["document_id"]
+        self.login("owner")
+        self.assertEqual(self.client.post(url, json=body).status_code, 403)
+        body["document_id"] = self.upload_certificate()["document_id"]
+        self.at(date(2026, 4, 1))
+        self.assertEqual(self.client.post(url, json=body).status_code, 409)
+        self.assertFalse(inbox.kit_items(self.h).exists())
+
+    def test_refused_registration_points_to_the_pending_litter(self):
+        self.pending()
+        photo_id = self.upload_certificate()["item_id"]
+        body = {
+            "item_id": photo_id,
+            "mother": self.data["number"],
+            "father": self.b.number,
+            "paper_number": "G9001-2511",
+            "paper_certificate": "P-1",
+            "birth_date": "2025-07-14",
+        }
+        for mother, refusal in (
+            (self.data["number"], "Välj mor och far bland registrerade kaniner."),
+            (self.a.number, WRONG_HERD.format("14 juli 2025")),
+        ):
+            result = self.client.post(f"{BASE}/kanin", json=body | {"mother": mother})
+            self.assertEqual(
+                result.get_json()["detail"],
+                refusal + " Lämna i stället ungens intyg under kullen i Kullar som väntar på modern.",
+            )
 
     def test_picker_lists_unbound_purchase_photos_through_year_end(self):
         row = {"item_id": self.item.id, "number": self.data["number"], "pending_registration": True}

@@ -18,6 +18,7 @@ import {
   type MissingParentBody,
   type Mother,
   type ParentSex,
+  type KitCertificate,
   type PendingLitter,
   type PurchaseBody,
   type PurchasePhotosBody,
@@ -252,6 +253,21 @@ export async function getGenebankHerds(
 // "Kullar under Y": as the logged-in page's actions, without `env` and `post`.
 export async function addLitter(herd: string, year: number, body: LitterBody) {
   return call<AddedLitter>(path(herd, year, "/kull"), "POST", body);
+}
+
+export async function sendKit(
+  herd: string,
+  year: number,
+  id: number,
+  body: KitCertificate,
+) {
+  return call<{ id: number; vantande_kullar: PendingLitter[] }>(
+    Number.isSafeInteger(id) && id > 0
+      ? path(herd, year, `/kull/vantande/${id}/unge`)
+      : null,
+    "POST",
+    body,
+  );
 }
 
 export async function deletePendingLitter(

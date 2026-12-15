@@ -2046,6 +2046,16 @@ class HerdTracking(BaseModel):
         """Append-only: inserts only. Void/unvoid go through utils.herd_tracking."""
         if self.id is not None and not kwargs.get("force_insert"):
             raise RuntimeError("herd_tracking rows are append-only — void and write a new row via utils.herd_tracking")
+        if self.kind in ("TRANSFER", "CORRECTION"):
+            from utils.inbox import wake_kits  # pylint: disable=import-outside-toplevel
+
+            with DB_PROXY.atomic():
+                saved = super().save(*args, **kwargs)
+                for pending in PendingLitter.select().where(
+                    PendingLitter.mother == self.individual_id, PendingLitter.herd == self.herd_id
+                ):
+                    wake_kits(pending)
+                return saved
         return super().save(*args, **kwargs)
 
 

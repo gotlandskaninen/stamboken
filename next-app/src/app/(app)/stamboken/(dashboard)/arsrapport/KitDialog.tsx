@@ -1,0 +1,153 @@
+"use client";
+
+import { useState } from "react";
+import {
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+} from "@mui/material";
+import type { ActionResult } from "../inkorg/actions";
+import {
+  INDIVIDUAL_NUMBER_PATTERN,
+  type KitCertificate,
+  type PendingLitter,
+} from "./lib";
+import { PhotoField, type Photo, type Upload } from "./PurchaseDialog";
+import { reportError } from "./reportError";
+import styles from "./arsrapport.module.css";
+
+export function KitDialog({
+  herd,
+  upload,
+  send,
+  onSent,
+  onClose,
+}: {
+  herd: string;
+  upload: Upload;
+  send: (
+    body: KitCertificate,
+  ) => Promise<ActionResult<{ vantande_kullar: PendingLitter[] }>>;
+  onSent: (list: PendingLitter[]) => void;
+  onClose: () => void;
+}) {
+  const [number, setNumber] = useState(herd + "-");
+  const [photo, setPhoto] = useState<Photo>({ status: "tom" });
+  const [answer, setAnswer] = useState<KitCertificate["answer"]>();
+  const [weight, setWeight] = useState("");
+  const [buyer, setBuyer] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<React.ReactNode>(null);
+  const valid =
+    INDIVIDUAL_NUMBER_PATTERN.test(number.trim()) &&
+    answer &&
+    photo.document_id;
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!valid || !answer || !photo.document_id || sending) return;
+    setSending(true);
+    setError(null);
+    const result = await send({
+      number: number.trim(),
+      document_id: photo.document_id,
+      answer,
+      weight: weight.trim() || null,
+      buyer_herd: answer === "sald" ? buyer.trim() || null : null,
+    });
+    setSending(false);
+    if (result.ok) onSent(result.data.vantande_kullar);
+    else setError(reportError("Intyget", "skickas", result.problem));
+  }
+
+  return (
+    <Dialog
+      open
+      fullWidth
+      maxWidth="xs"
+      onClose={sending ? undefined : onClose}
+      aria-labelledby="kit-title"
+    >
+      <DialogTitle id="kit-title">Lämna en unges intyg</DialogTitle>
+      <form onSubmit={submit}>
+        <DialogContent className={styles.detail}>
+          <label className={styles.label}>
+            Ungens nummer
+            <input
+              className={styles.field}
+              value={number}
+              onChange={(e) => setNumber(e.target.value)}
+              required
+            />
+          </label>
+          <PhotoField
+            label="Foto av intyget"
+            purpose="inskick"
+            upload={upload}
+            disabled={sending}
+            photo={photo}
+            onChange={setPhoto}
+          />
+          <fieldset className={styles.choiceSet}>
+            <legend>Svar</legend>
+            <div className={styles.choices}>
+              {(["kvar", "sald"] as const).map((val) => (
+                <label key={val} className={styles.choice}>
+                  <input
+                    type="radio"
+                    name="kit-answer"
+                    checked={answer === val}
+                    onChange={() => setAnswer(val)}
+                  />
+                  <span>{val === "kvar" ? "Finns kvar" : "Såld"}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className={styles.label}>
+            Vikt i kilo (frivilligt)
+            <input
+              className={styles.field}
+              inputMode="decimal"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+            />
+          </label>
+          {answer === "sald" && (
+            <label className={styles.label}>
+              Köparens besättning (frivilligt)
+              <input
+                className={styles.field}
+                value={buyer}
+                onChange={(e) => setBuyer(e.target.value)}
+              />
+            </label>
+          )}
+          {error && (
+            <p role="alert" className={styles.errorText}>
+              {error}
+            </p>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            disabled={sending}
+            onClick={onClose}
+          >
+            Avbryt
+          </button>
+          <button
+            type="submit"
+            className="sb-btn sb-btn-primary"
+            disabled={!valid || sending}
+          >
+            Skicka intyget
+          </button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}

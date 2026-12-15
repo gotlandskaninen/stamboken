@@ -1762,6 +1762,29 @@ describe("WorkView: a sex-change request (#368)", () => {
   });
 });
 
+it("shows a sold kit and its buyer in the certificate case", () => {
+  const kit = item({
+    kind: "upload",
+    herd: "G9001",
+    documents: [doc({ doc_type: "intyg" })],
+    ref_data: {
+      vantande_unge: {
+        number: "G9001-2511",
+        year: 2025,
+        answer: "sald",
+        buyer_herd: "G9002",
+      },
+    },
+  });
+  render(view(kit, boss, false, [2025]));
+  expect(
+    screen.getByText(
+      /G9001-2511 · Årsrapport 2025 · Såld · Köparens besättning: G9002/,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Köpt av G9001/)).toBeNull();
+});
+
 describe("WorkView: a bought rabbit's sent photos (S7)", () => {
   it("shows the purchase beside an ordinary upload, which the queue works on", () => {
     const sent = item({

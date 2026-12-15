@@ -249,9 +249,12 @@ def _waiting():
     photo (4b) is read after its rabbit is saved too: the reading is compared with what the member registered (G5).
     A purchase notice's photo never is, nor one held for a purchase until it is sent, whatever its status says.
     """
+    from utils.inbox import WAITING_FOR_LITTER  # pylint: disable=import-outside-toplevel
+
     report_photo = (InboxItem.kind == "kontroll") & (InboxItem.ref_type == "individual")
     return (
         (InboxDocument.interpretation_status == "vantar")
+        & (InboxItem.state != WAITING_FOR_LITTER)
         & (InboxItem.ref_type.is_null() | (InboxItem.ref_type != "kopanmalan"))
         & (InboxItem.ref_data.is_null() | ~InboxItem.ref_data.has_key("syfte"))  # inbox.PURPOSE: held for a purchase
         & (InboxDocument.doc_type == "intyg")

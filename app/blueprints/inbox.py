@@ -439,7 +439,7 @@ def queue():
     if scope not in ("mina", "alla"):
         return problem(400, "Bad Request", "scope är mina eller alla.")
     # a report photo held (inbox.PURPOSE) is no work until it is sent, a notice's, or a rabbit's (bind_report_photo)
-    query = InboxItem.select().where(inbox.not_held())
+    query = InboxItem.select().where(inbox.not_held(), InboxItem.state != inbox.WAITING_FOR_LITTER)
     if scope == "mina":  # a narrower view only: anyone in the queue may still open any item
         query = query.where(InboxItem.genebank.in_(mine) | InboxItem.genebank.is_null(True))
     open_item = InboxItem.state.in_(inbox.OPEN_STATES)
@@ -995,6 +995,7 @@ def _register_new(body, user, grant):
             current_user,
             lambda herd: may_register(current_user, herd) or grant.allows(user, herd),
             source={"kind": "inkorg", "item": grant.item_id},
+            grant=grant,
             **registration_args(form),
         )
     except RosterActionError as exc:
