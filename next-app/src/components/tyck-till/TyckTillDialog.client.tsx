@@ -91,6 +91,8 @@ function Sheet({
   const [capturing, setCapturing] = useState(false);
   // Read by the dialog's close event, which fires inside the effect that closes it for pointing.
   const pointingRef = useRef(false);
+  // Counts the pointings: a picture finished after its pointing ended is dropped.
+  const pointings = useRef(0);
   const openerRef = useRef<Element | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -236,6 +238,8 @@ function Sheet({
   };
   const stopPointing = () => {
     pointingRef.current = false;
+    pointings.current++;
+    setCapturing(false);
     document.body.removeAttribute("data-tyck-pointing");
     unmark(hovered.current);
     unmark(marked.current);
@@ -305,9 +309,10 @@ function Sheet({
     unmark(hovered.current);
     hovered.current = null;
     setPickMsg("Tar bild av sidan …");
+    const mine = pointings.current;
     const blob = await captureAround(el, host);
+    if (mine !== pointings.current) return; // Escape while the picture was taken
     setCapturing(false);
-    if (!pointingRef.current) return; // Escape while the picture was taken
     const shot: Shot = blob
       ? {
           id: nextId.current++,

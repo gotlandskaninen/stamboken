@@ -380,9 +380,14 @@ describe("while a dialog is open (#537)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Använd" }));
     escape();
     await waitFor(() => expect(sheet()).not.toBeNull());
+    // Pointing again before the first picture is done: it must not take the old one.
+    fireEvent.click(screen.getByRole("button", { name: "Peka på sidan" }));
     await act(async () => finish(new Blob(["x"], { type: "image/jpeg" })));
+    expect(screen.getByText("Tryck på det som är fel på sidan.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Avbryt" })).toBeEnabled();
+    escape();
+    await waitFor(() => expect(sheet()).not.toBeNull());
     expect(screen.queryByText(/Bild av sidan/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Peka på sidan" })).toBeVisible();
   });
 
   it("Escape in a sheet opened from a link inside the dialog closes only the sheet", () => {
