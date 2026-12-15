@@ -82,6 +82,7 @@ class TestPendingLitters(ReportRequestTest):
             rows = mothers()
             self.assertCountEqual([r["id"] for r in rows], [self.a.id, other.id, returning.id])
             self.assertTrue(all(r["vantande"] and r["fran"] == self.seller.herd for r in rows))
+            self.assertEqual([r["id"] for r in rows if r.get("aterkop") is True], [returning.id])
         notice_litter = self.add(mother_id=other.id)
         self.assertEqual(notice_litter.status_code, 201, notice_litter.get_json())
         self.assertEqual(notice_litter.get_json()["vantande_kullar"][0]["state"], "vantar")
@@ -144,25 +145,27 @@ class TestPendingLitters(ReportRequestTest):
         paper = self.client.get(f"{BASE}/honor{self.paper_query()}").get_json()["honor"]
         self.assertEqual([row["id"] for row in paper], [self.a.id])
 
-    def test_retry_updates_counts_on_the_saved_litter(self):
+    def test_retry_updates_father_and_counts_on_the_saved_litter(self):
         pending = self.pending()
-        result = self.add(litter_size=7, litter_size6w=4)
+        (father,) = self.rabbits(self.seller, 1, sexes=("male",))
+        result = self.add(father_id=father.id, litter_size=7, litter_size6w=4)
         self.assertEqual(result.status_code, 201, result.get_json())
         self.assertEqual(result.get_json()["pending_id"], pending)
         (row,) = db.PendingLitter.select()
-        self.assertEqual((row.litter_size, row.litter_size6w), (7, 4))
+        self.assertEqual((row.father_id, row.litter_size, row.litter_size6w), (father.id, 7, 4))
 
-    def test_retry_after_approval_requires_finish(self):
-        pending = self.pending()
+    def test_retry_after_approval_registers_the_submitted_litter(self):
+        self.pending()
         self.approve()
-        before = db.Breeding.select().count()
-        retry = self.add()
-        self.assertEqual(retry.status_code, 409, retry.get_json())
-        self.assertEqual(retry.get_json()["detail"], "Kullen väntar redan på att slutföras. Klicka Slutför kullen.")
-        self.assertEqual(db.Breeding.select().count(), before)
-        self.assertTrue(db.PendingLitter.get_by_id(pending))
-        self.assertEqual(self.add(pending_id=pending).status_code, 201)
-        self.assertEqual(db.Breeding.select().count(), before + 1)
+        (father,) = self.rabbits(self.seller, 1, sexes=("male",))
+        retry = self.add(father_id=father.id, litter_size=7, litter_size6w=4)
+        self.assertEqual(retry.status_code, 201, retry.get_json())
+        (litter,) = db.Breeding.select().where(db.Breeding.mother == self.a)
+        self.assertEqual(
+            (litter.id, litter.father_id, litter.litter_size, litter.litter_size6w),
+            (retry.get_json()["id"], father.id, 7, 4),
+        )
+        self.assertEqual(retry.get_json()["vantande_kullar"], [])
         self.assertFalse(db.PendingLitter.select().exists())
 
     def test_pending_litter_is_saved_outside_register_and_report_can_be_submitted(self):
@@ -273,8 +276,8 @@ class TestPendingLitters(ReportRequestTest):
     def test_late_sale_leaves_one_case_and_keeps_the_litter(self):
         pending = self.pending()
         self.approve(sale_date="2025-05-20")
-        for _ in range(2):
-            result = self.add(pending_id=pending)
+        for fields in ({}, {"pending_id": pending}):
+            result = self.add(**fields)
             self.assertEqual(
                 (result.status_code, result.get_json()["detail"]),
                 (
@@ -331,10 +334,20 @@ class TestPendingLitters(ReportRequestTest):
         ht_row("TRANSFER", individual=self.a, from_herd=self.seller, herd=self.h, herd_tracking_date=date(2025, 2, 1))
         ht_row("TRANSFER", individual=self.a, from_herd=self.h, herd=self.seller, herd_tracking_date=date(2025, 3, 1))
         ht_row("ATTESTATION", individual=self.a, herd=self.h, herd_tracking_date=date(2025, 12, 31))
-        self.assertEqual(self.add(pending_id=pending).status_code, 422)
+        result = self.add(pending_id=pending)
+        self.assertEqual(result.status_code, 422, result.get_json())
         case = db.InboxItem.get(db.InboxItem.kind == "meddelande")
         self.assertIsNone(case.ref_data["vantande_kull"]["sale_date"])
-        self.assertEqual(case.message, "Kullen föddes den 14 maj 2025. Kontrollera innehavet i historiken.")
+        self.assertEqual(
+            case.message,
+            f"Kontrollera innehavet för {self.a.number} i årsrapporten för 2025. "
+            "Kullen föddes den 14 maj 2025, och ingen överföring till besättningen finns efter det.",
+        )
+        self.assertEqual(
+            result.get_json()["detail"],
+            "Kanel stod inte i din besättning den 14 maj 2025 enligt Stamboken. "
+            "Genbanksansvarig har fått ett ärende om att kontrollera innehavet.",
+        )
 
     def test_purchase_mail_reads_the_waiting_litter_when_built(self):
         pending = self.pending()
@@ -368,10 +381,27 @@ class TestPendingLitters(ReportRequestTest):
         self.assertEqual(self.mails(kind), [])
         self.assertIsNone(mail.MAIL_KINDS[kind].build(legacy))
 
-    def test_ready_litter_cannot_be_finished_on_paper(self):
+    def test_paper_registration_removes_the_ready_litter(self):
         pending = self.pending()
         self.approve()
-        self.assertEqual(self.add(self.paper_query(), pending_id=pending).status_code, 409)
+        query = self.paper_query()
+        self.assertEqual(self.add(query, pending_id=pending).status_code, 409)
+        self.assertTrue(db.PendingLitter.get_by_id(pending))
+        result = self.add(query, litter_size=6)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        self.assertEqual(db.Breeding.get_by_id(result.get_json()["id"]).litter_size, 6)
+        self.assertEqual(result.get_json()["vantande_kullar"], [])
+        self.assertFalse(db.PendingLitter.select().exists())
+
+    def test_paper_registration_refuses_a_late_sale_without_a_case(self):
+        pending = self.pending()
+        self.approve(sale_date="2025-05-20")
+        result = self.add(self.paper_query())
+        self.assertEqual(
+            (result.status_code, result.get_json()["detail"]),
+            (422, "Modern fanns inte i besättningen vid födelsedatumet."),
+        )
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
         self.assertTrue(db.PendingLitter.get_by_id(pending))
 
     def save_waiting_answer(self):

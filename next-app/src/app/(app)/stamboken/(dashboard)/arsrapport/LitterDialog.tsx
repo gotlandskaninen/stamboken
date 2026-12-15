@@ -51,6 +51,7 @@ const MAX_GESTATION_DAYS = 38;
 function parentOption(parent: Mother, sex: "female" | "male") {
   return {
     id: parent.id,
+    aterkop: parent.vantande && parent.aterkop,
     ...individualItem({
       number: parent.number,
       name: parent.name,
@@ -494,9 +495,11 @@ function Body({
                 mothers === null ? "Hämtar honor …" : "Ingen hona matchar"
               }
               helperText={
-                mother.value?.status === WAITING
-                  ? "Modern står inte i din besättning än. Kullen sparas och väntar tills köpet är registrerat. Sedan slutför du den här."
-                  : undefined
+                mother.value?.aterkop
+                  ? "Hon står inte i din besättning nu. Föddes kullen medan hon stod hos dig registreras den direkt. Annars sparas den och väntar tills köpet är registrerat."
+                  : mother.value?.status === WAITING
+                    ? "Modern står inte i din besättning än. Kullen sparas och väntar tills köpet är registrerat. Sedan slutför du den här."
+                    : undefined
               }
             />
             {mothers && !Array.isArray(mothers) && (

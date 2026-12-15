@@ -238,7 +238,7 @@ export interface Father {
 }
 
 export type Mother = Father &
-  ({ vantande: true; fran: string } | { vantande?: false });
+  ({ vantande: true; fran: string; aterkop?: boolean } | { vantande?: false });
 
 // The pickers' text: number, name and birth year (#541).
 export function parentLabel(p: Father | PaginatedIndividualItem): string {

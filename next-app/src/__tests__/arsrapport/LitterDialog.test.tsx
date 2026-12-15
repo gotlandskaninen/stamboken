@@ -186,6 +186,31 @@ describe("LitterDialog", () => {
     expect(await screen.findByText("Ingen hona matchar")).toBeTruthy();
   });
 
+  it("explains when a pending repurchase allows direct registration", async () => {
+    setup({
+      loadMothers: () =>
+        ok({
+          honor: [
+            {
+              id: 1,
+              number: "G9001-1",
+              name: "Kanel",
+              vantande: true,
+              fran: "G9002",
+              aterkop: true,
+            },
+          ],
+        }),
+    });
+    fireEvent.focus(screen.getByRole("combobox", { name: "Mor" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Kanel/ }));
+    expect(
+      screen.getByText(
+        "Hon står inte i din besättning nu. Föddes kullen medan hon stod hos dig registreras den direkt. Annars sparas den och väntar tills köpet är registrerat.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("removes a mother who died before the entered birth date, including her selection", async () => {
     setup({
       loadMothers: () =>
