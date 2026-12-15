@@ -376,7 +376,7 @@ class TestPendingLitters(ReportRequestTest):
             [(_, _, body)] = self.mails("arsrapport.kop_godkant")
             return body
 
-        note = "Du har en kull efter Kanel som väntar. Öppna årsrapporten och klicka Slutför kullen."
+        note = "Du har en kull efter Kanel som väntar. Klicka Slutför kullen i rapporten innan du skickar den igen."
         self.assertIn(note, message())
         # Older queued messages identify the approved proposal. The buyer's report determines the waiting litters.
         seller_report = self.reported(self.seller)

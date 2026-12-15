@@ -200,6 +200,13 @@ export function Receipt({
       {hasDraft && (
         <ReportStatus status={{ kind: "saved", at: null, changing: true }} />
       )}
+      {report?.can_change &&
+        view.vantande_kullar.some((l) => l.state === "klar") && (
+          <p>
+            En kull kan slutföras. Klicka på <b>Ändra</b> och sedan på{" "}
+            <b>Slutför kullen</b>.
+          </p>
+        )}
       {!report ? null : report.can_change ? (
         <div className={styles.actions}>
           <button

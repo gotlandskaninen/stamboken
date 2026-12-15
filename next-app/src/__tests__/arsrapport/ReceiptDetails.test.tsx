@@ -65,3 +65,53 @@ describe("Receipt's numbers and rabbit by rabbit list", () => {
     ).toBe("#rapport-kvar");
   });
 });
+
+describe("a litter whose mother came in after the report was sent", () => {
+  const waiting = (state: "vantar" | "klar") => ({
+    id: 4,
+    mother: { id: 21, number: "G9002-2411", name: "Kanel" },
+    father: { id: 34, number: "G9002-2421", name: "Peppar" },
+    state,
+    birth_date: "2026-05-14",
+    litter_size: 4,
+    litter_size6w: null,
+  });
+  const showWith = (state: "vantar" | "klar", can_change = true) =>
+    render(
+      <Receipt
+        view={view({
+          report: { ...submittedReport(), can_change },
+          vantande_kullar: [waiting(state)],
+        })}
+        receipt={null}
+        hasDraft={false}
+        busy={false}
+        onChange={vi.fn()}
+        onWithdraw={vi.fn()}
+      />,
+    );
+  const hint = () => screen.queryByText(/En kull kan slutföras/)?.textContent;
+
+  it("stays in the list, and the way to finish it is named", () => {
+    showWith("klar");
+    const row = screen.getByRole("row", { name: /Kan slutföras/ });
+    expect(row.textContent).toContain("14 maj 2026");
+    expect(row.textContent).toContain("G9002-2411Kanel");
+    expect(row.textContent).toContain("4 (preliminärt)");
+    expect(
+      screen.getByRole("heading", { name: "Kullar under 2026 (1)" }),
+    ).toBeTruthy();
+    expect(hint()).toBe(
+      "En kull kan slutföras. Klicka på Ändra och sedan på Slutför kullen.",
+    );
+  });
+
+  it("names no way while the purchase waits or the report is locked", () => {
+    showWith("vantar");
+    expect(screen.getByRole("row", { name: /Väntar på köpet/ })).toBeTruthy();
+    expect(hint()).toBeUndefined();
+    cleanup();
+    showWith("klar", false);
+    expect(hint()).toBeUndefined();
+  });
+});

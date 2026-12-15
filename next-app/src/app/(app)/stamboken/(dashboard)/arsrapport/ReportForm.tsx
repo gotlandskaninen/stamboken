@@ -72,7 +72,6 @@ import { ReportStatus, type StatusKind } from "./ReportStatus";
 import { SoldDialog } from "./SoldDialog";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { ConfirmDialog } from "../admin/_components/ConfirmDialog";
-import inkorgStyles from "../inkorg/inkorg.module.css";
 import {
   ConfirmCountDialog,
   LitterDialog,
@@ -89,6 +88,7 @@ import { reportError } from "./reportError";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 import { VoidHerdTrackingDialog } from "@/components/individual/VoidHerdTrackingDialog";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
+import { LitterStatus } from "./LitterStatus";
 import styles from "./arsrapport.module.css";
 
 export type ReportActions = Pick<
@@ -3298,45 +3298,6 @@ function LitterCell({
       <span>{children}</span>
       {action && <> {action}</>}
     </td>
-  );
-}
-
-function LitterStatus({ litter }: { litter: Litter | PendingLitter }) {
-  if (!("state" in litter)) {
-    return (
-      litter.litter_number ?? (
-        <>
-          –{" "}
-          <span className={styles.litterNote}>
-            Får nummer när ett intyg skrivs
-          </span>
-        </>
-      )
-    );
-  }
-  const name = litter.mother.name || litter.mother.number;
-  const [label, className, message] = {
-    vantar: [
-      "Väntar på köpet",
-      styles.badgeInfo,
-      `Du kan slutföra kullen när ${name} står i din besättning.`,
-    ],
-    klar: [
-      "Kan slutföras",
-      styles.badgeDone,
-      `Nu finns ${name} i din besättning.`,
-    ],
-    inaktuell: [
-      "Köpet är inte registrerat",
-      inkorgStyles.badgeWarn,
-      "Ta bort kullen eller skriv till genbanksansvarig.",
-    ],
-  }[litter.state];
-  return (
-    <>
-      <span className={`sb-badge ${className}`}>{label}</span>
-      <span className={styles.pendingMessage}>{message}</span>
-    </>
   );
 }
 
