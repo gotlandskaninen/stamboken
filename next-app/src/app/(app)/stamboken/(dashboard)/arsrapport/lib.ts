@@ -73,6 +73,34 @@ export interface PurchaseNotice {
   state: string;
 }
 
+// "Anmäl köpet" (#542): the rabbit and the herd that holds it, as Min
+// besättning's köpbegäran shows them, before the request is sent.
+export interface PurchaseRabbit {
+  number: string;
+  name: string | null;
+  herd: string;
+}
+
+// The body of …/kop/begaran: a köpbegäran to `seller`, the herd the buyer was shown.
+export interface PurchaseRequestBody {
+  number: string;
+  seller: string;
+  date: string;
+}
+
+// A köpbegäran of the herd dated in the year (#542), made in the report or in
+// Min besättning; `reason` only of a no that ended it.
+export interface PurchaseRequest {
+  id: number;
+  number: string;
+  name: string | null;
+  seller: string;
+  date: string;
+  state: "vantar" | "godkand" | "avvisad" | "atertagen";
+  escalated: boolean;
+  reason: string | null;
+}
+
 // "Skicka till genbanksansvarig" (S7): the body of …/kop/inskick, a rabbit
 // Stamboken lacks, with the photos this session uploaded with syfte=inskick.
 export interface PurchasePhotosBody {
@@ -321,6 +349,7 @@ export interface ReportView {
   }[];
   // The herd's purchase notices dated in the year.
   kopanmalningar: PurchaseNotice[];
+  kopbegaranden: PurchaseRequest[];
   arenden: ReportCase[];
   herds: string[];
   report: null | {
@@ -511,6 +540,22 @@ export const PENDING_SALE_TEXT =
   "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills den är godkänd.";
 export const PURCHASE_SENT_TEXT =
   "Anmälan är skickad till genbanksansvarig. Kaninen kommer in i din besättning när köpet är registrerat.";
+// #542: Anmäl köpet asks the seller.
+export const requestSentText = (herd: string) =>
+  `Begäran är skickad till ${herd}. Du får ett mejl när köpet är avgjort.`;
+export const REQUEST_ESCALATED_TEXT =
+  "Begäran har gått till genbanksansvarig, som avgör köpet. Du får ett mejl när det är avgjort.";
+export const PROPOSED_TEXT =
+  "Säljaren har redan rapporterat försäljningen. Genbanksansvarig registrerar den, och du behöver inte göra något mer.";
+export function requestStateText(r: PurchaseRequest): string {
+  if (r.state === "godkand") return "registrerad i din besättning";
+  if (r.state === "avvisad")
+    return r.reason ? `inte godkänd: ${r.reason}` : "inte godkänd";
+  if (r.state === "atertagen") return "tillbakadragen";
+  return r.escalated
+    ? "hos genbanksansvarig"
+    : `väntar på svar från ${r.seller}`;
+}
 export const TIMEOUT_TEXT =
   "Vi vet inte om rapporten kom fram. Tryck Försök igen. Den skickas inte två gånger.";
 

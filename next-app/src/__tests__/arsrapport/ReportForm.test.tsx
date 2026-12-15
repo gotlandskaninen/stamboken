@@ -38,6 +38,7 @@ import {
   toDraft,
   type BodyEntry,
   type Receipt,
+  type PurchaseRequest,
   type ReportCase,
   type ReportView,
   type Submission,
@@ -78,6 +79,8 @@ const actions = (): {
     withdrawReport: vi.fn(),
     reportPurchase: vi.fn(),
     sendPurchasePhotos: vi.fn(),
+    findPurchaseRabbit: vi.fn(),
+    requestPurchase: vi.fn(),
     // the genebank's herds, as GET /v2/genebank/<id>/herds lists them
     getGenebankHerds: vi.fn(() =>
       Promise.resolve({
@@ -1009,7 +1012,7 @@ describe("ReportForm", () => {
     expect(screen.getByLabelText("Hitta en kanin")).toBeTruthy();
   });
 
-  it("filters the rabbits bought this year and sends a purchase notice (4a Task 5)", async () => {
+  it("filters the rabbits bought this year and asks the seller of a purchase (4a Task 5, #542)", async () => {
     const v = view({
       rabbits: [
         rabbit(1),
@@ -1017,15 +1020,10 @@ describe("ReportForm", () => {
       ],
     });
     const a = actions();
-    a.reportPurchase.mockReturnValue(
-      ok({
-        id: 7,
-        number: "G9002-79",
-        from_herd: "GX1",
-        date: "2026-07-01",
-        state: "ny",
-      }),
+    a.findPurchaseRabbit.mockReturnValue(
+      ok({ number: "G9002-79", name: null, herd: "G9002" }),
     );
+    a.requestPurchase.mockReturnValue(ok({ id: 7, escalated: false }));
     render(<ReportForm env="demo" view={v} actions={a} />);
     fireEvent.click(screen.getByRole("button", { name: "Köpta" }));
     expect(screen.queryByRole("group", { name: /G9001-1\b/ })).toBeNull();
@@ -1034,18 +1032,28 @@ describe("ReportForm", () => {
     fireEvent.change(screen.getByLabelText("Kaninens nummer"), {
       target: { value: "G9002-79" },
     });
-    fireEvent.click(screen.getByLabelText("Utanför genbanken"));
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    await screen.findByText(/står i G9002/);
+    expect(a.findPurchaseRabbit).toHaveBeenCalledWith(
+      "G9001",
+      2026,
+      "G9002-79",
+      "demo",
+    );
     fireEvent.change(screen.getByLabelText("Datum för köpet"), {
       target: { value: "2026-07-01" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Skicka anmälan" }));
-    await screen.findByRole("status");
-    expect(a.reportPurchase).toHaveBeenCalledWith(
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skicka begäran till G9002" }),
+    );
+    await screen.findByText(/Begäran är skickad till G9002/);
+    expect(a.requestPurchase).toHaveBeenCalledWith(
       "G9001",
       2026,
-      { number: "G9002-79", from_herd: "utanfor", date: "2026-07-01" },
+      { number: "G9002-79", seller: "G9002", date: "2026-07-01" },
       "demo",
     );
+    expect(a.reportPurchase).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalled();
   });
 
@@ -1126,6 +1134,69 @@ describe("ReportForm", () => {
     render(<ReportForm env="demo" view={view()} actions={actions()} />);
     expect(
       screen.queryByRole("heading", { name: "Ärenden hos genbanksansvarig" }),
+    ).toBeNull();
+  });
+
+  it("lists the köpbegäran of the year with their state (#542)", () => {
+    const base = {
+      name: null,
+      seller: "G9002",
+      date: "2026-05-14",
+      reason: null,
+    };
+    const kopbegaranden: PurchaseRequest[] = [
+      {
+        ...base,
+        id: 1,
+        number: "G9002-1",
+        name: "Kanel",
+        state: "vantar",
+        escalated: false,
+      },
+      { ...base, id: 2, number: "G9002-2", state: "vantar", escalated: true },
+      { ...base, id: 3, number: "G9002-3", state: "godkand", escalated: false },
+      {
+        ...base,
+        id: 4,
+        number: "G9002-4",
+        state: "avvisad",
+        escalated: true,
+        reason: "Inte såld.",
+      },
+      {
+        ...base,
+        id: 5,
+        number: "G9002-5",
+        seller: "GX1",
+        state: "vantar",
+        escalated: true,
+      },
+    ];
+    const { unmount } = render(
+      <ReportForm
+        env="demo"
+        view={view({ kopbegaranden })}
+        actions={actions()}
+      />,
+    );
+    const card = screen
+      .getByRole("heading", { name: "Köp du har begärt" })
+      .closest("section")!;
+    expect(
+      within(card as HTMLElement)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "G9002-1 Kanel från G9002 · väntar på svar från G9002",
+      "G9002-2 från G9002 · hos genbanksansvarig",
+      "G9002-3 från G9002 · registrerad i din besättning",
+      "G9002-4 från G9002 · inte godkänd: Inte såld.",
+      "G9002-5 (såld utanför genbanken) · hos genbanksansvarig",
+    ]);
+    unmount();
+    render(<ReportForm env="demo" view={view()} actions={actions()} />);
+    expect(
+      screen.queryByRole("heading", { name: "Köp du har begärt" }),
     ).toBeNull();
   });
 

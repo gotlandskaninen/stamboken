@@ -17,6 +17,8 @@ import {
   type Matrikel,
   type MissingParentBody,
   type PurchaseBody,
+  type PurchaseRabbit,
+  type PurchaseRequestBody,
   type PurchasePhotosBody,
   type PurchaseNotice,
   type Receipt,
@@ -440,6 +442,32 @@ export async function reportPurchase(
   env: Mode,
 ) {
   return call<PurchaseNotice>(env, path(herd, year, "/kop"), "POST", body);
+}
+
+// "Anmäl köpet" (#542): the rabbit and the herd that holds it, before the köpbegäran.
+export async function findPurchaseRabbit(
+  herd: string,
+  year: number,
+  number: string,
+  env: Mode,
+) {
+  const tail = `/kop/kanin?number=${encodeURIComponent(number)}`;
+  return call<PurchaseRabbit>(env, path(herd, year, tail), "GET", undefined);
+}
+
+// "Anmäl köpet" (#542): a köpbegäran to the herd that holds the rabbit.
+export async function requestPurchase(
+  herd: string,
+  year: number,
+  body: PurchaseRequestBody,
+  env: Mode,
+) {
+  return call<{ id: number; escalated: boolean }>(
+    env,
+    path(herd, year, "/kop/begaran"),
+    "POST",
+    body,
+  );
 }
 
 // "Skicka till genbanksansvarig": photos of a bought rabbit Stamboken lacks, to the queue (S7).

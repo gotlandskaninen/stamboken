@@ -1324,6 +1324,7 @@ def _forslag_json(report):
 def report_view(herd, round_, access, user):
     """ReportView for the herd and the round's year, as `access` sees it ."""
     import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel  # it imports this module
+    import utils.sale_request as sale_request  # pylint: disable=import-outside-toplevel  # it imports this module
 
     year = round_.report_year
     first, last = date(year, 1, 1), date(year, 12, 31)
@@ -1447,6 +1448,7 @@ def report_view(herd, round_, access, user):
         ],
         "forslag": _forslag_json(report),
         "kopanmalningar": purchase_notice.report_notices(herd, round_, access),  # closes the registered ones first
+        "kopbegaranden": sale_request.report_requests(herd, year),  # #542: Anmäl köpet asks the seller
         "arenden": purchase_notice.report_cases(herd, year),  # after the closing above (S8)
         "herds": [] if access.code else sorted(row.herd for row in others),  # a link sees no other herd
         "report": {**_report_json(report, round_, access, is_open), "villkor": herd_conditions(herd, round_, report)}
@@ -1803,6 +1805,7 @@ def status_view(round_, genebank_id, with_phone=False):
     import utils.arsrapport_remind as remind  # pylint: disable=import-outside-toplevel  # they import this module
     import utils.member_changes as member_changes  # pylint: disable=import-outside-toplevel  # it imports this module
     import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel
+    import utils.sale_request as sale_request  # pylint: disable=import-outside-toplevel
 
     year, last = round_.report_year, date(round_.report_year, 12, 31)
     in_round = list(
@@ -1833,6 +1836,7 @@ def status_view(round_, genebank_id, with_phone=False):
     unstated = sorted({int(i) for body in data.values() for i in body.get("not_stated") or ()})
     waiting, again, bought = _sale_flags(round_, reports)
     notices = purchase_notice.unsettled([herd.id for herd in herds], year)
+    notices.update(sale_request.waiting_counts([herd.id for herd in herds], year))  # #542: köpbegäran waiting too
     changes = member_changes.status_flags(round_, [herd.id for herd in herds])
     new_accounts = member_changes.self_made_links(herds, round_.start_date)
     extra = {
