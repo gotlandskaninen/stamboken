@@ -103,7 +103,8 @@ function VoidDialogContent({
         ) : (
           row && (
             <p className="sb-meta">
-              {row.date} · {KIND_LABELS[row.kind]} · {row.herd.label}
+              {row.date} · {KIND_LABELS[row.kind]} ·{" "}
+              <span data-tyck-till="dolj">{row.herd.label}</span>
             </p>
           )
         )}

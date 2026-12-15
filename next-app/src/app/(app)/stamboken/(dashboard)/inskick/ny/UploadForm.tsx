@@ -62,6 +62,7 @@ function Thumb({ file }: { file: File }) {
     <img
       src={url}
       alt=""
+      data-tyck-till="dolj"
       className={styles.thumb}
       onError={() => setUrl(null)}
     />
@@ -389,6 +390,7 @@ export function UploadForm({
                     <span
                       className={`sb-meta ${styles.fileOrig}`}
                       title={f.name}
+                      data-tyck-till="dolj" // the file may be named after the buyer
                     >
                       {f.name}
                     </span>

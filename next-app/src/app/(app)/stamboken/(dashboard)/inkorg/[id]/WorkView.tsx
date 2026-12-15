@@ -588,7 +588,7 @@ export function WorkView({
               )}
             </dd>
             <dt>Inskickat av</dt>
-            <dd>
+            <dd data-tyck-till="dolj">
               {item.sender ? (
                 <AccountRef person={item.sender} user={user} />
               ) : (
@@ -733,7 +733,7 @@ export function WorkView({
           <ItemMails mails={item.mails ?? []} />
           <details className={styles.history}>
             <summary>Historik ({item.events.length})</summary>
-            <ol>
+            <ol data-tyck-till="dolj">
               {item.events.map((e) => (
                 <li key={e.id}>
                   {formatTime(e.at)} · {eventText(e)}

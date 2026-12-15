@@ -428,7 +428,14 @@ function SellRabbitDialogContent({
                 >
                   {label}
                 </Box>
-                <Box sx={{ fontSize: 14.5, fontWeight: 600 }}>{value}</Box>
+                <Box
+                  sx={{ fontSize: 14.5, fontWeight: 600 }}
+                  data-tyck-till={
+                    value === optionLabel(target) ? "dolj" : undefined
+                  }
+                >
+                  {value}
+                </Box>
               </Box>
             ))}
             {targetOutside && (
