@@ -927,31 +927,59 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
 
   // A renumber can take the position the user chose: the registration then waits for the user, who sees the new number
   describe("when the renumber took the position the user chose", () => {
-    const renumberAway = async (moved: boolean) => {
+    const renumberAway = async (
+      moved: boolean,
+      readFails = false,
+      firstLitter = false,
+    ) => {
       const base = {
         ...suggestion,
         breeding_id: 4,
         can_issue_certificate: true,
         certificate_blocked_reason: null,
       };
-      suggestIndividualNumber
-        .mockResolvedValueOnce({ success: true, data: base })
+      suggestIndividualNumber.mockResolvedValueOnce({
+        success: true,
+        data: base,
+      });
+      // the first-litter answer reads the suggestion once more before the renumber
+      if (firstLitter)
+        suggestIndividualNumber.mockResolvedValueOnce({
+          success: true,
+          data: base,
+        });
+      suggestIndividualNumber.mockResolvedValue(
+        readFails
+          ? { success: false, error: "x" }
+          : {
+              success: true,
+              data: {
+                ...base,
+                suggested: "G1-2522",
+                suggested_position: 2,
+                used_positions: [1, 3, 4, 5, 6, 7, 8, 9],
+                available_positions: [2],
+                litter_number: 2,
+              },
+            },
+      );
+      registerIndividual
+        .mockResolvedValueOnce({
+          success: false,
+          error: "x",
+          errorTitle: "litter_order_conflict",
+        })
         .mockResolvedValue({
           success: true,
           data: {
-            ...base,
-            suggested: "G1-2522",
-            suggested_position: 2,
-            used_positions: [1, 3, 4, 5, 6, 7, 8, 9],
-            available_positions: [2],
-            litter_number: 2,
+            individual: {
+              number: readFails ? "G1-2527" : "G1-2522",
+              name: null,
+            },
+            certificate: "100500",
+            certificate_error: null,
           },
         });
-      registerIndividual.mockResolvedValue({
-        success: false,
-        error: "x",
-        errorTitle: "litter_order_conflict",
-      });
       const rabbits = moved
         ? [
             {
@@ -984,6 +1012,11 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
         success: true,
         data: { changes: [] },
       });
+      if (firstLitter)
+        askFirstLitter.mockResolvedValue({
+          success: true,
+          data: { ask: true, high: 2 },
+        });
       render(
         <RegisterRabbitDialog
           open
@@ -992,12 +1025,14 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
           breeding={{
             id: 4,
             birth_date: "2025-05-10",
-            litter_number: 1,
+            litter_number: firstLitter ? null : 1,
             litter_size: 5,
             litter_size6w: 4,
           }}
         />,
       );
+      if (firstLitter)
+        fireEvent.click(await screen.findByRole("radio", { name: /^Nej/ }));
       fireEvent.click(await screen.findByRole("button", { name: "Lås upp" }));
       fireEvent.click(
         await screen.findByRole("button", { name: "Ja, lås upp" }),
@@ -1031,14 +1066,57 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       expect(await screen.findByText("G1-2522")).toBeTruthy();
       expect(registerIndividual).toHaveBeenCalledTimes(1);
       // the next Registrera sends the number shown, without the position that is gone
-      fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+      const again = screen.getByRole("button", { name: "Registrera" });
+      await act(async () => {
+        fireEvent.click(again);
+      });
       await waitFor(() => expect(registerIndividual).toHaveBeenCalledTimes(2));
+      expect(registerIndividual.mock.calls[1][0]).toMatchObject({
+        expected_number: "G1-2522",
+      });
       expect(registerIndividual.mock.calls[1][0].position).toBeUndefined();
+      expect(
+        await screen.findByText("Kanin registrerad som G1-2522"),
+      ).toBeTruthy();
     };
 
     it("when nothing else moved", async () => {
       await renumberAway(false);
       await waitsForTheUser();
+    }, 20000);
+
+    it("but not when the new suggestion could not be read: the position is still the user's", async () => {
+      await renumberAway(false, true);
+      await waitFor(() => expect(registerIndividual).toHaveBeenCalledTimes(2));
+      expect(registerIndividual.mock.calls[1][0]).toMatchObject({
+        position: 7,
+      });
+      expect(
+        screen.queryByText(/platsen du valde i kullen är inte längre ledig/),
+      ).toBeNull();
+    }, 20000);
+
+    // the renumber numbers the litter, so the year's first-litter question is read again, and the read the
+    // renumber awaits gives way to a newer one, which moves the position while the list of moved rabbits is shown
+    it("after the list of rabbits that moved, when the litter had no number (#513)", async () => {
+      try {
+        await renumberAway(true, false, true);
+        expect(
+          await screen.findByText("G1-2531 blir G1-2521 (digitalt intyg)"),
+        ).toBeTruthy();
+        await waitFor(() =>
+          expect(suggestIndividualNumber.mock.calls.length).toBeGreaterThan(2),
+        );
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: "Klar" }));
+        });
+        await waitsForTheUser();
+      } finally {
+        askFirstLitter.mockResolvedValue({
+          success: true,
+          data: { ask: false, high: null },
+        });
+      }
     }, 20000);
 
     it("after the list of rabbits that moved, on Klar", async () => {

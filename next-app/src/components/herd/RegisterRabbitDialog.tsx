@@ -972,20 +972,31 @@ export function RegisterRabbitDialog({
     });
   };
 
-  // The renumber took the position the user chose: the registration waits for the user to see the new number
-  const positionGone = useRef(false);
+  // The position the user chose before a renumber: the registration after it goes on only with that position
+  const keptPosition = useRef<number | null>(null);
+  // The renumber took it: the registration waits for the user to see the new number
+  const positionLost = () => {
+    setUnlocked(false);
+    numbersChanged.current = true; // a later read of the suggestion keeps the message
+    setError(t("addRabbit.conflict.positionGone"));
+  };
   // From the list of what to do after a renumber, the registration goes on; otherwise back to the form
   const closeRenumber = () => {
     const done = renumber.phase === "done";
     setRenumber({ phase: "closed" });
-    if (done && !positionGone.current) handleSubmit();
+    if (!done) return;
+    // read now, not when the renumber answered: a later read of the suggestion may have moved the position
+    const kept = keptPosition.current;
+    if (kept != null && !(unlocked && selectedPosition === kept))
+      positionLost();
+    else handleSubmit();
   };
 
   const handleRenumberConfirm = async () => {
     if (renumber.phase !== "conflict") return;
     const { data } = renumber;
     setRenumber({ phase: "renumbering", data });
-    positionGone.current = false;
+    let gone = false;
     let result;
     try {
       // The list shown: the server renumbers only that list, or refuses (renumber_changed).
@@ -1010,6 +1021,7 @@ export function RegisterRabbitDialog({
       // the litter's number changed: the paper's check and the suggestion are read again, as after an unlock,
       // and the position the user chose stays when the litter still has it free
       const kept = unlocked && !paper ? selectedPosition : null;
+      keptPosition.current = kept;
       const moved = data.conflicts.find((c) => c.breeding_id === breedingId);
       // the row's number follows its litter; not known when someone else renumbered, and the server then takes none
       setRowNumber((n) =>
@@ -1027,10 +1039,10 @@ export function RegisterRabbitDialog({
       const next = await fetchSuggestion(); // before the registration goes on: it would replace its error
       if (kept != null && next?.available_positions.includes(kept))
         setSelectedPosition(kept);
-      else if (kept != null) {
-        setUnlocked(false);
-        positionGone.current = true;
-        setError(t("addRabbit.conflict.positionGone"));
+      else if (kept != null && next) {
+        // no answer (a failed or a newer read) says nothing about the position: the server checks it
+        gone = true;
+        positionLost();
       }
     }
     if (
@@ -1041,7 +1053,7 @@ export function RegisterRabbitDialog({
       setRenumber({ phase: "done", data });
     } else if (result?.success || (fresh?.success && fresh.data.consistent)) {
       setRenumber({ phase: "closed" });
-      if (!positionGone.current) {
+      if (!gone) {
         afterRenumber.current = true;
         numberGiven.current = result?.success === true;
         handleSubmit(undefined, true);
