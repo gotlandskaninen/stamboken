@@ -408,6 +408,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Mor and her litters, one above the other beside Far. */
+.parent {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
 /* Where a proposed value comes from; each source gets its own colour and word. */
 .field {
   min-width: 0;

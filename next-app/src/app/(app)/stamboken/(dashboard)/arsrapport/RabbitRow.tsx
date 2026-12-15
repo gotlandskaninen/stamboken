@@ -151,16 +151,18 @@ function RabbitRowImpl({
       id={`rabbit-${r.id}`}
       tabIndex={-1}
       className={`${styles.row} ${quiet ? styles.quiet : ""} ${error ? styles.rowError : ""}`}
+      aria-labelledby={`namn-${r.id}`}
       aria-describedby={error ? errId : undefined}
     >
-      <legend>
+      {/* not a <legend>: WebKit keeps that out of the wide row's grid */}
+      <div id={`namn-${r.id}`} className={styles.head}>
         {paper && <span className={styles.meta}>{sexText(r)} </span>}
         <span className={styles.num}>{r.number}</span>{" "}
         <span className={styles.name}>{r.name}</span>
         {r.kopt && <BoughtBadge kopt={r.kopt} />}
         {paper && r.color && <span className={styles.meta}> {r.color}</span>}
         {done && <span className={styles.klar}>✓ Klar</span>}
-      </legend>
+      </div>
       <p className={styles.meta}>{meta}</p>
       {r.death_date && (
         <p className={styles.meta}>
