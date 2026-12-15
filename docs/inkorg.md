@@ -447,6 +447,7 @@ dokument går inte att öppna igen.
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen (se [Mina inskick](#mina-inskick)) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
+| `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
 | `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`); `format` bara när ett digitalt format skickades med |
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
@@ -993,8 +994,8 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   kullnumret med en nolla (G1-25011 hittar G1-2511). Får anroparen se kaninen, och är numret skrivet
   exakt som kaninens, står dess nummer i `existing`, så att gränssnittet kan byta till den; att spara
   ett pappersintyg kräver samma skrivsätt. `"numret är redan använt"`: en makulerad kanin har haft
-  numret, och det ges aldrig igen. `registry` är då numret Stamboken ger i stället, eller
-  `"används redan"`.
+  numret och håller platsen. `registry` är då numret Stamboken ger i stället, eller
+  `"används redan"`. Att ångra själva registreringen frigör numret så att det kan ges ut igen.
 - `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"` och `"för långt"` för intygsnumret, och
   `"finns i färglistan"`, `"finns inte i färglistan"` och `"stavas annorlunda i färglistan"` för en ny
   kanins färg. `"kullen finns i registret"` står vid en ny kanins födelsedatum när mor och far har en
@@ -1020,6 +1021,8 @@ tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
   Kontrollen säger vems intyget är, med samma namnregel som ovan, och att dokumentet ska avfärdas.
   `…/spara` svarar 409 med samma text och skriver inget; `…/provspara` ger samma besked som
   `refused`.
+  När registreringen har ångrats står det ”Intyget är återkallat”. Det digitala intygsnumret förblir
+  upptaget och kontrollen visar inget individnummer, även om dokumentet saknar digital markering.
   Har handläggaren angett ett digitalt format, Digitalt med QR-kod (`digitalt_v2`) eller Utskriven PDF
   (`v1_pdf`, den gamla appens digitala intyg), säger en kontroll detsamma och intygsnumrets rad skiljer
   sig, vad som än är inskrivet, och `…/spara` svarar 409.
@@ -1253,6 +1256,27 @@ arbetar i kön och får läsa kaninen; 404 annars.
 ```json
 {"sales": [{"herd": "GX1", "date": "2026-10-03", "kind": "TRANSFER", "buyer": "present"}]}
 ```
+
+### Ångra eller rätta en registrering från ett dokument
+
+Handläggaren som registrerade kaninen från dokumentet kan ångra eller rätta den inom sju dagar om
+handläggaren fortfarande har ärendet. Ett stängt ärende öppnas hos samma handläggare. Ett avslag
+rullar tillbaka också återöppningen. De vanliga spärrarna för registreringen gäller.
+
+På ärendets detaljsida har dokumentet då fältet `registration` med `individual_id` och `values`.
+Skicka id:t från den sidan även om en ny kanin sedan har fått samma nummer. Följande tre
+POST-anrop finns under `/api/inkorg/{id}/dokument/{dok}` och `/api/v2/inkorg/{id}/dokument/{dok}`.
+
+| Anrop | Skicka | Resultat |
+|---|---|---|
+| `angra` | `individual_id`, visat `number`, eventuellt `reason` | Kaninen och dess plats släpps. Den maskade kopian tas bort från dokumentet och originalet kan sparas om. Svaret innehåller `number`, `litter_deleted`, `kept`, `item` och `document`. |
+| `ratta` | `individual_id`, `shown` (de värden formuläret visade), `values` (de rättade uppgifterna), eventuellt `reason` | Rättar samma kanin. Antal födda och levande vid sex veckor på pappret ska stämma med målkullen. Svaret innehåller registreringen, `item` och `document`. Ärendet stängs när alla dokument är klara. |
+| `provratta` | Samma som `ratta` | Samma kontroll och svarskuvert som vid provsparande. Alla skrivningar rullas tillbaka. |
+
+När besättningen ångrar på kaninsidan står ärendet kvar i sitt läge. Kopior på andra dokument
+ligger kvar på den ångrade kaninens id. En annan kanin som får numret ärver ingen kopia.
+Vid rättelse bredvid pappret sparas de rättade numren på just det dokumentet. Andra foton
+behåller de nummer som lästes från dem.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/overlat`
 

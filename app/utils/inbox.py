@@ -51,6 +51,7 @@ from utils.individual_number_v2 import NUMBER_PATTERN, parse_number
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
 from utils.mail import MAIL_NO_LONGER_RELEVANT, enqueue_mail, forget_recipient, is_address, mail_kind
+from utils.registration_post import posts_of
 
 OPEN_STATES = ("ny", "tagen", "vantar_uppfodare", "vantar_foralder", "hos_genbanksansvarig", "ofullstandig")
 CLOSED_STATES = ("klar", "dubblett", "skrap")
@@ -256,6 +257,39 @@ def remove_files(relatives):
 
 def log_event(item, user, kind, **detail):
     return InboxEvent.create(item=item, user=user, kind=kind, detail=detail or None)
+
+
+def registration_items(individual_id):
+    """Items whose history or paper copies follow this rabbit, also after its number changes."""
+    posts = posts_of(individual_id)
+    source = posts[0].after["source"] if posts else {}
+    documents = InboxDocument.select(InboxDocument.item).where(
+        InboxDocument.individual == individual_id, InboxDocument.doc_type == "intyg"
+    )
+    items = InboxItem.select(InboxItem.id).where(
+        ((InboxItem.ref_type == "individual") & (InboxItem.ref_id == individual_id))
+        | InboxItem.id.in_(documents)
+        | (InboxItem.id == source.get("item"))
+    )
+    return {row.id for row in items}
+
+
+def note_registration_undone(individual_id, user, kind):
+    """Called under the registration's item locks. A photo keeps its state and its link to the rabbit's id."""
+    for item_id in sorted(registration_items(individual_id)):
+        log_event(item_id, user, kind, individual=individual_id)
+
+
+def registered_from_document(item, document, user, posts):
+    """The first registration and its BIRTH trace identify the handler, item and original document."""
+    if not posts or posts[0].actor_id != user.id or posts[0].after["source"] != {"kind": "inkorg", "item": item.id}:
+        return False
+    birth = HerdTracking.select(HerdTracking.operation_id).where(HerdTracking.id == posts[0].after["birth_row"])
+    return (
+        InboxOperation.select()
+        .where(InboxOperation.document == document, InboxOperation.operation_id.in_(birth))
+        .exists()
+    )
 
 
 def notify(user, kind, item, *, individual=None, mailed=False):
@@ -1532,6 +1566,8 @@ def check_report_photo(item, document, user, outcome, seen_correction=None):
         raise InboxError(409, "Fotot är inte kopplat till någon registrerad kanin. Det kan inte kontrolleras.")
     if document.done_at is not None:
         raise InboxError(409, "Dokumentet är redan klart.")
+    if document.individual.voided:
+        raise InboxError(409, "Registreringen är ångrad. Fotot kan inte kontrolleras mot kaninen.")
     _require_current_comparison(item, document, seen_correction)
     log_event(item, user, "kontrollerad", document=document.id, outcome=outcome)
 
@@ -1582,6 +1618,29 @@ def _report_year(item):
     )
 
 
+def _document_registration(item, document, user):
+    """What the assigned handler can correct on this document, including a closed item they can reopen."""
+    if (
+        item.ref_type is not None
+        or item.assigned_to_id != user.id
+        or item.state not in ("tagen", *CLOSED_STATES)
+        or document.doc_type != "intyg"
+        or not document.individual_id
+    ):
+        return {}
+    from utils.registration_undo import _form_values, _window_open, undo_block  # it imports this module
+
+    rabbit = document.individual
+    if rabbit.origin_herd.genebank_id not in user.accessible_genebanks:
+        return {}
+    posts = posts_of(rabbit.id)
+    if not registered_from_document(item, document, user, posts) or undo_block(rabbit, posts):
+        return {}
+    if not _window_open(posts) and not manages(user, rabbit.origin_herd.genebank_id):
+        return {}
+    return {"registration": {"individual_id": rabbit.id, "values": _form_values(rabbit, posts[-1])}}
+
+
 def item_detail(item, user):
     """
     GET …/<id>: the list form plus the message, the documents, the history, a sale proposal's year, a kontroll
@@ -1619,6 +1678,7 @@ def item_detail(item, user):
             # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
             {
                 **shown,
+                **(_document_registration(item, document, user) if handles else {}),
                 "breeder_herd": _suggested(item, document, user) if handles else None,
                 "sale_ended": sale_ended.get(document.id),
             }
@@ -2147,6 +2207,47 @@ class InboxGrant:
     def record(self, ctx):
         for row in ctx.log_rows:
             self.trace(row["operation_id"])
+
+
+class DocumentRegistrationGrant(InboxGrant):
+    """The original document may reopen its own item once the registration command holds its item locks."""
+
+    def __init__(self, item_id, document_id, individual_id, user):
+        if type(individual_id) is not int:
+            raise InboxError(400, "Ange kaninens id.")
+        item = InboxItem.get_or_none(InboxItem.id == item_id)
+        if item is None:
+            raise InboxError(404, "Posten finns inte.")
+        document = self._document(item, document_id, individual_id, user)
+        super().__init__(item, user, document)
+        self.item, self.document = item, document
+
+    @staticmethod
+    def _document(item, document_id, individual_id, user):
+        require_worker_of(item, user)
+        if item.assigned_to_id != user.id:
+            raise InboxError(403, "Du har inte längre posten.")
+        document = document_of(item, document_id)
+        if item.ref_type is not None or document.doc_type != "intyg" or document.individual_id != individual_id:
+            raise InboxError(409, "Dokumentet gäller inte den här registreringen. Ladda om sidan.")
+        if not registered_from_document(item, document, user, posts_of(individual_id)):
+            raise InboxError(403, "Du får bara ångra eller rätta en kanin som du själv registrerade från dokumentet.")
+        return document
+
+    def roles(self, user, individual):
+        # The command first locks its set of items, in order, then asks this grant for its roles.
+        item = lock_item(self.item_id)
+        self.document = self._document(item, self.document_id, individual.id, user)
+        if item.state in CLOSED_STATES:
+            previous = item.state
+            _set_state(item, "tagen")
+            item.duplicate_of = None
+            item.save()
+            log_event(item, user, "lage", **{"from": previous, "to": "tagen"})
+        elif item.state != "tagen":
+            raise InboxError(409, "Posten väntar. Gör den till tagen igen för att spara.")
+        self.item = item
+        return super().roles(user, individual)
 
 
 def require_saving(item, document, user, *, report_photo_ok=False):

@@ -32,7 +32,6 @@ from utils.database import (
     DigitalCertificateV2,
     HerdTracking,
     InboxDocument,
-    InboxItem,
     Individual,
     IndividualCommand,
     SaleProposal,
@@ -50,7 +49,7 @@ from utils.herd_tracking import (
     require_reason,
     void_all_for_unpromote,
 )
-from utils.inbox import lock_item, log_event, parent_registered
+from utils.inbox import lock_item, note_registration_undone, parent_registered, registration_items
 from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, assign_certificate_number, state_for
 from utils.individual_number_v2 import RosterActionError, litter_year, lock_herd_year, lock_litter, parse_number
 from utils.individual_policy import EDITORS, HOLDERS, Role, allowed
@@ -337,25 +336,13 @@ def _lock_litters(litter_ids):
     return locked
 
 
-def _paper_items(individual_id):
-    """Both the bound photo and a document saved through the queue are checked under their item's lock."""
-    documents = InboxDocument.select(InboxDocument.item).where(
-        InboxDocument.individual == individual_id, InboxDocument.doc_type == "intyg"
-    )
-    return InboxItem.select(InboxItem.id).where(
-        ((InboxItem.ref_type == "individual") & (InboxItem.ref_id == individual_id)) | InboxItem.id.in_(documents)
-    )
-
-
 def _locked_registration(user, individual_id, command, shown_number, reason, grant, item, target_id=None):
     if not Individual.select().where(Individual.id == individual_id).exists():
         _refuse(404, "Not Found", "Kaninen finns inte.")
     posts = posts_of(individual_id)
-    items = {post.after["source"]["item"] for post in posts if post.after["source"]["kind"] == "inkorg"}
+    items = registration_items(individual_id)
     if item is not None:
         items.add(item.id)
-    if target_id is not None:
-        items.update(row.id for row in _paper_items(individual_id))
     for item_id in sorted(items):
         lock_item(item_id)
     old_id = posts[-1].after["litter"]["id"] if posts else None
@@ -381,7 +368,7 @@ def _locked_registration(user, individual_id, command, shown_number, reason, gra
         _refuse(409, *block)
     if individual.breeding_id != old_id or old_id not in litters:
         _refuse(409, "rabbit_changed", CHANGED)
-    if target_id is not None and not {row.id for row in _paper_items(individual_id)} <= items:
+    if not registration_items(individual_id) <= items:
         _refuse(409, "rabbit_changed", CHANGED)
     return user, individual, posts, note, litters, items
 
@@ -422,6 +409,7 @@ def _undo(user, individual_id, shown_number, reason, grant, item):
             undoes=posts[0].operation_id,
             reason=note,
         )
+        note_registration_undone(individual.id, user, "registrering_angrad")
     kept = [*released.kept, *(("birth_date",) if released.birth_kept else ())]
     return {"number": old_number, "litter_deleted": released.deleted, "kept": kept}
 
@@ -458,7 +446,7 @@ def _sign_correction(individual, user):
     return individual
 
 
-def _invalidate_paper_checks(rabbit, previous, items, user):
+def _invalidate_paper_checks(rabbit, previous, user):
     current = _form_values(rabbit, posts_of(rabbit.id)[-1])
     # The paper shows the number (including its position), the rabbit's particulars and the litter's counts.
     if all(current[key] == previous[key] for key in previous.keys() - {"bunny_id", "position"}):
@@ -466,8 +454,7 @@ def _invalidate_paper_checks(rabbit, previous, items, user):
     InboxDocument.update(verified_at=None, verified_by=None).where(
         InboxDocument.individual == rabbit.id, InboxDocument.doc_type == "intyg"
     ).execute()
-    for item_id in sorted(items):
-        log_event(item_id, user, "kanin_rattad", individual=rabbit.id)
+    note_registration_undone(rabbit.id, user, "kanin_rattad")
 
 
 def _correction_args(values):
@@ -555,7 +542,7 @@ def correct_registration(
             if rabbit.number != old_number:
                 parent_registered(rabbit.number)
             if items:
-                _invalidate_paper_checks(rabbit, previous, items, user)
+                _invalidate_paper_checks(rabbit, previous, user)
             return registered
     except HerdTrackingError as exc:
         raise RosterActionError(exc.status, exc.title, exc.detail) from exc
