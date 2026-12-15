@@ -63,6 +63,10 @@ function parentOption(parent: Mother, sex: "female" | "male") {
   };
 }
 
+// On a phone the error lands below the fold; stable, so it scrolls only when the error appears
+const intoView = (el: HTMLElement | null) =>
+  el?.scrollIntoView?.({ block: "nearest" });
+
 function useParentPicker(
   list: Mother[] | { error: React.ReactNode } | null,
   sex: "female" | "male",
@@ -90,7 +94,7 @@ function useParentPicker(
       return options
         .filter(
           (p) =>
-            p.number.toLowerCase().startsWith(query) ||
+            p.number.toLowerCase().includes(query) ||
             p.name?.toLowerCase().includes(query),
         )
         .map((p) => parentOption(p, sex));
@@ -651,12 +655,12 @@ function Body({
           </>
         )}
         {tried && problem && same === null && !receipt && (
-          <p className={styles.errorText} role="alert">
+          <p className={styles.errorText} role="alert" ref={intoView}>
             {problem}
           </p>
         )}
         {error && (
-          <p className={styles.errorText} role="alert">
+          <p className={styles.errorText} role="alert" ref={intoView}>
             {error}
           </p>
         )}
