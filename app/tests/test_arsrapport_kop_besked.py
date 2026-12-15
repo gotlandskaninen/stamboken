@@ -158,15 +158,14 @@ class KopBeskedTest(ArsrapportTest):
         self.assertIsNotNone(mail.MAIL_KINDS[queued.kind].build(mails()[1].params))
         self.assertEqual(mails()[1].ref_id, again.id)
 
-    def test_second_mail_for_the_same_rabbit_and_report_is_skipped_once_one_has_gone(self):
+    def test_a_sale_undone_and_registered_again_tells_again(self):
         self.reported(self.buyer)
         row = self.sell(self.a)
         db.MailMessage.update(status="sent").where(db.MailMessage.kind == "arsrapport.kop_godkant").execute()
         ht.void_herd_tracking(row.id, self.manager_user, "Fel datum")
         self.sell(self.a, when=date(2025, 10, 30))
-        first, second = mails()
-        self.assertIsNone(mail.MAIL_KINDS[second.kind].build(second.params))
-        self.assertIsNotNone(first)
+        _, second = mails()
+        self.assertIn("30 oktober 2025", self.text(second))
 
     def test_unpromoted_rabbit_is_not_mailed_or_flagged(self):
         self.reported(self.buyer)
@@ -222,3 +221,28 @@ class KopBeskedTest(ArsrapportTest):
         (new,) = ht.correct_herd_tracking(self.a, self.manager_user, None, [row.id], [event], reason="Fel datum")
         db.HerdTracking.update(created_at=arsrapport.now()).where(db.HerdTracking.id == new.id).execute()
         self.assertEqual(self.flag(), 0)
+
+    def test_a_rabbit_attested_at_year_end_outside_the_report_is_not_flagged(self):
+        self.reported(self.buyer)
+        self.sell(self.a)
+        self.assertEqual(self.flag(), 1)
+        ht.record_herd_tracking(self.a, "G9002", date(2025, 12, 31), "ATTESTATION", self.manager_user)
+        self.assertEqual(self.flag(), 0)
+
+    def test_a_death_recorded_before_sending_cancels_the_mail(self):
+        self.reported(self.buyer)
+        self.sell(self.a)
+        (queued,) = mails()
+        db.Individual.update(death_date=date(2025, 11, 20)).where(db.Individual.id == self.a.id).execute()
+        self.assertIsNone(mail.MAIL_KINDS[queued.kind].build(queued.params))
+
+    def test_a_return_after_a_corrected_move_is_told(self):
+        self.reported(self.buyer)
+        row = self.sell(self.a)
+        event = {"kind": "TRANSFER", "date": date(2025, 10, 30), "herd": self.buyer.herd}
+        ht.correct_herd_tracking(self.a, self.manager_user, None, [row.id], [event], reason="Fel", notify=True)
+        db.MailMessage.update(status="sent").where(db.MailMessage.id == mails()[0].id).execute()
+        self.sell(self.a, when=date(2025, 11, 5), herd="G9001")
+        self.sell(self.a, when=date(2025, 11, 20))
+        last = max(mails(), key=lambda m: m.id)
+        self.assertIn("20 november 2025", self.text(last))

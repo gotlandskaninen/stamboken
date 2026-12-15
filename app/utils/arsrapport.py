@@ -1686,21 +1686,37 @@ def _purchases(round_, reports):
         Individual.death_date.is_null() | (Individual.death_date > last),
     )
     listable = {row["id"] for row in ind.dicts() if _alive_by_note(row, last)}
-    rows = [r for r in rows if r.individual_id in listable]
-    # a corrected row replaces its voided one in the same operation: it keeps the earlier registration time
-    for old in HerdTracking.select(
-        HerdTracking.individual, HerdTracking.herd, HerdTracking.created_at, HerdTracking.voided_operation_id
-    ).where(
-        HerdTracking.kind == "TRANSFER",
-        HerdTracking.voided_operation_id.in_([r.operation_id for r in rows]),
-    ):
-        for r in rows:
-            if (r.individual_id, r.herd_id, r.operation_id) == (
-                old.individual_id,
-                old.herd_id,
-                old.voided_operation_id,
-            ):
-                r.created_at = min(r.created_at, old.created_at)
+    attested = {  # counted at 31/12 already, by the report or by an entry outside it
+        (herd_id, rabbit_id)
+        for herd_id, rabbit_id in HerdTracking.select(HerdTracking.herd, HerdTracking.individual)
+        .where(
+            HerdTracking.kind == "ATTESTATION",
+            HerdTracking.herd_tracking_date == last,
+            HerdTracking.individual.in_([r.individual_id for r in rows]),
+            ht_not_voided(),
+        )
+        .tuples()
+    }
+    rows = [r for r in rows if r.individual_id in listable and (r.herd_id, r.individual_id) not in attested]
+    # a corrected row replaces its voided one in the same operation, through any number of corrections
+    for r in rows:
+        key, seen = (r.individual_id, r.herd_id, r.operation_id), 0
+        while seen < 20:
+            old = (
+                HerdTracking.select(HerdTracking.created_at, HerdTracking.operation_id)
+                .where(
+                    HerdTracking.kind == "TRANSFER",
+                    HerdTracking.individual == key[0],
+                    HerdTracking.herd == key[1],
+                    HerdTracking.voided_operation_id == key[2],
+                )
+                .order_by(HerdTracking.id)
+                .first()
+            )
+            if old is None:
+                break
+            r.created_at = min(r.created_at, old.created_at)
+            key, seen = (key[0], key[1], old.operation_id), seen + 1
     by_rabbit = {}
     for move in (
         HerdTracking.select(HerdTracking.id, HerdTracking.individual, HerdTracking.herd)
@@ -4717,10 +4733,16 @@ def _kop_godkant(params):
         proposal = SaleProposal.get_or_none(SaleProposal.id == params["proposal_id"])
         if proposal is None or proposal.state != "godkand":
             return None
+        moved = HerdTracking.get_or_none(HerdTracking.id == proposal.herd_tracking_id)
+        if moved is None or moved.voided_at is not None:  # corrected since: the new row has its own mail
+            return None
         no_day = dayless(proposal.submission.data, proposal.individual_id, "sald")
         return {"number": proposal.individual.number, "datum": sv_date(proposal.sale_date, month_only=no_day)}
     row = HerdTracking.get_or_none(HerdTracking.id == params["herd_tracking_id"])
     if row is None or row.voided_at is not None or row.individual.voided or not _still_holds(row):
+        return None
+    rabbit = row.individual
+    if rabbit.death_date is not None or rabbit.death_note:  # a death recorded since: nothing to choose
         return None
     report = YearlyHerdReport.get_or_none(YearlyHerdReport.id == params["report_id"])
     if report is None or report.status != "submitted" or not round_open(report.round, report.herd.genebank_id, today()):
@@ -4733,8 +4755,10 @@ def _kop_godkant(params):
     replaced = {p.params["herd_tracking_id"] for p in sent} - {row.id}
     if (
         replaced
-        and HerdTracking.select().where(HerdTracking.id.in_(replaced), HerdTracking.voided_at.is_null(False)).exists()
-    ):
+        and HerdTracking.select()
+        .where(HerdTracking.id.in_(replaced), HerdTracking.voided_operation_id == row.operation_id)
+        .exists()
+    ):  # the move this one replaces told the buyer already
         return None
     no_day = str(row.operation_id) in month_only([row.operation_id])
     return {
