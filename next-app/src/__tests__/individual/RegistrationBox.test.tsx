@@ -249,14 +249,16 @@ describe("Registreringen", () => {
     );
   });
 
-  it("returns to Min besättning after undo succeeds", async () => {
+  it("returns to the rabbit's herd with its number for the undo confirmation", async () => {
     vi.mocked(fetchApi).mockResolvedValueOnce({
       number,
       litter_deleted: false,
       kept: [],
     });
     await undoRegistration(individual.id, { number }, "prod");
-    expect(redirect).toHaveBeenCalledWith("/stamboken/min-besattning");
+    expect(redirect).toHaveBeenCalledWith(
+      `/stamboken/min-besattning?herd=G1&angrad=${number}`,
+    );
   });
 
   it("shows only the revocation on the public check page, even if identifying fields are present", async () => {

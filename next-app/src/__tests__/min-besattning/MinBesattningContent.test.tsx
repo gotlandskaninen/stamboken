@@ -9,6 +9,7 @@ const actions = vi.hoisted(() => ({
   updateBreeding: vi.fn(),
   confirmLitterCount: vi.fn(),
   deleteBreeding: vi.fn(),
+  showSnackbar: vi.fn(),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock(
@@ -17,7 +18,8 @@ vi.mock(
 );
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams("tab=breeding"),
+  useSearchParams: () =>
+    new URLSearchParams(window.location.search || "tab=breeding"),
 }));
 const userState = vi.hoisted(() => ({
   user: { is_owner: ["G9001"] } as Record<string, unknown>,
@@ -29,7 +31,7 @@ vi.mock("@/contexts/NotificationContext", () => ({
   useNotifications: () => ({ addNotification: vi.fn() }),
 }));
 vi.mock("@/components/SnackbarProvider", () => ({
-  useSnackbar: () => ({ showSnackbar: vi.fn() }),
+  useSnackbar: () => ({ showSnackbar: actions.showSnackbar }),
 }));
 // The tab under test sends one litter: born 10 June, the mating put on 10 May
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/KullarTab", () => ({
@@ -75,6 +77,29 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   userState.user = { is_owner: ["G9001"] };
+  window.history.replaceState(null, "", "/");
+});
+
+it("confirms the undone registration once and keeps the selected herd in the URL", () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/stamboken/min-besattning?herd=G9001&angrad=G9001-2613",
+  );
+  render(
+    <MinBesattningContent
+      herd={{ herd: "G9001", individuals: [] }}
+      breedings={[]}
+      herdNumber="G9001"
+      initialTab={null}
+    />,
+  );
+  expect(actions.showSnackbar).toHaveBeenCalledWith(
+    "Registreringen av G9001-2613 är ångrad.",
+    "success",
+  );
+  expect(actions.showSnackbar).toHaveBeenCalledOnce();
+  expect(window.location.search).toBe("?herd=G9001");
 });
 
 describe("a herd that does not exist or is not accessible (#398)", () => {

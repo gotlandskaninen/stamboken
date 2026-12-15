@@ -103,11 +103,11 @@ class TestCorrection(CorrectionTest):
                 if Path(folder, "kaniner", rabbit.number + suffix).exists():
                     raise OldPhotoAtReusedNumber(suffix)
 
-    @pytest.mark.xfail(strict=True, raises=OldPhotoAtReusedNumber, reason="Pending number moves are not durable")
+    @pytest.mark.xfail(strict=True, raises=OldPhotoAtReusedNumber, reason="Pending number moves are not durable (#557)")
     def test_photo_publication_failure_does_not_expose_the_photo_at_a_reused_number(self):
         self._reuse_after_failed_publication(".jpg")
 
-    @pytest.mark.xfail(strict=True, raises=OldPhotoAtReusedNumber, reason="Pending number moves are not durable")
+    @pytest.mark.xfail(strict=True, raises=OldPhotoAtReusedNumber, reason="Pending number moves are not durable (#557)")
     def test_thumbnail_publication_failure_does_not_expose_the_photo_at_a_reused_number(self):
         self._reuse_after_failed_publication("_thumb.jpg")
 
@@ -121,6 +121,30 @@ class TestCorrection(CorrectionTest):
         self.assertNotIn(str(failure), response.get_json()["detail"])
         self.assertIs(logged.records[-1].exc_info[1], failure)
         self.assertEqual(db.Individual.get_by_id(rabbit.id).number, rabbit.number)
+
+    def test_correction_refuses_an_unlisted_position_even_when_the_litter_has_room(self):
+        litter = self._litter(date(2025, 5, 10), 1)
+        first = db.Bunny.create(breeding=litter, slot_order=1, observed_sex="female")
+        rabbit = self._register(**self._paper(litter))
+        refused = self._correct(rabbit, bunny_id=None, position=5, paper_number="G1-2515")
+        self.assertEqual(refused.status_code, 400, refused.get_json())
+        self.assertEqual(refused.get_json()["field"], "position")
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).number, rabbit.number)
+        self.assertEqual(db.Bunny.get_by_id(first.id).individual_id, rabbit.id)
+
+    def test_correction_suggestion_distinguishes_an_occupied_roster_from_no_roster(self):
+        source = self._litter(date(2025, 5, 10), 1)
+        rabbit = self._register(**self._paper(source))
+        target = self._litter(date(2025, 6, 10), 2)
+        query = {"individual_id": rabbit.id, "breeding_id": target.id}
+        for has_roster in (False, True):
+            if has_roster:
+                db.Bunny.create(breeding=target, slot_order=1)
+                self._register(**self._paper(target, paper_certificate="SC-2", paper_number="G1-2521"))
+            response = self.client.get(f"{URL}/suggest-number", query_string=query)
+            self.assertEqual(response.status_code, 200, response.get_json())
+            preview = response.get_json()
+            self.assertEqual((preview["rows"], preview["has_roster"]), ([], has_roster))
 
     def test_move_from_the_first_roster_row_to_the_second_with_the_uploaded_photo(self):
         litter = self._litter(date(2025, 5, 10), 1)

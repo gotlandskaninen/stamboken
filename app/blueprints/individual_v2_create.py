@@ -264,25 +264,31 @@ def number_suggestion(args, may, genebank=None):
         )  # the first open row's, as the registration takes (#454)
         if suggestion["suggested"] is not None and position is not None:  # None: no free position (#490)
             suggestion.update(suggested=suggestion["suggested"][:-1] + str(position), suggested_position=position)
-        return jsonify({**suggestion, "rows": _rows_by_position(breeding, released)}), 200
+        return jsonify({**suggestion, **_roster_suggestion(breeding, released)}), 200
 
     try:
         result = suggest_individual_number(herd.herd, breeding, released)
     except ValueError as e:
         return problem(400, "Bad Request", str(e))
 
-    rows = _rows_by_position(breeding, released)
-    return jsonify({**result, "rows": rows, "breeding_id": breeding.id, "litter_number": breeding.litter_number}), 200
+    return jsonify(
+        {
+            **result,
+            **_roster_suggestion(breeding, released),
+            "breeding_id": breeding.id,
+            "litter_number": breeding.litter_number,
+        }
+    ), 200
 
 
-def _rows_by_position(breeding, released):
+def _roster_suggestion(breeding, released):
     """The kullista rows without a rabbit, with the position each holds (#454): a registration with that number takes
     the row, so the dialog asks first when the row's details differ. Each: position, its Nr in the list, name,
     observed sex and colour, fate."""
     rows = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
     first = unlisted_individuals(breeding).where(released.others).count() + 1  # rabbits without a row first
     held = row_positions(breeding, released=released)
-    return [
+    options = [
         {
             "id": row.id,
             "position": held[row.id],
@@ -295,6 +301,8 @@ def _rows_by_position(breeding, released):
         for n, row in enumerate(rows)
         if held.get(row.id) is not None
     ]
+    # A correction cannot choose a free position in a roster whose rows are all occupied.
+    return {"rows": options, **({"has_roster": bool(rows)} if released.id is not None else {})}
 
 
 @individual_v2_create_bp.route("/v2/individual/number-check", methods=["POST"])

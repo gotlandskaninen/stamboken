@@ -61,6 +61,7 @@ import {
   type Rect,
 } from "../lib";
 import { fmtDate } from "../../arsrapport/lib";
+import { getReceiptRegistration } from "../../min-besattning/actions";
 import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
@@ -273,12 +274,13 @@ export function WorkView({
     start(async () => {
       setError(null);
       try {
+        const status = await getReceiptRegistration(individual_id, mode);
         setCorrection({
           docId: doc.id,
           form: await openRegistrationCorrection(
             individual_id,
             values,
-            false,
+            status.needs_reason,
             mode,
           ),
         });
@@ -1189,6 +1191,11 @@ export function WorkView({
                   if (result.ok) {
                     setUndoing(undefined);
                     setError(null);
+                    setNotice(
+                      t("individual.registration.undone", {
+                        number: undoing.values.number,
+                      }),
+                    );
                     setSelectedId(doc.id);
                   } else {
                     setError(result.problem.detail);

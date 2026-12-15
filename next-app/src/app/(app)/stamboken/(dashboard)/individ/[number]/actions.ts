@@ -181,7 +181,11 @@ export async function undoRegistration(
   }
   revalidatePath(`/stamboken/individ/${body.number}`);
   revalidatePath("/stamboken/min-besattning");
-  redirect("/stamboken/min-besattning");
+  const params = new URLSearchParams({
+    herd: body.number.split("-")[0],
+    angrad: body.number,
+  });
+  redirect(`/stamboken/min-besattning?${params}`);
 }
 
 async function sexAction(

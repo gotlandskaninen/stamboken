@@ -98,8 +98,20 @@ function mockPreviews() {
       can_register: true,
       can_issue_certificate: true,
       rows: [
-        { id: id === 10 ? 41 : 51, position: 1, row: 1, label: "Rad A" },
-        { id: id === 10 ? 42 : 52, position: 2, row: 2, label: "Rad B" },
+        {
+          id: id === 10 ? 41 : 51,
+          position: 1,
+          row: 1,
+          label: "Rad A",
+          fate: "undecided",
+        },
+        {
+          id: id === 10 ? 42 : 52,
+          position: 2,
+          row: 2,
+          label: "Rad B",
+          fate: "undecided",
+        },
       ],
     },
   }));
@@ -188,6 +200,47 @@ it("shows the colour number, name and description in the registration colour pic
   ).toBeVisible();
 });
 
+it("offers only open roster rows and the rabbit's own position", async () => {
+  mockPreviews();
+  const suggestion = {
+    has_roster: true,
+    suggested: "G1-2611",
+    suggested_position: 1,
+    available_positions: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    can_register: true,
+    can_issue_certificate: true,
+    rows: [
+      { id: 41, position: 1, fate: "undecided" },
+      { id: 42, position: 2, fate: "kept_unregistered" },
+      { id: 43, position: 3, fate: "undecided" },
+      { id: 44, position: 4, fate: "died" },
+    ],
+  };
+  actions.suggestIndividualNumber
+    .mockResolvedValueOnce({ success: true, data: suggestion })
+    .mockResolvedValueOnce({
+      success: true,
+      data: { ...suggestion, rows: [] }, // every row in the other litter already has a rabbit
+    });
+  render(form(values));
+  const slot = screen.getByLabelText("Välj position");
+  await waitFor(() => expect(slot).toBeEnabled());
+  expect(
+    within(slot)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["G1-2611", "G1-2612", "G1-2613"]);
+  expect(slot).toHaveValue("2");
+  fireEvent.change(screen.getByLabelText("Kull"), { target: { value: "11" } });
+  await screen.findByText("Kullen har inga öppna rader i kullistan.");
+  expect(
+    within(screen.getByLabelText("Välj position")).queryAllByRole("option"),
+  ).toHaveLength(0);
+  expect(
+    screen.getByRole("button", { name: "Spara rättelsen" }),
+  ).toBeDisabled();
+});
+
 it.each(["digital", "paper"] as const)(
   "selects another free position in its own litter without a roster row (%s)",
   async (certificateType) => {
@@ -258,7 +311,7 @@ it("keeps the opening snapshot and edits when a stale save gets a 409", async ()
   expect(
     screen.getByRole("button", { name: "Spara rättelsen" }),
   ).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("Anledning"), {
+  fireEvent.change(screen.getByLabelText("Anledning (obligatorisk)"), {
     target: { value: "Fel rad" },
   });
   fireEvent.change(screen.getByLabelText("Namn"), {

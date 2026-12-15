@@ -2545,6 +2545,18 @@ export function RegistrationCorrectionForm({
   }, [breeding_id, individualId, shown, onTrial, t]);
 
   const ownLitter = breeding_id === shown.breeding_id;
+  const rows = (suggestion?.rows ?? []).filter((row) =>
+    ownLitter && row.id === shown.bunny_id
+      ? row.position === shown.position
+      : row.fate === "undecided",
+  );
+  const hasRoster = suggestion?.has_roster ?? !!suggestion?.rows?.length;
+  const positions = new Set(
+    hasRoster
+      ? rows.map((row) => row.position)
+      : suggestion?.available_positions,
+  );
+  if (ownLitter) positions.add(shown.position);
   const paperPosition =
     ownLitter && bunny_id == null && values.position !== shown.position
       ? values.position
@@ -2617,6 +2629,7 @@ export function RegistrationCorrectionForm({
     (onTrial
       ? !!values.litter_size && !!values.litter_size6w
       : !!suggestion?.can_register &&
+        positions.has(values.position) &&
         (suggestion.can_issue_certificate ||
           (suggestion.certificate_blocked_reason === "litter_size6w_required" &&
             !!values.litter_size6w)));
@@ -2694,16 +2707,6 @@ export function RegistrationCorrectionForm({
       }),
     }));
   };
-  const rows = (suggestion?.rows ?? []).filter(
-    (row) =>
-      !ownLitter ||
-      row.id !== shown.bunny_id ||
-      row.position === shown.position,
-  );
-  const positions = new Set(rows.map((r) => r.position));
-  if (ownLitter) positions.add(shown.position);
-  if (!rows.length || ownLitter)
-    for (const p of suggestion?.available_positions ?? []) positions.add(p);
   const sameNumber =
     ownLitter &&
     values.position === shown.position &&
@@ -2724,6 +2727,7 @@ export function RegistrationCorrectionForm({
       }}
       onChange={() => {
         setTrial(null);
+        if (onTrial) setError(null);
       }}
     >
       <div
@@ -2763,13 +2767,13 @@ export function RegistrationCorrectionForm({
               ))}
           </select>
         </label>
-        {!onTrial && (ownLitter || !paper || rows.length > 0) && (
+        {!onTrial && (ownLitter || !paper || hasRoster) && (
           <label className="sb-label">
             {t("addRabbit.positionLabel")}
             <select
               className="sb-input"
               value={values.position}
-              disabled={!suggestion?.can_register}
+              disabled={!suggestion?.can_register || !positions.size}
               onChange={(e) => {
                 const position = Number(e.target.value);
                 setValues((v) => ({
@@ -2799,8 +2803,13 @@ export function RegistrationCorrectionForm({
             </select>
           </label>
         )}
-        {suggestion && !suggestion.can_register && (
-          <p role="status">{t("addRabbit.errorLitterSize")}</p>
+        {hasRoster && !positions.size ? (
+          <p role="status">{t("individual.registration.noOpenRows")}</p>
+        ) : (
+          suggestion &&
+          !suggestion.can_register && (
+            <p role="status">{t("addRabbit.errorLitterSize")}</p>
+          )
         )}
         {suggestion?.certificate_blocked_reason ===
           "certificate_quota_exceeded" && (
@@ -2950,7 +2959,11 @@ export function RegistrationCorrectionForm({
         )}
         {(correct.needsReason || optionalReason) && (
           <label className="sb-label">
-            {t("individual.registration.reason")}
+            {t(
+              correct.needsReason
+                ? "individual.registration.requiredReason"
+                : "individual.registration.reason",
+            )}
             <textarea
               className="sb-input"
               required={correct.needsReason}
@@ -2959,7 +2972,7 @@ export function RegistrationCorrectionForm({
             />
           </label>
         )}
-        {trial && complete && (
+        {trial && complete && !error && (
           <div role="status">
             {trial.map((line, i) => (
               <p key={i}>{line}</p>

@@ -587,7 +587,9 @@ export interface IndividualNumberSuggestion {
   litter_number_pending?: boolean;
   /** Lägg till kanin: the parents' open mating that will get the birth (#352). */
   open_mating?: { id: number; breed_date: string };
-  /** The kullista's open rows that hold a number; `row` is the row's Nr */
+  /** Correction previews distinguish a fully occupied roster from a litter without rows. */
+  has_roster?: boolean;
+  /** Unregistered kullista rows that hold a number; `row` is the row's Nr */
   rows?: {
     /** The bunny id of the row */
     id: number;

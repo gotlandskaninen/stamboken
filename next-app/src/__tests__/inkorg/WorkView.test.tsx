@@ -125,12 +125,14 @@ vi.mock(
 );
 
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
+  getReceiptRegistration: vi.fn(async () => ({ needs_reason: false })),
   getCorrectionLitters: vi.fn(async () => [
     { id: 4, birth_date: "2026-03-01" },
   ]),
 }));
 
 import { WorkView } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/WorkView";
+import { getReceiptRegistration } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import type { MaskLayer } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer";
 import { UPPER_TWO_THIRDS } from "@/app/(app)/stamboken/(dashboard)/inkorg/image";
 import { QueueUndoProvider } from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueUndo";
@@ -2026,7 +2028,9 @@ describe("the registration on a finished certificate", () => {
   };
   const finished = { ...doc({ status: "klar" }), registration };
   it("offers both actions to the assigned handler, including on a closed item", async () => {
-    render(view(item({ state: "klar", documents: [finished] })));
+    const { rerender } = render(
+      view(item({ state: "klar", documents: [finished] })),
+    );
     expect(
       screen.getByRole("button", { name: "Ångra och rätta" }),
     ).toBeEnabled();
@@ -2035,6 +2039,10 @@ describe("the registration on a finished certificate", () => {
     expect(actions.undoDocument).not.toHaveBeenCalled();
     actions.undoDocument.mockResolvedValue(ok(doc({ status: "ny" })));
     await clickInAct("Ångra");
+    rerender(view(item({ documents: [doc({ status: "ny" })] })));
+    expect(
+      screen.getByText("Registreringen av G9001-2512 är ångrad."),
+    ).toBeVisible();
     expect(actions.undoDocument).toHaveBeenCalledWith(
       12,
       expect.objectContaining({
@@ -2043,6 +2051,30 @@ describe("the registration on a finished certificate", () => {
         number: "G9001-2512",
       }),
       "prod",
+    );
+  });
+  it("passes the registration's reason requirement to the manager's correction form", async () => {
+    vi.mocked(getReceiptRegistration).mockResolvedValueOnce({
+      can_undo: true,
+      can_correct: true,
+      needs_reason: true,
+      blocked: null,
+      until: null,
+      values: registration.values,
+    });
+    render(
+      view(
+        item({ assigned_to: { ...me, id: boss.id }, documents: [finished] }),
+        boss,
+      ),
+    );
+    await clickInAct("Ångra och rätta");
+    expect(getReceiptRegistration).toHaveBeenCalledWith(7, "prod");
+    expect(certificateForm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        correct: expect.objectContaining({ needsReason: true }),
+      }),
+      undefined,
     );
   });
   it.each(["klar", "sparad"] as const)(
@@ -2066,6 +2098,7 @@ describe("the registration on a finished certificate", () => {
           correct: expect.objectContaining({
             individualId: 7,
             values: registration.values,
+            needsReason: false,
           }),
         }),
         undefined,

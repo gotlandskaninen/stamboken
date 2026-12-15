@@ -1782,36 +1782,27 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
   });
 });
 
-it("tries and saves the document correction beside the photo with the rabbit as shown", async () => {
-  const values = {
-    number: "G1-2611",
-    position: 1,
-    breeding_id: 4,
-    bunny_id: 8,
-    name: "Unge A",
-    sex: "female",
-    color: "viltgrå",
-    color_note: null,
-    eye_color: null,
-    claw_color: null,
-    belly_color: null,
-    hair_notes: null,
-    rex: false,
-    litter_size: 2,
-    litter_size6w: 2,
-    certificate_type: "paper" as const,
-    paper_number: "G1-2611",
-    paper_certificate: "SYN-123",
-  };
-  const detail = "Någon har ändrat kaninen. Ladda om sidan.";
-  vi.mocked(tryCorrect).mockResolvedValue({
-    plan: ["Rättelsen kan sparas."],
-    refused: false,
-  });
-  vi.mocked(correctDocument).mockResolvedValue({
-    ok: false,
-    problem: { status: 409, title: "rabbit_changed", detail },
-  });
+const correctionValues = {
+  number: "G1-2611",
+  position: 1,
+  breeding_id: 4,
+  bunny_id: 8,
+  name: "Unge A",
+  sex: "female",
+  color: "viltgrå",
+  color_note: null,
+  eye_color: null,
+  claw_color: null,
+  belly_color: null,
+  hair_notes: null,
+  rex: false,
+  litter_size: 2,
+  litter_size6w: 2,
+  certificate_type: "paper" as const,
+  paper_number: "G1-2611",
+  paper_certificate: "SYN-123",
+};
+function showCorrection(needsReason: boolean) {
   render(
     <CertificateForm
       itemId={12}
@@ -1822,19 +1813,63 @@ it("tries and saves the document correction beside the photo with the rabbit as 
       onSkip={vi.fn()}
       correct={{
         individualId: 7,
-        number: values.number,
-        values,
-        needsReason: false,
+        number: correctionValues.number,
+        values: correctionValues,
+        needsReason,
         litters: [{ id: 4, birth_date: "2026-03-01" }],
       }}
     />,
   );
+}
+
+it("labels a required reason before previewing and shows a shared trial and save error once", async () => {
+  const problem = {
+    status: 400,
+    title: "Bad Request",
+    detail: "Ange en anledning.",
+  };
+  vi.mocked(tryCorrect).mockResolvedValue({ refused: true, plan: [], problem });
+  vi.mocked(correctDocument).mockResolvedValue({ ok: false, problem });
+  showCorrection(true);
+  const reason = screen.getByRole("textbox", {
+    name: "Anledning (obligatorisk)",
+  });
+  expect(reason).toBeRequired();
+  const save = screen.getByRole("button", { name: "Spara rättelsen" });
+  expect(save).toBeDisabled();
+  fireEvent.change(reason, { target: { value: "  " } });
+  expect(save).toBeDisabled();
+  fireEvent.change(reason, { target: { value: "  Fel rad  " } });
+  expect(save).toBeEnabled();
+  expect(await screen.findByText(problem.detail)).toBeVisible();
+  await clickInAct("Spara rättelsen");
+  expect(correctDocument).toHaveBeenCalledWith(
+    12,
+    31,
+    expect.objectContaining({ reason: "Fel rad" }),
+    "prod",
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(problem.detail);
+  expect(screen.getAllByText(problem.detail)).toHaveLength(1);
+});
+
+it("tries and saves the document correction beside the photo with the rabbit as shown", async () => {
+  const detail = "Någon har ändrat kaninen. Ladda om sidan.";
+  vi.mocked(tryCorrect).mockResolvedValue({
+    plan: ["Rättelsen kan sparas."],
+    refused: false,
+  });
+  vi.mocked(correctDocument).mockResolvedValue({
+    ok: false,
+    problem: { status: 409, title: "rabbit_changed", detail },
+  });
+  showCorrection(false);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByLabelText("Namn")).toHaveValue("Unge A");
   type("Namn", "Unge B");
   const body = expect.objectContaining({
     individual_id: 7,
-    shown: values,
+    shown: correctionValues,
     values: expect.objectContaining({
       name: "Unge B",
       breeding_id: 4,

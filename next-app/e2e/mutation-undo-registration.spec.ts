@@ -125,7 +125,10 @@ for (const width of [375, 1280]) {
       .click();
     const undo = page.getByRole("dialog", { name: "Ångra registreringen?" });
     await undo.getByRole("button", { name: "Ångra", exact: true }).click();
-    await expect(page).toHaveURL("/stamboken/min-besattning");
+    await expect(
+      page.getByText(`Registreringen av ${corrected} är ångrad.`),
+    ).toBeVisible();
+    await expect(page).toHaveURL("/stamboken/min-besattning?herd=G1274");
     await page.goto(breeding, { waitUntil: "domcontentloaded" });
     await details.click();
     for (const expected of [original, corrected]) {

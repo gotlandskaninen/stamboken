@@ -1102,16 +1102,30 @@ def register_rabbit(
             if row is None:  # no row named: the row that holds the number takes the rabbit
                 if position is None:
                     position = default_position(breeding)
-                if not keeping_number:  # a name correction on an unlisted rabbit must leave its siblings' rows alone
+                shown = f"{herd.herd}-{breeding.birth_date:%y}{breeding.litter_number}{position}"
+                keep_unlisted = (
+                    correcting
+                    and released_row is None
+                    and breeding.id == correction_from["litter"]["id"]
+                    and shown == correction_from["number"]
+                )
+                if not keep_unlisted:  # an unlisted rabbit can keep its own number without taking a sibling's row
                     row = _row_holding(breeding, position)
                 # the dialog asked about the row it saw (0: none); another row now holds the number
                 if expected_row is not None and (row.id if row is not None else 0) != expected_row:
                     raise RosterActionError(409, "row_changed", ROW_CHANGED)
-                shown = f"{herd.herd}-{breeding.birth_date:%y}{breeding.litter_number}{position}"
                 if expected_number is not None and position is not None and expected_number != shown:
                     raise RosterActionError(409, "number_changed", NUMBER_CHANGED.format(number=shown), number=shown)
                 # no row takes it: the rabbit is one more kit, never past the count born (#454)
-                kits = Bunny.select().where(Bunny.breeding == breeding).count() + unlisted_individuals(breeding).count()
+                roster_count = Bunny.select().where(Bunny.breeding == breeding).count()
+                if (
+                    correcting
+                    and roster_count
+                    and not keep_unlisted
+                    and (row is None or (row.fate != "undecided" and row.id != released_row))
+                ):
+                    raise RosterActionError(400, "Bad Request", "Välj en öppen rad i kullistan.", field="position")
+                kits = roster_count + unlisted_individuals(breeding).count()
                 taken = Individual.select().where(Individual.number == shown).exists()  # the generator refuses those
                 if row is None and not taken and breeding.litter_size is not None and kits >= breeding.litter_size:
                     detail = NO_ROW_FOR_NUMBER.format(kits=kits, number=shown)
