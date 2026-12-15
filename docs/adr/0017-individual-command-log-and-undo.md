@@ -172,7 +172,8 @@ själv, från ärendet den kom från.
   behörigheten läses efter låsen, så den andra av två samtidiga ångra får 409
   `already_undone`.
 
-**Tillägg 2026-12-15 (#429).** `CorrectRegistration` använder samma spärrar och fönster som ångra och låser båda kullarnas besättningsår tillsammans. Ett nummer som frigörs vid ångra eller rättelse kan delas ut igen.
+**Tillägg 2026-12-15 (#429).** `CorrectRegistration` använder samma spärrar och fönster som ångra och låser båda kullarnas besättningsår tillsammans.
+När en registrering ångras eller rättas blir det frigjorda individnumret ledigt igen, ett undantag från regeln att pensionerade nummer aldrig delas ut på nytt.
 
 ## Mer information
 
