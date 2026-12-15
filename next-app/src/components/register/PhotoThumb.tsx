@@ -37,6 +37,8 @@ export function PhotoThumb({
       }}
     />
   ) : (
-    <p style={{ margin: 0 }}>{file.name}</p>
+    <p style={{ margin: 0 }} data-tyck-till="dolj">
+      {file.name}
+    </p>
   );
 }

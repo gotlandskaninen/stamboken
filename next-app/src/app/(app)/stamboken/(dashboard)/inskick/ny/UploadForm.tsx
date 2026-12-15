@@ -390,6 +390,7 @@ export function UploadForm({
                     <span
                       className={`sb-meta ${styles.fileOrig}`}
                       title={f.name}
+                      data-tyck-till="dolj" // the file may be named after the buyer
                     >
                       {f.name}
                     </span>

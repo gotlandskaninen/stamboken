@@ -73,9 +73,14 @@ export function AskBreeder({
         hamnar här.
       </>
     ),
-    innehavaren: chosen
-      ? `Frågan går per mejl till innehavaren av ${chosen}. Svaret hamnar här.`
-      : "Skriv besättningen som ska få frågan.",
+    innehavaren: chosen ? (
+      <>
+        Frågan går per mejl till innehavaren av{" "}
+        <span data-tyck-till="dolj">{chosen}</span>. Svaret hamnar här.
+      </>
+    ) : (
+      "Skriv besättningen som ska få frågan."
+    ),
     genbanksansvarig:
       "Frågan går per mejl till genbankens andra genbanksansvariga. Svaret hamnar här.",
   };

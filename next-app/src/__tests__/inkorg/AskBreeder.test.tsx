@@ -90,11 +90,15 @@ describe("Svara avsändaren, Fråga uppfödaren och Fråga genbanksansvarig", ()
     const herd = screen.getByRole("textbox", { name: "Besättning" });
     expect(herd).toHaveValue("G2");
     expect(
-      screen.getByText(/Frågan går per mejl till innehavaren av G2\./),
+      screen.getByRole("textbox", {
+        name: /Frågan går per mejl till innehavaren av G2 ?\./, // jsdom puts a space around the span
+      }),
     ).toBeVisible();
     fireEvent.change(herd, { target: { value: " m3 " } });
     expect(
-      screen.getByText(/Frågan går per mejl till innehavaren av M3\./),
+      screen.getByRole("textbox", {
+        name: /Frågan går per mejl till innehavaren av M3 ?\./,
+      }),
     ).toBeVisible();
     // A screen reader's name for the form never repeats the code it no longer asks.
     expect(
