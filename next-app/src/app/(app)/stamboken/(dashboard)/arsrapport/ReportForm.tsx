@@ -72,7 +72,12 @@ import { Receipt } from "./Receipt";
 import { ReportStatus, type StatusKind } from "./ReportStatus";
 import { SoldDialog } from "./SoldDialog";
 import { useLeaveWarning } from "./useLeaveWarning";
-import { ConfirmCountDialog, LitterDialog } from "./LitterDialog";
+import { ConfirmDialog } from "../admin/_components/ConfirmDialog";
+import {
+  ConfirmCountDialog,
+  LitterDialog,
+  type LitterDraft,
+} from "./LitterDialog";
 import {
   ADD_FROM_CERTIFICATE,
   AddRabbitDialog,
@@ -84,6 +89,7 @@ import { reportError } from "./reportError";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 import { VoidHerdTrackingDialog } from "@/components/individual/VoidHerdTrackingDialog";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
+import { LitterStatus } from "./LitterStatus";
 import styles from "./arsrapport.module.css";
 
 export type ReportActions = Pick<
@@ -536,9 +542,17 @@ export function ReportForm({
     savedPending && savedPending.base === view.vantande_kullar
       ? savedPending.list
       : view.vantande_kullar;
+  const visiblePending = !isPaper && !missing ? pendingLitters : [];
+  const litterRows = [...litters, ...visiblePending].sort((a, b) =>
+    a.birth_date.localeCompare(b.birth_date),
+  );
   const setPendingLitters = (list: PendingLitter[]) =>
     setSavedPending({ base: view.vantande_kullar, list });
   const [kitLitter, setKitLitter] = React.useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<PendingLitter | null>(
+    null,
+  );
+  const [litterDraft, setLitterDraft] = React.useState<LitterDraft>();
   const [deletingPending, setDeletingPending] = React.useState(false);
   const [deletePendingError, setDeletePendingError] =
     React.useState<React.ReactNode>(null);
@@ -685,6 +699,7 @@ export function ReportForm({
       track(key, actions.deletePendingLitter(herd.herd, year, id, env)),
     );
     setDeletingPending(false);
+    setDeleteTarget(null);
     if (result.ok) {
       setPendingLitters(result.data.vantande_kullar);
       refreshView();
@@ -2679,8 +2694,7 @@ export function ReportForm({
                 <ul className={styles.cardList}>
                   {view.kopbegaranden.map((r) => (
                     <li key={r.id}>
-                      {r.number}
-                      {r.name ? ` ${r.name}` : ""}
+                      <RabbitLabel number={r.number} name={r.name} />
                       {isOutsideGenebankHerd(r.seller)
                         ? " (såld utanför genbanken)"
                         : ` från ${r.seller}`}{" "}
@@ -2705,15 +2719,12 @@ export function ReportForm({
             )}
 
             <MbCard title={`Kullar under ${year}`}>
-              {litters.length === 0 ? (
-                <p>
-                  Inga kullar under {year} i Stamboken. Minst en kull krävs för
-                  stödet.
-                </p>
+              {litterRows.length === 0 ? (
+                <p>Inga kullar under {year} i Stamboken.</p>
               ) : (
                 <>
                   <p className={styles.litterSummary}>
-                    {litterSummary(litters)}
+                    {litterSummary(litters, visiblePending)}
                   </p>
                   <table className={styles.litterTable} role="table">
                     <thead role="rowgroup">
@@ -2739,76 +2750,42 @@ export function ReportForm({
                       </tr>
                     </thead>
                     <tbody role="rowgroup">
-                      {litters.map((l) => (
-                        <tr key={l.id} role="row">
-                          <td role="cell" data-label="Kull">
-                            <span className={styles.srOnly}>Kull: </span>
-                            {l.litter_number != null ? (
-                              l.litter_number
-                            ) : (
-                              <>
-                                –{" "}
-                                <span className={styles.litterNote}>
-                                  Får nummer när ett intyg skrivs
-                                </span>
-                              </>
-                            )}
-                          </td>
-                          <td role="cell" data-label="Född">
-                            <span className={styles.srOnly}>Född: </span>
-                            {fmtDate(l.birth_date)}
-                          </td>
-                          <td role="cell" data-label="Mor">
-                            <span className={styles.srOnly}>Mor: </span>
-                            {l.mother ?? "–"}
-                            {l.mother_name && (
-                              <span className={styles.parentName}>
-                                {l.mother_name}
-                              </span>
-                            )}
-                          </td>
-                          <td role="cell" data-label="Far">
-                            <span className={styles.srOnly}>Far: </span>
-                            {l.father ?? "–"}
-                            {l.father_name && (
-                              <span className={styles.parentName}>
-                                {l.father_name}
-                              </span>
-                            )}
-                          </td>
-                          <td role="cell" data-label="Födda">
-                            <span className={styles.srOnly}>Födda: </span>
-                            {l.litter_size ?? "–"}
-                          </td>
-                          <td role="cell" data-label="Levande vid 6 veckor">
-                            <span className={styles.srOnly}>
-                              Levande vid 6 veckor:{" "}
-                            </span>
-                            {l.litter_size6w ?? "–"}
-                            {l.preliminary && (
-                              <span className={styles.litterNote}>
-                                {" "}
-                                (preliminärt)
-                              </span>
-                            )}
-                            {l.preliminary && canLitter && (
-                              <>
-                                {" "}
-                                <button
-                                  type="button"
-                                  className="sb-btn sb-btn-secondary sb-btn-sm"
-                                  onClick={() => setConfirming(l)}
-                                >
-                                  Bekräfta antalet
-                                </button>
-                              </>
-                            )}
-                          </td>
-                        </tr>
+                      {litterRows.map((litter) => (
+                        <LitterRow
+                          key={`${"state" in litter ? "pending" : "registered"}-${litter.id}`}
+                          litter={litter}
+                          action={
+                            <LitterAction
+                              litter={litter}
+                              open={round.open}
+                              canLitter={canLitter}
+                              onConfirm={setConfirming}
+                              onFinish={setLitterOpen}
+                              onRemove={
+                                actions.deletePendingLitter && setDeleteTarget
+                              }
+                              onKit={
+                                actions.sendKit && ((l) => setKitLitter(l.id))
+                              }
+                            />
+                          }
+                        />
                       ))}
                     </tbody>
                   </table>
                 </>
+              )}
+              {deletePendingError && (
+                <p role="alert" className={styles.errorText}>
+                  {deletePendingError}
+                </p>
+              )}
+              {!litters.length && (
+                <p>
+                  Minst en kull krävs för stödet.
+                  {visiblePending.length > 0 &&
+                    " En kull räknas för stödet först när den är registrerad."}
+                </p>
               )}
               {canLitter && (
                 <button
@@ -2821,72 +2798,6 @@ export function ReportForm({
               )}
             </MbCard>
 
-            {!isPaper && !missing && pendingLitters.length > 0 && (
-              <MbCard title="Kullar som väntar på modern">
-                <ul className={styles.cardList}>
-                  {pendingLitters.map((litter) => {
-                    const { mother, father, state } = litter;
-                    const name = mother.name || mother.number;
-                    return (
-                      <li key={litter.id}>
-                        {fmtDate(litter.birth_date)} · Mor {mother.number}{" "}
-                        {mother.name} · Far {father.number} {father.name}
-                        <p>
-                          {state === "vantar" &&
-                            "väntar på att köpet registreras"}
-                          {state === "klar" &&
-                            `Nu finns ${name} i din besättning. Slutför kullen.`}
-                          {state === "inaktuell" &&
-                            `Köpet av ${name} är inte registrerat. Ta bort kullen eller skriv till genbanksansvarig.`}
-                        </p>
-                        {litter.ungar?.map((kit) => (
-                          <p key={kit.number}>
-                            {kit.number} · intyg inskickat ·{" "}
-                            {kit.answer === "kvar" ? "finns kvar" : "såld"}
-                          </p>
-                        ))}
-                        {round.open && actions.sendKit && (
-                          <button
-                            type="button"
-                            className="sb-btn sb-btn-secondary sb-btn-sm"
-                            onClick={() => setKitLitter(litter.id)}
-                          >
-                            Lämna en unges intyg
-                          </button>
-                        )}
-                        {state === "klar" && round.open && canLitter && (
-                          <button
-                            type="button"
-                            className="sb-btn sb-btn-secondary sb-btn-sm"
-                            onClick={() => setLitterOpen(litter)}
-                          >
-                            Slutför kullen
-                          </button>
-                        )}
-                        {state === "inaktuell" &&
-                          round.open &&
-                          actions.deletePendingLitter && (
-                            <button
-                              type="button"
-                              className="sb-btn sb-btn-secondary sb-btn-sm"
-                              disabled={deletingPending}
-                              onClick={() => removePendingLitter(litter.id)}
-                            >
-                              Ta bort
-                            </button>
-                          )}
-                      </li>
-                    );
-                  })}
-                </ul>
-                {deletePendingError && (
-                  <p role="alert" className={styles.errorText}>
-                    {deletePendingError}
-                  </p>
-                )}
-              </MbCard>
-            )}
-
             <MbCard title={`Sålda under ${year}`}>
               {view.sales.length === 0 ? (
                 <p>Inga försäljningar under {year} i Stamboken.</p>
@@ -2894,7 +2805,7 @@ export function ReportForm({
                 <ul className={styles.cardList}>
                   {view.sales.map((s) => (
                     <li key={s.individual_id}>
-                      {s.number} till{" "}
+                      <RabbitLabel number={s.number} name={s.name} /> till{" "}
                       {s.to_herd === "GX1" || s.to_herd === "MX1"
                         ? "utanför genbanken"
                         : s.to_herd}
@@ -3196,15 +3107,34 @@ export function ReportForm({
         </div>
       )}
 
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          title="Ta bort kullen?"
+          body={`Vill du ta bort kullen född ${fmtDate(deleteTarget.birth_date)} efter ${deleteTarget.mother.name || deleteTarget.mother.number}?`}
+          confirmLabel="Ta bort"
+          confirmColor="error"
+          busy={deletingPending}
+          onConfirm={() => void removePendingLitter(deleteTarget.id)}
+          onClose={() => setDeleteTarget(null)}
+        />
+      )}
       {canLitter && (
         <>
           <LitterDialog
-            open={!!litterOpen && !syncing}
+            open={
+              !!litterOpen &&
+              !syncing &&
+              !buying &&
+              rabbitNumber === null &&
+              soldFor === null
+            }
+            draft={litterDraft}
             pending={typeof litterOpen === "object" ? litterOpen : undefined}
             onAddMissing={
               showMissingRabbit
-                ? () => {
-                    setLitterOpen(false);
+                ? (draft) => {
+                    setLitterDraft(draft);
                     setBuying(true);
                   }
                 : undefined
@@ -3240,11 +3170,15 @@ export function ReportForm({
               )
             }
             onSaved={(l, pending) => {
+              setLitterDraft(undefined);
               setLitters(l);
               if (pending) setPendingLitters(pending);
               refreshView(); // a parent from the optional part joins the list (#541)
             }}
-            onClose={() => setLitterOpen(false)}
+            onClose={() => {
+              setLitterOpen(false);
+              setLitterDraft(undefined);
+            }}
           />
           <ConfirmCountDialog
             litter={syncing ? null : confirming}
@@ -3355,12 +3289,175 @@ export function ReportForm({
   );
 }
 
+function RabbitLabel({
+  number,
+  name,
+}: {
+  number: string;
+  name?: string | null;
+}) {
+  return (
+    <>
+      <span className={styles.num}>{number}</span>
+      {name && (
+        <>
+          {" "}
+          <span className={styles.name}>{name}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+function LitterCell({
+  label,
+  children,
+  className,
+  action,
+}: {
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <td role="cell" data-label={label} className={className}>
+      <span className={styles.srOnly}>{label}: </span>
+      <span>{children}</span>
+      {action && <> {action}</>}
+    </td>
+  );
+}
+
+function LitterAction({
+  litter,
+  open,
+  canLitter,
+  onConfirm,
+  onFinish,
+  onRemove,
+  onKit,
+}: {
+  litter: Litter | PendingLitter;
+  open: boolean;
+  canLitter: boolean;
+  onConfirm: (litter: Litter) => void;
+  onFinish: (litter: PendingLitter) => void;
+  onRemove?: (litter: PendingLitter) => void;
+  onKit?: (litter: PendingLitter) => void;
+}) {
+  const button = (label: string, onClick: () => void, ariaLabel?: string) => (
+    <button
+      type="button"
+      className="sb-btn sb-btn-secondary sb-btn-sm"
+      aria-label={ariaLabel}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+  if (!("state" in litter)) {
+    return litter.preliminary && canLitter
+      ? button("Bekräfta antalet", () => onConfirm(litter))
+      : null;
+  }
+  if (!open) return null;
+  const born = `kullen född ${fmtDate(litter.birth_date)}`;
+  return (
+    <>
+      {litter.state === "klar" &&
+        canLitter &&
+        button("Slutför kullen", () => onFinish(litter), `Slutför ${born}`)}
+      {litter.state === "inaktuell" &&
+        onRemove &&
+        button("Ta bort", () => onRemove(litter), `Ta bort ${born}`)}
+      {onKit &&
+        button(
+          "Lämna en unges intyg",
+          () => onKit(litter),
+          `Lämna en unges intyg, ${born}`,
+        )}
+    </>
+  );
+}
+
+function LitterRow({
+  litter,
+  action,
+}: {
+  litter: Litter | PendingLitter;
+  action?: React.ReactNode;
+}) {
+  const pending = "state" in litter;
+  const mother = pending
+    ? litter.mother
+    : { number: litter.mother, name: litter.mother_name };
+  const father = pending
+    ? litter.father
+    : { number: litter.father, name: litter.father_name };
+  const preliminary = pending
+    ? litter.litter_size6w == null
+    : litter.preliminary;
+  return (
+    <tr role="row">
+      <LitterCell
+        label="Kull"
+        className={pending ? styles.pendingStatus : undefined}
+      >
+        <LitterStatus litter={litter} />
+      </LitterCell>
+      <LitterCell label="Född">{fmtDate(litter.birth_date)}</LitterCell>
+      <LitterCell label="Mor">
+        {mother.number ?? "–"}
+        {mother.name && (
+          <span className={styles.parentName}>{mother.name}</span>
+        )}
+      </LitterCell>
+      <LitterCell label="Far">
+        {father.number ?? "–"}
+        {father.name && (
+          <span className={styles.parentName}>{father.name}</span>
+        )}
+      </LitterCell>
+      <LitterCell label="Födda">{litter.litter_size ?? "–"}</LitterCell>
+      <LitterCell
+        label="Levande vid 6 veckor"
+        action={action}
+        className={pending ? styles.pendingCount : undefined}
+      >
+        {litter.litter_size6w ?? (pending ? litter.litter_size : "–")}
+        {preliminary && (
+          <span className={styles.litterNote}> (preliminärt)</span>
+        )}
+      </LitterCell>
+    </tr>
+  );
+}
+
 // "3 kullar, 12 födda, 10 levande vid 6 veckor"; preliminary while any 6-week count is a guess.
-function litterSummary(list: Litter[]): string {
+function litterSummary(list: Litter[], pending: PendingLitter[]): string {
   const sum = (f: (l: Litter) => number | null) =>
     list.reduce((n, l) => n + (f(l) ?? 0), 0);
   const born = sum((l) => l.litter_size);
   const alive = sum((l) => l.litter_size6w);
   const prelim = list.some((l) => l.preliminary) ? " (preliminärt)" : "";
-  return `${list.length} ${list.length === 1 ? "kull" : "kullar"}, ${born} ${born === 1 ? "född" : "födda"}, ${alive} levande vid 6 veckor${prelim}`;
+  const count = (state: PendingLitter["state"]) =>
+    pending.filter((litter) => litter.state === state).length;
+  const waiting = count("vantar");
+  const ready = count("klar");
+  const lapsed = count("inaktuell");
+  const registered = list.length
+    ? `${list.length} ${list.length === 1 ? "kull" : "kullar"}, ${born} ${born === 1 ? "född" : "födda"}, ${alive} levande vid 6 veckor${prelim}`
+    : "Ingen kull är registrerad än";
+  if (!pending.length) return registered;
+  return [
+    `${registered}.`,
+    waiting &&
+      `${waiting} ${wordForm(waiting, "kull", "kullar")} väntar på köpet.`,
+    ready && `${ready} ${wordForm(ready, "kull", "kullar")} kan slutföras.`,
+    lapsed &&
+      `${lapsed} ${wordForm(lapsed, "kull", "kullar")} saknar ett registrerat köp.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

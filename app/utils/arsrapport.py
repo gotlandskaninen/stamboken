@@ -1537,6 +1537,7 @@ def report_view(herd, round_, access, user):
             HerdTracking.operation_id,
             HerdTracking.individual.alias("individual_id"),
             Individual.number,
+            Individual.name,
             ToHerd.herd.alias("to_herd"),
             HerdTracking.herd_tracking_date.alias("date"),
         )
@@ -1759,6 +1760,7 @@ def _sales_json(report, rows):
         {
             "individual_id": row["individual_id"],
             "number": row["number"],
+            "name": row["name"],
             "to_herd": row["to_herd"],
             "date": _iso(row["date"]),
             "day_known": str(row["operation_id"]) not in dialog

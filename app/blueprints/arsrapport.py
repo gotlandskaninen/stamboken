@@ -71,7 +71,7 @@ def registration_refused(exc):
     if isinstance(exc, MotherUnavailable):
         herd, round_, _ = _report_target(request.view_args["herd"], request.view_args["year"])
         if PendingLitter.select().where(PendingLitter.herd == herd, PendingLitter.round == round_).exists():
-            detail += " Lämna i stället ungens intyg under kullen i Kullar som väntar på modern."
+            detail += f" Lämna i stället ungens intyg på kullens rad under Kullar under {round_.report_year}."
     return problem(exc.status, exc.title, detail, **exc.extra)
 
 

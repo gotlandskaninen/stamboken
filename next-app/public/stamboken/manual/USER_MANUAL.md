@@ -1432,22 +1432,26 @@ Under listan:
   genbanksansvarig, registrerad i din besättning eller inte godkänd.
 - **Ärenden hos genbanksansvarig** – det som ligger i inkorgen för besättningen.
 - **Kullar under** året – kullarna med **Kull**, **Född**, **Mor**, **Far**, **Födda** och
-  **Levande vid 6 veckor**. **Lägg till kull** lägger till en kull. En kull som lagts
-  till utan antal vid sex veckor står som "(preliminärt)" med knappen **Bekräfta
+  **Levande vid 6 veckor**. **Lägg till kull** lägger till en kull. En registrerad kull
+  utan antal vid sex veckor står som "(preliminärt)" med knappen **Bekräfta
   antalet**. Minst en kull krävs för stödet.
   När du lägger till en kull eller registrerar en kanin i årsrapporten söker **Mor** och **Far** på individnummer eller namn medan du skriver.
   Har du köpt en hona som ännu inte står i din besättning kan du välja henne som **Mor**
-  och spara kullen under **Kullar som väntar på modern**. Du kan skicka årsrapporten medan
-  kullen väntar. När köpet har registrerats klickar du på **Slutför kullen**. Mor, far,
+  och spara kullen. Den visas i samma tabell med etiketten **Väntar på köpet**. Du kan skicka
+  årsrapporten medan kullen väntar. En kull räknas för stödet först när den är registrerad.
+  Kullen syns också i den inskickade rapporten. Klicka på **Ändra** för att slutföra den.
+  När raden visar **Kan slutföras** klickar du på **Slutför kullen**. Mor, far,
   födelsedatum och antal är ifyllda. Kontrollera antalen och klicka på **Spara kullen**.
   Om säljdatumet ligger efter födelsedagen kan beskedet till exempel lyda
   ”Kanel stod inte i din besättning den 14 maj 2025 enligt Stamboken. Säljdatumet behöver
   rättas, och genbanksansvarig har fått ett ärende om det.” Kullen finns kvar i rapporten.
-  När datumet är rättat kan du slutföra den.
+  När datumet är rättat kan du slutföra den. Visar raden **Köpet är inte registrerat**
+  kan du ta bort kullen eller skriva till genbanksansvarig.
   En äldre hane som inte står i listan över fäder hittar du genom att skriva hans fulla
   nummer i fältet **Far**. Saknas modern eller fadern ändå, klicka **Hittar du inte modern
   eller fadern?**. Där står hur du lägger till föräldern först, med **Lägg till en kanin
-  som saknas** och numret från intyget. Går inget av det, skriver du förälderns nummer, väljer
+  som saknas** och numret från intyget. När du kommer tillbaka till kullen finns det du redan
+  fyllt i kvar. Går inget av det, skriver du förälderns nummer, väljer
   varför och klickar **Skicka till genbanksansvarig**. Rapporten kan sedan skickas in utan
   kullen. En mor som är registrerad som död före kullens födelse kan inte väljas, och inte
   heller en far som dog mer än 38 dagar före. Stämmer inte dödsdatumet, skriv det till
@@ -1556,8 +1560,8 @@ besättningar vars blankett lämnade ut kaniner som avgör stödet, och besättn
 avvisad försäljning lämnade en sådan kanin för medlemmen att välja igen. Varje rad visar
 besättningen (koden öppnar rapporten), läget, villkoren för stöd (**Hane**, **Hona**,
 **Kull**, **I tid**, med bock eller kryss), flaggor, när rapporten togs emot och åtgärder.
-Bland flaggorna ser du också hur många köpta kaniner som väntar på överföring och hur många
-kullar som väntar på modern i rundan. Till exempel visas **2 väntande kaniner** och
+Bland flaggorna ser du också hur många kaniner som väntar på att köpet registreras och hur många
+kullar som väntar i rundan. Till exempel visas **2 väntande kaniner** och
 **1 kull väntar på modern**. Varje antal visas bara när det är större än noll.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,

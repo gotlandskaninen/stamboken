@@ -108,6 +108,31 @@ describe("LitterDialog", () => {
     );
   });
 
+  it("keeps a purchase photo chosen as mother when the dialog opens again from its draft", async () => {
+    const p = setup({
+      draft: {
+        motherKey: "item-1",
+        fatherKey: "3",
+        born: "2026-05-10",
+        size: "5",
+        size6w: "",
+      },
+      loadMothers: () =>
+        ok({
+          honor: [
+            { item_id: 1, number: "G9002-2409", pending_registration: true },
+          ],
+        }),
+    });
+    await screen.findByDisplayValue(/G9002-2409/);
+    fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+    await waitFor(() =>
+      expect(p.add).toHaveBeenCalledWith(
+        expect.objectContaining({ mother_item_id: 1, father_id: 3 }),
+      ),
+    );
+  });
+
   it("explains how to report a missing father", () => {
     setup({ reportParent: vi.fn() });
     openMissingParent();
@@ -196,7 +221,7 @@ describe("LitterDialog", () => {
     });
   });
 
-  it("lists all mothers on focus and filters by name substring or number prefix", async () => {
+  it("lists all mothers on focus and filters by any part of the number or name", async () => {
     setup({
       loadMothers: () =>
         ok({
@@ -215,8 +240,65 @@ describe("LitterDialog", () => {
     fireEvent.change(field, { target: { value: "g9002" } });
     expect(await screen.findByRole("option", { name: /Peppar/ })).toBeTruthy();
     expect(screen.queryByRole("option", { name: /Kanel/ })).toBeNull();
-    fireEvent.change(field, { target: { value: "9002" } });
+    fireEvent.change(field, { target: { value: "01-1" } });
+    expect(await screen.findByRole("option", { name: /Kanel/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Peppar/ })).toBeNull();
+    fireEvent.change(field, { target: { value: "9003" } });
     expect(await screen.findByText("Ingen hona matchar")).toBeTruthy();
+  });
+
+  it("scrolls a refusal into view, since it lands below the fold on a phone", async () => {
+    const seen: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.getAttribute("role") === "alert")
+        seen.push(this.textContent ?? "");
+    };
+    try {
+      setup({
+        add: vi.fn(async () => ({
+          ok: false as const,
+          problem: { status: 422, title: "Fel", detail: "Säljarens kull." },
+        })),
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+      await waitFor(() => expect(seen).toEqual(["Välj modern."]));
+      await fill("5");
+      fireEvent.click(screen.getByRole("button", { name: "Spara kullen" }));
+      await waitFor(() => expect(seen[1]).toContain("Säljarens kull."));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("keeps a waiting mother at full opacity and a dead mother dimmed", async () => {
+    setup({
+      loadMothers: () =>
+        ok({
+          honor: [
+            {
+              id: 1,
+              number: "G9001-1",
+              name: "Väntande hona",
+              vantande: true,
+              fran: "G9002",
+            },
+            {
+              id: 2,
+              number: "G9001-2",
+              name: "Död hona",
+              death_date: "2026-12-01",
+            },
+          ],
+        }),
+    });
+    fireEvent.focus(screen.getByRole("combobox", { name: "Mor" }));
+    const waiting = within(
+      await screen.findByRole("option", { name: /Väntande hona/ }),
+    );
+    expect(getComputedStyle(waiting.getByText(/G9001-1 –/)).opacity).toBe("1");
+    expect(waiting.getByText("Väntar på köpet")).toBeTruthy();
+    expect(getComputedStyle(screen.getByText(/G9001-2 –/)).opacity).toBe("0.6");
   });
 
   it("explains when a pending repurchase allows direct registration", async () => {

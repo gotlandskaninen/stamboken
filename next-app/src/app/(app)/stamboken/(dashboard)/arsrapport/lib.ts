@@ -419,6 +419,7 @@ export interface ReportView {
   sales: {
     individual_id: number;
     number: string;
+    name?: string | null;
     to_herd: string;
     date: string;
     day_known: boolean; // false: the report gave it without its day (5.3), so its month is shown

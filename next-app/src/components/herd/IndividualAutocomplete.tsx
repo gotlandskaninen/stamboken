@@ -35,6 +35,7 @@ interface IndividualAutocompleteProps {
   search?: IndividualSearch;
   minChars?: number;
   optionKey?: (item: PaginatedIndividualItem) => string;
+  emphasizedStatus?: string;
   formatOptionLabel?: (item: PaginatedIndividualItem) => string;
   freeSolo?: boolean;
   onInputChange?: (text: string) => void;
@@ -78,6 +79,7 @@ export function IndividualAutocomplete({
   search,
   minChars = 3,
   optionKey = (item) => item.number,
+  emphasizedStatus,
   formatOptionLabel,
   freeSolo,
   onInputChange,
@@ -199,6 +201,7 @@ export function IndividualAutocomplete({
       }
       renderOption={(props, option) => {
         const { key, ...rest } = props;
+        const emphasized = option.status === emphasizedStatus;
         const isOwnHerd = herdId && option.herd === herdId;
         return (
           <Box
@@ -213,7 +216,9 @@ export function IndividualAutocomplete({
                 sx={{
                   fontWeight: isOwnHerd ? "bold" : "normal",
                   opacity:
-                    option.status && option.status !== "active" ? 0.6 : 1,
+                    option.status && option.status !== "active" && !emphasized
+                      ? 0.6
+                      : 1,
                 }}
               >
                 {formatOptionLabel
@@ -238,7 +243,10 @@ export function IndividualAutocomplete({
                 size="small"
                 color={statusColors[option.status] || "default"}
                 variant={isOwnHerd ? "filled" : "outlined"}
-                sx={{ fontSize: "0.7em", height: 20 }}
+                sx={{
+                  fontSize: emphasized ? "var(--sb-fs-xs)" : "0.7em",
+                  height: 20,
+                }}
               />
             )}
           </Box>

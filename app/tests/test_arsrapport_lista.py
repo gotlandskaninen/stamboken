@@ -318,6 +318,8 @@ class ListaTest(ArsrapportTest):
         gx1 = db.Herd.create(genebank=self.gotland, herd="GX1", is_active=True)
         db.Herd.create(genebank=self.mellerud, herd="M9", is_active=True)
         kits = self.rabbits(self.g1, 4, born=date(2025, 5, 1))
+        kits[0].name = "Testkanin 11"
+        kits[0].save(only=[db.Individual.name])
         litter = kits[0].breeding
         db.Breeding.update(mother=self.individuals[0], litter_number=3).where(db.Breeding.id == litter.id).execute()
         self.rabbits(self.g1, 1, born=date(2024, 6, 1))  # last year's litter
@@ -355,6 +357,7 @@ class ListaTest(ArsrapportTest):
                 {
                     "individual_id": kits[0].id,
                     "number": kits[0].number,
+                    "name": kits[0].name,
                     "to_herd": "G2",
                     "date": "2025-08-01",
                     "day_known": True,
@@ -363,6 +366,7 @@ class ListaTest(ArsrapportTest):
                 {
                     "individual_id": kits[1].id,
                     "number": kits[1].number,
+                    "name": kits[1].name,
                     "to_herd": "GX1",
                     "date": "2025-09-01",
                     "day_known": True,

@@ -411,7 +411,7 @@ class TestPendingLitters(ReportRequestTest):
             [(_, _, body)] = self.mails("arsrapport.kop_godkant")
             return body
 
-        note = "Du har en kull efter Kanel som väntar. Öppna årsrapporten och klicka Slutför kullen."
+        note = "Du har en kull efter Kanel som väntar. Klicka Slutför kullen i rapporten innan du skickar den igen."
         self.assertIn(note, message())
         # Older queued messages identify the approved proposal. The buyer's report determines the waiting litters.
         seller_report = self.reported(self.seller)
@@ -935,7 +935,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
             result = self.client.post(f"{BASE}/kanin", json=body | {"mother": mother})
             self.assertEqual(
                 result.get_json()["detail"],
-                refusal + " Lämna i stället ungens intyg under kullen i Kullar som väntar på modern.",
+                refusal + " Lämna i stället ungens intyg på kullens rad under Kullar under 2025.",
             )
 
     def test_picker_lists_unbound_purchase_photos_through_year_end(self):
