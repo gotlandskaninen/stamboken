@@ -342,7 +342,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           ))}
           {view.vantande_kullar.map((l) => (
             <tr key={`vantande-${l.id}`}>
-              <td>
+              <td style={{ minWidth: "24ch" }}>
                 {fmtDate(l.birth_date)}
                 <div>
                   <LitterStatus litter={l} />
