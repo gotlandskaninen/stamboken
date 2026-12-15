@@ -24,7 +24,11 @@ import {
   type SaleRequest,
   type SaleRequests,
 } from "./actions";
-import { AnswerSaleDialog, RequestRabbitDialog } from "./SaleRequestDialogs";
+import {
+  AnswerSaleDialog,
+  BuyerHerd,
+  RequestRabbitDialog,
+} from "./SaleRequestDialogs";
 import { useMode } from "@/lib/mode-context";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import styles from "./min-besattning.module.css";
@@ -52,7 +56,7 @@ interface OversiktTabProps {
 interface Todo {
   badge: string;
   badgeCls: string;
-  text: string;
+  text: React.ReactNode;
   href?: string;
   onClick?: () => void;
 }
@@ -173,7 +177,12 @@ export default function OversiktTab({
     todos.push({
       badge: "Försäljning",
       badgeCls: "sb-badge-skog",
-      text: `${r.herd}${r.holder_name ? ` (${r.holder_name})` : ""} ber dig godkänna försäljningen av ${r.number}${r.name ? ` ${r.name}` : ""}.${r.escalated ? " Frågan ligger nu hos genbanksansvarig, men du kan fortfarande svara." : ""}`,
+      text: (
+        <>
+          <BuyerHerd {...r} />
+          {` ber dig godkänna försäljningen av ${r.number}${r.name ? ` ${r.name}` : ""}.${r.reason ? " Du har avvisat den, och genbanksansvarig avgör den nu." : r.escalated ? " Frågan ligger nu hos genbanksansvarig, men du kan fortfarande svara." : ""}`}
+        </>
+      ),
       onClick: () => setAnswering(r),
     });
   }

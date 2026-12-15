@@ -19,11 +19,14 @@ import {
   type ReportActions,
   forgetTabWrites,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
-import type {
-  Receipt,
-  ReportView,
+import {
+  EMPTY_ENTRY,
+  emptyState,
+  toDraft,
+  type Receipt,
+  type ReportView,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
-import { rabbit, view } from "./fixtures";
+import { rabbit, view, waiting } from "./fixtures";
 import "@/i18n";
 
 const receipt: Receipt = {
@@ -417,6 +420,34 @@ describe("ReportForm on paper", () => {
     ).toBe(true);
   });
 
+  it("clears the missing choices only for rows marked absent from the paper", async () => {
+    const a = actions();
+    a.dryRun.mockImplementationOnce(() =>
+      ok({
+        ok: false,
+        refusals: [1, 2, 3].map((id) => ({
+          individual_id: id,
+          code: "inte_klar",
+          message: "",
+        })),
+        warnings: [],
+      }),
+    );
+    renderPaper(paperView(), a);
+    typeNumber("1");
+    fireEvent.click(sendButton());
+    await screen.findByText("3 kaniner är inte klara");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Markera som ej angivna på blanketten",
+      }),
+    );
+    expect(within(row(2)).getByText("✓ Klar")).toBeTruthy();
+    expect(within(row(3)).getByText("✓ Klar")).toBeTruthy();
+    const box = screen.getByText("1 kanin är inte klar").closest("div")!;
+    expect(within(box).getByRole("link", { name: /G9001-1/ })).toBeTruthy();
+  });
+
   it("sends the item, the dates and the contact changes with ?post=, and leaves on a clean receipt", async () => {
     const { a, p } = renderPaper();
     typeNumber("1");
@@ -765,6 +796,41 @@ describe("ReportForm on paper", () => {
     expect(screen.queryByLabelText("Mottagen")).toBeNull();
   });
 
+  it("submits a member's draft on paper with an unfinished waiting death", async () => {
+    vi.useFakeTimers();
+    const state = emptyState();
+    state.rabbits[waiting.individual_id] = { ...EMPTY_ENTRY, val: "dod" };
+    const { a } = renderPaper(
+      paperView({
+        rabbits: [],
+        vantande: [waiting],
+        draft: {
+          data: toDraft(state, [waiting]),
+          updated_at: "2027-01-02T09:00:00+00:00",
+          submission_key: null,
+          own: false,
+        },
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fortsätt på medlemmens utkast" }),
+    );
+    fireEvent.change(
+      screen.getByLabelText(/Meddelande till genbanksansvarig/),
+      {
+        target: { value: "Från blanketten" },
+      },
+    );
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    await act(async () => fireEvent.click(sendButton()));
+    expect(a.submitReport).toHaveBeenCalledTimes(1);
+    expect(a.submitReport.mock.calls[0][2]).not.toHaveProperty("vantande");
+    const draft = a.saveDraft.mock.calls[0][2];
+    expect(draft).not.toHaveProperty("vantande");
+    expect(draft.form).not.toHaveProperty("vantande");
+    expect(draft.form.rabbits).toEqual({});
+  });
+
   it("shows a member's draft behind a gate, but not the helper's own", () => {
     const draft = {
       data: { rabbits: { "1": { val: "kvar", vikt: 2.5 } } } as never,
@@ -793,6 +859,73 @@ describe("ReportForm on paper", () => {
     unmount();
     renderPaper(paperView({ draft: { ...draft, own: true } }));
     expect(screen.queryByText(/Medlemmen har påbörjat/)).toBeNull();
+  });
+
+  it("shows a member's answer for an older rabbit when the helper takes the draft (#541)", () => {
+    const draft = {
+      data: {
+        rabbits: {
+          "4": { val: "dod", dod: { ar: 2024, manad: null, dag: null } },
+        },
+      } as never,
+      updated_at: "2027-01-02T09:00:00+00:00",
+      submission_key: null,
+      own: false,
+    };
+    const older = rabbit(4, { frivillig: true, birth_date: "2021-05-01" });
+    renderPaper(
+      paperView({
+        draft,
+        rabbits: [rabbit(1), rabbit(2), rabbit(3), older],
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fortsätt på medlemmens utkast" }),
+    );
+    expect(
+      (within(row(4)).getByLabelText("Död") as HTMLInputElement).checked,
+    ).toBe(true); // the helper sees the answer Skicka would send
+  });
+
+  it("takes out an older rabbit's answer that the helper took from the member's draft (#541)", () => {
+    const draft = {
+      data: {
+        rabbits: {
+          "4": { val: "dod", dod: { ar: 2024, manad: null, dag: null } },
+        },
+      } as never,
+      updated_at: "2027-01-02T09:00:00+00:00",
+      submission_key: null,
+      own: false,
+    };
+    const older = rabbit(4, { frivillig: true, birth_date: "2021-05-01" });
+    renderPaper(
+      paperView({
+        draft,
+        rabbits: [rabbit(1), rabbit(2), rabbit(3), older],
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Fortsätt på medlemmens utkast" }),
+    );
+    fireEvent.click(
+      within(row(4)).getByRole("button", { name: "Ta bort svaret" }),
+    );
+    expect(screen.queryByRole("group", { name: /G9001-4\b/ })).toBeNull(); // the form did not name it
+    typeNumber("4");
+    expect(
+      (within(row(4)).getByLabelText("Död") as HTMLInputElement).checked,
+    ).toBe(false);
+  });
+
+  it("offers no Ej angiven for an older rabbit typed in: it needs no answer (#541)", () => {
+    const older = rabbit(4, { frivillig: true, birth_date: "2021-05-01" });
+    renderPaper(paperView({ rabbits: [rabbit(1), older] }));
+    typeNumber("4");
+    expect(within(row(4)).getByLabelText("Död")).toBeTruthy();
+    expect(
+      within(row(4)).queryByLabelText("Ej angiven på blanketten"),
+    ).toBeNull();
   });
 
   it("hides the member-draft gate while Back reads the page again, and takes the new view without a draft", async () => {

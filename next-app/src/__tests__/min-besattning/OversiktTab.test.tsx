@@ -301,6 +301,7 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
         7,
         "2026-05-20",
         "prod",
+        false, // the seller's own answer, not the queue's (#542)
       ),
     );
     await waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -325,6 +326,7 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
         7,
         "Inte såld",
         "prod",
+        false,
       ),
     );
     expect(

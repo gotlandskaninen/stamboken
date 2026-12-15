@@ -71,10 +71,16 @@ function QueueRow({
       <div>
         <div className={styles.subject}>
           <span className={styles.caseNumber}>#{item.id}</span>{" "}
-          {queueSubject(item, t)}
+          <span data-tyck-till={item.subject?.trim() ? "dolj" : undefined}>
+            {queueSubject(item, t)}
+          </span>
         </div>
         <div className={styles.rowMeta}>
-          {accountOrLink(item) || item.member_name || t("queue.unknownSender")}{" "}
+          <span data-tyck-till="dolj">
+            {accountOrLink(item) ||
+              item.member_name ||
+              t("queue.unknownSender")}
+          </span>{" "}
           ·{" "}
           {item.herd ? (
             <span className={styles.herdCode}>{item.herd}</span>

@@ -1319,6 +1319,8 @@ def _user_types(log):
     def large(herd):  # 24 adults and 6 kits; the certificate number is unique per herd, hence 11, 31, 51
         _rabbits(herd, manager, log, 12, date(2023, 5, 1), 11, ("female", "male"))
         adults = _rabbits(herd, manager, log, 12, date(2024, 5, 1), 31, ("female", "male"))
+        adults[1].name = "Exempelbackagårdens Lilla Midsommarstjärna"  # a long farm name, to be seen whole (#536)
+        adults[1].save()
         kits(herd, adults, 6, 51)
 
     def ending(herd):

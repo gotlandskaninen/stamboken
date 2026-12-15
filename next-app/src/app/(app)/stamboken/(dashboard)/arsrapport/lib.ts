@@ -5,9 +5,11 @@ import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { newOperationId } from "@/lib/herdTracking";
 import { NO_PROOF_REASONS, type NoProofReason } from "@/lib/noProofReason";
 import type { Mode } from "@/lib/mode";
+import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import type { InboxDetail } from "../inkorg/lib";
 
 export const BEVIS_FROM_YEAR = 2027;
+export const INDIVIDUAL_NUMBER_PATTERN = /^[A-Za-z]+\d*-\d+[A-Za-z]?$/;
 
 export function wordForm(
   count: number | null,
@@ -48,13 +50,25 @@ export interface RabbitView {
   removed_buyer_dates?: string[];
   registered_buyer_date?: string;
   kept_buyer_date?: string;
+  svar?: BodyEntry; // prefilled from a waiting answer after transfer
   // The latest transfer into the herd dated in the year: "Köpt 14 maj" (4a Task 5).
   kopt: { datum: string; fran: string | null } | null;
+  // #541: not seen since the year before, at most 8 years old: shown apart, answered or not as the member likes
+  frivillig?: boolean;
 }
 
-// A purchase notice the herd sent ("Anmäl köpet"): a queue item for the
+export interface WaitingRabbit {
+  individual_id: number;
+  number: string;
+  name: string | null;
+  sex: string | null;
+  from: string;
+  source: "begaran" | "anmalan";
+  svar: BodyEntry | null;
+}
+
+// A purchase notice the herd sent: a queue item for the
 // genebank manager until the transfer is registered.
-// "Anmäl köpet" (4a Task 5): the body of …/kop.
 export interface PurchaseBody {
   number: string;
   from_herd: string; // a herd's number, or "utanfor"
@@ -69,6 +83,41 @@ export interface PurchaseNotice {
   from_herd: string;
   date: string;
   state: string;
+}
+
+// The rabbit and the herd that holds it, as Min
+// besättning's köpbegäran shows them, before the request is sent.
+export interface PurchaseRabbit {
+  number: string;
+  name: string | null;
+  herd: string;
+}
+
+export interface PurchaseSearchResult {
+  items: Pick<
+    PaginatedIndividualItem,
+    "number" | "name" | "herd" | "sex" | "birth_date" | "status"
+  >[];
+}
+
+// The body of …/kop/begaran: a köpbegäran to `seller`, the herd the buyer was shown.
+export interface PurchaseRequestBody {
+  number: string;
+  seller: string;
+  date: string;
+}
+
+// A köpbegäran of the herd dated in the year (#542), made in the report or in
+// Min besättning; `reason` only of a no that ended it.
+export interface PurchaseRequest {
+  id: number;
+  number: string;
+  name: string | null;
+  seller: string;
+  date: string;
+  state: "vantar" | "godkand" | "avvisad" | "atertagen";
+  escalated: boolean;
+  reason: string | null;
 }
 
 // "Skicka till genbanksansvarig" (S7): the body of …/kop/inskick, a rabbit
@@ -129,11 +178,31 @@ export interface LitterBody {
   litter_size6w: number | null;
 }
 
+export interface MissingParentBody {
+  number: string;
+  reason: "kop_syns_inte" | "finns_inte" | "annat";
+  text: string;
+}
+
+export function fathersPath(number?: string) {
+  return number === undefined
+    ? "/hanar"
+    : `/hanar?nummer=${encodeURIComponent(number)}`;
+}
+
 // A father of the picker: the genebank's living males, and nothing else about them.
 export interface Father {
   id: number;
   number: string;
   name: string | null;
+  birth_date?: string | null; // #541: the picker shows the year, so an old rabbit is seen as one
+  death_date?: string | null;
+}
+
+// The pickers' text: number, name and birth year (#541).
+export function parentLabel(p: Father): string {
+  const text = p.name ? `${p.number} – ${p.name}` : p.number;
+  return p.birth_date ? `${text} (f. ${p.birth_date.slice(0, 4)})` : text;
 }
 
 export interface Refusal {
@@ -172,7 +241,8 @@ export interface DraftData {
   // The whole form, incomplete values included (the server stores a draft's
   // data as it is). The body-shaped keys below stay for a draft the server
   // writes itself, after Dra tillbaka.
-  form?: FormState;
+  form?: FormState & { vantande?: Record<string, Entry> };
+  vantande?: Record<string, BodyEntry>;
   reason: string | null;
   rabbits: Record<string, BodyEntry>;
   ending_genbank: boolean;
@@ -299,6 +369,8 @@ export interface ReportView {
   }[];
   // The herd's purchase notices dated in the year.
   kopanmalningar: PurchaseNotice[];
+  kopbegaranden: PurchaseRequest[];
+  vantande: WaitingRabbit[];
   arenden: ReportCase[];
   herds: string[];
   report: null | {
@@ -489,6 +561,21 @@ export const PENDING_SALE_TEXT =
   "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills den är godkänd.";
 export const PURCHASE_SENT_TEXT =
   "Anmälan är skickad till genbanksansvarig. Kaninen kommer in i din besättning när köpet är registrerat.";
+export const requestSentText = (herd: string) =>
+  `Begäran är skickad till ${herd}. Du får ett mejl när köpet är avgjort.`;
+export const REQUEST_ESCALATED_TEXT =
+  "Begäran har gått till genbanksansvarig, som avgör köpet. Du får ett mejl när det är avgjort.";
+export const PROPOSED_TEXT =
+  "Säljaren har redan rapporterat försäljningen. Genbanksansvarig registrerar den, och du behöver inte göra något mer.";
+export function requestStateText(r: PurchaseRequest): string {
+  if (r.state === "godkand") return "registrerad i din besättning";
+  if (r.state === "avvisad")
+    return r.reason ? `inte godkänd: ${r.reason}` : "inte godkänd";
+  if (r.state === "atertagen") return "tillbakadragen";
+  return r.escalated
+    ? "hos genbanksansvarig"
+    : `väntar på svar från ${r.seller}`;
+}
 export const TIMEOUT_TEXT =
   "Vi vet inte om rapporten kom fram. Tryck Försök igen. Den skickas inte två gånger.";
 
@@ -874,12 +961,16 @@ export function toBody(
   listed?: readonly number[],
   // and the year's sold rabbits (view.sales), whose defects still go with the report
   sold: readonly number[] = [],
+  waiting: readonly WaitingRabbit[] = [],
 ): Submission {
+  const waitingIds = new Set(waiting.map((r) => r.individual_id));
+  const vantande: Record<string, BodyEntry> = {};
   const rabbits: Record<string, BodyEntry> = {};
   for (const [id, e] of Object.entries(state.rabbits)) {
-    if (listed && !listed.includes(Number(id))) continue;
+    const pending = waitingIds.has(Number(id));
+    if (!pending && listed && !listed.includes(Number(id))) continue;
     const b = bodyEntry(e);
-    if (b) rabbits[id] = b;
+    if (b) (pending ? vantande : rabbits)[id] = b;
   }
   const diseases: DraftData["diseases"] = {};
   for (const { key: d } of DISEASES) {
@@ -896,6 +987,7 @@ export function toBody(
     revision,
     reason: state.reason.trim() || null,
     rabbits,
+    ...(waiting.length ? { vantande } : {}),
     ending_genbank: state.ending,
     membership_after_end: state.ending ? state.membership : null,
     health: state.health,
@@ -1021,8 +1113,18 @@ export const notRecorded = (k: Buyer | null | undefined) =>
   (k as { not_recorded?: unknown }).not_recorded === true;
 
 // The draft is the body without the key, the revision and the buyers (D10).
-export function toDraft(state: FormState): DraftData {
-  const { submission_key, revision, ...draft } = toBody(state, "", null);
+export function toDraft(
+  state: FormState,
+  waiting: readonly WaitingRabbit[] = [],
+): DraftData {
+  const { submission_key, revision, ...draft } = toBody(
+    state,
+    "",
+    null,
+    undefined,
+    [],
+    waiting,
+  );
   void submission_key;
   void revision;
   for (const e of Object.values(draft.rabbits))
@@ -1041,18 +1143,58 @@ export function toDraft(state: FormState): DraftData {
           reason;
     }
   }
-  return { ...draft, form };
+  const vantande: Record<string, Entry> = {};
+  for (const { individual_id: id } of waiting) {
+    if (form.rabbits[id]) {
+      if (form.rabbits[id].val) vantande[id] = form.rabbits[id];
+      delete form.rabbits[id];
+    }
+  }
+  return { ...draft, form: waiting.length ? { ...form, vantande } : form };
 }
 
 // A stored draft is data the server accepted as it was: it never throws. A
 // malformed `form` falls back to the body shape, and that to an empty form.
-export function fromBody(data: Partial<DraftData>): FormState {
-  if (isObj(data?.form)) return pickForm(data.form);
+export function fromBody(
+  data: Partial<DraftData>,
+  view?: ReportView,
+  waiting = view?.vantande ?? [],
+): FormState {
   try {
-    return fromShape(isObj(data) ? data : {});
+    const state = isObj(data?.form)
+      ? pickForm(data.form)
+      : fromShape(isObj(data) ? data : {});
+    if (view) {
+      // The form edits each rabbit once. Its current place in the report decides where the next save puts it.
+      const restore = (id: number, saved?: BodyEntry | null) => {
+        if (state.rabbits[id]?.val) return;
+        const partial = data.form?.vantande?.[id];
+        const answer = data.vantande ? data.vantande[id] : saved;
+        if (partial) state.rabbits[id] = pickEntry(partial);
+        else if (answer) state.rabbits[id] = pickEntry(formEntry(answer));
+      };
+      for (const r of waiting) restore(r.individual_id, r.svar);
+      for (const r of view.rabbits)
+        if (r.state === "att_valja" && (r.svar || r.kopt))
+          restore(r.id, r.svar);
+    }
+    return state;
   } catch {
     return emptyState();
   }
+}
+
+function formEntry(raw: unknown) {
+  const b: Record<string, unknown> = isObj(raw) ? raw : {};
+  return {
+    val: b.val,
+    vikt:
+      b.val === "kvar" && typeof b.vikt === "number" ? kgText(b.vikt) : b.vikt,
+    ej_vagd: b.val === "kvar" ? b.ej_vagd : null,
+    hull: b.val === "kvar" ? b.hull : null,
+    dod: b.val === "dod" ? b.dod : null,
+    sald: b.val === "sald" ? b.sald : null,
+  };
 }
 
 // The body shape (a draft the server wrote after Dra tillbaka, or
@@ -1063,18 +1205,7 @@ function fromShape(data: Partial<DraftData>): FormState {
   for (const [id, raw] of Object.entries(
     isObj(data.rabbits) ? data.rabbits : {},
   )) {
-    const b: Record<string, unknown> = isObj(raw) ? raw : {};
-    rabbits[id] = {
-      val: b.val,
-      vikt:
-        b.val === "kvar" && typeof b.vikt === "number"
-          ? kgText(b.vikt)
-          : b.vikt,
-      ej_vagd: b.val === "kvar" ? b.ej_vagd : null,
-      hull: b.val === "kvar" ? b.hull : null,
-      dod: b.val === "dod" ? b.dod : null,
-      sald: b.val === "sald" ? b.sald : null,
-    };
+    rabbits[id] = formEntry(raw);
   }
   const diseases: Record<string, unknown> = {};
   for (const [d, v] of Object.entries(
@@ -1139,13 +1270,16 @@ export const fmtTime = (iso: string): string =>
     .format(new Date(iso))
     .replace(":", ".");
 
-export function ageText(r: RabbitView, year: number): string | null {
+export function ageText(
+  r: { birth_date?: string | null },
+  year: number,
+): string | null {
   if (!r.birth_date) return null;
   const years = year - Number(r.birth_date.slice(0, 4));
   return years < 1 ? "född " + r.birth_date.slice(0, 4) : `${years} år`;
 }
 
-export const sexText = (r: RabbitView) =>
+export const sexText = (r: Pick<RabbitView, "sex">) =>
   r.sex === "female" ? "Hona" : r.sex === "male" ? "Hane" : "Okänt kön";
 
 // Calendar date of a timestamp in Stockholm, "YYYY-MM-DD".

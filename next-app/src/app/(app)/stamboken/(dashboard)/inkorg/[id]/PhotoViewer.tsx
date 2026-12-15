@@ -374,19 +374,22 @@ export function PhotoViewer({
     }
   };
 
+  // A certificate or a bevis shows its buyer and seller: never in the picture Tyck till takes.
   const canvas = (
-    <canvas
-      ref={canvasRef}
-      style={{ filter: `contrast(${contrast}%)` }}
-      role="img"
-      aria-label={
-        onRotate
-          ? image
-            ? "Originalet"
-            : "Fotot hämtas"
-          : t(image ? "queueDetail.original" : "queueDetail.loading")
-      }
-    />
+    <span data-tyck-till="dolj" style={{ display: "block" }}>
+      <canvas
+        ref={canvasRef}
+        style={{ filter: `contrast(${contrast}%)` }}
+        role="img"
+        aria-label={
+          onRotate
+            ? image
+              ? "Originalet"
+              : "Fotot hämtas"
+            : t(image ? "queueDetail.original" : "queueDetail.loading")
+        }
+      />
+    </span>
   );
 
   if (!onRotate)

@@ -9,15 +9,18 @@ import {
   DialogTitle,
   IconButton,
   TextField,
+  createFilterOptions,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import type { ActionResult } from "../inkorg/actions";
-import type { Father, Litter, LitterBody } from "./lib";
-import { fmtDate, wordForm } from "./lib";
+import type { Father, Litter, LitterBody, MissingParentBody } from "./lib";
+import { fmtDate, parentLabel, wordForm } from "./lib";
 import { reportError } from "./reportError";
+import { MISSING_RABBIT } from "./AddRabbit";
 import styles from "./arsrapport.module.css";
+import herdStyles from "../min-besattning/min-besattning.module.css";
 
 type Saved = { id: number; litters: Litter[] };
 type Counts = { litter_size?: number; litter_size6w: number | null };
@@ -29,6 +32,7 @@ const SAME_HINT =
 const SIX_WEEKS_HINT =
   "Lämna tomt om kullen är yngre än 6 veckor, så räknar vi alla som levande tills du ändrar.";
 const FETCH_FAILED = "Det gick inte att nå servern. Försök igen.";
+const filterFathers = createFilterOptions<Father>({ trim: true });
 
 function useList(load: () => Promise<ActionResult<Father[]>>, what: string) {
   const [list, setList] = React.useState<
@@ -56,7 +60,7 @@ function useList(load: () => Promise<ActionResult<Father[]>>, what: string) {
       cancelled = true;
     };
   }, [list, what]);
-  return [list, () => setList(null)] as const;
+  return [list, setList] as const;
 }
 
 const toInt = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : null);
@@ -66,7 +70,11 @@ interface Props {
   year: number;
   // the herd's does in the year, also those sold or dead since, and the genebank's males
   loadMothers: () => Promise<ActionResult<{ honor: Father[] }>>;
-  loadFathers: () => Promise<ActionResult<{ hanar: Father[] }>>;
+  loadFathers: (number?: string) => Promise<ActionResult<{ hanar: Father[] }>>;
+  reportParent?: (
+    body: MissingParentBody,
+  ) => Promise<ActionResult<{ id: number }>>;
+  onAddMissing?: () => void; // opens "Lägg till en kanin som saknas"
   litters: Litter[]; // the year's litters: the one `samma_kull` names
   add: (body: LitterBody) => Promise<ActionResult<Saved>>;
   change: (id: number, body: Counts) => Promise<ActionResult<Saved>>;
@@ -74,10 +82,126 @@ interface Props {
   onClose: () => void;
 }
 
+const parentReasons = [
+  ["kop_syns_inte", "Jag har anmält köpet, men föräldern syns inte i listan"],
+  ["finns_inte", "Föräldern finns inte i Stamboken och jag har inget intyg"],
+  ["annat", "Annat"],
+] as const;
+
+function MissingParentForm({
+  onAddMissing,
+  send,
+  busy,
+}: Pick<Props, "onAddMissing"> & {
+  send: (body: MissingParentBody) => void;
+  busy: boolean;
+}) {
+  const [reason, setReason] = React.useState<MissingParentBody["reason"] | "">(
+    "",
+  );
+  const [error, setError] = React.useState("");
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const number = String(fields.get("number")).trim();
+    const text = String(fields.get("text")).trim();
+    if (!reason) return setError("Välj varför.");
+    if (reason === "annat" && !text)
+      return setError("Skriv ett meddelande när du väljer Annat.");
+    if (!number) return setError("Skriv förälderns nummer.");
+    send({ number, reason, text });
+  };
+  const action = (label: string, open?: () => void) =>
+    open ? (
+      <button
+        type="button"
+        className="sb-btn sb-btn-secondary sb-btn-sm"
+        onClick={open}
+        disabled={busy}
+      >
+        {label}
+      </button>
+    ) : (
+      label
+    );
+  return (
+    <>
+      <div>
+        <p>
+          Saknas föräldern i listan? Lägg först till den i Stamboken: tryck{" "}
+          {action(MISSING_RABBIT, onAddMissing)} och skriv numret från intyget.
+        </p>
+        <p>
+          Går inget av det, skriv till genbanksansvarig här. Rapporten kan
+          skickas in utan kullen.
+        </p>
+      </div>
+      <form
+        className={styles.detail}
+        noValidate
+        onChange={() => setError("")}
+        onSubmit={submit}
+      >
+        <label className={styles.label}>
+          Förälderns nummer
+          <input
+            className={styles.field}
+            style={{ width: "100%" }}
+            name="number"
+            required
+            maxLength={32}
+          />
+        </label>
+        <fieldset className={styles.choiceSet}>
+          <legend>Varför hittar du inte föräldern?</legend>
+          {parentReasons.map(([value, label]) => (
+            <label key={value} className={styles.choice}>
+              <input
+                type="radio"
+                name="reason"
+                value={value}
+                required
+                checked={reason === value}
+                onChange={() => setReason(value)}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
+        <label className={styles.label}>
+          Meddelande till genbanksansvarig
+          {reason !== "annat" && " (frivilligt)"}
+          <input
+            className={styles.field}
+            style={{ width: "100%" }}
+            name="text"
+            required={reason === "annat"}
+            maxLength={300}
+          />
+        </label>
+        {error && (
+          <p className={styles.errorText} role="alert">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          disabled={busy}
+        >
+          Skicka till genbanksansvarig
+        </button>
+      </form>
+    </>
+  );
+}
+
 function Body({
   year,
   loadMothers,
   loadFathers,
+  reportParent,
+  onAddMissing,
   litters,
   add,
   change,
@@ -88,27 +212,65 @@ function Body({
   const mobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [mother, setMother] = React.useState("");
   const [father, setFather] = React.useState<Father | null>(null);
+  const [fatherText, setFatherText] = React.useState("");
+  const [unmatchedNumbers, setUnmatchedNumbers] = React.useState<string[]>([]);
+  const [lookupFailed, setLookupFailed] = React.useState(false);
+  const [showMissingParent, setShowMissingParent] = React.useState(false);
   const [born, setBorn] = React.useState("");
   const [size, setSize] = React.useState("");
   const [size6w, setSize6w] = React.useState("");
   const [tried, setTried] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
+  const [busy, setBusy] = React.useState<"litter" | "message" | null>(null);
   const [error, setError] = React.useState<React.ReactNode>(null);
   const [same, setSame] = React.useState<number | null>(null); // samma_kull: the existing litter
-  const [saved, setSaved] = React.useState(false);
-  const [mothers, retryMothers] = useList(
+  const [receipt, setReceipt] = React.useState<string | null>(null);
+  const [mothers, setMothers] = useList(
     () => loadMothers().then((r) => (r.ok ? { ...r, data: r.data.honor } : r)),
     "Honorna",
   );
-  const [fathers, retryFathers] = useList(
+  const [fathers, setFathers] = useList(
     () => loadFathers().then((r) => (r.ok ? { ...r, data: r.data.hanar } : r)),
     "Hanarna",
   );
+  const number = fatherText.toUpperCase();
+  const needsLookup =
+    Array.isArray(fathers) &&
+    /^[A-Za-z]+\d*-\d+[A-Za-z]?$/.test(fatherText) &&
+    !fathers.some((f) => f.number === number) &&
+    !unmatchedNumbers.includes(number);
+  React.useEffect(() => {
+    if (!needsLookup || lookupFailed) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await loadFathers(fatherText);
+        if (!active) return;
+        if (!result.ok) {
+          setLookupFailed(true);
+          return;
+        }
+        const [match] = result.data.hanar;
+        if (match)
+          setFathers((list) => (Array.isArray(list) ? [...list, match] : list));
+        else setUnmatchedNumbers((previous) => [...previous, number]);
+      } catch {
+        if (active) setLookupFailed(true);
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [fatherText, number, needsLookup, lookupFailed, loadFathers, setFathers]);
 
   const born6 = size6w.trim() === "" ? null : toInt(size6w);
   const total = toInt(size);
+  const eligibleMothers = Array.isArray(mothers)
+    ? mothers.filter((m) => !born || !m.death_date || m.death_date >= born)
+    : [];
+  const selectedMother = eligibleMothers.find((m) => String(m.id) === mother);
   const problem =
-    (!mother && "Välj modern.") ||
+    (!selectedMother && "Välj modern.") ||
     (!father && "Välj fadern.") ||
     (!born && "Ange födelsedatum.") ||
     (born && (born < `${year}-01-01` || born > `${year}-12-31`)
@@ -126,18 +288,39 @@ function Body({
   const done = (data: Saved) => {
     onSaved(data.litters);
     setSame(null);
-    setSaved(true);
+    setReceipt(SAVED_NOTE);
+  };
+
+  const sendMissingParent = async (body: MissingParentBody) => {
+    if (!reportParent || busy) return;
+    setBusy("message");
+    setTried(false);
+    setError(null);
+    try {
+      const result = await reportParent(body);
+      if (result.ok) {
+        setReceipt(
+          "Genbanksansvarig har fått ditt meddelande. Du kan skicka rapporten utan kullen.",
+        );
+      } else {
+        setError(reportError("Meddelandet", "skickas", result.problem));
+      }
+    } catch {
+      setError(FETCH_FAILED);
+    } finally {
+      setBusy(null);
+    }
   };
 
   const save = async () => {
     setTried(true);
     setError(null);
     if (problem || busy) return;
-    setBusy(true);
+    setBusy("litter");
     let res;
     try {
       res = await add({
-        mother_id: Number(mother),
+        mother_id: selectedMother!.id,
         father_id: father!.id,
         birth_date: born,
         litter_size: total!,
@@ -146,7 +329,7 @@ function Body({
     } catch {
       return setError(FETCH_FAILED); // what was typed stays
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
     if (res.ok) return done(res.data);
     const p = res.problem;
@@ -157,7 +340,7 @@ function Body({
 
   const changeExisting = async () => {
     if (same === null || busy) return;
-    setBusy(true);
+    setBusy("litter");
     setError(null);
     let res;
     try {
@@ -168,7 +351,7 @@ function Body({
     } catch {
       return setError(FETCH_FAILED); // the question stays, so "Ja, ändra den befintliga kullen" can be tried again
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
     if (res.ok) return done(res.data);
     setSame(null);
@@ -176,11 +359,6 @@ function Body({
   };
 
   const existing = same !== null ? litters.find((l) => l.id === same) : null;
-  const motherNumber = Array.isArray(mothers)
-    ? mothers.find((m) => String(m.id) === mother)?.number
-    : undefined;
-  const fatherLabel = (f: Father) =>
-    f.name ? `${f.number} – ${f.name}` : f.number;
 
   return (
     <Dialog
@@ -202,12 +380,12 @@ function Body({
         </IconButton>
       </DialogTitle>
       <DialogContent dividers={mobile} className={styles.detail}>
-        {saved ? (
-          <p role="status">{SAVED_NOTE}</p>
+        {receipt ? (
+          <p role="status">{receipt}</p>
         ) : same !== null ? (
           <>
             <p role="alert">
-              Det finns redan en kull efter {motherNumber}
+              Det finns redan en kull efter {selectedMother?.number}
               {existing ? ` född ${fmtDate(existing.birth_date)}` : ""}. Är det
               samma kull?
             </p>
@@ -220,15 +398,15 @@ function Body({
               <select
                 className={styles.field}
                 style={{ width: "100%" }}
-                value={mother}
+                value={selectedMother?.id ?? ""}
                 onChange={(e) => setMother(e.target.value)}
               >
                 <option value="">
                   {mothers === null ? "Hämtar honor …" : "Välj modern"}
                 </option>
-                {(Array.isArray(mothers) ? mothers : []).map((m) => (
+                {eligibleMothers.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name ? `${m.number} – ${m.name}` : m.number}
+                    {parentLabel(m)}
                   </option>
                 ))}
               </select>
@@ -239,7 +417,7 @@ function Body({
                 <button
                   type="button"
                   className="sb-btn sb-btn-secondary sb-btn-sm"
-                  onClick={retryMothers}
+                  onClick={() => setMothers(null)}
                 >
                   Försök igen
                 </button>
@@ -249,11 +427,22 @@ function Body({
               options={Array.isArray(fathers) ? fathers : []}
               value={father}
               onChange={(_, f) => setFather(f)}
-              getOptionLabel={fatherLabel}
+              onInputChange={(_, text, reason) => {
+                setFatherText(reason === "input" ? text.trim() : "");
+                setLookupFailed(false);
+              }}
+              filterOptions={filterFathers}
+              getOptionLabel={parentLabel}
               isOptionEqualToValue={(a, b) => a.id === b.id}
               loading={fathers === null}
               loadingText="Hämtar hanar …"
-              noOptionsText="Ingen hane matchar"
+              noOptionsText={
+                !needsLookup
+                  ? "Ingen hane matchar"
+                  : lookupFailed
+                    ? "Det gick inte att söka. Skriv numret igen."
+                    : "Söker …"
+              }
               renderInput={(params) => <TextField {...params} label="Far" />}
             />
             {fathers && !Array.isArray(fathers) && (
@@ -262,11 +451,31 @@ function Body({
                 <button
                   type="button"
                   className="sb-btn sb-btn-secondary sb-btn-sm"
-                  onClick={retryFathers}
+                  onClick={() => setFathers(null)}
                 >
                   Försök igen
                 </button>
               </p>
+            )}
+            {reportParent && (
+              <>
+                <button
+                  type="button"
+                  className={`sb-link ${herdStyles["mb-todo-link"]}`}
+                  aria-expanded={showMissingParent}
+                  disabled={!!busy}
+                  onClick={() => setShowMissingParent(!showMissingParent)}
+                >
+                  Hittar du inte modern eller fadern?
+                </button>
+                {showMissingParent && (
+                  <MissingParentForm
+                    onAddMissing={onAddMissing}
+                    send={sendMissingParent}
+                    busy={!!busy}
+                  />
+                )}
+              </>
             )}
             <div className={styles.grid2}>
               <label className={styles.label}>
@@ -308,7 +517,7 @@ function Body({
             </p>
           </>
         )}
-        {tried && problem && same === null && !saved && (
+        {tried && problem && same === null && !receipt && (
           <p className={styles.errorText} role="alert">
             {problem}
           </p>
@@ -328,7 +537,7 @@ function Body({
           "& > *": mobile ? { width: "100%", ml: "0 !important" } : {},
         }}
       >
-        {saved ? (
+        {receipt ? (
           <button
             type="button"
             className={`sb-btn ${styles.btn}`}
@@ -348,7 +557,7 @@ function Body({
             <button
               type="button"
               className={`sb-btn ${styles.btn}`}
-              disabled={busy}
+              disabled={!!busy}
               onClick={changeExisting}
             >
               Ja, ändra den befintliga kullen
@@ -366,10 +575,10 @@ function Body({
             <button
               type="button"
               className={`sb-btn ${styles.btn}`}
-              disabled={busy}
+              disabled={!!busy}
               onClick={save}
             >
-              {busy ? "Sparar…" : "Spara kullen"}
+              {busy === "litter" ? "Sparar…" : "Spara kullen"}
             </button>
           </>
         )}

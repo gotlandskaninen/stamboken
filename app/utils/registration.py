@@ -12,6 +12,7 @@ from peewee import DataError, DoesNotExist, IntegrityError, fn
 import utils.data_access as da
 from utils.database import (
     DATABASE,
+    GENEBANK_MIXED_CODE,
     Breeding,
     Bunny,
     Color,
@@ -21,6 +22,7 @@ from utils.database import (
     lock_individuals,
     not_voided,
 )
+from utils.genebank_rule import genebank_refusal
 from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE, sold_before_certificate
 from utils.individual_commands import (
     estimated_mating,
@@ -349,8 +351,8 @@ def _no_rights_to_mother():
     return RosterActionError(403, "Forbidden", "Du får inte registrera kaniner i den här kullen.", field="mother")
 
 
-def new_litter_refusal(herd, father, birth_date, may):
-    """Raises the refusal of a new litter born in `herd` (the mother's) to `father`."""
+def new_litter_refusal(herd, mother, father, birth_date, may):
+    """Raises the refusal of a new litter born in `herd` (the mother's) to `mother` and `father`."""
     if herd is None or not may(herd):  # a mother whose latest herd event left her in no herd
         raise _no_rights_to_mother()
     # Any registered buck of the genebank may be the father, alive or not (as for "Ny parning").
@@ -358,7 +360,15 @@ def new_litter_refusal(herd, father, birth_date, may):
         raise RosterActionError(
             400, "Bad Request", "Fadern måste vara registrerad i samma genbank som modern.", field="father"
         )
+    _require_same_genebank(herd, mother, father)
     _require_age(birth_date)
+
+
+def _require_same_genebank(herd, mother, father):
+    """The genebank rule (#484), for every role; the database holds it too."""
+    if text := genebank_refusal(herd, mother, father):
+        field = "mother" if text.startswith("Modern") else "father"
+        raise RosterActionError(409, "Conflict", text, field=field, code=GENEBANK_MIXED_CODE)
 
 
 def _require_age(birth_date):
@@ -429,7 +439,7 @@ def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
         return existing, None
 
     herd = mother.current_herd
-    new_litter_refusal(herd, father, birth_date, may)
+    new_litter_refusal(herd, mother, father, birth_date, may)
     if litter_size is None or litter_size < 1:
         raise RosterActionError(400, "Bad Request", "Ange antal födda (minst 1).", field="litter_size")
     # The report's member may leave the count empty: it is the count born, preliminary, as in "Lägg till kull"
@@ -462,6 +472,7 @@ def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
         father=father,
         litter_size=litter_size,
         exclude_breeding_id=mating.id if mating is not None else None,
+        new_litter=True,
     )
     if errors:
         raise RosterActionError(400, "Bad Request", " ".join(errors))
@@ -494,6 +505,7 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     mother_now, father_now = Individual.get_by_id(mother.id), Individual.get_by_id(father.id)
     if mother_now.voided or father_now.voided or mother_now.current_herd.id != herd.id:
         raise RosterActionError(409, "Conflict", "Mor eller far ändrades samtidigt. Försök igen.")
+    _require_same_genebank(herd, mother_now, father_now)
     # _plan_new_litter looked before any lock: a litter of the mother's (26-day rule) or a parent may have changed,
     # and a litter of hers registered meanwhile moves an estimated mating
     breed_date = breed_date or estimated_mating(mother.id, birth_date)
@@ -504,6 +516,7 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
         father=father_now,
         litter_size=litter_size,
         exclude_breeding_id=mating.id if mating is not None else None,
+        new_litter=True,
     )
     if errors:
         raise RosterActionError(400, "Bad Request", " ".join(errors))

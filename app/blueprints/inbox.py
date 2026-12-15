@@ -1342,7 +1342,12 @@ def transfer(item_id, document_id):
                 operation = uuid.uuid4()
                 event = {"kind": "TRANSFER", "date": date, "herd": herd}
                 (row,) = correct_herd_tracking(
-                    individual, user, operation, [], [event if buyer is None else {**event, "buyer": buyer}]
+                    individual,
+                    user,
+                    operation,
+                    [],
+                    [event if buyer is None else {**event, "buyer": buyer}],
+                    notify=True,
                 )
                 grant.trace(operation)
             else:
@@ -1351,7 +1356,7 @@ def transfer(item_id, document_id):
                     raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
                 if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer):
                     raise _Refused(problem(400, "Ogiltig försäljning", error))
-                record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant)
+                record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant, notify=True)
                 row = current_holder_row(individual.id)
             if placeholder:  # the bevis exists: the placeholder never replaces what the sale had
                 now = HerdTracking.select(HerdTracking.no_proof_reason).where(HerdTracking.id == row.id).scalar()

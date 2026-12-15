@@ -30,6 +30,9 @@ def create_breeding():
 
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
+        if "problem_status" in result:
+            extra = {"code": result["code"]} if "code" in result else {}
+            return problem(result["problem_status"], result["title"], msg, **extra)
         if msg == "Forbidden":
             code = 403
         elif "already registered" in msg.lower():
@@ -82,7 +85,8 @@ def update_breeding_v2(breeding_id):
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
         if "problem_status" in result:
-            return problem(result["problem_status"], result["title"], msg, rows=result.get("rows", []))
+            extra = {"code": result["code"]} if "code" in result else {}
+            return problem(result["problem_status"], result["title"], msg, rows=result.get("rows", []), **extra)
         code = 403 if msg == "Forbidden" else 400
         return problem(code, "Update failed", msg)
 
@@ -193,7 +197,7 @@ def register_birth_v2(breeding_id):
         return problem(400, "Bad Request", "litter_number must be an integer")
 
     form["id"] = breeding_id
-    result = da.register_birth(form, user_uuid, litter_number=litter_number)
+    result = da.register_birth(form, user_uuid, litter_number=litter_number, new_litter=True)
 
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")

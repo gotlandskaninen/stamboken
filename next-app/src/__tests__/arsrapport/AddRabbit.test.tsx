@@ -12,7 +12,7 @@ import {
   within,
 } from "@testing-library/react";
 
-// "Lägg till kanin från intyget" (4b Task 4): the shared registration form in the report's wrapper.
+// The shared registration form in the report's wrapper.
 vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/rabbitActions", () => ({
   uploadPhoto: vi.fn(),
   registerRabbit: vi.fn(),
@@ -32,6 +32,7 @@ import {
   PHOTO_FIRST,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit";
 import { prepare } from "@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare";
+import { initialCertForm } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 import {
   findRabbit,
   getFormSetup,
@@ -100,9 +101,19 @@ function sparaAsksForPhoto(text: string | null = PHOTO_FIRST) {
 const uploaded = (item_id: number) =>
   ({ ok: true, data: { item_id, document_id: item_id + 100 } }) as const;
 
-function open(onClose = vi.fn(), env?: "demo" | "prod") {
+function open(
+  onClose = vi.fn(),
+  env?: "demo" | "prod",
+  initialNumber?: string,
+) {
   render(
-    <AddRabbitDialog herd="G9001" year={2025} env={env} onClose={onClose} />,
+    <AddRabbitDialog
+      herd="G9001"
+      year={2025}
+      env={env}
+      initialNumber={initialNumber}
+      onClose={onClose}
+    />,
   );
   return onClose;
 }
@@ -112,8 +123,12 @@ async function closeAll() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 }
 // open, and wait for the form's setup (colours, the actor, a saved draft)
-async function opened(onClose = vi.fn(), env?: "demo" | "prod") {
-  open(onClose, env);
+async function opened(
+  onClose = vi.fn(),
+  env?: "demo" | "prod",
+  initialNumber?: string,
+) {
+  open(onClose, env, initialNumber);
   await waitFor(() => expect(setup).toHaveBeenCalled());
   await act(async () => {});
   return onClose;
@@ -397,17 +412,17 @@ describe("the draft in the browser", () => {
 
   it("is kept on Spara som utkast without the photo, and asks for the photo again", async () => {
     upload.mockResolvedValueOnce(uploaded(7));
-    await opened();
+    await opened(vi.fn(), undefined, "G9001-2511");
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
     type(/^Namn/, "Kulla");
     fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
     fireEvent.click(screen.getByRole("button", { name: "Spara som utkast" }));
-    const stored = localStorage.getItem(KEY)!;
+    const stored = localStorage.getItem(`${KEY}#G9001-2511`)!;
     expect(stored).toContain("Kulla");
     expect(stored).not.toMatch(/item_id|photo|"7"/);
     await closeAll();
-    await opened();
+    await opened(vi.fn(), undefined, "G9001-2511");
     expect(input(/^Namn/)).toHaveValue("Kulla");
     expect(
       screen.getByText(
@@ -415,6 +430,55 @@ describe("the draft in the browser", () => {
       ),
     ).toBeInTheDocument();
     sparaAsksForPhoto();
+  });
+
+  it("restores the first rabbit's draft after saving a second rabbit's draft", async () => {
+    for (const [number, name] of [
+      ["G9001-2511", "Kanel"],
+      ["G9001-2512", "Kardemumma"],
+    ]) {
+      await opened(vi.fn(), undefined, number);
+      type(/^Namn/, name);
+      fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+      fireEvent.click(screen.getByRole("button", { name: "Spara som utkast" }));
+      await closeAll();
+    }
+    await opened(vi.fn(), undefined, "G9001-2511");
+    expect(input(/^Namn/)).toHaveValue("Kanel");
+  });
+
+  it("moves a matching older draft once and discards it under its own number", async () => {
+    const saved_at = Date.now() - 86400000;
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        saved_at,
+        drafts: [
+          {
+            id: 1,
+            form: {
+              ...initialCertForm(null),
+              paper_number: "g9001-2511",
+              name: "Kanel",
+            },
+            where: null,
+          },
+        ],
+      }),
+    );
+    await opened(vi.fn(), undefined, "G9001-2512");
+    expect(input(/^Namn/)).toHaveValue("");
+    await closeAll();
+    await opened(vi.fn(), undefined, "G9001-2511");
+    expect(input(/^Namn/)).toHaveValue("Kanel");
+    expect(localStorage.getItem(KEY)).toBeNull();
+    const numberedKey = `${KEY}#G9001-2511`;
+    expect(JSON.parse(localStorage.getItem(numberedKey)!)).toMatchObject({
+      saved_at,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Släng" }));
+    expect(localStorage.getItem(numberedKey)).toBeNull();
   });
 
   it("is another actor's own: a different code or account does not get it", async () => {
@@ -648,6 +712,27 @@ describe("the lookups", () => {
     fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Kull" }));
     fireEvent.click(screen.getByRole("option", { name: /^Född 2025-05-10/ }));
   };
+
+  it("Kull follows Mor and comes before everything it fills in (#536)", async () => {
+    withLitter({});
+    open();
+    type(/^Mor/, "G9001-2411");
+    const kull = await screen.findByRole("combobox", { name: "Kull" });
+    const fields = [
+      input(/^Mor/),
+      kull,
+      input(/^Far(?!-)/),
+      input(/^Födelsedatum/),
+      input(/^Antal födda/),
+      input(/^Levande i kullen/),
+    ];
+    const tabOrder = [
+      ...screen
+        .getByRole("dialog")
+        .querySelectorAll<HTMLElement>("input, [role=combobox]"),
+    ].filter((el) => fields.includes(el));
+    expect(tabOrder).toEqual(fields);
+  });
 
   it("a preliminary count is asked for, not copied from the litter", async () => {
     withLitter({ preliminary: true });

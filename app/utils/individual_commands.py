@@ -42,6 +42,7 @@ from utils.database import (
     not_voided,
     validate_date,
 )
+from utils.genebank_rule import genebank_mixed, genebank_refusal
 from utils.herd_tracking import (
     BIRTH_DATE_CHANGED_REASON,
     BIRTH_HERD_CHANGED_REASON,
@@ -768,6 +769,7 @@ class TransferIndividual(PolicyCommand):
     buyer_stored: bool = False  # `buyer` was saved earlier (an approved proposal), so it may be read as it was
     corrects_sale: bool = False  # the report corrects its own registered sale the old way (#273)
     month_only: bool = False  # the report's sale dialog gave no day (5.3): the log says so, the date is made up
+    notify: bool = False  # #540: a user's own route tells a buyer whose report is in; a script never does
     apply_rank = 70
     policy_stage = None  # asked in apply, after the measurements are written (IR-52)
 
@@ -805,6 +807,7 @@ class TransferIndividual(PolicyCommand):
             buyer_removed=self.buyer_removed,
             new_sale=not self.corrects_sale,
             buyer_stored=self.buyer_stored,
+            notify=self.notify,
             # the old form cannot ask why there is no bevis (#501): a sale from 2027 says it does not tell
             no_proof_reason="framgar_inte"
             if self.legacy
@@ -815,12 +818,16 @@ class TransferIndividual(PolicyCommand):
         )
 
 
-def record_sale(user, individual_id, herd, date, buyer=None, grant=None, buyer_stored=False):
+def record_sale(
+    user, individual_id, herd, date, buyer=None, grant=None, buyer_stored=False, notify=False, month_only=False
+):
     """A sale under the policy, with the buyer outside the association when given (ADR-0016): the queue's way in."""
     return execute(
         user,
         individual_id,
-        lambda ctx: [TransferIndividual(herd, date, buyer=buyer, buyer_stored=buyer_stored)],
+        lambda ctx: [
+            TransferIndividual(herd, date, buyer=buyer, buyer_stored=buyer_stored, notify=notify, month_only=month_only)
+        ],
         grant=grant,
     )
 
@@ -990,9 +997,13 @@ class MoveToLitter(PolicyCommand):
         known_litter(self.breeding_id)
 
     def check_litter(self, ctx):
-        herd = Breeding.get_by_id(self.breeding_id).breeding_herd_id
+        litter = Breeding.get_by_id(self.breeding_id)
+        herd = litter.breeding_herd_id
         if herd.genebank_id != ctx.stored.origin_herd.genebank_id or not ctx.user.can_edit(herd.herd):
             raise IndividualRefused("Forbidden")
+        # the litter's parents against the rabbit's origin (the rabbit against the litter's herd is the test above)
+        if text := genebank_refusal(ctx.stored.origin_herd, litter.mother, litter.father):
+            raise IndividualRefused(envelope=genebank_mixed(text))
 
     def check_cycle(self, ctx):
         litter = Breeding.get_by_id(self.breeding_id)
@@ -1071,7 +1082,11 @@ class ChangeOriginHerd(PolicyCommand):
                 )
             reason = f"{BIRTH_HERD_CHANGED_REASON}: {require_reason(self.reason)}"
         if Individual.select().where(Individual.breeding_id == ind.breeding_id).count() == 1:
-            self._move_litter(ctx, Breeding.get_by_id(ind.breeding_id), new)
+            litter = Breeding.get_by_id(ind.breeding_id)
+            # the genebank rule (#484): the litter follows with its parents, and the litters the rabbit is a parent of
+            if text := genebank_refusal(new, litter.mother, litter.father, [ind]):
+                raise IndividualRefused(envelope=genebank_mixed(text))
+            self._move_litter(ctx, litter, new)
         replace_birth_row(ind, ctx.user, herd=new, reason=reason)
 
     @staticmethod
@@ -1318,6 +1333,8 @@ class RegisterLitter(PolicyCommand):
         # one text for a father missing and one of another genebank: nothing is told outside the genebank
         if father is None or father.voided or father.origin_herd.genebank_id != herd.genebank_id:
             raise IndividualRefused("Fadern måste vara registrerad i samma genbank som modern.")
+        if text := genebank_refusal(herd, ctx.individual):
+            raise IndividualRefused(envelope=genebank_mixed(text))
 
     def check_dates(self, ctx):
         if self.birth_date > date.today():
@@ -1364,9 +1381,13 @@ class RegisterLitter(PolicyCommand):
             father=Individual.get_by_id(self.father_id),
             litter_size=self.litter_size,
             exclude_breeding_id=self.mating_id,
+            new_litter=True,
         )
         if errors:
-            raise IndividualRefused(" ".join(errors))
+            message = " ".join(errors)
+            if any(isinstance(error, data_access.ParentDeathMessage) for error in errors):
+                raise IndividualRefused(envelope={"status": "error", "message": message, "code": "parent_death"})
+            raise IndividualRefused(message)
 
     def apply(self, ctx):
         preliminary = self.litter_size6w is None

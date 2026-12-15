@@ -664,15 +664,16 @@ class PurchaseNoticeTest(ArsrapportTest):
         item = db.InboxItem.get_by_id(item_id)
         self.assertEqual((item.member_id, item.events.get().user_id), (holder.id, self.owner.id))
 
-    def test_a_notice_without_a_photo_is_told_with_its_first_photo(self):
+    def test_a_notice_without_a_photo_is_told_at_once(self):
+        """#542: the queue hears of a notice without a photo too, once; its photos later tell nobody again."""
         self.login("owner")
         item_id = self.notify().get_json()["id"]
         (item,) = notices()
-        self.assertEqual(self.heard(item), [])  # as before the photo field: nobody hears of a notice without one
-        first = self.upload()
-        self.assertEqual(self.notify_with(first["document_id"], "intyg").get_json()["id"], item_id)
         heard = self.heard(item)
         self.assertIn(self.helper.id, heard)
+        first = self.upload()
+        self.assertEqual(self.notify_with(first["document_id"], "intyg").get_json()["id"], item_id)
+        self.assertEqual(self.heard(item), heard)
         (document,) = item.documents
         self.assertEqual((document.doc_type, document.interpretation_status), ("intyg", "av"))  # not read on a notice
         second = self.upload()

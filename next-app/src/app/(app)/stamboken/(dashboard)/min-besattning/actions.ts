@@ -1052,22 +1052,29 @@ export async function sendSaleRequest(
   );
 }
 
+// `manager`: the queue's answer in the seller's place, also by a genbanksansvarig holding the seller herd (#542)
 export async function approveSaleRequest(
   id: number,
   saleDate: string,
   env: Mode,
+  manager = false,
 ) {
   return saleRequestCall<{ state: string }>(
     `/${id}/godkann`,
-    { method: "POST", body: { sale_date: saleDate } },
+    { method: "POST", body: { sale_date: saleDate, manager } },
     env,
   );
 }
 
-export async function rejectSaleRequest(id: number, reason: string, env: Mode) {
+export async function rejectSaleRequest(
+  id: number,
+  reason: string,
+  env: Mode,
+  manager = false,
+) {
   return saleRequestCall<{ state: string }>(
     `/${id}/avvisa`,
-    { method: "POST", body: { reason } },
+    { method: "POST", body: { reason, manager } },
     env,
   );
 }

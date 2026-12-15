@@ -49,6 +49,7 @@ from utils.database import (
     PublicationConsentChange,
     ReportAccessCode,
     SaleProposal,
+    SaleRequest,
     User,
     Weight,
     YearlyHerdReport,
@@ -114,6 +115,7 @@ from utils.matrikel import (
     AddressValidationError,
     is_anonymized,
     parse_postal_fields,
+    resolve_own_membership,
     set_member_email,
     write_matrikel_audit,
 )
@@ -632,11 +634,19 @@ def _seen_since_year_before(year):
     )
 
 
-def _listed_5_2(herd, last):
+OLDER_YEARS = 8  # #541: the optional part's rabbits are at most this old on 31/12, the rules' age limit
+
+
+def _young_enough(year):
+    """#541: born on 31 December OLDER_YEARS years before `year` or later (a rabbit without a birth date is not)."""
+    return Breeding.birth_date >= date(year - OLDER_YEARS, 12, 31)
+
+
+def _listed_5_2(herd, last, rule=None):
     """
     Spec 5.2's list for `herd` on `last` (31 December), with innehav's filters: H holds the rabbit then, it has a
     certificate (an empty paper number is none), is not voided, and is not dead on `last` by date or by note. It was
-    also seen in the year or the year before (_seen_since_year_before).
+    also seen in the year or the year before (_seen_since_year_before), or meets `rule` in its place (_older_5_2).
     """
     in_herd = HerdTracking.select(HerdTracking.individual).where(HerdTracking.herd == herd.id)
     # Limited to the rabbits that were ever in H before the window function runs, as innehav limits to the genebank.
@@ -652,10 +662,19 @@ def _listed_5_2(herd, last):
             (Individual.certificate.is_null(False) & (Individual.certificate != ""))
             | Individual.digital_certificate.is_null(False),
             Individual.death_date.is_null() | (Individual.death_date > last),
-            _seen_since_year_before(last.year),
+            _seen_since_year_before(last.year) if rule is None else rule,
         )
     )
     return {row["id"] for row in rows.dicts() if _alive_by_note(row, last)}
+
+
+def _older_5_2(herd, last, listed):
+    """
+    #541, the list's optional part: rabbits that pass the list's other filters but were not seen since the year before
+    (not in `listed`, _listed_5_2's set), at most OLDER_YEARS old on `last`. The register does not know whether they
+    live, so the member may answer them but need not.
+    """
+    return _listed_5_2(herd, last, _young_enough(last.year)) - listed
 
 
 def _year_sales(herd, year):
@@ -686,7 +705,9 @@ def report_list(herd, year, report=None):
     latest active TRANSFER into H dated in the year: its date and the seller herd (Task 5).
     """
     last = date(year, 12, 31)
-    ids, written = _listed_5_2(herd, last), {}
+    listed = _listed_5_2(herd, last)
+    older = _older_5_2(herd, last, listed)  # #541: shown apart, answered or not as the member likes
+    ids, written = listed | older, {}
     if report is not None:
         submissions = _submissions(report)
         written = {str(op): submission.data for submission in submissions for op in submission.operation_ids}
@@ -728,6 +749,7 @@ def report_list(herd, year, report=None):
             "state": "att_valja",
             "later": None,
             "kopt": None,
+            "frivillig": rabbit["id"] in older,
         }
     signs = (
         HerdTracking.select(
@@ -815,6 +837,7 @@ def _holds_private(body):
     entries = rabbits.values() if isinstance(rabbits, dict) else ()
     return (
         body.get("matrikel") is not None
+        or _has_private(body.get("vantande"))
         or any(
             isinstance(entry, dict) and isinstance(entry.get("sald"), dict) and entry["sald"].get("kopare") is not None
             for entry in entries
@@ -979,6 +1002,16 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
         draft = _draft(herd, round_)
         report = current_report(herd, round_)
         listed = report_list(herd, round_.report_year, report)
+        # As for ordinary rabbits, the form copy can hold a partly typed weight or death date.
+        waiting_keys = set()
+        for copy in (stored, stored.get("form") or {}):
+            if "vantande" in copy:
+                _waiting_choices(copy["vantande"])
+                waiting_keys.update(copy["vantande"])
+        if waiting_keys:
+            _require_waiting(
+                waiting_keys, _waiting_rabbits(herd, round_.report_year).keys() - {row["id"] for row in listed}
+            )
         choosing = {str(row["id"]) for row in listed if row["state"] == "att_valja"}
         if report is not None and (submissions := _submissions(report)):
             # Skicka also accepts an unchanged submitted entry after a later event.
@@ -1300,9 +1333,65 @@ def _forslag_json(report):
     return [{**row, "sale_date": _iso(row["sale_date"])} for row in query.dicts()]
 
 
+def _waiting_rabbits(herd, year):
+    """Purchases in this year that still await transfer, once per rabbit."""
+    from utils.purchase_notice import open_notices  # pylint: disable=import-outside-toplevel
+
+    sources = {
+        item.ref_data["individual_id"]: {
+            "from": item.ref_data["from_herd"],
+            "source": "anmalan",
+            "sale_date": sale_date,
+        }
+        for item in open_notices([herd.id])
+        if (sale_date := date.fromisoformat(item.ref_data["date"])).year == year
+    }
+    requests = (
+        SaleRequest.select(SaleRequest.individual, Herd.herd, SaleRequest.sale_date)
+        .join(Herd, on=(SaleRequest.from_herd == Herd.id))
+        .where(
+            SaleRequest.to_herd == herd.id,
+            SaleRequest.state == "vantar",
+            SaleRequest.sale_date.between(date(year, 1, 1), date(year, 12, 31)),
+        )
+    )
+    for rabbit, seller, sale_date in requests.tuples():
+        sources[rabbit] = {"from": seller, "source": "begaran", "sale_date": sale_date}
+    if not sources:
+        return {}
+    holder = (
+        latest_ht_per_individual(distinct_on=True).where(HerdTracking.individual.in_(list(sources))).alias("holder")
+    )
+    rows = (
+        Individual.select(
+            Individual.id.alias("individual_id"),
+            Individual.number,
+            Individual.name,
+            Individual.sex,
+            Breeding.birth_date,
+        )
+        .join(holder, JOIN.LEFT_OUTER, on=(holder.c.i_id == Individual.id))
+        .switch(Individual)
+        .join(Breeding, JOIN.LEFT_OUTER, on=(Breeding.id == Individual.breeding))
+        .where(
+            Individual.id.in_(list(sources)),
+            not_voided(),
+            fn.COALESCE(holder.c.herd, Individual.origin_herd) != herd.id,
+        )
+        .order_by(Individual.number)
+    )
+    return {row["individual_id"]: row | sources[row["individual_id"]] for row in rows.dicts()}
+
+
+def _require_waiting(keys, waiting):
+    if set(keys) - {str(rabbit) for rabbit in waiting}:
+        raise _bad("vantande", "Kaninen är inte väntande för besättningen. Ladda om sidan.", code="vantande_andrade")
+
+
 def report_view(herd, round_, access, user):
     """ReportView for the herd and the round's year, as `access` sees it ."""
     import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel  # it imports this module
+    import utils.sale_request as sale_request  # pylint: disable=import-outside-toplevel  # it imports this module
 
     year = round_.report_year
     first, last = date(year, 1, 1), date(year, 12, 31)
@@ -1403,6 +1492,21 @@ def report_view(herd, round_, access, user):
         for sale in dates:
             key = "registered_buyer_date" if sale.voided_at is None else "kept_buyer_date"
             rabbits[sale.individual_id][key] = _iso(sale.herd_tracking_date)
+    notices = purchase_notice.report_notices(herd, round_, access)
+    requests = sale_request.report_requests(herd, year)  # settle registered purchases before listing waiting rabbits
+    report_json = _report_json(report, round_, access, is_open) if report else None
+    submitted = (report_json or {}).get("submitted") or {}
+    data = draft.data if draft else submitted
+    answers = data.get("vantande", submitted.get("vantande", {}))
+    own_answers = data.get("rabbits")
+    for rabbit, row in rabbits.items():
+        key = str(rabbit)
+        if key not in answers or row["state"] != "att_valja":
+            continue
+        own = own_answers.get(key) if isinstance(own_answers, dict) else None
+        sent = (submitted.get("rabbits") or {}).get(key) or {}
+        if not (isinstance(own, dict) and own.get("val")) and not sent.get("val"):
+            row["svar"] = answers[key]
     return {
         "herd": {
             "id": herd.id,
@@ -1425,12 +1529,17 @@ def report_view(herd, round_, access, user):
             for sale, row in zip(_sales_json(report, sales), sales, strict=True)
         ],
         "forslag": _forslag_json(report),
-        "kopanmalningar": purchase_notice.report_notices(herd, round_, access),  # closes the registered ones first
+        "kopanmalningar": notices,
+        "kopbegaranden": requests,
+        "vantande": [
+            {key: value for key, value in row.items() if key not in ("birth_date", "sale_date")}
+            | {"svar": answers.get(str(rabbit))}
+            for rabbit, row in _waiting_rabbits(herd, year).items()
+            if rabbit not in rabbits
+        ],
         "arenden": purchase_notice.report_cases(herd, year),  # after the closing above (S8)
         "herds": [] if access.code else sorted(row.herd for row in others),  # a link sees no other herd
-        "report": {**_report_json(report, round_, access, is_open), "villkor": herd_conditions(herd, round_, report)}
-        if report
-        else None,
+        "report": {**report_json, "villkor": herd_conditions(herd, round_, report)} if report else None,
         "draft": draft_json(draft, user) if draft else None,
         "member_details": member_details(herd, report, access, user),
         "item": {
@@ -1616,9 +1725,9 @@ def _sale_flags(round_, reports):
     """
     The status view's sale flags per herd, from the submitted `reports` (herd id -> report) in three queries: pending
     proposals (5.14), the rabbits a rejection left to choose again, which its submission stores without a choice
-    (FB3), and approved sales on or before 31/12 into a herd whose report does not answer them yet (FB4,
-    _answers_purchase). Each submission holds every rabbit chosen so far, and a rejection's copies the latest, so
-    only the buyer's own choice for the rabbit answers it (P3).
+    (FB3), and the moves into a herd of the round's year whose report does not answer them yet (FB4, #540,
+    _purchases, _answers_purchase). Each submission holds every rabbit chosen so far, and a rejection's copies
+    the latest, so only the buyer's own choice for the rabbit answers it (P3).
     """
     herd_of = {report.id: herd_id for herd_id, report in reports.items()}
     open_ = list(
@@ -1627,20 +1736,9 @@ def _sale_flags(round_, reports):
         )
     )
     waiting = Counter(herd_of[p.report_id] for p in open_ if p.state == "foreslagen")
-    approved = list(
-        SaleProposal.select(
-            SaleProposal.to_herd, SaleProposal.individual, SaleProposal.sale_date, SaleProposal.decided_at
-        )
-        .join(YearlyHerdReport)
-        .where(
-            YearlyHerdReport.round == round_.id,
-            SaleProposal.state == "godkand",
-            SaleProposal.sale_date <= date(round_.report_year, 12, 31),
-            SaleProposal.to_herd.in_(list(reports)),
-        )
-    )
+    purchases = _purchases(round_, reports)
     rejected = {p.report_id for p in open_ if p.state == "avvisad"}
-    wanted = sorted(rejected | {reports[p.to_herd_id].id for p in approved})
+    wanted = sorted(rejected | {reports[p.herd_id].id for p in purchases})
     history = {}  # report id -> [(created_at, rabbits)], in the order written
     for submission in (
         YearlyReportSubmission.select(
@@ -1658,10 +1756,98 @@ def _sale_flags(round_, reports):
         for report_id, rabbits in latest.items()
         if report_id in rejected
     }
-    bought = Counter(
-        p.to_herd_id for p in approved if not _answers_purchase(p, history.get(reports[p.to_herd_id].id, []))
-    )
+    bought = Counter(p.herd_id for p in purchases if not _answers_purchase(p, history.get(reports[p.herd_id].id, [])))
     return waiting, again, bought
+
+
+def _purchases(round_, reports):
+    """
+    #540: the moves into the herds of `reports` that the round's year has: active TRANSFER rows dated in it, but not
+    a rabbit that went on to another herd or was unpromoted since. A sale proposal's approval is one of them.
+    """
+    first, last = date(round_.report_year, 1, 1), date(round_.report_year, 12, 31)
+    rows = list(
+        HerdTracking.select(
+            HerdTracking.id,
+            HerdTracking.herd,
+            HerdTracking.individual,
+            HerdTracking.herd_tracking_date,
+            HerdTracking.created_at,
+            HerdTracking.operation_id,
+        )
+        .join(Individual)
+        .where(
+            HerdTracking.kind == "TRANSFER",
+            HerdTracking.herd.in_(list(reports)),
+            HerdTracking.herd_tracking_date.between(first, last),
+            ht_not_voided(),
+            ~Individual.voided,
+        )
+    )
+    if not rows:
+        return []
+    # a rabbit the report can never list (no certificate, dead by 31/12) has nothing to answer
+    ind = Individual.select(Individual.id, Individual.death_date, Individual.death_note, Breeding.birth_date)
+    ind = ind.join(Breeding, JOIN.LEFT_OUTER, on=(Individual.breeding == Breeding.id)).where(
+        Individual.id.in_({r.individual_id for r in rows}),
+        (Individual.certificate.is_null(False) & (Individual.certificate != ""))
+        | Individual.digital_certificate.is_null(False),
+        Individual.death_date.is_null() | (Individual.death_date > last),
+    )
+    listable = {row["id"] for row in ind.dicts() if _alive_by_note(row, last)}
+    attested = {  # counted at 31/12 already, by the report or by an entry outside it
+        (herd_id, rabbit_id)
+        for herd_id, rabbit_id in HerdTracking.select(HerdTracking.herd, HerdTracking.individual)
+        .where(
+            HerdTracking.kind == "ATTESTATION",
+            HerdTracking.herd_tracking_date == last,
+            HerdTracking.individual.in_([r.individual_id for r in rows]),
+            ht_not_voided(),
+        )
+        .tuples()
+    }
+    rows = [r for r in rows if r.individual_id in listable and (r.herd_id, r.individual_id) not in attested]
+    # a corrected row replaces its voided one in the same operation, through any number of corrections
+    for r in rows:
+        key, seen = (r.individual_id, r.herd_id, r.operation_id), 0
+        while seen < 20:
+            old = (
+                HerdTracking.select(HerdTracking.created_at, HerdTracking.operation_id)
+                .where(
+                    HerdTracking.kind == "TRANSFER",
+                    HerdTracking.individual == key[0],
+                    HerdTracking.herd == key[1],
+                    HerdTracking.voided_operation_id == key[2],
+                )
+                .order_by(HerdTracking.id)
+                .first()
+            )
+            if old is None:
+                break
+            r.created_at = min(r.created_at, old.created_at)
+            key, seen = (key[0], key[1], old.operation_id), seen + 1
+    by_rabbit = {}
+    for move in (
+        HerdTracking.select(HerdTracking.id, HerdTracking.individual, HerdTracking.herd)
+        .where(
+            HerdTracking.individual.in_({r.individual_id for r in rows}),
+            HerdTracking.kind.in_(("BIRTH", "TRANSFER", "CORRECTION")),
+            ht_not_voided(),
+        )
+        .order_by(*ht_order_desc())
+    ):
+        by_rabbit.setdefault(move.individual_id, []).append(move)
+
+    def held(r):
+        """Nothing after `r` in the register's order names another herd (a resale, or a correction into another)."""
+        for move in by_rabbit[r.individual_id]:
+            if move.id == r.id:
+                return True
+            if move.herd_id != r.herd_id:
+                return False
+        return False
+
+    return [r for r in rows if held(r)]
 
 
 def _answers_purchase(purchase, history):
@@ -1680,10 +1866,12 @@ def _answers_purchase(purchase, history):
         if not isinstance(rabbits.get(key), dict) or _entry(key, rabbits[key]) != entry:
             break
         written = at
-    if purchase.decided_at is not None and written <= purchase.decided_at:
+    if written <= purchase.created_at:
         return False
     when = entry.dod or entry.sald
-    return entry.val == "kvar" or partial_date(when["ar"], when["manad"], when["dag"], today()) >= purchase.sale_date
+    return entry.val == "kvar" or partial_date(when["ar"], when["manad"], when["dag"], today()) >= coerce_date(
+        purchase.herd_tracking_date
+    )
 
 
 def _reminder_json(row):
@@ -1703,6 +1891,7 @@ def status_view(round_, genebank_id, with_phone=False):
     import utils.arsrapport_remind as remind  # pylint: disable=import-outside-toplevel  # they import this module
     import utils.member_changes as member_changes  # pylint: disable=import-outside-toplevel  # it imports this module
     import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel
+    import utils.sale_request as sale_request  # pylint: disable=import-outside-toplevel
 
     year, last = round_.report_year, date(round_.report_year, 12, 31)
     in_round = list(
@@ -1733,6 +1922,7 @@ def status_view(round_, genebank_id, with_phone=False):
     unstated = sorted({int(i) for body in data.values() for i in body.get("not_stated") or ()})
     waiting, again, bought = _sale_flags(round_, reports)
     notices = purchase_notice.unsettled([herd.id for herd in herds], year)
+    notices.update(sale_request.waiting_counts([herd.id for herd in herds], year))  # #542: köpbegäran waiting too
     changes = member_changes.status_flags(round_, [herd.id for herd in herds])
     new_accounts = member_changes.self_made_links(herds, round_.start_date)
     extra = {
@@ -1835,6 +2025,7 @@ BODY_KEYS = (
     "revision",
     "reason",
     "rabbits",
+    "vantande",
     "ending_genbank",
     "membership_after_end",
     "health",
@@ -2003,6 +2194,17 @@ def _entries(rabbits):
     return {entry.individual_id: entry for entry in entries if entry is not None}
 
 
+def _waiting_choices(raw):
+    if not isinstance(raw, dict):
+        raise _bad("vantande", "Fältet ska vara ett objekt.")
+    for key, answer in raw.items():
+        if not isinstance(key, str) or not key.isascii() or not key.isdecimal() or len(key) > 10 or key.startswith("0"):
+            raise _bad("vantande", "Ange väntande kaniner med sitt id.")
+        _keys(answer, ENTRY_KEYS, "vantande")
+        if answer.get("val") not in ("kvar", "dod") or answer.get("sald") is not None:
+            raise _bad("vantande", "Välj Finns kvar eller Död för en väntande kanin.")
+
+
 def _diseases(value):
     diseases = {}
     for name, raw in _keys(value or {}, DISEASES, "diseases").items():
@@ -2106,6 +2308,9 @@ def parse_submission(body: dict, *, paper: bool) -> Submission:
         "not_stated": sorted(rabbit for rabbit, entry in rabbits.items() if entry.val == "ej_angiven"),
         "message": _text(body.get("message"), "message") or "",
     }
+    if raw := body.get("vantande", {}):  # absent when empty: a report without waiting rabbits stores as before
+        _waiting_choices(raw)
+        report["vantande"] = {str(rabbit): _draft_entry(entry, False) for rabbit, entry in _entries(raw).items()}
     reason = _text(body.get("reason"), "reason")
     matrikel = None if paper else _matrikel(body, digital=True)
     return Submission(key, revision, reason, rabbits, report, _paper(body) if paper else None, matrikel)
@@ -2600,7 +2805,7 @@ def _kept_contact(herd, round_, entry, claim, sale):
 def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed, paper=False):
     target, day = sale.value[0], sale.date.isoformat()
     if target not in OUTSIDE_GENEBANK_HERDS:
-        return TransferIndividual(target, day)
+        return TransferIndividual(target, day, notify=True)
     buyer = entry.sald["kopare"]
     if removed:
         return TransferIndividual(target, day, buyer_removed=True)
@@ -2665,6 +2870,37 @@ def _waiting_buyers(proposals):
     return [buyer["name"] for buyer in pending if isinstance(buyer.get("name"), str)]
 
 
+def _death_refusal(entry, birth, registered, last, ops, on):
+    rabbit = entry.individual_id
+    if registered:
+        day, precision = registered
+        if entry.dod:  # each part both give is the same: year, then month, then day
+            given = (entry.dod["ar"], entry.dod["manad"], entry.dod["dag"])
+            known = (day.year, day.month, day.day)[:precision]
+            agrees = all(part is None or part == real for part, real in zip(given, known, strict=False))
+        else:
+            agrees = day > last
+        if not agrees:
+            when = death_text(day, precision)
+            text = f"Kaninen är redan registrerad som död {when}. Genbanksansvarig kan rätta det."
+            return _refusal(rabbit, "dodsdatum_registrerat", text)
+    if entry.dod and not _death_possible(entry.dod, birth, on):
+        return _refusal(rabbit, "dodsdatum_ogiltigt")
+    if entry.dod and not registered and (refusal := _lived_after(rabbit, entry.dod, ops, on)):
+        return refusal
+    return None
+
+
+def _check_weight(entry, adult, ending, refusals, warnings):
+    rabbit = entry.individual_id
+    if entry.vikt is not None and not 0 < entry.vikt <= 20:
+        refusals.append(_refusal(rabbit, "vikt_ogiltig"))
+    elif warning := _vikt_ovanlig(rabbit, entry.vikt):
+        warnings.append(warning)
+    if entry.val == "kvar" and adult and entry.vikt is None and not entry.ej_vagd and not ending:
+        refusals.append(_refusal(rabbit, "vikt_saknas"))
+
+
 def check(
     herd, round_, access, report, sub, *, on: date, check_email=True, transfers=None, completion=False
 ) -> tuple[list[Refusal], list[Refusal]]:
@@ -2701,6 +2937,18 @@ def check(
     if access.source != "paper" and sub.report["health"] is None and not kept_null and not ending:
         refusals.append(_refusal(None, "halsa_saknas"))
     rows = {row["id"]: row for row in report_list(herd, year, report)}
+    if not completion and (answers := sub.report.get("vantande")):
+        waiting = _waiting_rabbits(herd, year)
+        _require_waiting(answers, waiting.keys() - rows.keys())
+        for rabbit, entry in _entries(answers).items():
+            birth = waiting[rabbit]["birth_date"]
+            sale_date = waiting[rabbit]["sale_date"]
+            if (dod := entry.dod) and partial_date(dod["ar"], dod["manad"], dod["dag"], on) < sale_date:
+                text = f"Kaninen köptes {sv_date(sale_date)}. Den kan inte ha dött före köpet."
+                refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt", text))
+            elif refusal := _death_refusal(entry, _iso(birth), _registered_death(rabbit, ops), last, ops, on):
+                refusals.append(refusal)
+            _check_weight(entry, birth is None or birth.year < year, ending, refusals, warnings)
     strangers = [rabbit for rabbit in sub.rabbits if rabbit not in rows]
     # a rabbit sold out of the herd in the year (the sale dialog's, or Sälj) leaves the list, not its defect
     eligible = _listed_or_sold(herd, year, rows)
@@ -2717,7 +2965,10 @@ def check(
         entry, before = sub.rabbits.get(rabbit), before_entries.get(rabbit)
         if entry is None:
             if (
-                row["state"] == "att_valja" and not sub.report["ending_genbank"] and not completion
+                row["state"] == "att_valja"
+                and not row["frivillig"]  # #541: the optional part needs no answer
+                and not sub.report["ending_genbank"]
+                and not completion
             ):  # 5.7: an ending genebank needs no choices
                 refusals.append(_refusal(rabbit, "inte_klar"))
             continue
@@ -2757,40 +3008,13 @@ def check(
         # latest life sign does not apply to it (Opus #167); birth and today still do, as the answer is stored.
         told = latest is not None and str(rabbit) in (latest.get("rabbits") or {})
         registered = (entry.dod or (_lived(entry, last, on) and told)) and _registered_death(rabbit, ops)
-        if registered:
-            day, precision = registered
-            if entry.dod:  # each part both give is the same: year, then month, then day
-                given = (entry.dod["ar"], entry.dod["manad"], entry.dod["dag"])
-                known = (day.year, day.month, day.day)[:precision]
-                agrees = all(part is None or part == real for part, real in zip(given, known, strict=False))
-            else:
-                agrees = day > last
-            if not agrees:
-                when = death_text(day, precision)
-                text = f"Kaninen är redan registrerad som död {when}. Genbanksansvarig kan rätta det."
-                refusals.append(_refusal(rabbit, "dodsdatum_registrerat", text))
-                continue
-        if entry.dod and not _death_possible(entry.dod, row["birth_date"], on):
-            refusals.append(_refusal(rabbit, "dodsdatum_ogiltigt"))
-            continue
-        if entry.dod and not registered and (refusal := _lived_after(rabbit, entry.dod, ops, on)):
+        if refusal := _death_refusal(entry, row["birth_date"], registered, last, ops, on):
             refusals.append(refusal)
             continue
         if _lived(entry, last, on) and _holder_on(rabbit, last, ops) != herd.id:  # 5.4 point 1, before the attest
             refusals.append(_refusal(rabbit, "inte_innehavare"))
             continue
-        if entry.vikt is not None and not 0 < entry.vikt <= 20:
-            refusals.append(_refusal(rabbit, "vikt_ogiltig"))
-        elif warning := _vikt_ovanlig(rabbit, entry.vikt):
-            warnings.append(warning)
-        if (
-            entry.val == "kvar"
-            and row["adult"]
-            and entry.vikt is None
-            and not entry.ej_vagd
-            and not sub.report["ending_genbank"]
-        ):
-            refusals.append(_refusal(rabbit, "vikt_saknas"))
+        _check_weight(entry, row["adult"], ending, refusals, warnings)
         want = wanted(entry, row, report, herd, year, on)
         if _keeps(proposals.get(rabbit), before, entry):  # the pending proposal holds the sale
             want = _without_sale(want)
@@ -3725,7 +3949,7 @@ def _written(rabbit, exc):
     return _denied(rabbit, exc.detail if isinstance(exc, HerdTrackingError) else None)
 
 
-def _mail(kind, herd, user, params, ref, *, other_actor_only=False, with_member=False):
+def _mail(kind, herd, user, params, ref, *, other_actor_only=False, with_member=False, dedupe=None):
     """
     Å7–Å9 to the herd's main member, in the caller's transaction; none without an e-mail address. `with_member` puts
     the member in the params, so the receipt's address is resolved for the member it was queued for.
@@ -3740,7 +3964,7 @@ def _mail(kind, herd, user, params, ref, *, other_actor_only=False, with_member=
             ref=ref,
             herd=herd,
             genebank=herd.genebank_id,
-            dedupe_key=f"{kind}:{ref[1]}",
+            dedupe_key=f"{kind}:{dedupe or ref[1]}",
             created_by=user.id,  # None for a link
         )
 
@@ -3870,7 +4094,8 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
         kept = {int(key): claim["kopare_id"] for key, claim in (_kept_claims(draft.data) if draft else {}).items()}
         # Ångra can put a sold rabbit back on the list. Hold it from the completeness check through the receipt.
         listed_or_sold = _listed_or_sold(herd, year, _listed_5_2(herd, last))
-        ids = sorted(listed_or_sold | sub.rabbits.keys() | kept.keys())
+        waiting = {int(key) for key in sub.report.get("vantande", {})} if not completion else set()
+        ids = sorted(listed_or_sold | sub.rabbits.keys() | kept.keys() | waiting)
         items = _lock_items(ids, access.item.id if paper else None, report, kept.values())
         item, pages = _lock_form(access, user, herd) if paper else (None, [])
         _lock_rabbits(ids, items)
@@ -4639,14 +4864,91 @@ def _forsaljning_avvisad(params):
     }
 
 
+def _still_holds(row):
+    """The rabbit is in the row's herd since the row: no active row after it, in the register's order, names another."""
+    later = (
+        HerdTracking.select(HerdTracking.id, HerdTracking.herd)
+        .where(
+            HerdTracking.individual == row.individual_id,
+            HerdTracking.kind.in_(("BIRTH", "TRANSFER", "CORRECTION")),
+            ht_not_voided(),
+        )
+        .order_by(*ht_order_desc())
+    )
+    for other in later:
+        if other.id == row.id:
+            return True
+        if other.herd_id != row.herd_id:
+            return False
+    return False
+
+
 @mail_kind("arsrapport.kop_godkant", priority=1, category="T")
 def _kop_godkant(params):
-    """FB4, to the buyer herd's main member: a sale on or before 31/12 was approved after the buyer's report came in."""
-    proposal = SaleProposal.get_or_none(SaleProposal.id == params["proposal_id"])
-    if proposal is None or proposal.state != "godkand":
+    """
+    FB4/#540, to the buyer herd's main member: a move into the herd dated on or before 31/12 was registered after its
+    report came in. None when the row is voided, the rabbit has moved on or been unpromoted since, the report is no
+    longer the herd's submitted one in an open round, or a mail has gone for a row of the rabbit and report that was
+    voided since (a corrected move). `proposal_id` is a mail queued before #540, built on the approved proposal.
+    """
+    if "proposal_id" in params:
+        proposal = SaleProposal.get_or_none(SaleProposal.id == params["proposal_id"])
+        if proposal is None or proposal.state != "godkand":
+            return None
+        moved = HerdTracking.get_or_none(HerdTracking.id == proposal.herd_tracking_id)
+        if moved is None or moved.voided_at is not None:  # corrected since: the new row has its own mail
+            return None
+        no_day = dayless(proposal.submission.data, proposal.individual_id, "sald")
+        return {"number": proposal.individual.number, "datum": sv_date(proposal.sale_date, month_only=no_day)}
+    row = HerdTracking.get_or_none(HerdTracking.id == params["herd_tracking_id"])
+    if row is None or row.voided_at is not None or row.individual.voided or not _still_holds(row):
         return None
-    no_day = dayless(proposal.submission.data, proposal.individual_id, "sald")
-    return {"number": proposal.individual.number, "datum": sv_date(proposal.sale_date, month_only=no_day)}
+    rabbit = row.individual
+    if rabbit.death_date is not None or rabbit.death_note:  # a death recorded since: nothing to choose
+        return None
+    report = YearlyHerdReport.get_or_none(YearlyHerdReport.id == params["report_id"])
+    if report is None or report.status != "submitted" or not round_open(report.round, report.herd.genebank_id, today()):
+        return None
+    sent = MailMessage.select(MailMessage.params).where(
+        MailMessage.kind == "arsrapport.kop_godkant",
+        MailMessage.status == "sent",
+        MailMessage.params.contains({"individual_id": row.individual_id, "report_id": report.id}),
+    )
+    replaced = {p.params["herd_tracking_id"] for p in sent} - {row.id}
+    if (
+        replaced
+        and HerdTracking.select()
+        .where(HerdTracking.id.in_(replaced), HerdTracking.voided_operation_id == row.operation_id)
+        .exists()
+    ):  # the move this one replaces told the buyer already
+        return None
+    no_day = str(row.operation_id) in month_only([row.operation_id])
+    return {
+        "number": row.individual.number,
+        "datum": sv_date(coerce_date(row.herd_tracking_date), month_only=no_day),
+    }
+
+
+def queue_kop_besked(row, user):
+    """
+    #540: a TRANSFER row (the writer's transaction, only from a user's route) into a herd whose report is in, dated
+    in the round's year, while the round is open. Not when the report is a paper form: it has no link to change it
+    with, and the status view's flag tells the genebank manager. One mail per row; the build skips a repeat of a
+    corrected move. The buyer's report lock is tried, never waited for.
+    """
+    when = coerce_date(row.herd_tracking_date)
+    round_ = YearlyReportRound.get_or_none(YearlyReportRound.report_year == when.year)
+    herd = row.herd
+    if round_ is None:
+        return
+    # Not a waiting lock: the writer holds the rabbit's and the seller's locks already, and a Skicka or a notice holds
+    # this one and waits for those (a deadlock in CI). A Skicka in flight is then missed, and the flag shows it.
+    DB_PROXY.execute_sql("SELECT pg_try_advisory_xact_lock(%s, hashtext(%s))", (_REPORT_LOCK, f"{round_.id}/{herd.id}"))
+    report = current_report(herd, round_)
+    if report is None or report.source == "paper" or not round_open(round_, herd.genebank_id, today()):
+        return
+    params = {"herd_tracking_id": row.id, "individual_id": row.individual_id, "report_id": report.id}
+    _mail("arsrapport.kop_godkant", herd, user, params, ("herd_tracking", row.id), dedupe=f"herd_tracking:{row.id}")
 
 
 def stale_link_retry(key, herd, round_):
@@ -4704,6 +5006,12 @@ def _litter_refused(exc):
     message = exc.envelope.get("message") or "Kullen kan inte sparas."
     if isinstance(exc, SameLitter):
         return ArsrapportError(409, message, code="samma_kull", breeding_id=exc.envelope["breeding_id"])
+    if exc.envelope.get("code") == "parent_death":
+        return ArsrapportError(
+            422,
+            message + " Stämmer inte dödsdatumet? Tryck på ”Hittar du inte modern eller fadern?” "
+            "och skriv det till genbanksansvarig.",
+        )
     if message == "Forbidden":
         return ArsrapportError(403, "Du har inte rätt att ändra kullar i besättningen.")
     if message == "Individual not found":
@@ -4797,6 +5105,77 @@ def add_litter(herd, round_, access, actor, body, *, account):
 
     litter = _litter_write(herd, round_, access, actor, write)
     return {"id": litter.id, "litters": report_litters(herd, round_.report_year)}
+
+
+MISSING_PARENT_REASONS = {
+    "kop_syns_inte": "Jag har anmält köpet, men föräldern syns inte i listan",
+    "finns_inte": "Föräldern finns inte i Stamboken och jag har inget intyg",
+    "annat": "Annat",
+}
+
+
+def report_missing_parent(herd, round_, access, user, *, number, reason, text):
+    """
+    #551, "Hittar du inte modern eller fadern?": the last way out when a litter's parent cannot be chosen, after a
+    purchase notice or a rabbit added from its certificate. A text item in the genebank's queue (the queue's own
+    `meddelande` kind, made by create_upload with no documents), with the number, the reason and the member's text;
+    the report can go in without the litter. One item per number and report year, of any state, and at most five,
+    so the queue gets no flood. Written as the report is, under its lock, while the round is open (`access`).
+    """
+    number = number.strip().upper() if isinstance(number, str) else ""
+    if not number or len(number) > 32:
+        raise ArsrapportError(422, "Skriv förälderns nummer.", field="number")
+    if not isinstance(reason, str) or reason not in MISSING_PARENT_REASONS:
+        raise ArsrapportError(422, "Välj varför.", field="reason")
+    if not isinstance(text, str) or len(text) > 300:
+        raise ArsrapportError(422, "Skriv högst 300 tecken.", field="text")
+    text = text.strip()
+    if reason == "annat" and not text:
+        raise ArsrapportError(422, "Skriv ett meddelande när du väljer Annat.", field="text")
+    year = round_.report_year
+    message = (
+        f"Årsrapport {year}, kull: hittar inte föräldern {number} i Stamboken. Skäl: {MISSING_PARENT_REASONS[reason]}."
+    )
+    if text:
+        message += " " + text
+
+    with DB_PROXY.atomic():
+        round_ = _lock_round(round_)
+        on = require_round_open(herd, round_, access)
+        lock_report(round_, herd)
+        _recheck_access(access, user, herd, on)
+        if access.item is not None:
+            raise ArsrapportError(409, "Pappersrapporten skickar inga sådana ärenden.")
+        existing = list(
+            InboxItem.select(InboxItem.id, InboxItem.ref_data).where(
+                InboxItem.herd == herd,
+                InboxItem.ref_data.contains({inbox.MISSING_PARENT: {"year": year}}),
+            )
+        )
+        for item in existing:
+            if item.ref_data[inbox.MISSING_PARENT]["number"] == number:
+                raise ArsrapportError(
+                    409, f"Du har redan skickat det här till genbanksansvarig (ärende {item.id}).", field="number"
+                )
+        if len(existing) >= 5:
+            raise ArsrapportError(
+                409,
+                "Du har redan skickat fem sådana ärenden för den här rapporten. "
+                "Skriv i rapportens meddelande i stället.",
+            )
+        code = access.code
+        detail = {"via": user.username, "access_code_id": code.id} if code else {}
+        item, _ = inbox.create_upload(
+            None if code else user,
+            herd,
+            message,
+            [],
+            kind="meddelande",
+            ref_data={inbox.MISSING_PARENT: {"number": number, "year": year, "reason": reason}},
+            member=code.member_id if code else resolve_own_membership(user),
+            **detail,
+        )
+    return {"id": item.id}
 
 
 ADDED_KINDS = {"breeding": "arsrapport.ny_kull", "individual": "arsrapport.ny_kanin"}
@@ -4905,15 +5284,9 @@ def change_litter(herd, round_, access, user, breeding_id, body):
     return {"id": litter.id, "litters": report_litters(herd, year)}
 
 
-def report_fathers(herd, year):
-    """
-    The father picker: the herd's genebank's males that lived in `year` or in the longest gestation before it, since
-    a litter of early January was mated in December (id, number, name), for a code session too, which has no use of
-    the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before),
-    born by the year's end and not dead by a death note before the mating's year (_alive_by_note, as on the list).
-    """
-    mated_from = date(year, 1, 1) - timedelta(days=MAX_GESTATION_DAYS)
-    males = (
+def _father_query(herd, year, mated_from):
+    """report_fathers' males: the genebank's, alive in the mating's time and born by the year's end (#551)."""
+    return (
         Individual.select(
             Individual.id, Individual.number, Individual.name, Individual.death_date, Individual.death_note
         )
@@ -4928,20 +5301,39 @@ def report_fathers(herd, year):
             not_voided(),
             Individual.death_date.is_null(True) | (Individual.death_date >= mated_from),
             Breeding.birth_date.is_null(True) | (Breeding.birth_date <= date(year, 12, 31)),
-            _seen_since_year_before(year),
         )
-        .order_by(Individual.number)
     )
+
+
+def report_fathers(herd, year, number=None):
+    """
+    The father picker: the herd's genebank's males that lived in `year` or in the longest gestation before it, since
+    a litter of early January was mated in December (_parent_row), for a code session too, which has no use of
+    the logged-in searches. Nothing else about them. Only males seen since the year before (_seen_since_year_before)
+    or at most OLDER_YEARS old (#541),
+    born by the year's end and not dead by a death note before the mating's year (_alive_by_note, as on the list).
+    With `number`, the one male of that exact number under the same rules, of any age and seen or not (#551): no
+    member is left without a father the register has; an empty or overlong number finds none.
+    """
+    mated_from = date(year, 1, 1) - timedelta(days=MAX_GESTATION_DAYS)
+    males = _father_query(herd, year, mated_from)
+    if number is None:
+        males = males.where(_seen_since_year_before(year) | _young_enough(year)).order_by(Individual.number)
+    elif not number.strip() or len(number) > 32:
+        return []
+    else:
+        males = males.where(Individual.number == number.strip().upper())
     # a note gives the year only: one of the mating's year may have come after it, as a death date of December may
     eve = date(mated_from.year - 1, 12, 31)
-    return [{"id": r["id"], "number": r["number"], "name": r["name"]} for r in males.dicts() if _alive_by_note(r, eve)]
+    return [_parent_row(r) for r in males.dicts() if _alive_by_note(r, eve)]
 
 
 def report_mothers(herd, year):
     """
-    The mother picker, for a code session too: the herd's does at any time in `year` (id, number, name), those sold
+    The mother picker, for a code session too: the herd's does at any time in `year` (_parent_row), those sold
     or dead since included, since a litter of May can be added in the autumn; not a doe that left the herd before
-    the year, nor one not seen since the year before (_seen_since_year_before), born after the year or dead by a
+    the year, nor one neither seen since the year before (_seen_since_year_before) nor at most OLDER_YEARS old (#541),
+    born after the year or dead by a
     death note before it (_alive_by_note, as on the list). The command still checks the doe's holder on the birth
     date.
     """
@@ -4970,13 +5362,27 @@ def report_mothers(herd, year):
             Individual.id.in_(during) | Individual.id.in_(on_first) | untracked,
             Individual.death_date.is_null(True) | (Individual.death_date >= first),
             Breeding.birth_date.is_null(True) | (Breeding.birth_date <= last),
-            _seen_since_year_before(year),
+            _seen_since_year_before(year) | _young_enough(year),  # #541: as the list's optional part
         )
         .order_by(Individual.number)
     )
     # alive on 31 December before: a note of the year itself leaves her a mother in it, as a death date does
     eve = first - timedelta(days=1)
-    return [{"id": r["id"], "number": r["number"], "name": r["name"]} for r in does.dicts() if _alive_by_note(r, eve)]
+    return [_parent_row(r) for r in does.dicts() if _alive_by_note(r, eve)]
+
+
+def _parent_row(row):
+    """
+    A picker's row: id, number, name, and the birth date, so the member sees an old rabbit's age (#541), and the
+    death date, so the dialog leaves out a doe dead before the litter's birth (#551; the command refuses her).
+    """
+    return {
+        "id": row["id"],
+        "number": row["number"],
+        "name": row["name"],
+        "birth_date": _iso(row["birth_date"]),
+        "death_date": _iso(row["death_date"]),
+    }
 
 
 def report_parent(herd, number):

@@ -36,6 +36,11 @@ it("sends a receipt-day signature only when explicitly entered", async () => {
         withdrawReport: vi.fn(),
         reportPurchase: vi.fn(),
         sendPurchasePhotos: vi.fn(),
+        searchPurchaseRabbits: vi
+          .fn()
+          .mockResolvedValue({ ok: true, data: { items: [] } }),
+        findPurchaseRabbit: vi.fn(),
+        requestPurchase: vi.fn(),
         getGenebankHerds: vi.fn(),
       }}
       post={item.id}
