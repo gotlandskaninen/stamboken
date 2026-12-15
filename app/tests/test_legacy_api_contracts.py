@@ -2168,7 +2168,10 @@ class TestManageRoleLegacyCompat(FlaskTest):
         moved = self.herds[0]
         self.assertEqual(moved.id, 1)
         moved.genebank = self.genebanks[1]
-        moved.save()
+        with db.DATABASE.atomic():
+            # herd 1 has litters, which the genebank rule (#484) keeps in their genebank; this test needs only the move
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            moved.save()
         victim = self._victim()
         body = self._manage_role(self.manager, action="add", role="owner", user=victim.id, herd="1")
         self.assertEqual(body["status"], "error")

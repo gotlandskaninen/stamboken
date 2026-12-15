@@ -30,6 +30,9 @@ def create_breeding():
 
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
+        if "problem_status" in result:
+            extra = {"code": result["code"]} if "code" in result else {}
+            return problem(result["problem_status"], result["title"], msg, **extra)
         if msg == "Forbidden":
             code = 403
         elif "already registered" in msg.lower():
@@ -82,7 +85,8 @@ def update_breeding_v2(breeding_id):
     if result.get("status") == "error":
         msg = result.get("message", "Unknown error")
         if "problem_status" in result:
-            return problem(result["problem_status"], result["title"], msg, rows=result.get("rows", []))
+            extra = {"code": result["code"]} if "code" in result else {}
+            return problem(result["problem_status"], result["title"], msg, rows=result.get("rows", []), **extra)
         code = 403 if msg == "Forbidden" else 400
         return problem(code, "Update failed", msg)
 

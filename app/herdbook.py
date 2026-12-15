@@ -557,6 +557,7 @@ LOGIN.login_view = "/api/login/google"
 # Register domain-based Blueprints (ADR-0007)
 from blueprints import register_blueprints  # noqa: E402
 from blueprints.common import check_genebank_manager_access, contact_problem, manager_required, problem  # noqa: E402
+from utils.database import GENEBANK_MIXED_CODE, GenebankMixed  # noqa: E402
 
 register_blueprints(APP)
 
@@ -612,6 +613,18 @@ def rate_limit_exceeded(error):  # pylint: disable=unused-argument
         jsonify({"status": "error", "message": "För många förfrågningar, försök igen om en stund"}),
         429,
     )
+
+
+@APP.errorhandler(GenebankMixed)
+def genebank_mixed_handler(error):
+    """
+    The database's guard against mixing the genebanks (#484) stopped a write the route did not check itself: a 409
+    with the rule's text, not a 500. /api/v2 answers with Problem Details, the rest with the old envelope.
+    """
+    text = str(error)
+    if request.path.startswith("/api/v2/"):
+        return problem(409, "Conflict", text, code=GENEBANK_MIXED_CODE)
+    return jsonify({"status": "error", "message": text, "code": GENEBANK_MIXED_CODE}), 409
 
 
 KINSHIP_LIFETIME = 300
@@ -2109,6 +2122,8 @@ def edit_individual():
             )
         if request.method == "POST":
             retval = da.add_individual(form, session.get("user_id", None))
+    except GenebankMixed:  # the database's guard: a 409 from its handler, not this 500
+        raise
     except Exception as error:
         APP.logger.error("Unexpected error when edit individual: " + str(error))
         return (

@@ -699,12 +699,8 @@ class TestBirthRegistrationDecidesOnTheLockedLitter(DatabaseTest):
             ),
         ):
             with self.subTest(name):
-                litter = db.Breeding.create(
-                    breed_date=date(2022, month, 1),
-                    mother=self.parents[0],
-                    father=self.parents[1],
-                    breeding_herd_id=self.herds[0],
-                )
+                # parents unknown, so the move to M3 is lawful (#484): the manager loses the litter
+                litter = db.Breeding.create(breed_date=date(2022, month, 1), breeding_herd_id=self.herds[0])
 
                 def committed_meanwhile(*args, litter=litter, concurrent=concurrent, **kwargs):
                     db.Breeding.update(**concurrent).where(db.Breeding.id == litter.id).execute()
