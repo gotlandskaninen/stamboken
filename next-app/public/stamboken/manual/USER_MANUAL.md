@@ -224,12 +224,18 @@ Fungerar något inte, eller saknar du något? Klicka **Tyck till**. Fliken **Tyc
 sitter på högra kanten av varje sida. Samma val finns i kontomenyn, i mobilens meny
 och längst ned på sidan.
 
+Du kan tycka till även när en ruta är öppen, till exempel **Lägg till kanin**. I
+mobilen finns **Tyck till** då på en egen rad längst ned i rutan. Det du har skrivit i
+rutan finns kvar när du stänger Tyck till.
+
 1. Välj under **Vad gäller det?**: **Något fungerar inte** eller **Jag önskar något**.
 2. Skriv i rutan **Beskriv med egna ord**.
 3. Vill du visa vad du menar: klicka **Peka på sidan**, tryck på det som är fel och
-   klicka **Använd**. Då tar Stamboken en bild av sidan. Med **Bifoga bild** lägger du
-   till en egen bild. Du kan skicka högst fyra bilder. Bilderna mejlas bara till
-   föreningen och läggs aldrig ut öppet.
+   klicka **Använd**. Då tar Stamboken en bild av sidan, eller av rutan om en är öppen.
+   Det du har fyllt i syns inte i bilden: där står bara "ifyllt". Köparens namn och
+   adress visas som "dolt". Vill du visa vad du skrev, skriv det i texten. Med **Bifoga
+   bild** lägger du till en egen bild. Du kan skicka högst fyra bilder. Bilderna mejlas
+   bara till föreningen och läggs aldrig ut öppet.
 4. Välj under **Vem får läsa det du skriver?**:
    - **Bara föreningen** – de som utvecklar Stamboken läser den.
    - **Alla** – texten läggs ut öppet på GitHub, utan ditt namn. Skriv inte andras

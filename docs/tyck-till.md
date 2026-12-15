@@ -15,6 +15,32 @@ webbplatsen och inloggningssidan får man alltid det utloggade formuläret. Den
 är 44 px bred (minsta tryckyta) och kan i mobilen ligga över en kontroll i
 högerkanten; man rullar då förbi den.
 
+När en dialog är öppen flyttar fliken in i den (`TyckTillTab` följer vilken
+`.MuiDialog-paper` som ligger överst). MUI täcker resten av sidan, döljer den för
+skärmläsare och håller kvar fokus i dialogen, så en högre `z-index` räcker inte.
+Under 1024 px är fliken en egen rad längst ned i dialogen och täcker därför
+ingenting. En ny dialog behöver ingen egen kod så länge den är en MUI `Dialog`.
+
+## Bilden av sidan
+
+"Peka på sidan" tar en bild av sidan, eller av bara den översta dialogen om en är
+öppen. Allt som döljs byts ut i kopian som blir bilden (`captureAround` och
+`hideFilledIn` i `next-app/src/components/tyck-till/pointing.ts`); sidan ändras
+aldrig. Avsändaren ser bilden i formuläret före Skicka.
+
+- **Ifyllda fält** visar bara ordet "ifyllt", oavsett sort: `input`, `textarea`,
+  `contenteditable`, sökfält med förslag och MUI:s datumfält. Ett fält av okänd sort
+  döljs. Tomma fält, kryssrutor, radioknappar och val i listor syns som de är.
+- **`data-tyck-till="dolj"`** på ett element byter innehållet mot "dolt", och det
+  kommer inte heller med i "Pekade på". Använd det där en köpares, säljares eller
+  avsändares namn, adress, telefon eller e-post står som text, och på foton av
+  intyg och försäljningsbevis. På en `canvas` sätts det på elementet runt den, så
+  att rutan behåller sin plats.
+- **`data-tyck-till="ifyllt"`** på en `<select>` döljer valet som ett ifyllt fält.
+  Använd det när valet är en person eller en besättning som köper.
+
+En bild som avsändaren bifogar själv ändras inte.
+
 ## Inställningar
 
 | Miljövariabel | Standard | Vad |
