@@ -1355,12 +1355,8 @@ def correct_herd_tracking(individual, user, operation_id, void_ids, events, reas
                 _set_buyer_sale_date(carried[index], event["date"], born_on(ind))
             written.append(row)
             current.append(row)
-            # #540: only a new move into the herd tells; a changed date or note of a row that told already does not
-            if (
-                notify
-                and event["kind"] == "TRANSFER"
-                and not any(by_id[v].kind == "TRANSFER" and by_id[v].herd_id == row.herd_id for v in void_ids)
-            ):
+            # #540: the mail's build skips a move that replaces one whose mail has gone
+            if notify and event["kind"] == "TRANSFER":
                 _queue_purchase_mail(row, user)
         # Admin only (rolled back). An event's herd is in the origin genebank, but the holder before it may
         # not be: its reason is the row's note.

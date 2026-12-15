@@ -96,20 +96,55 @@ class KopBeskedTest(ArsrapportTest):
         self.assertEqual(mails(), [])
         self.assertEqual(self.flag(), 1)
 
-    def test_correction_mails_a_new_transfer_but_not_a_changed_date(self):
+    def test_correction_mails_a_new_move_and_skips_a_corrected_one_whose_mail_went(self):
         self.reported(self.buyer)
-        row = self.sell(self.a, notify=False)
+        row = self.sell(self.a)
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "arsrapport.kop_godkant").execute()
         event = {"kind": "TRANSFER", "date": SOLD, "herd": self.buyer.herd}
-        new_date = {**event, "date": date(2025, 10, 30)}
-        ht.correct_herd_tracking(self.a, self.manager_user, None, [row.id], [new_date], reason="Fel datum", notify=True)
-        self.assertEqual(
-            mails(), []
-        )  # the row it replaced never told, but a date change into the same herd is no new move
         ht.correct_herd_tracking(self.b, self.manager_user, None, [], [event])  # the script path: notify is off
-        self.assertEqual(mails(), [])
+        self.assertEqual(len(mails()), 1)
+        new = ht.correct_herd_tracking(
+            self.a,
+            self.manager_user,
+            None,
+            [row.id],
+            [{**event, "date": date(2025, 10, 30)}],
+            reason="Fel",
+            notify=True,
+        )
+        self.assertEqual(len(mails()), 2)  # queued, but the first one went for a row since voided
+        self.assertIsNone(mail.MAIL_KINDS["arsrapport.kop_godkant"].build(mails()[1].params))
+        self.assertEqual(mails()[1].ref_id, new[0].id)
         ht.correct_herd_tracking(self.c, self.manager_user, None, [], [event], notify=True)  # a new move in
+        self.assertEqual(len(mails()), 3)
+
+    def test_a_correction_before_the_mail_goes_still_tells(self):
+        self.reported(self.buyer)
+        row = self.sell(self.a)
+        event = {"kind": "TRANSFER", "date": date(2025, 10, 30), "herd": self.buyer.herd}
+        ht.correct_herd_tracking(self.a, self.manager_user, None, [row.id], [event], reason="Fel", notify=True)
+        first, second = mails()
+        self.assertIsNone(mail.MAIL_KINDS[first.kind].build(first.params))
+        self.assertIn("30 oktober 2025", self.text(second))
+
+    def test_a_return_to_the_herd_tells_the_return_date(self):
+        self.reported(self.buyer)
+        self.sell(self.a)
+        self.sell(self.a, when=date(2025, 11, 5), herd="G9001")
+        self.sell(self.a, when=date(2025, 11, 20))
+        first, second = mails()
+        self.assertIsNone(mail.MAIL_KINDS[first.kind].build(first.params))
+        self.assertIn("20 november 2025", self.text(second))
+
+    def test_mail_queued_before_the_change_is_built_on_its_proposal(self):
+        self.assertIsNone(mail.MAIL_KINDS["arsrapport.kop_godkant"].build({"proposal_id": 0}))
+
+    def test_round_closed_or_report_withdrawn_before_sending(self):
+        self.reported(self.buyer)
+        self.sell(self.a)
         (queued,) = mails()
-        self.assertEqual(queued.params["individual_id"], self.c.id)
+        self.at(self.round_.end_date + timedelta(days=1))
+        self.assertIsNone(mail.MAIL_KINDS[queued.kind].build(queued.params))
 
     def test_voided_before_sending_and_moved_on_are_skipped(self):
         self.reported(self.buyer)
