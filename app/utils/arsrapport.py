@@ -112,6 +112,7 @@ from utils.individual_commands import (
     execute,
     litter_father,
     litter_mother_in_herd,
+    mother_outside_herd_at_birth,
     open_mating,
     register_litter,
 )
@@ -1410,7 +1411,7 @@ def _waiting_rabbits_by_herd(herd_ids, year, genebank_id, *, include_earlier=Fal
 
 
 def pending_litters(herd, round_):
-    """The report's saved litters, with the mother's current holder and purchase status."""
+    """Litters ready to finish, including a late purchase whose date the member can submit for correction."""
     pending = PendingLitter.select().where(PendingLitter.herd == herd, PendingLitter.round == round_)
     if not pending.exists():
         return []
@@ -1425,7 +1426,13 @@ def pending_litters(herd, round_):
     )
     rows = (
         pending.select(
-            PendingLitter, Individual, father, fn.COALESCE(holder, Individual.origin_herd).alias("holder_id")
+            PendingLitter,
+            Individual,
+            father,
+            fn.COALESCE(holder, Individual.origin_herd).alias("holder_id"),
+            fn.COALESCE(
+                holder.where(HerdTracking.herd_tracking_date <= PendingLitter.birth_date), Individual.origin_herd
+            ).alias("birth_herd_id"),
         )
         .join(Individual, on=(PendingLitter.mother == Individual.id))
         .join_from(PendingLitter, father, on=(PendingLitter.father == father.id))
@@ -1433,7 +1440,7 @@ def pending_litters(herd, round_):
     )
     litters = []
     for row in rows:
-        if row.holder_id == herd.id and not row.mother.voided:
+        if herd.id in (row.birth_herd_id, row.holder_id) and not row.mother.voided:
             state = "klar"
         else:
             state = "vantar" if row.mother_id in waiting else "inaktuell"
@@ -5210,7 +5217,7 @@ def _lock_pending_litter(herd, round_, pending_id, fields):
         fields["birth_date"],
     ):
         raise ArsrapportError(409, "Föräldrarna eller födelsedatumet stämmer inte med den sparade kullen.")
-    if pending.mother.voided or pending.mother.current_herd.id != herd.id:
+    if pending.mother.voided:
         raise ArsrapportError(409, "Modern finns inte i din besättning.")
     return pending
 
@@ -5220,17 +5227,15 @@ def _save_litter_if_waiting(herd, round_, access, actor, fields, saved):
     mother_id = fields["mother_id"]
     waiting = _waiting_rabbits(herd, round_.report_year, include_earlier=True).get(mother_id)
     if not waiting or waiting["sex"] != "female":
-        if saved is not None and (saved.mother.voided or saved.mother.current_herd.id != herd.id):
+        if saved is not None and saved.mother.voided:
             raise ArsrapportError(409, "Modern finns inte i din besättning.")
         return None
     mother = Individual.get_by_id(mother_id)
-    if saved is None and litter_mother_in_herd(mother, herd, birth):
+    if litter_mother_in_herd(mother, herd, birth):
         return None
     _require_pending_litter_write(herd, round_, access)
     if birth < waiting["sale_date"]:
-        raise ArsrapportError(
-            422, f"Kullen föddes före säljdatumet {sv_date(waiting['sale_date'])}. Då är det säljarens kull."
-        )
+        raise ArsrapportError(422, mother_outside_herd_at_birth(herd.herd, birth))
     father = litter_father(herd, fields["father_id"])
     check_litter_date_and_counts(round_.report_year, birth, fields["litter_size"], fields["litter_size6w"])
     mating = open_mating(herd, mother_id, father.id, birth)
@@ -5370,10 +5375,13 @@ def _pending_litter_case(herd, pending, year, access, actor):
     # register_litter rolled back its locks. Serialize this check and the case with transfers and their undo.
     lock_individuals([pending.mother_id])
     mother = Individual.get_by_id(pending.mother_id)
-    if mother.voided or mother.current_herd.id != herd.id:
+    if mother.voided:
         return ArsrapportError(409, "Modern finns inte i din besättning.")
     if litter_mother_in_herd(mother, herd, pending.birth_date):
         return ArsrapportError(409, "Innehavet har ändrats. Försök slutföra kullen igen.")
+    refusal = mother_outside_herd_at_birth(herd.herd, pending.birth_date)
+    if mother.current_herd != herd:  # no completed purchase to investigate
+        return ArsrapportError(409, refusal)
     birth = sv_date(pending.birth_date)
     sale_date = (
         HerdTracking.select(fn.MIN(HerdTracking.herd_tracking_date))
@@ -5408,9 +5416,8 @@ def _pending_litter_case(herd, pending, year, access, actor):
             "sale_date": _iso(sale_date),
         }
         _report_message(herd, access, actor, message, {inbox.PENDING_LITTER: data})
-    return ArsrapportError(
-        422, f"{mother.name or mother.number} stod inte i din besättning den {birth} enligt Stamboken. {detail}"
-    )
+    # the case exists, so the member is told it, not to register the purchase again
+    return ArsrapportError(422, f"Modern stod inte i {herd.herd} på födelsedagen {birth}. {detail}")
 
 
 ADDED_KINDS = {"breeding": "arsrapport.ny_kull", "individual": "arsrapport.ny_kanin"}

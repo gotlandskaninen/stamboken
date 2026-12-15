@@ -125,14 +125,15 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         data = self._check(breeding_id=litter.id, paper_number="G1-2513").get_json()
         self.assertEqual((data["stamboken_number"], self._kinds(data)), ("G1-2511", ["position", "number_taken"]))
 
-    def test_year_and_prefix_leave_only_paper_is_right(self):
-        litter = self._litter(date(2024, 12, 28), 1)
+    def test_wrong_year_offers_paper_is_right_but_wrong_herd_is_refused(self):
+        litter = self._litter(date(2024, 12, 28), 1, **self._parents())
         self._login()
-        for paper, kind in (("G1-2511", "year"), ("G2-2411", "prefix")):
-            with self.subTest(kind=kind):
-                data = self._check(breeding_id=litter.id, paper_number=paper).get_json()
-                self.assertEqual((self._kinds(data), data["choices"]), ([kind], ["paper_is_right"]))
-                self.assertIsNotNone(data["actions"][0]["text"])
+        data = self._check(breeding_id=litter.id, paper_number="G1-2511").get_json()
+        self.assertEqual((self._kinds(data), data["choices"]), (["year"], ["paper_is_right"]))
+        self.assertIsNotNone(data["actions"][0]["text"])
+        refused = self._check(breeding_id=litter.id, paper_number="G2-2411")
+        self.assertEqual(refused.status_code, 422, refused.get_json())
+        self.assertEqual(refused.get_json()["field"], "paper_number")
 
     def test_number_taken_by_a_voided_rabbit_in_another_litter(self):
         other = self._litter(date(2024, 6, 1), 1)
@@ -285,8 +286,7 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         self.assertEqual((data["status"], self._kinds(data)), ("conflict", ["litter_order"]))
         self.assertEqual(data["conflicts"][0]["holder"]["litter_number"], 1)
 
-    def test_a_mother_without_a_herd_is_refused(self):
-        # Her latest herd-tracking row has no herd: the litter's herd cannot be determined (was a 500).
+    def test_a_later_event_without_a_herd_does_not_change_the_birth_herd(self):
         db.HerdTracking.create(
             individual=self.parents[0],
             herd=None,
@@ -297,9 +297,10 @@ class TestDryRun(NumberCheckMixin, DatabaseTest):
         self.assertIsNone(db.Individual.get_by_id(self.parents[0].id).current_herd)
         self._login()
         litter = {"mother": "G1-1911", "father": "G2-1711", "birth_date": "2025-05-10"}
-        self.assertEqual(self._check(**litter, paper_number="G1-2511").status_code, 403)
+        self.assertEqual(self._check(**litter, paper_number="G1-2511").get_json()["status"], "match")
         body = {**litter, "sex": "female", "color": "bleighe", "litter_size": 5, "litter_size6w": 4}
-        self.assertEqual(self.client.post(CREATE, json={**body, "certificate_type": "digital"}).status_code, 403)
+        paper = {"certificate_type": "paper", "paper_number": "G1-2511", "paper_certificate": "TEST-561"}
+        self.assertEqual(self.client.post(CREATE, json=body | paper).status_code, 201)
 
     def test_a_litter_without_birth_date_leaves_it_out_of_the_message(self):
         litter = db.Breeding.create(

@@ -13,7 +13,7 @@ from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, not_voided
-from utils.individual_commands import mating_elsewhere, open_mating
+from utils.individual_commands import litter_birth_herd, mating_elsewhere, open_mating
 from utils.individual_number_v2 import (
     EXISTING_LITTER_BEFORE_NUMBERED,
     HARD_CEILING,
@@ -36,6 +36,7 @@ from utils.registration import (
     NO_LITTER_NUMBER_REPORT,
     _as_int,
     _no_rights_to_mother,
+    check_registered_litter_herd,
     finish_registration,
     litter_in,
     litter_key,
@@ -43,6 +44,7 @@ from utils.registration import (
     new_litter_refusal,
     paper_outside,
     register_rabbit,
+    require_paper_herd,
     unlisted_individuals,
 )
 from utils.registration_photo import registration_photo
@@ -246,7 +248,7 @@ def number_suggestion(args, may, genebank=None):
         if breeding is not None and not may(breeding.breeding_herd_id):
             raise _no_rights_to_mother()  # the answer for a litter that does not exist, as the registration gives it
         if breeding is None:
-            herd = mother.current_herd
+            herd = litter_birth_herd(mother, birth_date)
             # the herd's right first: nothing of another herd's matings is told to someone without it
             new_litter_refusal(herd, mother, father, birth_date, may)
             mating = open_mating(herd, mother, father, birth_date)
@@ -260,6 +262,7 @@ def number_suggestion(args, may, genebank=None):
     herd = breeding.breeding_herd_id
     if not may(herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
+    check_registered_litter_herd(breeding)
 
     if breeding.litter_number is None:  # a litter added without a certificate: the number it would get now
         if not numbered_by_certificate(breeding):
@@ -346,7 +349,10 @@ def paper_number_check(form, actor, may, genebank=None):
     else:
         mother, father, birth_date = litter_key(form, genebank)
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
-        herd = breeding.breeding_herd_id if breeding is not None else mother.current_herd
+        birth_herd = litter_birth_herd(mother, birth_date)
+        if breeding is None or not may(breeding.breeding_herd_id):
+            require_paper_herd(paper_number, birth_herd, birth_date, may)
+        herd = breeding.breeding_herd_id if breeding is not None else birth_herd
         litter = (
             {"breeding": breeding}
             if breeding is not None
@@ -360,6 +366,9 @@ def paper_number_check(form, actor, may, genebank=None):
         )
     if not may(herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
+    if breeding is not None:
+        check_registered_litter_herd(breeding)
+        require_paper_herd(paper_number, herd, breeding.birth_date)
     return jsonify(number_check(actor, paper_number, paper_certificate=paper_certificate, **litter)), 200
 
 

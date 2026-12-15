@@ -13,6 +13,16 @@ from tests.ht_helpers import _void, ht_row
 from tests.inbox_fixtures import QUALITY
 from tests.test_arsrapport_kopbegaran import BASE, ReportRequestTest
 
+WRONG_HERD = "Modern stod inte i G9001 på födelsedagen {}. Registrera först köpet av modern, med rätt datum."
+SALE_DATE_CASE = (
+    "Modern stod inte i G9001 på födelsedagen 14 maj 2025. "
+    "Säljdatumet behöver rättas, och genbanksansvarig har fått ett ärende om det."
+)
+HOLDING_CASE = (
+    "Modern stod inte i G9001 på födelsedagen 14 maj 2025. "
+    "Genbanksansvarig har fått ett ärende om att kontrollera innehavet."
+)
+
 
 class TestPendingLitters(ReportRequestTest):
     def setUp(self):
@@ -157,6 +167,7 @@ class TestPendingLitters(ReportRequestTest):
     def test_retry_after_approval_registers_the_submitted_litter(self):
         self.pending()
         self.approve()
+        ht_row("TRANSFER", individual=self.a, from_herd=self.h, herd=self.seller, herd_tracking_date=date(2025, 6, 1))
         (father,) = self.rabbits(self.seller, 1, sexes=("male",))
         retry = self.add(father_id=father.id, litter_size=7, litter_size6w=4)
         self.assertEqual(retry.status_code, 201, retry.get_json())
@@ -206,7 +217,7 @@ class TestPendingLitters(ReportRequestTest):
         response = self.add(birth_date="2025-05-13")
         self.assertEqual(
             (response.status_code, response.get_json()["detail"]),
-            (422, "Kullen föddes före säljdatumet 14 maj 2025. Då är det säljarens kull."),
+            (422, WRONG_HERD.format("13 maj 2025")),
         )
 
     def test_waiting_mother_still_requires_valid_father_year_and_counts(self):
@@ -262,6 +273,17 @@ class TestPendingLitters(ReportRequestTest):
         self.assertEqual((retry.status_code, retry.get_json()["detail"]), (409, "Kullen är redan slutförd."))
         self.assertEqual(db.Breeding.select().count(), count + 1)
 
+    def test_finish_after_the_mother_was_sold_on(self):
+        pending = self.pending()
+        self.approve()
+        ht_row("TRANSFER", individual=self.a, from_herd=self.h, herd=self.seller, herd_tracking_date=date(2025, 6, 1))
+        self.assertEqual(self.view()["vantande_kullar"][0]["state"], "klar")
+        result = self.add(pending_id=pending)
+        self.assertEqual(result.status_code, 201, result.get_json())
+        litter = db.Breeding.get_by_id(result.get_json()["id"])
+        self.assertEqual((litter.breeding_herd_id_id, litter.birth_date), (self.h.id, date(2025, 5, 14)))
+        self.assertFalse(db.PendingLitter.select().exists())
+
     def test_finish_requires_the_ready_litter_of_this_herd_and_round(self):
         pending = self.pending()
         self.assertEqual(self.add(pending_id=pending).status_code, 409)
@@ -280,11 +302,7 @@ class TestPendingLitters(ReportRequestTest):
             result = self.add(**fields)
             self.assertEqual(
                 (result.status_code, result.get_json()["detail"]),
-                (
-                    422,
-                    "Kanel stod inte i din besättning den 14 maj 2025 enligt Stamboken. "
-                    "Säljdatumet behöver rättas, och genbanksansvarig har fått ett ärende om det.",
-                ),
+                (422, SALE_DATE_CASE),
             )
             (item,) = db.InboxItem.select().where(db.InboxItem.herd == self.h, db.InboxItem.kind == "meddelande")
             self.assertEqual(item.genebank_id, self.gotland.id)
@@ -345,8 +363,7 @@ class TestPendingLitters(ReportRequestTest):
         )
         self.assertEqual(
             result.get_json()["detail"],
-            "Kanel stod inte i din besättning den 14 maj 2025 enligt Stamboken. "
-            "Genbanksansvarig har fått ett ärende om att kontrollera innehavet.",
+            HOLDING_CASE,
         )
 
     def test_purchase_mail_reads_the_waiting_litter_when_built(self):
@@ -399,7 +416,7 @@ class TestPendingLitters(ReportRequestTest):
         result = self.add(self.paper_query())
         self.assertEqual(
             (result.status_code, result.get_json()["detail"]),
-            (422, "Modern fanns inte i besättningen vid födelsedatumet."),
+            (422, WRONG_HERD.format("14 maj 2025")),
         )
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
         self.assertTrue(db.PendingLitter.get_by_id(pending))

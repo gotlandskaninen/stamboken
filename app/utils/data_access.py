@@ -99,6 +99,7 @@ from utils.individual_commands import IndividualRefused, execute, purge_command_
 from utils.individual_commands import known_color, known_litter, known_origin_herd, known_parent  # isort:skip
 from utils.individual_commands import certified, lock_mother_litters, origin_move_herd_years  # isort:skip
 from utils.individual_commands import count_floor_refusal  # isort:skip
+from utils.individual_commands import litter_birth_herd, litter_mother_in_herd, mother_outside_herd_at_birth  # isort:skip
 from utils.individual_legacy import translate  # isort:skip
 from utils import settings  # isort:skip
 from extensions import session_redis  # isort:skip
@@ -3392,6 +3393,28 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False):
 CHOSEN_NUMBER_TAKEN = "Årets kullnummer har ändrats sedan du valde. Kontrollera svaret och försök igen."
 
 
+def birth_registration_herd(mating, birth_date):
+    """Where the open mating can get its birth: its herd, or the herd that bought the pregnant doe from it."""
+    buyer = litter_birth_herd(mating.mother, birth_date)
+    if buyer is None or buyer == mating.breeding_herd_id:
+        return buyer
+    # Older transfers lack from_herd. Their seller is the holder just before the transfer, also within a day.
+    history = HerdTracking.select(
+        HerdTracking.kind, HerdTracking.herd, HerdTracking.from_herd, HerdTracking.herd_tracking_date
+    ).where(HerdTracking.individual == mating.mother_id, HerdTracking.herd_tracking_date <= birth_date, ht_not_voided())
+    previous = mating.mother.origin_herd_id
+    for row in reversed(list(history.order_by(*ht_order_desc()))):
+        if (
+            row.kind == "TRANSFER"
+            and row.herd_id == buyer.id
+            and (row.from_herd_id or previous) == mating.breeding_herd_id_id
+            and (mating.breed_date is None or row.herd_tracking_date >= mating.breed_date)
+        ):
+            return buyer
+        previous = row.herd_id or mating.mother.origin_herd_id
+    return None
+
+
 def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
     """
     Updates a breeding event with birth information, defined by `form` (if the
@@ -3439,18 +3462,19 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
     except ValueError as error:
         errors += [str(error)]
 
-    # Ownership check: the mother must be in one of the user's herds now or have
+    # Legacy: the mother must be in one of the user's herds now or have
     # been there at birth_date (Story 2.7, relaxed for the bought-pregnant case).
     # Re-run under the parent locks below. Only a manager of THIS litter's genebank skips it.
     manages_here = breeding.breeding_herd_id.genebank_id in (user.is_manager or [])
-    owner_checked = not user.is_admin and not manages_here and user.is_owner and birth_date
+    owner_checked = not new_litter and not user.is_admin and not manages_here and user.is_owner and birth_date
 
     def _mother_in_user_herd(mother):
         return any(mother_belongs_to_herd(mother, Herd.get(Herd.herd == h).id, birth_date) for h in user.is_owner)
 
-    # The buyer of a pregnant doe registers the birth in the seller's herd, but does not choose a number there (#513)
-    if litter_number is not None and not (
-        user.is_admin or manages_here or user.owns_herd_of(breeding.breeding_herd_id)
+    if (
+        not new_litter
+        and litter_number is not None
+        and not (user.is_admin or manages_here or user.owns_herd_of(breeding.breeding_herd_id))
     ):
         return {"status": "error", "message": "Forbidden"}
 
@@ -3502,13 +3526,16 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
     # lock (lock_herd_year), so two concurrent register_birth for the same herd/year are
     # serialised and can't compute the same number → collide on idx_breeding_herd_year_litter (→ 500).
     birth_date_only = birth_date.date() if isinstance(birth_date, datetime) else birth_date
-    herd_identifier = breeding.breeding_herd_id.herd
+    mating_herd = breeding.breeding_herd_id
+    birth_herd = birth_registration_herd(breeding, birth_date_only) if new_litter else mating_herd
+    if birth_herd is None:
+        return {"status": "error", "message": mother_outside_herd_at_birth(mating_herd.herd, birth_date_only)}
 
     def _max_litter_number() -> int:
         existing_numbers = [
             b.litter_number
             for b in Breeding.select(Breeding.litter_number).where(
-                (Breeding.breeding_herd_id == breeding.breeding_herd_id)
+                (Breeding.breeding_herd_id == birth_herd)
                 & (Breeding.id != breeding.id)
                 & (Breeding.litter_number.is_null(False))
                 & (
@@ -3525,7 +3552,9 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             lock_mother_litters(breeding.mother_id)
         # Serialise the herd/year litter-number space before reading it, in the global lock order.
         # This litter is in the same ascending lock call even when its breed date falls in another year.
-        lock_herd_year(breeding.breeding_herd_id, birth_date_only.year, also=breeding.id)
+        old_year = litter_year(breeding)
+        old_space = (mating_herd, old_year) if birth_herd != mating_herd and old_year is not None else None
+        lock_herd_year(birth_herd, birth_date_only.year, also=breeding.id, other=old_space)
         # Then both parents in ONE ascending call, re-read, and the ownership check again:
         # a seller's undo-sale locks the doe and checks for a dependent birth.
         locked = Breeding.get_by_id(breeding.id)
@@ -3536,6 +3565,23 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
         if any(getattr(locked, field) != getattr(breeding, field) for field in decided_on):
             return {"status": "error", "message": "Kullen ändrades samtidigt. Försök igen."}
         lock_individuals([p for p in (locked.mother_id, locked.father_id) if p is not None])
+        if new_litter:
+            target = birth_registration_herd(locked, birth_date_only)
+            if target != birth_herd:
+                refused_herd = mating_herd if target is None else birth_herd
+                return {"status": "error", "message": mother_outside_herd_at_birth(refused_herd.herd, birth_date_only)}
+            if not (is_manager_of(user, birth_herd.genebank_id) or user.owns_herd_of(birth_herd)):
+                message = (
+                    mother_outside_herd_at_birth(mating_herd.herd, birth_date_only)
+                    if birth_herd != mating_herd
+                    else "Forbidden"
+                )
+                return {"status": "error", "message": message, "problem_status": 403}
+            if birth_herd != mating_herd:
+                if text := genebank_refusal(birth_herd, locked.mother, locked.father):
+                    return genebank_mixed(text)
+                locked.breeding_herd_id = birth_herd
+                locked.litter_number = None  # a number in the seller's herd does not reserve one in the buyer's
         if owner_checked and not _mother_in_user_herd(
             Individual.get_by_id(locked.mother_id) if locked.mother_id else None
         ):
@@ -3568,7 +3614,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
                     "status": "error",
                     "message": "Inget kullnummer under 32768 passar kullen. Numrera om kullarna.",
                 }
-            suggestion = suggest_litter_number(herd_identifier, birth_date_only, exclude_breeding_id=breeding.id)
+            suggestion = suggest_litter_number(birth_herd.herd, birth_date_only, exclude_breeding_id=breeding.id)
             litter_conflicts = suggestion["conflicts"] or [{"reason": "litter_order"}]
 
         breeding = locked
@@ -3580,6 +3626,8 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
             Breeding.litter_number,
             Breeding.updated_at,
         ]
+        if birth_herd != mating_herd:
+            birth_columns.append(Breeding.breeding_herd_id)
         breeding.birth_date = birth_date
         breeding.litter_size = litter_size
         breeding.litter_size6w = form.get("litter_size6w", None)
@@ -3621,7 +3669,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
 
 
 @number_assets.finishing
-def update_breeding(form, user_uuid):
+def update_breeding(form, user_uuid, *, check_birth_herd=False):
     """
     Updates a breeding event with the information in `form` (if the
     given `user` has sufficient permissions).
@@ -3835,6 +3883,10 @@ def update_breeding(form, user_uuid):
                     parent = getattr(stored, role)
                     if role in changes and parent is not None and parent.voided:
                         errors += [f"Unknown {role}"]
+            if not errors and check_birth_herd and locked_birth is None and stored.birth_date is not None:
+                target = new_herd if herd_changed else locked_herd
+                if not litter_mother_in_herd(stored.mother, target, stored.birth_date):
+                    return {"status": "error", "message": mother_outside_herd_at_birth(target.herd, stored.birth_date)}
             # Validate the resulting row, but only when the form actually changed one of the
             # validated fields (see the comment above `changes`).
             if not errors and validation_input_changed:

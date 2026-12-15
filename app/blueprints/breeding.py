@@ -77,7 +77,7 @@ def update_breeding_v2(breeding_id):
 
     form["id"] = breeding_id
     try:
-        result = da.update_breeding(form, user_uuid)
+        result = da.update_breeding(form, user_uuid, check_birth_herd=True)
     except Exception:
         logging.exception("Unexpected error updating breeding %s", breeding_id)
         return problem(500, "Internal Server Error", "An unexpected error occurred during the update.")
@@ -203,6 +203,9 @@ def register_birth_v2(breeding_id):
         msg = result.get("message", "Unknown error")
         if msg == da.CHOSEN_NUMBER_TAKEN:
             return problem(409, "litter_numbers_changed", msg)
+        if "problem_status" in result:
+            extra = {"code": result["code"]} if "code" in result else {}
+            return problem(result["problem_status"], result.get("title", "Forbidden"), msg, **extra)
         if msg == "Forbidden":
             return problem(403, "Forbidden", msg)
         if "already registered" in msg.lower():

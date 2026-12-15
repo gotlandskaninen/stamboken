@@ -20,6 +20,7 @@ from typing import ClassVar, Protocol
 from peewee import DateField, fn
 
 from utils import number_assets
+from utils.buyer_mail import sv_date
 from utils.certificate_lifecycle import CertState, Event, check
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
@@ -1251,15 +1252,14 @@ def _open_matings(mother, father, birth_date):
 
 def mating_elsewhere(herd, mother, father, birth_date):
     """
-    The refusal text when the litter's mating is open in another herd than `herd`, where the doe stood when she was
-    mated (sold pregnant): it does not follow her yet (#352), so a second litter would overlap it. None otherwise.
+    The refusal text when a new litter would overlap an open mating in another herd. Register its birth instead.
     """
     other = _open_matings(mother, father, birth_date).where(Breeding.breeding_herd_id != herd).first()
     if other is None:
         return None
     return (
-        f"Parningen {other.breed_date} är registrerad i besättning {other.breeding_herd_id.herd}, där honan stod "
-        "då, och följer inte med henne än. Kontakta genbanksansvarig."
+        f"Parningen {other.breed_date} är registrerad i besättning {other.breeding_herd_id.herd}. "
+        "Använd Registrera födsel på parningen."
     )
 
 
@@ -1296,9 +1296,24 @@ def _authorize_litter(command, ctx, herd, year):
         raise command.denied()
 
 
-def litter_mother_in_herd(mother, herd, birth_date):
+MOTHER_OUTSIDE_HERD_AT_BIRTH = (
+    "Modern stod inte i {herd} på födelsedagen {date}. Registrera först köpet av modern, med rätt datum."
+)
+
+
+def mother_outside_herd_at_birth(herd_code, birth_date):
+    return MOTHER_OUTSIDE_HERD_AT_BIRTH.format(herd=herd_code, date=sv_date(birth_date))
+
+
+def litter_birth_herd(mother, birth_date):
+    if mother is None:
+        return None
     holder = current_holder_row(mother.id, as_of=birth_date)
-    return (holder.herd_id if holder and holder.herd_id else mother.origin_herd_id) == herd.id
+    return holder.herd if holder and holder.herd_id else mother.origin_herd
+
+
+def litter_mother_in_herd(mother, herd, birth_date):
+    return litter_birth_herd(mother, birth_date) == herd
 
 
 def litter_father(herd, father_id):
@@ -1376,7 +1391,7 @@ class RegisterLitter(PolicyCommand):
     def check_parents(self, ctx):
         herd = self._herd()
         if not litter_mother_in_herd(ctx.stored, herd, self.birth_date):
-            raise MotherOutsideHerdAtBirth("Modern fanns inte i besättningen vid födelsedatumet.")
+            raise MotherOutsideHerdAtBirth(mother_outside_herd_at_birth(herd.herd, self.birth_date))
         litter_father(herd, self.father_id)
         if text := genebank_refusal(herd, ctx.individual):
             raise IndividualRefused(envelope=genebank_mixed(text))

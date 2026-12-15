@@ -11,8 +11,9 @@ from datetime import date
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from peewee import DoesNotExist, IntegrityError
+from utils.data_access import birth_registration_herd
 from utils.database import Breeding, Herd, Individual
-from utils.individual_commands import open_mating
+from utils.individual_commands import litter_birth_herd, open_mating
 from utils.individual_number_v2 import (
     MAX_LITTER_NUMBER,
     IndividualNumberConflict,
@@ -32,6 +33,7 @@ from utils.individual_number_v2 import (
     suggest_litter_number,
 )
 from utils.number_assets import AssetMoveError
+from utils.registration import may_register
 
 from .common import check_genebank_access, json_login_required, problem
 
@@ -330,22 +332,27 @@ def first_litter():
     except ValueError:
         return problem(400, "Bad Request", "birth_date must be ISO format (YYYY-MM-DD)")
     litter = None
-    if "mother" in request.args and "father" in request.args:
+    if "breeding_id" in request.args:
+        wanted_id = request.args.get("breeding_id", type=int)
+        litter = Breeding.get_or_none((Breeding.id == wanted_id) & (Breeding.breeding_herd_id == herd))
+        if litter is not None and litter.birth_date is None:
+            target = birth_registration_herd(litter, birth_date)
+            if target != herd:
+                herd = target
+                litter.litter_number = None  # only for this preview: the seller's number stays with the seller
+    elif "mother" in request.args and "father" in request.args:
         numbers = request.args["mother"], request.args["father"]
         mother, father = (Individual.get_or_none(Individual.number == number) for number in numbers)
         if mother is not None and father is not None:
             litter = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
-            if litter is not None and not _can_manage_herd(current_user, litter.breeding_herd_id):
+            if litter is not None and not may_register(current_user, litter.breeding_herd_id):
                 litter = None  # answered as if there were none: nothing is told of another's herd
+            herd = litter.breeding_herd_id if litter is not None else litter_birth_herd(mother, birth_date)
             litter = litter or open_mating(herd, mother, father, birth_date)
-            herd = litter.breeding_herd_id if litter is not None else herd
-    if not _can_manage_herd(current_user, herd):
+    if not may_register(current_user, herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
-    if "breeding_id" in request.args:
-        wanted_id = request.args.get("breeding_id", type=int)
-        litter = Breeding.get_or_none((Breeding.id == wanted_id) & (Breeding.breeding_herd_id == herd))
-        if litter is None:
-            return problem(404, "Not Found", "Kullen finns inte i besättningen.")
+    if "breeding_id" in request.args and litter is None:
+        return problem(404, "Not Found", "Kullen finns inte i besättningen.")
     choice = first_litter_choice(herd, birth_date, litter)
     return jsonify({"ask": choice is not None, "high": choice["high"] if choice else None}), 200
 

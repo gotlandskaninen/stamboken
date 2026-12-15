@@ -27,9 +27,12 @@ from utils.herd_tracking import SOLD_BEFORE_CERTIFICATE, sold_before_certificate
 from utils.individual_commands import (
     estimated_mating,
     kits_alive_at_6_weeks,
+    litter_birth_herd,
+    litter_mother_in_herd,
     lock_mother_litters,
     mating_elsewhere,
     mating_unchanged,
+    mother_outside_herd_at_birth,
     open_mating,
 )
 from utils.individual_number_v2 import (
@@ -351,9 +354,38 @@ def _no_rights_to_mother():
     return RosterActionError(403, "Forbidden", "Du får inte registrera kaniner i den här kullen.", field="mother")
 
 
+def require_paper_herd(paper_number, herd, birth_date, may=None):
+    if paper_number is None or birth_date is None:
+        return
+    prefix = parse_number(paper_number)[0]
+    if prefix == herd.herd:
+        return
+    # Tell the owner of the herd on the paper how to correct it, also when the mother was elsewhere.
+    if may is not None and not may(herd):
+        claimed = Herd.get_or_none(Herd.genebank == herd.genebank_id, Herd.herd == prefix)
+        if claimed is None or not may(claimed):
+            raise _no_rights_to_mother()
+    raise RosterActionError(
+        422, "Unprocessable Entity", mother_outside_herd_at_birth(prefix, birth_date), field="paper_number"
+    )
+
+
+def require_birth_herd(mother, herd, birth_date):
+    if not litter_mother_in_herd(mother, herd, birth_date):
+        raise RosterActionError(
+            422, "Unprocessable Entity", mother_outside_herd_at_birth(herd.herd, birth_date), field="mother"
+        )
+
+
+def check_registered_litter_herd(breeding):
+    """Historical litters can have an unknown mother."""
+    if breeding.birth_date is not None and breeding.mother_id is not None:
+        require_birth_herd(breeding.mother, breeding.breeding_herd_id, breeding.birth_date)
+
+
 def new_litter_refusal(herd, mother, father, birth_date, may):
     """Raises the refusal of a new litter born in `herd` (the mother's) to `mother` and `father`."""
-    if herd is None or not may(herd):  # a mother whose latest herd event left her in no herd
+    if herd is None or not may(herd):
         raise _no_rights_to_mother()
     # Any registered buck of the genebank may be the father, alive or not (as for "Ny parning").
     if father.origin_herd.genebank_id != herd.genebank_id:
@@ -420,7 +452,7 @@ def finish_registration(individual, certificate_type, user_id, replayed=False):
     return certificate, error
 
 
-def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
+def _plan_new_litter(litter, may, scope, litter_size, litter_size6w, paper_number=None):
     """
     The litter of a registration without breeding_id ("Lägg till kanin"), named by mother, father and birth_date,
     unique in the litter table: an existing litter is reused (legacy's "Kull hittad"). Otherwise the new litter, in
@@ -433,12 +465,14 @@ def _plan_new_litter(litter, may, scope, litter_size, litter_size6w):
     existing = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
     if existing is not None:
         if not may(existing.breeding_herd_id):  # before anything is told about the litter
+            require_paper_herd(paper_number, litter_birth_herd(mother, birth_date), birth_date, may)
             raise _no_rights_to_mother()
         if named is not None and named != existing.id:
             raise RosterActionError(409, "mating_changed", MATING_CHANGED)
         return existing, None
 
-    herd = mother.current_herd
+    herd = litter_birth_herd(mother, birth_date)
+    require_paper_herd(paper_number, herd, birth_date, may)
     new_litter_refusal(herd, mother, father, birth_date, may)
     if litter_size is None or litter_size < 1:
         raise RosterActionError(400, "Bad Request", "Ange antal födda (minst 1).", field="litter_size")
@@ -503,8 +537,9 @@ def _create_litter(herd, mother, father, birth_date, breed_date, litter_size, li
     # as "Ny parning" does (a sale or an unpromote may have changed them since the check).
     lock_individuals([mother.id, father.id])
     mother_now, father_now = Individual.get_by_id(mother.id), Individual.get_by_id(father.id)
-    if mother_now.voided or father_now.voided or mother_now.current_herd.id != herd.id:
+    if mother_now.voided or father_now.voided:
         raise RosterActionError(409, "Conflict", "Mor eller far ändrades samtidigt. Försök igen.")
+    require_birth_herd(mother_now, herd, birth_date)
     _require_same_genebank(herd, mother_now, father_now)
     # _plan_new_litter looked before any lock: a litter of the mother's (26-day rule) or a parent may have changed,
     # and a litter of hers registered meanwhile moves an estimated mating
@@ -761,7 +796,9 @@ def register_rabbit(
         if existing is None:
             raise RosterActionError(404, "Not Found", f"Kullen {breeding_id} finns inte.")
     else:
-        existing, plan = _plan_new_litter(litter or {}, may, scope, litter_size, litter_size6w)
+        existing, plan = _plan_new_litter(
+            litter or {}, may, scope, litter_size, litter_size6w, paper_number if certificate_type == "paper" else None
+        )
         by_key = existing is not None
     if certificate_type == "digital":
         herd = existing.breeding_herd_id if existing is not None else plan["herd"]
@@ -847,6 +884,13 @@ def register_rabbit(
                 )
                 if known is not None:
                     return Registered(known, breeding, False, None, True)
+
+            if existing is not None:
+                if breeding.mother_id is not None:
+                    lock_individuals([breeding.mother_id])
+                check_registered_litter_herd(breeding)
+                if certificate_type == "paper":
+                    require_paper_herd(paper_number, herd, breeding.birth_date)
 
             # 5. Digital: again on the locked litter, and not on a litter count that is still preliminary. A paper
             # number is never a digital certificate's (IR-20): told only after the right and a retry are decided
