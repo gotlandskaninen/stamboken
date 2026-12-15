@@ -869,6 +869,25 @@ describe("ReportForm", () => {
     expect(Object.keys(sent.rabbits).sort()).toEqual(["1", "2"]);
   });
 
+  it("drops an older rabbit's errors with its answer (#541)", () => {
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), rabbit(2), older] })}
+        actions={actions()}
+      />,
+    );
+    fillAll();
+    choose(3, "Död");
+    send();
+    expect(screen.getAllByText(/G9001-3/).length).toBeGreaterThan(1); // the row and the error box
+    fireEvent.click(
+      within(row(3)).getByRole("button", { name: "Ta bort svaret" }),
+    );
+    expect(screen.getAllByText(/G9001-3/)).toHaveLength(1); // the row alone
+  });
+
   it("says an empty list with older rabbits below in its own words (#541)", () => {
     const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
     render(

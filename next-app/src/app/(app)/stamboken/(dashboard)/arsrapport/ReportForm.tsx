@@ -576,12 +576,18 @@ export function ReportForm({
   }, []);
   // #541: an answer in the optional part is no must, so a mistaken one can be taken back
   const clearRow = React.useCallback(
-    (id: number) =>
+    (id: number) => {
       edit((st) => {
         const rabbits = { ...st.rabbits };
         delete rabbits[id];
         return { ...st, rabbits };
-      }),
+      });
+      setRefusals((rs) => {
+        const left = rs?.filter((r) => r.individual_id !== id); // no answer, nothing to fix
+        if (!rs || left!.length === rs.length) return rs;
+        return left!.length ? left! : null;
+      });
+    },
     [edit],
   );
   const clearPaperRow = React.useCallback(
