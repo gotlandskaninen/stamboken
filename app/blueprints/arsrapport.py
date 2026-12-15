@@ -824,6 +824,7 @@ def add_rabbit(herd, year):
             may_register_in(actor, herd),
             genebank=herd.genebank_id,
             created=bind,
+            source={"kind": "arsrapport", "herd": herd.id, "round": round_.id},
             **registration_args(form),
         )
 

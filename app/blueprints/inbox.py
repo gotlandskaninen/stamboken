@@ -994,6 +994,7 @@ def _register_new(body, user, grant):
         registered = register_rabbit(
             current_user,
             lambda herd: may_register(current_user, herd) or grant.allows(user, herd),
+            source={"kind": "inkorg", "item": grant.item_id},
             **registration_args(form),
         )
     except RosterActionError as exc:
