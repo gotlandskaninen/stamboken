@@ -1192,6 +1192,8 @@ export function ReportForm({
   const soldRabbit = rabbits.find((r) => r.id === soldFor);
 
   // ---- Skicka -------------------------------------------------------------
+  // The rows a half-filled death or sale keeps out of the body, from the last Skicka: said with the dry run's refusals.
+  const halfDone = React.useRef<FormRefusal[]>([]);
   const showRefusals = (rs: FormRefusal[]) => {
     setRefusals(rs);
     setFailTick((t) => t + 1);
@@ -1319,14 +1321,11 @@ export function ReportForm({
         !body.rabbits[r.id]
       );
     });
-    if (incomplete.length)
-      return showRefusals(
-        incomplete.map((r) => ({
-          individual_id: r.id,
-          code: "inte_klar",
-          message: "",
-        })),
-      );
+    halfDone.current = incomplete.map((r) => ({
+      individual_id: r.id,
+      code: "inte_klar",
+      message: "",
+    }));
     if (!ownMembership)
       body = {
         ...body,
@@ -1365,15 +1364,9 @@ export function ReportForm({
     const submissionKey = newKey(); // its own, never the draft's (keyRef)
     const { rabbits } = toBody(state, submissionKey, report.revision, answered);
     // toBody omits a half-filled death or sale. Show what its row still needs.
-    const incomplete = answered.filter((id) => !rabbits[id]);
-    if (incomplete.length)
-      return showRefusals(
-        incomplete.map((id) => ({
-          individual_id: id,
-          code: "inte_klar",
-          message: "",
-        })),
-      );
+    halfDone.current = answered
+      .filter((id) => !rabbits[id])
+      .map((id) => ({ individual_id: id, code: "inte_klar", message: "" }));
     return {
       submission_key: submissionKey,
       revision: report.revision,
@@ -1427,8 +1420,18 @@ export function ReportForm({
     if (!dry.ok) {
       return handle(dry.problem);
     }
-    if (!dry.data.ok) {
-      showRefusals(dry.data.refusals);
+    // A half answer never goes, but the dry run without it says what else is missing: one box for all of it,
+    // which agrees with the counter (#536).
+    const half = halfDone.current;
+    if (!dry.data.ok || half.length) {
+      const own = new Set(half.map((r) => r.individual_id));
+      const more = dry.data.ok ? [] : dry.data.refusals;
+      showRefusals([
+        ...half,
+        ...more.filter(
+          (r) => r.individual_id === null || !own.has(r.individual_id),
+        ),
+      ]);
       submitOver();
       return setPhase("idle");
     }

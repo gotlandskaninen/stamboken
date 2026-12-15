@@ -259,9 +259,9 @@ describe("paper omissions", () => {
     ).toBeNull();
   });
 
-  it("asks for a death's year, sends it alone and shows what the server still needs (#167)", async () => {
+  it("asks for a death's year and says what the server still needs in the same box (#167, #536)", async () => {
     const a = completionActions();
-    a.dryRunCompletion.mockImplementationOnce(() =>
+    a.dryRunCompletion.mockImplementation(() =>
       ok({
         ok: false,
         refusals: [{ individual_id: 1, code: "vikt_saknas", message: "" }],
@@ -272,8 +272,16 @@ describe("paper omissions", () => {
     choose(1, "Finns kvar");
     choose(2, "Död");
     sendAnswer();
+    // said with the half answer, not after it (#536)
+    expect(
+      await within(row(1)).findByText(
+        "Vuxna kaniner behöver vikt eller Ej vägd.",
+      ),
+    ).toBeTruthy();
     expect(within(row(2)).getByText("Välj år.")).toBeTruthy(); // none preselected (Jonas 2026-12-05)
-    expect(a.dryRunCompletion).not.toHaveBeenCalled();
+    expect(
+      (a.dryRunCompletion.mock.calls[0][2] as { rabbits: object }).rabbits,
+    ).not.toHaveProperty("2"); // the half answer never goes
     fireEvent.change(within(row(2)).getByLabelText("År"), {
       target: { value: "2025" },
     });
@@ -3187,7 +3195,7 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     return field;
   };
 
-  it("says so at the day, and Skicka names the rabbit in the box without asking the server", async () => {
+  it("says so at the day, and Skicka names the rabbit in the box without sending the day", async () => {
     const a = actions();
     render(<ReportForm env="demo" view={view()} actions={a} />);
     const day = dayOfDeath("30");
@@ -3199,7 +3207,10 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     )!;
     expect(within(box).getByRole("link", { name: /G9001-2/ })).toBeTruthy();
     expect(box.textContent).toContain("Skriv en dag från 1 till 28.");
-    expect(a.dryRun).not.toHaveBeenCalled(); // the server never sees 30 February
+    expect(
+      (a.dryRun.mock.calls[0][2] as Submission).rabbits["2"],
+    ).toBeUndefined(); // the server never sees 30 February
+    expect(a.submitReport).not.toHaveBeenCalled();
     // said once in the row: the row's error, which the day field now points at (Opus on #472)
     expect(
       within(row(2)).getAllByText("Skriv en dag från 1 till 28."),
@@ -3256,12 +3267,11 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
       "div",
     )!;
     expect(box.textContent).toContain("Skriv en dag från 1 till 28.");
-    expect(a.dryRun).not.toHaveBeenCalled();
     expect(a.submitReport).not.toHaveBeenCalled();
     fireEvent.change(day, { target: { value: "28" } });
     send();
-    await waitFor(() => expect(a.dryRun).toHaveBeenCalled());
-    const body = a.dryRun.mock.calls[0][2] as Submission;
+    await waitFor(() => expect(a.dryRun).toHaveBeenCalledTimes(2));
+    const body = a.dryRun.mock.calls[1][2] as Submission;
     expect(body.rabbits["2"]).toMatchObject({
       val: "dod",
       dod: { ar: 2026, manad: 2, dag: 28 },
@@ -3280,7 +3290,34 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
       "div",
     )!;
     expect(box.textContent).toContain("Välj år.");
-    expect(a.dryRun).not.toHaveBeenCalled();
+    expect(a.submitReport).not.toHaveBeenCalled();
+  });
+
+  it("says every rabbit that is not klar in one box, as the counter counts them (#536)", async () => {
+    const a = actions();
+    a.dryRun.mockImplementation(() =>
+      ok({
+        ok: false,
+        refusals: [1, 2].map((id) => ({
+          individual_id: id,
+          code: "inte_klar",
+          message: "Välj Finns kvar, Död eller Såld.",
+        })),
+        warnings: [],
+      }),
+    );
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    choose(2, "Död");
+    send();
+    const box = (await screen.findByText("2 kaniner är inte klara")).closest(
+      "div",
+    )!;
+    expect(box.textContent).toContain("Välj år."); // the half answer's own text, not the server's
+    expect(box.textContent?.split("Välj Finns kvar").length).toBe(2); // the unanswered rabbit, once
+    expect(
+      (a.dryRun.mock.calls[0][2] as Submission).rabbits["2"],
+    ).toBeUndefined();
+    expect(a.submitReport).not.toHaveBeenCalled();
   });
 
   it("keeps a note's 400 when Slaktad changes, and lets go when the note does", async () => {
