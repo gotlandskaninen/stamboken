@@ -202,7 +202,8 @@ export async function captureAround(
       filter: (n: Node) => {
         if (n.parentElement?.closest(HIDE)) return false;
         if (!(n instanceof Element)) return true;
-        if (n.matches("[data-tyck-ui]")) return false;
+        // Next's scripts carry the page's data, a buyer's name too: never drawn, but in the copy.
+        if (n.matches("[data-tyck-ui], script")) return false;
         // Copied as a picture of what they show, not as an empty box.
         if (n.matches("canvas, video, iframe") && n.matches(HIDE)) return false;
         if (n.matches(CONTROLS)) fields.push(n);

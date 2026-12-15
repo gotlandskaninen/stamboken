@@ -312,7 +312,7 @@ suite("captureAround", () => {
 
   it("copies the page without what is marked hidden, and keeps its box", async () => {
     const root = html(
-      "<main><p id='a'>Synligt</p><span data-tyck-till='dolj'><i id='b'>token</i></span><canvas data-tyck-till='dolj'></canvas><div data-tyck-ui=''></div></main>",
+      "<main><p id='a'>Synligt</p><span data-tyck-till='dolj'><i id='b'>token</i></span><canvas data-tyck-till='dolj'></canvas><div data-tyck-ui=''></div><script>self.__next_f.push('Test Köpare')</script></main>",
     );
     const blob = await captureAround(root.querySelector("#a")!, document.body);
     expect(blob?.type).toBe("image/jpeg");
@@ -327,6 +327,7 @@ suite("captureAround", () => {
     expect(filter(q("span").firstChild!)).toBe(false);
     expect(filter(q("canvas"))).toBe(false);
     expect(filter(q("[data-tyck-ui]"))).toBe(false);
+    expect(filter(q("script"))).toBe(false);
     expect(filter(document.createTextNode("text"))).toBe(true);
   });
 
