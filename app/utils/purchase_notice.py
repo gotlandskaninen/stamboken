@@ -31,6 +31,7 @@ from utils.database import (
     InboxItem,
     Individual,
     SaleProposal,
+    User,
     YearlyHerdReport,
     YearlyReportRound,
     coerce_date,
@@ -40,7 +41,7 @@ from utils.database import (
     not_voided,
 )
 from utils.individual_number_v2 import parse_number
-from utils.mail import enqueue_mail
+from utils.mail import enqueue_mail, is_address
 from utils.matrikel import resolve_own_membership
 from utils.report_code import actor_key, invitation_recipient
 
@@ -267,8 +268,19 @@ def receipt_for(item, images, access, user):
     member it went to. `images` 0 is a notice without photos. Nothing without an address (the case stands), and one
     mail per case.
     """
-    if access.code is None:
-        inbox.receipt(item, images)
+    if access.code is None:  # not inbox.receipt: a notice has no sender_user, the account is the caller
+        account = User.get_or_none(User.id == user.id)
+        if account is not None and is_address(account.email) and inbox.mail_enabled(account):
+            enqueue_mail(
+                "inlasning.kvitto",
+                "user",
+                user.id,
+                {"item_id": item.id, "images": images, "user_id": user.id},
+                ref=("inbox_item", item.id),
+                herd=item.herd_id,
+                genebank=item.genebank_id,
+                dedupe_key=f"inlasning.kvitto:{item.id}",
+            )
     elif item.member_id is not None:
         enqueue_mail(
             "inlasning.kvitto",

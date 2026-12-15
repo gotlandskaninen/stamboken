@@ -874,6 +874,14 @@ class PurchaseNoticeTest(ArsrapportTest):
         inbox.set_mail_enabled(self.owner, False)  # mail turned off since it was queued stops it
         self.assertIsNone(mail.MAIL_KINDS["inlasning.kvitto"].build(row.params))
 
+    def test_an_accounts_notice_gets_a_receipt_though_the_notice_has_no_sender_user(self):
+        self.login("owner")
+        db.User.update(email="owner@example.invalid").where(db.User.id == self.owner.id).execute()
+        item_id = self.notify().get_json()["id"]
+        (row,) = self.receipts()
+        self.assertEqual((row.recipient_kind, row.recipient_id, row.ref_id), ("user", self.owner.id, item_id))
+        self.assertEqual(self.subject(row), f"Vi har tagit emot din köpanmälan (ärende {item_id})")
+
     def test_a_links_sent_photos_and_notice_mail_the_member_the_link_went_to(self):
         self.open_link(self.code)
         item_id = self.send(self.upload(purpose="inskick")).get_json()["id"]

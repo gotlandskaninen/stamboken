@@ -633,10 +633,20 @@ def _reply_identity(msg, sender, item, mailed):
     for member in members.for_update("FOR SHARE NOWAIT"):
         if sender == _normalize(member.email):
             return {"sender_member": member.id}
+        # the receipt of a link's case may have gone to an earlier address that still counts for login (#543)
+        if sender in map(_normalize, report_code.mail_addresses(Member.get_by_id(member.id), inbox.now())):
+            return {"sender_member": member.id}
     if item.sender_user_id and sender == _normalize(item.sender_user.email):
         return {"sender_user": item.sender_user_id}
-    users = User.select(User.id, User.email).where(User.id.in_(asked.where(MailMessage.recipient_kind == "user")))
-    for asked_user in users.order_by(User.id):  # the genebank's managers asked (…/fraga-genbanksansvarig)
+    told = MailMessage.select(MailMessage.recipient_id).where(
+        MailMessage.kind.in_(("inlasning.fraga", "inlasning.kvitto"))
+        & (MailMessage.ref_type == "inbox_item")
+        & (MailMessage.ref_id == item.id)
+        & (MailMessage.recipient_kind == "user")
+    )
+    users = User.select(User.id, User.email).where(User.id.in_(told))
+    # the genebank's managers asked (…/fraga-genbanksansvarig), or the account the report's receipt went to (#543)
+    for asked_user in users.order_by(User.id):
         if sender == _normalize(asked_user.email):
             return {"sender_user": asked_user.id}
     if original_sender:

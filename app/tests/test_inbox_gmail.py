@@ -1036,6 +1036,52 @@ class TestReceiptForReportCase(GmailTest):
         self.assertEqual(event.detail["sender_member"], member.id)
 
 
+class TestReplyToReportReceipt(GmailTest):
+    """Who a reply to the report's receipt is from (#543)."""
+
+    def notice(self, member=None):
+        herd = self.herds[0]
+        return db.InboxItem.create(
+            kind="kontroll",
+            state="ny",
+            genebank=herd.genebank_id,
+            herd=herd,
+            member=member,
+            ref_type="kopanmalan",
+            ref_data={"number": "G9002-2501", "from_herd": "G9002", "date": "2025-05-14", "individual_id": 1},
+        )
+
+    def reply_to(self, item, row, text):
+        self.fake.deliver(message(subject="Re: kvitto", body=text, In_Reply_To=mail.message_id(row.id)))
+        self.read()
+        return item.events.where(db.InboxEvent.kind == "svar")
+
+    def test_an_accounts_reply_lands_on_the_notice_it_got_a_receipt_for(self):
+        db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()
+        item = self.notice()
+        purchase_notice.receipt_for(item, 0, SimpleNamespace(code=None), db.User.get_by_id(self.owner.id))
+        (row,) = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto")
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("user", self.owner.id))
+        (event,) = self.reply_to(item, row, "Fel kanin.")
+        self.assertEqual(event.detail["sender_user"], self.owner.id)
+
+    def test_a_reply_from_the_members_earlier_address_lands_on_the_notice(self):
+        member = self.holder(self.herds[0], address="ny@example.org")
+        item = self.notice(member)
+        db.Member.update(email_login_from=inbox.now() + timedelta(days=3)).where(db.Member.id == member.id).execute()
+        db.MemberPreviousAddress.create(
+            member=member,
+            address=SENDER,
+            login_until=inbox.now() + timedelta(days=30),
+            purge_at=inbox.now() + timedelta(days=60),
+        )
+        purchase_notice.receipt_for(item, 0, SimpleNamespace(code=object()), None)
+        (row,) = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto")
+        self.assertEqual(mail.MAIL_KINDS["inlasning.kvitto"].login_address(row.params), SENDER)
+        (event,) = self.reply_to(item, row, "Från den gamla adressen.")
+        self.assertEqual(event.detail["sender_member"], member.id)
+
+
 class TestSenderAddress(GmailTest):
     def mailed_item(self, **kwargs):
         self.fake.deliver(message(files=[("a.jpg", JPEG, encoded(photo()))], **kwargs))
