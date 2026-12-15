@@ -57,8 +57,9 @@ som PDF. Reglerna finns i `app/utils/arsrapport.py` och endpointsen i
   - `forsaljning_avvisad` är antalet kaniner som en avvisad försäljning lämnade åt medlemmen att välja
     igen. `forsaljning_avvisad_paverkar` prövas som `ej_angivna_paverkar`, och "Att ringa" tar med
     besättningen när någon av de två är sann.
-  - `kopt_efter_inskick` är antalet godkända köp daterade senast 31 december till besättningen, där
-    kaninen saknas i rapportens senaste inskick. Bara köparens eget val för kaninen tar bort
+  - `kopt_efter_inskick` är antalet överföringar (aktiva TRANSFER-rader, vilken väg de än skrevs) daterade
+    i rapportåret till besättningen, där kaninen saknas i rapportens senaste inskick. En kanin som sedan
+    såldes vidare eller makulerades räknas inte. Bara köparens eget val för kaninen tar bort
     flaggan; ett avvisningsinskick kopierar det senaste inskicket och lägger inte till kaninen.
   - `kop_anmalt` är antalet öppna köpanmälningar daterade under året som inget väntande
     försäljningsförslag matchar och vars köp inte är registrerat (se nedan).
@@ -91,6 +92,22 @@ nu, aldrig en rad som en rapport skrev. Efter sista dagen går försäljningen m
 En försäljning utan dag visas med månad. Skicka sparar årets försäljningar som ingen rapport skrev i
 inskicket (`salda_direkt`), så kvittot räknar dem bland de sålda, och en defekt på en såld kanin följer med.
 
+## Äldre kaniner (#541)
+
+`report_list` tar också med kaniner som klarar listans övriga villkor men inte har synts sedan året före
+(`_seen_since_year_before`), om de är högst 8 år den 31 december (`OLDER_YEARS`, reglernas gräns;
+genetikens `MAX_RABBIT_AGE_DAYS` räknar 8 × 365 dagar och kan skilja en dag eller två). Deras rader har
+`frivillig: true`. Formuläret visar dem i delen Äldre kaniner, och Skicka kräver inget val för dem
+(`check`). Ett svar kan tas bort igen med Ta bort svaret, och det som skickas skrivs som för listans
+andra rader. Registerutdraget tar inte med dem, och pappersvägen markerar dem inte som ej angivna. Far-
+och morväljarna erbjuder också kaniner av den åldern och visar födelsedatumet.
+
+En försäljning av en sådan kanin kan anges från dess födelseår, som ett dödsfall, och registreras med
+Skicka, inte direkt i dialogen: en försäljning före rapportåret syns inte bland årets försäljningar.
+När rapporten har skrivit svaret vet registret mer om kaninen, och den står i listan, inte i delen, när
+rapporten visas eller ändras. Dialogen Såld erbjuder då fortfarande åren från födelsen. En ny kull är
+ett livstecken för föräldrarna, så formuläret läser om rapporten när en kull har sparats.
+
 ## Dödsfall
 
 Ett dödsfall anges med år, och med månad och dag om de är kända (#167, Jonas 2026-12-05). Utan dag sparas
@@ -110,8 +127,14 @@ försäljning "såld utanför genbanken" utan köpare (#273) har `buyer` `null` 
 köparens köpanmälan som förslaget matchar, eller `null`.
 
 `POST /api/v2/arsrapport/forslag/<id>/godkann` registrerar försäljningen, också efter rundans
-`end_date`. Är köpet daterat senast 31 december och köparens besättning har skickat in sin rapport,
-får köparens huvudmedlem mejlet `arsrapport.kop_godkant`. Godkännandet tar både säljarens och
+`end_date`. Mejlet `arsrapport.kop_godkant` köas inte av förslaget utan av överföringen
+(`arsrapport.queue_kop_besked`, anropad av `record_herd_tracking`/`correct_herd_tracking` med
+`notify=True`, bara från en användares väg: direktförsäljning, köpanmälan och försäljningsbevis i
+inkorgen, köpbegäran, godkänt förslag och genbanksansvarigs rättning som skapar en ny överföring in i
+besättningen; skript och datarättningar mejlar inte). Det går till köparens huvudmedlem när köparens
+rapport är inskickad (inte en pappersrapport), rundan är öppen och överföringen är daterad i rapportåret;
+en rad ger ett mejl. Vid sändning hoppas mejlet över om raden ångrats, kaninen flyttats vidare eller
+makulerats, eller ett mejl för samma kanin och rapport redan gått. Godkännandet tar både säljarens och
 köparens rapportlås, i besättningarnas id-ordning, så köparens Skicka kommer helt före eller helt
 efter det.
 

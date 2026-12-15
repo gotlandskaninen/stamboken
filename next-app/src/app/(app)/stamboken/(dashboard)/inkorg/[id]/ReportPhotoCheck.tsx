@@ -86,7 +86,9 @@ export function ReportPhotoCheck({
       {typeof note === "string" && note && (
         <div className={styles.note}>
           <p>Uppfödaren skriver att något inte stämmer:</p>
-          <blockquote className={styles.senderNote}>{note}</blockquote>
+          <blockquote className={styles.senderNote} data-tyck-till="dolj">
+            {note}
+          </blockquote>
         </div>
       )}
       {doc.interpretation_status === "vantar" && (

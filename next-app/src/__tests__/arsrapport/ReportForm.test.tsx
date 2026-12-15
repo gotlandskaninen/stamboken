@@ -26,6 +26,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/actions", () => ({
 }));
 
 import {
+  OLDER_TEXT,
   ReportForm,
   type ReportActions,
   forgetTabWrites,
@@ -186,6 +187,15 @@ describe("paper omissions", () => {
   };
   const sendAnswer = () =>
     fireEvent.click(screen.getByRole("button", { name: "Skicka svar" }));
+
+  it("asks for an older rabbit the paper left out on the completion page (#541)", () => {
+    const v = missingView([4]);
+    v.rabbits = v.rabbits.map((r) =>
+      r.id === 4 ? { ...r, frivillig: true } : r,
+    );
+    render(<ReportForm env="demo" view={v} actions={completionActions()} />);
+    expect(within(row(4)).getByLabelText("Finns kvar")).toBeTruthy();
+  });
 
   it("shows the paper's day, not a time, after the last answer by link", () => {
     const v = missingView([]);
@@ -687,6 +697,257 @@ describe("ReportForm", () => {
         "Rapporten gäller kaninerna som fanns i din besättning den 31 december 2026.",
       ),
     ).toBeTruthy();
+  });
+
+  it("shows older rabbits apart, and sends without an answer for them (#541)", async () => {
+    const a = actions();
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), rabbit(2), older] })}
+        actions={a}
+      />,
+    );
+    const part = screen
+      .getByRole("heading", { name: "Äldre kaniner" })
+      .closest("section")!;
+    expect(within(part).getByText(OLDER_TEXT)).toBeTruthy();
+    expect(within(part).getByRole("group", { name: /G9001-3\b/ })).toBeTruthy();
+    expect(screen.getByText("0 av 2 klara")).toBeTruthy(); // the optional part is not counted
+    fillAll();
+    send();
+    await waitFor(() => expect(a.submitReport).toHaveBeenCalledTimes(1));
+    const sent = a.submitReport.mock.calls[0][2] as Submission;
+    expect(Object.keys(sent.rabbits).sort()).toEqual(["1", "2"]);
+  });
+
+  it("names an older rabbit in its sale dialog and offers the years from its birth (#541)", () => {
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), older] })}
+        actions={actions()}
+      />,
+    );
+    choose(3, "Såld");
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Såld: G9001-3")).toBeTruthy();
+    const years = [
+      ...(within(dialog).getByLabelText("År") as HTMLSelectElement).options,
+    ].map((o) => o.value);
+    expect(years[0]).toBe("2021");
+  });
+
+  it("keeps the earlier years for a sale saved before the year, on Ändra (#541)", () => {
+    // the report wrote the sale: off the optional part, the rabbit comes back from the submission
+    const sale = { till: "utanfor", ar: 2025, manad: 6, dag: null };
+    const report = {
+      ...submittedReport(),
+      submitted: { rabbits: { "1": { val: "sald", sald: sale } } as never },
+    };
+    render(
+      <ReportForm env="demo" view={view({ report })} actions={actions()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ändra" }));
+    const years = [
+      ...(
+        within(screen.getByRole("dialog")).getByLabelText(
+          "År",
+        ) as HTMLSelectElement
+      ).options,
+    ].map((o) => o.value);
+    expect(years[0]).toBe("2022"); // from the birth: 2025 and a correction to 2024 can be chosen
+  });
+
+  it("reads the view again after a litter is saved: a parent from the optional part joins the list (#541)", async () => {
+    const older = rabbit(3, {
+      frivillig: true,
+      sex: "female",
+      birth_date: "2021-05-01",
+    });
+    const saved = {
+      id: 8,
+      litter_number: null,
+      birth_date: "2026-05-10",
+      mother: "G9001-3",
+      father: "G9001-1",
+      litter_size: 5,
+      litter_size6w: null,
+      preliminary: true,
+    };
+    const withLitters: ReportActions = {
+      ...actions(),
+      addLitter: vi.fn(() => ok({ id: 8, litters: [saved] })) as never,
+      changeLitter: vi.fn() as never,
+      getFathers: vi.fn(() =>
+        ok({ hanar: [{ id: 1, number: "G9001-1", name: "Hane" }] }),
+      ) as never,
+      getMothers: vi.fn(() =>
+        ok({ honor: [{ id: 3, number: "G9001-3", name: null }] }),
+      ) as never,
+    };
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), older] })}
+        actions={withLitters}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Lägg till kull" }));
+    const dialog = screen.getByRole("dialog");
+    await within(dialog).findByRole("option", { name: "G9001-3" });
+    fireEvent.change(within(dialog).getByLabelText("Mor"), {
+      target: { value: "3" },
+    });
+    fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Far" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(
+      await screen.findByRole("option", { name: "G9001-1 – Hane" }),
+    );
+    fireEvent.change(within(dialog).getByLabelText("Född"), {
+      target: { value: "2026-05-10" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Antal födda"), {
+      target: { value: "5" },
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Spara kullen" }),
+    );
+    await waitFor(() => expect(withLitters.addLitter).toHaveBeenCalled());
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("offers an older rabbit in Hälsa's defect picker (#541)", () => {
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [older] })}
+        actions={actions()}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Ja, fyll i"));
+    fireEvent.click(screen.getByRole("button", { name: "Lägg till defekt" }));
+    const picker = screen.getByRole("option", {
+      name: /G9001-3/,
+    }).parentElement as HTMLSelectElement;
+    expect(picker.value).toBe("3");
+  });
+
+  it("takes an older rabbit's answer back, and sends none for it (#541)", async () => {
+    const a = actions();
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), rabbit(2), older] })}
+        actions={a}
+      />,
+    );
+    expect(
+      within(row(3)).queryByRole("button", { name: "Ta bort svaret" }),
+    ).toBeNull();
+    choose(3, "Finns kvar");
+    fireEvent.click(
+      within(row(3)).getByRole("button", { name: "Ta bort svaret" }),
+    );
+    expect(
+      (within(row(3)).getByLabelText("Finns kvar") as HTMLInputElement).checked,
+    ).toBe(false);
+    fillAll();
+    expect(
+      within(row(1)).queryByRole("button", { name: "Ta bort svaret" }),
+    ).toBeNull(); // the list proper needs its answer
+    send();
+    await waitFor(() => expect(a.submitReport).toHaveBeenCalledTimes(1));
+    const sent = a.submitReport.mock.calls[0][2] as Submission;
+    expect(Object.keys(sent.rabbits).sort()).toEqual(["1", "2"]);
+  });
+
+  it("drops an older rabbit's errors with its answer (#541)", () => {
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), rabbit(2), older] })}
+        actions={actions()}
+      />,
+    );
+    fillAll();
+    choose(3, "Död");
+    send();
+    expect(screen.getAllByText(/G9001-3/).length).toBeGreaterThan(1); // the row and the error box
+    fireEvent.click(
+      within(row(3)).getByRole("button", { name: "Ta bort svaret" }),
+    );
+    expect(screen.getAllByText(/G9001-3/)).toHaveLength(1); // the row alone
+  });
+
+  it("says an empty list with older rabbits below in its own words (#541)", () => {
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [older] })}
+        actions={actions()}
+      />,
+    );
+    expect(
+      screen.getByText(
+        /Stamboken vet inte om någon av kaninerna i G9001 levde den 31 december 2026\. De står under Äldre kaniner nedan\./,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/Stamboken har inga kaniner registrerade/),
+    ).toBeNull();
+  });
+
+  it("says an older rabbit's sale outside the genebank lacks its buyer (#541)", () => {
+    const draft = {
+      data: {
+        rabbits: {
+          "3": {
+            val: "sald",
+            sald: { till: "utanfor", ar: 2024, manad: 6, dag: null },
+          },
+        },
+      },
+      updated_at: "2026-12-31T11:00:00+00:00",
+      submission_key: null,
+      own: true,
+    } as unknown as ReportView["draft"];
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), older], draft })}
+        actions={actions()}
+      />,
+    );
+    expect(
+      within(row(3)).getByText(
+        "Fyll i köparen, eller välj såld utanför genbanken.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("goes on from the list's last weight into the older rabbits (#541)", () => {
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), older] })}
+        actions={actions()}
+      />,
+    );
+    for (const n of [1, 3]) choose(n, "Finns kvar");
+    fireEvent.keyDown(within(row(1)).getByLabelText("Vikt"), { key: "Enter" });
+    expect(document.activeElement).toBe(within(row(3)).getByLabelText("Vikt"));
   });
 
   it("says under Hälsa that injuries from accidents need not be reported", () => {
@@ -1432,6 +1693,108 @@ describe("ReportForm", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Spara försäljningen" }),
     );
+
+  it("keeps an older rabbit's sale for Skicka instead of registering it at once (#541)", async () => {
+    // one sold before the year would leave the form at once, and no receipt would show it
+    const a = sellingActions();
+    const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), rabbit(2), older] })}
+        actions={a as never}
+      />,
+    );
+    choose(3, "Såld");
+    fireEvent.click(screen.getByLabelText("Utanför genbanken"));
+    fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
+    for (const [label, value] of [
+      [/Köparens namn/, "Ola Köpare"],
+      [/^Ort/, "Visby"],
+      [/^Postadress/, "Testgatan 1"],
+      [/^E-post/, "ola@example.invalid"],
+    ] as const)
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.change(screen.getByLabelText("År"), {
+      target: { value: "2024" },
+    });
+    fireEvent.change(screen.getByLabelText("Månad"), {
+      target: { value: "6" },
+    });
+    spara();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(a.sellNow).not.toHaveBeenCalled();
+    fillAll();
+    send();
+    await waitFor(() => expect(a.submitReport).toHaveBeenCalledTimes(1));
+    const sent = a.submitReport.mock.calls[0][2] as Submission;
+    expect(sent.rabbits["3"]).toMatchObject({
+      val: "sald",
+      sald: { ar: 2024, manad: 6 },
+    });
+  });
+
+  it("keeps a sale before the year for Skicka after its rabbit left the optional part (#541)", () => {
+    // a litter made the rabbit seen: off the part, its draft's sale from the year before stays
+    const draft = {
+      data: {
+        rabbits: {
+          "1": {
+            val: "sald",
+            sald: { till: "G9002", ar: 2025, manad: 6, dag: null },
+          },
+        },
+      },
+      updated_at: "2026-12-31T11:00:00+00:00",
+      submission_key: null,
+      own: true,
+    } as unknown as ReportView["draft"];
+    const a = sellingActions();
+    render(
+      <ReportForm env="demo" view={view({ draft })} actions={a as never} />,
+    );
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ändra" }));
+    const years = [
+      ...(
+        within(screen.getByRole("dialog")).getByLabelText(
+          "År",
+        ) as HTMLSelectElement
+      ).options,
+    ].map((o) => o.value);
+    expect(years[0]).toBe("2022");
+    spara();
+    expect(screen.queryByRole("dialog")).toBeNull(); // no tick box: not registered at once
+    expect(a.sellNow).not.toHaveBeenCalled();
+  });
+
+  it("keeps the earlier years when a draft moves a sent sale into the year (#541)", () => {
+    const sale = { till: "G9002", ar: 2024, manad: 6, dag: null };
+    const report = {
+      ...submittedReport(),
+      submitted: { rabbits: { "1": { val: "sald", sald: sale } } as never },
+    };
+    render(
+      <ReportForm env="demo" view={view({ report })} actions={actions()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ändra" }));
+    fireEvent.change(screen.getByLabelText("År"), {
+      target: { value: "2026" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Spara försäljningen" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(row(1)).getByRole("button", { name: "Ändra" }));
+    const years = [
+      ...(
+        within(screen.getByRole("dialog")).getByLabelText(
+          "År",
+        ) as HTMLSelectElement
+      ).options,
+    ].map((o) => o.value);
+    expect(years[0]).toBe("2022"); // 2024 can be chosen back
+  });
 
   it("shows a tappable sale checkbox with its validation message", () => {
     render(

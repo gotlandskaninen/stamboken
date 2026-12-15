@@ -119,7 +119,7 @@ export function MailThread({ item, paneT }: MailProps) {
       }
     >
       {messages.map(({ id, label, subject, text, meta }) => (
-        <article key={id}>
+        <article key={id} data-tyck-till="dolj">
           <Heading className={paneT ? undefined : styles.cardTitle}>
             {label}
           </Heading>
@@ -248,7 +248,9 @@ export function MailFacts({ item }: { item: InboxDetail }) {
           <dt>Sparades inte</dt>
           <dd>
             {notSaved.map((file, index) => (
-              <div key={index}>{file}</div>
+              <div key={index} data-tyck-till="dolj">
+                {file}
+              </div>
             ))}
           </dd>
         </>

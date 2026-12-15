@@ -405,24 +405,23 @@ export function RegisterFromCertificate({
     label: string,
     required = true,
   ) => (
-    <>
+    <div className={styles.field}>
       {text(key, label, {
         required,
         placeholder: "G1274-2512",
         helperText: <RegistryHint rabbit={registry[key]} />,
       })}
       {key !== "individual" && registry[key] === null && onAddParent && (
-        <div className={styles.field}>
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={() => onAddParent(key, form[key].trim().toUpperCase())}
-          >
-            {ADD_PARENT[key]}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          style={{ marginTop: 8 }}
+          onClick={() => onAddParent(key, form[key].trim().toUpperCase())}
+        >
+          {ADD_PARENT[key]}
+        </button>
       )}
-    </>
+    </div>
   );
 
   return (
@@ -512,11 +511,6 @@ export function RegisterFromCertificate({
                 })
               )}
               {onRexChange && <CoatChoice rex={rex} onChange={onRexChange} />}
-              {text("birth_date", "Födelsedatum", {
-                required: true,
-                type: "date",
-                slotProps: { inputLabel: { shrink: true } },
-              })}
               <Field source={sources.color}>
                 <Autocomplete
                   options={colors}
@@ -539,28 +533,39 @@ export function RegisterFromCertificate({
                   )}
                 />
               </Field>
-              {number("mother", "Mor")}
-              {litters.length > 0 && (
-                <Field>
-                  <TextField
-                    select
-                    label="Kull"
-                    size="small"
-                    fullWidth
-                    value={picked ? String(picked.id) : ""}
-                    onChange={(e) => pickLitter(e.target.value)}
-                    helperText="En vald kull fyller i födelsedatum, far och antal."
-                  >
-                    <MenuItem value="">Annan kull</MenuItem>
-                    {litters.map((l) => (
-                      <MenuItem key={l.id} value={String(l.id)}>
-                        {litterLabel(l)}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                </Field>
-              )}
-              {number("father", "Far")}
+              {/* Side by side whatever is shown around them. The mother's litters stand under her, before Far, the
+                  date and the counts, which the chosen one fills in. */}
+              <div className={`${styles.fields} ${styles.wide}`}>
+                <div className={styles.parent}>
+                  {number("mother", "Mor")}
+                  {litters.length > 0 && (
+                    <Field>
+                      <TextField
+                        select
+                        label="Kull"
+                        size="small"
+                        fullWidth
+                        value={picked ? String(picked.id) : ""}
+                        onChange={(e) => pickLitter(e.target.value)}
+                        helperText="En vald kull fyller i födelsedatum, far och antal."
+                      >
+                        <MenuItem value="">Annan kull</MenuItem>
+                        {litters.map((l) => (
+                          <MenuItem key={l.id} value={String(l.id)}>
+                            {litterLabel(l)}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    </Field>
+                  )}
+                </div>
+                {number("father", "Far")}
+              </div>
+              {text("birth_date", "Födelsedatum", {
+                required: true,
+                type: "date",
+                slotProps: { inputLabel: { shrink: true } },
+              })}
               {text("litter_size", "Antal födda", {
                 type: "number",
                 slotProps: { htmlInput: { min: 1 } },

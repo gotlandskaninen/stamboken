@@ -717,6 +717,7 @@
       "cancel": "No, cancel",
       "renumberChanged": "The litters have changed since the list was shown. Check the new list and try again.",
       "renumberFailed": "Could not renumber the litters",
+      "positionGone": "The litters are renumbered, and the position you chose in the litter is no longer free. Check the number and register again.",
       "renumberManagerRequired": "Renumbering that affects registered rabbits requires a genebank manager",
       "flow": {
         "titleDelete": "Renumber the {{year}} litters?",

@@ -763,6 +763,7 @@
       "cancel": "Nej, avbryt",
       "renumberChanged": "Kullarna har ändrats sedan listan visades. Se den nya listan och försök igen.",
       "renumberFailed": "Kunde inte numrera om kullarna",
+      "positionGone": "Kullarna är omnumrerade, och platsen du valde i kullen är inte längre ledig. Kontrollera numret och registrera igen.",
       "renumberManagerRequired": "Omnumrering som påverkar registrerade kaniner kräver genbanksansvarig",
       "flow": {
         "titleDelete": "Numrera om kullarna {{year}}?",

@@ -708,6 +708,7 @@
       "cancel": "Nein, abbrechen",
       "renumberChanged": "Die Würfe haben sich geändert, seit die Liste angezeigt wurde. Prüfen Sie die neue Liste und versuchen Sie es erneut.",
       "renumberFailed": "Die Würfe konnten nicht neu nummeriert werden",
+      "positionGone": "Die Würfe sind neu nummeriert, und der gewählte Platz im Wurf ist nicht mehr frei. Prüfen Sie die Nummer und registrieren Sie erneut.",
       "renumberManagerRequired": "Eine Neunummerierung, die registrierte Kaninchen betrifft, darf nur von Genbankverantwortlichen durchgeführt werden",
       "flow": {
         "titleDelete": "Würfe {{year}} neu nummerieren?",

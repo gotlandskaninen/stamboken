@@ -310,7 +310,10 @@ export function SalesCertificateDialog({
                   >
                     {t("individual.bevis.contactQuestion")}
                   </Box>
-                  <Box sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}>
+                  <Box
+                    sx={{ fontSize: 13, color: "var(--sb-ink-3)" }}
+                    data-tyck-till="dolj"
+                  >
                     {contactLines.join(", ")}
                   </Box>
                   <RadioGroup

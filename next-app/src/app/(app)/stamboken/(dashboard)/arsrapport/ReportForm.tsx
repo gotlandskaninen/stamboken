@@ -62,7 +62,7 @@ import { NumberRow } from "./NumberRow";
 import { MemberDetails, type RemainingDetails } from "./MemberDetails";
 import { PaperChanges } from "./PaperChanges";
 import { PurchaseDialog } from "./PurchaseDialog";
-import { RabbitRow } from "./RabbitRow";
+import { RabbitRow, deathYears } from "./RabbitRow";
 import { Receipt } from "./Receipt";
 import { ReportStatus, type StatusKind } from "./ReportStatus";
 import { SoldDialog } from "./SoldDialog";
@@ -192,6 +192,9 @@ type ServerDraft = {
 
 const AUTOSAVE_MS = 2000;
 const BIG_LIST = 30;
+// #541 (Jonas 2026-12-15): the list's optional part
+export const OLDER_TEXT =
+  "De här kaninerna står i din besättning i Stamboken, men vi vet inte om de lever, har dött, slaktats eller sålts. Uppdatera dem gärna nu, men det behövs inte.";
 // 75 % of herds have 14 rabbits or fewer at year-end (old prod, 2025): a search is for the rest.
 const SEARCH_FROM = 15;
 const NET_TEXT = "Det gick inte att nå servern. Försök igen.";
@@ -571,6 +574,29 @@ export function ReportForm({
     setState(fn);
     setVersion((v) => v + 1);
   }, []);
+  // #541: an answer in the optional part is no must, so a mistaken one can be taken back
+  const clearRow = React.useCallback(
+    (id: number) => {
+      edit((st) => {
+        const rabbits = { ...st.rabbits };
+        delete rabbits[id];
+        return { ...st, rabbits };
+      });
+      setRefusals((rs) => {
+        const left = rs?.filter((r) => r.individual_id !== id); // no answer, nothing to fix
+        if (!rs || left!.length === rs.length) return rs;
+        return left!.length ? left! : null;
+      });
+    },
+    [edit],
+  );
+  const clearPaperRow = React.useCallback(
+    (id: number) => {
+      clearRow(id);
+      setEntered((e) => e.filter((x) => x !== id)); // the form did not name it
+    },
+    [clearRow],
+  );
 
   // The local copy (localChoice), once React has hydrated. An outdated view
   // waits for the reload below and is compared after it.
@@ -832,13 +858,20 @@ export function ReportForm({
     if (anchor.isConnected) window.location.assign(anchor.href);
   };
 
-  const rabbits = view.rabbits;
+  // #541: the optional part (frivillig) is shown apart, and Skicka does not wait for it
+  const [rabbits, older] = React.useMemo(
+    () => [
+      view.rabbits.filter((r) => !r.frivillig),
+      view.rabbits.filter((r) => r.frivillig),
+    ],
+    [view.rabbits],
+  );
   const lastId = rabbits.length ? rabbits[rabbits.length - 1].id : null;
   const lastVisible = React.useRef(false);
 
   const done = React.useMemo(() => {
     const m = new Map<number, boolean>();
-    for (const r of rabbits) {
+    for (const r of view.rabbits) {
       const entry = state.rabbits[r.id];
       m.set(
         r.id,
@@ -857,7 +890,7 @@ export function ReportForm({
     }
     return m;
   }, [
-    rabbits,
+    view.rabbits,
     state.rabbits,
     state.ending,
     view.report,
@@ -869,7 +902,7 @@ export function ReportForm({
   // A sale outside the genebank that is not klar for want of its buyer says so on its row (fynd G).
   const needsBuyer = React.useMemo(() => {
     const ids = new Set<number>();
-    for (const r of rabbits) {
+    for (const r of view.rabbits) {
       const s = state.rabbits[r.id];
       if (
         !done.get(r.id) &&
@@ -885,7 +918,7 @@ export function ReportForm({
         ids.add(r.id);
     }
     return ids;
-  }, [rabbits, state.rabbits, done, view.report, view.can_sell]);
+  }, [view.rabbits, state.rabbits, done, view.report, view.can_sell]);
   const doneCount = rabbits.length - notDone.length;
 
   const rowErrors = React.useMemo(() => {
@@ -908,7 +941,8 @@ export function ReportForm({
   };
 
   const q = search.trim().toLowerCase();
-  const visible = rabbits.filter((r) => {
+  // the list proper on screen; paper and the completion page show what they enter or ask, the optional part too
+  const visible = (isPaper || missing ? view.rabbits : rabbits).filter((r) => {
     if (missing) return view.report?.not_stated.includes(r.id);
     if (
       q &&
@@ -923,7 +957,9 @@ export function ReportForm({
   });
   const lastShown = lastId !== null && visible.some((r) => r.id === lastId);
   React.useEffect(() => {
-    visibleIds.current = visible.map((r) => r.id);
+    visibleIds.current = [...visible, ...(isPaper ? [] : older)].map(
+      (r) => r.id,
+    );
     lastVisible.current = lastShown;
   });
 
@@ -1021,7 +1057,12 @@ export function ReportForm({
     edit((s) => {
       const next = { ...s.rabbits };
       for (const r of viewRef.current.rabbits)
-        if (r.state === "att_valja" && !on.has(r.id) && !next[r.id]?.val)
+        if (
+          r.state === "att_valja" &&
+          !r.frivillig && // #541: not asked about afterwards
+          !on.has(r.id) &&
+          !next[r.id]?.val
+        )
           next[r.id] = { ...EMPTY_ENTRY, val: "ej_angiven" };
       return { ...s, rabbits: next };
     });
@@ -1182,14 +1223,24 @@ export function ReportForm({
     edit((s) => {
       const next = { ...s.rabbits };
       for (const r of viewRef.current.rabbits)
-        if (r.state === "att_valja" && !next[r.id]?.val)
+        if (r.state === "att_valja" && !r.frivillig && !next[r.id]?.val)
           next[r.id] = { ...(next[r.id] ?? EMPTY_ENTRY), val: "kvar" };
       return { ...s, rabbits: next };
     });
     setAskRest(false);
   };
 
-  const soldRabbit = rabbits.find((r) => r.id === soldFor);
+  const soldRabbit = view.rabbits.find((r) => r.id === soldFor); // the optional part too (#541)
+  // The years from the birth for the optional part, and for a sale saved before the year, the draft's or the
+  // report's, where its rabbit has left the part. Such a sale goes with Skicka: one before the year would leave
+  // no trace on the form (#541).
+  const earlyYears =
+    !!soldRabbit &&
+    (soldRabbit.frivillig ||
+      [
+        state.rabbits[soldRabbit.id]?.sald?.ar,
+        view.report?.submitted?.rabbits?.[soldRabbit.id]?.sald?.ar,
+      ].some((y) => y !== undefined && y < year));
 
   // ---- Skicka -------------------------------------------------------------
   const showRefusals = (rs: FormRefusal[]) => {
@@ -1616,7 +1667,7 @@ export function ReportForm({
           onClick={() => {
             const s = fromBody(olderCopy);
             setState(s);
-            setEntered(enteredFrom(rabbits, s));
+            setEntered(enteredFrom(view.rabbits, s));
             setLocalCopy(true);
             setOlderCopy(null);
             if (!missing) setMode("form");
@@ -1738,7 +1789,7 @@ export function ReportForm({
                 onClick={() => {
                   const s = fromBody(view.draft!.data);
                   setState(s);
-                  setEntered(enteredFrom(rabbits, s));
+                  setEntered(enteredFrom(view.rabbits, s));
                   writeLocal(store, herd.herd, year, null);
                   setLocalCopy(false);
                   setGate(null);
@@ -1801,7 +1852,7 @@ export function ReportForm({
                       : (view.report!.submitted ?? {}),
                   );
                   setState({ ...base, reason: state.reason });
-                  setEntered(enteredFrom(rabbits, base));
+                  setEntered(enteredFrom(view.rabbits, base));
                   setGate(null);
                 }}
               >
@@ -1821,7 +1872,7 @@ export function ReportForm({
         .map((r) => r.individual_id),
     ),
   ];
-  const byId = new Map(rabbits.map((r) => [r.id, r]));
+  const byId = new Map(view.rabbits.map((r) => [r.id, r]));
   const lonely = (refusals ?? []).filter((r) => r.individual_id === null);
   const emailRefusal = lonely.find(
     (r) => refusalField[r.code] === "paper-email",
@@ -1927,6 +1978,7 @@ export function ReportForm({
           : undefined
       }
       onNextWeight={onNextWeight}
+      onClear={r.frivillig && !missing ? clearRow : undefined}
     />
   );
   const saleDialogs = (
@@ -1935,6 +1987,11 @@ export function ReportForm({
         open={soldFor !== null && !syncing}
         number={soldRabbit?.number ?? ""}
         year={year}
+        firstYear={
+          soldRabbit && earlyYears
+            ? deathYears(soldRabbit, year, null)[0]
+            : undefined
+        }
         genebankId={herd.genebank_id}
         ownHerd={herd.herd}
         loadHerds={actions.getGenebankHerds}
@@ -1950,7 +2007,7 @@ export function ReportForm({
         guardTyping={!!link}
         rabbit={soldRabbit}
         isPaper={isPaper}
-        onRegister={direct ? register : undefined}
+        onRegister={direct && !earlyYears ? register : undefined}
         undoable={
           (view.access === "owner" || view.access === "caretaker") && !isPaper
         }
@@ -2364,12 +2421,13 @@ export function ReportForm({
                           onChange={onRow}
                           onSell={onSell}
                           onNextWeight={noop}
+                          onClear={r.frivillig ? clearPaperRow : undefined}
                         />
                       ))}
                     <NumberRow
                       herd={herd.herd}
                       year={year}
-                      rabbits={rabbits}
+                      rabbits={view.rabbits}
                       entered={entered}
                       onPick={pickRabbit}
                       onReveal={reveal}
@@ -2410,8 +2468,9 @@ export function ReportForm({
               </>
             ) : rabbits.length === 0 ? (
               <p>
-                Stamboken har inga kaniner registrerade i {herd.herd} den 31
-                december {year}.{" "}
+                {older.length > 0
+                  ? `Stamboken vet inte om någon av kaninerna i ${herd.herd} levde den 31 december ${year}. De står under Äldre kaniner nedan.`
+                  : `Stamboken har inga kaniner registrerade i ${herd.herd} den 31 december ${year}.`}{" "}
                 {canAddRabbit
                   ? ADD_FROM_CERTIFICATE
                   : "Saknas kaniner? Kontakta genbanksansvarig."}{" "}
@@ -2428,6 +2487,12 @@ export function ReportForm({
                   )}
                 </div>
               </div>
+            )}
+            {!isPaper && older.length > 0 && (
+              <MbCard title="Äldre kaniner">
+                <p className={styles.meta}>{OLDER_TEXT}</p>
+                <div className={styles.list}>{older.map(memberRow)}</div>
+              </MbCard>
             )}
             {!isPaper && (canAddRabbit || canNotify) && (
               <div className={styles.detail}>
@@ -2786,7 +2851,7 @@ export function ReportForm({
                             }))
                           }
                         >
-                          {rabbits.map((r) => (
+                          {view.rabbits.map((r) => (
                             <option key={r.id} value={r.id}>
                               {r.number} {r.name}
                             </option>
@@ -2794,7 +2859,9 @@ export function ReportForm({
                           {view.sales // sold in the year: off the list, but its defect still counts
                             .filter(
                               (s) =>
-                                !rabbits.some((r) => r.id === s.individual_id),
+                                !view.rabbits.some(
+                                  (r) => r.id === s.individual_id,
+                                ),
                             )
                             .map((s) => (
                               <option
@@ -2836,7 +2903,7 @@ export function ReportForm({
                         </button>
                       </div>
                     ))}
-                    {rabbits.length > 0 && (
+                    {view.rabbits.length > 0 && (
                       <div>
                         <button
                           type="button"
@@ -2847,7 +2914,7 @@ export function ReportForm({
                               defects: [
                                 ...s.defects,
                                 {
-                                  individual_id: rabbits[0].id,
+                                  individual_id: view.rabbits[0].id,
                                   beskrivning: "",
                                 },
                               ],
@@ -2943,7 +3010,10 @@ export function ReportForm({
                 actions.changeLitter!(herd.herd, year, id, body, env, post),
               )
             }
-            onSaved={setLitters}
+            onSaved={(l) => {
+              setLitters(l);
+              refreshView(); // a parent from the optional part joins the list (#541)
+            }}
             onClose={() => setLitterOpen(false)}
           />
           <ConfirmCountDialog

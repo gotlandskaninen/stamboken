@@ -726,7 +726,7 @@ def _register(request, user, when, manager, grant=None):
     The sale itself, dated `when` (IndividualRefused, HerdTrackingError), and the request approved with it. A sale
     registered from an item's certificate (`grant`) is traced to it, so the item is kept (inbox.saved_items).
     """
-    record_sale(user, request.individual_id, request.to_herd.herd, when.isoformat(), grant=grant)
+    record_sale(user, request.individual_id, request.to_herd.herd, when.isoformat(), grant=grant, notify=True)
     holder = current_holder_row(request.individual_id)
     _decided(request, user, "godkand", manager=manager, sale_date=when, herd_tracking_id=holder.id)
 

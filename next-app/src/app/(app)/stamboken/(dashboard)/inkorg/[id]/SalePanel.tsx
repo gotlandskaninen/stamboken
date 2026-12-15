@@ -224,7 +224,7 @@ export function SalePanel({
           <ul aria-label="Från fotot">
             {lines.map(([label, value]) => (
               <li key={label}>
-                {label}: {value}
+                {label}: <span data-tyck-till="dolj">{value}</span>
               </li>
             ))}
           </ul>
