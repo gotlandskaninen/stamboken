@@ -533,31 +533,34 @@ export function RegisterFromCertificate({
                   )}
                 />
               </Field>
-              {/* A row of their own, whatever is shown around them; the litter's facts come after Kull, which fills them in. */}
+              {/* Side by side whatever is shown around them. The mother's litters stand under her, before Far, the
+                  date and the counts, which the chosen one fills in. */}
               <div className={`${styles.fields} ${styles.wide}`}>
-                {number("mother", "Mor")}
+                <div className={styles.parent}>
+                  {number("mother", "Mor")}
+                  {litters.length > 0 && (
+                    <Field>
+                      <TextField
+                        select
+                        label="Kull"
+                        size="small"
+                        fullWidth
+                        value={picked ? String(picked.id) : ""}
+                        onChange={(e) => pickLitter(e.target.value)}
+                        helperText="En vald kull fyller i födelsedatum, far och antal."
+                      >
+                        <MenuItem value="">Annan kull</MenuItem>
+                        {litters.map((l) => (
+                          <MenuItem key={l.id} value={String(l.id)}>
+                            {litterLabel(l)}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    </Field>
+                  )}
+                </div>
                 {number("father", "Far")}
               </div>
-              {litters.length > 0 && (
-                <Field>
-                  <TextField
-                    select
-                    label="Kull"
-                    size="small"
-                    fullWidth
-                    value={picked ? String(picked.id) : ""}
-                    onChange={(e) => pickLitter(e.target.value)}
-                    helperText="En vald kull fyller i födelsedatum, far och antal."
-                  >
-                    <MenuItem value="">Annan kull</MenuItem>
-                    {litters.map((l) => (
-                      <MenuItem key={l.id} value={String(l.id)}>
-                        {litterLabel(l)}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                </Field>
-              )}
               {text("birth_date", "Födelsedatum", {
                 required: true,
                 type: "date",

@@ -649,15 +649,15 @@ describe("the lookups", () => {
     fireEvent.click(screen.getByRole("option", { name: /^Född 2025-05-10/ }));
   };
 
-  it("Far follows Mor, and the litter's facts follow Kull, which fills them in (#536)", async () => {
+  it("Kull follows Mor and comes before everything it fills in (#536)", async () => {
     withLitter({});
     open();
     type(/^Mor/, "G9001-2411");
     const kull = await screen.findByRole("combobox", { name: "Kull" });
     const fields = [
       input(/^Mor/),
-      input(/^Far(?!-)/),
       kull,
+      input(/^Far(?!-)/),
       input(/^Födelsedatum/),
       input(/^Antal födda/),
       input(/^Levande i kullen/),
