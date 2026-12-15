@@ -426,6 +426,42 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
     const box = await r(2314).boundingBox();
     expect(box!.height).toBeLessThanOrEqual(80);
 
+    // A long name is seen whole (#536), in the row's two columns and in its three: both ends of each of its lines
+    // are the name's own, not cut or covered.
+    const name = r(2432).getByText(
+      "Exempelbackagårdens Lilla Midsommarstjärna",
+    );
+    for (const width of [1000, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await name.scrollIntoViewIfNeeded();
+      expect(
+        await name.evaluate((el) =>
+          [...el.getClientRects()].every((b) =>
+            [b.left + 2, b.right - 2].every((x) =>
+              el.contains(document.elementFromPoint(x, b.top + b.height / 2)),
+            ),
+          ),
+        ),
+        `the whole name at ${width} px`,
+      ).toBe(true);
+    }
+
+    // Lägg till kanin: Far stands beside Mor, also when Mor's own button is shown (#536).
+    await page
+      .getByRole("button", { name: "Lägg till kanin från intyget" })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel(/^Mor/).fill("M9003-2399");
+    await expect(
+      dialog.getByRole("button", { name: /^Lägg till modern/ }),
+    ).toBeVisible();
+    const mor = (await dialog.getByLabel(/^Mor/).boundingBox())!;
+    const far = (await dialog.getByLabel(/^Far(?!-)/).boundingBox())!;
+    expect(far.y).toBeCloseTo(mor.y, 0);
+    expect(far.x).toBeGreaterThan(mor.x + mor.width);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Släng", exact: true }).click();
+
     // A short window: Tab from the search field reaches a filter that nothing covers.
     await page.setViewportSize({ width: 1280, height: 500 });
     await page.evaluate(() => window.scrollTo(0, 0));

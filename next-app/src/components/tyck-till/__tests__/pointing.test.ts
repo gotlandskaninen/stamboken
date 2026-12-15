@@ -7,12 +7,18 @@ import {
   vi,
 } from "vitest";
 
-const toCanvas = vi.fn();
+const toSvg = vi.fn();
 vi.mock("html-to-image", () => ({
-  toCanvas: (...a: unknown[]) => toCanvas(...a),
+  toSvg: (...a: unknown[]) => toSvg(...a),
 }));
 
-import { captureAround, describe, pickable, shrink } from "../pointing";
+import {
+  captureAround,
+  describe,
+  hideFilledIn,
+  pickable,
+  shrink,
+} from "../pointing";
 
 function html(markup: string): HTMLElement {
   document.body.innerHTML = markup;
@@ -132,6 +138,32 @@ suite("describe", () => {
     expect(describe(q("label"))).toBe("texten ”Handläggare”");
   });
 
+  it("never says what is in an editable part or an open list of suggestions", () => {
+    document.body.innerHTML =
+      "<div class='card'><h2>Datum</h2><span contenteditable='true'>2026</span><ul role='listbox'><li role='option'>Test Person</li></ul></div>";
+    const q = (sel: string) => document.body.querySelector(sel)!;
+    expect(describe(q(".card"))).toBe("rutan ”Datum”");
+    expect(describe(q("li"))).toBe("en dold uppgift");
+  });
+
+  it("names a part of a date field by the field, not by the date", () => {
+    document.body.innerHTML =
+      "<div class='MuiFormControl-root'><label>Säljdatum</label><div class='MuiPickersSectionList-root' contenteditable='false'><span role='spinbutton' contenteditable='true' aria-valuenow='2026'>2026</span></div></div>" +
+      "<p><span contenteditable='true'>Testadress 17</span></p>";
+    expect(describe(document.querySelector("[role=spinbutton]")!)).toBe(
+      "fältet ”Säljdatum”",
+    );
+    expect(
+      describe(document.querySelector("span[contenteditable]:not([role])")!),
+    ).toBe("fältet");
+    expect(describe(document.querySelector("p")!)).toBe("texten");
+    document.body.innerHTML =
+      "<div class='MuiFormControl-root'><label>Säljdatum</label><div class='MuiInputAdornment-root'><button aria-label='Choose date, selected date is Dec 15, 2026'></button></div></div>";
+    expect(describe(document.querySelector("button")!)).toBe(
+      "fältet ”Säljdatum”",
+    );
+  });
+
   it("reads .value from nothing", () => {
     document.body.innerHTML =
       "<ul><li value='3'>Ada</li></ul><progress value='0.5'></progress><button value='x'>Spara</button>";
@@ -149,12 +181,128 @@ suite("describe", () => {
   });
 });
 
+const FIELDS = "input, textarea, select";
+
+// As html-to-image copies: the typed value becomes the copy's attribute or text.
+function copyOf(root: Element): HTMLElement {
+  const copy = root.cloneNode(true) as HTMLElement;
+  const live = root.querySelectorAll<HTMLInputElement>(FIELDS);
+  copy.querySelectorAll(FIELDS).forEach((n, i) => {
+    if (n.matches("textarea")) n.textContent = live[i].value;
+    if (n.matches("input")) n.setAttribute("value", live[i].value);
+  });
+  return copy;
+}
+
+suite("hideFilledIn", () => {
+  const hidden = (markup: string, change?: (root: HTMLElement) => void) => {
+    const root = html(`<form>${markup}</form>`);
+    change?.(root);
+    const before = root.innerHTML;
+    const copy = copyOf(root);
+    hideFilledIn(copy, [...root.querySelectorAll(FIELDS)]);
+    expect(root.innerHTML).toBe(before); // the page itself is never changed
+    return copy;
+  };
+  const values = (copy: Element) =>
+    [...copy.querySelectorAll("input")].map((n) => n.getAttribute("value"));
+
+  it("says only that a field is filled in, whatever kind it is", () => {
+    const copy = hidden(
+      "<input value='Test Köpare'><input type='email' value='kopare@example.com'>" +
+        "<input type='date' value='2026-12-15'><input type='nytt' value='okänt'>" +
+        "<textarea>Påhittade gatan 1</textarea>" +
+        "<div contenteditable='true'>Påhittade gatan 2</div><div role='textbox'>Påhittade gatan 3</div>",
+    );
+    expect(values(copy)).toEqual(["ifyllt", "ifyllt", "ifyllt", "ifyllt"]);
+    expect(copy.querySelector("[type=date]")).toBeNull(); // it could not hold the word
+    expect(copy.textContent).toBe("ifylltifylltifyllt");
+  });
+
+  it("leaves an empty field empty", () => {
+    const copy = hidden(
+      "<input placeholder='Namn'><textarea></textarea><div contenteditable='true'></div>",
+    );
+    expect(values(copy)).toEqual([""]);
+    expect(copy.textContent).toBe("");
+  });
+
+  it("shows ticks and choices as they are now, not as they began", () => {
+    const copy = hidden(
+      "<input type='checkbox' value='1'><input type='radio' value='a' checked>" +
+        "<select><option value='1' selected>Hona</option><option value='2'>Hane</option></select>",
+      (root) => {
+        const [box, radio] = root.querySelectorAll("input");
+        box.checked = true;
+        radio.checked = false;
+        root.querySelector("select")!.value = "2";
+      },
+    );
+    const [box, radio] = copy.querySelectorAll("input");
+    expect(box.hasAttribute("checked")).toBe(true);
+    expect(radio.hasAttribute("checked")).toBe(false);
+    expect(copy.querySelector("select")!.textContent).toBe("Hane");
+  });
+
+  it("hides a choice that is a person, but not that nothing is chosen", () => {
+    const list = (value: string) =>
+      hidden(
+        "<select data-tyck-till='ifyllt'><option value=''>Välj person</option><option value='7'>Test Person</option></select>",
+        (root) => (root.querySelector("select")!.value = value),
+      ).textContent;
+    expect(list("7")).toBe("ifyllt");
+    expect(list("")).toBe("Välj person");
+  });
+
+  it("hides a date in MUI's date field and keeps the format of an empty one", () => {
+    const field = (parts: string) =>
+      hidden(
+        `<div role='group'><div class='MuiPickersSectionList-root' contenteditable='false'>${parts}</div></div>`,
+      ).textContent;
+    expect(
+      field(
+        "<span><span role='spinbutton' contenteditable='true' aria-valuenow='2026'>2026</span>-</span><span><span role='spinbutton' contenteditable='true'>MM</span></span>",
+      ),
+    ).toBe("ifyllt");
+    expect(
+      field(
+        "<span><span role='spinbutton' contenteditable='true' aria-valuetext='Tom'>ÅÅÅÅ</span></span>",
+      ),
+    ).toBe("ÅÅÅÅ");
+  });
+
+  it("hides what is marked, also a photo", () => {
+    const copy = hidden(
+      "<p>G1 (<span data-tyck-till='dolj'>Test Köpare</span>)</p><img data-tyck-till='dolj' src='data:x' alt='Foto'>",
+    );
+    expect(copy.querySelector("p")!.textContent).toBe("G1 (dolt)");
+    expect(copy.querySelector("img")!.hasAttribute("src")).toBe(false);
+  });
+});
+
 suite("captureAround", () => {
+  const drawImage = vi.fn();
+  let drawn = "";
+  // The copy as html-to-image gives it: an SVG with the page in it, as a data URL.
+  const svgOf = (root: Element) =>
+    `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject>${new XMLSerializer().serializeToString(copyOf(root))}</foreignObject></svg>`,
+    )}`;
   beforeEach(() => {
-    toCanvas.mockReset();
-    toCanvas.mockResolvedValue({ width: 750, height: 2000 });
+    drawImage.mockReset();
+    toSvg.mockReset();
+    toSvg.mockImplementation(
+      async (root: HTMLElement, o: { filter: (n: Node) => boolean }) => {
+        root.querySelectorAll("*").forEach((n) => o.filter(n));
+        return svgOf(root);
+      },
+    );
+    HTMLImageElement.prototype.decode = async function () {
+      drawn = decodeURIComponent(this.src);
+    };
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-      drawImage: vi.fn(),
+      fillRect: vi.fn(),
+      drawImage,
     } as never);
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) =>
       cb(new Blob(["x"], { type: "image/jpeg" })),
@@ -162,64 +310,123 @@ suite("captureAround", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("draws the page without what is marked hidden", async () => {
+  it("copies the page without what is marked hidden, and keeps its box", async () => {
     const root = html(
-      "<main><p id='a'>Synligt</p><span data-tyck-till='dolj'><i id='b'>token</i></span></main>",
+      "<main><p id='a'>Synligt</p><span data-tyck-till='dolj'><i id='b'>token</i></span><canvas data-tyck-till='dolj'></canvas><div data-tyck-ui=''></div><script>self.__next_f.push('Test Köpare')</script></main>",
     );
     const blob = await captureAround(root.querySelector("#a")!, document.body);
     expect(blob?.type).toBe("image/jpeg");
-    const { filter } = toCanvas.mock.calls[0][1] as {
+    const { filter } = toSvg.mock.calls[0][1] as {
       filter: (n: Node) => boolean;
     };
-    expect(filter(document.querySelector("#a")!)).toBe(true);
-    expect(filter(document.querySelector("#b")!)).toBe(false);
-    expect(filter(document.querySelector("span")!)).toBe(false);
+    const q = (sel: string) => document.querySelector(sel)!;
+    expect(filter(q("#a"))).toBe(true);
+    expect(filter(q("#b"))).toBe(false);
+    expect(filter(q("#b").firstChild!)).toBe(false);
+    expect(filter(q("span"))).toBe(true);
+    expect(filter(q("span").firstChild!)).toBe(false);
+    expect(filter(q("canvas"))).toBe(false);
+    expect(filter(q("[data-tyck-ui]"))).toBe(false);
+    expect(filter(q("script"))).toBe(false);
     expect(filter(document.createTextNode("text"))).toBe(true);
   });
 
-  it("scales by the canvas it got when html-to-image shrank it", async () => {
-    const drawImage = vi.fn();
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-      drawImage,
-    } as never);
+  it("draws the typed text as filled in, and leaves the field alone", async () => {
+    const root = html("<div><input id='a'></div>");
+    const field = root.querySelector("input")!;
+    field.value = "Test Köpare";
+    await captureAround(field, root);
+    expect(drawn).toContain('value="ifyllt"');
+    expect(drawn).not.toContain("Test Köpare");
+    expect(field.value).toBe("Test Köpare");
+  });
+
+  it("hides what was typed when the copy was made, also if the field is emptied after", async () => {
+    const root = html("<div><input><textarea></textarea></div>");
+    const [field, area] = [
+      root.querySelector("input")!,
+      root.querySelector("textarea")!,
+    ];
+    field.value = "Test Köpare";
+    area.value = "Påhittade gatan 1";
+    toSvg.mockImplementationOnce(
+      async (r: HTMLElement, o: { filter: (n: Node) => boolean }) => {
+        r.querySelectorAll("*").forEach((n) => o.filter(n));
+        const svg = svgOf(r);
+        field.value = area.value = "";
+        return svg;
+      },
+    );
+    await captureAround(field, root);
+    expect(drawn).not.toContain("Test Köpare");
+    expect(drawn).not.toContain("Påhittade");
+  });
+
+  it("draws a dialog as it is scrolled, without scrolling it", async () => {
+    const root = html(
+      "<div><div class='MuiDialogContent-root'><p id='a'>Mitt</p></div></div>",
+    );
+    const content = root.firstElementChild!;
+    content.scrollTop = 250;
+    await captureAround(root.querySelector("#a")!, root);
+    expect(drawn).toContain("translateY(-250px)");
+    expect(content.scrollTop).toBe(250);
+    expect(root.innerHTML).not.toContain("translateY");
+  });
+
+  it("draws the part around the element, at the screen's scale", async () => {
     vi.stubGlobal("devicePixelRatio", 2);
-    // 375 x 8000 css px would be 1500 px wide at ratio 2; the canvas came back 750 x 2000 (scale 0.25).
     const root = html("<main><p id='a'>Mitt</p></main>");
+    const rect = (el: Element, r: Partial<DOMRect>) =>
+      vi.spyOn(el, "getBoundingClientRect").mockReturnValue(r as DOMRect);
+    rect(root, { top: 0, left: 0, width: 375, height: 8000 });
+    rect(root.querySelector("#a")!, {
+      top: 4000,
+      left: 0,
+      width: 100,
+      height: 20,
+    });
+    await captureAround(root.querySelector("#a")!, root);
+    vi.unstubAllGlobals();
+    // h = min(768, 469, 8000) = 469; top = 4010 - 234.5 = 3775.5, at scale 2.
+    expect(drawImage).toHaveBeenCalledWith(
+      expect.anything(),
+      0,
+      -7551,
+      750,
+      16000,
+    );
+  });
+
+  it("crops where the element was when the copy was made", async () => {
+    const root = html("<main><p id='a'>Mitt</p></main>");
+    const p = root.querySelector("#a")!;
+    let top = 4000;
     vi.spyOn(root, "getBoundingClientRect").mockReturnValue({
       top: 0,
       left: 0,
       width: 375,
       height: 8000,
     } as DOMRect);
-    vi.spyOn(
-      root.querySelector("#a")!,
-      "getBoundingClientRect",
-    ).mockReturnValue({
-      top: 4000,
-      left: 0,
-      width: 100,
-      height: 20,
-    } as DOMRect);
-    await captureAround(root.querySelector("#a")!, root);
-    vi.unstubAllGlobals();
-    // h = min(768, 469, 8000) = 469; top = 4010 - 234.5 = 3775.5 -> sy = 944, sh = 117 at scale 0.25
-    expect(drawImage).toHaveBeenCalledWith(
-      expect.anything(),
-      0,
-      944,
-      750,
-      117,
-      0,
-      0,
-      750,
-      117,
+    vi.spyOn(p, "getBoundingClientRect").mockImplementation(
+      () => ({ top, left: 0, width: 100, height: 20 }) as DOMRect,
     );
+    toSvg.mockImplementationOnce(async (r: HTMLElement) => {
+      top = 100; // scrolled while the copy was drawn
+      return svgOf(r);
+    });
+    await captureAround(p, root);
+    // as when nothing moved: h = 469, top = 4010 - 234.5 = 3775.5
+    expect(drawImage.mock.calls[0][2]).toBeCloseTo(-3775.5);
   });
 
-  it("gives null when the browser cannot draw the page", async () => {
-    toCanvas.mockRejectedValue(new Error("tainted"));
+  it("gives null when the browser cannot draw the page or read the copy", async () => {
     const root = html("<p>Hej</p>");
+    toSvg.mockRejectedValueOnce(new Error("tainted"));
     expect(await captureAround(root, document.body)).toBeNull();
+    toSvg.mockResolvedValueOnce("data:image/svg+xml;charset=utf-8,<svg><p>");
+    expect(await captureAround(root, document.body)).toBeNull();
+    expect(drawImage).not.toHaveBeenCalled();
   });
 });
 

@@ -118,7 +118,16 @@ export function SalesDialog({
                 ? `till ${p.to_herd}`
                 : p.buyer_not_recorded
                   ? "såld utanför genbanken"
-                  : `utanför genbanken, ${p.buyer ? [p.buyer.name, p.buyer.town].filter(Boolean).join(", ") : "köparens uppgifter är raderade"}`}
+                  : "utanför genbanken, "}
+              {!p.to_herd &&
+                !p.buyer_not_recorded &&
+                (p.buyer ? (
+                  <span data-tyck-till="dolj">
+                    {[p.buyer.name, p.buyer.town].filter(Boolean).join(", ")}
+                  </span>
+                ) : (
+                  "köparens uppgifter är raderade"
+                ))}
               {" · "}
               {fmtDayOrMonth(p.sale_date, p.day_known)}
             </p>

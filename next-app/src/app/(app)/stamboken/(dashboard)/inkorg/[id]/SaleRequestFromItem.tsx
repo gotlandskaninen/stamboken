@@ -7,7 +7,10 @@ import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import { useMode } from "@/lib/mode-context";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { fmtDate } from "../../arsrapport/lib";
-import { AnswerSaleDialog } from "../../min-besattning/SaleRequestDialogs";
+import {
+  AnswerSaleDialog,
+  BuyerHerd,
+} from "../../min-besattning/SaleRequestDialogs";
 import type { EscalatedSale, HeldElsewhere } from "../lib";
 import {
   createSaleRequest,
@@ -368,14 +371,12 @@ export function SaleRequestFromItem({
 export function EscalatedSaleCard({ sale }: { sale: EscalatedSale }) {
   const [answering, setAnswering] = useState(false);
   const rabbit = sale.name ? `${sale.number} ${sale.name}` : sale.number;
-  const buyer = sale.holder_name
-    ? `${sale.herd} (${sale.holder_name})`
-    : sale.herd;
   return (
     <section aria-label="Försäljningsbegäran">
       <p>
-        {buyer} har köpt {rabbit} av {sale.seller} och ber om att försäljningen
-        registreras. Köparen anger att den gjordes {fmtDate(sale.sale_date)}.
+        <BuyerHerd {...sale} /> har köpt {rabbit} av {sale.seller} och ber om
+        att försäljningen registreras. Köparen anger att den gjordes{" "}
+        {fmtDate(sale.sale_date)}.
       </p>
       {sale.why && (
         <p className={styles.muted}>

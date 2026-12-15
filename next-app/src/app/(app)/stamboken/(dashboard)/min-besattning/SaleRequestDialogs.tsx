@@ -32,6 +32,20 @@ const standsIn = (herd: string) =>
     ? "står som såld utanför genbanken"
     : `står i besättning ${herd}`;
 
+/** The buyer's herd and who holds it; the name stays out of the picture Tyck till takes (#537). */
+export function BuyerHerd({
+  herd,
+  holder_name,
+}: Pick<SaleRequest, "herd" | "holder_name">) {
+  return holder_name ? (
+    <>
+      {herd} <span data-tyck-till="dolj">({holder_name})</span>
+    </>
+  ) : (
+    herd
+  );
+}
+
 export function RequestRabbitDialog({
   herd,
   onClose,
@@ -160,9 +174,7 @@ export function AnswerSaleDialog({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const buyer = request.holder_name
-    ? `${request.herd} (${request.holder_name})`
-    : request.herd;
+  const buyer = <BuyerHerd {...request} />;
 
   const answer = (call: () => ReturnType<typeof approveSaleRequest>) =>
     start(async () => {
