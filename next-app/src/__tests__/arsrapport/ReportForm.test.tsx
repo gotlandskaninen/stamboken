@@ -278,6 +278,21 @@ describe("paper omissions", () => {
     ).toBeNull();
   });
 
+  it("shows a half answer without checking an empty completion", async () => {
+    const a = completionActions();
+    a.dryRunCompletion.mockImplementation(() =>
+      fail(400, { field: "rabbits" }, "Svara för minst en kanin."),
+    );
+    render(<ReportForm env="demo" view={missingView()} actions={a} />);
+    choose(2, "Död");
+    sendAnswer();
+    const box = await screen.findByRole("alert");
+    expect(within(box).getByRole("link", { name: /G9001-2/ })).toBeTruthy();
+    expect(box.textContent).toContain("Välj år.");
+    expect(a.dryRunCompletion).not.toHaveBeenCalled();
+    expect(a.submitCompletion).not.toHaveBeenCalled();
+  });
+
   it("asks for a death's year and says what the server still needs in the same box (#167, #536)", async () => {
     const a = completionActions();
     a.dryRunCompletion.mockImplementation(() =>
@@ -2198,6 +2213,33 @@ describe("ReportForm", () => {
     ).toBe(true);
   });
 
+  it("clears the missing choices when the remaining rabbits are marked Finns kvar", async () => {
+    const a = actions();
+    const rabbits = Array.from({ length: 31 }, (_, i) =>
+      rabbit(i + 1, { adult: false }),
+    );
+    a.dryRun.mockImplementationOnce(() =>
+      ok({
+        ok: false,
+        refusals: rabbits.map((r) => ({
+          individual_id: r.id,
+          code: "inte_klar",
+          message: "",
+        })),
+        warnings: [],
+      }),
+    );
+    render(<ReportForm env="demo" view={view({ rabbits })} actions={a} />);
+    send();
+    await screen.findByText("31 kaniner är inte klara");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Markera resten som finns kvar" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ja, markera" }));
+    expect(screen.getByText("31 av 31 klara")).toBeTruthy();
+    expect(screen.queryByText("31 kaniner är inte klara")).toBeNull();
+  });
+
   it("puts every refusal in a focused error box with a link per rabbit and one to Hälsa", async () => {
     const a = actions();
     a.dryRun.mockImplementation(() =>
@@ -3730,6 +3772,102 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     const day = dayOfDeath("28");
     expect(day.getAttribute("aria-invalid")).toBe("false");
     expect(within(row(2)).queryByText(/Skriv en dag/)).toBeNull();
+  });
+
+  it.each([400, 422])(
+    "includes the half answer with the HTTP %i row error",
+    async (status) => {
+      const a = actions();
+      const message = "Ange vikten i kilo, till exempel 2,8.";
+      a.dryRun.mockImplementationOnce(() =>
+        fail(
+          status,
+          status === 400
+            ? { individual_id: 1, field: "vikt" }
+            : { refusals: [{ individual_id: 1, code: "fel", message }] },
+          message,
+        ),
+      );
+      render(<ReportForm env="demo" view={view()} actions={a} />);
+      choose(1, "Finns kvar");
+      fireEvent.change(within(row(1)).getByLabelText("Vikt"), {
+        target: { value: "abc" },
+      });
+      choose(2, "Död");
+      send();
+      const box = await screen.findByRole("alert");
+      expect(
+        within(box).getByRole("link", { name: /G9001-1/ }).parentElement
+          ?.textContent,
+      ).toContain(message);
+      expect(
+        within(box).getByRole("link", { name: /G9001-2/ }).parentElement
+          ?.textContent,
+      ).toContain("Välj år.");
+      expect(a.submitReport).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a refused weight through a failed retry until validation succeeds", async () => {
+    const a = actions();
+    const message = "Ange vikten i kilo, till exempel 2,8.";
+    a.dryRun
+      .mockImplementationOnce(() =>
+        fail(400, { field: "vikt", individual_id: 2 }, message),
+      )
+      .mockImplementationOnce(() => fail(502, {}, "Bad Gateway"));
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    fillAll();
+    fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+      target: { value: "abc" },
+    });
+    send();
+    await within(row(2)).findByText(message);
+    send();
+    await screen.findByText(/felkod 502/);
+    expect(within(row(2)).getByText(message)).toBeTruthy();
+    expect(within(row(2)).queryByText("✓ Klar")).toBeNull();
+    expect(screen.getByText("1 av 2 klara")).toBeTruthy();
+    expect(a.submitReport).not.toHaveBeenCalled();
+    a.submitReport.mockImplementationOnce(() => fail(504));
+    send();
+    await screen.findByRole("button", { name: "Försök igen" });
+    expect(within(row(2)).getByText("✓ Klar")).toBeTruthy();
+    expect(screen.getByText("2 av 2 klara")).toBeTruthy();
+  });
+
+  it("clears only missing choices made optional by ending the herd", async () => {
+    const a = actions();
+    a.dryRun.mockImplementationOnce(() =>
+      ok({
+        ok: false,
+        refusals: [
+          { individual_id: 1, code: "inte_klar", message: "" },
+          { individual_id: 3, code: "vikt_ogiltig", message: "" },
+        ],
+        warnings: [],
+      }),
+    );
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), rabbit(2), rabbit(3)] })}
+        actions={a}
+      />,
+    );
+    choose(2, "Död");
+    choose(3, "Finns kvar");
+    fireEvent.change(within(row(3)).getByLabelText("Vikt"), {
+      target: { value: "abc" },
+    });
+    send();
+    await screen.findByText("3 kaniner är inte klara");
+    fireEvent.click(screen.getByLabelText("Jag avslutar min besättning"));
+    expect(screen.getByText("1 av 3 klara")).toBeTruthy();
+    expect(within(row(1)).getByText("✓ Klar")).toBeTruthy();
+    expect(within(row(2)).getByText("Välj år.")).toBeTruthy();
+    expect(within(row(3)).queryByText("✓ Klar")).toBeNull();
+    expect(screen.getByText("2 kaniner är inte klara")).toBeTruthy();
   });
 
   it("never shows a refused row as Klar, and counts it as not klar (#481)", async () => {

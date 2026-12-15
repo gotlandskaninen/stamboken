@@ -875,7 +875,7 @@ table.statusTable th {
 /* A wide screen (#536): a table. The state and the error box stand in the flow above, so a long error box never
    pushes the filters away (#478); search, filters and the counter stick over the list, and Skicka sticks in a bar
    at the bottom. Mobile keeps the base rules above; paper pages and a closed round are not .wide. */
-@media (min-width: 1000px) {
+@media (min-width: 980px) {
   .wide {
     max-width: none;
     --control-h: 44px;
@@ -952,7 +952,7 @@ table.statusTable th {
     border-radius: 0;
     margin-left: -1px;
     white-space: nowrap;
-    min-height: 36px;
+    min-height: 44px;
     padding: 0 14px;
     font-size: 15px;
   }
@@ -1044,7 +1044,7 @@ table.statusTable th {
   .wide .row:nth-child(even of .row):not(.quiet, .rowError) {
     background: color-mix(in srgb, var(--sb-paper) 45%, var(--sb-card));
   }
-  .wide .row :is(input, select, button, textarea) {
+  .wide .main :is(input, select, button, textarea, a) {
     scroll-margin: calc(var(--report-sticky-top) + 120px) 0 96px;
   }
   .wide .head {
@@ -1106,8 +1106,8 @@ table.statusTable th {
   /* The three answers as one segmented control on one line. */
   .wide .row > .choices {
     grid-area: 1 / 2 / span 2;
-    gap: 0;
-    flex-wrap: nowrap;
+    gap: 8px 0;
+    flex-wrap: wrap; /* Rensa svar goes under the three */
   }
   .wide .row > .choices .choice {
     flex: 0 0 88px;
@@ -1278,7 +1278,7 @@ table.statusTable th {
   }
 }
 /* The receipt on a wide screen: the tables of what was reported take the width, the text keeps its measure. */
-@media (min-width: 1000px) {
+@media (min-width: 980px) {
   .receiptRoot {
     max-width: calc(1120px + 2 * var(--sb-page-pad));
   }
@@ -1287,9 +1287,12 @@ table.statusTable th {
   }
 }
 /* With a mouse the controls may be lower (ADR-0010). */
-@media (min-width: 1000px) and (pointer: fine) {
+@media (min-width: 980px) and (pointer: fine) {
   .wide {
     --control-h: 40px;
+  }
+  .wide .filters button {
+    min-height: 36px;
   }
 }
 /* From 1280 px Vikt, Ej vägd and Hull stand beside the answers, in a column of their own. Hull's visible label
@@ -1302,13 +1305,14 @@ table.statusTable th {
   .wide .columns > span:last-child {
     display: block;
   }
-  .wide .row > .detail:not(:has(> .grid2 > label)),
-  .wide .row > p.line:not(.meta) {
+  .wide .list:has(> .columns) .row > .detail:not(:has(> .grid2 > label)),
+  .wide .list:has(> .columns) .row > p.line:not(.meta) {
     grid-area: 1 / 3 / span 2;
     padding-left: 0;
     margin: 0;
   }
-  .wide .row .detail > .line > .label {
+  /* only where the column heads say it */
+  .wide .list:has(> .columns) .row .detail > .line > .label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1316,13 +1320,13 @@ table.statusTable th {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .wide .row .detail > .line:first-child {
+  .wide .list:has(> .columns) .row .detail > .line:first-child {
     width: 196px;
   }
 }
 /* A short window: the toolbar and Skicka flow with the page, so nothing sticks over a focusable control
    (WCAG 2.4.11). */
-@media (min-width: 1000px) and (max-height: 559px) {
+@media (min-width: 980px) and (max-height: 559px) {
   .wide .side,
   .wide .sideSend {
     position: static;
