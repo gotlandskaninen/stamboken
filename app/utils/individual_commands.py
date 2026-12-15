@@ -769,6 +769,7 @@ class TransferIndividual(PolicyCommand):
     buyer_stored: bool = False  # `buyer` was saved earlier (an approved proposal), so it may be read as it was
     corrects_sale: bool = False  # the report corrects its own registered sale the old way (#273)
     month_only: bool = False  # the report's sale dialog gave no day (5.3): the log says so, the date is made up
+    notify: bool = False  # #540: a user's own route tells a buyer whose report is in; a script never does
     apply_rank = 70
     policy_stage = None  # asked in apply, after the measurements are written (IR-52)
 
@@ -806,6 +807,7 @@ class TransferIndividual(PolicyCommand):
             buyer_removed=self.buyer_removed,
             new_sale=not self.corrects_sale,
             buyer_stored=self.buyer_stored,
+            notify=self.notify,
             # the old form cannot ask why there is no bevis (#501): a sale from 2027 says it does not tell
             no_proof_reason="framgar_inte"
             if self.legacy
@@ -816,12 +818,16 @@ class TransferIndividual(PolicyCommand):
         )
 
 
-def record_sale(user, individual_id, herd, date, buyer=None, grant=None, buyer_stored=False):
+def record_sale(
+    user, individual_id, herd, date, buyer=None, grant=None, buyer_stored=False, notify=False, month_only=False
+):
     """A sale under the policy, with the buyer outside the association when given (ADR-0016): the queue's way in."""
     return execute(
         user,
         individual_id,
-        lambda ctx: [TransferIndividual(herd, date, buyer=buyer, buyer_stored=buyer_stored)],
+        lambda ctx: [
+            TransferIndividual(herd, date, buyer=buyer, buyer_stored=buyer_stored, notify=notify, month_only=month_only)
+        ],
         grant=grant,
     )
 

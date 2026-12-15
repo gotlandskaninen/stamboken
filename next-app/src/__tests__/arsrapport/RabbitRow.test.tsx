@@ -48,7 +48,7 @@ describe("RabbitRow", () => {
     expect(screen.queryByRole("button", { name: "Ändra" })).toBeNull();
     expect(screen.queryByText(needs)).toBeNull();
   });
-  it("is a fieldset whose legend has the number and the name, with three unchosen radios", () => {
+  it("is a fieldset named by its heading with the number and the name, with three unchosen radios", () => {
     render(<RabbitRow {...props()} />);
     const group = screen.getByRole("group", { name: "G9001-1 Kanin1" });
     expect(group.tagName).toBe("FIELDSET");

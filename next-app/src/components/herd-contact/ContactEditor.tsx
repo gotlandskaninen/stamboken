@@ -371,6 +371,7 @@ export default function ContactEditor({
               <select
                 id="contact-person"
                 className="sb-input"
+                data-tyck-till="ifyllt"
                 value={form.sel}
                 onChange={(e) => pick(e.target.value)}
               >
@@ -411,8 +412,11 @@ export default function ContactEditor({
           ) : (
             <p className={styles.hint}>
               Kontaktperson:{" "}
-              {c.contact_member?.name ?? herd.name ?? "ingen vald"}. Bara
-              huvudmedlemmen, genbanksansvarig och admin byter kontaktperson.
+              <span data-tyck-till="dolj">
+                {c.contact_member?.name ?? herd.name ?? "ingen vald"}
+              </span>
+              . Bara huvudmedlemmen, genbanksansvarig och admin byter
+              kontaktperson.
             </p>
           )}
           {form.rows.name && (
@@ -441,7 +445,7 @@ export default function ContactEditor({
               <div className={styles.readonly}>
                 {live ? (
                   <>
-                    <span>{live}</span>
+                    <span data-tyck-till="dolj">{live}</span>
                     <small>Hämtas från medlemskapet</small>
                   </>
                 ) : (
@@ -502,7 +506,7 @@ export default function ContactEditor({
             )}
             {r.source === "medlemskap" ? (
               <div className={styles.readonly}>
-                <span>
+                <span data-tyck-till={registerShown ? "dolj" : undefined}>
                   {registerShown ??
                     `Hämtas från ${form.sel ? "vald person" : "medlemskapet"}`}
                 </span>

@@ -67,7 +67,7 @@ export function BuyerList({
       <ul>
         {buyers.map((b) => (
           <li key={b.id} data-testid="buyer">
-            <h3>
+            <h3 data-tyck-till="dolj">
               {b.name}, {b.town}
             </h3>
             <p>
@@ -80,7 +80,7 @@ export function BuyerList({
               {b.email_notice_only &&
                 "Fick bara informationsmejlet: ingen e-post eller telefon visas, kontakta via säljaren."}
             </p>
-            <p>
+            <p data-tyck-till="dolj">
               {[b.postal_address, b.email, b.phone]
                 .filter(Boolean)
                 .join(" · ") || "Inga kontaktuppgifter sparade."}
@@ -123,9 +123,13 @@ export function BuyerList({
       <ConfirmDialog
         open={target !== null}
         title={
-          target
-            ? `Ta bort uppgifterna om ${target.name}, ${target.sales.map((s) => `${s.number} ${s.date}`).join(", ")}?`
-            : ""
+          target && (
+            <>
+              Ta bort uppgifterna om{" "}
+              <span data-tyck-till="dolj">{target.name}</span>
+              {`, ${target.sales.map((s) => `${s.number} ${s.date}`).join(", ")}?`}
+            </>
+          )
         }
         body={ERASE_BODY}
         confirmLabel="Ta bort"
