@@ -53,6 +53,8 @@ export interface RabbitView {
   svar?: BodyEntry; // prefilled from a waiting answer after transfer
   // The latest transfer into the herd dated in the year: "Köpt 14 maj" (4a Task 5).
   kopt: { datum: string; fran: string | null } | null;
+  // #541: not seen since the year before, at most 8 years old: shown apart, answered or not as the member likes
+  frivillig?: boolean;
 }
 
 export interface WaitingRabbit {
@@ -181,6 +183,13 @@ export interface Father {
   id: number;
   number: string;
   name: string | null;
+  birth_date?: string | null; // #541: the picker shows the year, so an old rabbit is seen as one
+}
+
+// The pickers' text: number, name and birth year (#541).
+export function parentLabel(p: Father): string {
+  const text = p.name ? `${p.number} – ${p.name}` : p.number;
+  return p.birth_date ? `${text} (f. ${p.birth_date.slice(0, 4)})` : text;
 }
 
 export interface Refusal {

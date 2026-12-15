@@ -42,6 +42,7 @@ export interface RabbitRowProps {
   onSell?: (id: number) => void;
   onUndo?: (herdTrackingId: number) => void; // Ångra a sale after 31 December (r.undo)
   onNextWeight: (id: number) => void;
+  onClear?: (id: number) => void; // #541: takes an optional row's answer back
   // Paper entry: a fourth choice for a rabbit the form does not mention.
   paper?: boolean;
 }
@@ -106,6 +107,7 @@ function RabbitRowImpl({
   onSell,
   onUndo,
   onNextWeight,
+  onClear,
   paper = false,
 }: RabbitRowProps) {
   const e = entry ?? EMPTY_ENTRY;
@@ -208,7 +210,7 @@ function RabbitRowImpl({
         <>
           {e.val === "ej_angiven" && !paper && <p>Ej angiven på blanketten</p>}
           <div className={styles.choices}>
-            {(paper
+            {(paper && !r.frivillig
               ? [
                   ...CHOICES,
                   {
@@ -246,6 +248,15 @@ function RabbitRowImpl({
               </button>
             )}
           </div>
+          {onClear && e.val && (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={() => onClear(r.id)}
+            >
+              Ta bort svaret
+            </button>
+          )}
         </>
       )}
 

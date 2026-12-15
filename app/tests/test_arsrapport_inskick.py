@@ -192,6 +192,34 @@ class InskickTest(ArsrapportTest):
         self.assertEqual(db.Individual.get_by_id(b.id).death_date, date(2022, 12, 31))
         self.assertFalse(db.HerdTracking.filter(individual__in=[a, b], kind="ATTESTATION").exists())
 
+    def older(self, n=1):
+        """#541: rabbits of 2021 that G9001 still holds, last reported at the end of 2022: the list's optional part."""
+        old = datetime(2021, 5, 2, 12, tzinfo=timezone.utc)
+        rabbits = self.rabbits(self.h, n, born=date(2021, 5, 1), registered=old)
+        for rabbit in rabbits:
+            ht_row("ATTESTATION", herd=self.h, individual=rabbit, herd_tracking_date=date(2022, 12, 31), created_at=old)
+        return rabbits
+
+    def test_older_rabbits_need_no_answer_but_take_one(self):  # #541
+        (a,) = self.rabbits(self.h, 1)
+        dead, sold, kept, left = self.older(4)
+        self.ok(self.body(self.kvar(a, vikt=2.8)))  # the optional part left out: Skicka is not stopped
+        report = db.YearlyHerdReport.get(db.YearlyHerdReport.herd == self.h.id)
+        body = self.body(
+            self.kvar(a, vikt=2.8),
+            self.dod(dead, 2023, None),
+            self.sald(sold, "G9002", 2024, 6),
+            self.kvar(kept, vikt=3.1),
+            revision=report.revision,
+        )
+        self.ok(body)
+        self.assertEqual(db.Individual.get_by_id(dead.id).death_date, date(2023, 12, 31))
+        sale = db.HerdTracking.get(db.HerdTracking.individual == sold.id, db.HerdTracking.kind == "TRANSFER")
+        self.assertEqual((sale.herd.herd, coerce_date(sale.herd_tracking_date)), ("G9002", date(2024, 6, 30)))
+        self.assertTrue(db.HerdTracking.filter(individual=kept, kind="ATTESTATION", herd_tracking_date=LAST).exists())
+        self.assertIn(kept.id, held(self.gotland, self.h))
+        self.assertFalse(db.HerdTracking.filter(individual=left, herd_tracking_date=LAST).exists())
+
     def test_registered_death_is_not_overwritten(self):
         (a,) = self.rabbits(self.h, 1)
         db.Individual.update(death_date=date(2026, 1, 5)).where(db.Individual.id == a.id).execute()
