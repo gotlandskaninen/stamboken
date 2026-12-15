@@ -31,6 +31,7 @@ from psycopg2.errors import LockNotAvailable
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
 import utils.mail as mail
+import utils.report_code as report_code
 import utils.settings as settings
 from utils.database import (
     DB_PROXY,
@@ -763,7 +764,13 @@ def _inbox_sender(item_id):
     return Recipient(item.sender_address, f"Avsändaren av ärende {item.id}") if item and item.sender_address else None
 
 
-@mail_kind("inlasning.kvitto", priority=1, category="T")
+def _receipt_address(params):
+    """A link's receipt goes to the member it went to, to an address that counts for login now, as the report's."""
+    member = Member.get_or_none(Member.id == params.get("member_id"))
+    return next(iter(report_code.mail_addresses(member, inbox.now())), None) if member is not None else None
+
+
+@mail_kind("inlasning.kvitto", priority=1, category="T", login_address=_receipt_address)
 def _receipt_mail(params):
     found = InboxItem.select().where(InboxItem.id == params["item_id"]).exists()
     if params.get("user_id"):  # an upload in the app: mail turned off since it was queued stops it

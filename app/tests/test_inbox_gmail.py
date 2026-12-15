@@ -19,6 +19,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from email.message import EmailMessage
 from email.utils import make_msgid
+from types import SimpleNamespace
 from unittest import mock
 
 import herdbook
@@ -31,6 +32,7 @@ import utils.inbox_gmail as inbox_gmail
 import utils.inbox_purge as purge
 import utils.mail as mail
 import utils.matrikel as matrikel
+import utils.purchase_notice as purchase_notice
 import utils.settings as settings
 from PIL import Image
 from utils.gmail import Gmail, HistoryTooOld
@@ -1000,6 +1002,38 @@ class TestReceiptForAppUpload(GmailTest):
         (event,) = item.events.where(db.InboxEvent.kind == "svar")
         self.assertEqual(event.detail["text"], "Ett intyg är handskrivet.")
         self.assertEqual((event.detail["sender_user"], event.detail["uploader"]), (self.owner.id, True))
+
+
+class TestReceiptForReportCase(GmailTest):
+    """A case the report made (#543) gets the same receipt, and a reply to it lands on the case."""
+
+    def test_a_reply_from_the_links_member_goes_on_the_notice(self):
+        herd = self.herds[0]
+        member = self.holder(herd)
+        item = db.InboxItem.create(
+            kind="kontroll",
+            state="ny",
+            genebank=herd.genebank_id,
+            herd=herd,
+            member=member,
+            ref_type="kopanmalan",
+            ref_data={"number": "G9002-2501", "from_herd": "G9002", "date": "2025-05-14", "individual_id": 1},
+        )
+        purchase_notice.receipt_for(item, 0, SimpleNamespace(code=object()), None)
+        (row,) = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto")
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("member", member.id))
+        self.fake.deliver(
+            message(
+                subject=f"Re: Vi har tagit emot din köpanmälan (ärende {item.id})",
+                body="Fotot visar fel kanin.",
+                In_Reply_To=mail.message_id(row.id),
+            )
+        )
+        self.read()
+        self.assertEqual(self.items(), [item])
+        (event,) = item.events.where(db.InboxEvent.kind == "svar")
+        self.assertEqual(event.detail["text"], "Fotot visar fel kanin.")
+        self.assertEqual(event.detail["sender_member"], member.id)
 
 
 class TestSenderAddress(GmailTest):

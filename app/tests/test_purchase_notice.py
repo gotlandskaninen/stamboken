@@ -849,6 +849,89 @@ class PurchaseNoticeTest(ArsrapportTest):
         self.assertEqual((event.user_id, event.detail), (None, detail))
         self.assertIn(self.helper.id, self.heard(item))
 
+    # #543: the cases the report makes get the receipt an upload in the app gets (inlasning.kvitto)
+
+    @staticmethod
+    def receipts(item=None):
+        rows = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto").order_by(db.MailMessage.id)
+        return [r for r in rows if item is None or r.ref_id == item.id]
+
+    @staticmethod
+    def subject(row):
+        return mail.render(row.kind, mail.MAIL_KINDS[row.kind].build(row.params))[0]
+
+    def test_an_accounts_sent_photos_get_a_receipt_once(self):
+        self.login("owner")
+        db.User.update(email="owner@example.invalid").where(db.User.id == self.owner.id).execute()
+        first, second = self.upload(purpose="inskick"), self.upload(purpose="inskick")
+        item_id = self.send(first, second, types=("intyg", "intyg")).get_json()["id"]
+        (row,) = self.receipts()
+        self.assertEqual((row.recipient_kind, row.recipient_id, row.ref_id), ("user", self.owner.id, item_id))
+        self.assertEqual(row.params, {"item_id": item_id, "images": 2, "user_id": self.owner.id})
+        self.assertEqual(self.subject(row), f"Vi har fått dina bilder (ärende {item_id})")
+        self.assertEqual(self.send(first, second, types=("intyg", "intyg")).get_json()["id"], item_id)  # again
+        self.assertEqual(len(self.receipts()), 1)
+        inbox.set_mail_enabled(self.owner, False)  # mail turned off since it was queued stops it
+        self.assertIsNone(mail.MAIL_KINDS["inlasning.kvitto"].build(row.params))
+
+    def test_a_links_sent_photos_and_notice_mail_the_member_the_link_went_to(self):
+        self.open_link(self.code)
+        item_id = self.send(self.upload(purpose="inskick")).get_json()["id"]
+        (row,) = self.receipts()
+        member_id = self.code.member_id
+        self.assertEqual((row.recipient_kind, row.recipient_id, row.ref_id), ("member", member_id, item_id))
+        self.assertEqual(row.params, {"item_id": item_id, "images": 1, "member_id": member_id})
+        kind = mail.MAIL_KINDS["inlasning.kvitto"]
+        self.assertEqual(kind.login_address(row.params), "g1@example.invalid")  # as the report's mails find it
+        self.assertEqual(self.subject(row), f"Vi har fått dina bilder (ärende {item_id})")
+
+    def test_a_notice_without_photos_gets_its_own_wording_and_one_receipt(self):
+        self.open_link(self.code)
+        item_id = self.notify().get_json()["id"]
+        (row,) = self.receipts()
+        self.assertEqual((row.params["images"], row.recipient_kind), (0, "member"))
+        self.assertEqual(self.subject(row), f"Vi har tagit emot din köpanmälan (ärende {item_id})")
+        self.assertEqual(self.notify().get_json()["id"], item_id)  # the same request again: no second mail
+        self.assertEqual(self.notify_with(self.upload()["document_id"]).get_json()["id"], item_id)  # nor a photo later
+        self.assertEqual(len(self.receipts()), 1)
+
+    def test_a_link_member_without_a_login_address_by_the_send_gets_no_mail(self):
+        self.open_link(self.code)
+        response = self.send(self.upload(purpose="inskick"))
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        item_id = response.get_json()["id"]
+        self.assertTrue(db.InboxItem.select().where(db.InboxItem.id == item_id).exists())
+        (row,) = self.receipts()
+        db.Member.update(email="").where(db.Member.id == self.code.member_id).execute()  # lost before the send
+        self.assertIsNone(mail.MAIL_KINDS["inlasning.kvitto"].login_address(row.params))  # the send cancels it
+
+    def test_a_rabbits_photo_gets_no_receipt_neither_held_nor_purged(self):
+        self.login("owner")
+        held = self.upload()  # "Lägg till kanin från intyget": held, registered at once by Spara
+        self.assertEqual(self.receipts(), [])
+        db.InboxItem.update(received_at=inbox.now() - timedelta(days=2)).where(
+            db.InboxItem.id == held["item_id"]
+        ).execute()
+        self.assertEqual(inbox_purge.purge_held(inbox.now()), 1)
+        self.assertEqual(self.receipts(), [])
+
+    def test_the_reports_receipt_lists_the_open_cases_without_buyers(self):
+        self.login("owner")
+        sent_id = self.send(self.upload(purpose="inskick")).get_json()["id"]
+        notice_id = self.notify().get_json()["id"]
+        report = db.YearlyHerdReport.create(
+            round=self.round_, herd=self.h, revision=1, data="{}", report_date=DAY0, status="submitted"
+        )
+        self.assertEqual(
+            arsrapport._open_cases(report),  # pylint: disable=protected-access
+            [
+                f"Ärende {sent_id}: foton av intyg och bevis för {self.NEW}",
+                f"Ärende {notice_id}: köpanmälan för {self.a.number}",
+            ],
+        )
+        db.InboxItem.update(state="klar", closed_at=inbox.now()).where(db.InboxItem.id == sent_id).execute()
+        self.assertEqual(len(arsrapport._open_cases(report)), 1)  # pylint: disable=protected-access
+
     def test_a_link_sent_case_mails_its_member_when_it_is_done(self):
         """Codex P1: the queue's mails about a link's sent photos go to the member the link went to."""
         self.open_link(self.code)
