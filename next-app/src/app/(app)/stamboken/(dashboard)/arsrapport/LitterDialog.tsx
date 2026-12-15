@@ -477,9 +477,15 @@ function Body({
           </>
         ) : (
           <>
+            {/* labels above the fields, as Född and Antal födda: the theme's shrunk label is hard to read on the
+                filled field */}
+            <label htmlFor="kull-mor" className={styles.label}>
+              Mor
+            </label>
             <IndividualAutocomplete
               {...mother}
-              label="Mor"
+              id="kull-mor"
+              label=""
               sex="female"
               minChars={0}
               readOnly={!!pending}
@@ -505,9 +511,13 @@ function Body({
                 </button>
               </p>
             )}
+            <label htmlFor="kull-far" className={styles.label}>
+              Far
+            </label>
             <IndividualAutocomplete
               {...father}
-              label="Far"
+              id="kull-far"
+              label=""
               sex="male"
               minChars={0}
               readOnly={!!pending}
