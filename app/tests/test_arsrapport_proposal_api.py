@@ -354,8 +354,8 @@ class ProposalApiTest(ArsrapportTest):
         subject, text = mail.render(row.kind, mail.MAIL_KINDS[row.kind].build(row.params))
         self.assertEqual(subject, f"{self.a.number} är registrerad i din besättning")
         self.assertIn(
-            f"{self.a.number} är registrerad i din besättning från 31 oktober 2025. Ändra din årsrapport och välj "
-            "Finns kvar för kaninen, så räknas den den 31 december.",
+            f"{self.a.number} är registrerad i din besättning från 31 oktober 2025. Öppna din årsrapport, tryck "
+            "Ändra och svara för kaninen: Finns kvar, Död eller Såld. Skicka sedan rapporten igen.",
             text,
         )
         self.day(2)  # the buyer changes the report: a is on its list now, and the flag goes

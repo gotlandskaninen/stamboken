@@ -71,7 +71,7 @@ class KopBeskedTest(ArsrapportTest):
         (queued,) = mails()
         self.assertEqual((queued.recipient_id, queued.ref_id), (self.member.id, row.id))
         self.assertIn(
-            f"{self.a.number} är registrerad i din besättning från 31 oktober 2025. Ändra din årsrapport",
+            f"{self.a.number} är registrerad i din besättning från 31 oktober 2025. Öppna din årsrapport",
             self.text(queued),
         )
         self.assertEqual(self.flag(), 1)
