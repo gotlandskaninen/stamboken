@@ -257,7 +257,7 @@ describe("Registreringen", () => {
     });
     await undoRegistration(individual.id, { number }, "prod");
     expect(redirect).toHaveBeenCalledWith(
-      `/stamboken/min-besattning?herd=G1&angrad=${number}`,
+      `/stamboken/min-besattning?tab=breeding&herd=G1&angrad=${number}`,
     );
   });
 

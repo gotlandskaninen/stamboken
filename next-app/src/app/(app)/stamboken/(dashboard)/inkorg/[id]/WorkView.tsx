@@ -271,8 +271,28 @@ export function WorkView({
     docId: number;
     form: RegistrationCorrection;
   } | null>(null);
-  const [undoing, setUndoing] = useState<typeof registration>();
-  const [undoNeedsReason, setUndoNeedsReason] = useState(false);
+  const [undoing, setUndoing] = useState<
+    NonNullable<typeof registration> & { docId: number; needsReason: boolean }
+  >();
+  const openUndo = () => {
+    if (!registration || !doc) return;
+    start(async () => {
+      setError(null);
+      try {
+        const status = await getReceiptRegistration(
+          registration.individual_id,
+          mode,
+        );
+        setUndoing({
+          ...registration,
+          docId: doc.id,
+          needsReason: status.needs_reason,
+        });
+      } catch {
+        setError(t("individual.registration.loadFailed"));
+      }
+    });
+  };
   const openCorrection = () => {
     if (!registration || !doc) return;
     const { individual_id, values } = registration;
@@ -390,7 +410,6 @@ export function WorkView({
     setShownStep(step);
     setCorrection(null);
     setUndoing(undefined);
-    setUndoNeedsReason(false);
     setRotation(doc?.rotation ?? 0);
     setRects(doc ? initialRects(doc) : []);
     setCopyFrame(doc ? initialFrame(doc) : null);
@@ -1145,11 +1164,7 @@ export function WorkView({
                 type="button"
                 className="sb-btn sb-btn-secondary"
                 disabled={pending}
-                onClick={() => {
-                  setError(null);
-                  setUndoNeedsReason(false);
-                  setUndoing(registration);
-                }}
+                onClick={openUndo}
               >
                 {t("individual.registration.undo")}
               </button>
@@ -1163,7 +1178,7 @@ export function WorkView({
               </button>
             </div>
           )}
-          {undoing && doc && (
+          {undoing && undoing.docId === doc?.id && (
             <UndoRegistrationDialog
               open
               number={undoing.values.number}
@@ -1173,7 +1188,7 @@ export function WorkView({
                 can_correct: true,
                 until: null,
                 blocked: null,
-                needs_reason: undoNeedsReason,
+                needs_reason: undoing.needsReason,
               }}
               busy={pending}
               error={error}
@@ -1204,8 +1219,6 @@ export function WorkView({
                     setSelectedId(doc.id);
                   } else {
                     setError(result.problem.detail);
-                    if (result.problem.detail === "Ange en anledning.")
-                      setUndoNeedsReason(true);
                   }
                 })
               }

@@ -181,7 +181,9 @@ export async function undoRegistration(
   }
   revalidatePath(`/stamboken/individ/${body.number}`);
   revalidatePath("/stamboken/min-besattning");
+  // the litters: the undone rabbit's row is open again there
   const params = new URLSearchParams({
+    tab: "breeding",
     herd: body.number.split("-")[0],
     angrad: body.number,
   });

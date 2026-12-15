@@ -2079,6 +2079,37 @@ describe("the registration on a finished certificate", () => {
       "prod",
     );
   });
+  it("asks the manager for the reason as soon as the undo opens", async () => {
+    vi.mocked(getReceiptRegistration).mockResolvedValueOnce({
+      can_undo: true,
+      can_correct: true,
+      needs_reason: true,
+      blocked: null,
+      until: null,
+      values: registration.values,
+    });
+    render(
+      view(
+        item({ assigned_to: { ...me, id: boss.id }, documents: [finished] }),
+        boss,
+      ),
+    );
+    await clickInAct("Ångra");
+    expect(getReceiptRegistration).toHaveBeenCalledWith(7, "prod");
+    expect(
+      within(screen.getByRole("dialog")).getByLabelText(/^Anledning/),
+    ).toBeVisible();
+    expect(actions.undoDocument).not.toHaveBeenCalled();
+  });
+  it("says so when the registration cannot be read for an undo", async () => {
+    vi.mocked(getReceiptRegistration).mockRejectedValueOnce(new Error("503"));
+    render(view(item({ documents: [finished] })));
+    await clickInAct("Ångra");
+    expect(
+      screen.getByText("Registreringen kunde inte hämtas. Försök igen."),
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
   it("passes the registration's reason requirement to the manager's correction form", async () => {
     vi.mocked(getReceiptRegistration).mockResolvedValueOnce({
       can_undo: true,

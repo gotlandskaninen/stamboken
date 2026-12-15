@@ -138,7 +138,9 @@ for (const width of [375, 1280]) {
     await expect(
       page.getByText(`Registreringen av ${corrected} är ångrad.`),
     ).toBeVisible();
-    await expect(page).toHaveURL("/stamboken/min-besattning?herd=G1274");
+    await expect(page).toHaveURL(
+      "/stamboken/min-besattning?tab=breeding&herd=G1274",
+    );
     await page.goto(breeding, { waitUntil: "domcontentloaded" });
     await details.click();
     for (const expected of [original, corrected]) {
