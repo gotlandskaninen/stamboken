@@ -32,9 +32,10 @@ aldrig. Avsändaren ser bilden i formuläret före Skicka.
   `contenteditable`, sökfält med förslag och MUI:s datumfält. Ett fält av okänd sort
   döljs. Tomma fält, kryssrutor, radioknappar och val i listor syns som de är.
 - **`data-tyck-till="dolj"`** på ett element byter innehållet mot "dolt", och det
-  kommer inte heller med i "Pekade på". Använd det där en köpares, säljares eller
-  avsändares namn, adress, telefon eller e-post står som text, och på foton av
-  intyg och försäljningsbevis. På en `canvas` sätts det på elementet runt den, så
+  kommer inte heller med i "Pekade på". Använd det i dialoger och i inkorgen där
+  en köpares, säljares, avsändares eller kontaktpersons namn, adress, telefon eller
+  e-post står som text, och på foton av intyg och försäljningsbevis. Vanliga sidor
+  med medlemmars uppgifter (matrikeln) är inte märkta. På en `canvas` sätts det på elementet runt den, så
   att rutan behåller sin plats.
 - **`data-tyck-till="ifyllt"`** på en `<select>` döljer valet som ett ifyllt fält.
   Använd det när valet är en person eller en besättning som köper.
