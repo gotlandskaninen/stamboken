@@ -726,7 +726,7 @@ def _report_tells(row_id):
     cancelled, or no longer built (the report withdrawn, the round closed), leaves forsaljning.svar to tell them.
     """
     told = MailMessage.get_or_none(MailMessage.dedupe_key == f"arsrapport.kop_godkant:herd_tracking:{row_id}")
-    if row_id is None or told is None or told.status == "cancelled":
+    if row_id is None or told is None or told.status in ("cancelled", "failed"):
         return False
     return told.status in ("sent", "logged") or MAIL_KINDS[told.kind].build(told.params) is not None
 
@@ -1052,6 +1052,9 @@ def _answer_mail(params):
     if request is None or request.state not in ("godkand", "avvisad"):
         return None
     if _report_tells(params.get("herd_tracking_id")):  # the main member's: #540's mail tells them instead
+        return None
+    moved = HerdTracking.get_or_none(HerdTracking.id == params.get("herd_tracking_id"))
+    if moved is not None and moved.voided_at is not None:  # the transfer undone or corrected before the mail went
         return None
     return {
         "number": request.individual.number,

@@ -9,6 +9,7 @@ from unittest import mock
 
 import utils.arsrapport as arsrapport
 import utils.database as db
+import utils.herd_tracking as ht
 import utils.mail as mail
 import utils.report_code as report_code
 import utils.sale_request as sale_request
@@ -413,8 +414,14 @@ class TestConflicts(ReportRequestTest):
         [svar] = db.MailMessage.select().where(db.MailMessage.kind == "forsaljning.svar")
         self.assertIsNotNone(mail.MAIL_KINDS[kop.kind].build(kop.params))
         self.assertIsNone(mail.MAIL_KINDS[svar.kind].build(svar.params))  # #540's mail tells them
+        db.MailMessage.update(status="failed").where(db.MailMessage.id == kop.id).execute()
+        self.assertTrue(mail.MAIL_KINDS[svar.kind].build(svar.params)["approved"])  # it never went
+        db.MailMessage.update(status="queued").where(db.MailMessage.id == kop.id).execute()
         self.at(self.round_.end_date + timedelta(days=1))  # closed before the mails went: #540's is not built
         self.assertIsNone(mail.MAIL_KINDS[kop.kind].build(kop.params))
         self.assertTrue(mail.MAIL_KINDS[svar.kind].build(svar.params)["approved"])
         db.MailMessage.update(status="sent").where(db.MailMessage.id == kop.id).execute()
         self.assertIsNone(mail.MAIL_KINDS[svar.kind].build(svar.params))  # it went before the round closed
+        db.MailMessage.update(status="cancelled").where(db.MailMessage.id == kop.id).execute()
+        ht.void_herd_tracking(kop.params["herd_tracking_id"], self.manager, "Fel köpare")
+        self.assertIsNone(mail.MAIL_KINDS[svar.kind].build(svar.params))  # the transfer was undone: no approval to tell
