@@ -1119,6 +1119,18 @@ describe("RegisterRabbitDialog without a litter (Lägg till kanin)", () => {
       }
     }, 20000);
 
+    it("nor goes on from the list of moved rabbits without a suggestion: the row is not checked then", async () => {
+      await renumberAway(true, true);
+      expect(
+        await screen.findByText("G1-2531 blir G1-2521 (digitalt intyg)"),
+      ).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Klar" }));
+      });
+      expect(registerIndividual).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "Registrera" })).toBeTruthy();
+    }, 20000);
+
     it("after the list of rabbits that moved, on Klar", async () => {
       await renumberAway(true);
       expect(

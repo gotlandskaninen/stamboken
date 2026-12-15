@@ -987,9 +987,11 @@ export function RegisterRabbitDialog({
     if (!done) return;
     // read now, not when the renumber answered: a later read of the suggestion may have moved the position
     const kept = keptPosition.current;
-    if (kept != null && !(unlocked && selectedPosition === kept))
-      positionLost();
-    else handleSubmit();
+    if (kept == null) handleSubmit();
+    // the suggestion could not be read: its error stays, and Registrera checks the row and the number again
+    else if (!suggestion) return;
+    else if (unlocked && selectedPosition === kept) handleSubmit();
+    else positionLost();
   };
 
   const handleRenumberConfirm = async () => {
