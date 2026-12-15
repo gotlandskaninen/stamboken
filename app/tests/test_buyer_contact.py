@@ -39,7 +39,6 @@ from utils.herd_tracking import (  # noqa: E402
 from utils.individual_commands import RecordAttestation, Undo, execute, record_sale  # noqa: E402
 
 from tests.database_test import _USE_POSTGRES, DatabaseTest, rewind_migrations  # noqa: E402
-from tests.test_bunny_v2_api import _old_litter, _promote_without_certificate
 from tests.test_herd_tracking_locks import capture_sql
 from tests.test_inbox_erasure import ErasureTest
 from tests.test_inbox_purge import NOW as PURGE_NOW  # noqa: E402
@@ -1621,21 +1620,13 @@ class TestLockOrder(PurgeTest):
         )
 
     def test_unpromote_locks_them_in_its_own_transaction_and_removes_the_files_after_it(self):
-        bunny = db.Bunny.create(
-            breeding=_old_litter(self.herds[0]), slot_order=1, observed_sex="female", observed_color="bleighe"
-        )
-        self.login("admin")
-        resp = _promote_without_certificate(self.client, bunny.id)
-        self.assertEqual(resp.status_code, 201, resp.get_json())
-        rabbit = db.Individual.get(db.Individual.number == resp.get_json()["individual"]["number"])
-        sale, document = self._sale_with_a_document(rabbit, recent(-275))
-        self.login("man")
+        rabbit = db.Individual.get(db.Individual.number == "G1-2112")
+        sale, document = self._sale_with_a_document(rabbit, recent(0))
         with capture_sql() as statements:
-            resp = self.client.post(f"/api/v2/bunny/{bunny.id}/unpromote")
-        self.assertEqual(resp.status_code, 200, resp.get_json())
+            void_all_for_unpromote(rabbit, self.admin)
         self.assertTrue(_items_locked_before_the_rabbit(statements))
         self.assertIsNone(db.BuyerContact.get_or_none(db.BuyerContact.id == sale.holder_contact_id))
-        self.assertFalse(self.exists(document.original_path))  # removed after the route's commit
+        self.assertFalse(self.exists(document.original_path))  # removed after its commit
 
 
 class TestKeptUntilTheRabbitIsEight(BuyerBase):

@@ -1214,8 +1214,8 @@ class TestBunnyUnpromote(DatabaseTest):
         self.assertIsNone(freed.individual_id)
         self.assertEqual(freed.fate, "undecided")
 
-    def test_manager_cannot_unpromote_after_an_admin_genebank_correction(self):
-        """Unpromoting voids every row, an admin's move into Mellerud included: then admin only."""
+    def test_unpromote_is_refused_after_an_admin_genebank_correction(self):
+        """An admin's move into Mellerud counts as a sale (sold_before_certificate): nobody voids it here."""
         _, bunny, number = self._make_promoted()
         ind = db.Individual.get(db.Individual.number == number)
         db.HerdTracking.create(
@@ -1228,13 +1228,12 @@ class TestBunnyUnpromote(DatabaseTest):
             herd_tracking_date=date(2025, 6, 1),
             notes="Felregistrerad",
         )
-        self._login("man", "pass")
-        resp = self.client.post(f"/api/v2/bunny/{bunny.id}/unpromote")
-        self.assertEqual(resp.status_code, 403, resp.get_json())
+        for username in ("man", "admin"):
+            self._login(username, "pass")
+            resp = self.client.post(f"/api/v2/bunny/{bunny.id}/unpromote")
+            self.assertEqual((resp.status_code, resp.get_json().get("title")), (409, "sold"), username)
         self.assertFalse(db.Individual.get_by_id(ind.id).voided)
         self.assertEqual(db.Bunny.get_by_id(bunny.id).individual_id, ind.id)
-        self._login("admin", "pass")
-        self.assertEqual(self.client.post(f"/api/v2/bunny/{bunny.id}/unpromote").status_code, 200)
 
     def test_admin_can_unpromote(self):
         _, bunny, number = self._make_promoted()  # logged in as admin
@@ -1318,6 +1317,27 @@ class TestBunnyUnpromote(DatabaseTest):
         self.assertFalse(db.Individual.get_by_id(rabbit).voided)
         db.InboxItem.update(state="klar").where(db.InboxItem.id == item.id).execute()
         self.assertEqual(self.client.post(f"/api/v2/bunny/{bunny.id}/unpromote").status_code, 200)
+
+    def test_unpromote_refuses_a_sold_rabbit(self):
+        """#429: a rabbit registered without a certificate can be sold, and voiding it would void the sale too."""
+        _, bunny, number = self._make_promoted()
+        rabbit = db.Individual.get(db.Individual.number == number)
+        sale = db.HerdTracking.create(
+            kind="TRANSFER",
+            operation_id="0c1f7d0a-5d0e-4b8e-9a55-1f2f3c4d5e6f",
+            individual=rabbit,
+            from_herd=self.herds[0],
+            herd=self.herds[1],
+            signature=self.admin,
+            herd_tracking_date=date(2025, 6, 1),
+        )
+        for username in ("man", "admin"):
+            self._login(username, "pass")
+            resp = self.client.post(f"/api/v2/bunny/{bunny.id}/unpromote")
+            self.assertEqual((resp.status_code, resp.get_json().get("title")), (409, "sold"), username)
+        self.assertFalse(db.Individual.get_by_id(rabbit.id).voided)
+        self.assertEqual(db.Bunny.get_by_id(bunny.id).individual_id, rabbit.id)
+        self.assertIsNone(db.HerdTracking.get_by_id(sale.id).voided_at)
 
     def test_unpromote_unknown_bunny_404(self):
         self._login("man", "pass")
