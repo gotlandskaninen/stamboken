@@ -128,7 +128,7 @@ def _litters(herd, year):
 
 def extract_context(herd, round_) -> dict:
     year = round_.report_year
-    rows = arsrapport.report_list(herd, year)
+    rows = [row for row in arsrapport.report_list(herd, year) if not row["frivillig"]]  # #541: the list only
     weights = _latest_weights(row["id"] for row in rows)
     sold, dead = _sold_and_dead(herd, round_)
     rabbits = [

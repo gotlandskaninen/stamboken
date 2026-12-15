@@ -280,6 +280,16 @@ class InviteTest(ArsrapportTest):
         self.assertIn("(Det här är en provlänk.", body)
         self.assertEqual(db.ReportAccessCode.select().count(), 0)
 
+    def test_test_mail_passes_a_herd_with_only_older_rabbits(self):
+        """#541: the register extract leaves the optional part out, so such a herd's test mail would show none."""
+        older = db.Herd.create(genebank=self.gotland, herd="G9000", herd_name="Namn G9000", is_active=True)
+        self.main_member(older, "g9000@example.invalid")
+        self.rabbits(older, 2, born=date(2021, 5, 1), registered=datetime(2021, 5, 2, 12, tzinfo=timezone.utc))
+        self.assertTrue(all(row["frivillig"] for row in arsrapport.report_list(older, 2025)))
+        invite.test_mail(self.round_, self.gotland.id, self.owner)
+        (row,) = self.mails()
+        self.assertEqual(row.herd.herd, "G9001")
+
     def test_recipients_counts(self):
         self.assertEqual(invite.recipients(self.round_, self.gotland.id), {"med_epost": 2, "utan_epost": 1})
 

@@ -309,7 +309,7 @@ class TestFathers(LitterApiTest):
         self.assertEqual(
             [m["number"] for m in males], sorted([self.buck.number, in_other_herd.number, castrated.number])
         )
-        self.assertEqual({tuple(sorted(m)) for m in males}, {("id", "name", "number")})
+        self.assertEqual({tuple(sorted(m)) for m in males}, {("birth_date", "id", "name", "number")})
 
     def test_a_father_who_died_in_december_can_sire_a_january_litter(self):
         """A litter born 10 January 2025 was mated around 10 December 2024: the father may have died after that."""
@@ -376,7 +376,7 @@ class TestMothers(LitterApiTest):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         does = response.get_json()["honor"]
         self.assertIn(self.doe2.id, [d["id"] for d in does])
-        self.assertEqual({tuple(sorted(d)) for d in does}, {("id", "name", "number")})
+        self.assertEqual({tuple(sorted(d)) for d in does}, {("birth_date", "id", "name", "number")})
         self.assertNotIn(self.other_doe.id, [d["id"] for d in does])
         self.assertNotIn(self.buck.id, [d["id"] for d in does])
         saved = self.litter(mother=self.doe2)
@@ -425,6 +425,23 @@ class TestMothers(LitterApiTest):
         offered = {d["id"] for d in self.api("GET", f"{REPORT}/honor").get_json()["honor"]}
         self.assertNotIn(old.id, offered)
         self.assertIn(self.doe.id, offered)
+
+    def test_older_parents_are_offered_with_their_birth_date(self):
+        """#541: the pickers are not narrower than the list's optional part, a doe and a male of 2021 last seen in
+        2022, and show the birth date; one of 2016 is not offered."""
+        doe, old_doe = (
+            self.rabbits(self.h, 1, born=born, sexes=("female",), registered=OLD)[0]
+            for born in (date(2021, 5, 1), date(2016, 5, 1))
+        )
+        male = self.rabbits(self.h2, 1, born=date(2021, 5, 1), sexes=("male",), registered=OLD)[0]
+        for rabbit, herd in ((doe, self.h), (old_doe, self.h), (male, self.h2)):
+            ht_row("ATTESTATION", herd=herd, individual=rabbit, herd_tracking_date=date(2022, 12, 31))
+        self.login("owner")
+        does = {d["id"]: d for d in self.api("GET", f"{REPORT}/honor").get_json()["honor"]}
+        males = {m["id"]: m for m in self.api("GET", f"{REPORT}/hanar").get_json()["hanar"]}
+        self.assertEqual(does[doe.id]["birth_date"], "2021-05-01")
+        self.assertNotIn(old_doe.id, does)
+        self.assertEqual(males[male.id]["birth_date"], "2021-05-01")
 
     def test_a_doe_born_after_the_year_or_dead_by_a_note_is_not_offered(self):
         """Codex on #371: a doe born here in 2026 had no row by 1 January 2025 but is no mother in 2025; a note of

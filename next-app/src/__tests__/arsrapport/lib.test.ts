@@ -16,6 +16,7 @@ import {
   type FormState,
   saleIsProposal,
   todayStockholm,
+  parentLabel,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import { rabbit } from "./fixtures";
 
@@ -686,5 +687,21 @@ describe("dayError", () => {
     };
     expect(isDone(rabbit(1), sold, false)).toBe(false);
     expect(incompleteText(sold)).toBe("Skriv en dag från 1 till 28.");
+  });
+});
+
+describe("parentLabel (#541)", () => {
+  it("shows the birth year after the number and name", () => {
+    expect(
+      parentLabel({
+        id: 1,
+        number: "G1-2101",
+        name: "Bella",
+        birth_date: "2021-05-01",
+      }),
+    ).toBe("G1-2101 – Bella (f. 2021)");
+    expect(parentLabel({ id: 2, number: "G1-2102", name: null })).toBe(
+      "G1-2102",
+    );
   });
 });
