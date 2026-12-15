@@ -50,6 +50,7 @@ import {
   type FormState,
   type Litter,
   type Membership,
+  type PendingLitter,
   type PaperField,
   type PaperFields,
   type RabbitView,
@@ -99,6 +100,7 @@ export type ReportActions = Pick<
       typeof Actions,
       | "addLitter"
       | "changeLitter"
+      | "deletePendingLitter"
       | "getFathers"
       | "getMothers"
       | "reportMissingParent"
@@ -543,6 +545,19 @@ export function ReportForm({
   } | null>(null);
   const litters = saved?.base === view.litters ? saved.list : view.litters;
   const setLitters = (list: Litter[]) => setSaved({ base: view.litters, list });
+  const [savedPending, setSavedPending] = React.useState<{
+    base: PendingLitter[];
+    list: PendingLitter[];
+  } | null>(null);
+  const pendingLitters =
+    savedPending && savedPending.base === view.vantande_kullar
+      ? savedPending.list
+      : view.vantande_kullar;
+  const setPendingLitters = (list: PendingLitter[]) =>
+    setSavedPending({ base: view.vantande_kullar, list });
+  const [deletingPending, setDeletingPending] = React.useState(false);
+  const [deletePendingError, setDeletePendingError] =
+    React.useState<React.ReactNode>(null);
   const [litterOpen, setLitterOpen] = React.useState(false);
   const [rabbitNumber, setRabbitNumber] = React.useState<string | null>(null);
   const [rabbitSaved, setRabbitSaved] = React.useState(false);
@@ -676,6 +691,21 @@ export function ReportForm({
     );
     routerRef.current.refresh();
   }, [key]);
+  const removePendingLitter = async (id: number) => {
+    if (!actions.deletePendingLitter || deletingPending) return;
+    setDeletingPending(true);
+    setDeletePendingError(null);
+    const result = await safe(
+      track(key, actions.deletePendingLitter(herd.herd, year, id, env)),
+    );
+    setDeletingPending(false);
+    if (result.ok) {
+      setPendingLitters(result.data.vantande_kullar);
+      refreshView();
+    } else {
+      setDeletePendingError(reportError("Kullen", "tas bort", result.problem));
+    }
+  };
   // The writes still on their way go first: the new view must hold them.
   const reload = React.useCallback(() => {
     stopped.current = true;
@@ -2767,6 +2797,48 @@ export function ReportForm({
               )}
             </MbCard>
 
+            {!isPaper && !missing && pendingLitters.length > 0 && (
+              <MbCard title="Kullar som väntar på modern">
+                <ul className={styles.cardList}>
+                  {pendingLitters.map((litter) => {
+                    const { mother, father, state } = litter;
+                    const name = mother.name || mother.number;
+                    return (
+                      <li key={litter.id}>
+                        {fmtDate(litter.birth_date)} · Mor {mother.number}{" "}
+                        {mother.name} · Far {father.number} {father.name}
+                        <p>
+                          {state === "vantar" &&
+                            "väntar på att köpet registreras"}
+                          {state === "klar" &&
+                            `Nu finns ${name} i din besättning. Slutför kullen.`}
+                          {state === "inaktuell" &&
+                            `Köpet av ${name} är inte registrerat. Ta bort kullen eller skriv till genbanksansvarig.`}
+                        </p>
+                        {state === "inaktuell" &&
+                          round.open &&
+                          actions.deletePendingLitter && (
+                            <button
+                              type="button"
+                              className="sb-btn sb-btn-secondary sb-btn-sm"
+                              disabled={deletingPending}
+                              onClick={() => removePendingLitter(litter.id)}
+                            >
+                              Ta bort
+                            </button>
+                          )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {deletePendingError && (
+                  <p role="alert" className={styles.errorText}>
+                    {deletePendingError}
+                  </p>
+                )}
+              </MbCard>
+            )}
+
             <MbCard title={`Sålda under ${year}`}>
               {view.sales.length === 0 ? (
                 <p>Inga försäljningar under {year} i Stamboken.</p>
@@ -3118,8 +3190,9 @@ export function ReportForm({
                 actions.changeLitter!(herd.herd, year, id, body, env, post),
               )
             }
-            onSaved={(l) => {
+            onSaved={(l, pending) => {
               setLitters(l);
+              if (pending) setPendingLitters(pending);
               refreshView(); // a parent from the optional part joins the list (#541)
             }}
             onClose={() => setLitterOpen(false)}

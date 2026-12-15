@@ -46,6 +46,7 @@ from utils.database import (
     Member,
     MemberChangeRequest,
     Membership,
+    PendingLitter,
     PublicationConsentChange,
     ReportAccessCode,
     SaleProposal,
@@ -104,8 +105,12 @@ from utils.individual_commands import (
     SetMeasurements,
     TransferIndividual,
     Undo,
+    check_litter_breeding_dates,
+    check_litter_date_and_counts,
     confirm_litter_size,
     execute,
+    litter_father,
+    open_mating,
     register_litter,
 )
 from utils.individual_policy import Role
@@ -1333,10 +1338,12 @@ def _forslag_json(report):
     return [{**row, "sale_date": _iso(row["sale_date"])} for row in query.dicts()]
 
 
-def _waiting_rabbits(herd, year):
-    """Purchases in this year that still await transfer, once per rabbit."""
+def _waiting_rabbits(herd, year, *, include_earlier=False):
+    """Purchases still awaiting transfer, in the year (or through its end for litters)."""
     from utils.purchase_notice import open_notices  # pylint: disable=import-outside-toplevel
 
+    first = date.min if include_earlier else date(year, 1, 1)
+    last = date(year, 12, 31)
     sources = {
         item.ref_data["individual_id"]: {
             "from": item.ref_data["from_herd"],
@@ -1344,7 +1351,7 @@ def _waiting_rabbits(herd, year):
             "sale_date": sale_date,
         }
         for item in open_notices([herd.id])
-        if (sale_date := date.fromisoformat(item.ref_data["date"])).year == year
+        if first <= (sale_date := date.fromisoformat(item.ref_data["date"])) <= last
     }
     requests = (
         SaleRequest.select(SaleRequest.individual, Herd.herd, SaleRequest.sale_date)
@@ -1352,7 +1359,7 @@ def _waiting_rabbits(herd, year):
         .where(
             SaleRequest.to_herd == herd.id,
             SaleRequest.state == "vantar",
-            SaleRequest.sale_date.between(date(year, 1, 1), date(year, 12, 31)),
+            SaleRequest.sale_date.between(first, last),
         )
     )
     for rabbit, seller, sale_date in requests.tuples():
@@ -1368,6 +1375,7 @@ def _waiting_rabbits(herd, year):
             Individual.number,
             Individual.name,
             Individual.sex,
+            Individual.death_date,
             Breeding.birth_date,
         )
         .join(holder, JOIN.LEFT_OUTER, on=(holder.c.i_id == Individual.id))
@@ -1381,6 +1389,48 @@ def _waiting_rabbits(herd, year):
         .order_by(Individual.number)
     )
     return {row["individual_id"]: row | sources[row["individual_id"]] for row in rows.dicts()}
+
+
+def pending_litters(herd, round_):
+    """The report's saved litters, with the mother's current holder and purchase status."""
+    pending = PendingLitter.select().where(PendingLitter.herd == herd, PendingLitter.round == round_)
+    if not pending.exists():
+        return []
+    # Read purchases first so an approval between reads shows the new holder.
+    waiting = _waiting_rabbits(herd, round_.report_year, include_earlier=True)
+    father = Individual.alias()
+    holder = (
+        HerdTracking.select(HerdTracking.herd)
+        .where(HerdTracking.individual == PendingLitter.mother, ht_not_voided())
+        .order_by(*ht_order_desc())
+        .limit(1)
+    )
+    rows = (
+        pending.select(
+            PendingLitter, Individual, father, fn.COALESCE(holder, Individual.origin_herd).alias("holder_id")
+        )
+        .join(Individual, on=(PendingLitter.mother == Individual.id))
+        .join_from(PendingLitter, father, on=(PendingLitter.father == father.id))
+        .order_by(PendingLitter.birth_date, PendingLitter.id)
+    )
+    litters = []
+    for row in rows:
+        if row.holder_id == herd.id and not row.mother.voided:
+            state = "klar"
+        else:
+            state = "vantar" if row.mother_id in waiting else "inaktuell"
+        litters.append(
+            {
+                "id": row.id,
+                "mother": {"id": row.mother_id, "number": row.mother.number, "name": row.mother.name},
+                "father": {"number": row.father.number, "name": row.father.name},
+                "birth_date": _iso(row.birth_date),
+                "litter_size": row.litter_size,
+                "litter_size6w": row.litter_size6w,
+                "state": state,
+            }
+        )
+    return litters
 
 
 def _require_waiting(keys, waiting):
@@ -1523,6 +1573,7 @@ def report_view(herd, round_, access, user):
         "other_active_herd": other_active,
         "rabbits": list(rabbits.values()),
         "litters": report_litters(herd, year),
+        "vantande_kullar": pending_litters(herd, round_),
         "kopta": report_purchases(herd, year),
         "sales": [
             {**sale, "undo": row["id"] if row["id"] in undo else None}
@@ -1532,7 +1583,7 @@ def report_view(herd, round_, access, user):
         "kopanmalningar": notices,
         "kopbegaranden": requests,
         "vantande": [
-            {key: value for key, value in row.items() if key not in ("birth_date", "sale_date")}
+            {key: value for key, value in row.items() if key not in ("birth_date", "death_date", "sale_date")}
             | {"svar": answers.get(str(rabbit))}
             for rabbit, row in _waiting_rabbits(herd, year).items()
             if rabbit not in rabbits
@@ -4950,7 +5001,7 @@ def stale_link_retry(key, herd, round_):
         require_valid_code(saved.access_code_id, herd)
 
 
-# Kullar under Y (step 4b, Task 2): a litter is written at once, as the report's own writes are not (spec 5.8)
+# Kullar under Y: register litters directly and keep those awaiting a purchase in the report.
 
 LITTER_KEYS = ("mother_id", "father_id", "birth_date", "litter_size", "litter_size6w")
 
@@ -4982,6 +5033,7 @@ def _litter_body(body, *, new):
                 raise _bad(key, "Välj kaninen.")
             fields[key] = body[key]
         fields["birth_date"] = _day(body.get("birth_date"), "birth_date")
+        fields.setdefault("litter_size6w", None)
     return fields
 
 
@@ -5047,9 +5099,8 @@ def report_photo_document(item, herd):
 
 def _litter_write(herd, round_, access, user, write):
     """
-    Runs `write(grant)` under the report's lock, as a report writes: the round row read under its lock and open (an
-    editor or a helper also after its last day, as Skicka), the link's code read again (E4), a paper item locked and
-    checked. It never touches the report row, so a litter moves no `received_at`.
+    Runs write(grant, locked_round) under the report lock. Rechecks the round, access and paper item as Skicka does.
+    A litter leaves the report's received_at unchanged.
     """
     with DB_PROXY.atomic():
         round_ = _lock_round(round_)  # first, as Skicka: a round closed meanwhile is read here
@@ -5063,36 +5114,78 @@ def _litter_write(herd, round_, access, user, write):
             inbox.InboxGrant(item, user, pages[0]) if paper else None, code=access.code, report=report, herd=herd
         )
         try:
-            return write(grant)
+            return write(grant, round_)
         except IndividualRefused as exc:
             raise _litter_refused(exc) from exc
 
 
+def _require_pending_litter_write(herd, round_, access):
+    if access.item is not None:
+        raise ArsrapportError(409, "En kull som väntar på modern kan inte ändras från en pappersrapport.")
+    if not round_open(round_, herd.genebank_id, today()):
+        raise ArsrapportError(409, "Rundan är inte öppen.", code="rundan_stangd")
+
+
+def delete_pending_litter(herd, round_, access, actor, pending_id):
+    def write(_grant, locked_round):
+        _require_pending_litter_write(herd, locked_round, access)
+        removed = (
+            PendingLitter.delete()
+            .where(PendingLitter.id == pending_id, PendingLitter.herd == herd, PendingLitter.round == locked_round)
+            .execute()
+        )
+        if not removed:
+            raise ArsrapportError(404, "Kullen finns inte i rapporten.")
+
+    _litter_write(herd, round_, access, actor, write)
+    return {"vantande_kullar": pending_litters(herd, round_)}
+
+
 def add_litter(herd, round_, access, actor, body, *, account):
-    """POST kull: a litter without a certificate in the herd; the new litter's id and the year's litters."""
+    """Register a litter, or save it in the report while the purchase of its mother is pending."""
     fields = _litter_body(body, new=True)
 
-    def write(grant):
+    def write(grant, locked_round):
+        year = locked_round.report_year
+        mother_id = fields["mother_id"]
+        waiting = _waiting_rabbits(herd, year, include_earlier=True).get(mother_id)
+        if waiting and waiting["sex"] == "female":
+            _require_pending_litter_write(herd, locked_round, access)
+            birth = fields["birth_date"]
+            if birth < waiting["sale_date"]:
+                raise ArsrapportError(
+                    422, f"Kullen föddes före säljdatumet {sv_date(waiting['sale_date'])}. Då är det säljarens kull."
+                )
+            father = litter_father(herd, fields["father_id"])
+            check_litter_date_and_counts(year, birth, fields["litter_size"], fields["litter_size6w"])
+            mating = open_mating(herd, mother_id, father.id, birth)
+            check_litter_breeding_dates(Individual.get_by_id(mother_id), father, birth, fields["litter_size"], mating)
+            pending, _ = PendingLitter.get_or_create(
+                herd=herd, round=locked_round, **fields, defaults={"created_by": actor.id}
+            )
+            return {"pending_id": pending.id}
         litter = register_litter(
             actor,
             fields["mother_id"],
             fields["father_id"],
             fields["birth_date"],
             fields["litter_size"],
-            fields.get("litter_size6w"),
+            fields["litter_size6w"],
             herd.herd,
-            year=round_.report_year,
+            year=year,
             grant=grant,
         )
         mail_added(herd, access, account, "breeding", litter.id)
-        return litter
+        return {"id": litter.id}
 
-    litter = _litter_write(herd, round_, access, actor, write)
-    return {"id": litter.id, "litters": report_litters(herd, round_.report_year)}
+    result = _litter_write(herd, round_, access, actor, write)
+    if "pending_id" in result:
+        result["vantande_kullar"] = pending_litters(herd, round_)
+    return result | {"litters": report_litters(herd, round_.report_year)}
 
 
 MISSING_PARENT_REASONS = {
-    "kop_syns_inte": "Jag har anmält köpet, men föräldern syns inte i listan",
+    "kop_syns_inte": "Jag har köpt föräldern, men den syns inte i listan",
     "finns_inte": "Föräldern finns inte i Stamboken och jag har inget intyg",
     "annat": "Annat",
 }
@@ -5255,7 +5348,7 @@ def change_litter(herd, round_, access, user, breeding_id, body):
         round_,
         access,
         user,
-        lambda grant: confirm_litter_size(
+        lambda grant, _: confirm_litter_size(
             user,
             litter.id,
             fields["litter_size6w"],
@@ -5312,7 +5405,7 @@ def report_fathers(herd, year, number=None):
     return [_parent_row(r) for r in males.dicts() if _alive_by_note(r, eve)]
 
 
-def report_mothers(herd, year):
+def report_mothers(herd, year, *, include_waiting):
     """
     The mother picker, for a code session too: the herd's does at any time in `year` (_parent_row), those sold
     or dead since included, since a litter of May can be added in the autumn; not a doe that left the herd before
@@ -5348,11 +5441,18 @@ def report_mothers(herd, year):
             Breeding.birth_date.is_null(True) | (Breeding.birth_date <= last),
             _seen_since_year_before(year) | _young_enough(year),  # #541: as the list's optional part
         )
-        .order_by(Individual.number)
     )
-    # alive on 31 December before: a note of the year itself leaves her a mother in it, as a death date does
+    # A doe sold and bought back can be in both sets. Only the digital report can handle her pending purchase.
+    waiting = _waiting_rabbits(herd, year, include_earlier=True)
     eve = first - timedelta(days=1)
-    return [_parent_row(r) for r in does.dicts() if _alive_by_note(r, eve)]
+    mothers = [_parent_row(r) for r in does.dicts() if r["id"] not in waiting and _alive_by_note(r, eve)]
+    if include_waiting:
+        mothers.extend(
+            _parent_row(row | {"id": rabbit}) | {"vantande": True, "fran": row["from"]}
+            for rabbit, row in waiting.items()
+            if row["sex"] == "female"
+        )
+    return sorted(mothers, key=lambda row: row["number"])
 
 
 def _parent_row(row):

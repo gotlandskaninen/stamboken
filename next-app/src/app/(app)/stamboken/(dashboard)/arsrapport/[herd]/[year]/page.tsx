@@ -5,6 +5,7 @@ import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import {
   addLitter,
   changeLitter,
+  deletePendingLitter,
   dryRun,
   dryRunCompletion,
   findPurchaseRabbit,
@@ -107,6 +108,7 @@ export default async function ReportPage({
         getGenebankHerds,
         addLitter,
         changeLitter,
+        deletePendingLitter,
         getFathers,
         getMothers,
         sellNow,

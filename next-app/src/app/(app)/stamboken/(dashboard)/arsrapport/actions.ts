@@ -9,6 +9,7 @@ import {
   SUBMIT_TIMEOUT_MS,
   fathersPath,
   todayStockholm,
+  type AddedLitter,
   type Completion,
   type DraftData,
   type Father,
@@ -16,6 +17,8 @@ import {
   type LitterBody,
   type Matrikel,
   type MissingParentBody,
+  type Mother,
+  type PendingLitter,
   type PurchaseBody,
   type PurchaseRabbit,
   type PurchaseSearchResult,
@@ -357,7 +360,7 @@ export async function undoSale(
   );
 }
 
-// "Kullar under Y": a litter is registered at once; the answer is the year's litters again.
+// "Kullar under Y": the answer identifies the registered or pending litter.
 export async function addLitter(
   herd: string,
   year: number,
@@ -365,11 +368,22 @@ export async function addLitter(
   env: Mode,
   post?: number,
 ) {
-  return call<{ id: number; litters: Litter[] }>(
+  return call<AddedLitter>(env, path(herd, year, "/kull", post), "POST", body);
+}
+
+export async function deletePendingLitter(
+  herd: string,
+  year: number,
+  id: number,
+  env: Mode,
+) {
+  return call<{ vantande_kullar: PendingLitter[] }>(
     env,
-    path(herd, year, "/kull", post),
-    "POST",
-    body,
+    Number.isSafeInteger(id) && id > 0
+      ? path(herd, year, `/kull/vantande/${id}`)
+      : null,
+    "DELETE",
+    undefined,
   );
 }
 
@@ -397,7 +411,7 @@ export async function getMothers(
   env: Mode,
   post?: number,
 ) {
-  return call<{ honor: Father[] }>(
+  return call<{ honor: Mother[] }>(
     env,
     path(herd, year, "/honor", post),
     "GET",

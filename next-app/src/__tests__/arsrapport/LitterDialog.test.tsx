@@ -266,7 +266,7 @@ describe("LitterDialog", () => {
     openMissingParent();
     fireEvent.click(
       screen.getByRole("radio", {
-        name: "Jag har anmält köpet, men föräldern syns inte i listan",
+        name: "Jag har köpt föräldern, men den syns inte i listan",
       }),
     );
     fireEvent.change(screen.getByLabelText("Förälderns nummer"), {

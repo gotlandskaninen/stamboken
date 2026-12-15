@@ -169,6 +169,20 @@ export interface Litter {
   preliminary: boolean;
 }
 
+export interface PendingLitter {
+  id: number;
+  mother: Pick<Father, "id" | "number" | "name">;
+  father: Pick<Father, "number" | "name">;
+  birth_date: string;
+  litter_size: number;
+  litter_size6w: number | null;
+  state: "vantar" | "klar" | "inaktuell";
+}
+
+export type AddedLitter =
+  | { id: number; litters: Litter[] }
+  | { pending_id: number; litters: Litter[]; vantande_kullar: PendingLitter[] };
+
 // POST kull; an empty litter_size6w is a preliminary count.
 export interface LitterBody {
   mother_id: number;
@@ -198,6 +212,9 @@ export interface Father {
   birth_date?: string | null; // #541: the picker shows the year, so an old rabbit is seen as one
   death_date?: string | null;
 }
+
+export type Mother = Father &
+  ({ vantande: true; fran: string } | { vantande?: false });
 
 // The pickers' text: number, name and birth year (#541).
 export function parentLabel(p: Father): string {
@@ -344,6 +361,7 @@ export interface ReportView {
   other_active_herd: boolean;
   rabbits: RabbitView[];
   litters: Litter[];
+  vantande_kullar: PendingLitter[];
   // the year's purchases into the herd, also of rabbits sold on before 31 December
   kopta: {
     individual_id: number;

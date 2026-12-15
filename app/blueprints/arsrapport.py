@@ -558,13 +558,20 @@ def withdraw(herd, year):
     return jsonify(view)
 
 
-# [Next.js] "Kullar under Y": a litter without a certificate, registered at once (it stays if the report is withdrawn).
+# [Next.js] "Kullar under Y": save a litter pending its mother's purchase or register it directly.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kull", methods=["POST"])
 @report_actor_required
 def add_litter(herd, year):
     herd, round_, access = _report_target(herd, year)
     litter = arsrapport.add_litter(herd, round_, access, _actor(access), _submission_body(), account=current_user)
     return jsonify(litter), 201
+
+
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kull/vantande/<int:pending_id>", methods=["DELETE"])
+@report_actor_required
+def delete_pending_litter(herd, year, pending_id):
+    herd, round_, access = _report_target(herd, year)
+    return jsonify(arsrapport.delete_pending_litter(herd, round_, access, _actor(access), pending_id))
 
 
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kull/foralder", methods=["POST"])
@@ -599,8 +606,8 @@ def change_litter(herd, year, breeding_id):
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/honor", methods=["GET"])
 @report_actor_required
 def litter_mothers(herd, year):
-    herd, _, _ = _report_target(herd, year)
-    return jsonify({"honor": arsrapport.report_mothers(herd, year)})
+    herd, _, access = _report_target(herd, year)
+    return jsonify({"honor": arsrapport.report_mothers(herd, year, include_waiting=access.item is None)})
 
 
 # [Next.js] The father picker of the litter dialog: the genebank's males, with a login or a link alike.
@@ -886,7 +893,7 @@ def add_rabbit(herd, year):
     form["certificate_type"] = "paper"  # from the paper certificate only, a link above all (FC1)
     created = []
 
-    def write(_grant):
+    def write(_grant, _round):
         try:
             item = inbox.lock_item(item_id)  # after the report's lock and the code's recheck, as a sale proposal's
         except inbox.InboxError as exc:  # a held photo left a day is purged (purge_held)

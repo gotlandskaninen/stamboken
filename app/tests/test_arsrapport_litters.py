@@ -317,7 +317,7 @@ class TestMissingParent(LitterApiTest):
         self.assertEqual(
             item.message,
             "Årsrapport 2025, kull: hittar inte föräldern G9002-1001 i Stamboken. "
-            "Skäl: Jag har anmält köpet, men föräldern syns inte i listan. Far till majkullen.",
+            "Skäl: Jag har köpt föräldern, men den syns inte i listan. Far till majkullen.",
         )
         self.assertFalse(item.documents.exists())
         self.assertEqual(self.litters(), 0)

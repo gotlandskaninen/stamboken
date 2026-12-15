@@ -6,6 +6,7 @@ import { LinkGate, type Missing } from "./LinkGate";
 import {
   addLitter,
   changeLitter,
+  deletePendingLitter,
   dryRun,
   dryRunCompletion,
   findPurchaseRabbit,
@@ -38,6 +39,7 @@ const actions = {
   withdrawReport,
   addLitter,
   changeLitter,
+  deletePendingLitter,
   getFathers,
   getMothers,
   reportMissingParent,

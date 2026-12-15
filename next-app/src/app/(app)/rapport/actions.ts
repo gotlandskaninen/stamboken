@@ -8,12 +8,15 @@ import {
   fathersPath,
   reportLinkPath,
   SUBMIT_TIMEOUT_MS,
+  type AddedLitter,
   type Completion,
   type DraftData,
   type Father,
   type Litter,
   type LitterBody,
   type MissingParentBody,
+  type Mother,
+  type PendingLitter,
   type PurchaseBody,
   type PurchasePhotosBody,
   type PurchaseNotice,
@@ -243,10 +246,19 @@ export async function getGenebankHerds(
 
 // "Kullar under Y": as the logged-in page's actions, without `env` and `post`.
 export async function addLitter(herd: string, year: number, body: LitterBody) {
-  return call<{ id: number; litters: Litter[] }>(
-    path(herd, year, "/kull"),
-    "POST",
-    body,
+  return call<AddedLitter>(path(herd, year, "/kull"), "POST", body);
+}
+
+export async function deletePendingLitter(
+  herd: string,
+  year: number,
+  id: number,
+) {
+  return call<{ vantande_kullar: PendingLitter[] }>(
+    Number.isSafeInteger(id) && id > 0
+      ? path(herd, year, `/kull/vantande/${id}`)
+      : null,
+    "DELETE",
   );
 }
 
@@ -287,5 +299,5 @@ export async function reportMissingParent(
 }
 
 export async function getMothers(herd: string, year: number) {
-  return call<{ honor: Father[] }>(path(herd, year, "/honor"), "GET");
+  return call<{ honor: Mother[] }>(path(herd, year, "/honor"), "GET");
 }

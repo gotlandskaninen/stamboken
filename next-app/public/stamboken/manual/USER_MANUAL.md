@@ -1433,6 +1433,9 @@ Under listan:
   **Levande vid 6 veckor**. **Lägg till kull** lägger till en kull. En kull som lagts
   till utan antal vid sex veckor står som "(preliminärt)" med knappen **Bekräfta
   antalet**. Minst en kull krävs för stödet.
+  Har du köpt en hona som ännu inte står i din besättning kan du välja henne som **Mor**
+  och spara kullen under **Kullar som väntar på modern**. Du kan skicka årsrapporten medan
+  kullen väntar. När köpet har registrerats visar rapporten att kullen är klar att slutföra.
   En äldre hane som inte står i listan över fäder hittar du genom att skriva hans fulla
   nummer i fältet **Far**. Saknas modern eller fadern ändå, klicka **Hittar du inte modern
   eller fadern?**. Där står hur du lägger till föräldern först, med **Lägg till en kanin

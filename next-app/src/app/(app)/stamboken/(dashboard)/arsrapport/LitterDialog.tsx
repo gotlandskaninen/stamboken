@@ -15,7 +15,15 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import type { ActionResult } from "../inkorg/actions";
-import type { Father, Litter, LitterBody, MissingParentBody } from "./lib";
+import type {
+  AddedLitter,
+  Father,
+  Litter,
+  LitterBody,
+  MissingParentBody,
+  Mother,
+  PendingLitter,
+} from "./lib";
 import { fmtDate, parentLabel, wordForm } from "./lib";
 import { reportError } from "./reportError";
 import { MISSING_RABBIT } from "./AddRabbit";
@@ -34,9 +42,9 @@ const SIX_WEEKS_HINT =
 const FETCH_FAILED = "Det gick inte att nå servern. Försök igen.";
 const filterFathers = createFilterOptions<Father>({ trim: true });
 
-function useList(load: () => Promise<ActionResult<Father[]>>, what: string) {
+function useList<T>(load: () => Promise<ActionResult<T[]>>, what: string) {
   const [list, setList] = React.useState<
-    Father[] | { error: React.ReactNode } | null
+    T[] | { error: React.ReactNode } | null
   >(null);
   const loader = React.useRef(load);
   React.useEffect(() => {
@@ -69,21 +77,21 @@ interface Props {
   open: boolean;
   year: number;
   // the herd's does in the year, also those sold or dead since, and the genebank's males
-  loadMothers: () => Promise<ActionResult<{ honor: Father[] }>>;
+  loadMothers: () => Promise<ActionResult<{ honor: Mother[] }>>;
   loadFathers: (number?: string) => Promise<ActionResult<{ hanar: Father[] }>>;
   reportParent?: (
     body: MissingParentBody,
   ) => Promise<ActionResult<{ id: number }>>;
   onAddMissing?: () => void; // opens "Lägg till en kanin som saknas"
   litters: Litter[]; // the year's litters: the one `samma_kull` names
-  add: (body: LitterBody) => Promise<ActionResult<Saved>>;
+  add: (body: LitterBody) => Promise<ActionResult<AddedLitter>>;
   change: (id: number, body: Counts) => Promise<ActionResult<Saved>>;
-  onSaved: (litters: Litter[]) => void;
+  onSaved: (litters: Litter[], pending?: PendingLitter[]) => void;
   onClose: () => void;
 }
 
 const parentReasons = [
-  ["kop_syns_inte", "Jag har anmält köpet, men föräldern syns inte i listan"],
+  ["kop_syns_inte", "Jag har köpt föräldern, men den syns inte i listan"],
   ["finns_inte", "Föräldern finns inte i Stamboken och jag har inget intyg"],
   ["annat", "Annat"],
 ] as const;
@@ -224,11 +232,11 @@ function Body({
   const [error, setError] = React.useState<React.ReactNode>(null);
   const [same, setSame] = React.useState<number | null>(null); // samma_kull: the existing litter
   const [receipt, setReceipt] = React.useState<string | null>(null);
-  const [mothers, setMothers] = useList(
+  const [mothers, setMothers] = useList<Mother>(
     () => loadMothers().then((r) => (r.ok ? { ...r, data: r.data.honor } : r)),
     "Honorna",
   );
-  const [fathers, setFathers] = useList(
+  const [fathers, setFathers] = useList<Father>(
     () => loadFathers().then((r) => (r.ok ? { ...r, data: r.data.hanar } : r)),
     "Hanarna",
   );
@@ -285,10 +293,15 @@ function Body({
       : null) ||
     null;
 
-  const done = (data: Saved) => {
-    onSaved(data.litters);
+  const done = (data: AddedLitter) => {
     setSame(null);
-    setReceipt(SAVED_NOTE);
+    if ("pending_id" in data) {
+      onSaved(data.litters, data.vantande_kullar);
+      setReceipt("Kullen är sparad och väntar på att köpet registreras.");
+    } else {
+      onSaved(data.litters);
+      setReceipt(SAVED_NOTE);
+    }
   };
 
   const sendMissingParent = async (body: MissingParentBody) => {
@@ -398,6 +411,9 @@ function Body({
               <select
                 className={styles.field}
                 style={{ width: "100%" }}
+                aria-describedby={
+                  selectedMother?.vantande ? "waiting-mother-hint" : undefined
+                }
                 value={selectedMother?.id ?? ""}
                 onChange={(e) => setMother(e.target.value)}
               >
@@ -407,10 +423,17 @@ function Body({
                 {eligibleMothers.map((m) => (
                   <option key={m.id} value={m.id}>
                     {parentLabel(m)}
+                    {m.vantande && ` – väntar på överföring från ${m.fran}`}
                   </option>
                 ))}
               </select>
             </label>
+            {selectedMother?.vantande && (
+              <p id="waiting-mother-hint" className={styles.meta}>
+                Modern står inte i din besättning än. Kullen sparas och väntar
+                tills köpet är registrerat. Sedan slutför du den här.
+              </p>
+            )}
             {mothers && !Array.isArray(mothers) && (
               <p className={styles.errorText} role="alert">
                 {mothers.error}{" "}
