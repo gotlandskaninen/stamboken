@@ -426,6 +426,22 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
     const box = await r(2314).boundingBox();
     expect(box!.height).toBeLessThanOrEqual(80);
 
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // A long name is seen whole (#536): both ends of each of its lines are the name's own, not cut or covered.
+    const name = r(2432).getByText(
+      "Exempelbackagårdens Lilla Midsommarstjärna",
+    );
+    await name.scrollIntoViewIfNeeded();
+    expect(
+      await name.evaluate((el) =>
+        [...el.getClientRects()].every((b) =>
+          [b.left + 2, b.right - 2].every((x) =>
+            el.contains(document.elementFromPoint(x, b.top + b.height / 2)),
+          ),
+        ),
+      ),
+    ).toBe(true);
+
     // A short window: Tab from the search field reaches a filter that nothing covers.
     await page.setViewportSize({ width: 1280, height: 500 });
     await page.evaluate(() => window.scrollTo(0, 0));
