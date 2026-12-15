@@ -426,21 +426,25 @@ test("5. Typ C: stor besättning med döda och sålda", async ({
     const box = await r(2314).boundingBox();
     expect(box!.height).toBeLessThanOrEqual(80);
 
-    await page.setViewportSize({ width: 1280, height: 800 });
-    // A long name is seen whole (#536): both ends of each of its lines are the name's own, not cut or covered.
+    // A long name is seen whole (#536), in the row's two columns and in its three: both ends of each of its lines
+    // are the name's own, not cut or covered.
     const name = r(2432).getByText(
       "Exempelbackagårdens Lilla Midsommarstjärna",
     );
-    await name.scrollIntoViewIfNeeded();
-    expect(
-      await name.evaluate((el) =>
-        [...el.getClientRects()].every((b) =>
-          [b.left + 2, b.right - 2].every((x) =>
-            el.contains(document.elementFromPoint(x, b.top + b.height / 2)),
+    for (const width of [1000, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await name.scrollIntoViewIfNeeded();
+      expect(
+        await name.evaluate((el) =>
+          [...el.getClientRects()].every((b) =>
+            [b.left + 2, b.right - 2].every((x) =>
+              el.contains(document.elementFromPoint(x, b.top + b.height / 2)),
+            ),
           ),
         ),
-      ),
-    ).toBe(true);
+        `the whole name at ${width} px`,
+      ).toBe(true);
+    }
 
     // Lägg till kanin: Far stands beside Mor, also when Mor's own button is shown (#536).
     await page

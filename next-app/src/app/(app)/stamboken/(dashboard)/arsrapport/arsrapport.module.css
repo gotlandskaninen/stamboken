@@ -225,14 +225,9 @@ button.confirmDanger:hover:not(:disabled) {
   min-width: 0;
   scroll-margin-top: calc(var(--report-sticky-top) + 72px);
 }
-.row legend {
-  float: left;
-  width: 100%;
-  padding: 0;
+.head {
+  display: flow-root;
   font-size: 18px;
-}
-.row legend + * {
-  clear: both;
 }
 .num {
   font-weight: 500;
@@ -251,6 +246,9 @@ button.confirmDanger:hover:not(:disabled) {
   margin: 4px 0 12px;
   color: var(--sb-ink-3);
   clear: both;
+}
+.head + .meta {
+  margin-top: 0;
 }
 .quiet {
   background: var(--sb-paper);
@@ -939,20 +937,32 @@ table.statusTable th {
     grid-column: 1 / -1;
     margin-top: 8px;
   }
-  /* The base rule's float stays: without it the browser draws the legend on the border, outside the grid. */
-  .wide .row > legend {
+  .wide .head {
     grid-area: 1 / 1;
+    position: relative;
     margin: 0;
     font-size: 16px;
     line-height: 1.5;
     overflow-wrap: anywhere;
+  }
+  /* Klar has its place from the start, so the row does not grow while the weight is typed. */
+  .wide .head::before {
+    content: "";
+    float: right;
+    width: 56px;
+    height: 1lh;
+  }
+  .wide .klar {
+    position: absolute;
+    top: 0;
+    right: 0;
   }
   .wide .row > .meta {
     margin-bottom: 0;
     font-size: 13px;
     line-height: 1.25;
   }
-  .wide .row > legend + .meta {
+  .wide .head + .meta {
     grid-area: 2 / 1;
     margin-top: 0;
   }
