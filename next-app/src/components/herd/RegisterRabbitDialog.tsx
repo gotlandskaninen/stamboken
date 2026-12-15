@@ -259,7 +259,6 @@ export function RegisterRabbitDialog(props: RegisterRabbitDialogProps) {
       props.open && (
         <CorrectRegistrationDialog
           correct={props.correct}
-          herd={props.herdId}
           onClose={props.onClose}
         />
       )
@@ -2181,7 +2180,7 @@ function NewRegistrationDialog({
       {receiptCorrection && receiptCorrection.individualId === success?.id && (
         <CorrectRegistrationDialog
           correct={receiptCorrection}
-          herd={receiptCorrection.number.split("-")[0]}
+          onSaved={close}
           onClose={() => setReceiptCorrection(null)}
         />
       )}
@@ -2383,31 +2382,20 @@ function NewRegistrationDialog({
 
 function CorrectRegistrationDialog({
   correct,
-  herd,
   onClose,
+  onSaved = onClose,
 }: {
   correct: RegistrationCorrection;
-  herd: string;
+  onSaved?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const router = useRouter();
   const mode = useMode();
-  const [colors, setColors] = useState<string[]>([]);
-  useEffect(() => {
-    let current = true;
-    getColors()
-      .then((all) => {
-        if (current)
-          setColors(colorsFor(all, undefined, herd).map((c) => c.name));
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [herd]);
   const user = useUser();
-  const canIssue = !!user.is_owner?.includes(herd) && !!user.fullname?.trim();
+  const canIssue =
+    !!user.is_owner?.includes(correct.number.split("-")[0]) &&
+    !!user.fullname?.trim();
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
   return (
     <Dialog
@@ -2422,7 +2410,6 @@ function CorrectRegistrationDialog({
       </DialogTitle>
       <RegistrationCorrectionForm
         correct={correct}
-        colors={colors}
         canIssue={canIssue}
         onClose={onClose}
         onSave={async (body) => {
@@ -2432,10 +2419,10 @@ function CorrectRegistrationDialog({
             mode,
           );
           if (result.success) {
+            onSaved();
             router.replace(
               `/stamboken/individ/${encodeURIComponent(result.number)}`,
             );
-            onClose();
           }
           return result;
         }}
@@ -2455,7 +2442,6 @@ const correctionTextFields = [
 
 export function RegistrationCorrectionForm({
   correct,
-  colors,
   onSave,
   onTrial,
   onClose,
@@ -2463,7 +2449,6 @@ export function RegistrationCorrectionForm({
   canIssue = false,
 }: {
   correct: RegistrationCorrection;
-  colors: string[];
   onSave: (
     body: CorrectionBody,
   ) => Promise<
@@ -2478,6 +2463,19 @@ export function RegistrationCorrectionForm({
 }) {
   const { t } = useTranslation();
   const mode = useMode();
+  const herd = correct.number.split("-")[0];
+  const [colors, setColors] = useState<ColorOption[]>([]);
+  useEffect(() => {
+    let current = true;
+    getColors()
+      .then((all) => {
+        if (current) setColors(colorsFor(all, undefined, herd));
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [herd]);
   // A refresh while editing must not replace the snapshot Flask compares under its lock.
   const [shown] = useState(correct.values);
   const [values, setValues] = useState(shown);
@@ -2546,9 +2544,15 @@ export function RegistrationCorrectionForm({
     };
   }, [breeding_id, individualId, shown, onTrial, t]);
 
+  const ownLitter = breeding_id === shown.breeding_id;
+  const paperPosition =
+    ownLitter && bunny_id == null && values.position !== shown.position
+      ? values.position
+      : undefined;
   const previewKey = JSON.stringify([
     breeding_id,
     bunny_id,
+    paperPosition,
     paper_number,
     paper_certificate,
   ]);
@@ -2563,6 +2567,7 @@ export function RegistrationCorrectionForm({
             breeding_id,
             individual_id: individualId,
             ...(bunny_id == null ? {} : { bunny_id }),
+            position: paperPosition,
             paper_number,
             paper_certificate: paper_certificate ?? undefined,
           },
@@ -2595,6 +2600,7 @@ export function RegistrationCorrectionForm({
     paper_number,
     paper_certificate,
     previewKey,
+    paperPosition,
     breeding_id,
     bunny_id,
     individualId,
@@ -2653,7 +2659,6 @@ export function RegistrationCorrectionForm({
         );
       }
     });
-  const ownLitter = breeding_id === shown.breeding_id;
   const selectedLitter = correct.litters.find(
     (litter) => litter.id === breeding_id,
   );
@@ -2697,14 +2702,14 @@ export function RegistrationCorrectionForm({
   );
   const positions = new Set(rows.map((r) => r.position));
   if (ownLitter) positions.add(shown.position);
-  else if (!rows.length)
+  if (!rows.length || ownLitter)
     for (const p of suggestion?.available_positions ?? []) positions.add(p);
   const sameNumber =
     ownLitter &&
+    values.position === shown.position &&
     bunny_id === shown.bunny_id &&
     paper_number === shown.paper_number &&
     paper_certificate === shown.paper_certificate;
-  const colorListId = useId();
   return (
     <form
       style={{
@@ -2740,6 +2745,7 @@ export function RegistrationCorrectionForm({
           >
             {correct.litters
               .filter((l) => l.birth_date)
+              .sort((a, b) => b.birth_date!.localeCompare(a.birth_date!))
               .map((l) => (
                 <option key={l.id} value={l.id}>
                   {[
@@ -2818,21 +2824,14 @@ export function RegistrationCorrectionForm({
             <option value="male">{t("addRabbit.sexMale")}</option>
           </select>
         </label>
-        <label className="sb-label">
-          {t("addRabbit.color")}
-          <input
-            className="sb-input"
-            list={colorListId}
-            required
-            value={values.color ?? ""}
-            onChange={(e) => set("color", e.target.value)}
-          />
-          <datalist id={colorListId}>
-            {colors.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </label>
+        <ColorPicker
+          options={colors}
+          value={values.color ?? ""}
+          onChange={(name) => set("color", name)}
+          genebank={herd.startsWith("M") ? "Mellerudskanin" : "Gotlandskanin"}
+          label={t("addRabbit.color")}
+          required
+        />
         {correctionTextFields.map(([key, label]) => (
           <label key={key} className="sb-label">
             {t(label)}

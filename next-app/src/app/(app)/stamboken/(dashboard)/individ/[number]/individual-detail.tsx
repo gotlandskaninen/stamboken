@@ -917,8 +917,12 @@ export function IndividualDetail({
                 ) : undefined
               }
               onPhotoUpload={
-                canEdit ? (
-                  <PhotoUpload individualNumber={individual.number || ""} />
+                canEdit && individual.id != null && individual.number ? (
+                  <PhotoUpload
+                    key={individual.id}
+                    individualNumber={individual.number}
+                    individualId={individual.id}
+                  />
                 ) : undefined
               }
             />

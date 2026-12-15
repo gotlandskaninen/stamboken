@@ -16,6 +16,7 @@ import utils.registration_undo as registration_undo  # noqa: E402
 from herdbook import APP  # noqa: E402
 from utils.inbox import InboxGrant  # noqa: E402
 from utils.individual_number_v2 import RosterActionError  # noqa: E402
+from utils.registration import KEY_REUSED  # noqa: E402
 from utils.registration_undo import tombstone, undo_registration  # noqa: E402
 from utils.sex_request import KIND  # noqa: E402
 
@@ -147,6 +148,33 @@ class TestUndo(UndoTest):
         retry = self.client.post(URL, json=self._body(registration_key=KEY.format(3)))
         self.assertEqual((retry.status_code, retry.get_json()["title"]), (409, "registration_key_reused"))
         self.assertEqual(retry.get_json()["detail"], "Registreringen är ångrad.")
+
+    def test_an_undone_key_in_another_herd_gets_only_the_generic_conflict(self):
+        key = KEY.format(3)
+        rabbit = self._register(**self._body(registration_key=key))
+        self.assertEqual(self._undo(rabbit).status_code, 200)
+        other = self.herds[1]
+        self.owner.remove_role("owner", self.herds[0].id)
+        self.owner.add_role("owner", other.id)
+        self._login()
+        litter = db.Breeding.create(breeding_herd_id=other, birth_date=date(2025, 5, 10), litter_number=1)
+        retry = self.client.post(
+            URL, json=self._body(registration_key=key, breeding_id=litter.id, paper_number="G2-2511")
+        )
+        self.assertEqual((retry.status_code, retry.get_json()["detail"]), (409, KEY_REUSED))
+
+    def test_reopening_a_mating_locks_both_years_and_refuses_a_reused_litter_number(self):
+        mating = self._mating(date(2024, 12, 1))
+        db.Breeding.update(litter_number=3).where(db.Breeding.id == mating.id).execute()
+        rabbit = self._register(**self._body(birth_date="2025-01-02"))
+        self.assertEqual(rabbit.breeding_id, mating.id)
+        other = self._litter(date(2024, 12, 31), 3)
+        with mock.patch.object(registration_undo, "lock_herd_years", wraps=registration_undo.lock_herd_years) as locked:
+            response = self._refused(rabbit, 409, "litter_number_taken")
+        locked.assert_called_once_with({(self.herds[0].id, year) for year in (2024, 2025)})
+        self.assertIn("Kullnumret", response["detail"])
+        self.assertEqual(db.Breeding.get_by_id(mating.id).birth_date, date(2025, 1, 2))
+        self.assertEqual(db.Breeding.get_by_id(other.id).litter_number, 3)
 
     def test_the_status_for_the_owner(self):
         rabbit = self._register()

@@ -1139,20 +1139,28 @@ def lock_herd_year(herd, year, also=None, other=None):
     years = {(getattr(herd, "id", herd), year)}
     if other is not None:
         years.add((getattr(other[0], "id", other[0]), other[1]))
-    for herd_id, key_year in sorted(years):
+    return lock_herd_years(years, also=also)
+
+
+def lock_herd_years(years, also=None):
+    """Take all advisory locks in key order before locking any litter row."""
+    keys = sorted(years)
+    for herd_id, key_year in keys:
         DATABASE.execute_sql(
             "SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (_HERD_YEAR_LOCK, f"{herd_id}/{key_year}")
         )
-    query = herd_year(herd, year)
-    if other is not None:
-        query = query.orwhere(_in_herd_year(*other))
+    query = herd_year(*keys[0])
+    for herd_id, key_year in keys[1:]:
+        query = query.orwhere(_in_herd_year(herd_id, key_year))
     if also is not None:
         query = query.orwhere(Breeding.id == also)
     return list(query.order_by(Breeding.id).for_update())
 
 
-def litter_year(breeding):
-    ref = breeding.birth_date or (breeding.breed_date + timedelta(days=30) if breeding.breed_date else None)
+def litter_year(breeding, *, before_birth=False):
+    ref = None if before_birth else breeding.birth_date
+    if ref is None and breeding.breed_date:
+        ref = breeding.breed_date + timedelta(days=30)
     return ref.year if ref else None
 
 

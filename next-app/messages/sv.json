@@ -514,6 +514,7 @@
     "selectTheme": "Välj ett tema som passar dig."
   },
   "upload": {
+    "selectAgain": "Öppna kaninens sida och välj fotot igen.",
     "label": "Ladda upp foto",
     "uploading": "Laddar upp...",
     "success": "Foto uppladdat!",

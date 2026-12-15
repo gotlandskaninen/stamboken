@@ -460,6 +460,7 @@
     "selectTheme": "Wählen Sie ein Design, das zu Ihnen passt."
   },
   "upload": {
+    "selectAgain": "Öffne die Seite des Kaninchens und wähle das Foto erneut aus.",
     "label": "Foto hochladen",
     "uploading": "Wird hochgeladen...",
     "success": "Foto hochgeladen!",

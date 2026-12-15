@@ -240,16 +240,25 @@ export async function requestSexChange(
 /** The breeder updates the digital certificate after correcting the sex (#368); a v1 one keeps its original. */
 export async function updateCertificate(
   number: string,
+  individualId: number,
   expectedMode: Mode,
 ): Promise<ActionResult> {
+  if (!Number.isSafeInteger(individualId) || individualId <= 0)
+    return { success: false, error: "unexpected_error" };
   const url = `/v2/certificates/update/${encodeURIComponent(number)}`;
-  return sexAction(number, "", {}, "updateCertificate", {
-    url,
-    method: "PATCH",
-    expectedMode,
-    // A v1 original is fetched and archived, and the PDF rendered and signed; nginx gives up at 60 s.
-    timeout: 50000,
-  });
+  return sexAction(
+    number,
+    "",
+    { individual_id: individualId },
+    "updateCertificate",
+    {
+      url,
+      method: "PATCH",
+      expectedMode,
+      // A v1 original is fetched and archived, and the PDF rendered and signed; nginx gives up at 60 s.
+      timeout: 50000,
+    },
+  );
 }
 
 /** The genebank manager or admin corrects the digital certificate; the breeder stays the attester (#375). */

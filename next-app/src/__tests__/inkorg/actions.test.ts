@@ -6,6 +6,7 @@ import {
   assignItem,
   changeState,
   confirmMask,
+  checkReportPhoto,
   findPaper,
   previewHerd,
   reconcileDocument,
@@ -178,6 +179,19 @@ describe("the queue's server actions", () => {
       problem: { detail: "G9001-2412 finns redan i Stamboken." },
     });
     expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the displayed correction for both the report comparison and the masked copy", async () => {
+    await checkReportPhoto(12, 31, "rattat", "prod", 21);
+    await confirmMask(12, 31, 0, 0, [], null, "prod", true, true, {
+      stored: null,
+      seenCorrection: 22,
+    });
+    expect(body(0)).toEqual({ outcome: "rattat", seen_correction: 21 });
+    expect(body(1)).toMatchObject({
+      matches_registry: true,
+      seen_correction: 22,
+    });
   });
 
   it("send the rotation together with the rectangles drawn in it", async () => {

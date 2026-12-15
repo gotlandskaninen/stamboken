@@ -130,7 +130,8 @@ class TestPedigreeGuard(PedigreeFixture, DatabaseTest):
         # Other files whose hits are not parentage changes: database.py (migration backfills of
         # updated_at/litter_number), individual_number_v2.py (Breeding.update of litter_number),
         # pedigree_guard.py (a read-only join in the ancestor query), cli/breeding.py (a read-only
-        # join in check-collisions).
+        # join in check-collisions), registration_undo.py (releasing a rabbit only removes its
+        # parentage, a litter gets back dates and counts, and a rabbit that is a parent is refused).
         allowed = {
             "data_access.py",
             "individual_commands.py",
@@ -138,6 +139,7 @@ class TestPedigreeGuard(PedigreeFixture, DatabaseTest):
             "individual_number_v2.py",
             "pedigree_guard.py",
             "cli/breeding.py",
+            "registration_undo.py",
         }
         app_dir = Path(da.__file__).parents[1]
         offenders = sorted(

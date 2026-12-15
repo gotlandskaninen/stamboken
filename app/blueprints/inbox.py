@@ -1202,7 +1202,9 @@ def undo_document_registration(item_id, document_id):
         return problem(400, "Ogiltig begäran", "Ange kaninens nummer.", field="number")
     try:
         with DB_PROXY.atomic():
-            grant = inbox.DocumentRegistrationGrant(item_id, document_id, body.get("individual_id"), user)
+            grant = inbox.DocumentRegistrationGrant(
+                item_id, document_id, body.get("individual_id"), user, require_original=True
+            )
             rabbit = grant.document.individual
             result = undo_registration(
                 user, rabbit.id, shown_number=body["number"], reason=body.get("reason"), grant=grant, item=grant.item

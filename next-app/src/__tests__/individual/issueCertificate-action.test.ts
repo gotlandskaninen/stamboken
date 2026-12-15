@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
-import { issueCertificate } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
+import {
+  issueCertificate,
+  updateCertificate,
+} from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import { ApiError } from "@/lib/api";
 
 const { fetchApi, revalidatePath } = vi.hoisted(() => ({
@@ -39,4 +42,29 @@ describe("issueCertificate (#391)", () => {
     });
     expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2112");
   });
+});
+
+it("reissues only the displayed rabbit's certificate and refreshes on a stale-tab conflict", async () => {
+  fetchApi.mockClear();
+  // @ts-expect-error a stale client can omit the displayed id
+  const missingId = await updateCertificate("G1-2112", undefined, "prod");
+  expect(missingId.success).toBe(false);
+  expect(fetchApi).not.toHaveBeenCalled();
+  fetchApi.mockRejectedValueOnce(
+    new (ApiError as never as new (s: number, d: string) => Error)(
+      409,
+      "Numret hör nu till en annan kanin.",
+    ),
+  );
+  expect(await updateCertificate("G1-2112", 7, "prod")).toEqual({
+    success: false,
+    error: "Numret hör nu till en annan kanin.",
+  });
+  expect(fetchApi).toHaveBeenLastCalledWith("/v2/certificates/update/G1-2112", {
+    method: "PATCH",
+    body: '{"individual_id":7}',
+    expectedMode: "prod",
+    timeout: 50000,
+  });
+  expect(revalidatePath).toHaveBeenCalledWith("/stamboken/individ/G1-2112");
 });

@@ -348,6 +348,8 @@ export async function checkIndividualNumber(
     paper_number: string;
     individual_id?: number;
     paper_certificate?: string;
+    /** A correction that explicitly chose a free position without a roster row. */
+    position?: number;
     /** A row of the litter list: Stamboken's number is that row's */
     bunny_id?: number;
   },

@@ -18,6 +18,7 @@ const STORE_NAME = "pending-photos";
 const DB_VERSION = 1;
 
 interface PendingUpload {
+  individualId?: number; // Absent on entries queued before registrations could be undone.
   number: string;
   blob: Blob;
   env: Mode; // the environment the photo was taken in
@@ -51,12 +52,14 @@ export async function savePendingUpload(
   number: string,
   blob: Blob,
   env: Mode,
+  individualId: number,
 ): Promise<void> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
     tx.objectStore(STORE_NAME).put({
       number,
+      individualId,
       blob,
       env,
       timestamp: Date.now(),
@@ -107,7 +110,8 @@ async function putPendingUpload(item: PendingUpload): Promise<void> {
  */
 export async function retryPendingUploads(
   env: Mode,
-  uploadFn: (number: string, blob: Blob) => Promise<void>,
+  uploadFn: (number: string, blob: Blob, individualId: number) => Promise<void>,
+  onMissingId: () => void,
 ): Promise<number> {
   const pending = await getPendingUploads();
   let retried = 0;
@@ -124,8 +128,14 @@ export async function retryPendingUploads(
     // Another tab has switched environment: the server would refuse, and a refusal costs an attempt.
     if (readModeCookieClient() !== env) break;
 
+    if (item.individualId == null) {
+      await removePendingUpload(item.env, item.number);
+      onMissingId();
+      continue;
+    }
+
     try {
-      await uploadFn(item.number, item.blob);
+      await uploadFn(item.number, item.blob, item.individualId);
       await removePendingUpload(item.env, item.number);
       retried++;
     } catch {

@@ -10,6 +10,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import utils.database as db  # noqa: E402
@@ -65,7 +67,61 @@ class CorrectionTest(UndoTest):
         }
 
 
+class OldPhotoAtReusedNumber(AssertionError):
+    """A new rabbit inherited a file served under its predecessor's number."""
+
+
 class TestCorrection(CorrectionTest):
+    def _reuse_after_failed_publication(self, failed_suffix):
+        litter = self._litter(date(2025, 5, 10), 1)
+        body = self._paper(litter)
+        rabbit = self._register(**body)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"UPLOAD_FOLDER": folder}):
+            upload = self.client.post(
+                f"/api/v2/upload/photo/{rabbit.number}",
+                data={"file": (_make_jpeg(), "kanin.jpg"), "individual_id": rabbit.id},
+            )
+            self.assertEqual(upload.status_code, 201)
+            real_replace = os.replace
+
+            def publish(source, destination):
+                if Path(destination).name == registration_undo.tombstone(rabbit.id) + failed_suffix:
+                    raise OSError("injected final publication failure")
+                return real_replace(source, destination)
+
+            with mock.patch("os.replace", side_effect=publish):
+                undone = self._undo(rabbit)
+            if undone.status_code in (409, 503) and not db.Individual.get_by_id(rabbit.id).voided:
+                return
+            self.assertEqual(undone.status_code, 200, undone.get_json())
+            retry = self.client.post(URL, json=body)
+            if retry.status_code == 409:
+                return
+            self.assertEqual(retry.status_code, 201, retry.get_json())
+            self.assertEqual(retry.get_json()["individual"]["number"], rabbit.number)
+            for suffix in (".jpg", "_thumb.jpg"):
+                if Path(folder, "kaniner", rabbit.number + suffix).exists():
+                    raise OldPhotoAtReusedNumber(suffix)
+
+    @pytest.mark.xfail(strict=True, raises=OldPhotoAtReusedNumber, reason="Pending number moves are not durable")
+    def test_photo_publication_failure_does_not_expose_the_photo_at_a_reused_number(self):
+        self._reuse_after_failed_publication(".jpg")
+
+    @pytest.mark.xfail(strict=True, raises=OldPhotoAtReusedNumber, reason="Pending number moves are not durable")
+    def test_thumbnail_publication_failure_does_not_expose_the_photo_at_a_reused_number(self):
+        self._reuse_after_failed_publication("_thumb.jpg")
+
+    def test_asset_failure_keeps_the_503_and_logs_its_cause(self):
+        rabbit = self._register()
+        failure = registration_undo.number_assets.AssetMoveError("injected staging failure")
+        with mock.patch.object(registration_undo.number_assets, "record", side_effect=failure):
+            with self.assertLogs(registration_undo.logger, level="ERROR") as logged:
+                response = self._correct(rabbit, name="Ny")
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(str(failure), response.get_json()["detail"])
+        self.assertIs(logged.records[-1].exc_info[1], failure)
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).number, rabbit.number)
+
     def test_move_from_the_first_roster_row_to_the_second_with_the_uploaded_photo(self):
         litter = self._litter(date(2025, 5, 10), 1)
         first, second = [db.Bunny.create(breeding=litter, slot_order=i, observed_sex="female") for i in (1, 2)]
@@ -129,6 +185,27 @@ class TestCorrection(CorrectionTest):
         shown = self._shown(rabbit)
         self.assertEqual(shown["paper_number"], "G1-2512")
         self.assertEqual(self._saved(rabbit, shown=shown, name="Ny").number, rabbit.number)
+
+    def test_a_paper_move_between_free_positions_compares_the_chosen_number_before_saving(self):
+        rabbit = self._register()
+        number = rabbit.number[:-1] + "2"
+        preview = self.client.post(
+            f"{URL}/number-check",
+            json={
+                "individual_id": rabbit.id,
+                "breeding_id": rabbit.breeding_id,
+                "paper_number": rabbit.number,
+                "paper_certificate": rabbit.certificate,
+                "position": 2,
+            },
+        )
+        self.assertEqual(preview.get_json()["stamboken_number"], number)
+        refused = self._correct(rabbit, position=2)
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        saved = self._saved(
+            rabbit, position=2, resolution={"choice": "use_stamboken_number", "expected_number": number}
+        )
+        self.assertEqual(saved.number, number)
 
     def test_both_previews_and_the_save_accept_a_sex_correction_in_a_full_litter(self):
         rabbit = self._register(**self._body(litter_size=1, litter_size6w=1))
@@ -353,9 +430,21 @@ class TestCertificates(CertV2Mixin, CorrectionTest):
         with mock.patch.object(cert_service_v2, "sign_pdf", side_effect=SigningUnavailableError):
             rabbit = self._digital()
         self.assertIsNone(rabbit.digital_certificate)
+        refused = self._correct(rabbit, certificate_type="paper", paper_certificate="SC-2", paper_number=rabbit.number)
+        self.assertEqual(refused.status_code, 400, refused.get_json())
+        self.assertIn("Ångra registreringen", refused.get_json()["detail"])
+        self.assertIsNone(db.Individual.get_by_id(rabbit.id).certificate)
         saved = self._saved(rabbit, name="Ny")
         self.assertIsNotNone(saved.digital_certificate)
         self.assertEqual(current_certificate(saved).issued_by_id, self.owner.id)
+
+    def test_a_digital_rabbit_can_change_position_without_a_roster_row(self):
+        rabbit = self._digital()
+        self.assertIsNone(self._shown(rabbit)["bunny_id"])
+        saved = self._saved(rabbit, position=2)
+        self.assertEqual(saved.number, rabbit.number[:-1] + "2")
+        self.assertNotEqual(saved.number, rabbit.number)
+        self.assertEqual(self._shown(saved)["position"], 2)
 
     def test_a_retry_after_a_digital_rabbit_changed_position_in_its_original_litter(self):
         body = self._body(

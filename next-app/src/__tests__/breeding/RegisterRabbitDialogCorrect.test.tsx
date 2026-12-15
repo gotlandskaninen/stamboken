@@ -6,9 +6,14 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { RegisterRabbitDialog } from "@/components/herd/RegisterRabbitDialog";
+import { useState } from "react";
+import {
+  RegisterRabbitDialog,
+  type RegistrationCorrection,
+} from "@/components/herd/RegisterRabbitDialog";
 import { clickInAct } from "./clickInAct";
 
 const actions = vi.hoisted(() => ({
@@ -55,6 +60,7 @@ const values = {
 };
 const litters = [
   { id: 10, birth_date: "2026-03-01", litter_number: 1 },
+  { id: 12, birth_date: "2025-12-01", litter_number: 8 },
   {
     id: 11,
     birth_date: "2026-04-02",
@@ -63,7 +69,10 @@ const litters = [
     litter_size6w: 3,
   },
 ];
-const form = (initial = values, needsReason = false) => (
+const form = (
+  initial: RegistrationCorrection["values"] = values,
+  needsReason = false,
+) => (
   <RegisterRabbitDialog
     open
     herdId="G1"
@@ -154,6 +163,90 @@ it("opens with the current rabbit, its own row and the transcribed paper", async
   expect(actions.askFirstLitter).not.toHaveBeenCalled();
 });
 
+it("lists born litters by birth date, newest first across years", () => {
+  open();
+  expect(
+    within(screen.getByLabelText("Kull"))
+      .getAllByRole("option")
+      .map((o) => o.getAttribute("value")),
+  ).toEqual(["11", "10", "12"]);
+});
+
+it("shows the colour number, name and description in the registration colour picker", async () => {
+  actions.getColors.mockResolvedValueOnce({
+    Gotlandskanin: [
+      { id: 22, name: "Viltgrå", comment: "Grå med viltteckning" },
+    ],
+  });
+  open();
+  const color = await screen.findByRole("combobox", { name: /Färg/ });
+  fireEvent.keyDown(color, { key: "ArrowDown" });
+  expect(
+    await screen.findByRole("option", {
+      name: /22 Viltgrå.*Grå med viltteckning/,
+    }),
+  ).toBeVisible();
+});
+
+it.each(["digital", "paper"] as const)(
+  "selects another free position in its own litter without a roster row (%s)",
+  async (certificateType) => {
+    mockPreviews();
+    actions.suggestIndividualNumber.mockResolvedValue({
+      success: true,
+      data: {
+        suggested: "G1-2611",
+        suggested_position: 1,
+        available_positions: [1, 2, 3],
+        rows: [],
+        can_register: true,
+        can_issue_certificate: true,
+      },
+    });
+    actions.correctRegistration.mockResolvedValue({
+      success: true,
+      number: "G1-2613",
+    });
+    render(
+      form({
+        ...values,
+        bunny_id: null,
+        certificate_type: certificateType,
+        paper_number: certificateType === "paper" ? values.paper_number : null,
+        paper_certificate:
+          certificateType === "paper" ? values.paper_certificate : null,
+      }),
+    );
+    const slot = screen.getByLabelText("Välj position");
+    expect(
+      await within(slot).findByRole("option", { name: "G1-2613" }),
+    ).toBeVisible();
+    fireEvent.change(slot, { target: { value: "3" } });
+    if (certificateType === "paper")
+      await waitFor(() =>
+        expect(actions.checkIndividualNumber).toHaveBeenCalledWith(
+          expect.objectContaining({
+            position: 3,
+            paper_number: values.paper_number,
+          }),
+          "demo",
+        ),
+      );
+    await clickInAct("Spara rättelsen");
+    expect(actions.correctRegistration).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({
+        values: expect.objectContaining({
+          position: 3,
+          bunny_id: null,
+          ...(certificateType === "digital" && { expected_number: "G1-2613" }),
+        }),
+      }),
+      "demo",
+    );
+  },
+);
+
 it("keeps the opening snapshot and edits when a stale save gets a 409", async () => {
   const view = open(true);
   const detail = "Någon har ändrat kaninen. Ladda om sidan.";
@@ -227,26 +320,30 @@ it("opens both registration actions directly from the new rabbit's receipt", asy
     until: null,
   });
   actions.getCorrectionLitters.mockResolvedValue(litters);
-  render(
-    <RegisterRabbitDialog
-      open
-      herdId="G1"
-      onClose={() => {}}
-      breeding={{ ...litters[0], litter_size: 4, litter_size6w: 3 }}
-      bunny={{
-        id: 42,
-        breeding_id: 10,
-        slot_order: 2,
-        observed_sex: "male",
-        observed_color: "svart",
-        label: "Unge B",
-        notes: null,
-        fate: "undecided",
-        provisional_number: values.number,
-        individual: null,
-      }}
-    />,
-  );
+  function Receipt() {
+    const [open, setOpen] = useState(true);
+    return (
+      <RegisterRabbitDialog
+        open={open}
+        herdId="G1"
+        onClose={() => setOpen(false)}
+        breeding={{ ...litters[0], litter_size: 4, litter_size6w: 3 }}
+        bunny={{
+          id: 42,
+          breeding_id: 10,
+          slot_order: 2,
+          observed_sex: "male",
+          observed_color: "svart",
+          label: "Unge B",
+          notes: null,
+          fate: "undecided",
+          provisional_number: values.number,
+          individual: null,
+        }}
+      />
+    );
+  }
+  render(<Receipt />);
   await clickInAct("Registrera");
   await clickInAct("Ångra");
   expect(
@@ -259,4 +356,13 @@ it("opens both registration actions directly from the new rabbit's receipt", asy
   ).toBeVisible();
   expect(screen.getByLabelText("Namn")).toHaveValue("Unge B");
   expect(actions.getReceiptRegistration).toHaveBeenCalledWith(7, "demo");
+  await clickInAct("Avbryt");
+  expect(screen.getByRole("button", { name: "Ångra och rätta" })).toBeVisible();
+  await clickInAct("Ångra och rätta");
+  actions.correctRegistration.mockResolvedValue({
+    success: true,
+    number: "G1-2613",
+  });
+  await clickInAct("Spara rättelsen");
+  await waitFor(() => expect(screen.queryAllByRole("dialog")).toHaveLength(0));
 });

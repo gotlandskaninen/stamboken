@@ -21,6 +21,9 @@ class TestInboxRegistration(GrantTest):
         item = self.item(documents=count)
         inbox.take(item, self.helper, over=False)
         doc = item.documents.order_by(db.InboxDocument.id).first()
+        original = Path(self.stored(doc))
+        original.parent.mkdir(parents=True, exist_ok=True)
+        original.write_bytes(encoded(photo()))
         body = {**NEW_RABBIT, **fields}
         response = self.save(item, doc, **body)
         self.assertEqual(response.status_code, 201, response.get_json())
@@ -83,6 +86,28 @@ class TestInboxRegistration(GrantTest):
             operation = db.IndividualCommand.get(individual=rabbit.id, command=command)
             trace = db.InboxOperation.get(operation_id=operation.operation_id)
             self.assertEqual((trace.document_id, trace.user_id), (doc.id, self.helper.id))
+
+    def test_undo_preserves_the_only_copy_after_the_original_was_erased(self):
+        item, doc, rabbit = self.registered()
+        self.mask(item, doc)
+        self.login("man")
+        erased = self.post(f"/{item.id}/dokument/{doc.id}/radera-original")
+        self.assertEqual(erased.status_code, 200, erased.get_json())
+        self.login("hjalp")
+        document = db.InboxDocument.get_by_id(doc.id)
+        copy = Path(inbox.private_path(document.public_path))
+        contents = copy.read_bytes()
+        events = item.events.count()
+        refused = self.act(item, doc, "angra", individual_id=rabbit.id, number=rabbit.number)
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        self.assertEqual(self.reload(item).state, "klar")
+        self.assertEqual(item.events.count(), events)
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).number, rabbit.number)
+        saved = db.InboxDocument.get_by_id(doc.id)
+        self.assertEqual(
+            (saved.individual_id, saved.public_path, saved.done_at), (rabbit.id, document.public_path, document.done_at)
+        )
+        self.assertEqual(copy.read_bytes(), contents)
 
     def test_second_document_waits_while_the_first_is_corrected_and_can_be_registered_again(self):
         item, doc, rabbit = self.registered(count=2)

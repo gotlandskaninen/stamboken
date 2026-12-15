@@ -514,6 +514,7 @@
     "selectTheme": "Choose a theme that suits you."
   },
   "upload": {
+    "selectAgain": "Open the rabbit’s page and select the photo again.",
     "label": "Upload photo",
     "uploading": "Uploading...",
     "success": "Photo uploaded!",

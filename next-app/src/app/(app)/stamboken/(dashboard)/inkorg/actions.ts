@@ -418,6 +418,7 @@ export async function checkReportPhoto(
   doc: number,
   outcome: "stammer" | "rattat",
   env: Mode,
+  seenCorrection?: number,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
   if (outcome !== "stammer" && outcome !== "rattat")
@@ -429,6 +430,7 @@ export async function checkReportPhoto(
     env,
     {
       outcome,
+      seen_correction: seenCorrection,
     },
   );
 }
@@ -476,8 +478,12 @@ export async function confirmMask(
   noPersonalData = false,
   matchesRegistry = false,
   // The format the view showed as stored, and the one the masking card names if it changed it: the API
-  // refuses a stale view, stores the named format with the copy, and copies a new certificate whole
-  format?: { stored: string | null; chosen?: string | null },
+  // refuses a stale view, checks the displayed correction and stores the named format with the copy
+  view?: {
+    stored: string | null;
+    chosen?: string | null;
+    seenCorrection?: number;
+  },
 ) {
   if (!isId(id) || !isId(doc) || !Array.isArray(rects))
     return refused("Ogiltig maskning.");
@@ -485,7 +491,7 @@ export async function confirmMask(
     return refused("Ogiltig vridning.");
   if (!Number.isFinite(straighten) || Math.abs(straighten) > 15)
     return refused("Ogiltig vinkel.");
-  const named = format?.chosen !== undefined ? format.chosen : format?.stored;
+  const named = view?.chosen !== undefined ? view.chosen : view?.stored;
   if (named != null && !Object.hasOwn(CERT_FORMAT_LABEL, named))
     return refused("Ogiltigt format.");
   const empty = rects.length === 0 && !crops(frame);
@@ -498,8 +504,9 @@ export async function confirmMask(
     mask_rects: rects,
     copy_frame: frame && toApiFrame(frame),
     ...(empty && noPersonalData === true ? { no_personal_data: true } : {}),
-    ...(format ? { seen_cert_format: format.stored } : {}),
-    ...(format?.chosen !== undefined ? { cert_format: format.chosen } : {}),
+    ...(view ? { seen_cert_format: view.stored } : {}),
+    ...(view?.chosen !== undefined ? { cert_format: view.chosen } : {}),
+    seen_correction: view?.seenCorrection,
     matches_registry: matchesRegistry === true,
   });
 }

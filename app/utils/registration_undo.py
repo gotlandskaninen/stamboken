@@ -4,12 +4,13 @@ caller's transaction, after the caller's permission checks and blocks (sold, rep
 locks taken in the order of the plan: inbox item, the herd-year's litters, the rabbit, the number locks.
 """
 
+import logging
 import uuid
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-from peewee import DoesNotExist, IntegrityError, fn
+from peewee import IntegrityError, fn
 
 import utils.data_access as da
 from utils import number_assets
@@ -51,11 +52,13 @@ from utils.herd_tracking import (
 )
 from utils.inbox import lock_item, note_registration_undone, parent_registered, registration_items
 from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, assign_certificate_number, state_for
-from utils.individual_number_v2 import RosterActionError, litter_year, lock_herd_year, lock_litter, parse_number
+from utils.individual_number_v2 import RosterActionError, litter_year, lock_herd_years, parse_number
 from utils.individual_policy import EDITORS, HOLDERS, Role, allowed
 from utils.registration import DIGITAL_FORBIDDEN, Registered, may_register, register_rabbit, registration_args
 from utils.registration_post import POST_COMMANDS, litter_values, posts_of, tombstone
 from utils.sex_request import open_request
+
+logger = logging.getLogger(__name__)
 
 # Columns that are restored together: the count and its preliminary mark, the births of a mating as one unit.
 COLUMNS = (("litter_size",), ("litter_size6w", "litter_size6w_preliminary"), ("litter_number",))
@@ -162,7 +165,14 @@ def release_litter(breeding_id, user):
         else:
             kept.append(group[0])
     if update:  # birth_date only as None: a mating that is opened again
-        Breeding.update(**update).where(Breeding.id == breeding_id).execute()
+        try:
+            Breeding.update(**update).where(Breeding.id == breeding_id).execute()
+        except IntegrityError as exc:
+            if "idx_breeding_herd_year_litter" not in str(exc):
+                raise
+            raise RosterActionError(
+                409, "litter_number_taken", "Kullnumret är upptaget i besättningen det året."
+            ) from exc
     return LitterReleased(False, tuple(restored), tuple(kept), False, True)
 
 
@@ -317,21 +327,20 @@ def _refuse(status, title, detail):
     raise RosterActionError(status, title, detail)
 
 
-def _lock_litters(litter_ids):
-    """Take both herd-years before either litter. A litter moved while waiting must be retried."""
-    if len(litter_ids) == 1:
-        (litter_id,) = litter_ids
-        try:
-            return {litter_id: lock_litter(litter_id)}
-        except DoesNotExist:
-            return {}
-    rows = Breeding.select().where(Breeding.id.in_(litter_ids)).order_by(Breeding.id)
-    seen = {row.id: (row.breeding_herd_id_id, litter_year(row)) for row in rows}
-    years = sorted({key for key in seen.values() if key[1] is not None})
+def _lock_litters(old_id, target_id):
+    """Lock the source, target and the year a reopened mating returns to, before the rabbit."""
+
+    def years_of(row):
+        reopening = row.id == old_id and old_id != target_id
+        return row.breeding_herd_id_id, litter_year(row), litter_year(row, before_birth=True) if reopening else None
+
+    rows = Breeding.select().where(Breeding.id.in_((old_id, target_id))).order_by(Breeding.id)
+    seen = {row.id: years_of(row) for row in rows}
+    years = {(herd, year) for herd, born, mating in seen.values() for year in (born, mating) if year is not None}
     if years:
-        lock_herd_year(*years[0], other=years[1] if len(years) == 2 else None)
+        lock_herd_years(years)
     locked = {row.id: row for row in rows.for_update()}
-    if any((row.breeding_herd_id_id, litter_year(row)) != seen.get(row.id) for row in locked.values()):
+    if any(years_of(row) != seen.get(row.id) for row in locked.values()):
         _refuse(409, "Conflict", "Kullen ändrades samtidigt. Försök igen.")
     return locked
 
@@ -346,7 +355,7 @@ def _locked_registration(user, individual_id, command, shown_number, reason, gra
     for item_id in sorted(items):
         lock_item(item_id)
     old_id = posts[-1].after["litter"]["id"] if posts else None
-    litters = _lock_litters({i for i in (old_id, target_id) if i is not None})
+    litters = _lock_litters(old_id, target_id)
     lock_individuals([individual_id])
     individual = Individual.get_by_id(individual_id)
     user = User.get_by_id(user.id)
@@ -493,14 +502,14 @@ def correct_registration(
                 raise RosterActionError(
                     400, "Bad Request", "Välj en född kull som stämmer med kaninens livstid.", field="breeding_id"
                 )
-            if individual.digital_certificate is not None and args.get("certificate_type") == "paper":
+            if previous["certificate_type"] == "digital" and args.get("certificate_type") == "paper":
                 _refuse(400, "Bad Request", "Ångra registreringen och registrera kaninen igen med pappersintyget.")
             if individual.digital_certificate is not None and individual.cert_state() != CertState.DIGITAL:
                 _refuse(409, "Conflict", ONLY_V2_CORRECTED)
 
             old_id, old_number = individual.breeding_id, individual.number
             kept = None
-            if all(
+            if args.get("position", previous["position"]) == previous["position"] and all(
                 args.get(k) == previous[k] for k in ("breeding_id", "bunny_id", "paper_number", "paper_certificate")
             ):
                 kept = previous["position"]
@@ -551,6 +560,7 @@ def correct_registration(
     except SigningUnavailableError as exc:
         raise RosterActionError(503, "Service Unavailable", "Certifikatsignering är tillfälligt otillgänglig") from exc
     except (number_assets.AssetMoveError, OSError) as exc:
+        logger.exception("Could not store registration correction assets for individual %s", individual_id)
         raise RosterActionError(
             503, "Service Unavailable", "Registreringen kunde inte rättas. Försök igen senare."
         ) from exc

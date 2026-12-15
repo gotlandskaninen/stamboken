@@ -7,7 +7,11 @@ export async function uploadPhoto(
   number: string,
   formData: FormData,
   env: Mode,
+  individualId: number,
 ) {
+  if (!Number.isSafeInteger(individualId) || individualId <= 0)
+    return { success: false as const, error: "missing_individual_id" };
+  formData.set("individual_id", String(individualId));
   try {
     const res = await fetchApi<{ filename: string }>(
       `/v2/upload/photo/${encodeURIComponent(number)}`,

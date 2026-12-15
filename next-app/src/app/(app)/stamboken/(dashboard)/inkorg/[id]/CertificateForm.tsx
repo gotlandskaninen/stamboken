@@ -163,8 +163,6 @@ function CorrectDocumentForm({
   itemId,
   doc,
   correct,
-  colors,
-  colorsByLetter,
   onSkip,
   onSaved,
   optionalReason,
@@ -191,7 +189,6 @@ function CorrectDocumentForm({
       </h2>
       <RegistrationCorrectionForm
         correct={correct}
-        colors={colorsByLetter?.[correct.number[0]] ?? colors}
         optionalReason={optionalReason}
         onClose={onSkip}
         onTrial={preview}

@@ -2212,7 +2212,8 @@ class InboxGrant:
 class DocumentRegistrationGrant(InboxGrant):
     """The original document may reopen its own item once the registration command holds its item locks."""
 
-    def __init__(self, item_id, document_id, individual_id, user):
+    def __init__(self, item_id, document_id, individual_id, user, *, require_original=False):
+        self.require_original = require_original
         if type(individual_id) is not int:
             raise InboxError(400, "Ange kaninens id.")
         item = InboxItem.get_or_none(InboxItem.id == item_id)
@@ -2238,6 +2239,10 @@ class DocumentRegistrationGrant(InboxGrant):
         # The command first locks its set of items, in order, then asks this grant for its roles.
         item = lock_item(self.item_id)
         self.document = self._document(item, self.document_id, individual.id, user)
+        if self.require_original and not (
+            self.document.original_path and os.path.isfile(private_path(self.document.original_path))
+        ):
+            raise InboxError(409, "Originalet saknas. Registreringen kan inte ångras från dokumentet.")
         if item.state in CLOSED_STATES:
             previous = item.state
             _set_state(item, "tagen")

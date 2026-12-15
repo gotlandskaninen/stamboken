@@ -333,6 +333,11 @@ def paper_number_check(form, actor, may, genebank=None):
         litter, herd = {"breeding": breeding}, breeding.breeding_herd_id
         if form.get("bunny_id") is not None:  # a kullista row's registration: Stamboken's number is the row's (#454)
             litter["position"] = row_positions(breeding, released=released).get(_as_int(form["bunny_id"]))
+        elif released.id is not None and form.get("position") is not None:
+            position = form["position"]
+            if type(position) is not int or not 1 <= position <= 9:
+                return problem(400, "Bad Request", "Platsen i kullen måste vara 1 till 9.", field="position")
+            litter["position"] = position
     else:
         mother, father, birth_date = litter_key(form, genebank)
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)

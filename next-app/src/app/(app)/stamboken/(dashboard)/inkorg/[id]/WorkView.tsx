@@ -257,7 +257,7 @@ export function WorkView({
   const registration =
     !noRole &&
     item.assigned_to?.id === user.id &&
-    doc?.status === "klar" &&
+    (doc?.status === "klar" || doc?.status === "sparad") &&
     doc.doc_type === "intyg"
       ? doc.registration
       : undefined;
@@ -305,7 +305,9 @@ export function WorkView({
   const [noPersonalData, setNoPersonalData] = useState(false);
   const [removing, setRemoving] = useState(false);
   // "Stämmer med registret": the handler's own tick, every time; the reading only proposes it.
-  const [matches, setMatches] = useState(false);
+  const [matchedCorrection, setMatchedCorrection] = useState<number | null>();
+  const shownCorrection = doc?.seen_correction ?? null;
+  const matches = matchedCorrection === shownCorrection;
   // Nothing saved from it yet: its type can change and it can be dismissed.
   const fresh = doc?.status === "ny" || doc?.status === "vantar_foralder";
   // A purchase notice's photo is looked at and dismissed only: never read, so no type, format or Tolka igen.
@@ -389,7 +391,7 @@ export function WorkView({
     setCrop(null);
     setRedo(false);
     setNoPersonalData(false);
-    setMatches(false);
+    setMatchedCorrection(undefined);
     setFormatChoice(undefined);
     setRemoving(false);
   }
@@ -1130,6 +1132,73 @@ export function WorkView({
               </div>
             )}
 
+          {registration && !correction && (
+            <div className={styles.row}>
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary"
+                disabled={pending}
+                onClick={() => {
+                  setError(null);
+                  setUndoNeedsReason(false);
+                  setUndoing(registration);
+                }}
+              >
+                {t("individual.registration.undo")}
+              </button>
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary"
+                disabled={pending}
+                onClick={openCorrection}
+              >
+                {t("individual.registration.correct")}
+              </button>
+            </div>
+          )}
+          {undoing && doc && (
+            <UndoRegistrationDialog
+              open
+              number={undoing.values.number}
+              status={{
+                values: undoing.values,
+                can_undo: true,
+                can_correct: true,
+                until: null,
+                blocked: null,
+                needs_reason: undoNeedsReason,
+              }}
+              busy={pending}
+              error={error}
+              onClose={() => {
+                setUndoing(undefined);
+                setError(null);
+              }}
+              onConfirm={(reason) =>
+                start(async () => {
+                  const result = await undoDocument(
+                    item.id,
+                    {
+                      id: doc.id,
+                      individual_id: undoing.individual_id,
+                      number: undoing.values.number,
+                      reason,
+                    },
+                    mode,
+                  );
+                  if (result.ok) {
+                    setUndoing(undefined);
+                    setError(null);
+                    setSelectedId(doc.id);
+                  } else {
+                    setError(result.problem.detail);
+                    if (result.problem.detail === "Ange en anledning.")
+                      setUndoNeedsReason(true);
+                  }
+                })
+              }
+            />
+          )}
           {/* a purchase notice's photo is looked at; the purchase is registered on the rabbit's page */}
           {!doc || purchase ? null : toCompare ? (
             <ReportPhotoCheck
@@ -1140,7 +1209,14 @@ export function WorkView({
               angleUnsaved={unsavedAngle}
               onCheck={(outcome) =>
                 run(
-                  () => checkReportPhoto(item.id, doc.id, outcome, mode),
+                  () =>
+                    checkReportPhoto(
+                      item.id,
+                      doc.id,
+                      outcome,
+                      mode,
+                      doc.seen_correction,
+                    ),
                   () => {
                     setRecheck(null);
                     // the card's format can still change, so the notice names no step
@@ -1215,73 +1291,6 @@ export function WorkView({
                 >
                   Nästa dokument
                 </button>
-                {registration && (
-                  <>
-                    <button
-                      type="button"
-                      className="sb-btn sb-btn-secondary"
-                      disabled={pending}
-                      onClick={() => {
-                        setError(null);
-                        setUndoNeedsReason(false);
-                        setUndoing(registration);
-                      }}
-                    >
-                      {t("individual.registration.undo")}
-                    </button>
-                    <button
-                      type="button"
-                      className="sb-btn sb-btn-secondary"
-                      disabled={pending}
-                      onClick={openCorrection}
-                    >
-                      {t("individual.registration.correct")}
-                    </button>
-                  </>
-                )}
-                {undoing && (
-                  <UndoRegistrationDialog
-                    open
-                    number={undoing.values.number}
-                    status={{
-                      values: undoing.values,
-                      can_undo: true,
-                      can_correct: true,
-                      until: null,
-                      blocked: null,
-                      needs_reason: undoNeedsReason,
-                    }}
-                    busy={pending}
-                    error={error}
-                    onClose={() => {
-                      setUndoing(undefined);
-                      setError(null);
-                    }}
-                    onConfirm={(reason) =>
-                      start(async () => {
-                        const result = await undoDocument(
-                          item.id,
-                          {
-                            id: doc.id,
-                            individual_id: undoing.individual_id,
-                            number: undoing.values.number,
-                            reason,
-                          },
-                          mode,
-                        );
-                        if (result.ok) {
-                          setUndoing(undefined);
-                          setError(null);
-                          setSelectedId(doc.id);
-                        } else {
-                          setError(result.problem.detail);
-                          if (result.problem.detail === "Ange en anledning.")
-                            setUndoNeedsReason(true);
-                        }
-                      })
-                    }
-                  />
-                )}
                 {doc.doc_type === "intyg" && doc.has_copy && mayMask && (
                   <button
                     type="button"
@@ -1293,7 +1302,7 @@ export function WorkView({
                       setRects(initialRects(doc));
                       setCopyFrame(initialFrame(doc));
                       setSelectedRect(null);
-                      setMatches(false);
+                      setMatchedCorrection(undefined);
                       setNoPersonalData(false);
                       setFormatChoice(undefined);
                       setRemoving(false);
@@ -1459,7 +1468,11 @@ export function WorkView({
                           <input
                             type="checkbox"
                             checked={matches}
-                            onChange={(e) => setMatches(e.target.checked)}
+                            onChange={(e) =>
+                              setMatchedCorrection(
+                                e.target.checked ? shownCorrection : undefined,
+                              )
+                            }
                           />
                           Jag har jämfört intyget med registret och de stämmer
                         </label>
@@ -1578,6 +1591,7 @@ export function WorkView({
                                   matches,
                                   {
                                     stored: doc.cert_format,
+                                    seenCorrection: doc.seen_correction,
                                     chosen: formatChoice,
                                   },
                                 ),

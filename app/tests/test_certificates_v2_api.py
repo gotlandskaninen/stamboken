@@ -1502,7 +1502,7 @@ class TestRegistrationCertificatePages(CertV2Mixin, FlaskTest):
         self._undo(rabbit)
         revoked_at = db.Individual.get_by_id(rabbit.id).voided_at.isoformat()
         for cert in (original, corrected):
-            with self.subTest(token=cert.verification_token):
+            with self.subTest(token=str(cert.verification_token)):
                 result = self._verify(cert)
                 self.assertEqual(result["revoked_at"], revoked_at)
                 self.assertFalse(result["is_current"])

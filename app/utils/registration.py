@@ -650,7 +650,7 @@ def _refuse_released_retry(key, may, scope, *, litter_id=None, litter=None):
         raise RosterActionError(409, "registration_key_reused", detail)
 
 
-def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
+def _known_key(key, herd, in_litter, call, actor, may, bunny_id=None):
     """
     The rabbit a retry's `key` already registered (#426), or None for an unknown key. A key of another herd or
     litter, or of a voided rabbit, is a 409; so is the same key with other particulars (`call`), or for another
@@ -661,7 +661,11 @@ def _known_key(key, herd, in_litter, call, actor, bunny_id=None):
     if found is None:
         return None
     if found.voided and found.number == tombstone(found.id):  # undone (#429)
-        raise RosterActionError(409, "registration_key_reused", "Registreringen är ångrad.")
+        posts = posts_of(found.id)
+        same_herd = posts and posts[0].after["origin_herd"] == herd.id
+        visible = same_herd and may(herd) and herd.genebank_id in getattr(actor, "accessible_genebanks", ())
+        detail = "Registreringen är ångrad." if visible else KEY_REUSED
+        raise RosterActionError(409, "registration_key_reused", detail)
     if found.voided or found.origin_herd_id != herd.id or not in_litter(found.breeding):
         raise RosterActionError(409, "registration_key_reused", KEY_REUSED)
     certificate_type, paper_certificate, paper_number, sex, color, traits, position, expected_number = call
@@ -889,6 +893,7 @@ def register_rabbit(
                         ),
                         call,
                         actor,
+                        may,
                     )
                     if known is not None:
                         return Registered(known, known.breeding, False, None, True)
@@ -944,7 +949,7 @@ def register_rabbit(
             # 4. A retry: the rabbit a known key made, in this herd and litter
             if registration_key is not None:
                 known = _known_key(
-                    registration_key, herd, lambda b: b is not None and b.id == breeding.id, call, actor, bunny_id
+                    registration_key, herd, lambda b: b is not None and b.id == breeding.id, call, actor, may, bunny_id
                 )
                 if known is not None:
                     return Registered(known, breeding, False, None, True)
@@ -1046,6 +1051,10 @@ def register_rabbit(
                 row_position = row_positions(breeding).get(row.id)
                 if row_position is None:
                     raise ValueError("max_reached")
+            elif correcting and certificate_type == "paper" and breeding.id == correction_from["litter"]["id"]:
+                # An explicit move to a free position without a roster row still has to agree with the paper.
+                if position != parse_number(correction_from["number"])[3]:
+                    row_position = position
             chosen = litter_number if certificate_type == "digital" else None
             if breeding.litter_number is None:  # a litter added without a certificate: this first one numbers it
                 if keeping_number:
