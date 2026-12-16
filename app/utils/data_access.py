@@ -338,7 +338,10 @@ def validate_breeding_dates(
     def birth_in_herd(litter):
         born = _to_date(litter.birth_date)
         if breeding_herd_id is not None and litter.breeding_herd_id_id != breeding_herd_id:
-            return f"{born} i {litter.breeding_herd_id.herd}"
+            other = litter.breeding_herd_id
+            # a herd of another genebank stays unnamed: a report link reaches these texts
+            same_bank = other.genebank_id == Herd.get_by_id(breeding_herd_id).genebank_id
+            return f"{born} i {other.herd if same_bank else 'en annan besättning'}"
         return str(born)
 
     # Overlapping birth check
