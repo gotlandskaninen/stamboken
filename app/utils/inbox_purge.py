@@ -151,9 +151,15 @@ def _delete_rows(where):
 
 
 def _delete_items(where):
-    """_delete_rows in a transaction of its own, the files after the commit; returns how many items went."""
+    """
+    _delete_rows in a transaction of its own, the files after the commit; returns how many items went. An item with a
+    typed-in form (arsrapport.submit sets purge_after on its pages) stays whole until the board decides (#306, #568).
+    """
+    forms = InboxDocument.select(InboxDocument.item).where(
+        (InboxDocument.doc_type == "arsblankett") & InboxDocument.purge_after.is_null(False)
+    )
     with DB_PROXY.atomic():
-        gone, paths = _delete_rows(where)
+        gone, paths = _delete_rows(where & InboxItem.id.not_in(forms))
     remove_originals(paths)
     return len(gone)
 
@@ -177,11 +183,11 @@ def purge_originals(now):
 
 def purge_due(now):
     """
-    A document's original once its own purge_after has passed, whatever its type and before the months: the
-    yearly report sets it on a form that shows a bank account and a signature, when the form is typed in.
+    A document's original once its own purge_after has passed, before the months. The yearly report sets it on every
+    page of a form when the form is typed in, but a form keeps its photo until the board decides how long (#306, #568).
     """
     with DB_PROXY.atomic():
-        paths = _null_originals(InboxDocument.purge_after < now)
+        paths = _null_originals((InboxDocument.purge_after < now) & (InboxDocument.doc_type != "arsblankett"))
     return remove_originals(paths)
 
 

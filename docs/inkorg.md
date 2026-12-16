@@ -2082,7 +2082,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Vad | Gallras |
 |---|---|
 | Originalet till ett intyg eller bevis (`doc_type` `intyg`, `bevis`) | `INLASNING_ORIGINAL_MANADER` månader (standard 12) efter postens gallringsstart (se nedan), i alla lägen |
-| Originalet till ett dokument med `purge_after` satt, av vilken typ som helst | när tidpunkten har passerat, också före månaderna. Årsrapporten sätter den på en årsblankett när blanketten matas in, eftersom fotot visar bankkonto och underskrift. Tolkningen och förslaget går med originalet |
+| Originalet till ett dokument med `purge_after` satt, utom en årsblankett | när tidpunkten har passerat, också före månaderna. Tolkningen och förslaget går med originalet. Årsrapporten sätter den på varje sida av en årsblankett när blanketten matas in, eftersom fotot visar bankkonto och underskrift, men fotot av en inmatad årsblankett sparas tills styrelsen har beslutat hur länge (#568) |
 | Bevisets original | också när kaninen sålts vidare: en senare `TRANSFER` från köparens besättning som inte är makulerad. Försäljningens rad i besättningshistoriken står kvar |
 | Postens `message` samt `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`, `sender_member`, `sender_user` och `uploader` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
 | Händelsen `oppnad` | 13 månader efter händelsen |
@@ -2101,6 +2101,8 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
   raderas aldrig, så att spåret "inlagd från foto av" behåller sitt dokument. När en sådan post skulle
   ha raderats gallras i stället alla dess original och dess text.
 - Originalen till andra dokumenttyper (`arsblankett`, `annat`) gallras bara med sin post.
+- En post med en inmatad årsblankett (en `arsblankett` med `purge_after`) raderas inte av nattjobbet, inte
+  heller i läget `skrap` eller `ofullstandig`, förrän styrelsen har beslutat hur länge fotot sparas (#568).
 - `original_path` släpps i databasen innan filen tas bort, och bara filer direkt i `inkorg/original/`
   under `PRIVATE_UPLOAD_FOLDER` tas bort. Loggen visar antal, aldrig namn eller sökvägar.
 - En fil direkt i `inkorg/original/` eller `inkorg/kopia/` som ingen rad pekar på och som är äldre än

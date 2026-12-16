@@ -171,7 +171,7 @@ class TestOriginals(PurgeTest):
         cases = {"due": (NOW - MINUTE, True), "not yet": (NOW + MINUTE, False), "unset": (None, False)}
         for name, (purge_after, goes) in cases.items():
             with self.subTest(name):
-                item = self.make(NOW, doc_type="arsblankett")  # no months have passed
+                item = self.make(NOW, doc_type="annat")  # no months have passed; a form waits for the board (#306)
                 db.InboxDocument.update(purge_after=purge_after, interpretation={"namn": "x"}).where(
                     db.InboxDocument.item == item.id
                 ).execute()
@@ -388,6 +388,40 @@ class TestDeletedItems(PurgeTest):
         self.assertEqual([p for _, _, names in os.walk(self.folder) for p in names], [])
         self.assertIdempotent(purge.purge_junk)
         self.assertIdempotent(purge.purge_incomplete)
+
+    def test_old_purge_after_cannot_delete_completed_form(self):
+        """
+        A typed-in yearly report form keeps its photo until the board decides how long (#306, #568): past its
+        purge_after, and in an item closed, or reopened and marked junk or incomplete, traced to a write or not. A
+        certificate with the same purge_after, and a form never typed in, go as before in the same run.
+        """
+        old = NOW - inbox.months(24)
+
+        def form(state):
+            closed_at = old if state in inbox.CLOSED_STATES else None
+            return self.make(old, state=state, closed_at=closed_at, doc_type="arsblankett")
+
+        forms = {state: form(state) for state in ("klar", "skrap", "ofullstandig")}
+        forms["spårad"] = form("skrap")
+        db.InboxOperation.create(operation_id=uuid.uuid4(), user=self.helper, document=self.document(forms["spårad"]))
+        certificate = self.make(NOW)
+        db.InboxDocument.update(done_at=old, purge_after=NOW - MINUTE).where(
+            db.InboxDocument.item.in_([item.id for item in (*forms.values(), certificate)])
+        ).execute()
+        not_typed_in = [form("skrap"), form("ofullstandig")]
+        kept = {name: self.document(item).original_path for name, item in forms.items()}
+        gone = [self.document(item).original_path for item in (certificate, *not_typed_in)]
+
+        purge.run(NOW)
+
+        for name, path in kept.items():
+            with self.subTest(name):
+                self.assertEqual(self.document(forms[name]).original_path, path)
+                self.assertTrue(self.exists(path))
+        self.assertIsNone(self.document(certificate).original_path)
+        for item in not_typed_in:
+            self.assertIsNone(db.InboxItem.get_or_none(db.InboxItem.id == item.id))
+        self.assertFalse(any(self.exists(path) for path in gone))
 
     def test_the_copy_on_the_rabbit_survives_every_rule(self):
         old = NOW - inbox.months(36)
