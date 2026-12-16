@@ -104,6 +104,8 @@ export function CardActions({
   onPrintCertificate,
   testMateHref,
   onUndoSale,
+  onUndoRegistration,
+  onCorrectRegistration,
   deathReportHref,
 }: {
   canEdit: boolean;
@@ -118,11 +120,40 @@ export function CardActions({
   onPrintCertificate?: (() => void) | null;
   testMateHref: string | null;
   onUndoSale: (() => void) | null;
+  onUndoRegistration?: () => void;
+  onCorrectRegistration?: () => void;
   /** The report that wrote the death: changed there, not undone here. */
   deathReportHref?: string | null;
 }) {
   const [menuAnchor, setMenuAnchor] = React.useState<null | HTMLElement>(null);
   const { t } = useTranslation();
+
+  const registrationItems = (
+    [
+      [
+        "individual.registration.undoRegistration",
+        onUndoRegistration,
+        UndoIcon,
+      ],
+      ["individual.registration.correct", onCorrectRegistration, EditIcon],
+    ] as const
+  ).map(
+    ([label, action, Icon]) =>
+      action && (
+        <MenuItem
+          key={label}
+          onClick={() => {
+            setMenuAnchor(null);
+            action();
+          }}
+        >
+          <ListItemIcon>
+            <Icon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t(label)}</ListItemText>
+        </MenuItem>
+      ),
+  );
 
   // Test mating is read-only: available to every viewer, not just editors.
   const testMateItem = testMateHref ? (
@@ -170,6 +201,7 @@ export function CardActions({
         >
           {testMateItem}
           {undoSaleItem}
+          {registrationItems}
         </Menu>
       </>
     );
@@ -215,6 +247,7 @@ export function CardActions({
         )}
         {testMateItem}
         {undoSaleItem}
+        {registrationItems}
         {isAlive ? (
           <MenuItem
             onClick={() => {
@@ -328,6 +361,12 @@ export function IndividualDetail({
   // A draft from before drafts carried the environment is not restored in either.
   const draftKey = `${mode}-${individual.number || ""}`;
   const undoableSale = latestUndoableSale(history);
+  const [undoOpen, setUndoOpen] = React.useState(false);
+  const mayUndo = registration?.blocked === null && registration.can_undo;
+  const mayCorrect =
+    registration?.blocked === null &&
+    registration.can_correct &&
+    registration.values;
   const [registrationCorrection, setRegistrationCorrection] =
     React.useState<RegistrationCorrection | null>(null);
   const openRegistration = () => {
@@ -884,10 +923,20 @@ export function IndividualDetail({
                 />
               }
               actions={
-                canEdit || testMateHref || undoableSale ? (
+                canEdit ||
+                testMateHref ||
+                undoableSale ||
+                mayUndo ||
+                mayCorrect ? (
                   <CardActions
                     canEdit={!!canEdit}
                     isEditing={isEditing}
+                    onUndoRegistration={
+                      mayUndo ? () => setUndoOpen(true) : undefined
+                    }
+                    onCorrectRegistration={
+                      mayCorrect ? openRegistration : undefined
+                    }
                     onToggleEdit={handleToggleEdit}
                     isAlive={individual.alive}
                     onReportDeath={() => setDeathDialogOpen(true)}
@@ -963,6 +1012,8 @@ export function IndividualDetail({
                 <RegistrationBox
                   individual={individual}
                   status={registration}
+                  undoOpen={undoOpen}
+                  onUndoOpenChange={setUndoOpen}
                   onCorrect={
                     registration.values && !isPending
                       ? openRegistration

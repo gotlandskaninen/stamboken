@@ -7,7 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { redirect } from "next/navigation";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import "@/i18n";
 import { ApiError, fetchApi } from "@/lib/api";
 import { ModeProvider } from "@/lib/mode-context";
@@ -76,16 +76,24 @@ function show(
   rabbit: ComponentProps<typeof RegistrationBox>["individual"] = individual,
 ) {
   const onCorrect = vi.fn();
+  function Box() {
+    const [undoOpen, setUndoOpen] = useState(false);
+    return (
+      <RegistrationBox
+        individual={rabbit}
+        status={status}
+        onCorrect={onCorrect}
+        undoOpen={undoOpen}
+        onUndoOpenChange={setUndoOpen}
+      />
+    );
+  }
   render(
     <UserProvider
       user={{ is_admin: false, is_manager: manager ? [1] : [] } as UserContext}
     >
       <ModeProvider mode="demo">
-        <RegistrationBox
-          individual={rabbit}
-          status={status}
-          onCorrect={onCorrect}
-        />
+        <Box />
       </ModeProvider>
     </UserProvider>,
   );

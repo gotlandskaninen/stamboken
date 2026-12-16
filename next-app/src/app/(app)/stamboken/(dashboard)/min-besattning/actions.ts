@@ -11,12 +11,21 @@ import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[n
 interface Breeding {
   id: number;
   mother: string;
+  mother_name?: string | null;
   father: string;
+  father_name?: string | null;
+  registration_closed?: RegistrationClosed;
   breeding_herd: string;
   breed_date: string | null;
   birth_date: string | null;
   [key: string]: unknown;
 }
+
+export type RegistrationClosed =
+  | "litter_size"
+  | "ceiling"
+  | "no_litter_number"
+  | null;
 
 interface Herd {
   herd: string;
@@ -443,6 +452,9 @@ export async function getCorrectionLitters(herd: string, env: Mode) {
       id: b.id,
       mother: b.mother,
       father: b.father,
+      mother_name: b.mother_name,
+      father_name: b.father_name,
+      registration_closed: b.registration_closed,
       birth_date: b.birth_date,
       litter_number:
         typeof b.litter_number === "number" ? b.litter_number : null,
@@ -504,6 +516,7 @@ export async function registerIndividual(
         individual: Record<string, unknown>;
         certificate: string | null;
         certificate_error: string | null;
+        litter_full: boolean;
       };
     }
   | {
@@ -525,6 +538,7 @@ export async function registerIndividual(
       individual: Record<string, unknown>;
       certificate: string | null;
       certificate_error: unknown;
+      litter_full: boolean;
     }>("/v2/individual", {
       onStatus: (s) => (status = s),
       method: "POST",

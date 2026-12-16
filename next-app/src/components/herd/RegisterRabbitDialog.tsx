@@ -84,6 +84,7 @@ import {
   suggestIndividualNumber,
   updateBreeding,
   type IndividualNumberSuggestion,
+  type RegistrationClosed,
   type NumberCheck,
   type NumberResolution,
   type RosterBunny,
@@ -109,6 +110,7 @@ const LitterNumberUnlockDialog = dynamic(
 
 interface Breeding {
   id: number;
+  registration_closed?: RegistrationClosed;
   mother?: string | null;
   mother_name?: string | null;
   father?: string | null;
@@ -178,6 +180,7 @@ interface SuccessData {
   certificate_type: string;
   digital_certificate: string | null;
   certificate_error: string | null;
+  litter_full: boolean;
   /** The server answered the registration's key with the rabbit it already made */
   replayed: boolean;
 }
@@ -187,6 +190,17 @@ function formatDate(d: Date): string {
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}`;
+}
+
+function longDate(iso?: string | null) {
+  // a local midnight: an ISO date alone parses as UTC, a day early west of it
+  return iso
+    ? new Date(`${iso}T00:00:00`).toLocaleDateString("sv-SE", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "?";
 }
 
 // The key of a registration whose answer was lost, kept per litter (herd, mother, birth date: the same from
@@ -416,6 +430,9 @@ function NewRegistrationDialog({
   // A refusal that names the rabbit the registration already made (registration_key_reused)
   const [existingNumber, setExistingNumber] = useState<string | null>(null);
   const [success, setSuccess] = useState<SuccessData | null>(null);
+  const canRegisterAnother = rowMode
+    ? !!onRegisterAnother
+    : !success?.litter_full;
 
   const [receiptPending, startReceipt] = useTransition();
   const [receiptBlocked, setReceiptBlocked] = useState(false);
@@ -906,6 +923,8 @@ function NewRegistrationDialog({
         digital_certificate:
           certificateType === "digital" ? result.data.certificate : null,
         certificate_error: result.data.certificate_error,
+        litter_full:
+          "litter_full" in result.data && result.data.litter_full === true,
         replayed: result.replayed,
       });
       return true;
@@ -1239,9 +1258,17 @@ function NewRegistrationDialog({
   };
 
   const motherDisplay =
-    breeding?.mother_name || breeding?.mother || t("pedigree.unknown");
+    breeding?.mother_name ||
+    breeding?.mother ||
+    mother?.name ||
+    motherNumber ||
+    t("pedigree.unknown");
   const fatherDisplay =
-    breeding?.father_name || breeding?.father || t("pedigree.unknown");
+    breeding?.father_name ||
+    breeding?.father ||
+    father?.name ||
+    fatherNumber ||
+    t("pedigree.unknown");
 
   // "Lås upp kullnumret" (#490): a litter that exists and has a number, not from a row. Also on paper: the
   // genebank manager registers on paper in a member's herd, and only they may change it once rabbits are registered.
@@ -1369,48 +1396,55 @@ function NewRegistrationDialog({
         )}
       </DialogTitle>
       <DialogContent dividers={isMobile} sx={{ pt: isMobile ? 2 : undefined }}>
-        {/* Litter context */}
-        {breeding ? (
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              gap: 1,
-              mb: 2.5,
-            }}
-          >
-            <Typography
-              variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
-            >
-              {t("addRabbit.litterContext", {
-                mother: motherDisplay,
-                father: fatherDisplay,
-                date: breeding.birth_date || "?",
-              })}
-              {/* the suggestion's: it follows a change made with Lås upp kullnumret */}
-              {!firstLitter.waiting &&
-                (suggestion?.litter_number ?? breeding.litter_number) != null &&
-                ` | ${t("addRabbit.litterNumber")}: ${suggestion?.litter_number ?? breeding.litter_number}`}
-            </Typography>
-            <FieldInfo
-              tooltipKey="addRabbit.litterNumberTooltip"
-              label={t("addRabbit.litterNumber")}
-            />
-          </Box>
-        ) : (
-          <Typography variant="body2" sx={{ color: "text.secondary", mb: 2.5 }}>
-            {t("addRabbit.shortcutHelp")}
-          </Typography>
-        )}
+        {!success && (
+          <>
+            {breeding ? (
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                  mb: 2.5,
+                }}
+              >
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
+                  {t("addRabbit.litterContext", {
+                    mother: motherDisplay,
+                    father: fatherDisplay,
+                    date: longDate(breeding.birth_date),
+                  })}
+                  {/* the suggestion's: it follows a change made with Lås upp kullnumret */}
+                  {!firstLitter.waiting &&
+                    (suggestion?.litter_number ?? breeding.litter_number) !=
+                      null &&
+                    ` | ${t("addRabbit.litterNumber")}: ${suggestion?.litter_number ?? breeding.litter_number}`}
+                </Typography>
+                <FieldInfo
+                  tooltipKey="addRabbit.litterNumberTooltip"
+                  label={t("addRabbit.litterNumber")}
+                />
+              </Box>
+            ) : (
+              <Typography
+                variant="body2"
+                sx={{ color: "text.secondary", mb: 2.5 }}
+              >
+                {t("addRabbit.shortcutHelp")}
+              </Typography>
+            )}
 
-        <Divider sx={{ mb: 2.5 }} />
+            <Divider sx={{ mb: 2.5 }} />
+          </>
+        )}
 
         {success ? (
           /* Success card */
-          <Box>
+          <Box sx={{ overflowWrap: "anywhere" }}>
             <Alert severity="success" sx={{ mb: 2 }}>
               {success.replayed
                 ? t("addRabbit.successReplayed", { number: success.number })
@@ -1430,66 +1464,73 @@ function NewRegistrationDialog({
                     })}
               </Alert>
             )}
-            <Box
-              sx={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 1,
-              }}
+            <Button
+              variant="contained"
+              fullWidth={isMobile}
+              disabled={receiptPending}
+              onClick={canRegisterAnother ? handleRegisterAnother : handleClose}
             >
-              {success.id != null && !receiptBlocked && (
-                <>
-                  <Button
-                    variant="outlined"
-                    disabled={receiptPending}
-                    onClick={() => openReceipt("undo")}
-                  >
-                    {t("individual.registration.undo")}
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    disabled={receiptPending}
-                    onClick={() => openReceipt("correct")}
-                  >
-                    {t("individual.registration.correct")}
-                  </Button>
-                </>
+              {t(
+                canRegisterAnother
+                  ? "addRabbit.registerAnother"
+                  : "addRabbit.done",
               )}
-              {error && !receiptUndo && (
-                <Alert severity="error" sx={{ overflowWrap: "anywhere" }}>
-                  {error}
-                </Alert>
-              )}
-              {(!rowMode || onRegisterAnother) && (
-                <Button
-                  variant="outlined"
-                  disabled={receiptPending}
-                  onClick={handleRegisterAnother}
-                >
-                  {t("addRabbit.registerAnother")}
-                </Button>
-              )}
-              <Button
-                component={Link}
+            </Button>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, my: 2 }}>
+              <Link
                 href={`/stamboken/individ/${encodeURIComponent(success.number)}`}
                 replace // the rabbit's page takes the dialog's history entry
-                variant="text"
                 onNavigate={close} // not on a click that opens a new tab
+                className="sb-link sb-link-tap"
               >
                 {t("addRabbit.viewRabbit")}
-              </Button>
+              </Link>
               {success.digital_certificate && (
-                <Button
-                  component="a"
+                <a
                   href={`${apiBase}/v2/certificates/${encodeURIComponent(success.number)}`}
                   target="_blank"
                   rel="noopener"
-                  variant="text"
+                  className="sb-link sb-link-tap"
                 >
                   {t("addRabbit.viewCertificate")}
-                </Button>
+                </a>
               )}
             </Box>
+            {success.id != null && !receiptBlocked && (
+              <Box
+                sx={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 1,
+                  alignItems: "center",
+                }}
+              >
+                <Typography variant="body2">
+                  {t("addRabbit.wrongQuestion")}
+                </Typography>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  disabled={receiptPending}
+                  onClick={() => openReceipt("undo")}
+                >
+                  {t("individual.registration.undo")}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  disabled={receiptPending}
+                  onClick={() => openReceipt("correct")}
+                >
+                  {t("individual.registration.correct")}
+                </Button>
+              </Box>
+            )}
+            {error && !receiptUndo && (
+              <Alert severity="error" sx={{ mt: 1, overflowWrap: "anywhere" }}>
+                {error}
+              </Alert>
+            )}
           </Box>
         ) : (
           /* Registration form */
@@ -1588,14 +1629,7 @@ function NewRegistrationDialog({
                 {openMating && (
                   <Alert severity="info">
                     {t("addRabbit.shortcutMatingFound", {
-                      // a local midnight: an ISO date alone parses as UTC, a day early west of it
-                      date: new Date(
-                        `${openMating.breed_date}T00:00:00`,
-                      ).toLocaleDateString("sv-SE", {
-                        day: "numeric",
-                        month: "long",
-                        year: "numeric",
-                      }),
+                      date: longDate(openMating.breed_date),
                     })}
                   </Alert>
                 )}
@@ -1949,9 +1983,11 @@ function NewRegistrationDialog({
                   {suggestion.certificate_blocked_reason ===
                   "litter_size6w_required"
                     ? t("addRabbit.errorLitterSize6wRequired")
-                    : t("addRabbit.errorCertificateQuotaExceeded", {
-                        max: suggestion.certified_max_count ?? 0,
-                        used: suggestion.certified_count,
+                    : t("addRabbit.certificateQuotaFull", {
+                        mother: motherDisplay,
+                        father: fatherDisplay,
+                        date: longDate(breeding?.birth_date ?? birthDateIso),
+                        n: suggestion.certified_max_count,
                       })}
                 </Typography>
               )}
@@ -2169,7 +2205,7 @@ function NewRegistrationDialog({
           </Button>
         </DialogActions>
       )}
-      {success && (
+      {success && canRegisterAnother && (
         <DialogActions>
           <Button onClick={handleClose} disabled={receiptPending}>
             {t("common.close")}
@@ -2440,6 +2476,9 @@ const correctionTextFields = [
   ["hair_notes", "addRabbit.hairNotes"],
 ] as const;
 
+const hint = { margin: "calc(-1 * var(--sb-s-2)) 0 0" };
+const footerLine = { flexBasis: "100%", textAlign: "right" as const };
+
 export function RegistrationCorrectionForm({
   correct,
   onSave,
@@ -2622,19 +2661,28 @@ export function RegistrationCorrectionForm({
     t,
   ]);
 
+  const invalidPaperNumber =
+    paper && !!paper_number && !PAPER_NUMBER.test(paper_number);
+  const missingCount =
+    suggestion?.certificate_blocked_reason === "litter_size6w_required";
+  // read: while the suggestion loads, nothing is said yet
+  const litterBlocked =
+    !onTrial &&
+    !!suggestion &&
+    (!suggestion.can_register ||
+      !positions.has(values.position) ||
+      (!suggestion.can_issue_certificate && !missingCount));
   const complete =
     !!values.sex &&
     !!values.color &&
     (!paper ||
-      (!!paper_certificate?.trim() && PAPER_NUMBER.test(paper_number ?? ""))) &&
+      (!!paper_certificate?.trim() && !!paper_number && !invalidPaperNumber)) &&
     (!correct.needsReason || !!reason.trim()) &&
     (onTrial
       ? !!values.litter_size && !!values.litter_size6w
-      : !!suggestion?.can_register &&
-        positions.has(values.position) &&
-        (suggestion.can_issue_certificate ||
-          (suggestion.certificate_blocked_reason === "litter_size6w_required" &&
-            !!values.litter_size6w)));
+      : !!suggestion &&
+        !litterBlocked &&
+        (!missingCount || !!values.litter_size6w));
   useEffect(() => {
     if (!onTrial || !complete) return;
     let active = true;
@@ -2716,6 +2764,35 @@ export function RegistrationCorrectionForm({
     bunny_id === shown.bunny_id &&
     paper_number === shown.paper_number &&
     paper_certificate === shown.paper_certificate;
+  const litterDetails = {
+    mother:
+      selectedLitter?.mother_name ||
+      selectedLitter?.mother ||
+      t("pedigree.unknown"),
+    father:
+      selectedLitter?.father_name ||
+      selectedLitter?.father ||
+      t("pedigree.unknown"),
+    date: longDate(selectedLitter?.birth_date),
+  };
+  const showPositions = !onTrial && (ownLitter || !paper || hasRoster);
+  const previewNumber =
+    paper && paperPreview?.key === previewKey ? paperPreview.number : null;
+  const suggestedNumber =
+    paper && suggestion?.litter_number_pending
+      ? previewNumber
+      : suggestion?.suggested;
+  const numberAt = (pos: number) =>
+    ownLitter && pos === shown.position
+      ? shown.number
+      : suggestedNumber && suggestedNumber.slice(0, -1) + pos;
+  const newNumber = sameNumber
+    ? shown.number
+    : showPositions &&
+        positions.has(values.position) &&
+        (bunny_id != null || !paper || paperPosition != null)
+      ? numberAt(values.position)
+      : previewNumber;
   return (
     <form
       style={{
@@ -2736,6 +2813,7 @@ export function RegistrationCorrectionForm({
       <div
         style={{
           display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr)",
           gap: "var(--sb-s-3)",
           padding: onTrial ? undefined : "var(--sb-s-5)",
           minWidth: 0,
@@ -2743,68 +2821,75 @@ export function RegistrationCorrectionForm({
           overflowWrap: "anywhere",
         }}
       >
+        <p>{t("individual.registration.intro")}</p>
         <label className="sb-label">
           {t("individual.registration.litter")}
           <select
             className="sb-input"
+            aria-describedby="correct-litter-help"
             value={breeding_id}
             onChange={(e) => selectLitter(Number(e.target.value))}
           >
             {correct.litters
               .filter((l) => l.birth_date)
               .sort((a, b) => b.birth_date!.localeCompare(a.birth_date!))
-              .map((l) => (
-                <option key={l.id} value={l.id}>
-                  {[
-                    l.birth_date,
-                    l.litter_number != null &&
-                      t("breeding.litterChip", {
-                        number: l.litter_number,
-                      }),
-                    l.mother,
-                    l.father,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </option>
-              ))}
+              .map((l) => {
+                const closed =
+                  l.id !== shown.breeding_id && l.registration_closed;
+                return (
+                  <option key={l.id} value={l.id} disabled={!!closed}>
+                    {[
+                      l.birth_date,
+                      l.litter_number != null &&
+                        t("breeding.litterChip", { number: l.litter_number }),
+                      l.mother,
+                      l.father,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {closed &&
+                      ` (${t(closed === "no_litter_number" ? "individual.registration.noLitterNumber" : "individual.registration.litterFull")})`}
+                  </option>
+                );
+              })}
           </select>
         </label>
-        {!onTrial && (ownLitter || !paper || hasRoster) && (
-          <label className="sb-label">
-            {t("addRabbit.positionLabel")}
-            <select
-              className="sb-input"
-              value={values.position}
-              disabled={!suggestion?.can_register || !positions.size}
-              onChange={(e) => {
-                const position = Number(e.target.value);
-                setValues((v) => ({
-                  ...v,
-                  position,
-                  bunny_id:
-                    ownLitter && position === shown.position
-                      ? shown.bunny_id
-                      : (rows.find((r) => r.position === position)?.id ?? null),
-                }));
-              }}
-            >
-              {Array.from(positions)
-                .sort((a, b) => a - b)
-                .map((pos) => {
-                  const row = rows.find((r) => r.position === pos);
-                  const number =
-                    ownLitter && pos === shown.position
-                      ? shown.number
-                      : (suggestion?.suggested?.slice(0, -1) ?? "") + pos;
-                  return (
-                    <option key={pos} value={pos}>
-                      {[number, row?.label].filter(Boolean).join(" · ")}
-                    </option>
-                  );
-                })}
-            </select>
-          </label>
+        <p id="correct-litter-help" className="sb-meta" style={hint}>
+          {t("individual.registration.litterHelp")}
+        </p>
+        {error && (
+          <p
+            role="alert"
+            ref={errorRef}
+            style={{
+              color: "var(--sb-danger)",
+              overflowWrap: "anywhere",
+              scrollMarginBottom: "var(--sb-s-3)",
+            }}
+          >
+            {error}
+          </p>
+        )}
+        {!onTrial && !suggestion && !error && (
+          <p role="status">{t("common.loading")}</p>
+        )}
+        {!ownLitter && newNumber && (
+          <p role="status">
+            {t("individual.registration.moveToLitter", {
+              ...litterDetails,
+              number: newNumber,
+            })}
+          </p>
+        )}
+        {suggestion?.certificate_blocked_reason && (
+          <p role="status">
+            {t(
+              missingCount
+                ? "addRabbit.certificateCountMissing"
+                : "addRabbit.certificateQuotaFull",
+              { ...litterDetails, n: suggestion.certified_max_count },
+            )}
+          </p>
         )}
         {hasRoster && !positions.size ? (
           <p role="status">{t("individual.registration.noOpenRows")}</p>
@@ -2814,14 +2899,47 @@ export function RegistrationCorrectionForm({
             <p role="status">{t("addRabbit.errorLitterSize")}</p>
           )
         )}
-        {suggestion?.certificate_blocked_reason ===
-          "certificate_quota_exceeded" && (
-          <p role="status">
-            {t("addRabbit.errorCertificateQuotaExceeded", {
-              max: suggestion.certified_max_count,
-              used: suggestion.certified_count,
-            })}
-          </p>
+        {invalidPaperNumber && <p>{t("numberConflict.paperNumberHelp")}</p>}
+        {showPositions && (
+          <>
+            <label className="sb-label">
+              {t("individual.registration.rowLabel")}
+              <select
+                className="sb-input"
+                aria-describedby="correct-row-help"
+                value={values.position}
+                disabled={!suggestion?.can_register || !positions.size}
+                onChange={(e) => {
+                  const position = Number(e.target.value);
+                  setValues((v) => ({
+                    ...v,
+                    position,
+                    bunny_id:
+                      ownLitter && position === shown.position
+                        ? shown.bunny_id
+                        : (rows.find((r) => r.position === position)?.id ??
+                          null),
+                  }));
+                }}
+              >
+                {Array.from(positions)
+                  .sort((a, b) => a - b)
+                  .map((pos) => {
+                    const row = rows.find((r) => r.position === pos);
+                    return (
+                      <option key={pos} value={pos}>
+                        {[numberAt(pos), row?.label]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </option>
+                    );
+                  })}
+              </select>
+            </label>
+            <p id="correct-row-help" className="sb-meta" style={hint}>
+              {t("individual.registration.rowHelp")}
+            </p>
+          </>
         )}
         <label className="sb-label">
           {t("addRabbit.sex")}
@@ -2865,6 +2983,7 @@ export function RegistrationCorrectionForm({
             <option value="rex">{t("coat.rex")}</option>
           </select>
         </label>
+        <h3>{t("individual.registration.litterCounts")}</h3>
         {(["litter_size", "litter_size6w"] as const).map((key) => (
           <label key={key} className="sb-label">
             {t(
@@ -2949,15 +3068,6 @@ export function RegistrationCorrectionForm({
                 }}
               />
             </label>
-            {!sameNumber &&
-              paperPreview?.key === previewKey &&
-              paperPreview.number && (
-                <p role="status">
-                  {t("addRabbit.litterPreview", {
-                    number: paperPreview.number,
-                  })}
-                </p>
-              )}
           </>
         )}
         {(correct.needsReason || optionalReason) && (
@@ -2982,19 +3092,6 @@ export function RegistrationCorrectionForm({
             ))}
           </div>
         )}
-        {error && (
-          <p
-            role="alert"
-            ref={errorRef}
-            style={{
-              color: "var(--sb-danger)",
-              overflowWrap: "anywhere",
-              scrollMarginBottom: "var(--sb-s-3)",
-            }}
-          >
-            {error}
-          </p>
-        )}
       </div>
       <div
         style={{
@@ -3006,8 +3103,22 @@ export function RegistrationCorrectionForm({
           padding: "var(--sb-s-3)",
         }}
       >
+        {litterBlocked || invalidPaperNumber ? (
+          <span role="status" style={footerLine}>
+            {t("individual.registration.cannotSave")}
+          </span>
+        ) : (
+          newNumber &&
+          newNumber !== shown.number && (
+            <span role="status" style={footerLine}>
+              {t("individual.registration.newNumber", { number: newNumber })}
+              {shown.certificate_type === "digital" &&
+                ` ${t("individual.registration.certificateReplaced")}`}
+            </span>
+          )
+        )}
         <button
-          className="sb-btn sb-btn-secondary"
+          className="sb-btn sb-btn-ghost"
           type="button"
           disabled={busy}
           onClick={onClose}

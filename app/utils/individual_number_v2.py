@@ -169,6 +169,7 @@ def suggest_litter_number(herd_identifier: str, birth_date: date, exclude_breedi
 
 SIX_WEEKS = timedelta(days=42)
 HARD_CEILING = 9
+NO_LITTER_NUMBER = "Kullen saknar kullnummer. Kontakta genbanksansvarig."
 
 
 class ReleasedRabbit(NamedTuple):
@@ -186,6 +187,71 @@ class ReleasedRabbit(NamedTuple):
 
 
 NO_RELEASE = ReleasedRabbit()
+
+
+def _litter_position(number, herd_identifier, breeding):
+    """Moved rabbits keep their number, and litter 1 shares a prefix with litter 10."""
+    own = (herd_identifier.upper(), str(breeding.birth_date.year)[2:4], breeding.litter_number)
+    parsed = parse_number(number)
+    return parsed[3] if parsed and parsed[:3] == own and parsed[3] >= 1 else None
+
+
+def _litter_counts(herd_identifier: str, breeding: Breeding, released=NO_RELEASE) -> tuple[dict, bool]:
+    existing = list(
+        Individual.select(
+            Individual.number,
+            Individual.certificate,
+            Individual.digital_certificate,
+            Individual.voided,
+        )
+        .where(Individual.breeding == breeding, released.others)
+        .order_by(Individual.number)
+    )
+
+    used_positions: set[int] = set()
+    retired_positions: set[int] = set()
+    certified_count = live_count = 0
+    for ind in existing:
+        pos = _litter_position(ind.number, herd_identifier, breeding)
+        # Voided (unpromoted) siblings retire their slot: never live, never reissued.
+        if ind.voided:
+            if pos is not None:
+                retired_positions.add(pos)
+            continue
+        live_count += 1  # a rabbit moved in counts against the litter's size, its number of another litter or not
+        if pos is not None:
+            used_positions.add(pos)
+        if ind.certificate or ind.digital_certificate:
+            certified_count += 1
+
+    # Registration cap: hard ceiling + litter_size (no 6w here — it only gates certs)
+    max_count = HARD_CEILING
+    limited_by = "ceiling"
+    if breeding.litter_size is not None and breeding.litter_size < max_count:
+        max_count = breeding.litter_size
+        limited_by = "litter_size"
+
+    return {
+        "used_positions": sorted(used_positions),
+        "retired_positions": sorted(retired_positions),
+        "current_count": live_count,
+        "blocked_count": live_count + len(retired_positions),
+        "max_count": max_count,
+        "limited_by": limited_by,
+        "certified_count": certified_count,
+    }, bool(existing)
+
+
+def registration_closed(herd_identifier: str, breeding: Breeding) -> str | None:
+    """Return the reason this litter cannot take another registration."""
+    if breeding.birth_date is None:
+        return None
+    counts, has_rabbits = _litter_counts(herd_identifier, breeding)
+    if counts["blocked_count"] >= counts["max_count"]:
+        return counts["limited_by"]
+    if breeding.litter_number is None and has_rabbits:
+        return "no_litter_number"
+    return None
 
 
 def _get_litter_state(herd_identifier: str, breeding: Breeding, released=NO_RELEASE) -> dict:
@@ -209,7 +275,7 @@ def _get_litter_state(herd_identifier: str, breeding: Breeding, released=NO_RELE
         past_6w: whether today >= birth_date + 42 days (registration's minimum age)
     """
     if breeding.litter_number is None:
-        raise ValueError("Breeding record has no litter_number set")
+        raise ValueError(NO_LITTER_NUMBER)
     birth_date = breeding.birth_date
     if birth_date is None:
         raise ValueError("Breeding record has no birth_date")
@@ -217,49 +283,7 @@ def _get_litter_state(herd_identifier: str, breeding: Breeding, released=NO_RELE
     year_suffix = str(birth_date.year)[2:4]
     prefix = f"{herd_identifier}-{year_suffix}{breeding.litter_number}"
 
-    existing = list(
-        Individual.select(
-            Individual.number,
-            Individual.certificate,
-            Individual.digital_certificate,
-            Individual.voided,
-        )
-        .where(Individual.breeding == breeding, released.others)
-        .order_by(Individual.number)
-    )
-
-    own = (herd_identifier.upper(), year_suffix, breeding.litter_number)
-
-    def position(number):
-        """The position of a number of this litter in parse_number's form (a legacy G1-25012 is litter 1's 2), else
-        None: litter 1's prefix starts litter 10's numbers too, and a rabbit moved in keeps its old number."""
-        parsed = parse_number(number)
-        return parsed[3] if parsed and parsed[:3] == own and parsed[3] >= 1 else None
-
-    used_positions: set[int] = set()
-    retired_positions: set[int] = set()
-    certified_count = live_count = 0
-    for ind in existing:
-        pos = position(ind.number)
-        # Voided (unpromoted) siblings retire their slot: never live, never reissued.
-        if ind.voided:
-            if pos is not None:
-                retired_positions.add(pos)
-            continue
-        live_count += 1  # a rabbit moved in counts against the litter's size, its number of another litter or not
-        if pos is not None:
-            used_positions.add(pos)
-        if ind.certificate or ind.digital_certificate:
-            certified_count += 1
-
-    blocked_positions = used_positions | retired_positions
-
-    # Registration cap: hard ceiling + litter_size (no 6w here — it only gates certs)
-    max_count = HARD_CEILING
-    limited_by = "ceiling"
-    if breeding.litter_size is not None and breeding.litter_size < max_count:
-        max_count = breeding.litter_size
-        limited_by = "litter_size"
+    counts, _ = _litter_counts(herd_identifier, breeding, released)
 
     # The day registration opens (age >= 42 days, MIN_PROMOTE_AGE_DAYS) the quota applies too.
     past_6w = date.today() >= birth_date + SIX_WEEKS
@@ -269,19 +293,14 @@ def _get_litter_state(herd_identifier: str, breeding: Breeding, released=NO_RELE
     held = Individual.select(Individual.number).where(
         Individual.number.startswith(f"{herd_identifier}-{year_suffix}"), released.others
     )
-    taken = blocked_positions | {position(number) for (number,) in held.tuples()} - {None}
+    taken = set(counts["used_positions"]) | set(counts["retired_positions"])
+    taken.update(_litter_position(number, herd_identifier, breeding) for (number,) in held.tuples())
     available_positions = sorted(p for p in range(1, HARD_CEILING + 1) if p not in taken)
 
     return {
+        **counts,
         "prefix": prefix,
-        "used_positions": sorted(used_positions),
-        "retired_positions": sorted(retired_positions),
         "available_positions": available_positions,
-        "current_count": live_count,
-        "blocked_count": live_count + len(retired_positions),
-        "max_count": max_count,
-        "limited_by": limited_by,
-        "certified_count": certified_count,
         "certified_max_count": certified_max_count,
         "past_6w": past_6w,
     }
@@ -1321,9 +1340,6 @@ def number_from_certificate(breeding, paper_number):
     return None, blocker
 
 
-NO_LITTER_NUMBER = "Breeding record has no litter_number. Assign one first."
-
-
 def numbered_by_certificate(breeding, released=NO_RELEASE):
     """
     A litter added without a certificate, which its first certificate numbers (L4): no number and no rabbit yet,
@@ -1357,7 +1373,7 @@ def number_unnumbered_litter(
     a conflict is a 409 number_conflict with nothing written), a digital one `wanted` (the user's choice,
     first_litter_choice) when it fits, else the lowest that does. Returns (check, position) for the caller's
     registration; check is None for a digital certificate. An older unnumbered litter that has rabbits is refused
-    with the old 400 (numbered_by_certificate).
+    with a 400 (numbered_by_certificate).
     """
     if not numbered_by_certificate(breeding):
         raise RosterActionError(400, "Bad Request", NO_LITTER_NUMBER)

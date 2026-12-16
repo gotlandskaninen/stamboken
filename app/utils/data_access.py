@@ -83,6 +83,7 @@ from utils.individual_number_v2 import (  # isort:skip
     MAX_LITTER_NUMBER,
     birth_litter_number,
     chosen_number_fits,
+    registration_closed,
     suggest_litter_number,
     validate_first_certificate,
 )
@@ -3171,6 +3172,7 @@ def get_breeding_events_with_ind(herd_id, user_uuid):
                 b = breedings.as_dict()
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"], b["bunnies_undecided"] = roster_counts.get(breedings.id, (0, 0))
+                b["registration_closed"] = registration_closed(herd_id, breedings)
                 breedings_dict.append(b)
 
             return breedings_dict

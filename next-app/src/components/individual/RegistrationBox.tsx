@@ -48,14 +48,21 @@ interface Props {
     | "digital_certificate"
   >;
   status: RegistrationStatus;
+  undoOpen: boolean;
+  onUndoOpenChange: (open: boolean) => void;
   onCorrect?: () => void;
 }
 
-export function RegistrationBox({ individual, status, onCorrect }: Props) {
+export function RegistrationBox({
+  individual,
+  status,
+  undoOpen,
+  onUndoOpenChange,
+  onCorrect,
+}: Props) {
   const { t } = useTranslation();
   const mode = useMode();
   const user = useUser();
-  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, startTransition] = useTransition();
   const { id, number } = individual;
@@ -113,10 +120,7 @@ export function RegistrationBox({ individual, status, onCorrect }: Props) {
               <button
                 type="button"
                 className="sb-btn sb-btn-secondary"
-                onClick={() => {
-                  setError(null);
-                  setOpen(true);
-                }}
+                onClick={() => onUndoOpenChange(true)}
               >
                 {t("individual.registration.undo")}
               </button>
@@ -132,9 +136,9 @@ export function RegistrationBox({ individual, status, onCorrect }: Props) {
               </button>
             )}
           </div>
-          {open && (
+          {undoOpen && (
             <UndoRegistrationDialog
-              open={open}
+              open={undoOpen}
               number={number}
               status={{
                 ...status,
@@ -144,7 +148,10 @@ export function RegistrationBox({ individual, status, onCorrect }: Props) {
               }}
               busy={busy}
               error={error}
-              onClose={() => setOpen(false)}
+              onClose={() => {
+                setError(null);
+                onUndoOpenChange(false);
+              }}
               onConfirm={confirm}
             />
           )}

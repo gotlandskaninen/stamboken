@@ -1257,6 +1257,7 @@ def create_arsrapport_seed(verbose):
         )
         _blank_form()
         _blanketter()
+        _assign_litter_numbers()
 
     click.echo(f"\nSeed complete: {stats['created']} created, {stats['existing']} existing.")
     click.echo("\nTest users:")

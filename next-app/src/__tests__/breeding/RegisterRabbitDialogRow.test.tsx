@@ -861,6 +861,12 @@ describe("RegisterRabbitDialog after a registration", () => {
     expect(
       screen.queryByRole("button", { name: "Registrera en till i kullen" }),
     ).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "Klar" })
+        .classList.contains("MuiButton-contained"),
+    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "Stäng" })).toBeNull();
   }, 20000);
 
   it.each(["individual_lookup_failed", "roster_alive_exceeds_6w"])(

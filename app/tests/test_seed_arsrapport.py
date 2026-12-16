@@ -82,6 +82,7 @@ class SeedArsrapportTest(DatabaseTest):
             db.Breeding.breeding_herd_id == herd("M9001"), db.Breeding.birth_date == date(2025, 5, 2)
         )
         self.assertEqual((litter.mother.sex, litter.father.sex, litter.litter_size), ("female", "male", 1))
+        self.assertIsNotNone(litter.litter_number)
         on_paper = sorted(i.herd.herd for i in db.InboxItem.select() if i.herd.herd.startswith("M"))
         self.assertEqual(on_paper, ["M9005", "M9006", "M9006", "M9102"])
         uppfodare = db.User.get(db.User.email == "seed-mk-uppfodare@test.local")

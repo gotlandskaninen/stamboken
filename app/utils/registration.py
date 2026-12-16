@@ -249,7 +249,6 @@ MATING_CHANGED = "Parningen har ändrats sedan formuläret öppnades. Kontroller
 LITTER_NUMBERS_CHANGED = "Årets kullnummer har ändrats sedan du valde. Kontrollera svaret och klicka Registrera igen."
 CERTIFICATE_UNUSABLE = "Intygsnumret kan inte användas. Kontakta genbanksansvarig."
 DIGITAL_AS_PAPER = "Numret är ett digitalt intygs nummer. Ett digitalt intyg registreras inte som pappersintyg."
-# The report's member never reads NO_LITTER_NUMBER: an older litter without a number that has rabbits (option 1).
 NO_LITTER_NUMBER_REPORT = (
     "Kullen har inget kullnummer än och redan registrerade kaniner. Välj Annan kull, eller kontakta genbanksansvarig."
 )
@@ -297,7 +296,7 @@ class _Scope:
         return paper_certificate if self.genebank is None else None
 
     def unnumbered(self, exc):
-        """NO_LITTER_NUMBER's refusal, in Swedish at the birth date on the report's path."""
+        """The report offers another litter at the birth date field."""
         if self.genebank is not None and exc.detail == NO_LITTER_NUMBER:
             return RosterActionError(400, "Bad Request", NO_LITTER_NUMBER_REPORT, field="birth_date")
         return exc

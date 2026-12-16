@@ -59,10 +59,28 @@ const values = {
   paper_certificate: "SYN-123",
 };
 const litters = [
-  { id: 10, birth_date: "2026-03-01", litter_number: 1 },
-  { id: 12, birth_date: "2025-12-01", litter_number: 8 },
+  {
+    id: 10,
+    birth_date: "2026-03-01",
+    litter_number: 1,
+    registration_closed: "litter_size" as const,
+  },
+  {
+    id: 12,
+    birth_date: "2025-12-01",
+    litter_number: 8,
+    registration_closed: "ceiling" as const,
+  },
+  {
+    id: 13,
+    birth_date: "2025-11-01",
+    registration_closed: "no_litter_number" as const,
+  },
   {
     id: 11,
+    mother: "G1-2411",
+    mother_name: "Flora",
+    father: "G2-2412",
     birth_date: "2026-04-02",
     litter_number: 2,
     litter_size: 4,
@@ -72,6 +90,7 @@ const litters = [
 const form = (
   initial: RegistrationCorrection["values"] = values,
   needsReason = false,
+  options: RegistrationCorrection["litters"] = litters,
 ) => (
   <RegisterRabbitDialog
     open
@@ -82,12 +101,12 @@ const form = (
       individualId: 7,
       number: values.number,
       values: initial,
-      litters,
+      litters: options,
       needsReason,
     }}
   />
 );
-function mockPreviews() {
+function mockPreviews(overrides = {}) {
   actions.suggestIndividualNumber.mockImplementation(async (id: number) => ({
     success: true,
     data: {
@@ -97,6 +116,7 @@ function mockPreviews() {
       available_positions: [1, 2],
       can_register: true,
       can_issue_certificate: true,
+      ...overrides,
       rows: [
         {
           id: id === 10 ? 41 : 51,
@@ -152,7 +172,7 @@ it("opens with the current rabbit, its own row and the transcribed paper", async
   expect(screen.getByLabelText(/^Kön/)).toHaveValue("male");
   expect(screen.getByLabelText(/^Päls/)).toHaveValue("rex");
   expect(screen.getByLabelText("Kull")).toHaveValue("10");
-  expect(await screen.findByLabelText("Välj position")).toHaveValue("2");
+  expect(await screen.findByLabelText("Rad i kullistan")).toHaveValue("2");
   await waitFor(() =>
     expect(actions.checkIndividualNumber).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -181,7 +201,15 @@ it("lists born litters by birth date, newest first across years", () => {
     within(screen.getByLabelText("Kull"))
       .getAllByRole("option")
       .map((o) => o.getAttribute("value")),
-  ).toEqual(["11", "10", "12"]);
+  ).toEqual(["11", "10", "12", "13"]);
+  const options = within(screen.getByLabelText("Kull"));
+  expect(options.getByRole("option", { name: /Kull 1$/ })).toBeEnabled();
+  expect(
+    options.getByRole("option", { name: /Kull 8 \(kullen är full\)/ }),
+  ).toBeDisabled();
+  expect(
+    options.getByRole("option", { name: /\(saknar kullnummer\)/ }),
+  ).toBeDisabled();
 });
 
 it("shows the colour number, name and description in the registration colour picker", async () => {
@@ -223,7 +251,7 @@ it("offers only open roster rows and the rabbit's own position", async () => {
       data: { ...suggestion, rows: [] }, // every row in the other litter already has a rabbit
     });
   render(form(values));
-  const slot = screen.getByLabelText("Välj position");
+  const slot = screen.getByLabelText("Rad i kullistan");
   await waitFor(() => expect(slot).toBeEnabled());
   expect(
     within(slot)
@@ -234,7 +262,7 @@ it("offers only open roster rows and the rabbit's own position", async () => {
   fireEvent.change(screen.getByLabelText("Kull"), { target: { value: "11" } });
   await screen.findByText("Kullen har inga öppna rader i kullistan.");
   expect(
-    within(screen.getByLabelText("Välj position")).queryAllByRole("option"),
+    within(screen.getByLabelText("Rad i kullistan")).queryAllByRole("option"),
   ).toHaveLength(0);
   expect(
     screen.getByRole("button", { name: "Spara rättelsen" }),
@@ -270,11 +298,19 @@ it.each(["digital", "paper"] as const)(
           certificateType === "paper" ? values.paper_certificate : null,
       }),
     );
-    const slot = screen.getByLabelText("Välj position");
+    const slot = screen.getByLabelText("Rad i kullistan");
     expect(
       await within(slot).findByRole("option", { name: "G1-2613" }),
     ).toBeVisible();
+    expect(screen.queryByText(/^Numret blir/)).toBeNull();
     fireEvent.change(slot, { target: { value: "3" } });
+    expect(
+      screen.getByText(
+        certificateType === "digital"
+          ? "Numret blir G1-2613. Intyget ersätts."
+          : "Numret blir G1-2613.",
+      ),
+    ).toBeVisible();
     if (certificateType === "paper")
       await waitFor(() =>
         expect(actions.checkIndividualNumber).toHaveBeenCalledWith(
@@ -323,11 +359,17 @@ it("keeps the opening snapshot and edits when a stale save gets a 409", async ()
   fireEvent.change(screen.getByLabelText("Kull"), { target: { value: "11" } });
   view.rerender(form({ ...values, sex: "female" }, true));
   await waitFor(() =>
-    expect(screen.getByLabelText("Välj position")).toBeEnabled(),
+    expect(screen.getByLabelText("Rad i kullistan")).toBeEnabled(),
   );
-  fireEvent.change(screen.getByLabelText("Välj position"), {
+  fireEvent.change(screen.getByLabelText("Rad i kullistan"), {
     target: { value: "2" },
   });
+  expect(
+    screen.getByText(
+      "Kaninen flyttas till kullen efter Flora × G2-2412, född 2 april 2026, och får numret G1-2622.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByText("Numret blir G1-2622.")).toBeVisible();
   await clickInAct("Spara rättelsen");
   expect(await screen.findByRole("alert")).toHaveTextContent(detail);
   expect(screen.getByLabelText("Namn")).toHaveValue("Unge C");
@@ -349,6 +391,43 @@ it("keeps the opening snapshot and edits when a stale save gets a 409", async ()
   ])
     expect(body.values).not.toHaveProperty(key);
   expect(sessionStorage.length).toBe(0);
+});
+
+it.each([
+  [
+    "certificate_quota_exceeded",
+    "har 3 levande efter 6 veckor. Stämmer inte antalet? Rätta det under Kullar och parningar, Redigera.",
+  ],
+  [
+    "litter_size6w_required",
+    "saknar antalet levande efter 6 veckor. Fyll i det under Kullar och parningar, Redigera.",
+  ],
+])("explains %s at the selected litter", async (reason, detail) => {
+  const count = reason === "litter_size6w_required" ? null : 3;
+  mockPreviews({
+    can_issue_certificate: false,
+    certificate_blocked_reason: reason,
+    certified_max_count: count,
+  });
+  render(
+    form(
+      values,
+      false,
+      litters.map((l) => (l.id === 11 ? { ...l, litter_size6w: count } : l)),
+    ),
+  );
+  fireEvent.change(screen.getByLabelText("Kull"), { target: { value: "11" } });
+  expect(
+    await screen.findByText(
+      `Kullen efter Flora × G2-2412, född 2 april 2026, ${detail}`,
+    ),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Spara rättelsen" }),
+  ).toBeDisabled();
+  expect(
+    !!screen.queryByText("Det går inte att spara. Se texten vid Kull."),
+  ).toBe(count !== null);
 });
 
 it("opens both registration actions directly from the new rabbit's receipt", async () => {

@@ -26,6 +26,7 @@ from utils.individual_number_v2 import (
     birth_litter_number,
     default_position,
     free_positions,
+    litter_full,
     new_litter_number,
     number_check,
     numbered_by_certificate,
@@ -110,7 +111,7 @@ def upload_certificate_photo():
 
 
 def _no_litter_number(genebank):
-    """NO_LITTER_NUMBER's refusal: in Swedish at the birth date on the report's path (`genebank`), else as before."""
+    """The report offers another litter at the birth date field."""
     if genebank is not None:
         return problem(400, "Bad Request", NO_LITTER_NUMBER_REPORT, field="birth_date")
     return problem(400, "Bad Request", NO_LITTER_NUMBER)
@@ -122,6 +123,7 @@ def registration_response(registered, certificate, certificate_error):
         "individual": registered.individual.as_dict(),
         "certificate": certificate,
         "certificate_error": certificate_error,
+        "litter_full": litter_full(registered.litter),
         "breeding": {
             "id": registered.litter.id,
             "litter_number": registered.litter.litter_number,

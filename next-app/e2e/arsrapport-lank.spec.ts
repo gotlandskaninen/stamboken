@@ -332,14 +332,14 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await page
     .getByRole("button", { name: "Lägg till en kanin som saknas" })
     .click();
-  await page.getByLabel("Kaninens nummer").fill("M9202-2511");
+  await page.getByLabel("Kaninens nummer").fill("M9202-2521");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Fortsätt" })
     .click();
-  await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2511");
+  await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2521");
   await sendPhoto();
-  await field(/^Intygsnummer/).fill("E2E-2511");
+  await field(/^Intygsnummer/).fill("E2E-2521");
   await field(/^Namn/).fill("Ungen");
   await dialog.getByLabel("Hona", { exact: true }).check();
   await field(/^Färg/).fill("Albino");
@@ -348,16 +348,16 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await field(/^Far(?!-)/).fill("M9202-2412");
   await field(/^Antal födda/).fill("4");
   await field(/^Levande i kullen/).fill("3");
-  await field(/^Mor/).fill("M9202-2416");
+  await field(/^Mor/).fill("M9202-2421");
   await expect(dialog.getByText("Finns inte i Stamboken.")).toBeVisible();
   await dialog
     .getByRole("button", { name: "Lägg till modern från hennes intyg nu" })
     .click();
 
   // the mother, from her own certificate
-  await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2416");
+  await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2421");
   await sendPhoto();
-  await field(/^Intygsnummer/).fill("E2E-2416");
+  await field(/^Intygsnummer/).fill("E2E-2421");
   await field(/^Färg/).fill("Albino");
   await page.getByRole("option", { name: "Albino", exact: true }).click();
   await field(/^Födelsedatum/).fill("2024-12-01");
@@ -370,7 +370,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
 
   // the kit's form again, as it was typed
   await expect(field(/^Namn/)).toHaveValue("Ungen", { timeout: 30_000 });
-  await expect(field(/^Mor/)).toHaveValue("M9202-2416");
+  await expect(field(/^Mor/)).toHaveValue("M9202-2421");
   await expect(dialog.getByText(/^Registret:/).first()).toBeVisible();
   await dialog.getByLabel("Finns kvar").check();
   await dialog.getByRole("button", { name: "Spara", exact: true }).click();
@@ -381,7 +381,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
     ),
   ).toBeVisible({ timeout: 30_000 });
   await expect(rows(page)).toHaveCount(8, { timeout: 30_000 });
-  for (const n of [2411, 2412, 2413, 2414, 2415, 2416, 2511]) {
+  for (const n of [2411, 2412, 2413, 2414, 2415, 2421, 2521]) {
     const r = rows(page).filter({ hasText: `M9202-${n}` });
     await kvar(r).check();
     if (await weight(r).isVisible()) await weight(r).fill("2,8");
