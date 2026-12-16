@@ -300,7 +300,7 @@
       "fewerDetails": "Färre uppgifter",
       "detailsHelp": "Färganteckning, ögonfärg, klofärg, bukfärg och avvikande hårlag.",
       "litterAndRow": "Kull och rad",
-      "currentLitterAndRow": "Kullen efter {{mother}} × {{father}}, född {{date}}. Rad {{position}}, {{number}}.",
+      "currentLitterAndRow": "Kullen efter {{mother}} × {{father}}, född {{date}}. Numret är {{number}}.",
       "changeRowOrLitter": "Byt rad eller kull",
       "changeRowOrLitterHelp": "Då får kaninen ett nytt nummer.",
       "keepLitterAndRow": "Behåll kull och rad",

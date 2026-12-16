@@ -2741,8 +2741,9 @@ export function RegistrationCorrectionForm({
   const selectLitter = (id: number) => {
     const litter = correct.litters.find((l) => l.id === id);
     if (!litter) return;
-    setError(null);
+    // the same litter is not fetched again: its load error must stay
     if (id !== breeding_id) {
+      setError(null);
       setSuggestion(null);
       setPaperPreview(null);
     }
@@ -2772,7 +2773,11 @@ export function RegistrationCorrectionForm({
     values.position === shown.position &&
     bunny_id === shown.bunny_id;
   const mustShowLitter =
-    !!onTrial || !!error || litterBlocked || invalidPaperNumber;
+    !!onTrial ||
+    !!error ||
+    litterBlocked ||
+    invalidPaperNumber ||
+    (missingCount && !values.litter_size6w);
   const showLitter = editLitter || !sameRow || mustShowLitter;
   const sameNumber =
     sameRow &&
@@ -2929,11 +2934,13 @@ export function RegistrationCorrectionForm({
           </label>
         ))}
         <h3>{t("individual.registration.litterAndRow")}</h3>
+        {!onTrial && !suggestion && !error && (
+          <p role="status">{t("common.loading")}</p>
+        )}
         {!showLitter && (
           <p>
             {t("individual.registration.currentLitterAndRow", {
               ...litterDetails,
-              position: shown.position,
               number: shown.number,
             })}
           </p>
@@ -3005,9 +3012,6 @@ export function RegistrationCorrectionForm({
               >
                 {error}
               </p>
-            )}
-            {!onTrial && !suggestion && !error && (
-              <p role="status">{t("common.loading")}</p>
             )}
             {!ownLitter && newNumber && (
               <p role="status">

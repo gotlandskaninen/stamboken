@@ -299,7 +299,7 @@
       "fewerDetails": "Weniger Angaben",
       "detailsHelp": "Farbnotiz, Augenfarbe, Krallenfarbe, Bauchfarbe und abweichendes Fell.",
       "litterAndRow": "Wurf und Zeile",
-      "currentLitterAndRow": "Wurf von {{mother}} × {{father}}, geboren am {{date}}. Zeile {{position}}, {{number}}.",
+      "currentLitterAndRow": "Wurf von {{mother}} × {{father}}, geboren am {{date}}. Die Nummer ist {{number}}.",
       "changeRowOrLitter": "Zeile oder Wurf wechseln",
       "changeRowOrLitterHelp": "Das Kaninchen erhält dann eine neue Nummer.",
       "keepLitterAndRow": "Wurf und Zeile beibehalten",

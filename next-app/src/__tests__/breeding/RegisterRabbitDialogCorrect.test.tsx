@@ -1,6 +1,7 @@
 import "@/i18n";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -176,7 +177,7 @@ it("opens with the current rabbit, its own row and the transcribed paper", async
   expect(screen.getByRole("heading", { name: "Kull och rad" })).toBeVisible();
   expect(
     screen.getByText(
-      "Kullen efter Luna × Storm, född 1 mars 2026. Rad 2, G1-2612.",
+      "Kullen efter Luna × Storm, född 1 mars 2026. Numret är G1-2612.",
     ),
   ).toBeVisible();
   expect(screen.queryByLabelText("Kull")).toBeNull();
@@ -653,4 +654,35 @@ it("opens both registration actions directly from the new rabbit's receipt", asy
   });
   await clickInAct("Spara rättelsen");
   await waitFor(() => expect(screen.queryAllByRole("dialog")).toHaveLength(0));
+});
+
+it("opens the litter controls when its own litter lacks the six-week count", async () => {
+  mockPreviews({
+    can_issue_certificate: false,
+    certificate_blocked_reason: "litter_size6w_required",
+  });
+  render(form({ ...values, litter_size6w: null }));
+  expect(
+    await screen.findByText(/saknar antalet levande efter 6 veckor/),
+  ).toBeVisible();
+  expect(screen.getByLabelText("Kull")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Spara rättelsen" }),
+  ).toBeDisabled();
+});
+
+it("keeps a load error for the rabbit's litter after Behåll kull och rad", async () => {
+  let fail: (value: unknown) => void = () => {};
+  actions.suggestIndividualNumber.mockReturnValue(
+    new Promise((resolve) => {
+      fail = resolve;
+    }),
+  );
+  render(form());
+  await clickInAct("Byt rad eller kull");
+  await act(async () => fail({ success: false, error: "unexpected_error" }));
+  const alert = await screen.findByRole("alert");
+  await clickInAct("Behåll kull och rad");
+  expect(screen.getByRole("alert")).toBe(alert);
+  expect(screen.getByLabelText("Kull")).toBeVisible();
 });

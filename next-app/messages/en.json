@@ -300,7 +300,7 @@
       "fewerDetails": "Fewer details",
       "detailsHelp": "Color note, eye color, claw color, belly color and fur notes.",
       "litterAndRow": "Litter and row",
-      "currentLitterAndRow": "Litter of {{mother}} × {{father}}, born on {{date}}. Row {{position}}, {{number}}.",
+      "currentLitterAndRow": "Litter of {{mother}} × {{father}}, born on {{date}}. The number is {{number}}.",
       "changeRowOrLitter": "Change row or litter",
       "changeRowOrLitterHelp": "This gives the rabbit a new number.",
       "keepLitterAndRow": "Keep litter and row",
