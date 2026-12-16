@@ -445,6 +445,157 @@ class TestMissingParent(LitterApiTest):
         self.round(2026)
         self.assertEqual(self.send(number="G9002-0", year=2026).status_code, 200)
 
+    def test_a_links_missing_parent_gets_the_message_receipt(self):
+        self.open_link()
+        item = self.sent_item()
+        (row,) = receipts()
+        self.assertEqual((row.recipient_kind, row.recipient_id, row.ref_id), ("member", self.member.id, item.id))
+        self.assertEqual(
+            rendered(row), (f"Vi har fått ditt meddelande (ärende {item.id})", RECEIPT_BODY.format(item.id))
+        )
+
+
+RECEIPT_BODY = (
+    "Hej!\n\nVi har fått ditt meddelande. Genbanksansvarig läser det och svarar dig.\n\n"
+    "Svara på det här mejlet om du vill lägga till något. Ärendet har nummer {}.\n\n"
+    "Stamboken, Föreningen Gotlandskaninen"
+)
+
+
+def receipts():
+    return list(db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto").order_by(db.MailMessage.id))
+
+
+def rendered(row):
+    subject, body = mail.render(row.kind, mail.MAIL_KINDS[row.kind].build(row.params))[:2]
+    return subject, body.strip()
+
+
+class TestHelp(LitterApiTest):
+    """#473, "Få hjälp": a question from the report to the genebank's queue, with its receipt."""
+
+    def ask(self, text="  Hur räknar jag ungarna?  ", year=2025, path=None):
+        return self.api("POST", path or f"/besattning/G9001/{year}/hjalp", text=text)
+
+    def asked(self, page):
+        response = self.ask()
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        item = db.InboxItem.get_by_id(response.get_json()["id"])
+        self.assertEqual((item.kind, item.herd_id, item.genebank_id), ("meddelande", self.h.id, self.gotland.id))
+        self.assertEqual(item.message, f"Årsrapport 2025, fråga från {page}: Hur räknar jag ungarna?")
+        self.assertFalse(item.documents.exists())
+        self.assertIsNone(item.ref_type)
+        return item
+
+    def test_a_link_asks_as_its_member_and_gets_the_receipt(self):
+        self.open_link()
+        item = self.asked("länksidan")
+        self.assertEqual((item.sender_user_id, item.member_id), (None, self.member.id))
+        self.assertEqual(item.ref_data, {"hjalp": {"year": 2025, "page": "lanksida"}})
+        self.assertEqual(inbox.reply_recipient(item), ("member", self.member.id))  # Svara avsändaren
+        self.assertIn(item.id, [row.id for row in inbox.herd_items(self.h, self.manager)])
+        (row,) = receipts()
+        self.assertEqual((row.recipient_kind, row.recipient_id, row.ref_id), ("member", self.member.id, item.id))
+        self.assertEqual(row.params, {"item_id": item.id, "images": 0, "member_id": self.member.id, "message": True})
+        self.assertEqual(mail.MAIL_KINDS[row.kind].login_address(row.params), "g9001@example.invalid")
+        self.assertEqual(
+            rendered(row), (f"Vi har fått ditt meddelande (ärende {item.id})", RECEIPT_BODY.format(item.id))
+        )
+
+    def test_an_account_asks_from_the_report_page(self):
+        db.Member.update(user=self.owner).where(db.Member.id == self.member.id).execute()
+        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
+        self.login("agare@example.org")
+        item = self.asked("årsrapportsidan")
+        self.assertEqual((item.sender_user_id, item.member_id), (self.owner.id, self.member.id))
+        self.assertEqual(item.ref_data, {"hjalp": {"year": 2025, "page": "arsrapport"}})
+        self.assertEqual(inbox.reply_recipient(item), ("user", self.owner.id))
+        (row,) = receipts()
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("user", self.owner.id))
+        self.assertEqual(rendered(row)[0], f"Vi har fått ditt meddelande (ärende {item.id})")
+
+    def test_a_question_can_be_sent_after_the_round_has_closed(self):
+        self.login("owner")
+        self.at(NOW + timedelta(days=200))
+        self.asked("årsrapportsidan")
+
+    def test_a_revoked_link_cannot_ask(self):
+        self.open_link()
+        report_code.revoke(self.code, now=arsrapport.now())
+        response = self.ask()
+        self.assertEqual(response.status_code, 403, response.get_json())
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
+
+    def test_an_empty_or_too_long_question_is_refused(self):
+        self.login("owner")
+        for text, detail in (
+            ("", "Skriv din fråga."),
+            ("   ", "Skriv din fråga."),
+            (None, "Skriv högst 2000 tecken."),
+            (5, "Skriv högst 2000 tecken."),
+            ("a" * 2001, "Skriv högst 2000 tecken."),
+        ):
+            with self.subTest(text=text):
+                problem = self.ask(text=text).get_json()
+                self.assertEqual((problem["status"], problem["field"], problem["detail"]), (422, "text", detail))
+        self.assertEqual(self.ask(text="a" * 2000).status_code, 200)
+
+    def test_a_paper_report_cannot_ask(self):
+        item, _ = inbox.create_upload(self.owner, self.h, None, [])
+        db.InboxDocument.create(item=item, mime="image/jpeg", sha256="a" * 64, doc_type="arsblankett")
+        inbox.take(item, self.helper, over=False)
+        self.login("hjalp")
+        response = self.ask(path=f"{REPORT}/hjalp?post={item.id}")
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]), (409, "Pappersrapporten skickar inga frågor.")
+        )
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
+
+    def test_the_same_question_again_gives_its_open_case_and_no_second_receipt(self):
+        self.open_link()
+        first = self.asked("länksidan")
+        self.assertEqual(self.ask(text="Hur räknar jag ungarna?").get_json(), {"id": first.id})  # a retry
+        self.assertEqual(len(receipts()), 1)
+        inbox.take(first, self.manager, over=False)
+        inbox.change_state(first, self.manager, "klar")
+        again = self.ask().get_json()["id"]  # asked again after the answer: a new case
+        self.assertNotEqual(again, first.id)
+        self.assertEqual(len(receipts()), 2)
+
+    def test_the_same_text_from_another_sender_is_their_own_case(self):
+        self.open_link()
+        by_link = self.asked("länksidan")
+        db.Member.update(user=self.owner).where(db.Member.id == self.member.id).execute()
+        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
+        self.login("agare@example.org")
+        owners = self.asked("årsrapportsidan")
+        caretaker = self.user("skotare", ("owner", self.h.id))  # another account of the herd: same page, same text
+        db.User.update(email="skotare@example.org").where(db.User.id == caretaker.id).execute()
+        self.login("skotare@example.org")
+        caretakers = self.ask().get_json()["id"]
+        self.assertEqual(len({by_link.id, owners.id, caretakers}), 3)
+        self.assertEqual(db.InboxItem.get_by_id(caretakers).sender_user_id, caretaker.id)
+        self.assertEqual(self.ask().get_json()["id"], caretakers)  # the caretaker's retry: their own case
+        self.assertEqual([(r.recipient_kind, r.recipient_id) for r in receipts()][-1], ("user", caretaker.id))
+        self.assertEqual(len(receipts()), 3)
+
+    def test_five_questions_per_report_and_a_fresh_limit_next_year(self):
+        self.login("owner")
+        for i in range(5):
+            self.assertEqual(self.ask(text=f"Fråga {i}").status_code, 200)
+        response = self.ask()
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]),
+            (
+                409,
+                "Du har redan skickat fem frågor för den här rapporten. Svara på kvittot om du vill lägga till något.",
+            ),
+        )
+        self.assertEqual(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").count(), 5)
+        self.at(NOW.replace(year=2027))
+        self.round(2026)
+        self.assertEqual(self.ask(year=2026).status_code, 200)
+
 
 class TestFathers(LitterApiTest):
     def test_a_link_can_find_an_unlisted_older_father_by_exact_number(self):

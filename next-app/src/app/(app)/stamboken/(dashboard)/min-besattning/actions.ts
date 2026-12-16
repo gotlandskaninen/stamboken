@@ -1,18 +1,31 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
+import type {
+  CorrectionValues,
+  RegistrationStatus,
+} from "@/components/individual/RegistrationBox";
 import type { Mode } from "@/lib/mode";
 import type { AuditLogEntry } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 
 interface Breeding {
   id: number;
   mother: string;
+  mother_name?: string | null;
   father: string;
+  father_name?: string | null;
+  registration_closed?: RegistrationClosed;
   breeding_herd: string;
   breed_date: string | null;
   birth_date: string | null;
   [key: string]: unknown;
 }
+
+export type RegistrationClosed =
+  | "litter_size"
+  | "ceiling"
+  | "no_litter_number"
+  | null;
 
 interface Herd {
   herd: string;
@@ -342,7 +355,10 @@ export async function checkIndividualNumber(
     | { mother: string; father: string; birth_date: string }
   ) & {
     paper_number: string;
+    individual_id?: number;
     paper_certificate?: string;
+    /** A correction that explicitly chose a free position without a roster row. */
+    position?: number;
     /** A row of the litter list: Stamboken's number is that row's */
     bunny_id?: number;
   },
@@ -384,6 +400,76 @@ export async function uploadCertificatePhoto(
     console.error("uploadCertificatePhoto failed:", e);
     return { success: false, error: "unexpected_error" };
   }
+}
+
+export type CorrectionBody = {
+  shown: CorrectionValues;
+  values: CorrectionValues & {
+    resolution?: NumberResolution;
+    expected_number?: string;
+    expected_row?: number;
+  };
+  reason?: string;
+};
+
+export async function correctRegistration(
+  individualId: number,
+  body: CorrectionBody,
+  env: Mode,
+) {
+  try {
+    const { individual } = await fetchApi<{ individual: { number: string } }>(
+      `/v2/individual/${individualId}/correct-registration`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+        expectedMode: env,
+        timeout: 60000,
+      },
+    );
+    for (const number of new Set([body.shown.number, individual.number])) {
+      revalidatePath(`/stamboken/individ/${encodeURIComponent(number)}`);
+    }
+    revalidatePath("/stamboken/min-besattning");
+    return { success: true as const, number: individual.number };
+  } catch (e) {
+    return {
+      success: false as const,
+      error: e instanceof ApiError ? e.detail : "unexpected_error",
+      numberCheck: e instanceof ApiError ? numberConflict(e) : undefined,
+    };
+  }
+}
+
+export async function getCorrectionLitters(herd: string, env: Mode) {
+  const { breedings } = await fetchApi<{ breedings: Breeding[] }>(
+    `/breeding/${encodeURIComponent(herd)}`,
+    { expectedMode: env },
+  );
+  return breedings
+    .filter((b) => b.birth_date)
+    .map((b) => ({
+      id: b.id,
+      mother: b.mother,
+      father: b.father,
+      mother_name: b.mother_name,
+      father_name: b.father_name,
+      registration_closed: b.registration_closed,
+      birth_date: b.birth_date,
+      litter_number:
+        typeof b.litter_number === "number" ? b.litter_number : null,
+      litter_size: typeof b.litter_size === "number" ? b.litter_size : null,
+      litter_size6w:
+        typeof b.litter_size6w === "number" && !b.litter_size6w_preliminary
+          ? b.litter_size6w
+          : null,
+    }));
+}
+
+export async function getReceiptRegistration(id: number, env: Mode) {
+  return fetchApi<RegistrationStatus>(`/v2/individual/${id}/registration`, {
+    expectedMode: env,
+  });
 }
 
 export async function registerIndividual(
@@ -430,6 +516,7 @@ export async function registerIndividual(
         individual: Record<string, unknown>;
         certificate: string | null;
         certificate_error: string | null;
+        litter_full: boolean;
       };
     }
   | {
@@ -451,6 +538,7 @@ export async function registerIndividual(
       individual: Record<string, unknown>;
       certificate: string | null;
       certificate_error: unknown;
+      litter_full: boolean;
     }>("/v2/individual", {
       onStatus: (s) => (status = s),
       method: "POST",
@@ -514,7 +602,9 @@ export interface IndividualNumberSuggestion {
   litter_number_pending?: boolean;
   /** Lägg till kanin: the parents' open mating that will get the birth (#352). */
   open_mating?: { id: number; breed_date: string };
-  /** The kullista's open rows that hold a number; `row` is the row's Nr */
+  /** Correction previews distinguish a fully occupied roster from a litter without rows. */
+  has_roster?: boolean;
+  /** Unregistered kullista rows that hold a number; `row` is the row's Nr */
   rows?: {
     /** The bunny id of the row */
     id: number;
@@ -531,6 +621,7 @@ export async function suggestIndividualNumber(
   litter: number | { mother: string; father: string; birth_date: string },
   /** Chosen in "Är det årets första kull?" (#513): the suggestion for that litter number */
   litterNumber?: number,
+  individualId?: number,
 ): Promise<
   | { success: true; data: IndividualNumberSuggestion }
   | {
@@ -544,6 +635,7 @@ export async function suggestIndividualNumber(
     typeof litter === "number"
       ? new URLSearchParams({ breeding_id: String(litter) })
       : new URLSearchParams(litter);
+  if (individualId != null) query.set("individual_id", String(individualId));
   if (litterNumber != null) query.set("litter_number", String(litterNumber));
   try {
     const result = await fetchApi<IndividualNumberSuggestion>(

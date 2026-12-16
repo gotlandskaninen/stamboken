@@ -264,12 +264,13 @@ def _photo_list(documents, year):
     return {d["id"]: d["doc_type"] for d in documents}
 
 
-def receipt_for(item, images, access, user):
+def receipt_for(item, images, access, user, *, message=False):
     """
     inlasning.kvitto for a case the report made, in the caller's transaction: to the account, or for a link to the
-    member it went to. `images` 0 is a notice without photos. Nothing without an address (the case stands), and one
-    mail per case.
+    member it went to. `images` 0 is a notice without photos, or with `message` a text item (#551, #473). Nothing
+    without an address (the case stands), and one mail per case.
     """
+    kind = {"message": True} if message else {}
     if access.code is None:  # not inbox.receipt: a notice has no sender_user, the account is the caller
         account = User.get_or_none(User.id == user.id)
         if account is not None and is_address(account.email) and inbox.mail_enabled(account):
@@ -277,7 +278,7 @@ def receipt_for(item, images, access, user):
                 "inlasning.kvitto",
                 "user",
                 user.id,
-                {"item_id": item.id, "images": images, "user_id": user.id},
+                {"item_id": item.id, "images": images, "user_id": user.id, **kind},
                 ref=("inbox_item", item.id),
                 herd=item.herd_id,
                 genebank=item.genebank_id,
@@ -288,7 +289,7 @@ def receipt_for(item, images, access, user):
             "inlasning.kvitto",
             "member",
             item.member_id,
-            {"item_id": item.id, "images": images, "member_id": item.member_id},
+            {"item_id": item.id, "images": images, "member_id": item.member_id, **kind},
             ref=("inbox_item", item.id),
             herd=item.herd_id,
             genebank=item.genebank_id,

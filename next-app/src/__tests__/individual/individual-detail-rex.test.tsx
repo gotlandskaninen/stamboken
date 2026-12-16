@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
+import type { RegistrationStatus } from "@/components/individual/RegistrationBox";
 import type { Individual } from "@/redux/api/apiSlice";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
@@ -46,7 +47,13 @@ vi.mock(
   () => ({}),
 );
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
-  getColors: vi.fn().mockResolvedValue(null),
+  getColors: vi.fn().mockResolvedValue({}),
+  getCorrectionLitters: vi
+    .fn()
+    .mockResolvedValue([{ id: 2, birth_date: "2024-06-16" }]),
+  suggestIndividualNumber: vi
+    .fn()
+    .mockResolvedValue({ success: true, data: { available_positions: [1] } }),
 }));
 vi.mock("@/components/audit/AuditTimeline", () => ({ default: () => null }));
 vi.mock("@/components/herd/IndividualCard", () => ({
@@ -66,6 +73,7 @@ vi.mock("@/components/individual/NotesSection", () => ({
   NotesSection: () => null,
 }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(search.value),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => mode.value }));
@@ -618,5 +626,87 @@ describe("individual-detail länkar till egen besättning (#398)", () => {
       "/stamboken/min-besattning",
       "/stamboken/min-besattning?tab=individuals",
     ]);
+  });
+});
+
+describe("registreringen i kaninens meny", () => {
+  const registration: RegistrationStatus = {
+    can_undo: true,
+    can_correct: true,
+    needs_reason: false,
+    until: null,
+    blocked: null,
+    values: {
+      number: individual.number!,
+      position: 1,
+      breeding_id: 2,
+      bunny_id: null,
+      litter_size: 1,
+      litter_size6w: 1,
+      sex: "female",
+      color: "svart",
+      name: null,
+      color_note: null,
+      eye_color: null,
+      claw_color: null,
+      belly_color: null,
+      hair_notes: null,
+      rex: false,
+      certificate_type: "digital",
+      paper_certificate: null,
+      paper_number: null,
+    },
+  };
+  const openMenu = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
+
+  it.each([true, false])(
+    "öppnar båda registreringsåtgärderna när canEdit är %s",
+    async (canEdit) => {
+      search.value = "";
+      user.value = { is_admin: canEdit };
+      render(
+        <IndividualDetail
+          individual={individual}
+          history={null}
+          registration={registration}
+        />,
+      );
+      openMenu();
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "Ångra registreringen" }),
+      );
+      expect(
+        await screen.findByRole("dialog", { name: "Ångra registreringen?" }),
+      ).toBeDefined();
+      fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+      openMenu();
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "Rätta registreringen" }),
+      );
+      expect(
+        await screen.findByRole("dialog", { name: "Rätta registreringen" }),
+      ).toBeDefined();
+    },
+  );
+
+  it("döljer båda menyvalen när registreringen är spärrad", () => {
+    search.value = "";
+    render(
+      <IndividualDetail
+        individual={individual}
+        history={null}
+        registration={{
+          ...registration,
+          blocked: { title: "sold", detail: "Kaninen är såld." },
+        }}
+      />,
+    );
+    openMenu();
+    expect(
+      screen.queryByRole("menuitem", {
+        name: /Ångra registreringen|Rätta registreringen/,
+      }),
+    ).toBeNull();
   });
 });

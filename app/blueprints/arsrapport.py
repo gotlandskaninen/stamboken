@@ -587,6 +587,17 @@ def report_missing_parent(herd, year):
     )
 
 
+# [Next.js] "Få hjälp" (#473): the member's question to the genebank's queue; body {text}.
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/hjalp", methods=["POST"])
+@report_actor_required
+def report_help(herd, year):
+    herd, round_, access = _report_target(herd, year)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        raise ArsrapportError(400, "Skicka frågan som JSON.")
+    return jsonify(arsrapport.report_help(herd, round_, access, _actor(access), text=body.get("text")))
+
+
 # [Next.js] A litter's counts, confirmed (the 6-week count) or changed; the dialog's "Ja, ändra den" after samma_kull.
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kull/<int:breeding_id>", methods=["PATCH"])
 @report_actor_required
@@ -798,6 +809,8 @@ def _send_key(access):
 
 def _count_send(access):
     """A successful send counts against SEND_LIMIT; a failed count lets it be."""
+    if not (limiter.enabled and limiter.initialized):  # as _send_limit: nothing to count when the limiter is off
+        return
     try:
         limiter.limiter.hit(SEND_LIMIT, "arsrapport-inskick", _send_key(access))
     except Exception:  # pylint: disable=broad-except

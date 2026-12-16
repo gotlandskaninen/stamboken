@@ -147,7 +147,7 @@ export function BreedingList({
     breedingId: number;
     bunny?: RosterBunny;
     position?: number;
-    /** another open kit with a number follows the one in the dialog */
+    /** another open kit follows the one in the dialog: one with a number, or any in a litter without one */
     hasNext?: boolean;
   } | null>(null);
   const [registerError, setRegisterError] = useState<string | null>(null);
@@ -202,6 +202,8 @@ export function BreedingList({
       return;
     }
     const kit = firstOpenKit(roster.data, roster.unlisted?.length ?? 0);
+    const noLitterNumber =
+      breedings.find((b) => b.id === breedingId)?.litter_number == null;
     setRegisterTarget({
       breedingId,
       bunny: kit?.bunny,
@@ -210,7 +212,7 @@ export function BreedingList({
         (b) =>
           b.id !== kit?.bunny.id &&
           isUndecided(b) &&
-          b.provisional_number != null,
+          (b.provisional_number != null || noLitterNumber),
       ),
     });
   };

@@ -22,7 +22,7 @@ from moto import mock_aws
 from utils.arsrapport import ReportGrant
 from utils.herd_tracking import record_herd_tracking
 from utils.individual_commands import IndividualRefused, SameLitter, confirm_litter_size, register_litter
-from utils.individual_number_v2 import NO_LITTER_NUMBER, number_from_certificate
+from utils.individual_number_v2 import number_from_certificate
 from utils.report_code import CodeActor
 
 from tests.arsrapport_fixtures import ArsrapportTest
@@ -723,8 +723,28 @@ class TestLaterCertificate(LitterTest):
         response = self.register()
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(response.get_json()["individual"]["number"], "G1-2551")
+        self.assertIs(response.get_json()["litter_full"], False)
         self.assertEqual(response.get_json()["breeding"], {"id": self.litter.id, "litter_number": 5, "created": False})
         self.assertEqual(self.state()[0], 5)
+
+    def test_registration_fills_the_last_slot(self):
+        self.litter.litter_size = self.litter.litter_size6w = 1
+        self.litter.save()
+        response = self.register(litter_size6w=1)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertIs(response.get_json()["litter_full"], True)
+
+    def test_receipt_is_full_when_a_moved_rabbit_keeps_its_number(self):
+        litter = self.numbered(1)
+        litter.litter_size = litter.litter_size6w = 9
+        litter.save()
+        for pos in range(1, 9):
+            db.Individual.create(
+                number=f"G1-251{pos}", origin_herd=self.g1, breeding=self.litter if pos == 1 else litter
+            )
+        response = self.register("G1-2519", breeding_id=litter.id)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertIs(response.get_json()["litter_full"], True)
 
     def test_a_taken_paper_number_offers_the_lowest_that_fits(self):
         """#490: kull 5 is born before ours, so the paper's 5 is taken; Stamboken's is 6, against the paper."""
@@ -860,9 +880,10 @@ class TestLaterCertificate(LitterTest):
         db.Individual.create(origin_herd=self.g1, breeding=self.litter, number="G1-2599")
         self.numbered(1)
         response = self.register()
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (400, NO_LITTER_NUMBER))
+        expected = (400, "Kullen saknar kullnummer. Kontakta genbanksansvarig.")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), expected)
         suggestion = self.client.get(f"{URL}/suggest-number", query_string={"breeding_id": self.litter.id})
-        self.assertEqual((suggestion.status_code, suggestion.get_json()["detail"]), (400, NO_LITTER_NUMBER))
+        self.assertEqual((suggestion.status_code, suggestion.get_json()["detail"]), expected)
         check = self.client.post(f"{URL}/number-check", json={"breeding_id": self.litter.id, "paper_number": "G1-2551"})
         self.assertEqual((check.get_json()["status"], check.get_json()["stamboken_number"]), ("uncomputable", None))
         self.assertEqual(self.state(), (None, 5, True, 1))
@@ -955,7 +976,10 @@ class TestPromotionNumbersTheLitter(LitterTest):
         """Opus L1: the roster's promotion keeps the old 400 for a litter without a number that has a rabbit."""
         db.Individual.create(origin_herd=self.g1, breeding=self.litter, number="G1-2699")
         response = self.promote(self.bunnies[0], "G1-2661", litter_size6w=3)
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (400, NO_LITTER_NUMBER))
+        self.assertEqual(
+            (response.status_code, response.get_json()["detail"]),
+            (400, "Kullen saknar kullnummer. Kontakta genbanksansvarig."),
+        )
         self.assertEqual(self.state(), (None, 5, True))
 
     def test_the_register_buttons_check_tolerates_the_paper_gap(self):

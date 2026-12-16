@@ -98,6 +98,7 @@ läggs till med `gh project item-add`
   ([ADR-0008](docs/adr/0008-server-first-data-architecture.md)).
 - EU-stödet visas alltid via `EUFundingBadge`, aldrig ett eget ritat emblem
   ([docs/design/eu-logotyp-regler.md](docs/design/eu-logotyp-regler.md)).
+- Följ [reglerna för knappar och länkar](docs/design/knappar.md) i vyer och dialoger.
 
 **Databas:** Peewee (synkron), schemaversion i `SchemaHistory`, migrationer
 `migrate_X_to_Y()` i `app/utils/database.py`; se

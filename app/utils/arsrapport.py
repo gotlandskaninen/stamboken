@@ -109,6 +109,7 @@ from utils.individual_commands import (
     register_litter,
 )
 from utils.individual_policy import Role
+from utils.log_masking import mask_tokens
 from utils.login_code import AddressTaken, login_address_taken
 from utils.mail import Recipient, address_hash, enqueue_mail, link_token, mail_kind, recipient_kind
 from utils.matrikel import (
@@ -4051,7 +4052,7 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
     submission, the draft deleted and the receipt mail queued. On a submitted report it is Ändra: the same row moves
     on and each changed rabbit gets apply_diff, with Å8 for the mail. Every refusal raises, so nothing stays written.
     On paper (5.5) the item is locked and checked after the retry, the writes go through its InboxGrant, and the
-    form's pages are done, their photo purged once the report can no longer be withdrawn, before close_if_done.
+    form's pages are done, their photo kept until the board decides how long (#306), before close_if_done.
     A `completion` (parse_completion) is merged with the report under its lock and leaves the draft's other edits
     (keep_draft_after_completion). Returns the Receipt.
     """
@@ -4206,8 +4207,10 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
             member_changes.record(herd, membership, member, submission, access.code, matrikel)
         elif member is not None:
             apply_login_matrikel(herd, membership, member, submission, user, matrikel)
-        for page in pages:  # every page of the form; the photo goes once the report cannot be withdrawn (fråga 31)
+        shown = _main_member(herd) if paper else None  # the form shows its holder, whose erasure takes it (#306)
+        for page in pages:  # every page of the form; purge_after waits for the board's rule (#306, #307)
             page.done_at, page.purge_after = page.done_at or at, at + timedelta(days=WITHDRAW_DAYS)
+            page.seller_member = page.seller_member_id or shown  # the holder it was first typed in under stays
             page.save()
         if paper:  # after the writes: InboxGrant needs the item "tagen"
             inbox.close_if_done(item, user)
@@ -5175,7 +5178,72 @@ def report_missing_parent(herd, round_, access, user, *, number, reason, text):
             member=code.member_id if code else resolve_own_membership(user),
             **detail,
         )
+        _text_receipt(item, access, user)
     return {"id": item.id}
+
+
+HELP_LIMIT = 5
+HELP_MAX_TEXT = inbox.MAX_NOTE
+
+
+def report_help(herd, round_, access, user, *, text):
+    """
+    #473, "Få hjälp": the member's question about the report to the genebank's queue, as a text item like
+    report_missing_parent's, with the report year and the page it came from. It can be sent as long as the report
+    opens (a valid link or the account's access), also after the round has closed (Jonas 2026-12-16), and at most
+    HELP_LIMIT per herd and report year; the receipt invites replies to the same item instead.
+    """
+    if not isinstance(text, str) or len(text) > HELP_MAX_TEXT:
+        raise ArsrapportError(422, f"Skriv högst {HELP_MAX_TEXT} tecken.", field="text")
+    text = text.strip()
+    if not text:
+        raise ArsrapportError(422, "Skriv din fråga.", field="text")
+    year = round_.report_year
+    page = "länksidan" if access.code else "årsrapportsidan"
+
+    with DB_PROXY.atomic():
+        round_ = _lock_round(round_)
+        lock_report(round_, herd)
+        _recheck_access(access, user, herd)
+        if access.item is not None:
+            raise ArsrapportError(409, "Pappersrapporten skickar inga frågor.")
+        code = access.code
+        sender = (None, code.member_id) if code else (user.id, None)  # create_upload's sender_user and member below
+        message = f"Årsrapport {year}, fråga från {page}: {text}"
+        sent = list(
+            InboxItem.select(
+                InboxItem.id, InboxItem.state, InboxItem.message, InboxItem.sender_user, InboxItem.member
+            ).where(InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.HELP: {"year": year}}))
+        )
+        for item in sent:  # the sender's own question again, as after an answer lost on the way: its open case
+            same = (item.sender_user_id, item.member_id if code else None) == sender
+            if same and item.state in inbox.OPEN_STATES and item.message == mask_tokens(message):
+                return {"id": item.id}
+        if len(sent) >= HELP_LIMIT:
+            raise ArsrapportError(
+                409,
+                "Du har redan skickat fem frågor för den här rapporten. Svara på kvittot om du vill lägga till något.",
+            )
+        detail = {"via": user.username, "access_code_id": code.id} if code else {}
+        item, _ = inbox.create_upload(
+            None if code else user,
+            herd,
+            message,
+            [],
+            kind="meddelande",
+            ref_data={inbox.HELP: {"year": year, "page": "lanksida" if code else "arsrapport"}},
+            member=code.member_id if code else resolve_own_membership(user),
+            **detail,
+        )
+        _text_receipt(item, access, user)
+    return {"id": item.id}
+
+
+def _text_receipt(item, access, user):
+    """The receipt of a report's text item (#551, #473): "Vi har fått ditt meddelande", as #552's for a case."""
+    import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    purchase_notice.receipt_for(item, 0, access, user, message=True)
 
 
 ADDED_KINDS = {"breeding": "arsrapport.ny_kull", "individual": "arsrapport.ny_kanin"}

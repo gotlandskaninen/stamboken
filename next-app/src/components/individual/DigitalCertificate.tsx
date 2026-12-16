@@ -52,6 +52,7 @@ export function DigitalCertificate({
   const [isPending, startTransition] = useTransition();
   const current = individual.current_certificate;
   const fieldId = useId();
+  const individualId = individual.id;
   // A first certificate the litter's rules refused: stays on the card, unlike a snackbar.
   const [problem, setProblem] = useState<string | null>(null);
   const [askCount, setAskCount] = useState(false);
@@ -280,6 +281,7 @@ export function DigitalCertificate({
       )}
       {/* The test environment writes no certificate files, as it opens none. */}
       {individual.can_issue_certificate &&
+        individualId != null &&
         individual.digital_certificate &&
         !demo && (
           <button
@@ -287,7 +289,7 @@ export function DigitalCertificate({
             className="sb-btn sb-btn-secondary sb-btn-sm"
             onClick={() =>
               run(
-                () => updateCertificate(individual.number!, mode),
+                () => updateCertificate(individual.number!, individualId, mode),
                 "individual.edit.certificateUpdated",
               )
             }
