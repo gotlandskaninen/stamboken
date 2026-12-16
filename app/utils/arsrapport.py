@@ -5205,14 +5205,17 @@ def report_help(herd, round_, access, user, *, text):
         _recheck_access(access, user, herd)
         if access.item is not None:
             raise ArsrapportError(409, "Pappersrapporten skickar inga frågor.")
+        code = access.code
+        sender = (None, code.member_id) if code else (user.id, None)  # create_upload's sender_user and member below
         message = f"Årsrapport {year}, fråga från {page}: {text}"
         sent = list(
-            InboxItem.select(InboxItem.id, InboxItem.state, InboxItem.message).where(
-                InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.HELP: {"year": year}})
-            )
+            InboxItem.select(
+                InboxItem.id, InboxItem.state, InboxItem.message, InboxItem.sender_user, InboxItem.member
+            ).where(InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.HELP: {"year": year}}))
         )
-        for item in sent:  # the same question again, as after an answer lost on the way: its open case, not a second
-            if item.state in inbox.OPEN_STATES and item.message == mask_tokens(message):
+        for item in sent:  # the sender's own question again, as after an answer lost on the way: its open case
+            same = (item.sender_user_id, item.member_id if code else None) == sender
+            if same and item.state in inbox.OPEN_STATES and item.message == mask_tokens(message):
                 return {"id": item.id}
         if len(sent) >= HELP_LIMIT:
             raise ArsrapportError(
@@ -5220,7 +5223,6 @@ def report_help(herd, round_, access, user, *, text):
                 "Du har redan skickat fem frågor för den här rapporten. "
                 "Svara på kvittot, så hamnar det på samma ärende.",
             )
-        code = access.code
         detail = {"via": user.username, "access_code_id": code.id} if code else {}
         item, _ = inbox.create_upload(
             None if code else user,

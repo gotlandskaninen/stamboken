@@ -562,6 +562,23 @@ class TestHelp(LitterApiTest):
         self.assertNotEqual(again, first.id)
         self.assertEqual(len(receipts()), 2)
 
+    def test_the_same_text_from_another_sender_is_their_own_case(self):
+        self.open_link()
+        by_link = self.asked("länksidan")
+        db.Member.update(user=self.owner).where(db.Member.id == self.member.id).execute()
+        db.User.update(email="agare@example.org").where(db.User.id == self.owner.id).execute()
+        self.login("agare@example.org")
+        owners = self.asked("årsrapportsidan")
+        caretaker = self.user("skotare", ("owner", self.h.id))  # another account of the herd: same page, same text
+        db.User.update(email="skotare@example.org").where(db.User.id == caretaker.id).execute()
+        self.login("skotare@example.org")
+        caretakers = self.ask().get_json()["id"]
+        self.assertEqual(len({by_link.id, owners.id, caretakers}), 3)
+        self.assertEqual(db.InboxItem.get_by_id(caretakers).sender_user_id, caretaker.id)
+        self.assertEqual(self.ask().get_json()["id"], caretakers)  # the caretaker's retry: their own case
+        self.assertEqual([(r.recipient_kind, r.recipient_id) for r in receipts()][-1], ("user", caretaker.id))
+        self.assertEqual(len(receipts()), 3)
+
     def test_five_questions_per_report_and_a_fresh_limit_next_year(self):
         self.login("owner")
         for i in range(5):
