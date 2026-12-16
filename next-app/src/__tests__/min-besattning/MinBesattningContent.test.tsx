@@ -2,22 +2,30 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@/i18n";
+import { ApiError } from "@/lib/api";
+import type { DeleteBreedingOptions } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 
 const actions = vi.hoisted(() => ({
   registerBreeding: vi.fn(),
   registerBirth: vi.fn(),
   updateBreeding: vi.fn(),
   confirmLitterCount: vi.fn(),
-  deleteBreeding: vi.fn(),
+  fetchApi: vi.fn(),
+  refresh: vi.fn(),
   showSnackbar: vi.fn(),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
+vi.mock("@/lib/api", async (original) => ({
+  ...(await original<object>()),
+  fetchApi: actions.fetchApi,
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/min-besattning/actions",
-  () => actions,
+  async (original) => ({ ...(await original<object>()), ...actions }),
 );
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh: actions.refresh }),
   useSearchParams: () =>
     new URLSearchParams(window.location.search || "tab=breeding"),
 }));
@@ -37,13 +45,29 @@ vi.mock("@/components/SnackbarProvider", () => ({
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/KullarTab", () => ({
   default: ({
     onLitterSubmit,
+    onDeleteBreeding,
     litterNote,
   }: {
     onLitterSubmit: (d: unknown) => void;
+    onDeleteBreeding: (id: number, options: DeleteBreedingOptions) => void;
     litterNote?: string | null;
   }) => (
     <>
       {litterNote && <p role="alert">{litterNote}</p>}
+      <button
+        onClick={() =>
+          onDeleteBreeding(77, {
+            roster: 2,
+            mating: "keep",
+            born: "2025-06-10",
+          })
+        }
+      >
+        Ta bort kullen
+      </button>
+      <button onClick={() => onDeleteBreeding(77, { onlyOpen: true })}>
+        Ta bort parningen
+      </button>
       <button
         type="button"
         onClick={() =>
@@ -163,6 +187,69 @@ describe("the herd switcher (#398)", () => {
   });
 });
 
+describe("deleting a litter from Kullar och parningar", () => {
+  const remove = (name = "Ta bort kullen") => {
+    render(
+      <MinBesattningContent
+        herd={{ herd: "G9001", individuals: [] }}
+        breedings={[]}
+        herdNumber="G9001"
+        initialTab="breeding"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name }));
+  };
+
+  it("passes the confirmed count and tells the breeder the mating is open again", async () => {
+    remove();
+    expect(actions.fetchApi).toHaveBeenCalledWith(
+      "/v2/breeding/77?roster=2&mating=keep&born=2025-06-10",
+      {
+        expectedMode: "prod",
+        method: "DELETE",
+      },
+    );
+    await vi.waitFor(() =>
+      expect(actions.showSnackbar).toHaveBeenCalledWith(
+        "Kullen är borttagen. Parningen väntar på kull igen.",
+        "success",
+      ),
+    );
+  });
+
+  it("shows the roster_changed detail and reloads the list", async () => {
+    const error =
+      "Kullen har ändrats sedan du fick frågan. Sidan laddas om, titta igen och försök på nytt.";
+    actions.fetchApi.mockRejectedValueOnce(
+      new ApiError({ detail: error, title: "roster_changed", status: 409 }),
+    );
+    remove();
+    await vi.waitFor(() =>
+      expect(actions.showSnackbar).toHaveBeenCalledWith(error, "error"),
+    );
+    expect(actions.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("deletes only an open mating and refreshes when a birth was recorded", async () => {
+    const error = "Kullen har en registrerad födsel och tas inte bort.";
+    actions.fetchApi.mockRejectedValueOnce(
+      new ApiError({ detail: error, title: "has_birth", status: 409 }),
+    );
+    remove("Ta bort parningen");
+    expect(actions.fetchApi).toHaveBeenCalledWith(
+      "/v2/breeding/77?only_open=1",
+      {
+        expectedMode: "prod",
+        method: "DELETE",
+      },
+    );
+    await vi.waitFor(() =>
+      expect(actions.showSnackbar).toHaveBeenCalledWith(error, "error"),
+    );
+    expect(actions.refresh).toHaveBeenCalledOnce();
+  });
+});
+
 describe("+ Ny kull when the birth is refused (#352)", () => {
   it("removes the mating it just created, so it cannot block the real one", async () => {
     actions.registerBreeding.mockResolvedValue({
@@ -173,7 +260,6 @@ describe("+ Ny kull when the birth is refused (#352)", () => {
       success: false,
       error: "Honan har en parning 2025-06-01 inom dräktighetstiden",
     });
-    actions.deleteBreeding.mockResolvedValue({ success: true });
     render(
       <MinBesattningContent
         herd={{ herd: "G9001", individuals: [] }}
@@ -186,7 +272,13 @@ describe("+ Ny kull when the birth is refused (#352)", () => {
       await screen.findByRole("button", { name: "Spara kullen" }),
     );
     await vi.waitFor(() =>
-      expect(actions.deleteBreeding).toHaveBeenCalledWith(77, "prod", true),
+      expect(actions.fetchApi).toHaveBeenCalledWith(
+        "/v2/breeding/77?only_open=1",
+        {
+          expectedMode: "prod",
+          method: "DELETE",
+        },
+      ),
     );
   });
 
@@ -213,7 +305,7 @@ describe("+ Ny kull when the birth is refused (#352)", () => {
     );
     await vi.waitFor(() => expect(actions.registerBirth).toHaveBeenCalled());
     expect(actions.registerBreeding).not.toHaveBeenCalled();
-    expect(actions.deleteBreeding).not.toHaveBeenCalled();
+    expect(actions.fetchApi).not.toHaveBeenCalled();
   });
 });
 

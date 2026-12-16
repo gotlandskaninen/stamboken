@@ -6,8 +6,16 @@ import {
   Box,
   Button,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  FormControlLabel,
   Grid,
   Link as MuiLink,
+  Radio,
+  RadioGroup,
   TextField,
   Tooltip,
   Typography,
@@ -24,11 +32,13 @@ import { useFirstLitter } from "@/components/herd/useFirstLitter";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import {
   checkLitterOrder,
+  type DeleteBreedingOptions,
   getLitterRoster,
   type LitterOrderConflict,
   type RosterBunny,
   renumberLitters,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import type { BreedingRecord } from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning-ui";
 import styles from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning.module.css";
 import { LitterRoster } from "./LitterRoster";
 import { firstOpenKit, isUndecided } from "@/components/herd/rosterRows";
@@ -50,7 +60,10 @@ interface BreedingListProps {
   breedings: any[];
   isLoading: boolean;
   /** true when the breeding was deleted */
-  onDelete?: (breedingId: number) => Promise<boolean>;
+  onDelete?: (
+    breedingId: number,
+    options?: DeleteBreedingOptions,
+  ) => Promise<boolean>;
   isDeletingId?: number | null;
   onRegisterFirst?: () => void;
   onRegisterBirth?: (data: {
@@ -85,6 +98,11 @@ interface BreedingListProps {
 const isoDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+const longDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("sv-SE", {
+    dateStyle: "long",
+  });
+
 /** Pending matings first, then litters grouped by birth year, as expandable cards */
 export function BreedingList({
   breedings,
@@ -104,6 +122,12 @@ export function BreedingList({
   const { showSnackbar } = useSnackbar();
   const env = useMode();
   const [expandedId, setExpandedId] = useState<number | null>(openId ?? null);
+  const [deleteTarget, setDeleteTarget] = useState<BreedingRecord | null>(null);
+  const [keepMating, setKeepMating] = useState(true);
+  const mating = keepMating ? "keep" : "delete";
+  const roster =
+    (deleteTarget?.bunnies_decided ?? 0) +
+    (deleteTarget?.bunnies_undecided ?? 0);
   // A new openId (Back to another to-do's link) opens that card, also while the tab is shown
   const [openedFor, setOpenedFor] = useState(openId);
   // the year whose order is being fetched: its button waits
@@ -377,14 +401,22 @@ export function BreedingList({
   };
 
   // A deleted litter leaves a gap: ask right away whether to close it.
-  const handleDelete = async (b: any) => {
-    if (!onDelete || !(await onDelete(b.id)) || b.litter_number == null) return;
+  const handleDelete = async (
+    b: BreedingRecord,
+    options?: DeleteBreedingOptions,
+  ) => {
+    if (
+      !onDelete ||
+      !(await onDelete(b.id, options)) ||
+      b.litter_number == null
+    )
+      return;
     if (!b.birth_date && !b.breed_date) return;
     // an open mating counts from its date + 30 days, as the server does
     const year = b.birth_date
       ? Number(b.birth_date.substring(0, 4))
       : new Date(
-          new Date(b.breed_date).getTime() + 30 * 86400000,
+          new Date(b.breed_date!).getTime() + 30 * 86400000,
         ).getUTCFullYear();
     if (!year) return;
     await askYear(year, "delete", b.litter_number);
@@ -1134,7 +1166,12 @@ export function BreedingList({
                       style={{ color: "var(--sb-danger)" }}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleDelete(b);
+                        if (isMatingOnly) {
+                          handleDelete(b, { onlyOpen: true });
+                        } else {
+                          setKeepMating(true);
+                          setDeleteTarget(b);
+                        }
                       }}
                       disabled={isDeleting}
                     >
@@ -1301,6 +1338,80 @@ export function BreedingList({
           </div>
         </section>
       ))}
+
+      {deleteTarget?.birth_date && (
+        <Dialog
+          open
+          onClose={() => setDeleteTarget(null)}
+          aria-describedby="delete-litter-question"
+        >
+          <DialogTitle>{t("breeding.deleteLitterTitle")}</DialogTitle>
+          <DialogContent>
+            <DialogContentText id="delete-litter-question">
+              {t("breeding.deleteLitterQuestion", {
+                mother:
+                  deleteTarget.mother_name ||
+                  deleteTarget.mother ||
+                  t("pedigree.unknown"),
+                father:
+                  deleteTarget.father_name ||
+                  deleteTarget.father ||
+                  t("pedigree.unknown"),
+                date: longDate(deleteTarget.birth_date),
+                count: roster,
+              })}
+            </DialogContentText>
+            {deleteTarget.breed_date && (
+              <>
+                <Typography id="delete-litter-mating" sx={{ mt: 2 }}>
+                  {t("breeding.deleteLitterMating", {
+                    date: longDate(deleteTarget.breed_date),
+                  })}
+                </Typography>
+                <RadioGroup
+                  aria-labelledby="delete-litter-mating"
+                  value={mating}
+                  onChange={(_, value) => setKeepMating(value === "keep")}
+                >
+                  <FormControlLabel
+                    value="keep"
+                    control={<Radio />}
+                    label={t("breeding.deleteLitterKeepMating")}
+                  />
+                  <FormControlLabel
+                    value="delete"
+                    control={<Radio />}
+                    label={t("breeding.deleteLitterDeleteMating")}
+                  />
+                </RadioGroup>
+              </>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <button
+              type="button"
+              className="sb-btn sb-btn-ghost"
+              onClick={() => setDeleteTarget(null)}
+            >
+              {t("common.cancel")}
+            </button>
+            <Button
+              variant="contained"
+              color="error"
+              onClick={() => {
+                setDeleteTarget(null);
+                handleDelete(deleteTarget, {
+                  roster,
+                  mating: deleteTarget.breed_date ? mating : undefined,
+                  born: deleteTarget.birth_date,
+                });
+              }}
+            >
+              {t("breeding.deleteLitterConfirm")}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
 
       {/* Registration dialog */}
       {registerTarget != null && herdId && (
