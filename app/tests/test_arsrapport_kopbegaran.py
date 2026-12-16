@@ -359,6 +359,21 @@ class TestConflicts(ReportRequestTest):
         accepted = self.ask(when="2025-05-02")
         self.assertEqual(accepted.status_code, 201, accepted.get_json())
 
+    def test_a_litter_in_another_genebank_leaves_its_herd_unnamed_for_the_link(self):
+        other = db.Herd.create(genebank=self.gotland, herd="M9002", is_active=True)
+        db.Breeding.create(breeding_herd_id=other, mother=self.a, birth_date=date(2025, 5, 2))
+        with db.DATABASE.atomic():  # a litter from before the genebank guard (71→72), in a herd of the other genebank
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            db.Herd.update(genebank=self.mellerud).where(db.Herd.id == other.id).execute()
+        self.open_link()
+        refused = self.ask(when="2025-02-01")
+        self.assertEqual(refused.status_code, 400, refused.get_json())
+        self.assertEqual(
+            refused.get_json()["detail"],
+            f"{self.a.number} fick en kull i en annan besättning den 2 maj 2025. "
+            "Säljdatumet kan tidigast vara 2 maj 2025.",
+        )
+
     def test_approval_rechecks_the_stored_date_against_her_litters(self):
         db.Member.update(email=None).where(db.Member.user == self.seller_user.id).execute()
         self.open_link()

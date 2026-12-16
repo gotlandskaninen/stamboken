@@ -688,7 +688,8 @@ describe("PurchaseDialog, the uploaded photo", () => {
     const thumb = await screen.findByRole("img", {
       name: "Uppladdat: Foto av försäljningsbeviset eller intyget (om du har)",
     });
-    expect(thumb.getAttribute("src")).toBe("blob:thumb");
+    // PhotoThumb sets src in an effect, after the image is in the page
+    await waitFor(() => expect(thumb.getAttribute("src")).toBe("blob:thumb"));
     // a button that says what it does, not the browser's "no file chosen" beside the photo; its text is in the
     // field's name, with the photo it is for
     const field = screen.getByLabelText("Byt foto");

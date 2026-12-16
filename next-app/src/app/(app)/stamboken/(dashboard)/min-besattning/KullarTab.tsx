@@ -6,6 +6,7 @@ import { Alert, Box } from "@mui/material";
 import { LitterRegistrationForm } from "@/components/herd/LitterRegistrationForm";
 import { MatingRegistrationForm } from "@/components/herd/MatingRegistrationForm";
 import { BreedingList } from "@/components/herd/BreedingList";
+import type { DeleteBreedingOptions } from "./actions";
 import { useUser } from "@/lib/user-context";
 import styles from "./min-besattning.module.css";
 
@@ -43,7 +44,10 @@ export interface KullarTabProps {
     breedNotes: string;
     breedingHerd: string;
   }) => Promise<boolean>;
-  onDeleteBreeding: (id: number) => Promise<boolean>;
+  onDeleteBreeding: (
+    id: number,
+    options?: DeleteBreedingOptions,
+  ) => Promise<boolean>;
   onRegisterBirth: (data: {
     breedingId: number;
     date: string;

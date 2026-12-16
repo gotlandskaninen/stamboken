@@ -177,9 +177,26 @@ def _delete_rows(where, *, erasure=False):
 
 
 def _delete_items(where):
-    """_delete_rows in a transaction of its own, the files after the commit; returns how many items went."""
+    """
+    _delete_rows in a transaction of its own, the files after the commit; returns how many items went. An item with a
+    typed-in form whose photo is left (arsrapport.submit sets purge_after on its pages) stays, as one that put
+    something on a rabbit, and loses its other originals and its text: the form's pages keep theirs until the board
+    decides (#306, #568).
+    """
+    form = (
+        (InboxDocument.doc_type == "arsblankett")
+        & InboxDocument.purge_after.is_null(False)
+        & InboxDocument.original_path.is_null(False)
+    )
+    forms = InboxDocument.select(InboxDocument.item).where(form)
     with DB_PROXY.atomic():
-        gone, paths = _delete_rows(where)
+        _lock(InboxItem.select(InboxItem.id).where(where))
+        held = InboxItem.select(InboxItem.id).where(where & InboxItem.id.in_(forms))
+        held = [item_id for (item_id,) in held.tuples()]
+        gone, paths = _delete_rows(where & InboxItem.id.not_in(forms))
+        if held:
+            paths += _null_originals(InboxDocument.item.in_(held) & ~form)
+            _clear_text(held)
     remove_originals(paths)
     return len(gone)
 
@@ -206,11 +223,15 @@ def purge_originals(now):
 
 def purge_due(now):
     """
-    A document's original once its own purge_after has passed, whatever its type and before the months: the
-    yearly report sets it on a form that shows a bank account and a signature, when the form is typed in.
+    A document's original once its own purge_after has passed, before the months. The yearly report sets it on every
+    page of a form when the form is typed in, but a form keeps its photo until the board decides how long (#306, #568).
     """
     with DB_PROXY.atomic():
-        paths = _null_originals((InboxDocument.purge_after < now) & InboxDocument.item.in_(_purgeable()))
+        paths = _null_originals(
+            (InboxDocument.purge_after < now)
+            & (InboxDocument.doc_type != "arsblankett")
+            & InboxDocument.item.in_(_purgeable())
+        )
     return remove_originals(paths)
 
 
@@ -330,10 +351,15 @@ def purge_held(now):
 
 
 def purge_messages(now):
-    """A closed mail, message, sex request (#368) or sale request (#374) without documents 13 months after it closed."""
+    """
+    A closed mail, message, purchase notice (#543), sex request (#368) or sale request (#374) without documents
+    13 months after it closed.
+    """
     no_documents = InboxItem.id.not_in(InboxDocument.select(InboxDocument.item))
     closed = InboxItem.state.in_(inbox.CLOSED_STATES) & (InboxItem.closed_at < now - inbox.months(MESSAGE_MONTHS))
-    kinds = InboxItem.kind.in_(("meddelande", "mail")) | InboxItem.ref_type.in_(tuple(inbox.DECIDED_ELSEWHERE))
+    kinds = InboxItem.kind.in_(("meddelande", "mail")) | InboxItem.ref_type.in_(
+        (*inbox.DECIDED_ELSEWHERE, "kopanmalan")  # a notice's receipt invites a text answer (#543)
+    )
     return _delete_items(kinds & closed & no_documents)
 
 

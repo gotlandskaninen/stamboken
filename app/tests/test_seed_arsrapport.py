@@ -54,12 +54,19 @@ class SeedArsrapportTest(DatabaseTest):
 
     def test_idempotent_and_the_lists_of_the_round(self):
         self.seed("create")
+        other = db.Breeding.create(breeding_herd_id=self.herds[0], birth_date=date(2025, 5, 2))
+        db.Individual.create(origin_herd=self.herds[0], breeding=other, number="G1-2599")
         self.seed()
         first = self.counts()
         self.seed()
         self.assertEqual(self.counts(), first)
 
         herd = lambda code: db.Herd.get(db.Herd.herd == code)  # noqa: E731
+        self.assertIsNone(db.Breeding.get_by_id(other.id).litter_number)
+        empty = db.Breeding.get(
+            db.Breeding.breeding_herd_id == herd("G9002"), db.Breeding.birth_date == date(2025, 5, 2)
+        )
+        self.assertIsNone(empty.litter_number)
         states = Counter(row["state"] for row in arsrapport.report_list(herd("G9001"), 2025))
         self.assertEqual(states, {"att_valja": 12, "via_flytt": 1})
         self.assertEqual(Counter(r["state"] for r in arsrapport.report_list(herd("G9004"), 2025)), {"att_valja": 183})
@@ -82,6 +89,7 @@ class SeedArsrapportTest(DatabaseTest):
             db.Breeding.breeding_herd_id == herd("M9001"), db.Breeding.birth_date == date(2025, 5, 2)
         )
         self.assertEqual((litter.mother.sex, litter.father.sex, litter.litter_size), ("female", "male", 1))
+        self.assertIsNotNone(litter.litter_number)
         on_paper = sorted(i.herd.herd for i in db.InboxItem.select() if i.herd.herd.startswith("M"))
         self.assertEqual(on_paper, ["M9005", "M9006", "M9006", "M9102"])
         uppfodare = db.User.get(db.User.email == "seed-mk-uppfodare@test.local")

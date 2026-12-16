@@ -759,6 +759,30 @@ describe("the lookups", () => {
     fireEvent.click(screen.getByRole("option", { name: /^Född 2025-05-10/ }));
   };
 
+  it.each([
+    ["litter_size", "kullen är full"],
+    ["ceiling", "kullen är full"],
+    ["no_litter_number", "saknar kullnummer"],
+  ])(
+    "disables a litter closed by %s and names the reason",
+    async (reason, label) => {
+      withLitter({ registration_closed: reason });
+      open();
+      type(/^Mor/, "G9001-2411");
+      type(/^Far(?!-)/, "G9001-2412");
+      type(/^Födelsedatum/, "2025-05-10");
+      fireEvent.mouseDown(
+        await screen.findByRole("combobox", { name: "Kull" }),
+      );
+      expect(
+        screen.getByRole("option", {
+          name: `Född 2025-05-10, far G9001-2412, 5 födda (${label})`,
+          selected: false,
+        }),
+      ).toHaveAttribute("aria-disabled", "true");
+    },
+  );
+
   it("Kull follows Mor and comes before everything it fills in (#536)", async () => {
     withLitter({});
     open();

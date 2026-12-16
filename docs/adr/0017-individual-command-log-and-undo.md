@@ -153,6 +153,28 @@ registreringen gjordes.
 * En kanin som registrerats före tillägget, eller i gamla appen
   (`add_individual`), saknar post. Dess registrering går inte att ångra.
 
+## Tillägg 2026-12-15 (#429): ångra en registrering
+
+`UndoRegistration` (`app/utils/registration_undo.py`) släpper kaninen och kullen
+som registreringen gjorde och skriver en rad: `undoes` är första postens
+`operation_id`, `before` den senaste postens `after`, `after` det nya numret
+(gravstensnumret) och kullen som släpptes. Raden har policyrader för
+`ADMIN`, `MANAGER_CURRENT`, `OWNER` och `CARETAKER`, i besättningen där kaninen
+registrerades också efter en försäljning, så att säljaren får veta att kaninen
+är såld. En handläggare (`HANDLAGGARE`) får bara ångra en registrering hon gjort
+själv, från ärendet den kom från.
+
+* Fönstret är `UNDO_WINDOW` från kaninens första post. Genbanksansvarig och admin
+  har ingen gräns men anger ett skäl (`require_reason`).
+* Behörigheten prövas före spärrarna, så den som saknar rätt får 403, eller 404
+  när kaninen inte går att läsa, och får aldrig veta att kaninen är såld.
+* Låsordning: ärendet, kullens besättningsår, kaninen. Posterna, spärrarna och
+  behörigheten läses efter låsen, så den andra av två samtidiga ångra får 409
+  `already_undone`.
+
+**Tillägg 2026-12-15 (#429).** `CorrectRegistration` använder samma spärrar och fönster som ångra och låser båda kullarnas besättningsår tillsammans.
+När en registrering ångras eller rättas blir det frigjorda individnumret ledigt igen, ett undantag från regeln att pensionerade nummer aldrig delas ut på nytt.
+
 ## Mer information
 
 * [ADR-0014: Behörighetsmodell för Stambokens API](0014-authorization-model.md)
@@ -170,3 +192,4 @@ interna dokumentation.
 | 2026-11-14 | Jonas | Tillägg: årsrapportens rätt att makulera och ångra sina egna rader (`Role.RAPPORT`, `report_ops`) |
 | 2026-11-16 | Jonas | Tillägg: rapportkoden som aktör (`CodeActor`, `access_code_id`) |
 | 2026-12-15 | Jonas | Tillägg: registreringsposten (`RegisterRabbit`, #429) |
+| 2026-12-15 | Jonas | Tillägg: ångra en registrering (`UndoRegistration`, #429) |

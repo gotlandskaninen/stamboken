@@ -118,6 +118,10 @@ class TestPedigreeGuard(PedigreeFixture, DatabaseTest):
         # form_to_individual builds add_individual's new animal; update_individual's litter move is
         # MoveToLitter's, checked with the commands below.
         creators = {"form_to_individual"}
+        # delete_empty_litter reopens a mating: its update clears the birth and keeps the parents.
+        reopen = src.split("def delete_empty_litter(", 1)[1].split("\ndef ", 1)[0]
+        self.assertNotRegex(reopen.split("Breeding.update(", 1)[1].split(").where(", 1)[0], r"father|mother")
+        creators.add("delete_empty_litter")
         for chunk in src.split("\ndef ")[1:]:
             name = chunk.split("(", 1)[0]
             if writes.search(chunk):
@@ -130,7 +134,8 @@ class TestPedigreeGuard(PedigreeFixture, DatabaseTest):
         # Other files whose hits are not parentage changes: database.py (migration backfills of
         # updated_at/litter_number), individual_number_v2.py (Breeding.update of litter_number),
         # pedigree_guard.py (a read-only join in the ancestor query), cli/breeding.py (a read-only
-        # join in check-collisions).
+        # join in check-collisions), registration_undo.py (releasing a rabbit only removes its
+        # parentage, a litter gets back dates and counts, and a rabbit that is a parent is refused).
         allowed = {
             "data_access.py",
             "individual_commands.py",
@@ -138,6 +143,7 @@ class TestPedigreeGuard(PedigreeFixture, DatabaseTest):
             "individual_number_v2.py",
             "pedigree_guard.py",
             "cli/breeding.py",
+            "registration_undo.py",
         }
         app_dir = Path(da.__file__).parents[1]
         offenders = sorted(

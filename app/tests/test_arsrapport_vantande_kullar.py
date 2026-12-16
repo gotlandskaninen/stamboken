@@ -244,6 +244,17 @@ class TestPendingLitters(ReportRequestTest):
                 self.assertEqual(refused.status_code, 422, refused.get_json())
                 self.assertIn(text, refused.get_json()["detail"])
 
+    def test_conflicting_litter_in_another_genebank_leaves_its_herd_unnamed(self):
+        other = db.Herd.create(genebank=self.gotland, herd="M9004")
+        db.Breeding.create(breeding_herd_id=other, mother=self.a, birth_date=date(2025, 6, 10))
+        with db.DATABASE.atomic():  # a litter from before the genebank guard (71→72), in a herd of the other genebank
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            db.Herd.update(genebank=self.mellerud).where(db.Herd.id == other.id).execute()
+        refused = self.add(birth_date="2025-06-30")
+        self.assertEqual(refused.status_code, 422, refused.get_json())
+        self.assertIn("Honan har en kull som föddes 2025-06-10 i en annan besättning.", refused.get_json()["detail"])
+        self.assertNotIn("M9004", refused.get_json()["detail"])
+
     def test_waiting_mother_still_requires_valid_father_year_and_counts(self):
         for fields, detail in (
             ({"father_id": self.a.id}, "föräldr"),
@@ -411,7 +422,7 @@ class TestPendingLitters(ReportRequestTest):
             [(_, _, body)] = self.mails("arsrapport.kop_godkant")
             return body
 
-        note = "Du har en kull efter Kanel som väntar. Klicka Slutför kullen i rapporten innan du skickar den igen."
+        note = "Du har en kull efter Kanel som väntar. Tryck Slutför kullen i rapporten innan du skickar den igen."
         self.assertIn(note, message())
         # Older queued messages identify the approved proposal. The buyer's report determines the waiting litters.
         seller_report = self.reported(self.seller)

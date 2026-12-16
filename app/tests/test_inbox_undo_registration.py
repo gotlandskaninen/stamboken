@@ -1,0 +1,350 @@
+"""Undo, correct and preview a registration through its original inbox document (#429)."""
+
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+import utils.database as db
+from utils import inbox
+
+from tests.inbox_fixtures import QUALITY, encoded, photo
+from tests.test_inbox_grant import NEW_RABBIT, GrantTest
+from tests.test_renumber_assets import FakeS3
+
+
+class TestInboxRegistration(GrantTest):
+    def setUp(self):
+        super().setUp()
+        self.login("hjalp")
+
+    def registered(self, *, count=1, **fields):
+        item = self.item(documents=count)
+        inbox.take(item, self.helper, over=False)
+        doc = item.documents.order_by(db.InboxDocument.id).first()
+        original = Path(self.stored(doc))
+        original.parent.mkdir(parents=True, exist_ok=True)
+        original.write_bytes(encoded(photo()))
+        body = {**NEW_RABBIT, **fields}
+        response = self.save(item, doc, **body)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        rabbit = db.Individual.get_by_id(response.get_json()["individual"]["id"])
+        return item, doc, rabbit
+
+    def act(self, item, doc, verb, **body):
+        return self.client.post(f"/api/inkorg/{item.id}/dokument/{doc.id}/{verb}", json=body)
+
+    def shown(self, item, doc):
+        response = self.client.get(f"/api/v2/inkorg/{item.id}")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        saved = next(d for d in response.get_json()["documents"] if d["id"] == doc.id)
+        return saved["registration"]["values"]
+
+    def mask(self, item, doc):
+        original = Path(self.stored(doc))
+        original.parent.mkdir(parents=True, exist_ok=True)
+        original.write_bytes(encoded(photo()))
+        response = self.post(
+            f"/{item.id}/dokument/{doc.id}/maskning",
+            rotation=0,
+            mask_rects=[],
+            no_personal_data=True,
+            matches_registry=True,
+        )
+        self.assertEqual(response.status_code, 200, response.get_json())
+
+    def test_handler_previews_a_full_litter_then_corrects_and_undoes_from_the_closed_item(self):
+        item, doc, rabbit = self.registered(litter_size=1, litter_size6w=1)
+        self.mask(item, doc)
+        self.assertEqual(self.reload(item).state, "klar")
+        self.assertFalse(self.helper.owns_herd_of(rabbit.origin_herd))
+        shown = self.shown(item, doc)
+        body = {"individual_id": rabbit.id, "shown": shown, "values": {**shown, "sex": "male"}}
+        events = item.events.count()
+        trial = self.act(item, doc, "provratta", **body)
+        self.assertEqual(trial.status_code, 200, trial.get_json())
+        self.assertFalse(trial.get_json()["refused"], trial.get_json())
+        self.assertTrue(trial.get_json()["plan"])
+        self.assertEqual((self.reload(item).state, item.events.count()), ("klar", events))
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).sex, "female")
+        self.assertIsNotNone(db.InboxDocument.get_by_id(doc.id).verified_at)
+        saved = self.act(item, doc, "ratta", **body)
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).sex, "male")
+        self.assertIsNone(db.InboxDocument.get_by_id(doc.id).verified_at)
+        self.assertEqual(self.reload(item).state, "klar")
+        changes = [e.detail["to"] for e in item.events.order_by(db.InboxEvent.id) if e.kind == "lage"]
+        self.assertEqual(changes[-2:], ["tagen", "klar"])
+        result = self.act(item, doc, "angra", individual_id=rabbit.id, number=rabbit.number)
+        self.assertEqual(result.status_code, 200, result.get_json())
+        self.assertTrue(result.get_json()["litter_deleted"])
+        self.assertFalse(db.Breeding.select().where(db.Breeding.id == rabbit.breeding_id).exists())
+        self.assertEqual((self.reload(item).state, self.reload(item).assigned_to_id), ("tagen", self.helper.id))
+        document = db.InboxDocument.get_by_id(doc.id)
+        self.assertEqual((document.individual_id, document.done_at, document.public_path), (None, None, None))
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "registrering_angrad").count(), 1)
+        for command in ("CorrectRegistration", "UndoRegistration"):
+            operation = db.IndividualCommand.get(individual=rabbit.id, command=command)
+            trace = db.InboxOperation.get(operation_id=operation.operation_id)
+            self.assertEqual((trace.document_id, trace.user_id), (doc.id, self.helper.id))
+
+    def test_undo_preserves_the_only_copy_after_the_original_was_erased(self):
+        item, doc, rabbit = self.registered()
+        self.mask(item, doc)
+        self.login("man")
+        erased = self.post(f"/{item.id}/dokument/{doc.id}/radera-original")
+        self.assertEqual(erased.status_code, 200, erased.get_json())
+        self.login("hjalp")
+        document = db.InboxDocument.get_by_id(doc.id)
+        copy = Path(inbox.private_path(document.public_path))
+        contents = copy.read_bytes()
+        events = item.events.count()
+        refused = self.act(item, doc, "angra", individual_id=rabbit.id, number=rabbit.number)
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        self.assertEqual(self.reload(item).state, "klar")
+        self.assertEqual(item.events.count(), events)
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).number, rabbit.number)
+        saved = db.InboxDocument.get_by_id(doc.id)
+        self.assertEqual(
+            (saved.individual_id, saved.public_path, saved.done_at), (rabbit.id, document.public_path, document.done_at)
+        )
+        self.assertEqual(copy.read_bytes(), contents)
+
+    def test_second_document_waits_while_the_first_is_corrected_and_can_be_registered_again(self):
+        item, doc, rabbit = self.registered(count=2)
+        self.mask(item, doc)
+        shown = self.shown(item, doc)
+        result = self.act(item, doc, "ratta", individual_id=rabbit.id, shown=shown, values={**shown, "name": "Ny"})
+        self.assertEqual(result.status_code, 200, result.get_json())
+        self.assertEqual(self.reload(item).state, "tagen")
+        undone = self.act(item, doc, "angra", individual_id=rabbit.id, number=rabbit.number)
+        self.assertEqual(undone.status_code, 200, undone.get_json())
+        again = self.save(item, doc, **NEW_RABBIT)
+        self.assertEqual(again.status_code, 201, again.get_json())
+        self.assertNotEqual(again.get_json()["individual"]["id"], rabbit.id)
+        self.assertFalse(again.get_json()["document"]["has_copy"])
+        stale = self.act(item, doc, "angra", individual_id=rabbit.id, number=rabbit.number)
+        self.assertEqual(stale.status_code, 409, stale.get_json())
+        self.assertEqual(self.reload(item).state, "tagen")
+
+    def test_masking_compares_the_rabbit_shown_before_the_document_was_reused(self):
+        item, doc, first = self.registered()
+        path = f"/{item.id}/dokument/{doc.id}/maskning"
+        mask = {"rotation": 0, "mask_rects": [], "no_personal_data": True, "matches_registry": True}
+        undone = self.act(item, doc, "angra", individual_id=first.id, number=first.number)
+        self.assertEqual(undone.status_code, 200, undone.get_json())
+        again = self.save(item, doc, **NEW_RABBIT)
+        self.assertEqual(again.status_code, 201, again.get_json())
+        second = again.get_json()["individual"]
+        self.assertEqual(second["number"], first.number)
+        self.assertNotEqual(second["id"], first.id)
+        self.assertNotIn("seen_correction", again.get_json()["document"])
+
+        for stale in ({"seen_individual_id": first.id}, {}):
+            refused = self.post(path, **mask, **stale)
+            self.assertEqual(refused.status_code, 409, refused.get_json())
+            saved = db.InboxDocument.get_by_id(doc.id)
+            self.assertEqual((saved.individual_id, saved.verified_at, saved.done_at), (second["id"], None, None))
+        detail = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["documents"][0]
+        fresh = self.post(path, **mask, seen_individual_id=detail["individual_id"])
+        self.assertEqual(fresh.status_code, 200, fresh.get_json())
+        self.assertIsNotNone(db.InboxDocument.get_by_id(doc.id).verified_at)
+
+    def test_manager_who_also_helps_must_give_a_reason_for_both_document_commands(self):
+        self.helper.add_role("manager", self.genebanks[0].id)
+        item, doc, rabbit = self.registered()
+        self.assertFalse(self.helper.owns_herd_of(rabbit.origin_herd))
+        shown = self.shown(item, doc)
+        for verb, command, reason, body in (
+            ("ratta", "CorrectRegistration", "Fel namn", {"shown": shown, "values": {**shown, "name": "Ny"}}),
+            ("angra", "UndoRegistration", "Fel kanin", {"number": rabbit.number}),
+        ):
+            refused = self.act(item, doc, verb, individual_id=rabbit.id, **body)
+            self.assertEqual(refused.status_code, 400, refused.get_json())
+            self.assertEqual(refused.get_json()["detail"], "Ange en anledning.")
+            accepted = self.act(item, doc, verb, individual_id=rabbit.id, reason=reason, **body)
+            self.assertEqual(accepted.status_code, 200, accepted.get_json())
+            recorded = db.IndividualCommand.get(individual=rabbit, command=command)
+            self.assertEqual((recorded.actor_id, recorded.reason), (self.helper.id, reason))
+
+    def test_a_taken_over_item_and_another_handlers_registration_are_refused(self):
+        item, doc, rabbit = self.registered()
+        shown = self.shown(item, doc)
+        h2 = self.user("h2", ("helper", self.genebanks[0].id))
+        db.User.update(v2_prod_access=True).where(db.User.id == h2.id).execute()
+        inbox.take(self.reload(item), h2, over=True)
+        self.login("h2")
+        self.mask(item, doc)
+        for handler in ("hjalp", "h2"):
+            self.login(handler)
+            events = item.events.count()
+            for verb, body in (("angra", {"number": rabbit.number}), ("ratta", {"shown": shown, "values": shown})):
+                response = self.act(item, doc, verb, individual_id=rabbit.id, **body)
+                self.assertEqual(response.status_code, 403, response.get_json())
+            self.assertEqual((self.reload(item).state, self.reload(item).assigned_to_id), ("klar", h2.id))
+            self.assertEqual(item.events.count(), events)
+
+    def test_handler_window_runs_from_first_registration(self):
+        item, doc, rabbit = self.registered()
+        shown = self.shown(item, doc)
+        db.IndividualCommand.update(created_at=datetime.now(timezone.utc) - timedelta(days=8)).where(
+            db.IndividualCommand.individual == rabbit.id, db.IndividualCommand.command == "RegisterRabbit"
+        ).execute()
+        for verb, body in (("angra", {"number": rabbit.number}), ("ratta", {"shown": shown, "values": shown})):
+            response = self.act(item, doc, verb, individual_id=rabbit.id, **body)
+            self.assertEqual(response.status_code, 403, response.get_json())
+            self.assertEqual(response.get_json()["title"], "window_closed")
+        self.assertFalse(db.Individual.get_by_id(rabbit.id).voided)
+
+    def test_a_second_document_of_the_same_rabbit_cannot_change_its_registration(self):
+        item, doc, rabbit = self.registered(count=2)
+        other = item.documents.where(db.InboxDocument.id != doc.id).get()
+        linked = self.save(
+            item,
+            other,
+            action="pappersintyg",
+            individual=rabbit.number,
+            paper_number=rabbit.number,
+            paper_certificate=rabbit.certificate,
+        )
+        self.assertEqual(linked.status_code, 200, linked.get_json())
+        shown = self.shown(item, doc)
+        events = item.events.count()
+        for verb in ("angra", "ratta", "provratta"):
+            result = self.act(
+                item,
+                other,
+                verb,
+                individual_id=rabbit.id,
+                number=rabbit.number,
+                shown=shown,
+                values={**shown, "sex": "male"},
+            )
+            if verb == "provratta":
+                self.assertEqual(result.status_code, 200, result.get_json())
+                self.assertTrue(result.get_json()["refused"])
+            else:
+                self.assertEqual(result.status_code, 403, result.get_json())
+        self.assertEqual(item.events.count(), events)
+        self.assertEqual(self.reload(item).state, "tagen")
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).sex, "female")
+
+    def test_paper_count_mismatch_rolls_back_trial_and_save(self):
+        item, doc, rabbit = self.registered()
+        self.mask(item, doc)
+        target = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2025, 8, 1), litter_number=2, litter_size=5, litter_size6w=5
+        )
+        shown = self.shown(item, doc)
+        body = {
+            "individual_id": rabbit.id,
+            "shown": shown,
+            "values": {**shown, "breeding_id": target.id, "paper_number": "G1-2521"},
+        }
+        for verb, expected in (("provratta", 200), ("ratta", 400)):
+            response = self.act(item, doc, verb, **body)
+            self.assertEqual(response.status_code, expected, response.get_json())
+            answer = response.get_json()
+            detail = answer["problem"]["detail"] if verb == "provratta" else answer["detail"]
+            self.assertEqual(detail, "Kullen har 5 levande efter 6 veckor i Stamboken.")
+            self.assertEqual(self.reload(item).state, "klar")
+            self.assertEqual(db.Individual.get_by_id(rabbit.id).breeding_id, rabbit.breeding_id)
+            self.assertIsNotNone(db.InboxDocument.get_by_id(doc.id).verified_at)
+
+    def test_corrected_transcription_applies_only_to_the_document_read_again(self):
+        item, doc, rabbit = self.registered(count=2)
+        other = item.documents.where(db.InboxDocument.id != doc.id).get()
+        linked = self.save(
+            item,
+            other,
+            action="pappersintyg",
+            individual=rabbit.number,
+            paper_number=rabbit.number,
+            paper_certificate=rabbit.certificate,
+        )
+        self.assertEqual(linked.status_code, 200, linked.get_json())
+        self.mask(item, doc)
+        shown = self.shown(item, doc)
+        saved = self.act(
+            item,
+            doc,
+            "ratta",
+            individual_id=rabbit.id,
+            shown=shown,
+            values={**shown, "paper_certificate": "SC-2", "sex": "male"},
+        )
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        corrected = db.InboxDocument.get_by_id(doc.id)
+        self.assertEqual((corrected.saved_certificate, corrected.verified_at), ("SC-2", None))
+        self.assertEqual(db.InboxDocument.get_by_id(other.id).saved_certificate, rabbit.certificate)
+        body = {"rotation": 0, "mask_rects": [], "no_personal_data": True, "matches_registry": True}
+        path = f"/{item.id}/dokument/{doc.id}/maskning"
+        stale = self.post(path, **body)
+        self.assertEqual(stale.status_code, 409, stale.get_json())
+        fresh = self.post(path, **body, seen_correction=saved.get_json()["document"]["seen_correction"])
+        self.assertEqual(fresh.status_code, 200, fresh.get_json())
+
+    def test_herd_undo_notes_the_source_and_all_three_photo_states(self):
+        source, doc, rabbit = self.registered()
+        self.mask(source, doc)
+        photos = []
+        for state in ("unchecked", "checked", "done"):
+            item = self.item()
+            item.kind, item.ref_type, item.ref_id = "kontroll", "individual", rabbit.id
+            item.save()
+            inbox.take(item, self.helper, over=False)
+            d = item.documents.get()
+            inbox.saved(item, d, self.helper, rabbit, "ny_kanin", rabbit.number)
+            self.assertEqual(d.quality, QUALITY)
+            if state != "unchecked":
+                inbox.check_report_photo(item, d, self.helper, "stammer")
+            if state == "done":
+                self.mask(item, d)
+            photos.append((item, d, self.reload(item).state))
+        self.login("owner")
+        result = self.client.post(f"/api/v2/individual/{rabbit.id}/undo-registration", json={"number": rabbit.number})
+        self.assertEqual(result.status_code, 200, result.get_json())
+        for item, document, state in [(source, doc, "klar"), *photos]:
+            self.assertEqual(self.reload(item).state, state)
+            self.assertEqual(db.InboxDocument.get_by_id(document.id).individual_id, rabbit.id)
+            events = item.events.where(db.InboxEvent.kind == "registrering_angrad")
+            self.assertEqual([(e.user_id, e.detail) for e in events], [(self.owner.id, {"individual": rabbit.id})])
+            self.assertEqual(inbox.report_checks([item.id]), {})
+
+    def test_revoked_digital_number_is_refused_even_on_an_unmarked_document(self):
+        item, doc, rabbit = self.registered()
+        db.Individual.update(digital_certificate=9001, certificate=None).where(db.Individual.id == rabbit.id).execute()
+        with patch("utils.s3.get_s3_client", return_value=FakeS3({})):
+            undone = self.act(item, doc, "angra", individual_id=rabbit.id, number=rabbit.number)
+        self.assertEqual(undone.status_code, 200, undone.get_json())
+        self.assertIsNone(db.InboxDocument.get_by_id(doc.id).cert_format)
+        body = {**NEW_RABBIT, "paper_certificate": "009 001"}
+        for action in ("ny_kanin", "pappersintyg"):
+            refused = self.save(item, doc, **{**body, "action": action})
+            self.assertEqual(refused.status_code, 409, refused.get_json())
+            self.assertIn("Intyget är återkallat", refused.get_json()["detail"])
+            self.assertNotIn("VOID-", refused.get_json()["detail"])
+        check = self.post(f"/{item.id}/dokument/{doc.id}/avstamning", mode="ny_kanin", **body)
+        self.assertEqual(check.status_code, 200, check.get_json())
+        self.assertNotIn("VOID-", str(check.get_json()))
+        self.assertTrue(any("Intyget är återkallat" in c["text"] for c in check.get_json()["checks"]))
+        self.assertIsNone(db.InboxDocument.get_by_id(doc.id).individual_id)
+        next_item, next_doc, other = self.registered()
+        shown = self.shown(next_item, next_doc)
+        for verb in ("provratta", "ratta"):
+            result = self.act(
+                next_item,
+                next_doc,
+                verb,
+                individual_id=other.id,
+                shown=shown,
+                values={**shown, "paper_certificate": body["paper_certificate"]},
+            )
+            if verb == "provratta":
+                self.assertEqual(result.status_code, 200, result.get_json())
+                self.assertTrue(result.get_json()["refused"])
+                detail = result.get_json()["problem"]["detail"]
+            else:
+                self.assertEqual(result.status_code, 409, result.get_json())
+                detail = result.get_json()["detail"]
+            self.assertIn("Intyget är återkallat", detail)
+        self.assertEqual(db.Individual.get_by_id(other.id).certificate, other.certificate)

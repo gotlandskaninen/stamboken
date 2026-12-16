@@ -56,9 +56,13 @@ async function compressImage(
 
 interface PhotoUploadProps {
   individualNumber: string;
+  individualId: number;
 }
 
-export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
+export function PhotoUpload({
+  individualNumber,
+  individualId,
+}: PhotoUploadProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -70,14 +74,18 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
   // Retry pending uploads on mount and when connectivity restores
   useEffect(() => {
     const drainQueue = () => {
-      retryPendingUploads(env, async (number, blob) => {
-        const formData = new FormData();
-        formData.append("file", blob, `${number}.jpg`);
-        const result = await uploadPhoto(number, formData, env);
-        if (!result.success) {
-          throw new Error(result.error);
-        }
-      }).catch(() => {
+      retryPendingUploads(
+        env,
+        async (number, blob, queuedId) => {
+          const formData = new FormData();
+          formData.append("file", blob, `${number}.jpg`);
+          const result = await uploadPhoto(number, formData, env, queuedId);
+          if (!result.success) {
+            throw new Error(result.error);
+          }
+        },
+        () => setError(t("upload.selectAgain")),
+      ).catch(() => {
         // Silently ignore retry failures — items stay in queue
       });
     };
@@ -87,7 +95,7 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
 
     window.addEventListener("online", drainQueue);
     return () => window.removeEventListener("online", drainQueue);
-  }, [env]);
+  }, [env, t]);
 
   // Revoke object URL on unmount to prevent memory leaks
   useEffect(() => {
@@ -134,7 +142,12 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
         const compressed = await compressImage(croppedBlob);
         const formData = new FormData();
         formData.append("file", compressed, `${individualNumber}.jpg`);
-        const result = await uploadPhoto(individualNumber, formData, env);
+        const result = await uploadPhoto(
+          individualNumber,
+          formData,
+          env,
+          individualId,
+        );
 
         if (result.success) {
           showSnackbar(t("upload.success"), "success");
@@ -143,7 +156,12 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
           await removePendingUpload(env, individualNumber);
         } else if (result.error === "network_error") {
           try {
-            await savePendingUpload(individualNumber, compressed, env);
+            await savePendingUpload(
+              individualNumber,
+              compressed,
+              env,
+              individualId,
+            );
             setError(
               "Nätverksfel — fotot sparas och laddas upp automatiskt senare",
             );
@@ -151,7 +169,11 @@ export function PhotoUpload({ individualNumber }: PhotoUploadProps) {
             setError("Nätverksfel — kunde inte spara för senare uppladdning");
           }
         } else {
-          setError(result.error ?? "Uppladdningen misslyckades");
+          setError(
+            result.error === "missing_individual_id"
+              ? t("upload.selectAgain")
+              : (result.error ?? "Uppladdningen misslyckades"),
+          );
         }
       } catch {
         setError("Uppladdningen misslyckades");

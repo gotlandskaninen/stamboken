@@ -6,10 +6,12 @@ and require app/certs/key.pem + app/certs/ca.pem in the test container.
 """
 
 import os
+import tempfile
 import unittest
 import uuid
 from contextlib import contextmanager
 from datetime import date, datetime
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
@@ -24,6 +26,8 @@ from utils.cert_service_v2 import ATTESTER_NAME_MISSING
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
 from tests.test_endpoints import FlaskTest
+from tests.test_renumber_assets import FakeS3
+from tests.test_uploads import _make_jpeg
 
 
 class CertV2Mixin:
@@ -1440,6 +1444,113 @@ class TestCertificateV2Verify(CertV2Mixin, FlaskTest):
             self.assertTrue(data["verified"])
 
 
+class TestRegistrationCertificatePages(CertV2Mixin, FlaskTest):
+    def setUp(self):
+        super().setUp()
+        self._start_mock_aws()
+        self.enterContext(patch("utils.s3.get_s3_client", return_value=FakeS3({})))
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, {"UPLOAD_FOLDER": str(self.folder)}))
+        self.app.post("/api/login", json={"username": self.owner.email, "password": "pass"})
+
+    def _register(self, name):
+        response = self.app.post(
+            "/api/v2/individual",
+            json={
+                "mother": "G1-2111",
+                "father": "G2-2011",
+                "birth_date": "2025-05-10",
+                "litter_size": 5,
+                "litter_size6w": 4,
+                "sex": "female",
+                "color": "bleighe",
+                "certificate_type": "digital",
+                "name": name,
+            },
+        )
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertIsNone(response.get_json()["certificate_error"])
+        return db.Individual.get_by_id(response.get_json()["individual"]["id"])
+
+    def _undo(self, rabbit):
+        response = self.app.post(f"/api/v2/individual/{rabbit.id}/undo-registration", json={"number": rabbit.number})
+        self.assertEqual(response.status_code, 200, response.get_json())
+
+    def _verify(self, cert):
+        response = self.app.get(f"/api/v2/certificates/verify/{cert.verification_token}")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()
+
+    def test_correct_then_undo_revokes_every_qr_code_and_hides_the_rabbit(self):
+        rabbit = self._register("Första")
+        original = certificates.current_row(rabbit)
+        url = f"/api/v2/individual/{rabbit.id}"
+        shown = self.app.get(f"{url}/registration").get_json()["values"]
+        response = self.app.post(
+            f"{url}/correct-registration", json={"shown": shown, "values": {**shown, "name": "Ny"}}
+        )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        corrected = certificates.current_row(rabbit)
+        self.assertNotEqual(original.id, corrected.id)
+        old, new = self._verify(original), self._verify(corrected)
+        self.assertTrue(new["is_current"])
+        self.assertIsNone(new["revoked_at"])
+        self.assertFalse(old["is_current"])
+        self.assertIsNone(old["revoked_at"])
+        self.assertEqual((old["replaced_by_date"], old["individual_name"]), (new["issued_at"], "Ny"))
+
+        self._undo(rabbit)
+        revoked_at = db.Individual.get_by_id(rabbit.id).voided_at.isoformat()
+        for cert in (original, corrected):
+            with self.subTest(token=str(cert.verification_token)):
+                result = self._verify(cert)
+                self.assertEqual(result["revoked_at"], revoked_at)
+                self.assertFalse(result["is_current"])
+                self.assertIsNone(result["individual_number"])
+                self.assertIsNone(result["individual_name"])
+                self.assertIsNone(result["replaced_by_date"])
+
+    def test_a_reused_number_refuses_the_old_tabs_reissue_and_photo(self):
+        original = self._register("Första")
+        self._undo(original)
+        replacement = self._register("Andra")
+        self.assertEqual(original.number, replacement.number)
+        self.assertNotEqual(original.id, replacement.id)
+        cert = certificates.current_row(replacement)
+        url = f"/api/v2/upload/photo/{replacement.number}"
+        saved = self.app.post(url, data={"individual_id": replacement.id, "file": (_make_jpeg(), "kanin.jpg")})
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        photos = [self.folder / "kaniner" / (replacement.number + suffix) for suffix in (".jpg", "_thumb.jpg")]
+        before = [path.read_bytes() for path in photos]
+
+        stale = {"individual_id": original.id}
+        reissue = self.app.patch(f"/api/v2/certificates/update/{original.number}", json=stale)
+        upload = self.app.post(url, data={**stale, "file": (_make_jpeg(30, 50), "gammal.jpg")})
+        for response in (reissue, upload):
+            self.assertEqual(response.status_code, 409, response.get_json())
+            self.assertEqual(response.mimetype, "application/problem+json")
+            self.assertEqual(response.get_json()["detail"], "Numret hör nu till en annan kanin. Ladda om sidan.")
+        self.assertEqual(before, [path.read_bytes() for path in photos])
+        self.assertEqual(certificates.current_row(replacement).id, cert.id)
+
+    def test_a_photo_racing_a_renumber_refuses_the_pages_old_number(self):
+        rabbit = self.individuals[3]
+        lock_individuals = db.lock_individuals
+
+        def lock_after_renumber(ids):
+            db.Individual.update(number="G1-2119").where(db.Individual.id == rabbit.id).execute()
+            return lock_individuals(ids)
+
+        with patch.object(db, "lock_individuals", side_effect=lock_after_renumber):
+            response = self.app.post(
+                f"/api/v2/upload/photo/{rabbit.number}",
+                data={"individual_id": rabbit.id, "file": (_make_jpeg(), "kanin.jpg")},
+            )
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], "Numret hör nu till en annan kanin. Ladda om sidan.")
+        self.assertEqual(list((self.folder / "kaniner").iterdir()), [])
+
+
 class TestCertificateV2Authorization(CertV2Mixin, FlaskTest):
     """Tests for certificate authorization — origin_herd based."""
 
@@ -1895,6 +2006,19 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         with self._committed_before_the_lock(individual.id, number="G1-2119"):
             response = self._request(self.owner, "post", url, {"id": individual.id})
         self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertIsNone(db.Individual.get_by_id(individual.id).digital_certificate)
+
+    def test_a_reissue_racing_undo_reports_the_stale_number(self):
+        individual = self.individuals[0]
+        with self._committed_before_the_lock(individual.id, number=f"VOID-{individual.id}", voided=True):
+            response = self._request(
+                self.owner,
+                "patch",
+                f"/api/v2/certificates/update/{individual.number}",
+                {"individual_id": individual.id},
+            )
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], "Numret hör nu till en annan kanin. Ladda om sidan.")
         self.assertIsNone(db.Individual.get_by_id(individual.id).digital_certificate)
 
     def test_editor_issuance_keeps_a_renumber(self):

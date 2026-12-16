@@ -85,7 +85,8 @@ import {
 } from "./AddRabbit";
 import { uploadPhoto } from "./rabbitActions";
 import { LinkApiBase } from "../../../rapport/apiBase";
-import { reportError } from "./reportError";
+import { ReportHelp, reportError } from "./reportError";
+import { HelpDialog } from "./HelpDialog";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 import { VoidHerdTrackingDialog } from "@/components/individual/VoidHerdTrackingDialog";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
@@ -114,6 +115,7 @@ export type ReportActions = Pick<
       | "getFathers"
       | "getMothers"
       | "reportMissingParent"
+      | "askForHelp" // "Få hjälp" (#473), not on paper
       | "dryRunCompletion" // the focused page for the rabbits a paper form left out
       | "submitCompletion"
       | "sellNow"
@@ -362,18 +364,7 @@ const refusalField: Record<string, string> = {
   epost_kan_inte_anvandas: "paper-email",
 };
 
-export function ReportForm({
-  view,
-  actions,
-  contactSlot,
-  link,
-  loginTip,
-  stickyTop = 56,
-  post,
-  env,
-  paper,
-  accountOffer,
-}: {
+type ReportFormProps = {
   view: ReportView;
   actions: ReportActions;
   contactSlot?: React.ReactNode;
@@ -389,7 +380,45 @@ export function ReportForm({
   env: Mode;
   // The link's receipt offers an account through code login, where that is on (5.1).
   accountOffer?: boolean;
-}) {
+};
+
+// "Få hjälp" (#473): the member's question to the genebank's manager, from the link and from the logged-in page
+// alike; not from paper nor for the genebank's own editors. On the link page the errors point to it too.
+export function ReportForm(props: ReportFormProps) {
+  const { view, actions, link, paper, env } = props;
+  const [asking, setAsking] = React.useState(false);
+  const openHelp = React.useCallback(() => setAsking(true), []);
+  const ask = actions.askForHelp;
+  const canAsk =
+    !!ask && !paper && view.access !== "manager" && view.access !== "admin";
+  return (
+    <ReportHelp.Provider value={link && canAsk ? openHelp : null}>
+      <ReportFormBody {...props} onHelp={canAsk ? openHelp : undefined} />
+      {canAsk && (
+        <HelpDialog
+          open={asking}
+          link={!!link}
+          send={(text) => ask(view.herd.herd, view.year, { text }, env)}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </ReportHelp.Provider>
+  );
+}
+
+function ReportFormBody({
+  view,
+  actions,
+  contactSlot,
+  link,
+  loginTip,
+  stickyTop = 56,
+  post,
+  env,
+  paper,
+  accountOffer,
+  onHelp,
+}: ReportFormProps & { onHelp?: () => void }) {
   const router = useRouter();
   const { herd, year, round } = view;
   const searchPurchaseRabbits = React.useCallback(
@@ -430,6 +459,11 @@ export function ReportForm({
   // Paper over a report, or after the last day: Skicka needs a reason (D11).
   const late = !!round.end_date && todayStockholm() > round.end_date;
   const needReason = isPaper && (!!view.report || late);
+  // An editor may open the form before the round does, but Skicka refuses until then.
+  const canSendFirst =
+    !view.report &&
+    (round.open ||
+      (canEdit && !!round.start_date && round.start_date <= todayStockholm()));
   const canLitter =
     canEdit &&
     !!actions.addLitter &&
@@ -1723,10 +1757,18 @@ export function ReportForm({
             : status.kind === "conflict"
               ? "Ändrad på en annan enhet"
               : null;
-  const deadline = round.deadline
+  const deadline: StatusKind | null = round.deadline
     ? round.deadline < todayStockholm()
-      ? ({ kind: "late", deadline: fmtDate(round.deadline) } as const)
-      : ({ kind: "deadline", deadline: fmtDate(round.deadline) } as const)
+      ? { kind: "late", deadline: fmtDate(round.deadline), paper: isPaper }
+      : {
+          kind: "deadline",
+          deadline: fmtDate(round.deadline),
+          paper: isPaper,
+          endDate:
+            canSendFirst && round.end_date
+              ? fmtDate(round.end_date)
+              : undefined,
+        }
     : null;
   const closedText = !view.report && !canEdit;
   const heading = item ? (
@@ -1746,6 +1788,15 @@ export function ReportForm({
         {herd.name ? ` · ${herd.name}` : ""}
       </p>
     </header>
+  );
+  const helpButton = onHelp && (
+    <button
+      type="button"
+      className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
+      onClick={onHelp}
+    >
+      Få hjälp
+    </button>
   );
   const root = {
     "--report-sticky-top": `${stickyTop}px`,
@@ -1840,6 +1891,7 @@ export function ReportForm({
           onWithdraw={withdraw}
           focusOnMount={!!receipt}
         />
+        {helpButton && <div className={styles.actions}>{helpButton}</div>}
       </div>
     );
   }
@@ -2178,6 +2230,7 @@ export function ReportForm({
           saknas.
         </p>
         <p className={styles.lead}>Du kan svara för en kanin i taget.</p>
+        {helpButton && <p className={styles.lead}>{helpButton}</p>}
         {answerSaved && (
           <p role="status">
             Svaret är sparat. Datumet då årsrapporten kom in är oförändrat.
@@ -2333,15 +2386,26 @@ export function ReportForm({
           Rapporterar du åt någon annan? Fortsätt då här utan att logga in.
         </p>
       )}
-      {link && (
-        <p className={styles.lead}>
-          <a
-            href={reportLinkPath(
-              `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/registerutdrag.pdf`,
-            )}
-          >
-            Registerutdraget (PDF)
-          </a>
+      {(link || helpButton) && (
+        <p
+          className={styles.lead}
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "8px 16px",
+          }}
+        >
+          {link && (
+            <a
+              href={reportLinkPath(
+                `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/registerutdrag.pdf`,
+              )}
+            >
+              Registerutdraget (PDF)
+            </a>
+          )}
+          {helpButton}
         </p>
       )}
       {editor && !isPaper && (
@@ -2583,6 +2647,10 @@ export function ReportForm({
                 {showMissingRabbit
                   ? ADD_FROM_CERTIFICATE
                   : "Saknas kaniner? Kontakta genbanksansvarig."}{" "}
+                {canSendFirst &&
+                  (deadline?.kind === "deadline"
+                    ? "Skicka in rapporten i tid ändå. "
+                    : "Skicka in rapporten ändå. ")}
                 Har du inga kaniner kvar? Välj Jag avslutar min besättning.
               </p>
             ) : (
@@ -3369,7 +3437,7 @@ function LitterAction({
       {litter.state === "klar" &&
         canLitter &&
         button("Slutför kullen", () => onFinish(litter), `Slutför ${born}`)}
-      {litter.state === "inaktuell" &&
+      {litter.state !== "klar" &&
         onRemove &&
         button("Ta bort", () => onRemove(litter), `Ta bort ${born}`)}
       {onKit &&

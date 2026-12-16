@@ -51,6 +51,8 @@ Regler för dagligt arbete:
    försäljning som registrerats efter commit eller en preliminär kull ger
    `certificate_error`, inget intyg.
 
+**Tillägg 2026-12-15 (#429).** Vid rättelse återregistrerar `register_rabbit` den frigjorda kaninraden, och anroparen signerar ett digitalt intyg i samma transaktion.
+
 ### Konsekvenser
 
 * Bra, eftersom en regel ändras på ett ställe och gäller alla vägar.

@@ -19,6 +19,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from email.message import EmailMessage
 from email.utils import make_msgid
+from types import SimpleNamespace
 from unittest import mock
 
 import herdbook
@@ -31,6 +32,7 @@ import utils.inbox_gmail as inbox_gmail
 import utils.inbox_purge as purge
 import utils.mail as mail
 import utils.matrikel as matrikel
+import utils.purchase_notice as purchase_notice
 import utils.settings as settings
 from PIL import Image
 from utils.gmail import Gmail, HistoryTooOld
@@ -1000,6 +1002,102 @@ class TestReceiptForAppUpload(GmailTest):
         (event,) = item.events.where(db.InboxEvent.kind == "svar")
         self.assertEqual(event.detail["text"], "Ett intyg är handskrivet.")
         self.assertEqual((event.detail["sender_user"], event.detail["uploader"]), (self.owner.id, True))
+
+
+class TestReceiptForReportCase(GmailTest):
+    """A case the report made (#543) gets the same receipt, and a reply to it lands on the case."""
+
+    def test_a_reply_from_the_links_member_goes_on_the_notice(self):
+        herd = self.herds[0]
+        member = self.holder(herd)
+        item = db.InboxItem.create(
+            kind="kontroll",
+            state="ny",
+            genebank=herd.genebank_id,
+            herd=herd,
+            member=member,
+            ref_type="kopanmalan",
+            ref_data={"number": "G9002-2501", "from_herd": "G9002", "date": "2025-05-14", "individual_id": 1},
+        )
+        purchase_notice.receipt_for(item, 0, SimpleNamespace(code=object()), None)
+        (row,) = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto")
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("member", member.id))
+        self.fake.deliver(
+            message(
+                subject=f"Re: Vi har tagit emot din köpanmälan (ärende {item.id})",
+                body="Fotot visar fel kanin.",
+                In_Reply_To=mail.message_id(row.id),
+            )
+        )
+        self.read()
+        self.assertEqual(self.items(), [item])
+        (event,) = item.events.where(db.InboxEvent.kind == "svar")
+        self.assertEqual(event.detail["text"], "Fotot visar fel kanin.")
+        self.assertEqual(event.detail["sender_member"], member.id)
+
+
+class TestReplyToReportReceipt(GmailTest):
+    """Who a reply to the report's receipt is from (#543)."""
+
+    def notice(self, member=None):
+        herd = self.herds[0]
+        return db.InboxItem.create(
+            kind="kontroll",
+            state="ny",
+            genebank=herd.genebank_id,
+            herd=herd,
+            member=member,
+            ref_type="kopanmalan",
+            ref_data={"number": "G9002-2501", "from_herd": "G9002", "date": "2025-05-14", "individual_id": 1},
+        )
+
+    def reply_to(self, item, row, text):
+        self.fake.deliver(message(subject="Re: kvitto", body=text, In_Reply_To=mail.message_id(row.id)))
+        self.read()
+        return item.events.where(db.InboxEvent.kind == "svar")
+
+    def test_an_accounts_reply_lands_on_the_notice_it_got_a_receipt_for(self):
+        db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()
+        item = self.notice()
+        purchase_notice.receipt_for(item, 0, SimpleNamespace(code=None), db.User.get_by_id(self.owner.id))
+        (row,) = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto")
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("user", self.owner.id))
+        (event,) = self.reply_to(item, row, "Fel kanin.")
+        self.assertEqual(event.detail["sender_user"], self.owner.id)
+
+    def test_an_accounts_reply_is_its_own_when_the_holder_shares_the_address_and_leaves_the_wait_alone(self):
+        db.User.update(email=SENDER).where(db.User.id == self.owner.id).execute()
+        self.holder(self.herds[0], address=SENDER)  # the herd's main member has the same address
+        item = self.notice()
+        db.InboxItem.update(state="vantar_uppfodare").where(db.InboxItem.id == item.id).execute()
+        purchase_notice.receipt_for(item, 0, SimpleNamespace(code=None), db.User.get_by_id(self.owner.id))
+        (row,) = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto")
+        (event,) = self.reply_to(item, row, "Fel kanin.")
+        self.assertEqual((event.detail["sender_user"], event.detail.get("uploader")), (self.owner.id, True))
+        self.assertNotIn("sender_member", event.detail)
+        self.assertEqual(db.InboxItem.get_by_id(item.id).state, "vantar_uppfodare")  # the seller's answer is awaited
+
+    def test_a_closed_notice_without_documents_is_purged_with_its_text_answers(self):
+        item = self.notice()
+        db.InboxItem.update(state="klar", closed_at=inbox.now()).where(db.InboxItem.id == item.id).execute()
+        later = inbox.now() + inbox.months(purge.MESSAGE_MONTHS + 1)
+        self.assertEqual(purge.purge_messages(later), 1)
+
+    def test_a_reply_from_the_members_earlier_address_lands_on_the_notice(self):
+        member = self.holder(self.herds[0], address="ny@example.org")
+        item = self.notice(member)
+        db.Member.update(email_login_from=inbox.now() + timedelta(days=3)).where(db.Member.id == member.id).execute()
+        db.MemberPreviousAddress.create(
+            member=member,
+            address=SENDER,
+            login_until=inbox.now() + timedelta(days=30),
+            purge_at=inbox.now() + timedelta(days=60),
+        )
+        purchase_notice.receipt_for(item, 0, SimpleNamespace(code=object()), None)
+        (row,) = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.kvitto")
+        self.assertEqual(mail.MAIL_KINDS["inlasning.kvitto"].login_address(row.params), SENDER)
+        (event,) = self.reply_to(item, row, "Från den gamla adressen.")
+        self.assertEqual(event.detail["sender_member"], member.id)
 
 
 class TestSenderAddress(GmailTest):

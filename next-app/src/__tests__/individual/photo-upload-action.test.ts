@@ -35,7 +35,26 @@ it("refuses a photo from a tab that does not name its environment", async () => 
     number: string,
     formData: FormData,
     env?: Mode,
+    individualId?: number,
   ) => ReturnType<typeof uploadPhoto>;
-  expect((await old("G1-2401", new FormData())).success).toBe(false);
+  expect((await old("G1-2401", new FormData(), undefined, 7)).success).toBe(
+    false,
+  );
   expect(send).not.toHaveBeenCalled();
+});
+
+it("rejects a photo missing its rabbit id and forwards the displayed id with the file", async () => {
+  const { uploadPhoto } = await import(
+    "@/app/(app)/stamboken/(dashboard)/individ/[number]/photo-upload-action"
+  );
+  const data = new FormData();
+  data.set("file", new Blob(["photo"]), "photo.jpg");
+  // @ts-expect-error a queued call from the previous client
+  expect((await uploadPhoto("G1-2401", data, "prod")).success).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  send.mockResolvedValueOnce(Response.json({ filename: "G1-2401.jpg" }));
+  expect((await uploadPhoto("G1-2401", data, "prod", 7)).success).toBe(true);
+  expect((send.mock.calls[0][1]?.body as FormData).get("individual_id")).toBe(
+    "7",
+  );
 });
