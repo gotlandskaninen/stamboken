@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import sv from "../../../messages/sv.json";
+import i18next from "i18next";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import { BreedingList } from "@/components/herd/BreedingList";
 import { SnackbarProvider } from "@/components/SnackbarProvider";
@@ -56,29 +57,19 @@ vi.mock(
 );
 
 const theme = createTheme();
+const swedish = i18next.createInstance();
+swedish.init({ lng: "sv", resources: { sv: { translation: sv } } });
 
 // Mock the i18n module
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
-      // The renumber dialog's own texts are read from sv.json, with interpolation and plural
       if (
-        /^(addRabbit\.conflict\.flow\.|numberConflict\.|common\.close|common\.retry)/.test(
+        /^(addRabbit\.conflict\.flow\.|numberConflict\.|common\.(close|retry|cancel)|breeding\.(deleteLitter|cannotDelete))/.test(
           key,
         )
-      ) {
-        const find = (k: string) =>
-          k
-            .split(".")
-            .reduce<any>((o, part) => o?.[part], sv as Record<string, unknown>);
-        const text: string =
-          (opts?.count !== undefined &&
-            find(`${key}_${opts.count === 1 ? "one" : "other"}`)) ||
-          find(key);
-        return text.replace(/\{\{(\w+)\}\}/g, (_, name) =>
-          String(opts?.[name]),
-        );
-      }
+      )
+        return swedish.t(key, opts);
       const translations: Record<string, string> = {
         "breeding.noBreedings":
           "Inga kullar eller parningar registrerade ännu.",
@@ -687,6 +678,122 @@ describe("BreedingList opened from a to-do", () => {
 });
 
 // A deleted litter leaves a gap (#490): the renumber dialog opens at once, or a year's button opens it.
+describe("deleting a litter", () => {
+  const litter = {
+    ...mockBreedings[0],
+    birth_date: "2026-08-20",
+    breed_date: "2026-07-20",
+    father_name: null,
+    bunnies_decided: 2,
+    bunnies_undecided: 3,
+  };
+  function show(changes = {}) {
+    const onDelete = vi.fn(async () => true);
+    renderWithTheme(
+      <BreedingList
+        breedings={[{ ...litter, ...changes }]}
+        isLoading={false}
+        onDelete={onDelete}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    return onDelete;
+  }
+  const start = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "breeding.deleteTooltip" }),
+    );
+  const confirm = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort kullen" }));
+
+  it.each(["keep", "delete"])(
+    "confirms the roster and sends mating=%s",
+    (mating) => {
+      const onDelete = show();
+      start();
+      expect(
+        screen.getByRole("dialog", { name: "Ta bort kullen?" }),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Ta bort kullen efter Emma × G1158-1624, född 20 augusti 2026? 5 ungar i kullistan tas också bort. Det går inte att ångra.",
+        ),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("radiogroup", {
+          name: "Kullen kom från parningen 20 juli 2026.",
+        }),
+      ).toBeTruthy();
+      expect(
+        (
+          screen.getByRole("radio", {
+            name: "Behåll parningen, den väntar då på kull",
+          }) as HTMLInputElement
+        ).checked,
+      ).toBe(true);
+      if (mating === "delete")
+        fireEvent.click(
+          screen.getByRole("radio", { name: "Ta bort parningen också" }),
+        );
+      expect(onDelete).not.toHaveBeenCalled();
+      confirm();
+      expect(onDelete).toHaveBeenCalledWith(litter.id, { roster: 5, mating });
+    },
+  );
+
+  it("can cancel an empty litter and confirms zero rows without a mating choice", () => {
+    const onDelete = show({
+      breed_date: null,
+      bunnies_decided: 0,
+      bunnies_undecided: 0,
+    });
+    start();
+    expect(
+      screen.getByText(
+        "Ta bort kullen efter Emma × G1158-1624, född 20 augusti 2026? Det går inte att ångra.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    start();
+    confirm();
+    expect(onDelete).toHaveBeenCalledWith(litter.id, { roster: 0 });
+  });
+
+  it("deletes an open mating directly", () => {
+    const onDelete = show({ birth_date: null });
+    start();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onDelete).toHaveBeenCalledWith(litter.id, undefined);
+  });
+
+  it.each([
+    [
+      1,
+      "Kullen har 1 registrerad kanin. Ångra registreringen på kaninens sida först.",
+    ],
+    [
+      2,
+      "Kullen har 2 registrerade kaniner. Ångra registreringarna på kaninernas sidor först.",
+    ],
+  ] as const)("explains how to undo %i registrations", (count, message) => {
+    show({
+      individuals: Array.from({ length: count }, (_, i) => ({
+        number: `G1-261${i + 1}`,
+      })),
+    });
+    expect(
+      screen.getByText(
+        `${message} Har det gått mer än sju dagar, kontakta genbanksansvarig.`,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "breeding.deleteTooltip" }),
+    ).toBeNull();
+  });
+});
+
 describe("BreedingList renumber from delete and year (#490)", () => {
   const gap = (extra = {}) => ({
     success: true as const,
@@ -736,6 +843,7 @@ describe("BreedingList renumber from delete and year (#490)", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "breeding.deleteTooltip" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort kullen" }));
   };
 
   it("asks about the year after a numbered litter is deleted", async () => {

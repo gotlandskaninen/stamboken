@@ -1234,10 +1234,20 @@ Listan börjar med **Pågående parningar** och fortsätter år för år, nyaste
 Varje kort visar föräldrarna, "Född datum" eller "Parning datum" och märkena
 **Kull N**, **N födda, N vid 6 v** och **N dagars dräktighet**. Pilen **Detaljer** fäller
 ut kortet med avkommor, kullistan och knapparna **Registrera födsel** (bara parningar),
-**Registrera kanin**, **Redigera** och **Ta bort**. Ta bort går bara när inga kaniner
-registrerats i kullen; annars står det "Kan inte ta bort — N registrerade individer".
-Tar du bort en kull med kullnummer frågar Stamboken direkt om de senare kullarna ska
-numreras om. Vid varje årtal finns **Numrera om**, som numrerar om årets kullar i
+**Registrera kanin**, **Redigera** och **Ta bort**.
+
+Klicka på **Ta bort** på en född kull. I frågan **Ta bort kullen?** ser du föräldrarna,
+födelsedatumet och hur många ungar i kullistan som också tas bort. Har kullen ett
+parningsdatum är **Behåll parningen, den väntar då på kull** förvalt. Då visas parningen
+igen under **Pågående parningar**. Välj **Ta bort parningen också** om den också blev fel.
+Bekräfta med **Ta bort kullen**. Det går inte att ångra. En parning som fortfarande
+väntar på kull tas bort direkt när du klickar på **Ta bort**.
+
+Har kullen registrerade kaniner, ångra först registreringen på varje kanins sida.
+Har det gått mer än sju dagar, kontakta genbanksansvarig.
+
+Tar du bort en numrerad kull frågar Stamboken om de senare kullarna ska numreras om
+för att fylla luckan. Vid varje årtal finns **Numrera om**, som numrerar om årets kullar i
 födelseordning, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer).
 
 En kull som lagts till i årsrapporten utan antal vid sex veckor har antalet födda som
