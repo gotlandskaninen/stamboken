@@ -4145,6 +4145,26 @@ describe("Få hjälp (#473)", () => {
     );
   });
 
+  it("locks the question while it is sent", async () => {
+    const a = helpActions();
+    let answer!: (r: { ok: true; data: { id: number } }) => void;
+    a.askForHelp.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    render(<ReportForm link env="prod" view={view()} actions={a} />);
+    const dialog = openHelp();
+    const field = within(dialog).getByLabelText(
+      "Din fråga",
+    ) as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: "Fråga" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(field.readOnly).toBe(true));
+    await act(async () => answer({ ok: true, data: { id: 7 } }));
+    expect(within(dialog).getByRole("status").textContent).toContain(
+      "(ärende 7)",
+    );
+  });
+
   it("is on the logged-in page too, but not for the genebank's editors nor without the action", () => {
     render(<ReportForm env="demo" view={view()} actions={helpActions()} />);
     expect(screen.getByRole("button", { name: "Få hjälp" })).toBeTruthy();

@@ -125,12 +125,15 @@ fått ditt meddelande (ärende N)" (#473).
 
 ## Få hjälp (#473)
 
-Knappen **Få hjälp** står under ingressen och på kvittot, både på länksidan (`/rapport`) och för den som är
+Knappen **Få hjälp** står under ingressen (också på sidan för kaniner som saknas på blanketten) och på
+kvittot, både på länksidan (`/rapport`) och för den som är
 inloggad, men inte på en pappersrapport eller för genbankens egna redaktörer (manager, admin). Dialogen
 skickar `POST …/hjalp` med `{text}` (högst 2000 tecken), som skapar ett textärende i kön på samma sätt som
 `…/kull/foralder`: `kind` `meddelande`, utan bilder, med `ref_data.hjalp` `{year, page}` där `page` är
 `lanksida` eller `arsrapport`. Ärendet hamnar i besättningens genbank. Det går att skicka så länge rapporten
-öppnas, med en giltig länk eller kontots åtkomst, också efter att rundan har stängt (Jonas 2026-12-16).
+öppnas (Jonas 2026-12-16): med länken till och med rundans slutdatum, då länken slutar gälla, och med
+kontots åtkomst också efter det. `…/kull/foralder` kräver däremot en öppen runda. Samma fråga igen medan
+ärendet är öppet ger ärendets nummer i stället för ett nytt ärende, som efter ett svar som tappades på vägen.
 En besättning kan skicka högst fem frågor per rapportår; den sjätte ger 409.
 
 Svaret går till länkens medlem eller till kontot (`inbox.sender_recipient`), aldrig till en adress som

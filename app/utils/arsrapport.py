@@ -109,6 +109,7 @@ from utils.individual_commands import (
     register_litter,
 )
 from utils.individual_policy import Role
+from utils.log_masking import mask_tokens
 from utils.login_code import AddressTaken, login_address_taken
 from utils.mail import Recipient, address_hash, enqueue_mail, link_token, mail_kind, recipient_kind
 from utils.matrikel import (
@@ -5204,10 +5205,16 @@ def report_help(herd, round_, access, user, *, text):
         _recheck_access(access, user, herd)
         if access.item is not None:
             raise ArsrapportError(409, "Pappersrapporten skickar inga frågor.")
-        sent = InboxItem.select().where(
-            InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.HELP: {"year": year}})
+        message = f"Årsrapport {year}, fråga från {page}: {text}"
+        sent = list(
+            InboxItem.select(InboxItem.id, InboxItem.state, InboxItem.message).where(
+                InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.HELP: {"year": year}})
+            )
         )
-        if sent.count() >= HELP_LIMIT:
+        for item in sent:  # the same question again, as after an answer lost on the way: its open case, not a second
+            if item.state in inbox.OPEN_STATES and item.message == mask_tokens(message):
+                return {"id": item.id}
+        if len(sent) >= HELP_LIMIT:
             raise ArsrapportError(
                 409,
                 "Du har redan skickat fem frågor för den här rapporten. "
@@ -5218,7 +5225,7 @@ def report_help(herd, round_, access, user, *, text):
         item, _ = inbox.create_upload(
             None if code else user,
             herd,
-            f"Årsrapport {year}, fråga från {page}: {text}",
+            message,
             [],
             kind="meddelande",
             ref_data={inbox.HELP: {"year": year, "page": "lanksida" if code else "arsrapport"}},

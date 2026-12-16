@@ -551,10 +551,21 @@ class TestHelp(LitterApiTest):
         )
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").exists())
 
+    def test_the_same_question_again_gives_its_open_case_and_no_second_receipt(self):
+        self.open_link()
+        first = self.asked("länksidan")
+        self.assertEqual(self.ask(text="Hur räknar jag ungarna?").get_json(), {"id": first.id})  # a retry
+        self.assertEqual(len(receipts()), 1)
+        inbox.take(first, self.manager, over=False)
+        inbox.change_state(first, self.manager, "klar")
+        again = self.ask().get_json()["id"]  # asked again after the answer: a new case
+        self.assertNotEqual(again, first.id)
+        self.assertEqual(len(receipts()), 2)
+
     def test_five_questions_per_report_and_a_fresh_limit_next_year(self):
         self.login("owner")
-        for _ in range(5):
-            self.assertEqual(self.ask().status_code, 200)
+        for i in range(5):
+            self.assertEqual(self.ask(text=f"Fråga {i}").status_code, 200)
         response = self.ask()
         self.assertEqual(
             (response.status_code, response.get_json()["detail"]),

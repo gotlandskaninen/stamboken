@@ -94,6 +94,7 @@ function Body({ link, send, onClose }: Props) {
                 style={{ width: "100%", boxSizing: "border-box" }}
                 rows={5}
                 maxLength={MAX_TEXT}
+                readOnly={busy} // what is typed while it is sent would be lost with the answer
                 value={text}
                 onChange={(e) => {
                   setText(e.target.value);

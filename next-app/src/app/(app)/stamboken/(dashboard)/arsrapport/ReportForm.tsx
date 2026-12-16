@@ -2175,6 +2175,7 @@ function ReportFormBody({
           saknas.
         </p>
         <p className={styles.lead}>Du kan svara för en kanin i taget.</p>
+        {helpButton && <p className={styles.lead}>{helpButton}</p>}
         {answerSaved && (
           <p role="status">
             Svaret är sparat. Datumet då årsrapporten kom in är oförändrat.

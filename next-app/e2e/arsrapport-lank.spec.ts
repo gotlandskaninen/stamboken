@@ -469,3 +469,32 @@ test("10. Har något ändrats? The link asks, and the receipt mail confirms in a
   expect(seen.leaks).toEqual([]);
   await mailbox.context().close();
 });
+
+test("11. Få hjälp sends a question to the genebank's manager, also after the report went in", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(links["M9201"]);
+  await expect(page.getByText(/^Inskickad/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Få hjälp" }).click();
+  const dialog = page.getByRole("dialog", { name: "Få hjälp" });
+  await expect(
+    dialog.getByText(
+      "Har du en fråga om din rapport eller dina kaniner? Skriv den här. Genbanksansvarig läser den och svarar dig via mejl.",
+    ),
+  ).toBeVisible();
+  await dialog.getByLabel("Din fråga").fill("Hur räknar jag ungarna?");
+  await dialog.getByRole("button", { name: "Skicka" }).click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    /^Tack! Vi har fått din fråga \(ärende \d+\)\. Genbanksansvarig svarar dig via mejl\.$/,
+  );
+  await dialog.getByRole("button", { name: "Stäng" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Få hjälp" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Få hjälp" }).getByLabel("Din fråga"),
+  ).toHaveValue("");
+  await context.close();
+});
