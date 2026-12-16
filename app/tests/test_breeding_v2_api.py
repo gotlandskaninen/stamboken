@@ -903,7 +903,7 @@ class TestDeleteBreedingV2(DatabaseTest):
         self._login()
         self.assertEqual(self.client.delete(f"{confirmed}&mating=keep").status_code, 204)
         for birth in (None, date(2025, 4, 2)):
-            with self.subTest(birth=birth):
+            with self.subTest(birth=str(birth)):
                 if birth:
                     response = self.client.post(f"{url}/birth", json={"date": birth.isoformat(), "litter_size": 1})
                     self.assertEqual(response.status_code, 200, response.get_json())
