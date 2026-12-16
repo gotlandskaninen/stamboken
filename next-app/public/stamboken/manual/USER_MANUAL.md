@@ -1487,7 +1487,8 @@ Under listan:
   Har du köpt en hona som ännu inte står i din besättning kan du välja henne som **Mor**
   och spara kullen. Den visas i samma tabell med etiketten **Väntar på köpet**. Du kan skicka
   årsrapporten medan kullen väntar. En kull räknas för stödet först när den är registrerad.
-  Kullen syns också i den inskickade rapporten. Klicka på **Ändra** för att slutföra den.
+  Kullen syns också i den inskickade rapporten. Tryck på **Ändra** för att slutföra den.
+  Blev något fel i en kull som väntar, ta bort den med **Ta bort** och lägg till den igen.
   När raden visar **Kan slutföras** klickar du på **Slutför kullen**. Mor, far,
   födelsedatum och antal är ifyllda. Kontrollera antalen och klicka på **Spara kullen**.
   Om säljdatumet ligger efter födelsedagen kan beskedet till exempel lyda

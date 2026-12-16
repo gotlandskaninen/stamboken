@@ -5,7 +5,7 @@ Hej!
 
 {{ number }} är registrerad i din besättning från {{ datum }}. Öppna din årsrapport, tryck Ändra och svara för kaninen: Finns kvar, Död eller Såld. Skicka sedan rapporten igen.
 
-{% if mother %}Du har en kull efter {{ mother }} som väntar. Klicka Slutför kullen i rapporten innan du skickar den igen.
+{% if mother %}Du har en kull efter {{ mother }} som väntar. Tryck Slutför kullen i rapporten innan du skickar den igen.
 
 {% endif %}Har du frågor? Svara på det här mejlet.
 {% endblock %}

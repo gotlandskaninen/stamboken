@@ -117,9 +117,12 @@ it.each([true, false])(
       "Mor: G9002-2411Kanel",
       "Far: G9002-2421Peppar",
       "Födda: 4",
-      "Levande vid 6 veckor: 4 (preliminärt)",
+      "Levande vid 6 veckor: 4 (preliminärt) Ta bort",
     ]);
-    expect(waiting.queryByRole("button")).toBeNull();
+    // a waiting litter typed wrong is removed and added again
+    expect(
+      waiting.getByRole("button", { name: "Ta bort kullen född 14 maj 2026" }),
+    ).toBeTruthy();
     const ready = within(table.getByRole("row", { name: /Kan slutföras/ }));
     expect(ready.getByText("Nu finns Kanel i din besättning.")).toBeTruthy();
     expect(

@@ -3404,7 +3404,7 @@ function LitterAction({
   if (litter.state === "klar" && canLitter) {
     return button("Slutför kullen", () => onFinish(litter), `Slutför ${born}`);
   }
-  if (litter.state === "inaktuell" && onRemove) {
+  if (litter.state !== "klar" && onRemove) {
     return button("Ta bort", () => onRemove(litter), `Ta bort ${born}`);
   }
   return null;

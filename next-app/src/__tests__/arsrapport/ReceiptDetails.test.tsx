@@ -181,7 +181,7 @@ describe("a litter whose mother came in after the report was sent", () => {
       screen.getByRole("heading", { name: "Kullar under 2026 (1)" }),
     ).toBeTruthy();
     expect(hint()).toBe(
-      "En kull kan slutföras. Klicka på Ändra och sedan på Slutför kullen.",
+      "En kull kan slutföras. Tryck på Ändra och sedan på Slutför kullen.",
     );
   });
 
@@ -189,6 +189,13 @@ describe("a litter whose mother came in after the report was sent", () => {
     showWith("vantar");
     expect(screen.getByRole("row", { name: /Väntar på köpet/ })).toBeTruthy();
     expect(hint()).toBeUndefined();
+    // the condition line does not ask for the litter again (critique 2026-12-16)
+    expect(screen.queryByText(/Har du fått en kull\?/)).toBeNull();
+    expect(
+      screen.getByText(
+        /En kull som väntar på köpet räknas för stödet först när du har slutfört den\./,
+      ),
+    ).toBeTruthy();
     cleanup();
     showWith("klar", false);
     expect(hint()).toBeUndefined();
