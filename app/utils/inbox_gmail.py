@@ -801,7 +801,9 @@ def _receipt_mail(params):
     if params.get("user_id"):  # an upload in the app: mail turned off since it was queued stops it
         account = User.get_or_none(User.id == params["user_id"])
         found = found and account is not None and inbox.mail_enabled(account)
-    return {"item_id": params["item_id"], "images": params["images"]} if found else None
+    if not found:
+        return None
+    return {"item_id": params["item_id"], "images": params["images"], "message": params.get("message")}
 
 
 def ask_breeder(

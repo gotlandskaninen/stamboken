@@ -5175,7 +5175,65 @@ def report_missing_parent(herd, round_, access, user, *, number, reason, text):
             member=code.member_id if code else resolve_own_membership(user),
             **detail,
         )
+        _text_receipt(item, access, user)
     return {"id": item.id}
+
+
+HELP_LIMIT = 5
+HELP_MAX_TEXT = inbox.MAX_NOTE
+
+
+def report_help(herd, round_, access, user, *, text):
+    """
+    #473, "Få hjälp": the member's question about the report to the genebank's queue, as a text item like
+    report_missing_parent's, with the report year and the page it came from. It can be sent as long as the report
+    opens (a valid link or the account's access), also after the round has closed (Jonas 2026-12-16), and at most
+    HELP_LIMIT per herd and report year; the receipt invites replies to the same item instead.
+    """
+    if not isinstance(text, str) or len(text) > HELP_MAX_TEXT:
+        raise ArsrapportError(422, f"Skriv högst {HELP_MAX_TEXT} tecken.", field="text")
+    text = text.strip()
+    if not text:
+        raise ArsrapportError(422, "Skriv din fråga.", field="text")
+    year = round_.report_year
+    page = "länksidan" if access.code else "årsrapportsidan"
+
+    with DB_PROXY.atomic():
+        round_ = _lock_round(round_)
+        lock_report(round_, herd)
+        _recheck_access(access, user, herd)
+        if access.item is not None:
+            raise ArsrapportError(409, "Pappersrapporten skickar inga frågor.")
+        sent = InboxItem.select().where(
+            InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.HELP: {"year": year}})
+        )
+        if sent.count() >= HELP_LIMIT:
+            raise ArsrapportError(
+                409,
+                "Du har redan skickat fem frågor för den här rapporten. "
+                "Svara på kvittot, så hamnar det på samma ärende.",
+            )
+        code = access.code
+        detail = {"via": user.username, "access_code_id": code.id} if code else {}
+        item, _ = inbox.create_upload(
+            None if code else user,
+            herd,
+            f"Årsrapport {year}, fråga från {page}: {text}",
+            [],
+            kind="meddelande",
+            ref_data={inbox.HELP: {"year": year, "page": "lanksida" if code else "arsrapport"}},
+            member=code.member_id if code else resolve_own_membership(user),
+            **detail,
+        )
+        _text_receipt(item, access, user)
+    return {"id": item.id}
+
+
+def _text_receipt(item, access, user):
+    """The receipt of a report's text item (#551, #473): "Vi har fått ditt meddelande", as #552's for a case."""
+    import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    purchase_notice.receipt_for(item, 0, access, user, message=True)
 
 
 ADDED_KINDS = {"breeding": "arsrapport.ny_kull", "individual": "arsrapport.ny_kanin"}
