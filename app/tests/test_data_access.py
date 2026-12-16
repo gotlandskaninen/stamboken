@@ -1881,6 +1881,7 @@ class TestBreedingOffspringExcludesVoided(DatabaseTest):
         ind_numbers = [i.get("number") for i in matching[0]["individuals"]]
         self.assertIn(visible.number, ind_numbers, "Non-voided individual should appear in breeding offspring")
         self.assertNotIn(voided_ind.number, ind_numbers, "Voided individual must NOT appear in breeding offspring")
+        self.assertEqual(matching[0]["registration_closed"], "litter_size")
 
 
 class TestBreedingEventsDecidedBunnies(DatabaseTest):
@@ -1900,6 +1901,7 @@ class TestBreedingEventsDecidedBunnies(DatabaseTest):
         event = next(e for e in events if e["id"] == breeding.id)
         self.assertEqual(event["bunnies_decided"], 4)
         self.assertEqual(event["bunnies_undecided"], 1)
+        self.assertIsNone(event["registration_closed"])
 
     def test_litter_without_roster_counts_zero(self):
         herd = self.herds[0]

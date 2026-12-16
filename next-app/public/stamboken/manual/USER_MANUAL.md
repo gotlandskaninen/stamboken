@@ -19,6 +19,7 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
 - [Del 1 – Uppfödare](#del-1--uppfödare)
   - Så gör du: [parning](#registrera-en-parning), [kull](#registrera-en-kull), [årets första kull](#är-det-årets-första-kull),
     [kullistan](#föra-kullistan), [registrera unge och utfärda intyg](#registrera-en-unge-och-utfärda-intyg),
+    [ångra eller rätta en registrering](#ångra-eller-rätta-en-registrering),
     [kanin utan kull](#lägga-till-en-kanin-utan-registrerad-kull), [pappersintygets nummer](#när-pappret-och-stamboken-har-olika-individnummer),
     [kullnummer](#när-kullnumren-inte-stämmer), [foto](#ladda-upp-ett-foto), [ladda upp intyg](#ladda-upp-intyg),
     [redigera](#redigera-en-kanin), [död](#rapportera-en-kanin-som-död),
@@ -35,6 +36,7 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
 - [Del 2 – Genbanksansvarig](#del-2--genbanksansvarig)
   - Så gör du: [rätta en kanin](#rätta-en-kanin-i-en-annan-besättning),
     [registrera en kanin](#registrera-en-kanin-i-en-annan-besättning),
+    [ångra eller rätta som genbanksansvarig eller handläggare](#ångra-eller-rätta-som-genbanksansvarig-eller-handläggare),
     [korrigera historik](#korrigera-besättningshistorik), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
     [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan),
     [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [inkorgen](#arbeta-i-inkorgen)
@@ -531,8 +533,10 @@ varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas. Tappas svaret
    (till exempel vid ett nätfel) och du klickar **Registrera** igen, hittar Stamboken
    kaninen som redan registrerades i stället för att skapa en till.
-7. Klicka **Visa intyg** för att öppna PDF:en i en ny flik, **Visa kanin** för kaninens
-   sida eller **Registrera en till i kullen** för nästa unge.
+7. Välj **Registrera en till i kullen** för nästa unge eller **Stäng** för att avsluta.
+   När ingen mer kan registreras visas **Klar**. Länken **Visa kanin** öppnar kaninens
+   sida och **Visa intyg** öppnar det digitala intyget i en ny flik. Under **Blev det
+   fel?** kan du välja **Ångra** eller **Rätta**.
 
 Har kullen ett annat kullnummer, till exempel på pappersintyget, kan du ändra det när
 du registrerar direkt i kullen (inte från en rad i kullistan). Klicka
@@ -564,6 +568,47 @@ Meddelanden som stoppar registreringen:
 
 ![Registrera kanin](registrera-kanin-mobil.png)
 
+### Ångra eller rätta en registrering
+
+Huvudmedlemmen, familjemedlemmar och skötare i besättningen kan ångra och rätta
+inom sju dagar från den första registreringen. En rättelse startar ingen ny period.
+Knapparna finns på kvittot direkt efter registreringen. På kaninens sida finns de
+under **Registreringen**, där du också ser sista dagen. I menyn med tre prickar
+på samma sida heter valen **Ångra registreringen** och **Rätta registreringen**.
+
+- **Rätta** när du vill ändra något på samma kanin. Formuläret är redan
+  ifyllt. Under **Fler uppgifter** kan du ange färganteckning, ögonfärg, klofärg,
+  bukfärg och avvikande hårlag. Fälten visas direkt om något av dem är ifyllt.
+  Rättar du bara uppgifter om kaninen behåller den sitt nummer. Under **Kull och rad**
+  ser du den nuvarande kullen, raden och numret. Ligger kaninen på fel rad, välj
+  **Byt rad eller kull** och sedan rätt rad under **Rad i kullistan**. Hör kaninen
+  till en annan kull, välj först rätt **Kull**. Vid bytet ser du föräldrarna, födelsedatumet
+  och det nya numret. Kaninens uppgifter följer med, liksom foton och anteckningar.
+  Vid kullar som inte går att välja står **(kullen är full)** eller **(saknar kullnummer)**.
+  Under **Kullens tal (gäller alla ungar i kullen)** ser du antal födda och levande
+  efter sex veckor. Är intygskvoten full eller saknas antalet levande, visar texten
+  vid **Kull** vilken kull det gäller. Du kan rätta antalet under **Kullar och
+  parningar**, **Redigera**. När numret ändras står **Numret blir …** vid **Spara
+  rättelsen**. Har kaninen ett digitalt intyg står där också **Intyget ersätts.**
+  Klicka **Spara rättelsen** när uppgifterna stämmer.
+- **Ångra** när kaninen ska tas bort ur stamboken. Läs vad som händer och bekräfta
+  med **Ångra**. Individnumret blir ledigt. Raden i kullistan står kvar på samma
+  plats och går att registrera igen med samma nummer. Ett digitalt intyg återkallas.
+  Har kaninen pappersintyg kan du använda pappersintygets nummer igen.
+
+En kull som fanns före registreringen står kvar. Skapades kullen vid registreringen
+tas den bort om den är tom och oförändrad. Finns det andra kaniner, rader i kullistan
+eller en ny födelseanteckning står kullen kvar. Om registreringen lade till födseln
+på en parning blir parningen öppen igen när kullen är tom och födseln är oförändrad.
+Saknas rätt kull, välj **Ångra** och registrera sedan kaninen med rätt föräldrar och
+födelsedatum.
+
+En försäljning, en inskickad årsrapport eller en kull där kaninen är förälder kan
+spärra både ångra och rättelse. Spärren gäller också genbanksansvarig.
+För registreringar från gamla appen eller från tiden innan funktionen infördes
+saknas båda knapparna. Sådana registreringar går inte att ångra. Ändra det du kan
+under **Redigera** på kaninens sida. Kontakta genbanksansvarig om du behöver hjälp.
+
 ### Lägga till en kanin utan registrerad kull
 
 Registrerar du inte parningar och kullar kan du lägga till en enda kanin, till exempel
@@ -593,8 +638,10 @@ utfärdas det direkt.
    Genbanksansvarig kontrollerar intyget mot fotot, läser det du skrev, och kopian visas
    på kaninen när kontrollen är gjord.
 6. Klicka **Registrera**. Rutan "Namn registrerad som G1274-2531" visas.
-7. Klicka **Visa intyg** för att öppna PDF:en, **Visa kanin** för kaninens sida eller
-   **Lägg till en till i kullen** för ett syskon.
+7. Välj **Registrera en till i kullen** för ett syskon eller **Stäng** för att
+   avsluta. Är kullen full visas **Klar**. Länkarna **Visa kanin** och **Visa intyg**
+   leder till kaninens sida och det digitala intyget. Under **Blev det fel?** kan
+   du välja **Ångra** eller **Rätta**.
 
 Numret kan du byta med **Lås upp** vid individnumret. Välj ett annat nummer bara om
 kaninen redan är märkt med det. Nummer som redan är registrerade går inte att välja.
@@ -1704,6 +1751,21 @@ gamla papper utan adress.
 
 Besättningens sida med fliken **Kaniner** når du också från
 [Besättning – redigera](#besättning--redigera) med **Öppna besättningens sida**.
+
+### Ångra eller rätta som genbanksansvarig eller handläggare
+
+Som genbanksansvarig kan du ångra och rätta registreringar i din genbank utan
+tidsgräns. Öppna **Registreringen** på kaninens sida. Välj **Ångra** eller
+**Rätta** och ange skälet under **Anledning**. I din egen besättning
+kan du göra det utan skäl de första sju dagarna. Administratören har samma
+möjlighet. Rättar du ett digitalt intyg åt en annan besättning står
+uppfödaren kvar som intygare. Ditt namn står under **Rättat av**.
+
+Som handläggare i **Inkorg** har du sju dagar på dig att ångra eller rätta en
+registrering som du själv gjorde från ett ärende. Ärendet måste fortfarande
+vara tilldelat dig. Öppna ärendet och välj det klara intyget. Med **Rätta** ändrar
+du uppgifterna bredvid fotot. Dokumentet ligger kvar på samma kanin.
+Med **Ångra** kan du spara dokumentet på nytt. Var ärendet stängt öppnas det igen.
 
 ### Korrigera besättningshistorik
 

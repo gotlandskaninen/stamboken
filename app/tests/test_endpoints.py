@@ -167,6 +167,9 @@ class TestEndpoints(FlaskTest):
                 context.get("/api/logout")
                 self.assertEqual(context.get("/api/manage/users").get_json(), {"users": None})
 
+    def _fixture_registration_closed(self, breeding):
+        return {self.breeding[0].id: "litter_size", self.parents[0].breeding_id: "no_litter_number"}.get(breeding.id)
+
     def test_breeding_list(self):
         """
         Checks that `herdbook.breeding_list` returns the intended information.
@@ -210,6 +213,7 @@ class TestEndpoints(FlaskTest):
                 b = breedings.as_dict()
                 b["individuals"] = individuals_dict
                 b["bunnies_decided"] = b["bunnies_undecided"] = 0  # the fixture has no roster rows
+                b["registration_closed"] = self._fixture_registration_closed(breedings)
                 breedings_dict.append(b)
 
             expected = {"breedings": breedings_dict}
@@ -264,6 +268,7 @@ class TestEndpoints(FlaskTest):
             b = breedings.as_dict()
             b["individuals"] = individuals_dict
             b["bunnies_decided"] = b["bunnies_undecided"] = 0  # the fixture has no roster rows
+            b["registration_closed"] = self._fixture_registration_closed(breedings)
             breedings_dict.append(b)
 
         expected_breedings = {"breedings": breedings_dict}

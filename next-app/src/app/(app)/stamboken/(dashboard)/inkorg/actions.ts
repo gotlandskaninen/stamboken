@@ -64,6 +64,7 @@ async function call<T>(
   method: string,
   env: Mode | undefined,
   body?: unknown,
+  refreshConflict = true,
 ): Promise<ActionResult<T>> {
   const refresh = () => {
     if (method === "GET") return;
@@ -84,7 +85,7 @@ async function call<T>(
   } catch (e) {
     if (e instanceof ApiError) {
       // Someone else changed the item: the view must show how it stands now.
-      if (e.status === 409) refresh();
+      if (e.status === 409 && refreshConflict) refresh();
       return {
         ok: false,
         problem: {
@@ -309,6 +310,50 @@ export async function saveCertificate(
   );
 }
 
+// Keep the identity from the confirmation: the same document can be saved on a different rabbit after an undo.
+export async function undoDocument(
+  itemId: number,
+  doc: { id: number; individual_id: number; number: string; reason?: string },
+  env: Mode,
+) {
+  const { id, ...body } = doc;
+  if (!isId(itemId) || !isId(id)) return refused("Ogiltigt dokument.");
+  return call<DocResult>(
+    itemId,
+    `/${itemId}/dokument/${id}/angra`,
+    "POST",
+    env,
+    body,
+    false, // Keep the open form and its refusal, even if another tab changed the document.
+  );
+}
+
+export async function correctDocument(
+  itemId: number,
+  docId: number,
+  body: Record<string, unknown>,
+  env: Mode,
+) {
+  if (!isId(itemId) || !isId(docId)) return refused("Ogiltigt dokument.");
+  return call<DocResult>(
+    itemId,
+    `/${itemId}/dokument/${docId}/ratta`,
+    "POST",
+    env,
+    body,
+    false, // Keep the open form and its refusal, even if another tab changed the document.
+  );
+}
+
+export async function tryCorrect(
+  itemId: number,
+  docId: number,
+  body: Record<string, unknown>,
+  env: Mode,
+) {
+  return trialDocument(itemId, docId, body, env, "provratta");
+}
+
 /**
  * What Spara would write (…/provspara): the save run with this payload and
  * rolled back. A read, so nothing is revalidated; null when it could not be had.
@@ -318,12 +363,22 @@ export async function trySave(
   doc: number,
   payload: Record<string, unknown>,
   env: Mode,
+) {
+  return trialDocument(id, doc, payload, env, "provspara");
+}
+
+async function trialDocument(
+  id: number,
+  doc: number,
+  payload: Record<string, unknown>,
+  env: Mode,
+  action: "provspara" | "provratta",
 ): Promise<TrialSave | null> {
   if (!isId(id) || !isId(doc) || typeof payload !== "object" || !payload)
     return null;
   try {
     return await fetchApi<TrialSave>(
-      `/v2/inkorg/${id}/dokument/${doc}/provspara`,
+      `/v2/inkorg/${id}/dokument/${doc}/${action}`,
       { method: "POST", expectedMode: env, body: JSON.stringify(payload) },
     );
   } catch {
@@ -363,6 +418,8 @@ export async function checkReportPhoto(
   doc: number,
   outcome: "stammer" | "rattat",
   env: Mode,
+  seenCorrection?: number,
+  seenIndividualId?: number | null,
 ) {
   if (!isId(id) || !isId(doc)) return refused("Ogiltigt dokument.");
   if (outcome !== "stammer" && outcome !== "rattat")
@@ -374,6 +431,8 @@ export async function checkReportPhoto(
     env,
     {
       outcome,
+      seen_individual_id: seenIndividualId,
+      seen_correction: seenCorrection,
     },
   );
 }
@@ -421,8 +480,13 @@ export async function confirmMask(
   noPersonalData = false,
   matchesRegistry = false,
   // The format the view showed as stored, and the one the masking card names if it changed it: the API
-  // refuses a stale view, stores the named format with the copy, and copies a new certificate whole
-  format?: { stored: string | null; chosen?: string | null },
+  // refuses a stale view, checks the displayed correction and stores the named format with the copy
+  view?: {
+    stored: string | null;
+    chosen?: string | null;
+    seenIndividualId?: number | null;
+    seenCorrection?: number;
+  },
 ) {
   if (!isId(id) || !isId(doc) || !Array.isArray(rects))
     return refused("Ogiltig maskning.");
@@ -430,7 +494,7 @@ export async function confirmMask(
     return refused("Ogiltig vridning.");
   if (!Number.isFinite(straighten) || Math.abs(straighten) > 15)
     return refused("Ogiltig vinkel.");
-  const named = format?.chosen !== undefined ? format.chosen : format?.stored;
+  const named = view?.chosen !== undefined ? view.chosen : view?.stored;
   if (named != null && !Object.hasOwn(CERT_FORMAT_LABEL, named))
     return refused("Ogiltigt format.");
   const empty = rects.length === 0 && !crops(frame);
@@ -443,8 +507,10 @@ export async function confirmMask(
     mask_rects: rects,
     copy_frame: frame && toApiFrame(frame),
     ...(empty && noPersonalData === true ? { no_personal_data: true } : {}),
-    ...(format ? { seen_cert_format: format.stored } : {}),
-    ...(format?.chosen !== undefined ? { cert_format: format.chosen } : {}),
+    ...(view ? { seen_cert_format: view.stored } : {}),
+    ...(view?.chosen !== undefined ? { cert_format: view.chosen } : {}),
+    seen_correction: view?.seenCorrection,
+    seen_individual_id: view?.seenIndividualId,
     matches_registry: matchesRegistry === true,
   });
 }

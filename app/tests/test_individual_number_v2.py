@@ -18,6 +18,7 @@ from utils.individual_number_v2 import (  # noqa: E402
     generate_individual_number,
     new_litter_number,
     provisional_number,
+    registration_closed,
     renumber_litters,
     set_litter_number,
     suggest_individual_number,
@@ -27,6 +28,7 @@ from utils.individual_number_v2 import (  # noqa: E402
 )
 
 from tests.database_test import DatabaseTest  # noqa: E402
+from tests.ht_helpers import count_queries  # noqa: E402
 
 
 class TestSuggestLitterNumber(DatabaseTest):
@@ -151,8 +153,9 @@ class TestGenerateIndividualNumber(DatabaseTest):
             birth_date=date(2030, 3, 25),
             litter_size=5,
         )
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError) as ctx:
             generate_individual_number(herd.herd, b)
+        self.assertEqual(str(ctx.exception), "Kullen saknar kullnummer. Kontakta genbanksansvarig.")
 
     def test_litter_size_validation(self):
         """Cannot add more rabbits than litter_size allows."""
@@ -177,6 +180,50 @@ class TestGenerateIndividualNumber(DatabaseTest):
         )
         with self.assertRaises(ValueError):
             generate_individual_number(herd.herd, b)
+
+
+class TestRegistrationClosed(DatabaseTest):
+    def check_reason(self, expected, *, size, number=1, live=0, voided=0, born=date(2030, 3, 25)):
+        herd = self.herds[0]
+        litter = db.Breeding.create(breeding_herd_id=herd, birth_date=born, litter_number=number, litter_size=size)
+        for pos in range(1, live + voided + 1):
+            db.Individual.create(number=f"{herd.herd}-301{pos}", origin_herd=herd, breeding=litter, voided=pos > live)
+        with count_queries() as queries:
+            self.assertEqual(registration_closed(herd.herd, litter), expected)
+        self.assertEqual(queries["n"], 0 if born is None else 1 if number is None else 2)
+
+    def test_full_numbered_litter(self):
+        self.check_reason("litter_size", size=2, live=2)
+
+    def test_retired_slot_counts_towards_litter_size(self):
+        self.check_reason("litter_size", size=2, live=1, voided=1)
+
+    def test_full_unnumbered_litter(self):
+        self.check_reason("litter_size", size=1, number=None, live=1)
+
+    def test_unnumbered_litter_with_room_and_a_rabbit(self):
+        self.check_reason("no_litter_number", size=2, number=None, live=1)
+
+    def test_unnumbered_litter_with_only_a_voided_rabbit(self):
+        self.check_reason("no_litter_number", size=1, number=None, voided=1)
+
+    def test_nine_rabbits_reach_the_ceiling(self):
+        self.check_reason("ceiling", size=9, live=9)
+
+    def test_a_moved_rabbit_still_holds_the_ninth_position(self):
+        herd = self.herds[0]
+        other = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 4, 1), litter_number=2)
+        db.Individual.create(number=f"{herd.herd}-3019", origin_herd=herd, breeding=other)
+        self.check_reason("ceiling", size=9, live=8)
+
+    def test_open_litter(self):
+        self.check_reason(None, size=2, live=1)
+
+    def test_empty_unnumbered_litter(self):
+        self.check_reason(None, size=2, number=None)
+
+    def test_mating_without_birth(self):
+        self.check_reason(None, size=0, number=None, born=None)
 
 
 class TestCheckLitterOrder(DatabaseTest):

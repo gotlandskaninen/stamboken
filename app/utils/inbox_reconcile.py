@@ -566,6 +566,8 @@ def digital_format(document):
 
 def digital_photo(view, value, holder):
     """Why …/spara refuses a digital certificate's number, naming its rabbit only for one who may read it."""
+    if holder.voided:
+        return "Intyget är återkallat. Det kan inte sparas som pappersintyg."
     return (
         f"{value.strip()} är det digitala intyget på {holder.number if view.sees(holder) else HIDDEN}. {DIGITAL_PHOTO}"
     )
@@ -587,6 +589,8 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
     holder = digital_holder(value)
     if holder is not None:  # a printed digital certificate, the rabbit's or another's: …/spara refuses it
         checks.append(_check(False, digital_photo(view, value, holder)))
+        if holder.voided:
+            return {"registry": "återkallat", "status": DIFFERS, "note": DIGITAL}
         if rabbit is not None and holder.id == rabbit.id:
             return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
         return {"registry": holder.number if view.sees(holder) else USED, "status": DIFFERS, "note": DIGITAL}

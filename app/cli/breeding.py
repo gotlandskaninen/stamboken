@@ -6,8 +6,8 @@ Usage:
 
 `check-collisions` is the prevention half of the 2026-09 litter-number
 collision fix (the repair script for the historical rows lives in the private
-operations repo, stamboken-drift: scripts/data-fixes/fix_litter_collisions.py). It reports the three collision shapes found in the
-production data:
+operations repo, stamboken-drift: scripts/data-fixes/fix_litter_collisions.py).
+It reports the three collision shapes found in the production data:
 
 1. Same mother with litters closer together than MIN_DAYS_BETWEEN_LITTERS —
    validate_breeding rejects this today, so a hit means the row predates the
@@ -22,9 +22,9 @@ production data:
    renumbered; they cannot be merged.
 
 The v2 variant also reports, for information only, modern breedings that have
-registered offspring but no litter_number: mint/BunnyPromote raise "Breeding
-record has no litter_number set" on those. They are the leftovers migration
-22's backfill cleared, not collisions, so they do not affect the exit code.
+registered offspring but no litter_number: mint/BunnyPromote refuse those with
+"Kullen saknar kullnummer. Kontakta genbanksansvarig." They are the leftovers
+migration 22's backfill cleared, not collisions, so they do not affect the exit code.
 
 With --fail the command exits 1 when any collision is reported, so it can be
 wired into a nightly job or CI.
