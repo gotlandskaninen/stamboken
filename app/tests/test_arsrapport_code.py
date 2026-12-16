@@ -7,11 +7,12 @@ isort:skip_file
 """
 
 import threading
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 import utils.arsrapport as arsrapport
 import utils.database as db
+import utils.mail as mail
 import utils.report_code as report_code
 import utils.settings as settings
 from herdbook import APP
@@ -92,6 +93,17 @@ class CodeReportTest(ArsrapportTest):
         self.assertIsNone(arsrapport.code_access(self.h, self.round_, []))
         report_code.revoke(self.code, now=arsrapport.now())
         self.refused(lambda: self.access(), 403, "lank_ogiltig")
+
+    def test_the_receipt_lists_the_open_cases_the_report_sent_to_the_queue(self):  # #543
+        data = {"number": "G9002-2501", "from_herd": "G9002", "date": "2025-05-14", "individual_id": 1}
+        item = db.InboxItem.create(
+            kind="kontroll", state="ny", genebank=self.h.genebank_id, herd=self.h, ref_type="kopanmalan", ref_data=data
+        )
+        db.InboxItem.update(received_at=datetime(2026, 1, 9, tzinfo=timezone.utc)).execute()  # before the submission
+        self.send(self.body(*self.entries))
+        row = db.MailMessage.get(db.MailMessage.kind == "arsrapport.kvitto")
+        _, text = mail.render("arsrapport.kvitto", arsrapport._kvitto(row.params))  # pylint: disable=protected-access
+        self.assertIn(f"- Ärende {item.id}: köpanmälan för G9002-2501", text)
 
     def test_code_submit_change_withdraw(self):
         receipt = self.send(self.body(*self.entries))

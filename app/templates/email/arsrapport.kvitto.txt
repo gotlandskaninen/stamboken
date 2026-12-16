@@ -7,7 +7,10 @@ Hej!
 {% if kullar %}
 Kullar som du lade till i Stamboken sedan förra inskicket: {{ kullar|join("; ") }}. De finns kvar även om du drar tillbaka rapporten.
 {% endif %}
-{% if vantar %}Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills den är godkänd.
+{% if arenden %}Ärenden som rapporten har skickat till genbanksansvarig, och som är öppna. Svara på ärendets mejl om du vill lägga till något:
+{% for rad in arenden %}- {{ rad }}
+{% endfor %}
+{% endif %}{% if vantar %}Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills den är godkänd.
 
 {% endif %}{% if andringar %}Du har ändringar att bekräfta. Öppna länken senast {{ andringar_senast }}.{% if andrat_konto %} Kontot ändras först när du också kryssat i kontobytet.{% endif %}
 {{ andringar }}
