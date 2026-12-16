@@ -4185,7 +4185,7 @@ describe("Få hjälp (#473)", () => {
   it("shows the server's words, and its own fallback by page when there are none", async () => {
     const a = helpActions();
     const cap =
-      "Du har redan skickat fem frågor för den här rapporten. Svara på kvittot, så hamnar det på samma ärende.";
+      "Du har redan skickat fem frågor för den här rapporten. Svara på kvittot om du vill lägga till något.";
     a.askForHelp
       .mockImplementationOnce(() => fail(409, {}, cap))
       .mockImplementationOnce(() => fail(502, {}, "HTTP 502 Bad Gateway"));

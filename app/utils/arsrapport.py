@@ -5220,8 +5220,7 @@ def report_help(herd, round_, access, user, *, text):
         if len(sent) >= HELP_LIMIT:
             raise ArsrapportError(
                 409,
-                "Du har redan skickat fem frågor för den här rapporten. "
-                "Svara på kvittot, så hamnar det på samma ärende.",
+                "Du har redan skickat fem frågor för den här rapporten. Svara på kvittot om du vill lägga till något.",
             )
         detail = {"via": user.username, "access_code_id": code.id} if code else {}
         item, _ = inbox.create_upload(

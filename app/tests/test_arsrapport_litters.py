@@ -588,8 +588,7 @@ class TestHelp(LitterApiTest):
             (response.status_code, response.get_json()["detail"]),
             (
                 409,
-                "Du har redan skickat fem frågor för den här rapporten. "
-                "Svara på kvittot, så hamnar det på samma ärende.",
+                "Du har redan skickat fem frågor för den här rapporten. Svara på kvittot om du vill lägga till något.",
             ),
         )
         self.assertEqual(db.InboxItem.select().where(db.InboxItem.kind == "meddelande").count(), 5)
