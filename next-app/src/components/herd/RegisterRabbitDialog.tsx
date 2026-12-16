@@ -430,9 +430,8 @@ function NewRegistrationDialog({
   // A refusal that names the rabbit the registration already made (registration_key_reused)
   const [existingNumber, setExistingNumber] = useState<string | null>(null);
   const [success, setSuccess] = useState<SuccessData | null>(null);
-  const canRegisterAnother = rowMode
-    ? !!onRegisterAnother
-    : !success?.litter_full;
+  const canRegisterAnother =
+    (rowMode ? !!onRegisterAnother : true) && !success?.litter_full;
 
   const [receiptPending, startReceipt] = useTransition();
   const [receiptBlocked, setReceiptBlocked] = useState(false);

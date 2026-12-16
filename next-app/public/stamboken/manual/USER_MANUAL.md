@@ -494,6 +494,7 @@ Digitalt intyg kan utfärdas från alla tre. Knappen på kullens kort öppnar di
 kullens första unge som inte är registrerad och inte har fått något öde; finns ingen
 sådan unge registreras kaninen direkt i kullen. **Registrera** på ungens rad finns på
 varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
+Knappen saknas när kullen inte kan ta fler kaniner.
 **Registrera kanin** är avstängd om kullen är full eller har kaniner men saknar
 kullnummer, och skälet står under knappen.
 
@@ -1468,8 +1469,9 @@ Under listan:
     avgjort. Har säljaren redan rapporterat försäljningen behöver du inte göra något mer.
     Se [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).
   - Saknas kaninen i Stamboken och numret börjar med ditt besättningsnummer öppnas registreringen
-    med individnumret ifyllt. Ta foto av intyget och fyll i uppgifterna. När du sparar registreras
-    kaninen direkt och finns kvar även om du drar tillbaka rapporten.
+    med individnumret ifyllt. Ta foto av intyget och fyll i uppgifterna. I kullväljaren under
+    **Mor** står **(kullen är full)** eller **(saknar kullnummer)** vid kullar som inte går att välja.
+    När du sparar registreras kaninen direkt och finns kvar även om du drar tillbaka rapporten.
   - Saknas kaninen i Stamboken och är född i en annan besättning laddar du upp ett foto av intyget.
     Ange **Säljarens besättning** (**Besättning i genbanken** eller **Utanför genbanken**) och
     **Säljdatum**. Klicka **Skicka till genbanksansvarig**.

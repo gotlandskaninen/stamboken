@@ -280,7 +280,7 @@
     "matingStatus": "Väntar på kull",
     "registerBirthAction": "Registrera födsel",
     "registrationClosed": {
-      "litter_size": "Alla födda ungar i kullen är registrerade. Föddes det fler? Tryck Redigera och rätta antalet födda.",
+      "litter_size": "Alla platser i kullen är använda. Föddes det fler ungar? Tryck Redigera och rätta antalet födda.",
       "no_litter_number": "Kullen saknar kullnummer. Kontakta genbanksansvarig."
     },
     "edit": "Redigera",

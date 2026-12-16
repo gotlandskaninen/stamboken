@@ -311,7 +311,10 @@ describe("BreedingList", () => {
 // mating counted from its date + 30 days (#397).
 describe("BreedingList's register button", () => {
   it.each([
-    ["litter_size", sv.breeding.registrationClosed.litter_size],
+    [
+      "litter_size",
+      "Alla platser i kullen är använda. Föddes det fler ungar? Tryck Redigera och rätta antalet födda.",
+    ],
     ["no_litter_number", sv.breeding.registrationClosed.no_litter_number],
     ["ceiling", sv.addRabbit.errorMaxReached],
   ])("disables registration and explains %s on the card", (reason, message) => {
@@ -324,10 +327,10 @@ describe("BreedingList's register button", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
-    expect(
-      screen.getByRole("button", { name: "addRabbit.title" }),
-    ).toBeDisabled();
+    const button = screen.getByRole("button", { name: "addRabbit.title" });
+    expect(button).toBeDisabled();
     expect(screen.getByText(message, { selector: "p.sb-meta" })).toBeVisible();
+    expect(button).toHaveAccessibleDescription(message);
   });
 
   it("asks the server about this litter when registration_closed is absent", async () => {

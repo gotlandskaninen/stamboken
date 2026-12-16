@@ -870,6 +870,29 @@ describe("RegisterRabbitDialog after a registration", () => {
     expect(screen.queryByRole("button", { name: "Stäng" })).toBeNull();
   }, 20000);
 
+  it("shows Klar when the server says the litter is full despite another open kit", async () => {
+    const result = promoted();
+    promoteBunny.mockResolvedValue({
+      ...result,
+      data: { ...result.data, litter_full: true },
+    });
+    const onClose = vi.fn();
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={onClose}
+        onRegisterAnother={vi.fn()}
+        bunny={undecidedKit}
+        breeding={{ id: 4, litter_size: 4, litter_size6w: 4 }}
+        herdId="G1"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    await screen.findByText("Kanin registrerad som G1-2511");
+    await clickInAct("Klar");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it.each(["individual_lookup_failed", "roster_alive_exceeds_6w"])(
     "says in Swedish that the certificate failed when the API gives %s",
     async (key) => {

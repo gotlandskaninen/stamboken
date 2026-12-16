@@ -280,7 +280,7 @@
     "matingStatus": "Warten auf Wurf",
     "registerBirthAction": "Geburt registrieren",
     "registrationClosed": {
-      "litter_size": "Alle Jungtiere dieses Wurfs sind registriert. Wurden mehr geboren? Wähle Bearbeiten und korrigiere die Anzahl der geborenen Jungtiere.",
+      "litter_size": "Alle Plätze in diesem Wurf sind belegt. Wurden mehr Jungtiere geboren? Wähle Bearbeiten und korrigiere die Anzahl der geborenen Jungtiere.",
       "no_litter_number": "Dieser Wurf hat keine Wurfnummer. Wende dich an die Genbankverantwortlichen."
     },
     "edit": "Bearbeiten",
