@@ -2477,6 +2477,8 @@ const correctionTextFields = [
 
 const hint = { margin: "calc(-1 * var(--sb-s-2)) 0 0" };
 const footerLine = { flexBasis: "100%", textAlign: "right" as const };
+// a grid item stretches; these buttons keep their own width
+const leftButton = { justifySelf: "start" } as const;
 
 export function RegistrationCorrectionForm({
   correct,
@@ -2878,6 +2880,7 @@ export function RegistrationCorrectionForm({
         <button
           type="button"
           className="sb-btn sb-btn-secondary sb-btn-sm"
+          style={leftButton}
           aria-expanded={showDetails}
           aria-controls={detailsId}
           onClick={() => setShowDetails(!showDetails)}
@@ -2940,6 +2943,7 @@ export function RegistrationCorrectionForm({
             <button
               type="button"
               className="sb-btn sb-btn-secondary sb-btn-sm"
+              style={leftButton}
               aria-expanded={false}
               onClick={() => setEditLitter(true)}
             >
@@ -3077,6 +3081,7 @@ export function RegistrationCorrectionForm({
               <button
                 type="button"
                 className="sb-btn sb-btn-ghost sb-btn-sm"
+                style={leftButton}
                 onClick={() => {
                   selectLitter(shown.breeding_id);
                   setEditLitter(false);
