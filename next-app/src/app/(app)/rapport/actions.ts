@@ -303,6 +303,15 @@ export async function reportMissingParent(
   return call<{ id: number }>(path(herd, year, "/kull/foralder"), "POST", body);
 }
 
+// "Få hjälp" (#473): the member's question to the genebank's queue.
+export async function askForHelp(
+  herd: string,
+  year: number,
+  body: { text: string },
+) {
+  return call<{ id: number }>(path(herd, year, "/hjalp"), "POST", body);
+}
+
 export async function getMothers(herd: string, year: number) {
   return call<{ honor: Mother[] }>(path(herd, year, "/honor"), "GET");
 }

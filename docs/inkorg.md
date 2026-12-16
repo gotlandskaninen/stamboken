@@ -447,6 +447,7 @@ dokument går inte att öppna igen.
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen (se [Mina inskick](#mina-inskick)) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
+| `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
 | `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`); `format` bara när ett digitalt format skickades med |
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
@@ -805,8 +806,8 @@ Stamboken (numren tas då bort, se [Dokument](#dokument)).
 
 När dokumentet har en kopia nekas `rotation`, `straighten`, `mask_rects` och `doc_type` (409): kopian görs bara om
 med `…/maskning`. Detsamma gäller `cert_format` som byter mellan det nya intyget och ett annat format,
-eftersom kopian då ska maskas eller inte: formatet byts med `…/maskning`, som gör om kopian. `doc_type` nekas också när något har sparats från dokumentet (en kanin eller en
-försäljning). Blir det sista dokumentet avfärdat blir posten `klar`.
+eftersom kopian då ska maskas eller inte: formatet byts med `…/maskning`, som gör om kopian. `doc_type` nekas också när något har sparats från dokumentet (en kanin, en
+försäljning eller en inmatad årsrapport). Blir det sista dokumentet avfärdat blir posten `klar`.
 
 **Svar 200:** `{"item": <post i listform>, "document": <dokument>}`.
 
@@ -993,8 +994,8 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   kullnumret med en nolla (G1-25011 hittar G1-2511). Får anroparen se kaninen, och är numret skrivet
   exakt som kaninens, står dess nummer i `existing`, så att gränssnittet kan byta till den; att spara
   ett pappersintyg kräver samma skrivsätt. `"numret är redan använt"`: en makulerad kanin har haft
-  numret, och det ges aldrig igen. `registry` är då numret Stamboken ger i stället, eller
-  `"används redan"`.
+  numret och håller platsen. `registry` är då numret Stamboken ger i stället, eller
+  `"används redan"`. Att ångra själva registreringen frigör numret så att det kan ges ut igen.
 - `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"` och `"för långt"` för intygsnumret, och
   `"finns i färglistan"`, `"finns inte i färglistan"` och `"stavas annorlunda i färglistan"` för en ny
   kanins färg. `"kullen finns i registret"` står vid en ny kanins födelsedatum när mor och far har en
@@ -1020,6 +1021,8 @@ tecken skiljer det sig. En färg stämmer bara med genbankens stavning.
   Kontrollen säger vems intyget är, med samma namnregel som ovan, och att dokumentet ska avfärdas.
   `…/spara` svarar 409 med samma text och skriver inget; `…/provspara` ger samma besked som
   `refused`.
+  När registreringen har ångrats står det ”Intyget är återkallat”. Det digitala intygsnumret förblir
+  upptaget och kontrollen visar inget individnummer, även om dokumentet saknar digital markering.
   Har handläggaren angett ett digitalt format, Digitalt med QR-kod (`digitalt_v2`) eller Utskriven PDF
   (`v1_pdf`, den gamla appens digitala intyg), säger en kontroll detsamma och intygsnumrets rad skiljer
   sig, vad som än är inskrivet, och `…/spara` svarar 409.
@@ -1253,6 +1256,27 @@ arbetar i kön och får läsa kaninen; 404 annars.
 ```json
 {"sales": [{"herd": "GX1", "date": "2026-10-03", "kind": "TRANSFER", "buyer": "present"}]}
 ```
+
+### Ångra eller rätta en registrering från ett dokument
+
+Handläggaren som registrerade kaninen från dokumentet kan ångra eller rätta den inom sju dagar om
+handläggaren fortfarande har ärendet. Ett stängt ärende öppnas hos samma handläggare. Ett avslag
+rullar tillbaka också återöppningen. De vanliga spärrarna för registreringen gäller.
+
+På ärendets detaljsida har dokumentet då fältet `registration` med `individual_id` och `values`.
+Skicka id:t från den sidan även om en ny kanin sedan har fått samma nummer. Följande tre
+POST-anrop finns under `/api/inkorg/{id}/dokument/{dok}` och `/api/v2/inkorg/{id}/dokument/{dok}`.
+
+| Anrop | Skicka | Resultat |
+|---|---|---|
+| `angra` | `individual_id`, visat `number`, eventuellt `reason` | Kaninen och dess plats släpps. Den maskade kopian tas bort från dokumentet och originalet kan sparas om. Svaret innehåller `number`, `litter_deleted`, `kept`, `item` och `document`. |
+| `ratta` | `individual_id`, `shown` (de värden formuläret visade), `values` (de rättade uppgifterna), eventuellt `reason` | Rättar samma kanin. Antal födda och levande vid sex veckor på pappret ska stämma med målkullen. Svaret innehåller registreringen, `item` och `document`. Ärendet stängs när alla dokument är klara. |
+| `provratta` | Samma som `ratta` | Samma kontroll och svarskuvert som vid provsparande. Alla skrivningar rullas tillbaka. |
+
+När besättningen ångrar på kaninsidan står ärendet kvar i sitt läge. Kopior på andra dokument
+ligger kvar på den ångrade kaninens id. En annan kanin som får numret ärver ingen kopia.
+Vid rättelse bredvid pappret sparas de rättade numren på just det dokumentet. Andra foton
+behåller de nummer som lästes från dem.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/overlat`
 
@@ -1888,6 +1912,9 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
 - **`inlasning.kvitto`** till avsändaren av ett mejl med bilder: "Vi har fått 2 bilder.
   Genbanksansvarig lägger in dem." med ämnesraden "Vi har fått dina bilder (ärende 12)". Bara
   när Gmail har godkänt avsändarens domän (SPF eller DKIM), och högst ett per avsändare och dygn.
+  Ett textärende från årsrapporten (en förälder som saknas eller Få hjälp, se
+  [årsrapporten](arsrapport.md#få-hjälp-473)) får texten "Vi har fått ditt meddelande. Genbanksansvarig
+  läser det och svarar dig." med ämnesraden "Vi har fått ditt meddelande (ärende 12)".
 - **`inlasning.fraga`** till avsändaren eller besättningens innehavare, se
   [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
 - **`inlasning.kon`** till avsändaren av ett ärende om kön när det är avgjort, se
@@ -2082,7 +2109,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Vad | Gallras |
 |---|---|
 | Originalet till ett intyg eller bevis (`doc_type` `intyg`, `bevis`) | `INLASNING_ORIGINAL_MANADER` månader (standard 12) efter postens gallringsstart (se nedan), i alla lägen |
-| Originalet till ett dokument med `purge_after` satt, av vilken typ som helst | när tidpunkten har passerat, också före månaderna. Årsrapporten sätter den på en årsblankett när blanketten matas in, eftersom fotot visar bankkonto och underskrift. Tolkningen och förslaget går med originalet |
+| Originalet till ett dokument med `purge_after` satt, utom en årsblankett | när tidpunkten har passerat, också före månaderna. Tolkningen och förslaget går med originalet. Årsrapporten sätter den på varje sida av en årsblankett när blanketten matas in, eftersom fotot visar bankkonto och underskrift, men fotot av en inmatad årsblankett sparas tills styrelsen har beslutat hur länge (#568) |
 | Bevisets original | också när kaninen sålts vidare: en senare `TRANSFER` från köparens besättning som inte är makulerad. Försäljningens rad i besättningshistoriken står kvar |
 | Postens `message` samt `text`, `subject`, `note`, `not_saved`, `not_saved_reasons`, `sender_member`, `sender_user` och `uploader` i händelserna | samtidigt som originalen, för en post som har dokument. Händelserna står kvar med typ, tid och person |
 | Händelsen `oppnad` | 13 månader efter händelsen |
@@ -2101,6 +2128,10 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
   raderas aldrig, så att spåret "inlagd från foto av" behåller sitt dokument. När en sådan post skulle
   ha raderats gallras i stället alla dess original och dess text.
 - Originalen till andra dokumenttyper (`arsblankett`, `annat`) gallras bara med sin post.
+- En post med en inmatad årsblankett (en `arsblankett` med `purge_after` och sitt original kvar) raderas inte av nattjobbet, inte
+  heller i läget `skrap` eller `ofullstandig`. Den gallras som en post där något lagts på en kanin: dess
+  andra original och dess text tas bort, men blankettens sidor behåller sina original tills styrelsen har
+  beslutat hur länge fotot sparas (#568). En inmatad sida kan inte byta typ.
 - `original_path` släpps i databasen innan filen tas bort, och bara filer direkt i `inkorg/original/`
   under `PRIVATE_UPLOAD_FOLDER` tas bort. Loggen visar antal, aldrig namn eller sökvägar.
 - En fil direkt i `inkorg/original/` eller `inkorg/kopia/` som ingen rad pekar på och som är äldre än
@@ -2120,7 +2151,8 @@ personen är sparad som säljare eller köpare, och texten i deras poster. När 
 säljaren innehavaren av kaninens ursprungsbesättning (intyget är uppfödarens) och köparen innehavaren
 av besättningen kaninen står i nu, om det är en annan av föreningens. Vid en försäljning är säljaren
 innehavaren av säljarens besättning och köparen innehavaren av köparens besättning vid en försäljning
-till en medlem; de står kvar om intyget sparas efter försäljningen genom samma dokument. Innehavaren är medlemskapets
+till en medlem; de står kvar om intyget sparas efter försäljningen genom samma dokument. När en årsblankett
+matas in sparas besättningens innehavare som säljare på blankettens sidor, om ingen redan står där. Innehavaren är medlemskapets
 huvudmedlem i matrikeln. Finns en kopia är den det enda som blir kvar, med säljar- och köparblocket
 täckt.
 

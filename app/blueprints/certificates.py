@@ -16,8 +16,11 @@ from flask import Blueprint, jsonify, request, session
 from peewee import DoesNotExist
 from utils.cert_acess import current_row
 from utils.cert_service_v2 import (
+    ATTESTER_GONE,
     ATTESTER_NAME_MISSING,
     CERTIFICATE_V2_FIELDS,
+    CORRECTOR_NAME_MISSING,
+    ONLY_V2_CORRECTED,
     AttesterGone,
     attester_name,
     certificate_form,
@@ -26,6 +29,7 @@ from utils.cert_service_v2 import (
     generate_and_store,
     invalidate_caches,
     normalize_color,
+    store_correction,
     update_breeding_if_changed,
 )
 from utils.cert_v1 import Stop as V1Stop
@@ -46,6 +50,7 @@ logger = logging.getLogger("herdbook.cert_v2_api")
 
 certificates_bp = Blueprint("certificates_v2", __name__, url_prefix="/api")
 RABBIT_SWAPPED = "Kaninen med det här numret har bytts. Ladda om sidan och försök igen."
+NUMBER_REUSED = "Numret hör nu till en annan kanin. Ladda om sidan."
 # Who fills it in: a breeder whose rabbit has moved can issue the certificate but not edit the rabbit.
 _WHO_FILLS_IN = "Det fylls i av besättningen där kaninen finns nu, eller av genbanksansvarig."
 SEX_REQUIRED = f"Kaninens kön saknas. Fyll i om det är en hona eller en hane innan intyget skapas. {_WHO_FILLS_IN}"
@@ -81,7 +86,7 @@ def _check_certificate_quota(individual_id):
         raise _IndividualUpdateError({"message": str(exc)}) from exc
 
 
-def _reread_under_lock(individual_id, user, form):
+def _reread_under_lock(individual_id, user, form, *, expected_number=None):
     """The rabbit as committed, read under the caller's lock, and its certificate form on that row.
 
     The route's read predates the lock: writing it back would revert a death, origin correction or
@@ -89,6 +94,8 @@ def _reread_under_lock(individual_id, user, form):
     certificate_form drops id/number: issuance stays pinned to the URL rabbit.
     """
     individual = db.Individual.get_by_id(individual_id)
+    if expected_number is not None and individual.number != expected_number:
+        raise _IndividualUpdateError({"message": NUMBER_REUSED, "problem_status": 409, "title": "Conflict"})
     if individual.voided:
         raise _IndividualUpdateError({"message": "Individual not found", "problem_status": 404, "title": "Not Found"})
     if not user.can_issue_certificate(individual):
@@ -259,6 +266,11 @@ def update_certificate(i_number):
     except DoesNotExist:
         return problem(404, "Not Found", f"Individual {i_number} not found")
 
+    body = request.get_json(silent=True)
+    shown_id = body.get("individual_id") if isinstance(body, dict) else None
+    if shown_id is not None and (type(shown_id) is not int or shown_id != individual.id):
+        return problem(409, "Conflict", NUMBER_REUSED)
+
     if not user.can_issue_certificate(individual):
         return problem(403, "Forbidden", "Du har inte behörighet att uppdatera intyg för denna kanin")
     if not attester_name(user):
@@ -289,7 +301,9 @@ def update_certificate(i_number):
                 da.lock_individual_for_edit(individual.id, breeding_id, with_parents=True)
             else:
                 da.lock_individual_for_edit(individual.id)
-            individual, ind_dict = _reread_under_lock(individual.id, user, form)
+            individual, ind_dict = _reread_under_lock(
+                individual.id, user, form, expected_number=i_number if shown_id is not None else None
+            )
             current = db.DigitalCertificateV2.select().where(
                 db.DigitalCertificateV2.individual == individual.id, db.DigitalCertificateV2.is_current
             )
@@ -336,14 +350,6 @@ def update_certificate(i_number):
     return jsonify(_cert_entity(cert_row)), 200
 
 
-CORRECTOR_NAME_MISSING = (
-    "Ditt konto saknar namn, och den som rättar ett intyg står med namn på det. "
-    "Mejla stamboken@gotlandskaninen.se så lägger vi in det, och försök sedan igen."
-)
-ONLY_V2_CORRECTED = "Bara ett digitalt intyg i den nya utformningen kan rättas här. Kontakta administratören."
-ATTESTER_GONE = (
-    "Uppfödarens namn finns inte längre i Stamboken, så intyget kan inte rättas här. Kontakta administratören."
-)
 CERTIFICATE_CHANGED = "Intyget har ändrats sedan sidan visades. Ladda om sidan och försök igen."
 
 
@@ -392,19 +398,9 @@ def correct_certificate(i_number):
                 raise _IndividualUpdateError(
                     {"message": CERTIFICATE_CHANGED, "problem_status": 409, "title": "Conflict"}
                 )
-            ind_dict = da.get_individual(individual.number, user_id)
-            if ind_dict is None:
-                raise _IndividualUpdateError(
-                    {"message": "Individual not found", "problem_status": 404, "title": "Not Found"}
-                )
-            cert_row, _ = generate_and_store(individual, user, ind_dict, user_id, correction=True)
-            db.AuditLog.create(
-                table_name=db.DigitalCertificateV2._meta.table_name,
-                record_id=str(cert_row.id),
-                operation="INSERT",
-                new_data={"action": "rattat", "individual": individual.id, "replaces": replaced.id},
-                changed_by=user.username or user.email,
-            )
+            cert_row = store_correction(individual, user, user_id)
+    except db.Individual.DoesNotExist:
+        return problem(404, "Not Found", "Individual not found")
     except _IndividualUpdateError as exc:
         return problem(exc.status, exc.title, str(exc))
     except AttesterGone:  # an erased account: no name to keep on the certificate
@@ -550,7 +546,12 @@ def preview_certificate(i_number):
 def verify_certificate_get(token):
     """Public: look up certificate metadata by verification token."""
     try:
-        cert = db.DigitalCertificateV2.get(db.DigitalCertificateV2.verification_token == token)
+        cert = (
+            db.DigitalCertificateV2.select(db.DigitalCertificateV2, db.Individual)
+            .join(db.Individual)
+            .where(db.DigitalCertificateV2.verification_token == token)
+            .get()
+        )
     except (DoesNotExist, ValueError):
         return problem(404, "Not Found", "Intyget kunde inte hittas")
 
@@ -559,7 +560,7 @@ def verify_certificate_get(token):
     # Superseded check: an authentic but re-issued certificate is no longer
     # the current version — the page shows the newer issue date.
     replaced_by_date = None
-    if not cert.is_current:
+    if not cert.is_current and not individual.voided:
         newest = (
             db.DigitalCertificateV2.select()
             .where(
@@ -571,21 +572,23 @@ def verify_certificate_get(token):
 
     # An old QR code tells nothing about later sales. The demo API answers the same QR codes from a copy up to a
     # day old, which can hold a choice withdrawn since: no name there either.
-    current = cert.is_current and not settings.service.demo_instance
+    is_current = cert.is_current and not individual.voided
+    may_name = is_current and not settings.service.demo_instance
 
     return jsonify(
         {
             "verified": True,
             "certificate_type": cert.certificate_type,
-            "individual_name": individual.name,
-            "individual_number": individual.number,
+            "individual_name": None if individual.voided else individual.name,
+            "individual_number": None if individual.voided else individual.number,
             "genebank": individual.origin_herd.genebank.name if individual.origin_herd else "",
             "digital_certificate": individual.digital_certificate,
-            "attested_by": _attested_by(cert, may_name=current),
+            "attested_by": _attested_by(cert, may_name=may_name),
             # Public page (ADR-0016): month and year of each change of holder, never the day or the herd.
-            "transferred": sale_months(individual) if current else [],
+            "transferred": sale_months(individual) if may_name else [],
             "issued_at": cert.issued_at.isoformat(),
-            "is_current": cert.is_current,
+            "is_current": is_current,
+            "revoked_at": individual.voided_at.isoformat() if individual.voided and individual.voided_at else None,
             "replaced_by_date": replaced_by_date,
         }
     )

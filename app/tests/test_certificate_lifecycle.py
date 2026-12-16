@@ -29,6 +29,7 @@ OWNERS = {
 ALLOWED = {
     "utils/individual_number_v2.py": "creation: the paper number of a new rabbit (REGISTER_WITH_PAPER, checked there)",
     "utils/registration.py": "in-memory fix-up of the registered instance for the response, never saved",
+    "utils/registration_undo.py": "a released rabbit loses its paper number (CLEAR_PAPER, checked there)",
     "cli/seed.py": "seed data creates rabbits with a certificate",
     "herdbook.py": "update of a plain dict (the form), not of the model",
 }

@@ -136,6 +136,8 @@ kaninen som inte är en lagrad roll:
    handläggaren, dokumentet). Genbanksansvarig och admin skriver med sina egna
    roller också genom kön; för dem lämnar granten bara spåret.
 
+**Tillägg 2026-12-15 (#429).** Handläggaren kan öppna sitt stängda ärende för att ångra eller rätta sin egen registrering från dokumentet inom sju dagar. Återöppningen, kommandot och dokumentets historik sparas i samma transaktion.
+
 ## Mer information
 
 * [ADR-0006: API-kompatibilitet under migreringsperioden](0006-api-compatibility-during-migration.md)

@@ -19,7 +19,9 @@ from utils.individual_number_v2 import (
     HARD_CEILING,
     LITTER_BORN_BEFORE_NUMBERED,
     NO_LITTER_NUMBER,
+    NO_RELEASE,
     PAPER_NUMBER_REQUIRED,
+    ReleasedRabbit,
     RosterActionError,
     birth_litter_number,
     default_position,
@@ -28,6 +30,7 @@ from utils.individual_number_v2 import (
     number_check,
     numbered_by_certificate,
     parse_number,
+    registration_closed,
     row_positions,
     suggest_individual_number,
 )
@@ -43,11 +46,13 @@ from utils.registration import (
     new_litter_refusal,
     paper_outside,
     register_rabbit,
+    registration_args,
     unlisted_individuals,
 )
 from utils.registration_photo import registration_photo
+from utils.registration_post import posts_of
 
-from .common import REX_MUST_BE_BOOLEAN, json_login_required, problem
+from .common import json_login_required, problem
 from .uploads import MAX_FILE_REQUEST
 
 logger = logging.getLogger(__name__)
@@ -106,57 +111,23 @@ def upload_certificate_photo():
 
 
 def _no_litter_number(genebank):
-    """NO_LITTER_NUMBER's refusal: in Swedish at the birth date on the report's path (`genebank`), else as before."""
+    """The report offers another litter at the birth date field."""
     if genebank is not None:
         return problem(400, "Bad Request", NO_LITTER_NUMBER_REPORT, field="birth_date")
     return problem(400, "Bad Request", NO_LITTER_NUMBER)
 
 
-def registration_args(form):
-    """register_rabbit's arguments from a request body (POST /v2/individual's, the queue's and the report's); a
-    value of the wrong type is a 400 RosterActionError."""
-    args = {}
-    if form.get("breeding_id") is None:
-        names = ("mother", "father", "birth_date", "breed_date", "open_mating_id")
-        args["litter"] = {name: form.get(name) for name in names}
-    else:
-        try:
-            args["breeding_id"] = int(form["breeding_id"])
-        except (TypeError, ValueError):
-            raise RosterActionError(400, "Bad Request", "breeding_id måste vara ett heltal.") from None
-    if form.get("litter_number") is not None:  # chosen for a litter without a number (#513)
-        if type(form["litter_number"]) is not int:
-            detail = "litter_number måste vara ett heltal."
-            raise RosterActionError(400, "Bad Request", detail, field="litter_number")
-        args["litter_number"] = form["litter_number"]
-    for name in ("position", "litter_size6w", "expected_row"):
-        if form.get(name) is not None:
-            try:
-                args[name] = int(form[name])
-            except (TypeError, ValueError):
-                raise RosterActionError(400, "Bad Request", f"{name} måste vara ett heltal.", field=name) from None
-    if form.get("expected_number") is not None:  # the number the dialog showed (#454)
-        if not isinstance(form["expected_number"], str):
-            raise RosterActionError(400, "Bad Request", "expected_number måste vara text.", field="expected_number")
-        args["expected_number"] = form["expected_number"]
-    if "rex" in form and not isinstance(form["rex"], bool):
-        raise RosterActionError(400, "Bad Request", REX_MUST_BE_BOOLEAN, field="rex")
-    keys = ("sex", "color", "name", "color_note", "eye_color", "claw_color", "belly_color", "hair_notes", "rex")
-    keys += ("certificate_type", "paper_certificate", "paper_number", "resolution")
-    args.update({key: form[key] for key in keys if key in form})
-    args["litter_size"] = _as_int(form.get("litter_size"))
-    return args
-
-
 def registration_response(registered, certificate, certificate_error):
     """The 201 body of a registration."""
+    litter = registered.litter
     return {
         "individual": registered.individual.as_dict(),
         "certificate": certificate,
         "certificate_error": certificate_error,
+        "litter_full": registration_closed(litter.breeding_herd_id.herd, litter) is not None,
         "breeding": {
-            "id": registered.litter.id,
-            "litter_number": registered.litter.litter_number,
+            "id": litter.id,
+            "litter_number": litter.litter_number,
             "created": registered.litter_created,
         },
     }
@@ -227,6 +198,24 @@ def suggest_number():
     return number_suggestion(request.args, lambda herd: may_register(current_user, herd))
 
 
+def _preview_release(values, may, genebank):
+    """The correction dialog previews the number after its rabbit is released. Reports preview new registrations."""
+    raw_id = values.get("individual_id")
+    if raw_id is None or genebank is not None:
+        return NO_RELEASE
+    individual_id = _as_int(raw_id) if type(raw_id) in (str, int) else None
+    if individual_id is None or individual_id <= 0:
+        raise RosterActionError(
+            400, "Bad Request", "individual_id måste vara ett positivt heltal.", field="individual_id"
+        )
+    rabbit = Individual.get_or_none(Individual.id == individual_id, not_voided())
+    if rabbit is None or not may(rabbit.origin_herd):
+        raise RosterActionError(404, "Not Found", "Kaninen finns inte.")
+    posts = posts_of(rabbit.id)
+    row = posts[-1].after["row"] if posts else None
+    return ReleasedRabbit(rabbit.id, row["fate"] if row else "undecided")
+
+
 @_as_problem
 def number_suggestion(args, may, genebank=None):
     """
@@ -236,6 +225,7 @@ def number_suggestion(args, may, genebank=None):
     """
     wanted = args.get("litter_number", type=int)
     breeding_id = args.get("breeding_id", type=int)
+    released = _preview_release(args, may, genebank)
     if breeding_id:
         breeding = litter_in(Breeding.get_or_none(Breeding.id == breeding_id), genebank)
         if breeding is None:
@@ -253,7 +243,7 @@ def number_suggestion(args, may, genebank=None):
             # the mating open in the herd the doe was sold from: refused before saving too, not only on Registrera
             if mating is None and (elsewhere := mating_elsewhere(herd, mother, father, birth_date)):
                 return problem(409, "mating_in_other_herd", elsewhere)
-            return _new_litter_suggestion(herd, mother, father, birth_date, may, mating, wanted)
+            return _new_litter_suggestion(herd, mother, father, birth_date, may, mating, wanted, released)
     else:
         return problem(400, "Bad Request", "breeding_id query parameter is required")
 
@@ -262,7 +252,7 @@ def number_suggestion(args, may, genebank=None):
         return problem(403, "Forbidden", "Åtkomst nekad")
 
     if breeding.litter_number is None:  # a litter added without a certificate: the number it would get now
-        if not numbered_by_certificate(breeding):
+        if not numbered_by_certificate(breeding, released):
             return _no_litter_number(genebank)
         if breeding.birth_date is None:
             return problem(400, "Bad Request", "Breeding record has no birth_date.")
@@ -270,30 +260,38 @@ def number_suggestion(args, may, genebank=None):
         litter_number = new_litter_number(herd, breeding.birth_date, lock=False, exclude=breeding.id, wanted=wanted)
         if litter_number is None:
             return problem(409, "litter_order_conflict", EXISTING_LITTER_BEFORE_NUMBERED)
-        suggestion = _first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding)
+        suggestion = _first_slot_suggestion(herd, breeding.birth_date, litter_number, breeding, released)
         breeding.litter_number = litter_number  # not saved: the positions free under it, as the registration deals them
-        position = default_position(breeding)  # the first open row's, as the registration takes (#454)
+        position = default_position(
+            breeding, released=released
+        )  # the first open row's, as the registration takes (#454)
         if suggestion["suggested"] is not None and position is not None:  # None: no free position (#490)
             suggestion.update(suggested=suggestion["suggested"][:-1] + str(position), suggested_position=position)
-        return jsonify({**suggestion, "rows": _rows_by_position(breeding)}), 200
+        return jsonify({**suggestion, **_roster_suggestion(breeding, released)}), 200
 
     try:
-        result = suggest_individual_number(herd.herd, breeding)
+        result = suggest_individual_number(herd.herd, breeding, released)
     except ValueError as e:
         return problem(400, "Bad Request", str(e))
 
-    rows = _rows_by_position(breeding)
-    return jsonify({**result, "rows": rows, "breeding_id": breeding.id, "litter_number": breeding.litter_number}), 200
+    return jsonify(
+        {
+            **result,
+            **_roster_suggestion(breeding, released),
+            "breeding_id": breeding.id,
+            "litter_number": breeding.litter_number,
+        }
+    ), 200
 
 
-def _rows_by_position(breeding):
+def _roster_suggestion(breeding, released):
     """The kullista rows without a rabbit, with the position each holds (#454): a registration with that number takes
     the row, so the dialog asks first when the row's details differ. Each: position, its Nr in the list, name,
     observed sex and colour, fate."""
     rows = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
-    first = unlisted_individuals(breeding).count() + 1  # the list shows the rabbits without a row first
-    held = row_positions(breeding)
-    return [
+    first = unlisted_individuals(breeding).where(released.others).count() + 1  # rabbits without a row first
+    held = row_positions(breeding, released=released)
+    options = [
         {
             "id": row.id,
             "position": held[row.id],
@@ -301,11 +299,13 @@ def _rows_by_position(breeding):
             "label": row.label,
             "observed_sex": row.observed_sex,
             "observed_color": row.observed_color,
-            "fate": row.fate,
+            "fate": released.row_fate(row),
         }
         for n, row in enumerate(rows)
         if held.get(row.id) is not None
     ]
+    # A correction cannot choose a free position in a roster whose rows are all occupied.
+    return {"rows": options, **({"has_roster": bool(rows)} if released.id is not None else {})}
 
 
 @individual_v2_create_bp.route("/v2/individual/number-check", methods=["POST"])
@@ -336,13 +336,19 @@ def paper_number_check(form, actor, may, genebank=None):
         return problem(400, "Bad Request", "paper_certificate must be a string")
     if paper_certificate is not None:
         paper_certificate = paper_certificate.strip()  # as the registration does
+    released = _preview_release(form, may, genebank)
     if form.get("breeding_id") is not None:
         breeding = litter_in(Breeding.get_or_none(Breeding.id == _as_int(form["breeding_id"])), genebank)
         if breeding is None:
             return problem(404, "Not Found", f"Breeding {form['breeding_id']} not found")
         litter, herd = {"breeding": breeding}, breeding.breeding_herd_id
         if form.get("bunny_id") is not None:  # a kullista row's registration: Stamboken's number is the row's (#454)
-            litter["position"] = row_positions(breeding).get(_as_int(form["bunny_id"]))
+            litter["position"] = row_positions(breeding, released=released).get(_as_int(form["bunny_id"]))
+        elif released.id is not None and form.get("position") is not None:
+            position = form["position"]
+            if type(position) is not int or not 1 <= position <= 9:
+                return problem(400, "Bad Request", "Platsen i kullen måste vara 1 till 9.", field="position")
+            litter["position"] = position
     else:
         mother, father, birth_date = litter_key(form, genebank)
         breeding = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
@@ -360,10 +366,12 @@ def paper_number_check(form, actor, may, genebank=None):
         )
     if not may(herd):
         return problem(403, "Forbidden", "Åtkomst nekad")
-    return jsonify(number_check(actor, paper_number, paper_certificate=paper_certificate, **litter)), 200
+    return jsonify(
+        number_check(actor, paper_number, paper_certificate=paper_certificate, released=released, **litter)
+    ), 200
 
 
-def _new_litter_suggestion(herd, mother, father, birth_date, may, mating=None, wanted=None):
+def _new_litter_suggestion(herd, mother, father, birth_date, may, mating=None, wanted=None, released=NO_RELEASE):
     """
     The number suggestion for the first rabbit of a litter not created yet: position 1 of the year's next. With
     `mating`, the open mating that will get the birth, named so the dialog says so before saving (#352).
@@ -374,10 +382,10 @@ def _new_litter_suggestion(herd, mother, father, birth_date, may, mating=None, w
     litter_number = birth_litter_number(herd, birth_date, lock=False, mating=mating, wanted=wanted)
     if litter_number is None:
         return problem(409, "litter_order_conflict", LITTER_BORN_BEFORE_NUMBERED, **named)
-    return jsonify({**_first_slot_suggestion(herd, birth_date, litter_number), **named}), 200
+    return jsonify({**_first_slot_suggestion(herd, birth_date, litter_number, released=released), **named}), 200
 
 
-def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):
+def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None, released=NO_RELEASE):
     """The suggestion for the first rabbit of a litter that has no number yet (`breeding`: one that exists)."""
     blocked = "litter_size6w_required"  # a new litter: lifted by the litter_size6w the form sends with it
     certified = 0
@@ -386,6 +394,7 @@ def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):
             Individual.select()
             .where(
                 (Individual.breeding == breeding.id)
+                & released.others
                 & not_voided()
                 & (Individual.certificate.is_null(False) | Individual.digital_certificate.is_null(False))
             )
@@ -398,7 +407,9 @@ def _first_slot_suggestion(herd, birth_date, litter_number, breeding=None):
             if certified >= breeding.litter_size6w
             else None
         )
-    free = free_positions(herd, birth_date, litter_number)  # a gap's number a voided or moved rabbit holds (#490)
+    free = free_positions(
+        herd, birth_date, litter_number, released
+    )  # a gap's number a voided or moved rabbit holds (#490)
     position = next(iter(free), None)
     return {
         "suggested": f"{herd.herd}-{birth_date:%y}{litter_number}{position}" if position is not None else None,

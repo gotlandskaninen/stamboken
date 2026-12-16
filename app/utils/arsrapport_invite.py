@@ -247,6 +247,7 @@ def _inbjudan(params):
         **_common(herd, round_),
         "link": link,
         "login_url": f"{host}/auth/sign-in?return_to={report_path}" if tip else None,
+        "late": round_.deadline is not None and arsrapport.today() > round_.deadline,
         "prov": bool(params.get("prov")),
         "utdrag": render_text(extract),
         "attachments": [(f"registerutdrag-{herd.herd}.pdf", "application/pdf", render_pdf(extract))],

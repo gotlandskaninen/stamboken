@@ -84,6 +84,14 @@ export default function MinBesattningContent({
 
   const { addNotification } = useNotifications();
   const { showSnackbar } = useSnackbar();
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    const number = url.searchParams.get("angrad");
+    if (!number) return;
+    url.searchParams.delete("angrad");
+    window.history.replaceState(null, "", url);
+    showSnackbar(t("individual.registration.undone", { number }), "success");
+  }, [searchParams, showSnackbar, t]);
 
   // Translate common backend error messages to current language
   const translateBackendError = (msg: string): string => {

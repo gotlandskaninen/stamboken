@@ -6,6 +6,7 @@ import { RequireMode } from "@/lib/mode-context";
 import { fetchApi, ApiError } from "@/lib/api";
 import type { Individual, PedigreeNode } from "@/redux/api/apiSlice";
 import type { HerdTrackingHistory } from "@/lib/herdTracking";
+import type { RegistrationStatus } from "@/components/individual/RegistrationBox";
 import type { AuditLogResponse } from "./audit-types";
 import {
   IndividualGenetics,
@@ -40,7 +41,7 @@ export default async function IndividualPage({
     `/individual/${encodeURIComponent(number)}/pedigree?generations=4`,
   ).catch(() => null);
 
-  const [history, auditData, hasPaperCertificate] = await Promise.all([
+  const [history, auditData, hasPaperCertificate, status] = await Promise.all([
     // Herd-tracking history (spec 999.5) — voided rows included; the section's
     // "Visa ångrade" toggle decides what is shown. Fails gracefully (null).
     fetchApi<HerdTrackingHistory>(
@@ -58,6 +59,9 @@ export default async function IndividualPage({
       () => true,
       () => false,
     ),
+    fetchApi<RegistrationStatus>(
+      `/v2/individual/${individual.id}/registration`,
+    ).catch(() => null),
   ]);
 
   const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);
@@ -71,6 +75,7 @@ export default async function IndividualPage({
           individual={individual}
           pedigree={pedigreeData}
           history={history}
+          registration={status}
           auditEntries={auditData?.data ?? []}
           withoutPhoto={auditData?.without_photo ?? null}
           hasPaperCertificate={hasPaperCertificate}

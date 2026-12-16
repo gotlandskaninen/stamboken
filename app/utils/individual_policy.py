@@ -62,6 +62,7 @@ EDIT_LIKE = (
     "IssueDigitalCertificate",
 )
 LITTER_COMMANDS = ("RegisterLitter", "ConfirmLitterSize")
+REGISTRATION_COMMANDS = ("UndoRegistration", "CorrectRegistration")  # #429
 CERT_GUARDED = ("AssignPaperCertificate", "RenameIndividual", "MoveToLitter")  # IR-18, IR-19
 
 POLICY: tuple[Allow, ...] = (
@@ -91,10 +92,19 @@ POLICY: tuple[Allow, ...] = (
     # A litter added without a certificate (spec 5.8): the holders, the editors and the report's link; HANDLAGGARE
     # follows OWNER below. The commands ask it for the litter's herd, which may not be the mother's now (L2).
     *[Allow(c, r) for c in LITTER_COMMANDS for r in (*EDITORS, *HOLDERS, Role.RAPPORT)],
+    # Undoing or correcting a registration (#429). The window, the reason and the handler's own registration are
+    # asked by registration_undo, which knows the post.
+    *[Allow(c, r) for c in REGISTRATION_COMMANDS for r in (*EDITORS, *HOLDERS)],
 )
 # The inbox handler (utils.inbox.InboxGrant) may do what the owner may. That leaves out the corrections, which
-# are a manager's or an admin's (ADR-0017 level 2), and any rabbit in GX1/MX1, which Entry keeps out.
-POLICY += tuple(replace(row, role=Role.HANDLAGGARE) for row in POLICY if row.role == Role.OWNER)
+# are a manager's or an admin's (ADR-0017 level 2), and any rabbit in GX1/MX1, which Entry keeps out. A registration
+# is the handler's own only through the item it came from, which registration_undo asks, so those rows are given apart.
+POLICY += tuple(
+    replace(row, role=Role.HANDLAGGARE)
+    for row in POLICY
+    if row.role == Role.OWNER and row.command not in REGISTRATION_COMMANDS
+)
+POLICY += tuple(Allow(c, Role.HANDLAGGARE) for c in REGISTRATION_COMMANDS)
 
 # Command -> form fields, for the matrix.
 COMMAND_FIELDS: Mapping[str, tuple[str, ...]] = {
@@ -128,6 +138,8 @@ COMMAND_FIELDS: Mapping[str, tuple[str, ...]] = {
     "RegisterLitter": ("litter",),
     "ConfirmLitterSize": ("litter_size6w",),
     "Undo": ("undo",),
+    "UndoRegistration": ("registration",),
+    "CorrectRegistration": ("registration",),
 }
 
 STATES = tuple(

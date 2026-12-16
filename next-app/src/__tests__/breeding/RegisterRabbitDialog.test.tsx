@@ -2023,24 +2023,60 @@ describe("RegisterRabbitDialog on a litter without a count born", () => {
   }, 20000);
 });
 
+it("names the litter and its six-week count when its certificate quota is full", async () => {
+  suggestIndividualNumber.mockResolvedValue({
+    success: true,
+    data: {
+      ...suggestion,
+      can_issue_certificate: false,
+      certificate_blocked_reason: "certificate_quota_exceeded",
+      certified_max_count: 2,
+    },
+  });
+  render(
+    <RegisterRabbitDialog
+      open
+      onClose={() => {}}
+      herdId="G1"
+      breeding={{
+        id: 4,
+        birth_date: "2026-06-16",
+        litter_number: 1,
+        mother: "G1-2411",
+        father_name: "Storm",
+      }}
+    />,
+  );
+  expect(
+    await screen.findByText(
+      "Kullen efter G1-2411 × Storm, född 16 juni 2026, har 2 levande efter 6 veckor. Stämmer inte antalet? Rätta det under Kullar och parningar, Redigera.",
+    ),
+  ).toBeDefined();
+});
+
 describe("RegisterRabbitDialog Registrera en till", () => {
   it("registers the next rabbit with a new key", async () => {
     suggestIndividualNumber.mockResolvedValue({
       success: true,
       data: { ...suggestion, breeding_id: 4, can_issue_certificate: true },
     });
-    registerIndividual.mockResolvedValue({
+    const result = (full: boolean) => ({
       success: true,
       data: {
-        individual: { number: "G1-2511", name: null },
+        litter_full: full,
+        individual: { id: 1, number: "G1-2511", name: null },
         certificate: "100500",
         certificate_error: null,
       },
     });
+    registerIndividual
+      .mockResolvedValueOnce(result(false))
+      .mockResolvedValueOnce(result(true));
+    const onClose = vi.fn();
     render(
       <RegisterRabbitDialog
         open
-        onClose={() => {}}
+        onClose={onClose}
         herdId="G1"
         breeding={{ id: 4, litter_size: 5, litter_size6w: 4 }}
       />,
@@ -2061,8 +2097,27 @@ describe("RegisterRabbitDialog Registrera en till", () => {
       await screen.findByText("Kanin registrerad som G1-2511");
     };
     await registerOne();
+    const receipt = screen.getByRole("dialog");
+    expect(receipt.querySelectorAll("button.MuiButton-contained")).toHaveLength(
+      1,
+    );
+    expect(
+      screen.getByRole("link", { name: "Visa kanin" }).getAttribute("href"),
+    ).toBe("/stamboken/individ/G1-2511");
+    expect(
+      screen.getByRole("link", { name: "Visa intyg" }).getAttribute("target"),
+    ).toBe("_blank");
+    expect(screen.getByRole("button", { name: "Stäng" })).toBeDefined();
+    expect(screen.getByText("Blev det fel?")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Rätta" })).toBeDefined();
     await clickInAct("Registrera en till i kullen");
     await registerOne();
+    expect(receipt.querySelectorAll("button.MuiButton-contained")).toHaveLength(
+      1,
+    );
+    expect(screen.queryByRole("button", { name: "Stäng" })).toBeNull();
+    await clickInAct("Klar");
+    expect(onClose).toHaveBeenCalledOnce();
     const [first, second] = registerIndividual.mock.calls.map(
       (c) => c[0].registration_key,
     );

@@ -4,6 +4,7 @@ import { ApiError, fetchApi } from "@/lib/api";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import {
   addLitter,
+  askForHelp,
   changeLitter,
   deletePendingLitter,
   dryRun,
@@ -93,6 +94,7 @@ export default async function ReportPage({
       env={env}
       view={view}
       actions={{
+        askForHelp,
         saveDraft,
         dryRun,
         dryRunCompletion,

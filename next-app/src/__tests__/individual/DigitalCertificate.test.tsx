@@ -161,7 +161,7 @@ describe("Uppdatera intyget (#368)", () => {
         "success",
       ),
     );
-    expect(updateCertificate).toHaveBeenCalledWith("G1274-2301", "prod");
+    expect(updateCertificate).toHaveBeenCalledWith("G1274-2301", 7, "prod");
     expect(onUpdated).toHaveBeenCalled();
   });
 

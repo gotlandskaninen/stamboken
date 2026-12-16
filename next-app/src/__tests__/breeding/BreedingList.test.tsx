@@ -348,10 +348,16 @@ describe("BreedingList's register button", () => {
       unlisted: [],
     }),
   );
-  const clickRegister = () => {
+  const clickRegister = (litterNumber: number | null = 1) => {
     renderWithTheme(
       <BreedingList
-        breedings={[{ ...mockBreedings[1], birth_date: "2025-05-06" }]}
+        breedings={[
+          {
+            ...mockBreedings[1],
+            birth_date: "2025-05-06",
+            litter_number: litterNumber,
+          },
+        ]}
         isLoading={false}
         canEdit
         herdId="G1274"
@@ -408,13 +414,25 @@ describe("BreedingList's register button", () => {
     cleanup();
     vi.mocked(getLitterRoster).mockResolvedValue({
       success: true,
-      data: [numbered(1), kit(2, "died")],
+      data: [numbered(1), kit(2, "died"), kit(3, "undecided")],
       unlisted: [],
     } as never);
     clickRegister();
     expect(
       (await screen.findByTestId("register-rabbit-dialog")).dataset.another,
     ).toBe("no");
+  });
+
+  it("offers Registrera en till for another open kit in an unnumbered litter", async () => {
+    vi.mocked(getLitterRoster).mockResolvedValue({
+      success: true,
+      data: [kit(1, "undecided"), kit(2, "undecided")],
+      unlisted: [],
+    } as never);
+    clickRegister(null);
+    expect(
+      (await screen.findByTestId("register-rabbit-dialog")).dataset.another,
+    ).toBe("yes");
   });
 
   it("shows the error and opens no dialog when the roster cannot be read", async () => {

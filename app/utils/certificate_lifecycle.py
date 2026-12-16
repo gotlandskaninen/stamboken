@@ -25,6 +25,7 @@ class Event(StrEnum):
     CLEAR_PAPER = "clear_paper"  # AssignPaperCertificate with a blank number, as the legacy form sends it
     ISSUE_NUMBER = "issue_number"  # IssueDigitalCertificate / assign_certificate_number; clears the paper number
     ISSUE_PDF = "issue_pdf"  # generate_and_store: the new current row; first issue and re-issue alike
+    REVOKE = "revoke"  # UndoRegistration: the current PDF row is retired, the digital number stays
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ TRANSITIONS: tuple[Transition, ...] = (
     Transition(S.PAPER, Event.ISSUE_NUMBER, S.DIGITAL_NUMBER),
     Transition(S.DIGITAL_NUMBER, Event.ISSUE_PDF, S.DIGITAL),
     Transition(S.DIGITAL, Event.ISSUE_PDF, S.DIGITAL),
+    Transition(S.DIGITAL, Event.REVOKE, S.DIGITAL_NUMBER),
 )
 
 # Event -> (what writes it, who may trigger it), for the rendered document.
@@ -69,6 +71,10 @@ EVENTS = {
         "`generate_and_store` (POST /api/v2/certificates/issue, PATCH .../update, POST .../correct)",
         f"{_ISSUERS}; en rättelse (POST .../correct, #375): genbanksansvarig för genbanken och admin, med uppfödaren"
         " kvar som intygare",
+    ),
+    Event.REVOKE: (
+        "`UndoRegistration` (POST /api/v2/individual/{id}/undo-registration)",
+        "den som registrerade inom 7 dagar; genbanksansvarig och admin med skäl",
     ),
 }
 

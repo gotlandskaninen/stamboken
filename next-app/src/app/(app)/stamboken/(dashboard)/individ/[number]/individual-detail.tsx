@@ -23,6 +23,7 @@ import NextLink from "next/link";
 import {
   Edit as EditIcon,
   EditOff as EditOffIcon,
+  EditNote as CorrectIcon,
   MoreVert as MoreIcon,
   LocalShipping as SellIcon,
   EventNote as ReportIcon,
@@ -42,7 +43,16 @@ import { PhotoUpload } from "@/components/individual/PhotoUpload";
 import { IdentitySection } from "@/components/individual/IdentitySection";
 import { PedigreeSection } from "@/components/individual/PedigreeSection";
 import { HealthSection } from "@/components/individual/HealthSection";
+import {
+  RegisterRabbitDialog,
+  type RegistrationCorrection,
+  openRegistrationCorrection,
+} from "@/components/herd/RegisterRabbitDialog";
 import { HerdHistorySection } from "@/components/individual/HerdHistorySection";
+import {
+  RegistrationBox,
+  type RegistrationStatus,
+} from "@/components/individual/RegistrationBox";
 import { NotesSection } from "@/components/individual/NotesSection";
 import { PaperCertificate } from "@/components/individual/PaperCertificate";
 import { DigitalCertificate } from "@/components/individual/DigitalCertificate";
@@ -95,6 +105,8 @@ export function CardActions({
   onPrintCertificate,
   testMateHref,
   onUndoSale,
+  onUndoRegistration,
+  onCorrectRegistration,
   deathReportHref,
 }: {
   canEdit: boolean;
@@ -109,11 +121,44 @@ export function CardActions({
   onPrintCertificate?: (() => void) | null;
   testMateHref: string | null;
   onUndoSale: (() => void) | null;
+  onUndoRegistration?: () => void;
+  onCorrectRegistration?: () => void;
   /** The report that wrote the death: changed there, not undone here. */
   deathReportHref?: string | null;
 }) {
   const [menuAnchor, setMenuAnchor] = React.useState<null | HTMLElement>(null);
   const { t } = useTranslation();
+
+  const registrationItems = (
+    [
+      [
+        "individual.registration.undoRegistration",
+        onUndoRegistration,
+        UndoIcon,
+      ],
+      [
+        "individual.registration.correctRegistration",
+        onCorrectRegistration,
+        CorrectIcon,
+      ],
+    ] as const
+  ).map(
+    ([label, action, Icon]) =>
+      action && (
+        <MenuItem
+          key={label}
+          onClick={() => {
+            setMenuAnchor(null);
+            action();
+          }}
+        >
+          <ListItemIcon>
+            <Icon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t(label)}</ListItemText>
+        </MenuItem>
+      ),
+  );
 
   // Test mating is read-only: available to every viewer, not just editors.
   const testMateItem = testMateHref ? (
@@ -161,6 +206,7 @@ export function CardActions({
         >
           {testMateItem}
           {undoSaleItem}
+          {registrationItems}
         </Menu>
       </>
     );
@@ -206,6 +252,7 @@ export function CardActions({
         )}
         {testMateItem}
         {undoSaleItem}
+        {registrationItems}
         {isAlive ? (
           <MenuItem
             onClick={() => {
@@ -291,6 +338,7 @@ interface Props {
   individual: Individual;
   pedigree?: PedigreeNode | null;
   history: HerdTrackingHistory | null;
+  registration?: RegistrationStatus | null;
   auditEntries?: AuditLogEntry[];
   withoutPhoto?: WithoutPhotoNote | null;
   hasPaperCertificate?: boolean;
@@ -301,6 +349,7 @@ export function IndividualDetail({
   individual,
   pedigree,
   history,
+  registration,
   auditEntries = [],
   withoutPhoto = null,
   hasPaperCertificate = false,
@@ -317,6 +366,33 @@ export function IndividualDetail({
   // A draft from before drafts carried the environment is not restored in either.
   const draftKey = `${mode}-${individual.number || ""}`;
   const undoableSale = latestUndoableSale(history);
+  const [undoOpen, setUndoOpen] = React.useState(false);
+  const mayUndo = registration?.blocked === null && registration.can_undo;
+  const mayCorrect =
+    registration?.blocked === null &&
+    registration.can_correct &&
+    registration.values;
+  const [registrationCorrection, setRegistrationCorrection] =
+    React.useState<RegistrationCorrection | null>(null);
+  const openRegistration = () => {
+    const values = registration?.values;
+    const id = individual.id;
+    if (!values || id == null) return;
+    startTransition(async () => {
+      try {
+        setRegistrationCorrection(
+          await openRegistrationCorrection(
+            id,
+            values,
+            registration.needs_reason,
+            mode,
+          ),
+        );
+      } catch {
+        showSnackbar(t("individual.registration.loadFailed"), "error");
+      }
+    });
+  };
   const [justSold, setJustSold] = React.useState(false);
   // A new name on a rabbit with a digital certificate, which keeps the name it was issued with (#368).
   const [renamed, setRenamed] = React.useState(false);
@@ -852,10 +928,20 @@ export function IndividualDetail({
                 />
               }
               actions={
-                canEdit || testMateHref || undoableSale ? (
+                canEdit ||
+                testMateHref ||
+                undoableSale ||
+                mayUndo ||
+                mayCorrect ? (
                   <CardActions
                     canEdit={!!canEdit}
                     isEditing={isEditing}
+                    onUndoRegistration={
+                      mayUndo ? () => setUndoOpen(true) : undefined
+                    }
+                    onCorrectRegistration={
+                      mayCorrect ? openRegistration : undefined
+                    }
                     onToggleEdit={handleToggleEdit}
                     isAlive={individual.alive}
                     onReportDeath={() => setDeathDialogOpen(true)}
@@ -885,8 +971,12 @@ export function IndividualDetail({
                 ) : undefined
               }
               onPhotoUpload={
-                canEdit ? (
-                  <PhotoUpload individualNumber={individual.number || ""} />
+                canEdit && individual.id != null && individual.number ? (
+                  <PhotoUpload
+                    key={individual.id}
+                    individualNumber={individual.number}
+                    individualId={individual.id}
+                  />
                 ) : undefined
               }
             />
@@ -923,6 +1013,27 @@ export function IndividualDetail({
                   setCorrectionOpen(true);
                 }}
               />
+              {registration && (
+                <RegistrationBox
+                  individual={individual}
+                  status={registration}
+                  undoOpen={undoOpen}
+                  onUndoOpenChange={setUndoOpen}
+                  onCorrect={
+                    registration.values && !isPending
+                      ? openRegistration
+                      : undefined
+                  }
+                />
+              )}
+              {registrationCorrection && (
+                <RegisterRabbitDialog
+                  open
+                  herdId={registrationCorrection.number.split("-")[0]}
+                  correct={registrationCorrection}
+                  onClose={() => setRegistrationCorrection(null)}
+                />
+              )}
               {individual.number && hasPaperCertificate && (
                 <PaperCertificate number={individual.number} />
               )}

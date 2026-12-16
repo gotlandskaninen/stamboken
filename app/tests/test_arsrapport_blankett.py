@@ -16,6 +16,7 @@ from unittest import mock
 import utils.arsrapport as arsrapport
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_purge as inbox_purge
 from herdbook import APP
 from utils.individual_policy import Role
 
@@ -131,6 +132,10 @@ class BlankettTest(ArsrapportTest):
         a, b = self.rabbits(self.h, 2)
         item = self.form(self.manager)
         intyg = self.form(self.manager, pages=0, others=("intyg",))  # another item: its documents stay as they are
+        holder = inbox.herd_holder(self.h.id)
+        earlier = self.main_member(self.g9002, email="g2@example.invalid")  # as typed in before a holder change
+        second = self.documents(item)[1]
+        db.InboxDocument.update(seller_member=earlier).where(db.InboxDocument.id == second.id).execute()
         # Case 5 on paper: posted 31 January and here 2 February; the manager gives the receipt day.
         self.at(date(2026, 2, 2))
         self.login("man")
@@ -154,7 +159,7 @@ class BlankettTest(ArsrapportTest):
         self.assertEqual(sorted(str(trace.operation_id) for trace in traces), sorted(submission.operation_ids))
         self.assertEqual({(trace.user_id, trace.document_id) for trace in traces}, {(self.manager.id, pages[0].id)})
 
-        # Both pages done, their photo purged once the report can no longer be withdrawn; the item is closed.
+        # Both pages done, with purge_after for the board's rule (#306, #307); the item is closed.
         until = submission.created_at + timedelta(days=arsrapport.WITHDRAW_DAYS)
         self.assertEqual([(page.done_at is not None, page.purge_after) for page in pages], [(True, until)] * 2)
         self.assertEqual(self.state(item), "klar")
@@ -162,6 +167,12 @@ class BlankettTest(ArsrapportTest):
             [(d.done_at, d.purge_after) for d in self.documents(intyg, "intyg")], [(None, None)]
         )  # not this item's
         self.assertEqual(self.state(intyg), "tagen")
+
+        # The form shows the herd's holder, or the one it was first typed in under: their erasure takes the photo,
+        # whoever uploaded it (#306).
+        self.assertEqual([page.seller_member_id for page in pages], [holder.id, earlier.id])
+        inbox_purge.erase_person_from_inbox(holder)
+        self.assertEqual([page.original_path is None for page in self.documents(item)], [True, False])
 
     def test_paper_needs_a_taken_arsblankett_item(self):
         (a,) = self.rabbits(self.h, 1)
@@ -220,7 +231,7 @@ class BlankettTest(ArsrapportTest):
         intyg.save()
         self.ok(item, body)
         self.assertEqual(self.state(item), "klar")
-        self.assertIsNone(db.InboxDocument.get_by_id(intyg.id).purge_after)  # only the form's photo goes
+        self.assertIsNone(db.InboxDocument.get_by_id(intyg.id).purge_after)  # only the form's pages get one
 
     def test_helper_autosaves_and_dry_runs_with_the_item(self):
         (a,) = self.rabbits(self.h, 1)

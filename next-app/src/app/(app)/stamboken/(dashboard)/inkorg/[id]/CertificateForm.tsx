@@ -1,6 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  RegistrationCorrectionForm,
+  type RegistrationCorrection,
+} from "@/components/herd/RegisterRabbitDialog";
+import type { CorrectionBody } from "../../min-besattning/actions";
 import { useMode } from "@/lib/mode-context";
 import { CoatChoice } from "@/components/herd/CoatChoice";
 import {
@@ -8,7 +14,13 @@ import {
   RegisterFromCertificate,
   type Lookup,
 } from "@/components/register/RegisterFromCertificate";
-import { reconcileDocument, saveCertificate, trySave } from "../actions";
+import {
+  correctDocument,
+  tryCorrect,
+  reconcileDocument,
+  saveCertificate,
+  trySave,
+} from "../actions";
 import {
   buildSavePayload,
   compareTranscription,
@@ -17,6 +29,7 @@ import {
   initialCertForm,
   initialGrandparents,
   initialSaveMode,
+  numberCheckOf,
   normalNumber,
   shownProposal,
   type CertForm,
@@ -115,19 +128,9 @@ function TranscriptionNote({
  * saved until Spara. The saving is RegisterFromCertificate's, shared with the
  * yearly report.
  */
-export function CertificateForm({
-  itemId,
-  doc,
-  colors: itemColors,
-  colorsByLetter,
-  canSave,
-  canAsk = canSave,
-  canRetract,
-  buyer = null,
-  canBuy = true,
-  onSaved,
-  onSkip,
-}: {
+interface CertificateFormProps {
+  correct?: RegistrationCorrection;
+  optionalReason?: boolean;
   itemId: number;
   doc: InboxDocument;
   /** The colours of the item's genebank; empty when the list could not be fetched. */
@@ -148,7 +151,81 @@ export function CertificateForm({
   canBuy?: boolean;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
-}) {
+}
+
+export function CertificateForm(props: CertificateFormProps) {
+  if (props.correct)
+    return <CorrectDocumentForm {...props} correct={props.correct} />;
+  return <NewCertificateForm {...props} />;
+}
+
+function CorrectDocumentForm({
+  itemId,
+  doc,
+  correct,
+  onSkip,
+  onSaved,
+  optionalReason,
+}: CertificateFormProps & { correct: RegistrationCorrection }) {
+  const { t } = useTranslation();
+  const env = useMode();
+  const preview = useCallback(
+    async (body: CorrectionBody) => {
+      const trial = await tryCorrect(
+        itemId,
+        doc.id,
+        { ...body, individual_id: correct.individualId },
+        env,
+      );
+      if (!trial || trial.busy) return null;
+      return trial.problem ? [trial.problem.detail] : trial.plan;
+    },
+    [itemId, doc.id, correct.individualId, env],
+  );
+  return (
+    <section className={styles.card}>
+      <h2 className={styles.cardTitle}>
+        {t("individual.registration.correctTitle")}
+      </h2>
+      <RegistrationCorrectionForm
+        correct={correct}
+        optionalReason={optionalReason}
+        onClose={onSkip}
+        onTrial={preview}
+        onSave={async (body) => {
+          const result = await correctDocument(
+            itemId,
+            doc.id,
+            { ...body, individual_id: correct.individualId },
+            env,
+          );
+          if (!result.ok)
+            return {
+              success: false,
+              error: result.problem.detail,
+              numberCheck: numberCheckOf(result.problem) ?? undefined,
+            };
+          onSaved(result.data.document);
+          return { success: true };
+        }}
+      />
+    </section>
+  );
+}
+
+function NewCertificateForm({
+  itemId,
+  doc,
+  colors: itemColors,
+  colorsByLetter,
+  canSave,
+  canAsk = canSave,
+  canRetract,
+  buyer = null,
+  canBuy = true,
+  onSaved,
+  onSkip,
+}: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
   // is never replaced: an untouched form takes the reading, a touched one is
   // offered it ("Fyll i det inlästa").
