@@ -86,7 +86,7 @@ function text(s: StatusKind): React.ReactNode {
       if (!s.endDate) return deadline;
       if (s.paper)
         return `${deadline} Saknas något på blanketten? Registrera den ändå. För den första blanketten räknas mottagningsdatumet. Besättningen kan ändra rapporten till och med ${s.endDate}.`;
-      return `${deadline} Saknas något? Skicka in i tid ändå. Datumet räknas från första gången du skickar, och du kan ändra rapporten till och med ${s.endDate}.`;
+      return `${deadline} Saknas en kanin eller kull? Skicka in i tid ändå. Datumet räknas från första gången du skickar, och du kan ändra rapporten till och med ${s.endDate}.`;
     }
     case "editor":
       return `Du ser ${s.herd}:s rapport som genbanksansvarig.`;

@@ -964,7 +964,7 @@ describe("ReportForm", () => {
       />,
     );
     expect(
-      screen.getByText(/Saknas något\? Skicka in i tid ändå\./).textContent,
+      screen.getByText(/Saknas en kanin eller kull\? Skicka in i tid ändå\./).textContent,
     ).toContain("till och med 1 mars 2099.");
     expect(
       screen.getByText(/Har du inga kaniner kvar\?/).textContent,

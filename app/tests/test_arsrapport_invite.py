@@ -170,7 +170,8 @@ class InviteTest(ArsrapportTest):
         self.assertEqual(subject, f"Årsrapporten 2025 för {row.herd.herd}: rapportera senast 31 januari 2026")
         self.assertIn("Kaninerna som står registrerade på din besättning är redan ifyllda. Välj för varje kanin", body)
         self.assertIn(
-            "Saknas något när du är klar? Skicka in i tid ändå. Datumet räknas från första gången du skickar, "
+            "Saknas en kanin eller kull när du är klar? Skicka in i tid ändå. "
+            "Datumet räknas från första gången du skickar, "
             "och du kan ändra rapporten till och med 30 mars 2026.",
             body,
         )

@@ -46,7 +46,7 @@ const cases: [StatusKind, string][] = [
   ],
   [
     { kind: "deadline", deadline: "31 januari 2027", endDate: "30 mars 2027" },
-    "Sista dag för stödet är 31 januari 2027. Saknas något? Skicka in i tid ändå. Datumet räknas från första gången du skickar, och du kan ändra rapporten till och med 30 mars 2027.",
+    "Sista dag för stödet är 31 januari 2027. Saknas en kanin eller kull? Skicka in i tid ändå. Datumet räknas från första gången du skickar, och du kan ändra rapporten till och med 30 mars 2027.",
   ],
   [
     {

@@ -184,7 +184,8 @@ class TestEligibility(ReminderTest):
         self.assertNotIn("Vi saknar", body)
         self.assertIn("Sista dag för stödet är 31 januari 2026. Länken gäller till och med 30 mars 2026.", body)
         self.assertIn(
-            "Saknas något när du är klar? Skicka in i tid ändå. Datumet räknas från första gången du skickar, "
+            "Saknas en kanin eller kull när du är klar? Skicka in i tid ändå. "
+            "Datumet räknas från första gången du skickar, "
             "och du kan ändra rapporten till och med 30 mars 2026.",
             body,
         )
