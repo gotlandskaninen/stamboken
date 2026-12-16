@@ -289,6 +289,10 @@
     "couldNotDelete": "Could not delete",
     "matingStatus": "Awaiting litter",
     "registerBirthAction": "Register birth",
+    "registrationClosed": {
+      "litter_size": "All places in this litter are taken. Were more kits born? Select Edit and correct the number born.",
+      "no_litter_number": "This litter has no litter number. Contact the genebank manager."
+    },
     "edit": "Edit",
     "editTitle": "Edit mating/litter",
     "updated": "Updated!",

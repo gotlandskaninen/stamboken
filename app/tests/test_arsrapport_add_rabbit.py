@@ -607,6 +607,7 @@ class TestParentLookup(AddRabbitTest):
         data = found.get_json()
         self.assertEqual((data["number"], data["sex"]), (self.doe.number, "female"))
         (litter,) = data["litters"]
+        self.assertIsNone(litter["registration_closed"])
         self.assertEqual(
             (litter["birth_date"], litter["father"], litter["litter_size"], litter["litter_size6w"]),
             ("2025-05-10", self.buck.number, 5, 4),
@@ -617,6 +618,20 @@ class TestParentLookup(AddRabbitTest):
         missing = self.search("G9001-9999")
         self.assertEqual((missing.status_code, missing.get_json()["code"]), (404, "saknas"))
         self.assertNotIn("code", self.search(self.doe.number, OTHER).get_json())  # the herd's 404: not "saknas"
+
+    def test_lookup_returns_the_registration_reason_for_each_closed_litter(self):
+        self.open_link()
+        parents = {"breeding_herd_id": self.h, "mother": self.doe, "father": self.buck}
+        full = db.Breeding.create(**parents, birth_date=date(2025, 5, 10), litter_number=1, litter_size=1)
+        db.Individual.create(origin_herd=self.h, breeding=full, number="G9001-2511", voided=True)
+        unnumbered = db.Breeding.create(**parents, birth_date=date(2025, 8, 10), litter_size=5)
+        db.Individual.create(origin_herd=self.h, breeding=unnumbered, number="G9001-2599")
+
+        litters = self.search(self.doe.number).get_json()["litters"]
+        self.assertEqual(
+            {row["id"]: row["registration_closed"] for row in litters},
+            {full.id: "litter_size", unnumbered.id: "no_litter_number"},
+        )
 
     def test_the_forms_colours_and_actor_for_a_code_session(self):
         db.Color.create(name="viltgrå", genebank=self.gotland)

@@ -1,5 +1,6 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
+import "@testing-library/jest-dom/vitest";
 import {
   act,
   render,
@@ -65,6 +66,8 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
       if (
+        key.startsWith("breeding.registrationClosed.") ||
+        key === "addRabbit.errorMaxReached" ||
         /^(addRabbit\.conflict\.flow\.|numberConflict\.|common\.(close|retry|cancel)|breeding\.(deleteLitter|cannotDelete))/.test(
           key,
         )
@@ -298,7 +301,30 @@ describe("BreedingList", () => {
 // certificate's number may skip ahead (step-4b review), and an unnumbered litter born before a numbered one, an open
 // mating counted from its date + 30 days (#397).
 describe("BreedingList's register button", () => {
-  it("asks the server about this litter", async () => {
+  it.each([
+    [
+      "litter_size",
+      "Alla platser i kullen är använda. Föddes det fler ungar? Tryck Redigera och rätta antalet födda.",
+    ],
+    ["no_litter_number", sv.breeding.registrationClosed.no_litter_number],
+    ["ceiling", sv.addRabbit.errorMaxReached],
+  ])("disables registration and explains %s on the card", (reason, message) => {
+    renderWithTheme(
+      <BreedingList
+        breedings={[{ ...mockBreedings[1], registration_closed: reason }]}
+        isLoading={false}
+        canEdit
+        herdId="G1274"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Detaljer" }));
+    const button = screen.getByRole("button", { name: "addRabbit.title" });
+    expect(button).toBeDisabled();
+    expect(screen.getByText(message, { selector: "p.sb-meta" })).toBeVisible();
+    expect(button).toHaveAccessibleDescription(message);
+  });
+
+  it("asks the server about this litter when registration_closed is absent", async () => {
     renderWithTheme(
       <BreedingList
         breedings={[{ ...mockBreedings[1], birth_date: "2025-05-06" }]}
