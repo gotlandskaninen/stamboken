@@ -1888,6 +1888,9 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
 - **`inlasning.kvitto`** till avsändaren av ett mejl med bilder: "Vi har fått 2 bilder.
   Genbanksansvarig lägger in dem." med ämnesraden "Vi har fått dina bilder (ärende 12)". Bara
   när Gmail har godkänt avsändarens domän (SPF eller DKIM), och högst ett per avsändare och dygn.
+  Ett textärende från årsrapporten (en förälder som saknas eller Få hjälp, se
+  [årsrapporten](arsrapport.md#få-hjälp-473)) får texten "Vi har fått ditt meddelande. Genbanksansvarig
+  läser det och svarar dig." med ämnesraden "Vi har fått ditt meddelande (ärende 12)".
 - **`inlasning.fraga`** till avsändaren eller besättningens innehavare, se
   [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
 - **`inlasning.kon`** till avsändaren av ett ärende om kön när det är avgjort, se

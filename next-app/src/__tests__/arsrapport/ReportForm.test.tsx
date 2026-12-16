@@ -4103,3 +4103,139 @@ describe("a day the month lacks, and an answer the server cannot read", () => {
     expect(described(screen.getByLabelText("Myxomatos, ålder"))).toBe(hint);
   });
 });
+
+describe("Få hjälp (#473)", () => {
+  const helpActions = () => {
+    const a = actions();
+    return Object.assign(a, { askForHelp: vi.fn(() => ok({ id: 41 })) });
+  };
+  const openHelp = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Få hjälp" }));
+    return screen.getByRole("dialog", { name: "Få hjälp" });
+  };
+
+  it("sends the member's question from the link page and shows the case number", async () => {
+    const a = helpActions();
+    render(<ReportForm link env="prod" view={view()} actions={a} />);
+    const dialog = openHelp();
+    expect(dialog.textContent).toContain(
+      "Har du en fråga om din rapport eller dina kaniner? Skriv den här. Genbanksansvarig läser den och svarar dig via mejl.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skicka" }));
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "Skriv din fråga.",
+    );
+    expect(a.askForHelp).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText("Din fråga"), {
+      target: { value: "  Hur räknar jag ungarna?  " },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skicka" }));
+    expect((await within(dialog).findByRole("status")).textContent).toBe(
+      "Tack! Vi har fått din fråga (ärende 41). Genbanksansvarig svarar dig via mejl.",
+    );
+    expect(a.askForHelp).toHaveBeenCalledWith(
+      "G9001",
+      2026,
+      { text: "Hur räknar jag ungarna?" },
+      "prod",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stäng" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Få hjälp" })).toBeNull(),
+    );
+  });
+
+  it("locks the question while it is sent", async () => {
+    const a = helpActions();
+    let answer!: (r: { ok: true; data: { id: number } }) => void;
+    a.askForHelp.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    render(<ReportForm link env="prod" view={view()} actions={a} />);
+    const dialog = openHelp();
+    const field = within(dialog).getByLabelText(
+      "Din fråga",
+    ) as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: "Fråga" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(field.readOnly).toBe(true));
+    await act(async () => answer({ ok: true, data: { id: 7 } }));
+    expect(within(dialog).getByRole("status").textContent).toContain(
+      "(ärende 7)",
+    );
+  });
+
+  it("is on the logged-in page too, but not for the genebank's editors nor without the action", () => {
+    render(<ReportForm env="demo" view={view()} actions={helpActions()} />);
+    expect(screen.getByRole("button", { name: "Få hjälp" })).toBeTruthy();
+    cleanup();
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ access: "manager" })}
+        actions={helpActions()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Få hjälp" })).toBeNull();
+    cleanup();
+    render(<ReportForm env="demo" view={view()} actions={actions()} />);
+    expect(screen.queryByRole("button", { name: "Få hjälp" })).toBeNull();
+  });
+
+  it("shows the server's words, and its own fallback by page when there are none", async () => {
+    const a = helpActions();
+    const cap =
+      "Du har redan skickat fem frågor för den här rapporten. Svara på kvittot om du vill lägga till något.";
+    a.askForHelp
+      .mockImplementationOnce(() => fail(409, {}, cap))
+      .mockImplementationOnce(() => fail(502, {}, "HTTP 502 Bad Gateway"));
+    render(<ReportForm link env="prod" view={view()} actions={a} />);
+    const dialog = openHelp();
+    fireEvent.change(within(dialog).getByLabelText("Din fråga"), {
+      target: { value: "Fråga" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skicka" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(cap);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skicka" }));
+    await within(dialog).findByText(/felkod 502/);
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "Frågan kunde inte skickas på grund av ett fel hos oss. Det du skrev finns kvar. Försök igen om en stund, eller svara på mejlet med länken (felkod 502).",
+    );
+    expect(
+      (within(dialog).getByLabelText("Din fråga") as HTMLTextAreaElement).value,
+    ).toBe("Fråga");
+    cleanup();
+    a.askForHelp.mockImplementationOnce(() => fail(500, {}, ""));
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    const logged = openHelp();
+    fireEvent.change(within(logged).getByLabelText("Din fråga"), {
+      target: { value: "Fråga" },
+    });
+    fireEvent.click(within(logged).getByRole("button", { name: "Skicka" }));
+    await within(logged).findByText(/felkod 500/);
+    expect(within(logged).getByRole("alert").textContent).toBe(
+      "Frågan kunde inte skickas på grund av ett fel hos oss. Det du skrev finns kvar. Försök igen om en stund, eller rapportera felet via Tyck till (felkod 500).",
+    );
+  });
+
+  it("points the link page's errors to Få hjälp, and the logged-in page's to Tyck till", async () => {
+    const a = helpActions();
+    a.dryRun.mockImplementation(() => fail(502, {}, "Bad Gateway"));
+    render(<ReportForm link env="prod" view={view()} actions={a} />);
+    fillAll();
+    send();
+    const error = await screen.findByText(/felkod 502/);
+    expect(error.textContent).toBe(
+      "Rapporten kunde inte skickas på grund av ett fel hos oss. Det du skrev finns kvar. Försök igen om en stund, eller fråga genbanksansvarig via Få hjälp (felkod 502).",
+    );
+    fireEvent.click(within(error).getByRole("button", { name: "Få hjälp" }));
+    expect(screen.getByRole("dialog", { name: "Få hjälp" })).toBeTruthy();
+    cleanup();
+    render(<ReportForm env="demo" view={view()} actions={a} />);
+    fillAll();
+    send();
+    expect((await screen.findByText(/felkod 502/)).textContent).toContain(
+      "eller rapportera felet via Tyck till (felkod 502).",
+    );
+  });
+});

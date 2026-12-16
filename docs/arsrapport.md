@@ -120,7 +120,26 @@ skapar ett textärende i kön (`kind` `meddelande`, med numret, året och skäle
 under rapportens lås medan rundan är öppen för den som anmäler via konto eller rapportlänk. Skälet är `kop_syns_inte`,
 `finns_inte` eller `annat`, och `annat` kräver en text. Samma nummer två gånger för samma rapportår ger
 409 med ärendets nummer, och en besättning kan skicka högst fem sådana ärenden per rapportår. Kullen
-sparas inte, och rapporten kan skickas utan den.
+sparas inte, och rapporten kan skickas utan den. Avsändaren får kvittot `inlasning.kvitto` med ämnet "Vi har
+fått ditt meddelande (ärende N)" (#473).
+
+## Få hjälp (#473)
+
+Knappen **Få hjälp** står under ingressen (också på sidan för kaniner som saknas på blanketten) och på
+kvittot, både på länksidan (`/rapport`) och för den som är
+inloggad, men inte på en pappersrapport eller för genbankens egna redaktörer (manager, admin). Dialogen
+skickar `POST …/hjalp` med `{text}` (högst 2000 tecken), som skapar ett textärende i kön på samma sätt som
+`…/kull/foralder`: `kind` `meddelande`, utan bilder, med `ref_data.hjalp` `{year, page}` där `page` är
+`lanksida` eller `arsrapport`. Ärendet hamnar i besättningens genbank. Det går att skicka så länge rapporten
+öppnas (Jonas 2026-12-16): med länken till och med rundans slutdatum, då länken slutar gälla, och med
+kontots åtkomst också efter det. `…/kull/foralder` kräver däremot en öppen runda. Samma fråga igen medan
+ärendet är öppet ger ärendets nummer i stället för ett nytt ärende, som efter ett svar som tappades på vägen.
+En besättning kan skicka högst fem frågor per rapportår; den sjätte ger 409.
+
+Svaret går till länkens medlem eller till kontot (`inbox.sender_recipient`), aldrig till en adress som
+medlemmen skriver. Kvittot `inlasning.kvitto` har ämnet "Vi har fått ditt meddelande (ärende N)", och ett
+svar på kvittot hamnar på ärendet. På länksidan pekar sidans felmeddelanden ("fel hos oss") på Få hjälp i
+stället för Tyck till; inloggad pekar de fortfarande på Tyck till.
 
 En ny kull nekas om modern dog före kullens födelse eller fadern mer än `MAX_GESTATION_DAYS` dagar före
 (`validate_breeding_dates(..., new_litter=True)`; Jonas 2026-12-15). Kontrollen gäller bara när en kull

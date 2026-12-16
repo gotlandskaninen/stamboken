@@ -435,6 +435,16 @@ export async function reportMissingParent(
   );
 }
 
+// "Få hjälp" (#473): the member's question to the genebank's queue.
+export async function askForHelp(
+  herd: string,
+  year: number,
+  body: { text: string },
+  env: Mode,
+) {
+  return call<{ id: number }>(env, path(herd, year, "/hjalp"), "POST", body);
+}
+
 // A purchase notice for the genebank manager (4a Task 5).
 export async function reportPurchase(
   herd: string,
