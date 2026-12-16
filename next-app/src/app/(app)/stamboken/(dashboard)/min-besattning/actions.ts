@@ -236,8 +236,10 @@ export async function confirmLitterCount(
 }
 
 export interface DeleteBreedingOptions {
+  onlyOpen?: boolean;
   roster?: number;
   mating?: "keep" | "delete";
+  born?: string | null;
 }
 
 export async function deleteBreeding(
@@ -245,12 +247,13 @@ export async function deleteBreeding(
   env: Mode,
   // only a mating without a birth: the API decides under the row lock (#352)
   onlyOpen = false,
-  { roster, mating }: DeleteBreedingOptions = {},
+  { roster, mating, born }: DeleteBreedingOptions = {},
 ): Promise<ActionResult> {
   const query = new URLSearchParams();
   if (onlyOpen) query.set("only_open", "1");
   if (roster !== undefined) query.set("roster", String(roster));
   if (mating) query.set("mating", mating);
+  if (born) query.set("born", born);
   try {
     await fetchApi(
       `/v2/breeding/${breedingId}${query.size ? `?${query}` : ""}`,

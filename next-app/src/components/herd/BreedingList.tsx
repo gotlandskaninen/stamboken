@@ -1154,7 +1154,7 @@ export function BreedingList({
                       onClick={(e) => {
                         e.stopPropagation();
                         if (isMatingOnly) {
-                          handleDelete(b);
+                          handleDelete(b, { onlyOpen: true });
                         } else {
                           setKeepMating(true);
                           setDeleteTarget(b);
@@ -1390,6 +1390,7 @@ export function BreedingList({
                 handleDelete(deleteTarget, {
                   roster,
                   mating: deleteTarget.breed_date ? mating : undefined,
+                  born: deleteTarget.birth_date,
                 });
               }}
             >

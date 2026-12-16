@@ -328,7 +328,7 @@ export default function MinBesattningContent({
       const result = await deleteBreedingAction(
         breedingId,
         env,
-        false,
+        options?.onlyOpen ?? false,
         options,
       );
       if (result.success) {
@@ -346,7 +346,8 @@ export default function MinBesattningContent({
           result.error || t("breeding.couldNotDelete"),
           t("breeding.couldNotDelete"),
         );
-        if (result.title === "roster_changed") router.refresh();
+        if (result.title === "roster_changed" || result.title === "has_birth")
+          router.refresh();
       }
     } catch {
       showBreedingError(t("breeding.errorGeneric"), t("breeding.errorGeneric"));

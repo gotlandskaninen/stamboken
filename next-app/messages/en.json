@@ -570,6 +570,7 @@
     "atCap": "Litter is full",
     "errorFetch": "Could not fetch litter roster",
     "errorAdd": "Could not add kits",
+    "errorNoBirth": "No birth has been recorded for this mating. Reload the page.",
     "errorReorder": "Could not save new order",
     "promoteSuccess": "{{number}} registered",
     "promoteError": "Could not register rabbit",

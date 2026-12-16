@@ -562,6 +562,7 @@
     "atCap": "Der Wurf ist vollständig",
     "errorFetch": "Die Jungtierliste konnte nicht geladen werden",
     "errorAdd": "Jungtiere konnten nicht hinzugefügt werden",
+    "errorNoBirth": "Für diese Paarung wurde keine Geburt eingetragen. Lade die Seite neu.",
     "errorReorder": "Die neue Reihenfolge konnte nicht gespeichert werden",
     "promoteSuccess": "{{number}} registriert",
     "promoteError": "Das Kaninchen konnte nicht registriert werden",

@@ -3315,14 +3315,28 @@ BIRTH_KEPT = "Kullen har en registrerad födsel och tas inte bort."
 HAS_ROSTER = "Kullen har ungar i kullistan. Ta bort dem i kullistan först."
 
 
-def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False, roster=None, mating=None):
+def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False, roster=None, mating=None, born=None):
     """
     The part of delete_breeding that runs under the Breeding row lock, without its permission check: `breeding` is
     the row as locked, and the caller has decided who may delete it (undoing a registration, #429, has).
     Answers like delete_breeding.
     """
-    individuals = Individual.select(Individual.number).where(Individual.breeding_id == breeding.id).count()
-    if individuals and (roster is not None or mating is not None):
+    roster_changed = {
+        "status": "error",
+        "title": "roster_changed",
+        "message": "Kullen har ändrats sedan du fick frågan. Sidan laddas om, titta igen och försök på nytt.",
+    }
+    if born is not None and breeding.birth_date != born:
+        return roster_changed
+
+    rows = Bunny.select().where(Bunny.breeding == breeding)
+    in_litter = Individual.breeding == breeding
+    confirmed = roster is not None or mating is not None
+    if confirmed:
+        in_litter |= Individual.id.in_(rows.select(Bunny.individual).where(Bunny.individual.is_null(False)))
+        rows = rows.where(Bunny.individual.is_null())
+    individuals = Individual.select().where(in_litter).count()
+    if individuals and confirmed:
         detail = (
             "1 registrerad kanin. Ångra registreringen på kaninens sida först."
             if individuals == 1
@@ -3334,13 +3348,8 @@ def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False
             "message": f"Kullen har {detail} Har det gått mer än sju dagar, kontakta genbanksansvarig.",
         }
 
-    rows = Bunny.select().where(Bunny.breeding == breeding)
     if roster is not None and rows.count() != roster:
-        return {
-            "status": "error",
-            "title": "roster_changed",
-            "message": "Kullen har ändrats sedan du fick frågan. Sidan laddas om, titta igen och försök på nytt.",
-        }
+        return roster_changed
     if roster is None and keep_roster and rows.exists():
         return {"status": "error", "message": HAS_ROSTER}
     if only_open and (breeding.birth_date or breeding.birth_notes):
@@ -3373,7 +3382,7 @@ def delete_empty_litter(breeding, user_id, *, only_open=False, keep_roster=False
     return {"status": "success"}
 
 
-def delete_breeding(id, user_uuid, only_open=False, keep_roster=False, *, roster=None, mating=None):
+def delete_breeding(id, user_uuid, only_open=False, keep_roster=False, *, roster=None, mating=None, born=None):
     """
     Delete an empty breeding with `id` (if the
     given `user` has sufficient permissions). `only_open`: only a mating without a birth, decided under the row lock
@@ -3401,8 +3410,10 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False, *, roster
             "message": f"Kan inte hitta parningen med id {id} i databasen",
         }
 
-    # Auth anchored to the breeding's herd — null-safe (breeding_herd_id is always set).
-    if not (user.can_edit(breeding.breeding_herd_id.herd)):
+    def may_delete(herd):
+        return user.is_admin or herd.genebank_id in (user.is_manager or []) or user.owns_herd_of(herd)
+
+    if not may_delete(breeding.breeding_herd_id):
         return {"status": "error", "message": "Du har inte rätt behörighet"}
 
     try:
@@ -3416,10 +3427,10 @@ def delete_breeding(id, user_uuid, only_open=False, keep_roster=False, *, roster
             # under us.
             breeding = Breeding.select().where(Breeding.id == id).for_update().get()
             # Authorize again under the lock: the litter may have moved to another herd since the check above.
-            if not user.can_edit(breeding.breeding_herd_id.herd):
+            if not may_delete(breeding.breeding_herd_id):
                 return {"status": "error", "message": "Du har inte rätt behörighet"}
             return delete_empty_litter(
-                breeding, user.id, only_open=only_open, keep_roster=keep_roster, roster=roster, mating=mating
+                breeding, user.id, only_open=only_open, keep_roster=keep_roster, roster=roster, mating=mating, born=born
             )
     except DoesNotExist:
         return {

@@ -737,7 +737,11 @@ describe("deleting a litter", () => {
         );
       expect(onDelete).not.toHaveBeenCalled();
       confirm();
-      expect(onDelete).toHaveBeenCalledWith(litter.id, { roster: 5, mating });
+      expect(onDelete).toHaveBeenCalledWith(litter.id, {
+        roster: 5,
+        mating,
+        born: litter.birth_date,
+      });
     },
   );
 
@@ -758,14 +762,17 @@ describe("deleting a litter", () => {
     expect(onDelete).not.toHaveBeenCalled();
     start();
     confirm();
-    expect(onDelete).toHaveBeenCalledWith(litter.id, { roster: 0 });
+    expect(onDelete).toHaveBeenCalledWith(litter.id, {
+      roster: 0,
+      born: litter.birth_date,
+    });
   });
 
   it("deletes an open mating directly", () => {
     const onDelete = show({ birth_date: null });
     start();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(onDelete).toHaveBeenCalledWith(litter.id, undefined);
+    expect(onDelete).toHaveBeenCalledWith(litter.id, { onlyOpen: true });
   });
 
   it.each([

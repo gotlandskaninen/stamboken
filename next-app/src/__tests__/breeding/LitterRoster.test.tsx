@@ -1234,12 +1234,18 @@ describe("LitterRoster after changes outside the roster", () => {
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
   });
 
-  it("reads the roster again when adding kits is refused as full", async () => {
+  it.each([
+    [
+      "litter_full",
+      "Kullen är full — det går inte att lägga till fler ungar än antalet födda.",
+    ],
+    ["no_birth", "Parningen har ingen registrerad födsel. Ladda om sidan."],
+  ])("reloads after adding kits returns %s", async (errorTitle, message) => {
     getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
     addBunnies.mockResolvedValue({
       success: false,
-      error: "Kullen har redan 2 av 2 ungar",
-      errorTitle: "litter_full",
+      error: errorTitle,
+      errorTitle,
     });
     render(
       <LitterRoster
@@ -1248,9 +1254,7 @@ describe("LitterRoster after changes outside the roster", () => {
       />,
     );
     fireEvent.click(await screen.findByRole("button", { name: /Lägg till/ }));
-    await screen.findByText(
-      "Kullen är full — det går inte att lägga till fler ungar än antalet födda.",
-    );
+    await screen.findByText(message);
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
   });
 });
@@ -1477,12 +1481,15 @@ describe("LitterRoster promote dialog", () => {
 });
 
 describe("LitterRoster undo of a deleted kit", () => {
-  it("reads the roster again when the kit cannot be added back", async () => {
+  it.each([
+    ["litter_full", "Kunde inte återskapa ungen"],
+    ["no_birth", "Parningen har ingen registrerad födsel. Ladda om sidan."],
+  ])("reloads when restore returns %s", async (errorTitle, message) => {
     getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
     addBunnies.mockResolvedValue({
       success: false,
-      error: "Kullen har redan 1 av 1 ungar",
-      errorTitle: "litter_full",
+      error: errorTitle,
+      errorTitle,
     });
     render(
       <LitterRoster
@@ -1498,7 +1505,7 @@ describe("LitterRoster undo of a deleted kit", () => {
     );
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
     fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
-    await screen.findByText("Kunde inte återskapa ungen");
+    await screen.findByText(message);
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
   });
 });

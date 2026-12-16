@@ -616,6 +616,7 @@
     "atCap": "Kullen är full",
     "errorFetch": "Kunde inte hämta unglistan",
     "errorAdd": "Kunde inte lägga till ungar",
+    "errorNoBirth": "Parningen har ingen registrerad födsel. Ladda om sidan.",
     "errorReorder": "Kunde inte spara ny ordning",
     "promoteSuccess": "{{number}} registrerad",
     "promoteError": "Kunde inte registrera kanin",

@@ -6,6 +6,7 @@ See ADR-0007 for conventions, ADR-0008 for Server-First architecture.
 """
 
 import logging
+from datetime import date
 
 import utils.data_access as da
 from flask import Blueprint, jsonify, request, session
@@ -144,6 +145,9 @@ def delete_breeding_v2(breeding_id):
     mating = request.args.get("mating")
     if mating is not None and mating not in ("keep", "delete"):
         return problem(400, "Bad Request", "mating must be keep or delete")
+    born = request.args.get("born", type=date.fromisoformat)
+    if "born" in request.args and (born is None or born.isoformat() != request.args["born"]):
+        return problem(400, "Bad Request", "born must be a date in YYYY-MM-DD format")
 
     # Capture genebank IDs before deletion
     from utils.cache_invalidation import get_genebank_ids_for_breeding
@@ -162,6 +166,7 @@ def delete_breeding_v2(breeding_id):
         keep_roster=True,
         roster=roster,
         mating=mating,
+        born=born,
     )
 
     if result.get("status") == "error":

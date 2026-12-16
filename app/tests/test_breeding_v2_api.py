@@ -894,6 +894,26 @@ class TestDeleteBreedingV2(DatabaseTest):
         self.assertEqual(response.status_code, 204)
         self.assertFalse(db.Breeding.select().where(db.Breeding.id == breeding.id).exists())
 
+    def test_old_birth_confirmation_preserves_the_mating_and_a_later_birth(self):
+        breeding = db.Breeding.create(
+            breeding_herd_id=self.herds[0], breed_date=date(2025, 3, 1), birth_date=date(2025, 4, 1)
+        )
+        url = f"/api/v2/breeding/{breeding.id}"
+        confirmed = f"{url}?roster=0&born=2025-04-01"
+        self._login()
+        self.assertEqual(self.client.delete(f"{confirmed}&mating=keep").status_code, 204)
+        for birth in (None, date(2025, 4, 2)):
+            with self.subTest(birth=birth):
+                if birth:
+                    response = self.client.post(f"{url}/birth", json={"date": birth.isoformat(), "litter_size": 1})
+                    self.assertEqual(response.status_code, 200, response.get_json())
+                    # Remove the seeded row so both confirmations still match the roster count.
+                    db.Bunny.delete().where(db.Bunny.breeding == breeding).execute()
+                response = self.client.delete(confirmed)
+                self.assertEqual(response.status_code, 409)
+                self.assertEqual(response.get_json()["title"], "roster_changed")
+                self.assertEqual(db.Breeding.get_by_id(breeding.id).birth_date, birth)
+
     def test_wrong_roster_count_preserves_the_litter_and_rows(self):
         breeding = self._born_litter(breed_date=date(2030, 3, 1))
         row = db.Bunny.create(breeding=breeding, slot_order=1)
@@ -919,7 +939,9 @@ class TestDeleteBreedingV2(DatabaseTest):
             ),
             start=1,
         ):
-            db.Individual.create(number=f"G1-301{count}", origin_herd=self.herds[0], breeding=breeding)
+            rabbit = db.Individual.create(number=f"G1-301{count}", origin_herd=self.herds[0], breeding=breeding)
+            if count == 2:
+                db.Bunny.create(breeding=breeding, slot_order=2, individual=rabbit, fate="registered")
             response = self.client.delete(f"/api/v2/breeding/{breeding.id}?roster=0")
             self.assertEqual((response.status_code, response.get_json()["title"]), (409, "has_individuals"))
             self.assertEqual(
@@ -928,10 +950,31 @@ class TestDeleteBreedingV2(DatabaseTest):
             )
         self.assertTrue(db.Bunny.select().where(db.Bunny.breeding == breeding).exists())
 
+    def test_registered_roster_row_blocks_delete_after_the_rabbit_moved(self):
+        breeding = self._born_litter()
+        moved = self.individuals[0]
+        row = db.Bunny.create(breeding=breeding, slot_order=1, individual=moved, fate="registered")
+        self._login()
+        for query in ("roster=0", "mating=delete"):
+            with self.subTest(query=query):
+                response = self.client.delete(f"/api/v2/breeding/{breeding.id}?{query}")
+                self.assertEqual((response.status_code, response.get_json()["title"]), (409, "has_individuals"))
+                self.assertIn("1 registrerad kanin.", response.get_json()["detail"])
+                self.assertEqual(db.Bunny.get_by_id(row.id).breeding, breeding)
+                self.assertEqual(db.Individual.get_by_id(moved.id).breeding_id, moved.breeding_id)
+
     def test_invalid_delete_parameters_leave_the_litter_in_place(self):
         breeding = self._born_litter()
         self._login()
-        for query in ("roster=", "roster=-1", "roster=two", "mating=other"):
+        for query in (
+            "roster=",
+            "roster=-1",
+            "roster=two",
+            "mating=other",
+            "born=",
+            "born=20300401",
+            "born=2030-02-30",
+        ):
             with self.subTest(query=query):
                 response = self.client.delete(f"/api/v2/breeding/{breeding.id}?{query}")
                 self.assertEqual(response.status_code, 400)
@@ -953,17 +996,28 @@ class TestDeleteBreedingV2(DatabaseTest):
                 self.assertEqual((response.status_code, response.get_json()["title"]), (409, title))
                 self.assertTrue(db.Bunny.select().where(db.Bunny.breeding == breeding).exists())
 
+    def test_owner_of_another_genebanks_same_code_herd_may_not_delete(self):
+        other_g1 = db.Herd.create(genebank=self.genebanks[1], herd="G1", is_active=True)
+        self.viewer.add_role("owner", other_g1.id)
+        breeding = self._born_litter()
+        self._login("spec")
+        response = self.client.delete(f"/api/v2/breeding/{breeding.id}?roster=0")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.get_json()["detail"], "Du har inte rätt behörighet")
+        self.assertTrue(db.Breeding.select().where(db.Breeding.id == breeding.id).exists())
+
     def test_delete_checks_the_herd_again_under_the_lock(self):
         """A litter moved to another herd after the permission check is not deleted by the old herd's owner (#397)."""
         breeding = db.Breeding.create(breeding_herd_id=self.herds[0], breed_date=date(2030, 4, 1))
-        can_edit = db.User.can_edit
+        other_g1 = db.Herd.create(genebank=self.genebanks[1], herd="G1", is_active=True)
+        owns_herd_of = db.User.owns_herd_of
 
-        def moved_after_the_check(user, identifier):  # a manager moves the litter right after the first check
-            allowed = can_edit(user, identifier)
-            db.Breeding.update(breeding_herd_id=self.herds[1]).where(db.Breeding.id == breeding.id).execute()
+        def moved_after_the_check(user, herd):
+            allowed = owns_herd_of(user, herd)
+            db.Breeding.update(breeding_herd_id=other_g1).where(db.Breeding.id == breeding.id).execute()
             return allowed
 
-        with patch.object(db.User, "can_edit", moved_after_the_check):
+        with patch.object(db.User, "owns_herd_of", moved_after_the_check):
             result = da.delete_breeding(breeding.id, self.owner.uuid)
         self.assertEqual(result["status"], "error", result)
         self.assertTrue(db.Breeding.select().where(db.Breeding.id == breeding.id).exists())
