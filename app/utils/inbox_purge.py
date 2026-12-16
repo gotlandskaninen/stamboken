@@ -153,10 +153,15 @@ def _delete_rows(where):
 def _delete_items(where):
     """
     _delete_rows in a transaction of its own, the files after the commit; returns how many items went. An item with a
-    typed-in form (arsrapport.submit sets purge_after on its pages) stays, as one that put something on a rabbit,
-    and loses its other originals and its text: the form's pages keep theirs until the board decides (#306, #568).
+    typed-in form whose photo is left (arsrapport.submit sets purge_after on its pages) stays, as one that put
+    something on a rabbit, and loses its other originals and its text: the form's pages keep theirs until the board
+    decides (#306, #568).
     """
-    form = (InboxDocument.doc_type == "arsblankett") & InboxDocument.purge_after.is_null(False)
+    form = (
+        (InboxDocument.doc_type == "arsblankett")
+        & InboxDocument.purge_after.is_null(False)
+        & InboxDocument.original_path.is_null(False)
+    )
     forms = InboxDocument.select(InboxDocument.item).where(form)
     with DB_PROXY.atomic():
         _lock(InboxItem.select(InboxItem.id).where(where))

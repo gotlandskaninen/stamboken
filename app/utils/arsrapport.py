@@ -4209,7 +4209,7 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
         shown = _main_member(herd) if paper else None  # the form shows its holder, whose erasure takes it (#306)
         for page in pages:  # every page of the form; purge_after waits for the board's rule (#306, #307)
             page.done_at, page.purge_after = page.done_at or at, at + timedelta(days=WITHDRAW_DAYS)
-            page.seller_member = shown or page.seller_member
+            page.seller_member = page.seller_member_id or shown  # the holder it was first typed in under stays
             page.save()
         if paper:  # after the writes: InboxGrant needs the item "tagen"
             inbox.close_if_done(item, user)

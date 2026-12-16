@@ -132,6 +132,10 @@ class BlankettTest(ArsrapportTest):
         a, b = self.rabbits(self.h, 2)
         item = self.form(self.manager)
         intyg = self.form(self.manager, pages=0, others=("intyg",))  # another item: its documents stay as they are
+        holder = inbox.herd_holder(self.h.id)
+        earlier = self.main_member(self.g9002, email="g2@example.invalid")  # as typed in before a holder change
+        second = self.documents(item)[1]
+        db.InboxDocument.update(seller_member=earlier).where(db.InboxDocument.id == second.id).execute()
         # Case 5 on paper: posted 31 January and here 2 February; the manager gives the receipt day.
         self.at(date(2026, 2, 2))
         self.login("man")
@@ -164,11 +168,11 @@ class BlankettTest(ArsrapportTest):
         )  # not this item's
         self.assertEqual(self.state(intyg), "tagen")
 
-        # The form shows the herd's holder: their erasure takes its photo, whoever uploaded it (#306).
-        holder = inbox.herd_holder(self.h.id)
-        self.assertEqual([page.seller_member_id for page in pages], [holder.id] * 2)
+        # The form shows the herd's holder, or the one it was first typed in under: their erasure takes the photo,
+        # whoever uploaded it (#306).
+        self.assertEqual([page.seller_member_id for page in pages], [holder.id, earlier.id])
         inbox_purge.erase_person_from_inbox(holder)
-        self.assertEqual([page.original_path for page in self.documents(item)], [None, None])
+        self.assertEqual([page.original_path is None for page in self.documents(item)], [True, False])
 
     def test_paper_needs_a_taken_arsblankett_item(self):
         (a,) = self.rabbits(self.h, 1)

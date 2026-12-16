@@ -2101,7 +2101,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
   raderas aldrig, så att spåret "inlagd från foto av" behåller sitt dokument. När en sådan post skulle
   ha raderats gallras i stället alla dess original och dess text.
 - Originalen till andra dokumenttyper (`arsblankett`, `annat`) gallras bara med sin post.
-- En post med en inmatad årsblankett (en `arsblankett` med `purge_after`) raderas inte av nattjobbet, inte
+- En post med en inmatad årsblankett (en `arsblankett` med `purge_after` och sitt original kvar) raderas inte av nattjobbet, inte
   heller i läget `skrap` eller `ofullstandig`. Den gallras som en post där något lagts på en kanin: dess
   andra original och dess text tas bort, men blankettens sidor behåller sina original tills styrelsen har
   beslutat hur länge fotot sparas (#568). En inmatad sida kan inte byta typ.
@@ -2125,7 +2125,7 @@ säljaren innehavaren av kaninens ursprungsbesättning (intyget är uppfödarens
 av besättningen kaninen står i nu, om det är en annan av föreningens. Vid en försäljning är säljaren
 innehavaren av säljarens besättning och köparen innehavaren av köparens besättning vid en försäljning
 till en medlem; de står kvar om intyget sparas efter försäljningen genom samma dokument. När en årsblankett
-matas in sparas besättningens innehavare som säljare på blankettens sidor. Innehavaren är medlemskapets
+matas in sparas besättningens innehavare som säljare på blankettens sidor, om ingen redan står där. Innehavaren är medlemskapets
 huvudmedlem i matrikeln. Finns en kopia är den det enda som blir kvar, med säljar- och köparblocket
 täckt.
 

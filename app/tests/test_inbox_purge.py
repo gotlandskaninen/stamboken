@@ -393,7 +393,8 @@ class TestDeletedItems(PurgeTest):
         """
         A typed-in yearly report form keeps its photo until the board decides how long (#306, #568): past its
         purge_after, and in an item closed, or reopened and marked junk or incomplete, traced to a write or not. A
-        certificate with the same purge_after, and a form never typed in, go as before in the same run.
+        certificate with the same purge_after, a form never typed in, and one whose photo is already erased go as
+        before in the same run.
         """
         old = NOW - inbox.months(24)
 
@@ -404,10 +405,11 @@ class TestDeletedItems(PurgeTest):
         forms = {state: form(state) for state in ("klar", "skrap", "ofullstandig")}
         forms["spårad"] = form("skrap")
         db.InboxOperation.create(operation_id=uuid.uuid4(), user=self.helper, document=self.document(forms["spårad"]))
-        certificate = self.make(NOW)
+        certificate, erased = self.make(NOW), form("skrap")
         db.InboxDocument.update(done_at=old, purge_after=NOW - MINUTE).where(
-            db.InboxDocument.item.in_([item.id for item in (*forms.values(), certificate)])
+            db.InboxDocument.item.in_([item.id for item in (*forms.values(), certificate, erased)])
         ).execute()
+        db.InboxDocument.update(original_path=None).where(db.InboxDocument.item == erased.id).execute()
         not_typed_in = [form("skrap"), form("ofullstandig")]
         kept = {name: self.document(item).original_path for name, item in forms.items()}
         gone = [self.document(item).original_path for item in (certificate, *not_typed_in)]
@@ -419,7 +421,7 @@ class TestDeletedItems(PurgeTest):
                 self.assertEqual(self.document(forms[name]).original_path, path)
                 self.assertTrue(self.exists(path))
         self.assertIsNone(self.document(certificate).original_path)
-        for item in not_typed_in:
+        for item in (*not_typed_in, erased):
             self.assertIsNone(db.InboxItem.get_or_none(db.InboxItem.id == item.id))
         self.assertFalse(any(self.exists(path) for path in gone))
 
