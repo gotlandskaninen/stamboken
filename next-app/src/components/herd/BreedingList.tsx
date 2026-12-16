@@ -1070,6 +1070,9 @@ export function BreedingList({
                   ? null
                   : Math.floor((nowMs - birthMs) / 86400000);
                 const tooYoung = ageDays != null && ageDays < 42;
+                const reasonId = b.registration_closed
+                  ? `register-closed-${b.id}`
+                  : undefined;
                 return (
                   <Box sx={{ mt: 1 }} onClick={(e) => e.stopPropagation()}>
                     <Tooltip
@@ -1087,13 +1090,23 @@ export function BreedingList({
                         <button
                           type="button"
                           className="sb-btn sb-btn-secondary sb-btn-sm"
-                          disabled={tooYoung}
+                          disabled={tooYoung || !!b.registration_closed}
+                          aria-describedby={reasonId}
                           onClick={() => handleRegisterClick(b)}
                         >
                           {t("addRabbit.title")}
                         </button>
                       </span>
                     </Tooltip>
+                    {b.registration_closed && (
+                      <p id={reasonId} className="sb-meta">
+                        {t(
+                          b.registration_closed === "ceiling"
+                            ? "addRabbit.errorMaxReached"
+                            : `breeding.registrationClosed.${b.registration_closed}`,
+                        )}
+                      </p>
+                    )}
                   </Box>
                 );
               })()}

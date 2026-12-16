@@ -108,6 +108,7 @@ from utils.individual_commands import (
     execute,
     register_litter,
 )
+from utils.individual_number_v2 import registration_closed
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
 from utils.login_code import AddressTaken, login_address_taken
@@ -5489,6 +5490,7 @@ def report_parent(herd, number):
                 "litter_size": row.litter_size,
                 "litter_size6w": row.litter_size6w,
                 "preliminary": row.litter_size6w_preliminary,
+                "registration_closed": registration_closed(herd.herd, row),
             }
             for row in litters
         ],
