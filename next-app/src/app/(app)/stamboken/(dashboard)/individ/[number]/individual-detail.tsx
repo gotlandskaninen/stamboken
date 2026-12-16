@@ -136,7 +136,11 @@ export function CardActions({
         onUndoRegistration,
         UndoIcon,
       ],
-      ["individual.registration.correct", onCorrectRegistration, CorrectIcon],
+      [
+        "individual.registration.correctRegistration",
+        onCorrectRegistration,
+        CorrectIcon,
+      ],
     ] as const
   ).map(
     ([label, action, Icon]) =>

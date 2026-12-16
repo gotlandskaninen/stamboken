@@ -61,6 +61,8 @@ const values = {
 const litters = [
   {
     id: 10,
+    mother_name: "Luna",
+    father_name: "Storm",
     birth_date: "2026-03-01",
     litter_number: 1,
     registration_closed: "litter_size" as const,
@@ -171,6 +173,15 @@ it("opens with the current rabbit, its own row and the transcribed paper", async
     expect(screen.getByDisplayValue(value)).toBeVisible();
   expect(screen.getByLabelText(/^Kön/)).toHaveValue("male");
   expect(screen.getByLabelText(/^Päls/)).toHaveValue("rex");
+  expect(screen.getByRole("heading", { name: "Kull och rad" })).toBeVisible();
+  expect(
+    screen.getByText(
+      "Kullen efter Luna × Storm, född 1 mars 2026. Rad 2, G1-2612.",
+    ),
+  ).toBeVisible();
+  expect(screen.queryByLabelText("Kull")).toBeNull();
+  expect(screen.queryByLabelText("Rad i kullistan")).toBeNull();
+  await clickInAct("Byt rad eller kull");
   expect(screen.getByLabelText("Kull")).toHaveValue("10");
   expect(await screen.findByLabelText("Rad i kullistan")).toHaveValue("2");
   await waitFor(() =>
@@ -195,6 +206,127 @@ it("opens with the current rabbit, its own row and the transcribed paper", async
   expect(actions.askFirstLitter).not.toHaveBeenCalled();
 });
 
+it.each([null, "brun"])(
+  "discloses the optional fields when eye colour is %s",
+  async (eye_color) => {
+    mockPreviews();
+    render(
+      form({
+        ...values,
+        color_note: null,
+        eye_color,
+        claw_color: null,
+        belly_color: null,
+        hair_notes: null,
+      }),
+    );
+    const toggle = screen.getByRole("button", {
+      name: eye_color ? "Färre uppgifter" : "Fler uppgifter",
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", String(!!eye_color));
+    const labels = [
+      "Färganteckning",
+      "Ögonfärg",
+      "Klofärg",
+      "Bukfärg",
+      "Avvikande hårlag",
+    ];
+    for (const label of labels)
+      expect(!!screen.queryByRole("textbox", { name: label })).toBe(
+        !!eye_color,
+      );
+    if (!eye_color) await clickInAct("Fler uppgifter");
+    for (const label of labels)
+      expect(screen.getByLabelText(label)).toBeVisible();
+    await clickInAct("Färre uppgifter");
+    expect(screen.queryByRole("textbox", { name: "Ögonfärg" })).toBeNull();
+  },
+);
+
+it.each([
+  ["Kull", "11", "G1-2621"],
+  ["Rad i kullistan", "1", "G1-2611"],
+])(
+  "restores the original litter and row after changing %s",
+  async (label, value, number) => {
+    open();
+    await clickInAct("Byt rad eller kull");
+    expect(
+      screen.queryByRole("button", { name: "Byt rad eller kull" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Behåll kull och rad" }),
+    ).toBeVisible();
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    expect(await screen.findByText(`Numret blir ${number}.`)).toBeVisible();
+    await clickInAct("Behåll kull och rad");
+    expect(screen.queryByLabelText("Kull")).toBeNull();
+    expect(screen.queryByText(/^Numret blir/)).toBeNull();
+    await clickInAct("Byt rad eller kull");
+    expect(screen.getByLabelText("Kull")).toHaveValue("10");
+    expect(screen.getByLabelText("Rad i kullistan")).toHaveValue("2");
+    expect(
+      screen.getByRole("button", { name: "Spara rättelsen" }),
+    ).toBeEnabled();
+  },
+);
+
+it("opens the litter controls when the litter cannot accept the rabbit", async () => {
+  mockPreviews({ can_register: false });
+  render(form());
+  expect(screen.queryByLabelText("Kull")).toBeNull();
+  expect(
+    await screen.findByText("Det går inte att spara. Se texten vid Kull."),
+  ).toBeVisible();
+  expect(
+    screen.getByText("Antal registrerade kaniner matchar redan kullstorleken."),
+  ).toBeVisible();
+  expect(screen.getByLabelText("Kull")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Byt rad eller kull" }),
+  ).toBeNull();
+});
+
+it("opens the litter controls when a save fails", async () => {
+  open();
+  expect(screen.queryByLabelText("Kull")).toBeNull();
+  actions.correctRegistration.mockResolvedValue({
+    success: false,
+    error: "Kullen har ändrats.",
+  });
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Spara rättelsen" }),
+    ).toBeEnabled(),
+  );
+  await clickInAct("Spara rättelsen");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Kullen har ändrats.",
+  );
+  expect(screen.getByLabelText("Kull")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Byt rad eller kull" }),
+  ).toBeNull();
+});
+
+it("shows the litter controls and paper number hint for an invalid paper number", () => {
+  open();
+  expect(screen.queryByLabelText("Kull")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Individnummer på pappret"), {
+    target: { value: "G" },
+  });
+  expect(
+    screen.getByText("Det går inte att spara. Se texten vid Kull."),
+  ).toBeVisible();
+  expect(
+    screen.getByText("Skriv numret som det står på pappersintyget."),
+  ).toBeVisible();
+  expect(screen.getByLabelText("Kull")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Byt rad eller kull" }),
+  ).toBeNull();
+});
+
 it("shows the previewed number when the paper number changes on the same row", async () => {
   open();
   actions.checkIndividualNumber.mockResolvedValue({
@@ -207,8 +339,9 @@ it("shows the previewed number when the paper number changes on the same row", a
   expect(await screen.findByText("Numret blir G1-2613.")).toBeVisible();
 });
 
-it("lists born litters by birth date, newest first across years", () => {
+it("lists born litters by birth date, newest first across years", async () => {
   open();
+  await clickInAct("Byt rad eller kull");
   expect(
     within(screen.getByLabelText("Kull"))
       .getAllByRole("option")
@@ -263,6 +396,7 @@ it("offers only open roster rows and the rabbit's own position", async () => {
       data: { ...suggestion, rows: [] }, // every row in the other litter already has a rabbit
     });
   render(form(values));
+  await clickInAct("Byt rad eller kull");
   const slot = screen.getByLabelText("Rad i kullistan");
   await waitFor(() => expect(slot).toBeEnabled());
   expect(
@@ -310,6 +444,7 @@ it.each(["digital", "paper"] as const)(
           certificateType === "paper" ? values.paper_certificate : null,
       }),
     );
+    await clickInAct("Byt rad eller kull");
     const slot = screen.getByLabelText("Rad i kullistan");
     expect(
       await within(slot).findByRole("option", { name: "G1-2613" }),
@@ -368,6 +503,7 @@ it("keeps the opening snapshot and edits when a stale save gets a 409", async ()
   fireEvent.change(screen.getByLabelText("Namn"), {
     target: { value: "Unge C" },
   });
+  await clickInAct("Byt rad eller kull");
   fireEvent.change(screen.getByLabelText("Kull"), { target: { value: "11" } });
   view.rerender(form({ ...values, sex: "female" }, true));
   await waitFor(() =>
@@ -421,6 +557,10 @@ it.each([
     certificate_blocked_reason: reason,
     certified_max_count: count,
   });
+  actions.suggestIndividualNumber.mockResolvedValueOnce({
+    success: true,
+    data: { can_register: true, can_issue_certificate: true },
+  });
   render(
     form(
       values,
@@ -428,6 +568,7 @@ it.each([
       litters.map((l) => (l.id === 11 ? { ...l, litter_size6w: count } : l)),
     ),
   );
+  await clickInAct("Byt rad eller kull");
   fireEvent.change(screen.getByLabelText("Kull"), { target: { value: "11" } });
   expect(
     await screen.findByText(
@@ -497,15 +638,15 @@ it("opens both registration actions directly from the new rabbit's receipt", asy
     screen.getByRole("dialog", { name: "Ångra registreringen?" }),
   ).toHaveTextContent("Det digitala intyget nr 123 återkallas.");
   await clickInAct("Avbryt");
-  await clickInAct("Ångra och rätta");
+  await clickInAct("Rätta");
   expect(
     screen.getByRole("dialog", { name: "Rätta registreringen" }),
   ).toBeVisible();
   expect(screen.getByLabelText("Namn")).toHaveValue("Unge B");
   expect(actions.getReceiptRegistration).toHaveBeenCalledWith(7, "demo");
   await clickInAct("Avbryt");
-  expect(screen.getByRole("button", { name: "Ångra och rätta" })).toBeVisible();
-  await clickInAct("Ångra och rätta");
+  expect(screen.getByRole("button", { name: "Rätta" })).toBeVisible();
+  await clickInAct("Rätta");
   actions.correctRegistration.mockResolvedValue({
     success: true,
     number: "G1-2613",

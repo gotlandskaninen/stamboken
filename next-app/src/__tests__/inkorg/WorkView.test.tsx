@@ -2057,9 +2057,7 @@ describe("the registration on a finished certificate", () => {
     const { rerender } = render(
       view(item({ state: "klar", documents: [finished] })),
     );
-    expect(
-      screen.getByRole("button", { name: "Ångra och rätta" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Rätta" })).toBeEnabled();
     await clickInAct("Ångra");
     expect(screen.getByRole("dialog")).toHaveTextContent("G9001-2512");
     expect(actions.undoDocument).not.toHaveBeenCalled();
@@ -2156,7 +2154,7 @@ describe("the registration on a finished certificate", () => {
         boss,
       ),
     );
-    await clickInAct("Ångra och rätta");
+    await clickInAct("Rätta");
     expect(getReceiptRegistration).toHaveBeenCalledWith(7, "prod");
     expect(certificateForm).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2178,7 +2176,7 @@ describe("the registration on a finished certificate", () => {
         ),
       );
       expect(screen.getByRole("button", { name: "Ångra" })).toBeEnabled();
-      await clickInAct("Ångra och rätta");
+      await clickInAct("Rätta");
       expect(certificateForm).toHaveBeenCalledWith(
         expect.objectContaining({
           itemId: 12,
@@ -2202,7 +2200,7 @@ describe("the registration on a finished certificate", () => {
     "hides both actions without a correctable finished registration held by this handler",
     (i) => {
       render(view(i));
-      for (const name of ["Ångra", "Ångra och rätta"])
+      for (const name of ["Ångra", "Rätta"])
         expect(screen.queryByRole("button", { name })).toBeNull();
     },
   );

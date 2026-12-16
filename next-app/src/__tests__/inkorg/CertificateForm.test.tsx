@@ -1864,6 +1864,10 @@ it("tries and saves the document correction beside the photo with the rabbit as 
     problem: { status: 409, title: "rabbit_changed", detail },
   });
   showCorrection(false);
+  expect(screen.getByLabelText("Kull")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Byt rad eller kull" }),
+  ).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByLabelText("Namn")).toHaveValue("Unge A");
   type("Namn", "Unge B");

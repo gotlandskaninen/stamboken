@@ -2109,6 +2109,7 @@ describe("RegisterRabbitDialog Registrera en till", () => {
     ).toBe("_blank");
     expect(screen.getByRole("button", { name: "Stäng" })).toBeDefined();
     expect(screen.getByText("Blev det fel?")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Rätta" })).toBeDefined();
     await clickInAct("Registrera en till i kullen");
     await registerOne();
     expect(receipt.querySelectorAll("button.MuiButton-contained")).toHaveLength(

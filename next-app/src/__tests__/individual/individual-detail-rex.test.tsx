@@ -661,7 +661,7 @@ describe("registreringen i kaninens meny", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fler åtgärder" }));
 
   it.each([true, false])(
-    "öppnar ångra och rätta när canEdit är %s",
+    "öppnar båda registreringsåtgärderna när canEdit är %s",
     async (canEdit) => {
       search.value = "";
       user.value = { is_admin: canEdit };
@@ -682,7 +682,7 @@ describe("registreringen i kaninens meny", () => {
       fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
       openMenu();
       fireEvent.click(
-        screen.getByRole("menuitem", { name: "Ångra och rätta" }),
+        screen.getByRole("menuitem", { name: "Rätta registreringen" }),
       );
       expect(
         await screen.findByRole("dialog", { name: "Rätta registreringen" }),
@@ -705,7 +705,7 @@ describe("registreringen i kaninens meny", () => {
     openMenu();
     expect(
       screen.queryByRole("menuitem", {
-        name: /Ångra registreringen|Ångra och rätta/,
+        name: /Ångra registreringen|Rätta registreringen/,
       }),
     ).toBeNull();
   });

@@ -48,10 +48,12 @@ async function openStaleCorrection(page: Page, number: string) {
     .filter({
       has: stale.getByRole("heading", { name: "Registreringen", exact: true }),
     })
-    .getByRole("button", { name: "Ångra och rätta" })
+    .getByRole("button", { name: "Rätta" })
     .click();
   const dialog = stale.getByRole("dialog", { name: "Rätta registreringen" });
-  await expect(dialog.getByLabel("Rad i kullistan")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Byt rad eller kull" }),
+  ).toBeVisible();
   return dialog;
 }
 
@@ -103,9 +105,10 @@ for (const width of [375, 1280]) {
     await expect(
       receipt.getByText(`Kanin registrerad som ${original}`),
     ).toBeVisible({ timeout: 30000 });
-    await receipt.getByRole("button", { name: "Ångra och rätta" }).click();
+    await receipt.getByRole("button", { name: "Rätta" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Rätta registreringen" });
+    await dialog.getByRole("button", { name: "Byt rad eller kull" }).click();
     await dialog
       .getByLabel("Rad i kullistan")
       .selectOption({ label: corrected });

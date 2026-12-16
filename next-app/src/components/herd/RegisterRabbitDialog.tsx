@@ -2468,7 +2468,6 @@ function CorrectRegistrationDialog({
 }
 
 const correctionTextFields = [
-  ["name", "addRabbit.name"],
   ["color_note", "addRabbit.colorNote"],
   ["eye_color", "addRabbit.eyeColor"],
   ["claw_color", "addRabbit.clawColor"],
@@ -2518,6 +2517,11 @@ export function RegistrationCorrectionForm({
   // A refresh while editing must not replace the snapshot Flask compares under its lock.
   const [shown] = useState(correct.values);
   const [values, setValues] = useState(shown);
+  const detailsId = useId();
+  const [showDetails, setShowDetails] = useState(() =>
+    correctionTextFields.some(([key]) => !!shown[key]),
+  );
+  const [editLitter, setEditLitter] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -2736,32 +2740,40 @@ export function RegistrationCorrectionForm({
     const litter = correct.litters.find((l) => l.id === id);
     if (!litter) return;
     setError(null);
-    setSuggestion(null);
-    setPaperPreview(null);
+    if (id !== breeding_id) {
+      setSuggestion(null);
+      setPaperPreview(null);
+    }
     setValues((v) => ({
       ...v,
       breeding_id: id,
       position: id === shown.breeding_id ? shown.position : 1,
       bunny_id: id === shown.breeding_id ? shown.bunny_id : null,
       // In the inbox the counts are what the paper says. The trial compares them with the target litter.
-      ...(!onTrial && {
-        litter_size:
-          id === shown.breeding_id
-            ? shown.litter_size
-            : (litter.litter_size ?? null),
-        litter_size6w:
-          id === shown.breeding_id
-            ? shown.litter_size6w
-            : litter.litter_size6w_preliminary
-              ? null
-              : (litter.litter_size6w ?? null),
-      }),
+      ...(!onTrial &&
+        id !== breeding_id && {
+          litter_size:
+            id === shown.breeding_id
+              ? shown.litter_size
+              : (litter.litter_size ?? null),
+          litter_size6w:
+            id === shown.breeding_id
+              ? shown.litter_size6w
+              : litter.litter_size6w_preliminary
+                ? null
+                : (litter.litter_size6w ?? null),
+        }),
     }));
   };
-  const sameNumber =
+  const sameRow =
     ownLitter &&
     values.position === shown.position &&
-    bunny_id === shown.bunny_id &&
+    bunny_id === shown.bunny_id;
+  const mustShowLitter =
+    !!onTrial || !!error || litterBlocked || invalidPaperNumber;
+  const showLitter = editLitter || !sameRow || mustShowLitter;
+  const sameNumber =
+    sameRow &&
     paper_number === shown.paper_number &&
     paper_certificate === shown.paper_certificate;
   const litterDetails = {
@@ -2824,125 +2836,6 @@ export function RegistrationCorrectionForm({
       >
         <p>{t("individual.registration.intro")}</p>
         <label className="sb-label">
-          {t("individual.registration.litter")}
-          <select
-            className="sb-input"
-            aria-describedby="correct-litter-help"
-            value={breeding_id}
-            onChange={(e) => selectLitter(Number(e.target.value))}
-          >
-            {correct.litters
-              .filter((l) => l.birth_date)
-              .sort((a, b) => b.birth_date!.localeCompare(a.birth_date!))
-              .map((l) => {
-                const closed =
-                  l.id !== shown.breeding_id && l.registration_closed;
-                return (
-                  <option key={l.id} value={l.id} disabled={!!closed}>
-                    {[
-                      l.birth_date,
-                      l.litter_number != null &&
-                        t("breeding.litterChip", { number: l.litter_number }),
-                      l.mother,
-                      l.father,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    {closed &&
-                      ` (${t(closed === "no_litter_number" ? "individual.registration.noLitterNumber" : "individual.registration.litterFull")})`}
-                  </option>
-                );
-              })}
-          </select>
-        </label>
-        <p id="correct-litter-help" className="sb-meta" style={hint}>
-          {t("individual.registration.litterHelp")}
-        </p>
-        {error && (
-          <p
-            role="alert"
-            ref={errorRef}
-            style={{
-              color: "var(--sb-danger)",
-              overflowWrap: "anywhere",
-              scrollMarginBottom: "var(--sb-s-3)",
-            }}
-          >
-            {error}
-          </p>
-        )}
-        {!onTrial && !suggestion && !error && (
-          <p role="status">{t("common.loading")}</p>
-        )}
-        {!ownLitter && newNumber && (
-          <p role="status">
-            {t("individual.registration.moveToLitter", {
-              ...litterDetails,
-              number: newNumber,
-            })}
-          </p>
-        )}
-        {suggestion?.certificate_blocked_reason && (
-          <p role="status">
-            {t(
-              missingCount
-                ? "addRabbit.certificateCountMissing"
-                : "addRabbit.certificateQuotaFull",
-              { ...litterDetails, n: suggestion.certified_max_count },
-            )}
-          </p>
-        )}
-        {hasRoster && !positions.size ? (
-          <p role="status">{t("individual.registration.noOpenRows")}</p>
-        ) : (
-          suggestion &&
-          !suggestion.can_register && (
-            <p role="status">{t("addRabbit.errorLitterSize")}</p>
-          )
-        )}
-        {invalidPaperNumber && <p>{t("numberConflict.paperNumberHelp")}</p>}
-        {showPositions && (
-          <>
-            <label className="sb-label">
-              {t("individual.registration.rowLabel")}
-              <select
-                className="sb-input"
-                aria-describedby="correct-row-help"
-                value={values.position}
-                disabled={!suggestion?.can_register || !positions.size}
-                onChange={(e) => {
-                  const position = Number(e.target.value);
-                  setValues((v) => ({
-                    ...v,
-                    position,
-                    bunny_id:
-                      ownLitter && position === shown.position
-                        ? shown.bunny_id
-                        : (rows.find((r) => r.position === position)?.id ??
-                          null),
-                  }));
-                }}
-              >
-                {Array.from(positions)
-                  .sort((a, b) => a - b)
-                  .map((pos) => {
-                    const row = rows.find((r) => r.position === pos);
-                    return (
-                      <option key={pos} value={pos}>
-                        {[numberAt(pos), row?.label]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </option>
-                    );
-                  })}
-              </select>
-            </label>
-            <p id="correct-row-help" className="sb-meta" style={hint}>
-              {t("individual.registration.rowHelp")}
-            </p>
-          </>
-        )}
-        <label className="sb-label">
           {t("addRabbit.sex")}
           <select
             className="sb-input"
@@ -2963,16 +2856,14 @@ export function RegistrationCorrectionForm({
           label={t("addRabbit.color")}
           required
         />
-        {correctionTextFields.map(([key, label]) => (
-          <label key={key} className="sb-label">
-            {t(label)}
-            <input
-              className="sb-input"
-              value={values[key] ?? ""}
-              onChange={(e) => set(key, e.target.value || null)}
-            />
-          </label>
-        ))}
+        <label className="sb-label">
+          {t("addRabbit.name")}
+          <input
+            className="sb-input"
+            value={values.name ?? ""}
+            onChange={(e) => set("name", e.target.value || null)}
+          />
+        </label>
         <label className="sb-label">
           {t("coat.label")}
           <select
@@ -2984,6 +2875,35 @@ export function RegistrationCorrectionForm({
             <option value="rex">{t("coat.rex")}</option>
           </select>
         </label>
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          aria-expanded={showDetails}
+          aria-controls={detailsId}
+          onClick={() => setShowDetails(!showDetails)}
+        >
+          {t(
+            showDetails
+              ? "individual.registration.fewerDetails"
+              : "individual.registration.moreDetails",
+          )}
+        </button>
+        <p className="sb-meta" style={hint}>
+          {t("individual.registration.detailsHelp")}
+        </p>
+        <div id={detailsId} style={{ display: "contents" }}>
+          {showDetails &&
+            correctionTextFields.map(([key, label]) => (
+              <label key={key} className="sb-label">
+                {t(label)}
+                <input
+                  className="sb-input"
+                  value={values[key] ?? ""}
+                  onChange={(e) => set(key, e.target.value || null)}
+                />
+              </label>
+            ))}
+        </div>
         <h3>{t("individual.registration.litterCounts")}</h3>
         {(["litter_size", "litter_size6w"] as const).map((key) => (
           <label key={key} className="sb-label">
@@ -3005,6 +2925,168 @@ export function RegistrationCorrectionForm({
             />
           </label>
         ))}
+        <h3>{t("individual.registration.litterAndRow")}</h3>
+        {!showLitter && (
+          <p>
+            {t("individual.registration.currentLitterAndRow", {
+              ...litterDetails,
+              position: shown.position,
+              number: shown.number,
+            })}
+          </p>
+        )}
+        {!showLitter && (
+          <>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              aria-expanded={false}
+              onClick={() => setEditLitter(true)}
+            >
+              {t("individual.registration.changeRowOrLitter")}
+            </button>
+            <p className="sb-meta" style={hint}>
+              {t("individual.registration.changeRowOrLitterHelp")}
+            </p>
+          </>
+        )}
+        {showLitter && (
+          <>
+            <label className="sb-label">
+              {t("individual.registration.litter")}
+              <select
+                className="sb-input"
+                aria-describedby="correct-litter-help"
+                value={breeding_id}
+                onChange={(e) => selectLitter(Number(e.target.value))}
+              >
+                {correct.litters
+                  .filter((l) => l.birth_date)
+                  .sort((a, b) => b.birth_date!.localeCompare(a.birth_date!))
+                  .map((l) => {
+                    const closed =
+                      l.id !== shown.breeding_id && l.registration_closed;
+                    return (
+                      <option key={l.id} value={l.id} disabled={!!closed}>
+                        {[
+                          l.birth_date,
+                          l.litter_number != null &&
+                            t("breeding.litterChip", {
+                              number: l.litter_number,
+                            }),
+                          l.mother,
+                          l.father,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        {closed &&
+                          ` (${t(closed === "no_litter_number" ? "individual.registration.noLitterNumber" : "individual.registration.litterFull")})`}
+                      </option>
+                    );
+                  })}
+              </select>
+            </label>
+            <p id="correct-litter-help" className="sb-meta" style={hint}>
+              {t("individual.registration.litterHelp")}
+            </p>
+            {error && (
+              <p
+                role="alert"
+                ref={errorRef}
+                style={{
+                  color: "var(--sb-danger)",
+                  overflowWrap: "anywhere",
+                  scrollMarginBottom: "var(--sb-s-3)",
+                }}
+              >
+                {error}
+              </p>
+            )}
+            {!onTrial && !suggestion && !error && (
+              <p role="status">{t("common.loading")}</p>
+            )}
+            {!ownLitter && newNumber && (
+              <p role="status">
+                {t("individual.registration.moveToLitter", {
+                  ...litterDetails,
+                  number: newNumber,
+                })}
+              </p>
+            )}
+            {suggestion?.certificate_blocked_reason && (
+              <p role="status">
+                {t(
+                  missingCount
+                    ? "addRabbit.certificateCountMissing"
+                    : "addRabbit.certificateQuotaFull",
+                  { ...litterDetails, n: suggestion.certified_max_count },
+                )}
+              </p>
+            )}
+            {hasRoster && !positions.size ? (
+              <p role="status">{t("individual.registration.noOpenRows")}</p>
+            ) : (
+              suggestion &&
+              !suggestion.can_register && (
+                <p role="status">{t("addRabbit.errorLitterSize")}</p>
+              )
+            )}
+            {invalidPaperNumber && <p>{t("numberConflict.paperNumberHelp")}</p>}
+            {showPositions && (
+              <>
+                <label className="sb-label">
+                  {t("individual.registration.rowLabel")}
+                  <select
+                    className="sb-input"
+                    aria-describedby="correct-row-help"
+                    value={values.position}
+                    disabled={!suggestion?.can_register || !positions.size}
+                    onChange={(e) => {
+                      const position = Number(e.target.value);
+                      setValues((v) => ({
+                        ...v,
+                        position,
+                        bunny_id:
+                          ownLitter && position === shown.position
+                            ? shown.bunny_id
+                            : (rows.find((r) => r.position === position)?.id ??
+                              null),
+                      }));
+                    }}
+                  >
+                    {Array.from(positions)
+                      .sort((a, b) => a - b)
+                      .map((pos) => {
+                        const row = rows.find((r) => r.position === pos);
+                        return (
+                          <option key={pos} value={pos}>
+                            {[numberAt(pos), row?.label]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </option>
+                        );
+                      })}
+                  </select>
+                </label>
+                <p id="correct-row-help" className="sb-meta" style={hint}>
+                  {t("individual.registration.rowHelp")}
+                </p>
+              </>
+            )}
+            {!onTrial && (editLitter || !sameRow) && (
+              <button
+                type="button"
+                className="sb-btn sb-btn-ghost sb-btn-sm"
+                onClick={() => {
+                  selectLitter(shown.breeding_id);
+                  setEditLitter(false);
+                }}
+              >
+                {t("individual.registration.keepLitterAndRow")}
+              </button>
+            )}
+          </>
+        )}
         {canIssue && shown.certificate_type === "paper" ? (
           <label className="sb-label">
             {t("addRabbit.certificate")}

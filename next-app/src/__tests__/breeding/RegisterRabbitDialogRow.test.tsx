@@ -707,7 +707,7 @@ function promoted(certificate_error: string | null = null) {
   return {
     success: true,
     data: {
-      individual: { number: "G1-2511", name: null },
+      individual: { id: 1, number: "G1-2511", name: null },
       certificate: null,
       certificate_error,
     },
@@ -842,6 +842,7 @@ describe("RegisterRabbitDialog after a registration", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Registrera" }));
+    expect(await screen.findByRole("button", { name: "Rätta" })).toBeDefined();
     const historyBack = vi.spyOn(window.history, "back");
     await clickInAct("Registrera en till i kullen");
     expect(onRegisterAnother).toHaveBeenCalledTimes(1);

@@ -118,7 +118,7 @@ describe("Registreringen", () => {
         "Registrerade du fel? Du kan ångra eller rätta till och med 2026-12-15.",
       ),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Ångra och rätta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rätta" }));
     expect(correct).toHaveBeenCalledOnce();
   });
 

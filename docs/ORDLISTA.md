@@ -386,13 +386,13 @@ Föreningens kurs för nya användare. Administratören markerar på kontot att 
 Tillgång till riktiga stamboken är en separat markering.\
 Kod: `validated` · Legacy-manual: – · Legacy: "Validerad" · Nytt UI: "Webbkurs genomförd (validerad)"
 
-**Ångra / Ångra och rätta**\
+**Ångra / Rätta**\
 Ta tillbaka en åtgärd. En ångrad försäljning, dödsrapportering eller händelse i besättningshistoriken
 finns kvar och kan visas. Det gäller också ändringar i ändringshistoriken.
 En egen försäljning kan du ångra inom sju dagar. Efter det hjälper genbanksansvarig.
 När du ångrar en registrering tas kaninen bort ur stamboken och individnumret blir ledigt.
-Med Ångra och rätta ändrar du registreringen på samma kanin.\
-Kod: `voided_at`, `IndividualCommand` · Legacy-manual: – · Legacy: – · Nytt UI: "Ångra", "Ångra och rätta", "Ångra försäljning", "Ångra hela åtgärden"
+Med Rätta ändrar du registreringen på samma kanin.\
+Kod: `voided_at`, `IndividualCommand` · Legacy-manual: – · Legacy: – · Nytt UI: "Ångra", "Rätta", "Rätta registreringen"
 
 **Årsrapport / årsrapportera**\
 Varje år bekräftar du att varje registrerad kanin finns kvar i din besättning vid årets slut, och
