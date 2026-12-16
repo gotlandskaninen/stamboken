@@ -88,6 +88,8 @@ def add_bunnies(breeding, count=1, **fields) -> list:
     filtered = {k: v for k, v in fields.items() if k in _ADD_FIELDS}
     with DATABASE.atomic():
         locked = Breeding.select().where(Breeding.id == breeding.id).for_update().get()
+        if locked.birth_date is None:
+            raise RosterActionError(409, "no_birth", "Parningen har ingen registrerad födsel. Ladda om sidan.")
         # Cap the roster at the reported litter size ("born"); rosters created
         # before litter_size was set (or legacy data without it) stay uncapped.
         if locked.litter_size is not None:

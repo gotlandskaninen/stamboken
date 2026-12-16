@@ -494,6 +494,9 @@ Digitalt intyg kan utfärdas från alla tre. Knappen på kullens kort öppnar di
 kullens första unge som inte är registrerad och inte har fått något öde; finns ingen
 sådan unge registreras kaninen direkt i kullen. **Registrera** på ungens rad finns på
 varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
+Knappen saknas när kullen inte kan ta fler kaniner.
+**Registrera kanin** är avstängd om kullen är full eller har kaniner men saknar
+kullnummer, och skälet står under knappen.
 
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut kullens kort
    med **Detaljer**.
@@ -1234,10 +1237,20 @@ Listan börjar med **Pågående parningar** och fortsätter år för år, nyaste
 Varje kort visar föräldrarna, "Född datum" eller "Parning datum" och märkena
 **Kull N**, **N födda, N vid 6 v** och **N dagars dräktighet**. Pilen **Detaljer** fäller
 ut kortet med avkommor, kullistan och knapparna **Registrera födsel** (bara parningar),
-**Registrera kanin**, **Redigera** och **Ta bort**. Ta bort går bara när inga kaniner
-registrerats i kullen; annars står det "Kan inte ta bort — N registrerade individer".
-Tar du bort en kull med kullnummer frågar Stamboken direkt om de senare kullarna ska
-numreras om. Vid varje årtal finns **Numrera om**, som numrerar om årets kullar i
+**Registrera kanin**, **Redigera** och **Ta bort**.
+
+Klicka på **Ta bort** på en född kull. I frågan **Ta bort kullen?** ser du föräldrarna,
+födelsedatumet och hur många ungar i kullistan som också tas bort. Har kullen ett
+parningsdatum är **Behåll parningen, den väntar då på kull** förvalt. Då visas parningen
+igen under **Pågående parningar**. Välj **Ta bort parningen också** om den också blev fel.
+Bekräfta med **Ta bort kullen**. Det går inte att ångra. En parning som fortfarande
+väntar på kull tas bort direkt när du klickar på **Ta bort**.
+
+Har kullen registrerade kaniner, ångra först registreringen på varje kanins sida.
+Har det gått mer än sju dagar, kontakta genbanksansvarig.
+
+Tar du bort en numrerad kull frågar Stamboken om de senare kullarna ska numreras om
+för att fylla luckan. Vid varje årtal finns **Numrera om**, som numrerar om årets kullar i
 födelseordning, se [När kullnumren inte stämmer](#när-kullnumren-inte-stämmer).
 
 En kull som lagts till i årsrapporten utan antal vid sex veckor har antalet födda som
@@ -1466,8 +1479,9 @@ Under listan:
     avgjort. Har säljaren redan rapporterat försäljningen behöver du inte göra något mer.
     Se [Begära en kanin du har köpt](#begära-en-kanin-du-har-köpt).
   - Saknas kaninen i Stamboken och numret börjar med ditt besättningsnummer öppnas registreringen
-    med individnumret ifyllt. Ta foto av intyget och fyll i uppgifterna. När du sparar registreras
-    kaninen direkt och finns kvar även om du drar tillbaka rapporten.
+    med individnumret ifyllt. Ta foto av intyget och fyll i uppgifterna. I kullväljaren under
+    **Mor** står **(kullen är full)** eller **(saknar kullnummer)** vid kullar som inte går att välja.
+    När du sparar registreras kaninen direkt och finns kvar även om du drar tillbaka rapporten.
   - Saknas kaninen i Stamboken och är född i en annan besättning laddar du upp ett foto av intyget.
     Ange **Säljarens besättning** (**Besättning i genbanken** eller **Utanför genbanken**) och
     **Säljdatum**. Klicka **Skicka till genbanksansvarig**.

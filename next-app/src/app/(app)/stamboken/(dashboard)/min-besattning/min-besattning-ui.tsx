@@ -30,6 +30,7 @@ export interface BreedingRecord {
   litter_size6w_preliminary?: boolean;
   /** Roster rows still without a fate and without a registered rabbit */
   bunnies_undecided?: number;
+  bunnies_decided?: number;
   breed_notes?: string | null;
   birth_notes?: string | null;
   breeding_herd?: string | null;

@@ -430,6 +430,28 @@ describe("LitterRoster kits without a suggested number", () => {
       within(row).getByRole("button", { name: /Registrera/ }),
     ).toBeTruthy();
   });
+
+  it("hides Registrera on an open row of a blocked litter without a number", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [{ ...kit(1), provisional_number: null }],
+    });
+    render(
+      <LitterRoster
+        breeding={{
+          id: 1,
+          birth_date: "2025-01-10",
+          litter_number: null,
+          registration_closed: "no_litter_number",
+        }}
+        herdId="G1"
+      />,
+    );
+    const [row] = await screen.findAllByTestId("kit-row");
+    expect(
+      within(row).queryByRole("button", { name: /Registrera/ }),
+    ).toBeNull();
+  });
 });
 
 describe("LitterRoster after the edit dialog", () => {
@@ -734,6 +756,32 @@ describe("LitterRoster as a ledger", () => {
     );
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText("Gammal")).toBeNull());
+  });
+
+  it("reads again when the page counts another row", async () => {
+    getLitterRoster.mockResolvedValueOnce({ success: true, data: [kit(1)] });
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), kit(2)],
+    });
+    const litter = { id: 1, birth_date: "2025-01-10", litter_size: 2 };
+    const { rerender } = render(
+      <LitterRoster
+        breeding={{ ...litter, bunnies_undecided: 1 }}
+        herdId="G1"
+      />,
+    );
+    expect(await screen.findAllByTestId("kit-row")).toHaveLength(1);
+    // A delete refused as roster_changed reloads the page with the new count
+    rerender(
+      <LitterRoster
+        breeding={{ ...litter, bunnies_undecided: 2 }}
+        herdId="G1"
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByTestId("kit-row")).toHaveLength(2),
+    );
   });
 
   it("shows the litter's rabbits and no empty lines when the roster cannot be read", async () => {
@@ -1208,12 +1256,18 @@ describe("LitterRoster after changes outside the roster", () => {
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
   });
 
-  it("reads the roster again when adding kits is refused as full", async () => {
+  it.each([
+    [
+      "litter_full",
+      "Kullen är full — det går inte att lägga till fler ungar än antalet födda.",
+    ],
+    ["no_birth", "Parningen har ingen registrerad födsel. Ladda om sidan."],
+  ])("reloads after adding kits returns %s", async (errorTitle, message) => {
     getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
     addBunnies.mockResolvedValue({
       success: false,
-      error: "Kullen har redan 2 av 2 ungar",
-      errorTitle: "litter_full",
+      error: errorTitle,
+      errorTitle,
     });
     render(
       <LitterRoster
@@ -1222,9 +1276,7 @@ describe("LitterRoster after changes outside the roster", () => {
       />,
     );
     fireEvent.click(await screen.findByRole("button", { name: /Lägg till/ }));
-    await screen.findByText(
-      "Kullen är full — det går inte att lägga till fler ungar än antalet födda.",
-    );
+    await screen.findByText(message);
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
   });
 });
@@ -1451,12 +1503,15 @@ describe("LitterRoster promote dialog", () => {
 });
 
 describe("LitterRoster undo of a deleted kit", () => {
-  it("reads the roster again when the kit cannot be added back", async () => {
+  it.each([
+    ["litter_full", "Kunde inte återskapa ungen"],
+    ["no_birth", "Parningen har ingen registrerad födsel. Ladda om sidan."],
+  ])("reloads when restore returns %s", async (errorTitle, message) => {
     getLitterRoster.mockResolvedValue({ success: true, data: [kit(1)] });
     addBunnies.mockResolvedValue({
       success: false,
-      error: "Kullen har redan 1 av 1 ungar",
-      errorTitle: "litter_full",
+      error: errorTitle,
+      errorTitle,
     });
     render(
       <LitterRoster
@@ -1472,7 +1527,7 @@ describe("LitterRoster undo of a deleted kit", () => {
     );
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(2));
     fireEvent.click(await screen.findByRole("button", { name: "Ångra" }));
-    await screen.findByText("Kunde inte återskapa ungen");
+    await screen.findByText(message);
     await waitFor(() => expect(getLitterRoster).toHaveBeenCalledTimes(3));
   });
 });
