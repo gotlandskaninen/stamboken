@@ -736,6 +736,32 @@ describe("LitterRoster as a ledger", () => {
     await waitFor(() => expect(screen.queryByText("Gammal")).toBeNull());
   });
 
+  it("reads again when the page counts another row", async () => {
+    getLitterRoster.mockResolvedValueOnce({ success: true, data: [kit(1)] });
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [kit(1), kit(2)],
+    });
+    const litter = { id: 1, birth_date: "2025-01-10", litter_size: 2 };
+    const { rerender } = render(
+      <LitterRoster
+        breeding={{ ...litter, bunnies_undecided: 1 }}
+        herdId="G1"
+      />,
+    );
+    expect(await screen.findAllByTestId("kit-row")).toHaveLength(1);
+    // A delete refused as roster_changed reloads the page with the new count
+    rerender(
+      <LitterRoster
+        breeding={{ ...litter, bunnies_undecided: 2 }}
+        herdId="G1"
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByTestId("kit-row")).toHaveLength(2),
+    );
+  });
+
   it("shows the litter's rabbits and no empty lines when the roster cannot be read", async () => {
     getLitterRoster.mockResolvedValue({ success: false, error: "down" });
     render(

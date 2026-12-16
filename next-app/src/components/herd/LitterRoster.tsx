@@ -85,6 +85,9 @@ interface LitterRosterProps {
     litter_number?: number | null;
     litter_size?: number | null;
     litter_size6w?: number | null;
+    /** The page's row counts: a row added elsewhere reads the roster again */
+    bunnies_undecided?: number;
+    bunnies_decided?: number;
     breeding_herd?: string | null;
     individuals?: unknown[] | null;
   };
@@ -186,6 +189,8 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
     breeding.litter_size,
     breeding.litter_size6w,
     breeding.birth_date,
+    breeding.bunnies_undecided,
+    breeding.bunnies_decided,
   ]);
 
   // Age check: disable Registrera if < 42 days (6 weeks) from birth_date
