@@ -167,7 +167,7 @@ class TestOriginals(PurgeTest):
                 self.assertEqual(self.exists(path), not goes)
                 self.assertNotIn(PHONE, self.text(item))  # the text goes with the item's year all the same
 
-    def test_a_document_goes_at_its_own_purge_after_whatever_its_type(self):
+    def test_a_document_goes_at_its_own_purge_after_unless_a_form(self):
         cases = {"due": (NOW - MINUTE, True), "not yet": (NOW + MINUTE, False), "unset": (None, False)}
         for name, (purge_after, goes) in cases.items():
             with self.subTest(name):
@@ -422,6 +422,40 @@ class TestDeletedItems(PurgeTest):
         for item in not_typed_in:
             self.assertIsNone(db.InboxItem.get_or_none(db.InboxItem.id == item.id))
         self.assertFalse(any(self.exists(path) for path in gone))
+
+    def test_a_typed_in_form_keeps_only_its_own_photo(self):
+        """Its item, marked junk or incomplete, loses its other originals and its text as one kept would (#306)."""
+        cases = {
+            "skrap": (NOW - inbox.months(2), "skrap", NOW - timedelta(days=31)),
+            "ofullstandig": (NOW - inbox.months(13), "ofullstandig", None),
+        }
+        for name, (received_at, state, closed_at) in cases.items():
+            with self.subTest(name):
+                item = self.make(received_at, state=state, closed_at=closed_at, documents=2, doc_type="arsblankett")
+                page, other = item.documents.order_by(db.InboxDocument.id)
+                db.InboxDocument.update(purge_after=NOW - MINUTE).where(db.InboxDocument.id == page.id).execute()
+                db.InboxDocument.update(doc_type="annat").where(db.InboxDocument.id == other.id).execute()
+
+                purge.run(NOW)
+
+                self.assertEqual(db.InboxDocument.get_by_id(page.id).original_path, page.original_path)
+                self.assertTrue(self.exists(page.original_path))
+                self.assertIsNone(db.InboxDocument.get_by_id(other.id).original_path)
+                self.assertFalse(self.exists(other.original_path))
+                self.assertNotIn(PHONE, self.text(item))
+
+    def test_a_typed_in_page_keeps_its_type(self):
+        """Reopened, a form's page cannot be retyped out of the block: the report is saved from it (#306)."""
+        typed_in, not_yet = (self.make(state="tagen", doc_type="arsblankett") for _ in range(2))
+        db.InboxItem.update(assigned_to=self.manager).where(db.InboxItem.id.in_([typed_in.id, not_yet.id])).execute()
+        db.InboxDocument.update(purge_after=NOW - MINUTE).where(db.InboxDocument.item == typed_in.id).execute()
+
+        with self.assertRaises(inbox.InboxError) as refused:
+            inbox.update_document(self.reload(typed_in), self.document(typed_in), self.manager, {"doc_type": "annat"})
+        inbox.update_document(self.reload(not_yet), self.document(not_yet), self.manager, {"doc_type": "annat"})
+
+        self.assertEqual(refused.exception.status, 409)
+        self.assertEqual([self.document(item).doc_type for item in (typed_in, not_yet)], ["arsblankett", "annat"])
 
     def test_the_copy_on_the_rabbit_survives_every_rule(self):
         old = NOW - inbox.months(36)

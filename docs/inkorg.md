@@ -805,8 +805,8 @@ Stamboken (numren tas då bort, se [Dokument](#dokument)).
 
 När dokumentet har en kopia nekas `rotation`, `straighten`, `mask_rects` och `doc_type` (409): kopian görs bara om
 med `…/maskning`. Detsamma gäller `cert_format` som byter mellan det nya intyget och ett annat format,
-eftersom kopian då ska maskas eller inte: formatet byts med `…/maskning`, som gör om kopian. `doc_type` nekas också när något har sparats från dokumentet (en kanin eller en
-försäljning). Blir det sista dokumentet avfärdat blir posten `klar`.
+eftersom kopian då ska maskas eller inte: formatet byts med `…/maskning`, som gör om kopian. `doc_type` nekas också när något har sparats från dokumentet (en kanin, en
+försäljning eller en inmatad årsrapport). Blir det sista dokumentet avfärdat blir posten `klar`.
 
 **Svar 200:** `{"item": <post i listform>, "document": <dokument>}`.
 
@@ -2102,7 +2102,9 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
   ha raderats gallras i stället alla dess original och dess text.
 - Originalen till andra dokumenttyper (`arsblankett`, `annat`) gallras bara med sin post.
 - En post med en inmatad årsblankett (en `arsblankett` med `purge_after`) raderas inte av nattjobbet, inte
-  heller i läget `skrap` eller `ofullstandig`, förrän styrelsen har beslutat hur länge fotot sparas (#568).
+  heller i läget `skrap` eller `ofullstandig`. Den gallras som en post där något lagts på en kanin: dess
+  andra original och dess text tas bort, men blankettens sidor behåller sina original tills styrelsen har
+  beslutat hur länge fotot sparas (#568). En inmatad sida kan inte byta typ.
 - `original_path` släpps i databasen innan filen tas bort, och bara filer direkt i `inkorg/original/`
   under `PRIVATE_UPLOAD_FOLDER` tas bort. Loggen visar antal, aldrig namn eller sökvägar.
 - En fil direkt i `inkorg/original/` eller `inkorg/kopia/` som ingen rad pekar på och som är äldre än
@@ -2122,7 +2124,8 @@ personen är sparad som säljare eller köpare, och texten i deras poster. När 
 säljaren innehavaren av kaninens ursprungsbesättning (intyget är uppfödarens) och köparen innehavaren
 av besättningen kaninen står i nu, om det är en annan av föreningens. Vid en försäljning är säljaren
 innehavaren av säljarens besättning och köparen innehavaren av köparens besättning vid en försäljning
-till en medlem; de står kvar om intyget sparas efter försäljningen genom samma dokument. Innehavaren är medlemskapets
+till en medlem; de står kvar om intyget sparas efter försäljningen genom samma dokument. När en årsblankett
+matas in sparas besättningens innehavare som säljare på blankettens sidor. Innehavaren är medlemskapets
 huvudmedlem i matrikeln. Finns en kopia är den det enda som blir kvar, med säljar- och köparblocket
 täckt.
 

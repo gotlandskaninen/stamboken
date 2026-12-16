@@ -4051,7 +4051,7 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
     submission, the draft deleted and the receipt mail queued. On a submitted report it is Ändra: the same row moves
     on and each changed rabbit gets apply_diff, with Å8 for the mail. Every refusal raises, so nothing stays written.
     On paper (5.5) the item is locked and checked after the retry, the writes go through its InboxGrant, and the
-    form's pages are done, their photo purged once the report can no longer be withdrawn, before close_if_done.
+    form's pages are done, their photo kept until the board decides how long (#306), before close_if_done.
     A `completion` (parse_completion) is merged with the report under its lock and leaves the draft's other edits
     (keep_draft_after_completion). Returns the Receipt.
     """
@@ -4206,8 +4206,10 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
             member_changes.record(herd, membership, member, submission, access.code, matrikel)
         elif member is not None:
             apply_login_matrikel(herd, membership, member, submission, user, matrikel)
-        for page in pages:  # every page of the form; the photo goes once the report cannot be withdrawn (fråga 31)
+        shown = _main_member(herd) if paper else None  # the form shows its holder, whose erasure takes it (#306)
+        for page in pages:  # every page of the form; purge_after waits for the board's rule (#306, #307)
             page.done_at, page.purge_after = page.done_at or at, at + timedelta(days=WITHDRAW_DAYS)
+            page.seller_member = shown or page.seller_member
             page.save()
         if paper:  # after the writes: InboxGrant needs the item "tagen"
             inbox.close_if_done(item, user)

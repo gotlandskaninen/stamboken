@@ -1044,7 +1044,7 @@ def update_document(item, document, user, changes):
     if document.public_path and COPY_FIELDS & set(changes):
         raise InboxError(409, "Kopian är gjord. Vridning och maskning ändras med …/maskning, och typen inte alls.")
     if changes.get("doc_type", document.doc_type) != document.doc_type and (
-        document.individual_id or document.herd_tracking_id
+        document.individual_id or document.herd_tracking_id or document.purge_after  # a typed-in form's page (#306)
     ):
         raise InboxError(409, "Något är redan sparat från dokumentet, så typen kan inte ändras.")
     if "doc_type" in changes and changes["doc_type"] not in DOC_TYPES:
