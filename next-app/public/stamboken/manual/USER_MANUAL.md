@@ -1456,6 +1456,13 @@ försäljningen på genbanksansvarig.
 Raden visar "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills
 den är godkänd."
 
+**Få hjälp** står under ingressen, och på kvittot när rapporten är skickad. Har du en fråga
+om rapporten eller dina kaniner, klicka **Få hjälp**, skriv frågan och klicka **Skicka**. Frågan
+blir ett ärende hos genbanksansvarig, som svarar dig via mejl. Du får ett kvitto med ärendets
+nummer. Svara på kvittot om du vill lägga till något. Du kan skicka högst fem frågor för samma
+rapport. Via länken i inbjudan går det så länge länken fungerar, också efter sista dagen, och där
+pekar sidans felmeddelanden på **Få hjälp** i stället för **Tyck till**.
+
 **Dina uppgifter** står sist före Skicka. Är ditt konto kopplat till huvudmedlemmen i
 besättningens medlemskap ser du adress, telefon, kontot för stödet (bara de fyra sista
 siffrorna) och svaret om Koharen. Adress, telefon och Koharen sparas direkt i matrikeln,

@@ -76,7 +76,8 @@ import {
 } from "./AddRabbit";
 import { uploadPhoto } from "./rabbitActions";
 import { LinkApiBase } from "../../../rapport/apiBase";
-import { reportError } from "./reportError";
+import { ReportHelp, reportError } from "./reportError";
+import { HelpDialog } from "./HelpDialog";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 import { VoidHerdTrackingDialog } from "@/components/individual/VoidHerdTrackingDialog";
 import { isOutsideGenebankHerd } from "@/utils/saleRules";
@@ -102,6 +103,7 @@ export type ReportActions = Pick<
       | "getFathers"
       | "getMothers"
       | "reportMissingParent"
+      | "askForHelp" // "Få hjälp" (#473), not on paper
       | "dryRunCompletion" // the focused page for the rabbits a paper form left out
       | "submitCompletion"
       | "sellNow"
@@ -350,18 +352,7 @@ const refusalField: Record<string, string> = {
   epost_kan_inte_anvandas: "paper-email",
 };
 
-export function ReportForm({
-  view,
-  actions,
-  contactSlot,
-  link,
-  loginTip,
-  stickyTop = 56,
-  post,
-  env,
-  paper,
-  accountOffer,
-}: {
+type ReportFormProps = {
   view: ReportView;
   actions: ReportActions;
   contactSlot?: React.ReactNode;
@@ -377,7 +368,45 @@ export function ReportForm({
   env: Mode;
   // The link's receipt offers an account through code login, where that is on (5.1).
   accountOffer?: boolean;
-}) {
+};
+
+// "Få hjälp" (#473): the member's question to the genebank's manager, from the link and from the logged-in page
+// alike; not from paper nor for the genebank's own editors. On the link page the errors point to it too.
+export function ReportForm(props: ReportFormProps) {
+  const { view, actions, link, paper, env } = props;
+  const [asking, setAsking] = React.useState(false);
+  const openHelp = React.useCallback(() => setAsking(true), []);
+  const ask = actions.askForHelp;
+  const canAsk =
+    !!ask && !paper && view.access !== "manager" && view.access !== "admin";
+  return (
+    <ReportHelp.Provider value={link && canAsk ? openHelp : null}>
+      <ReportFormBody {...props} onHelp={canAsk ? openHelp : undefined} />
+      {canAsk && (
+        <HelpDialog
+          open={asking}
+          link={!!link}
+          send={(text) => ask(view.herd.herd, view.year, { text }, env)}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </ReportHelp.Provider>
+  );
+}
+
+function ReportFormBody({
+  view,
+  actions,
+  contactSlot,
+  link,
+  loginTip,
+  stickyTop = 56,
+  post,
+  env,
+  paper,
+  accountOffer,
+  onHelp,
+}: ReportFormProps & { onHelp?: () => void }) {
   const router = useRouter();
   const { herd, year, round } = view;
   const searchPurchaseRabbits = React.useCallback(
@@ -1705,6 +1734,15 @@ export function ReportForm({
       </p>
     </header>
   );
+  const helpButton = onHelp && (
+    <button
+      type="button"
+      className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
+      onClick={onHelp}
+    >
+      Få hjälp
+    </button>
+  );
   const root = {
     "--report-sticky-top": `${stickyTop}px`,
   } as React.CSSProperties;
@@ -1798,6 +1836,7 @@ export function ReportForm({
           onWithdraw={withdraw}
           focusOnMount={!!receipt}
         />
+        {helpButton && <div className={styles.actions}>{helpButton}</div>}
       </div>
     );
   }
@@ -2291,15 +2330,26 @@ export function ReportForm({
           Rapporterar du åt någon annan? Fortsätt då här utan att logga in.
         </p>
       )}
-      {link && (
-        <p className={styles.lead}>
-          <a
-            href={reportLinkPath(
-              `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/registerutdrag.pdf`,
-            )}
-          >
-            Registerutdraget (PDF)
-          </a>
+      {(link || helpButton) && (
+        <p
+          className={styles.lead}
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "8px 16px",
+          }}
+        >
+          {link && (
+            <a
+              href={reportLinkPath(
+                `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/registerutdrag.pdf`,
+              )}
+            >
+              Registerutdraget (PDF)
+            </a>
+          )}
+          {helpButton}
         </p>
       )}
       {editor && !isPaper && (
