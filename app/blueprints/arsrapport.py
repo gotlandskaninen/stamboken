@@ -798,6 +798,8 @@ def _send_key(access):
 
 def _count_send(access):
     """A successful send counts against SEND_LIMIT; a failed count lets it be."""
+    if not (limiter.enabled and limiter.initialized):  # as _send_limit: nothing to count when the limiter is off
+        return
     try:
         limiter.limiter.hit(SEND_LIMIT, "arsrapport-inskick", _send_key(access))
     except Exception:  # pylint: disable=broad-except
