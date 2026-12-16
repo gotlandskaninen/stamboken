@@ -183,6 +183,12 @@ class TestEligibility(ReminderTest):
         self.assertIn("Din årsrapport är påbörjad men inte inskickad.", body)
         self.assertNotIn("Vi saknar", body)
         self.assertIn("Sista dag för stödet är 31 januari 2026. Länken gäller till och med 30 mars 2026.", body)
+        self.assertIn(
+            "Saknas en kanin eller kull när du är klar? Skicka in i tid ändå. "
+            "Datumet räknas från första gången du skickar, "
+            "och du kan ändra rapporten till och med 30 mars 2026.",
+            body,
+        )
         self.assertIn("Har du redan skickat en blankett behöver du inte skicka den igen.", body)
         (token,) = re.findall(r"/rapport#(\S+)", body)
         self.assertEqual(report_code.resolve(token).id, self.code(self.h).id)
@@ -224,6 +230,7 @@ class TestEligibility(ReminderTest):
         body = mail.render(row.kind, self.build(row))[1]
         self.assertIn("Sista dag för stödet var 31 januari 2026. Rapportera ändå, så räknas dina kaniner.", body)
         self.assertNotIn("Sista dag för stödet är", body)
+        self.assertNotIn("Skicka in i tid ändå", body)
 
     def test_demo_followups_create_no_codes_or_mail(self):
         codes = list(db.ReportAccessCode.select().dicts())

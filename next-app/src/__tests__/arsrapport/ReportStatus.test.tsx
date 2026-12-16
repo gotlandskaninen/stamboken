@@ -45,8 +45,25 @@ const cases: [StatusKind, string][] = [
     "Rundan är stängd. Kontakta genbanksansvarig om något behöver ändras.",
   ],
   [
+    { kind: "deadline", deadline: "31 januari 2027", endDate: "30 mars 2027" },
+    "Sista dag för stödet är 31 januari 2027. Saknas en kanin eller kull? Skicka in i tid ändå. Datumet räknas från första gången du skickar, och du kan ändra rapporten till och med 30 mars 2027.",
+  ],
+  [
+    {
+      kind: "deadline",
+      deadline: "31 januari 2027",
+      endDate: "30 mars 2027",
+      paper: true,
+    },
+    "Sista dag för stödet är 31 januari 2027. Saknas något på blanketten? Registrera den ändå. För den första blanketten räknas mottagningsdatumet. Besättningen kan ändra rapporten till och med 30 mars 2027.",
+  ],
+  [
     { kind: "late", deadline: "31 januari 2027" },
     "Sista dag för stödet var 31 januari 2027. Rapportera ändå, så räknas dina kaniner.",
+  ],
+  [
+    { kind: "late", deadline: "31 januari 2027", paper: true },
+    "Sista dag för stödet var 31 januari 2027. För den första blanketten räknas mottagningsdatumet.",
   ],
   [
     { kind: "editor", herd: "G9001" },

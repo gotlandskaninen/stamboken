@@ -31,6 +31,7 @@ from utils.database import (
     InboxItem,
     Individual,
     SaleProposal,
+    User,
     YearlyHerdReport,
     YearlyReportRound,
     coerce_date,
@@ -40,6 +41,7 @@ from utils.database import (
     not_voided,
 )
 from utils.individual_number_v2 import parse_number
+from utils.mail import enqueue_mail, is_address
 from utils.matrikel import resolve_own_membership
 from utils.report_code import actor_key, invitation_recipient
 
@@ -237,6 +239,8 @@ def report_purchase(
         inbox.log_event(item, None if by_link else user.id, "inkommen", **detail)
         if new:  # #542: the queue hears of a notice once, at once, with a photo or without
             inbox._notify_workers(item, None if by_link else user)  # pylint: disable=protected-access
+        if new:
+            receipt_for(item, 1 if photo is not None else 0, access, user)
     return item
 
 
@@ -258,6 +262,38 @@ def _photo_list(documents, year):
     for document in documents:
         _check_photo_type(document.get("doc_type"), year)
     return {d["id"]: d["doc_type"] for d in documents}
+
+
+def receipt_for(item, images, access, user):
+    """
+    inlasning.kvitto for a case the report made, in the caller's transaction: to the account, or for a link to the
+    member it went to. `images` 0 is a notice without photos. Nothing without an address (the case stands), and one
+    mail per case.
+    """
+    if access.code is None:  # not inbox.receipt: a notice has no sender_user, the account is the caller
+        account = User.get_or_none(User.id == user.id)
+        if account is not None and is_address(account.email) and inbox.mail_enabled(account):
+            enqueue_mail(
+                "inlasning.kvitto",
+                "user",
+                user.id,
+                {"item_id": item.id, "images": images, "user_id": user.id},
+                ref=("inbox_item", item.id),
+                herd=item.herd_id,
+                genebank=item.genebank_id,
+                dedupe_key=f"inlasning.kvitto:{item.id}",
+            )
+    elif item.member_id is not None:
+        enqueue_mail(
+            "inlasning.kvitto",
+            "member",
+            item.member_id,
+            {"item_id": item.id, "images": images, "member_id": item.member_id},
+            ref=("inbox_item", item.id),
+            herd=item.herd_id,
+            genebank=item.genebank_id,
+            dedupe_key=f"inlasning.kvitto:{item.id}",
+        )
 
 
 def send_photos(herd, round_, access, user, *, number, from_herd, date, documents, photos=()) -> InboxItem:
@@ -337,6 +373,7 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
         detail = {"via": user.username, "access_code_id": access.code.id} if by_link else {}
         inbox.log_event(item, None if by_link else user.id, "inkommen", documents=len(types), **detail)
         inbox._notify_workers(item, None if by_link else user)  # pylint: disable=protected-access
+        receipt_for(item, len(types), access, user)
     return item
 
 

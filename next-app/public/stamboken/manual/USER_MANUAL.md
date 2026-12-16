@@ -1430,7 +1430,8 @@ sökrutan, knapparna och hur många kaniner som är klara står kvar överst nä
 **Markera resten som finns kvar** när du har kommit till slutet av listan; vuxna kaniner
 behöver ändå vikt eller **Ej vägd**. Under **Hälsa** svarar du **Inga sjukdomsfall eller
 defekter** eller **Ja, fyll i**; skador på grund av olycksfall eller liknande behöver inte
-redovisas. Avslutar du besättningen kryssar du **Jag avslutar min besättning**; då behöver
+redovisas. Är kaninlistan tom kan du ändå skicka in rapporten i tid.
+Avslutar du besättningen kryssar du **Jag avslutar min besättning**; då behöver
 kaninerna inget val. Är du huvudmedlem, och har medlemskapet ingen annan aktiv besättning,
 väljer du också vad som händer med medlemskapet.
 Vill du lämna föreningen, se [Avsluta ett medlemskap](#avsluta-ett-medlemskap).
@@ -1512,10 +1513,14 @@ adressen får ett meddelande. En ändring som inte bekräftats i tid står på k
 på, står **Skapa konto**: du loggar in med en kod som mejlas till din adress, och ett konto
 skapas som är kopplat till ditt medlemskap.
 
+Skicka in i tid även om något saknas – första inskicket räknas och du kan rätta
+rapporten till och med rundans slutdatum.
 Det du fyller i sparas medan du skriver. Är någon kanin inte klar när du klickar **Skicka
 årsrapporten**, visar en röd ruta överst varje sådan kanin och vad som saknas, och raderna
 blir röda i listan. **Visa bara dem som inte är klara** visar bara de raderna. Annars visar
 **Skicka årsrapporten** ett kvitto.
+Under **Villkor för stödet** förklaras varje ✗, med råd om hur du lägger till en kanin
+eller kull när knappen **Ändra** finns.
 Under **Det här rapporterades** står vad du rapporterade: **Finns kvar 31 december**,
 **Döda**, **Sålda** (med läge), **Ej angivna på blanketten**, **Hälsa** och om besättningen
 avslutas. Därefter kan du **Ändra** och skicka ändringarna, eller klicka **Dra tillbaka** (det

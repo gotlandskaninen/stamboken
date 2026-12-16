@@ -427,6 +427,11 @@ export function ReportForm({
   // Paper over a report, or after the last day: Skicka needs a reason (D11).
   const late = !!round.end_date && todayStockholm() > round.end_date;
   const needReason = isPaper && (!!view.report || late);
+  // An editor may open the form before the round does, but Skicka refuses until then.
+  const canSendFirst =
+    !view.report &&
+    (round.open ||
+      (canEdit && !!round.start_date && round.start_date <= todayStockholm()));
   const canLitter =
     canEdit &&
     !!actions.addLitter &&
@@ -1668,10 +1673,18 @@ export function ReportForm({
             : status.kind === "conflict"
               ? "Ändrad på en annan enhet"
               : null;
-  const deadline = round.deadline
+  const deadline: StatusKind | null = round.deadline
     ? round.deadline < todayStockholm()
-      ? ({ kind: "late", deadline: fmtDate(round.deadline) } as const)
-      : ({ kind: "deadline", deadline: fmtDate(round.deadline) } as const)
+      ? { kind: "late", deadline: fmtDate(round.deadline), paper: isPaper }
+      : {
+          kind: "deadline",
+          deadline: fmtDate(round.deadline),
+          paper: isPaper,
+          endDate:
+            canSendFirst && round.end_date
+              ? fmtDate(round.end_date)
+              : undefined,
+        }
     : null;
   const closedText = !view.report && !canEdit;
   const heading = item ? (
@@ -2528,6 +2541,10 @@ export function ReportForm({
                 {showMissingRabbit
                   ? ADD_FROM_CERTIFICATE
                   : "Saknas kaniner? Kontakta genbanksansvarig."}{" "}
+                {canSendFirst &&
+                  (deadline?.kind === "deadline"
+                    ? "Skicka in rapporten i tid ändå. "
+                    : "Skicka in rapporten ändå. ")}
                 Har du inga kaniner kvar? Välj Jag avslutar min besättning.
               </p>
             ) : (

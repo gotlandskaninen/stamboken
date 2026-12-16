@@ -297,10 +297,15 @@ def purge_held(now):
 
 
 def purge_messages(now):
-    """A closed mail, message, sex request (#368) or sale request (#374) without documents 13 months after it closed."""
+    """
+    A closed mail, message, purchase notice (#543), sex request (#368) or sale request (#374) without documents
+    13 months after it closed.
+    """
     no_documents = InboxItem.id.not_in(InboxDocument.select(InboxDocument.item))
     closed = InboxItem.state.in_(inbox.CLOSED_STATES) & (InboxItem.closed_at < now - inbox.months(MESSAGE_MONTHS))
-    kinds = InboxItem.kind.in_(("meddelande", "mail")) | InboxItem.ref_type.in_(tuple(inbox.DECIDED_ELSEWHERE))
+    kinds = InboxItem.kind.in_(("meddelande", "mail")) | InboxItem.ref_type.in_(
+        (*inbox.DECIDED_ELSEWHERE, "kopanmalan")  # a notice's receipt invites a text answer (#543)
+    )
     return _delete_items(kinds & closed & no_documents)
 
 

@@ -9,7 +9,10 @@ import type {
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import { submittedReport, view } from "./fixtures";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 // the receipt Skicka returned: submission 2, which reported one dead rabbit
 const receipt: ReceiptData = {
@@ -40,6 +43,82 @@ const show = (r: ReceiptData | null, report: ReportView["report"]) =>
 
 const stat = (label: RegExp) =>
   screen.getAllByText(label)[0].parentElement!.textContent;
+
+const conditions = [
+  [
+    "hane",
+    "Stamboken räknar ingen okastrerad hane i G9001 den 31 december 2026.",
+    "Har du en? Tryck Ändra och lägg till den.",
+  ],
+  [
+    "hona",
+    "Stamboken räknar ingen okastrerad hona i G9001 den 31 december 2026.",
+    "Har du en? Tryck Ändra och lägg till den.",
+  ],
+  [
+    "kull",
+    "Ingen kull med minst en unge född 2026 är registrerad i G9001.",
+    "Har du fått en kull? Tryck Ändra och lägg till kullen.",
+  ],
+  [
+    "i_tid",
+    "Rapporten räknas inte som inkommen i tid för stödet. Sista dag är 31 januari 2099.",
+    "",
+  ],
+] as const;
+
+describe("Receipt's support conditions", () => {
+  it.each(conditions)(
+    "explains only the failed condition %s",
+    (key, reason, hint) => {
+      const villkor = {
+        hane: true,
+        hona: true,
+        kull: true,
+        i_tid: true,
+        [key]: false,
+      };
+      show(null, { ...submittedReport(), villkor });
+      expect(
+        screen.getByText([reason, hint].filter(Boolean).join(" ")),
+      ).toBeTruthy();
+      for (const [other, text] of conditions) {
+        if (other !== key)
+          expect(screen.queryByText(text, { exact: false })).toBeNull();
+      }
+    },
+  );
+
+  it("says the last day was, once it has passed", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-02-01T12:00:00Z"));
+    const villkor = { hane: true, hona: true, kull: true, i_tid: false };
+    show(null, { ...submittedReport(), villkor });
+    expect(screen.getByText(/Sista dag var 31 januari 2099\./)).toBeTruthy();
+  });
+
+  it("waits for the view of this submission before it explains anything", () => {
+    const villkor = { hane: false, hona: true, kull: true, i_tid: true };
+    show(receipt, { ...at(1)!, villkor });
+    expect(screen.queryByText(/Villkor för stödet/)).toBeNull();
+    expect(screen.queryByText(/okastrerad hane/)).toBeNull();
+    cleanup();
+    show(receipt, { ...at(2)!, villkor });
+    expect(screen.getByText(/okastrerad hane/)).toBeTruthy();
+  });
+
+  it("lists the four reasons in order without edit instructions on a closed receipt", () => {
+    const villkor = { hane: false, hona: false, kull: false, i_tid: false };
+    show(null, { ...submittedReport(), villkor, can_change: false });
+    let line = screen.getByText(/Villkor för stödet/).nextElementSibling;
+    for (const [, reason] of conditions) {
+      expect(line?.textContent).toBe(reason);
+      line = line!.nextElementSibling;
+    }
+    expect(screen.queryByRole("button", { name: "Ändra" })).toBeNull();
+    expect(screen.queryByText(/Tryck Ändra/)).toBeNull();
+  });
+});
 
 describe("Receipt's numbers and rabbit by rabbit list", () => {
   it("keeps the receipt's numbers while the view has the submission before it", () => {

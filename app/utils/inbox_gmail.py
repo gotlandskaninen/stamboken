@@ -31,6 +31,7 @@ from psycopg2.errors import LockNotAvailable
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
 import utils.mail as mail
+import utils.report_code as report_code
 import utils.settings as settings
 from utils.database import (
     DB_PROXY,
@@ -592,8 +593,19 @@ def _reply_sender(msg, sender, item, mailed=None):
     shared address.
     """
     found = _reply_identity(msg, sender, item, mailed)
-    if found is None or "uploader" in found or mailed is None or mailed != inbox.sender_recipient(item):
+    if found is None or "uploader" in found or mailed is None:
         return found
+    receipt = MailMessage.select().where(  # the report's receipt (#543) to a case that has no sender of its own
+        (MailMessage.kind == "inlasning.kvitto")
+        & (MailMessage.ref_type == "inbox_item")
+        & (MailMessage.ref_id == item.id)
+        & (MailMessage.recipient_kind == mailed[0])
+        & (MailMessage.recipient_id == mailed[1])
+    )
+    if mailed != inbox.sender_recipient(item) and not receipt.exists():
+        return found
+    if mailed[0] == "user" and found.get("sender_user") == mailed[1]:
+        return {**found, "uploader": True}
     if mailed[0] == "inbox_sender" and sender == _normalize(item.sender_address):
         return {**found, "uploader": True}
     if mailed[0] == "member" and found.get("sender_member") == item.member_id:
@@ -611,6 +623,10 @@ def _reply_identity(msg, sender, item, mailed):
     # Mina inskick shows them (`uploader`). An address alone can be shared, so nothing else is marked.
     if mailed == ("user", item.sender_user_id) and sender == _normalize(item.sender_user.email):
         return {"sender_user": item.sender_user_id, "uploader": True}
+    if mailed is not None and mailed[0] == "user":  # the account our mail went to, from its own address (#543)
+        account = User.get_or_none(User.id == mailed[1])
+        if account is not None and account.email and sender == _normalize(account.email):
+            return {"sender_user": account.id}
     asked = MailMessage.select(MailMessage.recipient_id).where(
         (MailMessage.kind == "inlasning.fraga")
         & (MailMessage.ref_type == "inbox_item")
@@ -632,10 +648,20 @@ def _reply_identity(msg, sender, item, mailed):
     for member in members.for_update("FOR SHARE NOWAIT"):
         if sender == _normalize(member.email):
             return {"sender_member": member.id}
+        # the receipt of a link's case may have gone to an earlier address that still counts for login (#543)
+        if sender in map(_normalize, report_code.mail_addresses(Member.get_by_id(member.id), inbox.now())):
+            return {"sender_member": member.id}
     if item.sender_user_id and sender == _normalize(item.sender_user.email):
         return {"sender_user": item.sender_user_id}
-    users = User.select(User.id, User.email).where(User.id.in_(asked.where(MailMessage.recipient_kind == "user")))
-    for asked_user in users.order_by(User.id):  # the genebank's managers asked (…/fraga-genbanksansvarig)
+    told = MailMessage.select(MailMessage.recipient_id).where(
+        MailMessage.kind.in_(("inlasning.fraga", "inlasning.kvitto"))
+        & (MailMessage.ref_type == "inbox_item")
+        & (MailMessage.ref_id == item.id)
+        & (MailMessage.recipient_kind == "user")
+    )
+    users = User.select(User.id, User.email).where(User.id.in_(told))
+    # the genebank's managers asked (…/fraga-genbanksansvarig), or the account the report's receipt went to (#543)
+    for asked_user in users.order_by(User.id):
         if sender == _normalize(asked_user.email):
             return {"sender_user": asked_user.id}
     if original_sender:
@@ -763,7 +789,13 @@ def _inbox_sender(item_id):
     return Recipient(item.sender_address, f"Avsändaren av ärende {item.id}") if item and item.sender_address else None
 
 
-@mail_kind("inlasning.kvitto", priority=1, category="T")
+def _receipt_address(params):
+    """A link's receipt goes to the member it went to, to an address that counts for login now, as the report's."""
+    member = Member.get_or_none(Member.id == params.get("member_id"))
+    return next(iter(report_code.mail_addresses(member, inbox.now())), None) if member is not None else None
+
+
+@mail_kind("inlasning.kvitto", priority=1, category="T", login_address=_receipt_address)
 def _receipt_mail(params):
     found = InboxItem.select().where(InboxItem.id == params["item_id"]).exists()
     if params.get("user_id"):  # an upload in the app: mail turned off since it was queued stops it
