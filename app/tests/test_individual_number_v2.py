@@ -190,7 +190,7 @@ class TestRegistrationClosed(DatabaseTest):
             db.Individual.create(number=f"{herd.herd}-301{pos}", origin_herd=herd, breeding=litter, voided=pos > live)
         with count_queries() as queries:
             self.assertEqual(registration_closed(herd.herd, litter), expected)
-        self.assertEqual(queries["n"], 0 if born is None else 1)
+        self.assertEqual(queries["n"], 0 if born is None else 1 if number is None else 2)
 
     def test_full_numbered_litter(self):
         self.check_reason("litter_size", size=2, live=2)
@@ -209,6 +209,12 @@ class TestRegistrationClosed(DatabaseTest):
 
     def test_nine_rabbits_reach_the_ceiling(self):
         self.check_reason("ceiling", size=9, live=9)
+
+    def test_a_moved_rabbit_still_holds_the_ninth_position(self):
+        herd = self.herds[0]
+        other = db.Breeding.create(breeding_herd_id=herd, birth_date=date(2030, 4, 1), litter_number=2)
+        db.Individual.create(number=f"{herd.herd}-3019", origin_herd=herd, breeding=other)
+        self.check_reason("ceiling", size=9, live=8)
 
     def test_open_litter(self):
         self.check_reason(None, size=2, live=1)

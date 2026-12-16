@@ -734,6 +734,18 @@ class TestLaterCertificate(LitterTest):
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertIs(response.get_json()["litter_full"], True)
 
+    def test_receipt_is_full_when_a_moved_rabbit_keeps_its_number(self):
+        litter = self.numbered(1)
+        litter.litter_size = litter.litter_size6w = 9
+        litter.save()
+        for pos in range(1, 9):
+            db.Individual.create(
+                number=f"G1-251{pos}", origin_herd=self.g1, breeding=self.litter if pos == 1 else litter
+            )
+        response = self.register("G1-2519", breeding_id=litter.id)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertIs(response.get_json()["litter_full"], True)
+
     def test_a_taken_paper_number_offers_the_lowest_that_fits(self):
         """#490: kull 5 is born before ours, so the paper's 5 is taken; Stamboken's is 6, against the paper."""
         self.numbered(5)

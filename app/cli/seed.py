@@ -846,8 +846,8 @@ def _plan_litter_numbers(litters):
     return plan
 
 
-def _assign_litter_numbers():
-    """Give every seeded litter a litter_number. Returns how many were numbered.
+def _assign_litter_numbers(only=None):
+    """Assign litter numbers, optionally only to the given breeding IDs. Returns how many were numbered.
 
     Seeded Breeding rows are inserted straight into an already-migrated
     database, so they miss both real assignment paths (register_birth and
@@ -873,6 +873,8 @@ def _assign_litter_numbers():
         )
         for breeding in breedings.values()
     )
+    if only is not None:
+        plan = {breeding_id: number for breeding_id, number in plan.items() if breeding_id in only}
     for breeding_id, litter_number in plan.items():
         breeding = breedings[breeding_id]
         breeding.litter_number = litter_number
@@ -1257,7 +1259,16 @@ def create_arsrapport_seed(verbose):
         )
         _blank_form()
         _blanketter()
-        _assign_litter_numbers()
+        # shortcut: the seed's herds by prefix, a list if another seed takes these prefixes
+        seed_litters = (
+            Breeding.select(Breeding.id)
+            .join(Herd)
+            .where(
+                Herd.herd.startswith("G900") | Herd.herd.startswith("M9"),
+                Breeding.id.in_(Individual.select(Individual.breeding)),
+            )
+        )
+        _assign_litter_numbers(only={litter.id for litter in seed_litters})
 
     click.echo(f"\nSeed complete: {stats['created']} created, {stats['existing']} existing.")
     click.echo("\nTest users:")

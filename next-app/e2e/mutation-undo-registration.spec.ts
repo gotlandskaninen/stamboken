@@ -51,7 +51,7 @@ async function openStaleCorrection(page: Page, number: string) {
     .getByRole("button", { name: "Ångra och rätta" })
     .click();
   const dialog = stale.getByRole("dialog", { name: "Rätta registreringen" });
-  await expect(dialog.getByLabel("Välj position")).toBeVisible();
+  await expect(dialog.getByLabel("Rad i kullistan")).toBeVisible();
   return dialog;
 }
 
@@ -106,7 +106,9 @@ for (const width of [375, 1280]) {
     await receipt.getByRole("button", { name: "Ångra och rätta" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Rätta registreringen" });
-    await dialog.getByLabel("Välj position").selectOption({ label: corrected });
+    await dialog
+      .getByLabel("Rad i kullistan")
+      .selectOption({ label: corrected });
     const stale =
       width === 375 ? await openStaleCorrection(page, original) : null;
     await dialog.getByRole("button", { name: "Spara rättelsen" }).click();

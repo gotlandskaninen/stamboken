@@ -2789,6 +2789,7 @@ export function RegistrationCorrectionForm({
   const newNumber = sameNumber
     ? shown.number
     : showPositions &&
+        (!previewNumber || paper_number === shown.paper_number) &&
         positions.has(values.position) &&
         (bunny_id != null || !paper || paperPosition != null)
       ? numberAt(values.position)

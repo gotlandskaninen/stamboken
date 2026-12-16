@@ -195,6 +195,18 @@ it("opens with the current rabbit, its own row and the transcribed paper", async
   expect(actions.askFirstLitter).not.toHaveBeenCalled();
 });
 
+it("shows the previewed number when the paper number changes on the same row", async () => {
+  open();
+  actions.checkIndividualNumber.mockResolvedValue({
+    success: true,
+    data: { stamboken_number: "G1-2613" },
+  });
+  fireEvent.change(screen.getByLabelText("Individnummer på pappret"), {
+    target: { value: "G1-2614" },
+  });
+  expect(await screen.findByText("Numret blir G1-2613.")).toBeVisible();
+});
+
 it("lists born litters by birth date, newest first across years", () => {
   open();
   expect(

@@ -26,11 +26,11 @@ from utils.individual_number_v2 import (
     birth_litter_number,
     default_position,
     free_positions,
-    litter_full,
     new_litter_number,
     number_check,
     numbered_by_certificate,
     parse_number,
+    registration_closed,
     row_positions,
     suggest_individual_number,
 )
@@ -119,14 +119,15 @@ def _no_litter_number(genebank):
 
 def registration_response(registered, certificate, certificate_error):
     """The 201 body of a registration."""
+    litter = registered.litter
     return {
         "individual": registered.individual.as_dict(),
         "certificate": certificate,
         "certificate_error": certificate_error,
-        "litter_full": litter_full(registered.litter),
+        "litter_full": registration_closed(litter.breeding_herd_id.herd, litter) is not None,
         "breeding": {
-            "id": registered.litter.id,
-            "litter_number": registered.litter.litter_number,
+            "id": litter.id,
+            "litter_number": litter.litter_number,
             "created": registered.litter_created,
         },
     }
