@@ -23,6 +23,7 @@ import NextLink from "next/link";
 import {
   Edit as EditIcon,
   EditOff as EditOffIcon,
+  EditNote as CorrectIcon,
   MoreVert as MoreIcon,
   LocalShipping as SellIcon,
   EventNote as ReportIcon,
@@ -135,7 +136,7 @@ export function CardActions({
         onUndoRegistration,
         UndoIcon,
       ],
-      ["individual.registration.correct", onCorrectRegistration, EditIcon],
+      ["individual.registration.correct", onCorrectRegistration, CorrectIcon],
     ] as const
   ).map(
     ([label, action, Icon]) =>
