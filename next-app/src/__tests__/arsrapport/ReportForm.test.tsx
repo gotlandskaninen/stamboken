@@ -953,6 +953,61 @@ describe("ReportForm", () => {
     expect(screen.getAllByText(/G9001-3/)).toHaveLength(1); // the row alone
   });
 
+  it("encourages submitting an empty list before suggesting ending the herd", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-01-31T12:00:00Z"));
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [] })}
+        actions={actions()}
+      />,
+    );
+    expect(
+      screen.getByText(/Saknas en kanin eller kull\? Skicka in i tid ändå\./)
+        .textContent,
+    ).toContain("till och med 1 mars 2099.");
+    expect(
+      screen.getByText(/Har du inga kaniner kvar\?/).textContent,
+    ).toContain(
+      "Skicka in rapporten i tid ändå. Har du inga kaniner kvar? Välj Jag avslutar min besättning.",
+    );
+  });
+
+  it("does not tell an editor to submit before the round opens", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-30T12:00:00Z"));
+    const base = view({ rabbits: [], access: "manager" });
+    render(
+      <ReportForm
+        env="demo"
+        view={{ ...base, round: { ...base.round, open: false } }}
+        actions={actions()}
+      />,
+    );
+    expect(screen.getByText(/Har du inga kaniner kvar\?/)).toBeTruthy();
+    expect(screen.queryByText(/Skicka in/)).toBeNull();
+  });
+
+  it("still asks for an empty report after the support deadline", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-02-01T12:00:00Z"));
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [] })}
+        actions={actions()}
+      />,
+    );
+    expect(
+      screen.getByText(/Sista dag för stödet var 31 januari 2099/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Skicka in i tid ändå/)).toBeNull();
+    expect(
+      screen.getByText(/Skicka in rapporten ändå\. Har du inga kaniner kvar\?/),
+    ).toBeTruthy();
+  });
+
   it("says an empty list with older rabbits below in its own words (#541)", () => {
     const older = rabbit(3, { frivillig: true, birth_date: "2021-05-01" });
     render(
@@ -2421,6 +2476,7 @@ describe("ReportForm", () => {
     ); // the time is in the heading only
     expect(screen.getByRole("button", { name: "Dra tillbaka" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(screen.queryByText(/Skicka in i tid ändå/)).toBeNull();
     expect(
       (within(row(1)).getByLabelText("Finns kvar") as HTMLInputElement).checked,
     ).toBe(true);
