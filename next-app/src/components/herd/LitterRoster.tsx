@@ -83,6 +83,7 @@ interface LitterRosterProps {
     father?: string | null;
     father_name?: string | null;
     litter_number?: number | null;
+    registration_closed?: "litter_size" | "ceiling" | "no_litter_number" | null;
     litter_size?: number | null;
     litter_size6w?: number | null;
     breeding_herd?: string | null;
@@ -130,8 +131,11 @@ export function LitterRoster({ breeding, herdId }: LitterRosterProps) {
   const noLitterNumber = breeding.litter_number == null;
   const canRegister = useCallback(
     (b: RosterBunny) =>
-      isUndecided(b) && (b.provisional_number != null || noLitterNumber),
-    [noLitterNumber],
+      isUndecided(b) &&
+      (noLitterNumber
+        ? !breeding.registration_closed
+        : b.provisional_number != null),
+    [noLitterNumber, breeding.registration_closed],
   );
   const fetchRoster = useCallback(async () => {
     const seq = ++readSeq.current;

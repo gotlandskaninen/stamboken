@@ -430,6 +430,28 @@ describe("LitterRoster kits without a suggested number", () => {
       within(row).getByRole("button", { name: /Registrera/ }),
     ).toBeTruthy();
   });
+
+  it("hides Registrera on an open row of a blocked litter without a number", async () => {
+    getLitterRoster.mockResolvedValue({
+      success: true,
+      data: [{ ...kit(1), provisional_number: null }],
+    });
+    render(
+      <LitterRoster
+        breeding={{
+          id: 1,
+          birth_date: "2025-01-10",
+          litter_number: null,
+          registration_closed: "no_litter_number",
+        }}
+        herdId="G1"
+      />,
+    );
+    const [row] = await screen.findAllByTestId("kit-row");
+    expect(
+      within(row).queryByRole("button", { name: /Registrera/ }),
+    ).toBeNull();
+  });
 });
 
 describe("LitterRoster after the edit dialog", () => {

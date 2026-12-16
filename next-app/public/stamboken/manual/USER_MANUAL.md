@@ -492,6 +492,8 @@ Digitalt intyg kan utfärdas från alla tre. Knappen på kullens kort öppnar di
 kullens första unge som inte är registrerad och inte har fått något öde; finns ingen
 sådan unge registreras kaninen direkt i kullen. **Registrera** på ungens rad finns på
 varje öppen unge, så ungarna kan registreras i vilken ordning som helst.
+**Registrera kanin** är avstängd om kullen är full eller har kaniner men saknar
+kullnummer, och skälet står under knappen.
 
 1. Öppna **Min besättning**, fliken **Kullar och parningar**, och fäll ut kullens kort
    med **Detaljer**.

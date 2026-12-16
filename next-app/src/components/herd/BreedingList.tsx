@@ -1085,13 +1085,22 @@ export function BreedingList({
                         <button
                           type="button"
                           className="sb-btn sb-btn-secondary sb-btn-sm"
-                          disabled={tooYoung}
+                          disabled={tooYoung || !!b.registration_closed}
                           onClick={() => handleRegisterClick(b)}
                         >
                           {t("addRabbit.title")}
                         </button>
                       </span>
                     </Tooltip>
+                    {b.registration_closed && (
+                      <p className="sb-meta">
+                        {t(
+                          b.registration_closed === "ceiling"
+                            ? "addRabbit.errorMaxReached"
+                            : `breeding.registrationClosed.${b.registration_closed}`,
+                        )}
+                      </p>
+                    )}
                   </Box>
                 );
               })()}
