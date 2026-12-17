@@ -36,7 +36,9 @@ export function htErrorMessage(error: string): string {
 
 /** Focus goes back to what opened the dialog; call it where the dialog mounts, as it opens. */
 export function useReturnFocus() {
-  const [opener] = React.useState(() => document.activeElement);
+  const [opener] = React.useState(() =>
+    typeof document === "undefined" ? null : document.activeElement,
+  );
   return () => {
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
   };

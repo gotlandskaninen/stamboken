@@ -255,7 +255,7 @@ function CorrectionContent({
           .join(" – ")}
       </DialogTitle>
       <DialogContent ref={contentRef}>
-        <fieldset className={styles.fieldset}>
+        <fieldset className={styles.fieldset} disabled={busy}>
           <legend className="sb-label">Händelser att ångra</legend>
           {activeRows.map((row) => (
             <label key={row.id} className={styles.check}>
@@ -270,7 +270,10 @@ function CorrectionContent({
           ))}
         </fieldset>
 
-        <fieldset className={`${styles.fieldset} ${styles.fieldsetSpaced}`}>
+        <fieldset
+          className={`${styles.fieldset} ${styles.fieldsetSpaced}`}
+          disabled={busy}
+        >
           <legend className="sb-label">Nya händelser (i tidsordning)</legend>
           {events.map((event, index) => (
             <div key={index} className={styles.event}>
@@ -349,6 +352,7 @@ function CorrectionContent({
                 type="button"
                 className={`sb-btn sb-btn-ghost sb-btn-sm ${styles.btn}`}
                 aria-label={`Ta bort händelse ${index + 1}`}
+                disabled={busy}
                 onClick={() => {
                   setEvents((list) => list.filter((_, i) => i !== index));
                   setBuyers((list) => list.filter((_, i) => i !== index));
@@ -392,6 +396,7 @@ function CorrectionContent({
             </p>
           )}
           <button
+            disabled={busy}
             type="button"
             className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.btn}`}
             onClick={() => {
@@ -418,6 +423,7 @@ function CorrectionContent({
               className="sb-input"
               rows={2}
               required
+              disabled={busy}
               value={reason}
               aria-invalid={!!shown.reason}
               aria-describedby={`ht-correction-help${shown.reason ? " ht-reason-error" : ""}`}

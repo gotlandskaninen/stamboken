@@ -327,21 +327,51 @@ describe("HerdTrackingCorrectionDialog", () => {
     expect(alerts).toContain("Ange händelserna i tidsordning.");
   });
 
-  it("ignores a backdrop click; Esc closes without changes, asks with them, and Släng closes", async () => {
+  it("ignores a full backdrop click: text stays, no close, no discard question", async () => {
     const onClose = vi.fn();
     await openWithVoid({ onClose });
-    fireEvent.click(document.querySelector(".MuiBackdrop-root")!);
+    fireEvent.click(reportBox());
+    fireEvent.change(screen.getByLabelText(/^Anledning/), {
+      target: { value: "Fel flytt" },
+    });
+    const backdrop = document.querySelector(".MuiBackdrop-root")!;
+    fireEvent.mouseDown(backdrop);
+    fireEvent.mouseUp(backdrop);
+    fireEvent.click(backdrop);
     expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByText("Släng ändringarna?")).toBeNull();
+    expect(
+      (screen.getByLabelText(/^Anledning/) as HTMLTextAreaElement).value,
+    ).toBe("Fel flytt");
+    expect(reportBox().checked).toBe(true);
+  });
+
+  it("Esc with changes asks, and Släng closes", async () => {
+    const onClose = vi.fn();
+    await openWithVoid({ onClose });
     fireEvent.click(reportBox());
     fireEvent.keyDown(
       screen.getByRole("dialog", { name: /Rätta historiken/ }),
-      {
-        key: "Escape",
-      },
+      { key: "Escape" },
     );
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "Släng" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("locks the editable controls while busy", async () => {
+    const view = await openWithVoid();
+    fireEvent.click(screen.getByRole("button", { name: "Lägg till händelse" }));
+    view.rerender({ busy: true }); // the parent sets busy once onConfirm is pending
+    const locked = (el: Element) => el.matches(":disabled");
+    expect(locked(screen.getByRole("button", { name: /^Ta bort/ }))).toBe(true);
+    expect(
+      locked(screen.getByRole("button", { name: "Lägg till händelse" })),
+    ).toBe(true);
+    expect(locked(reportBox())).toBe(true);
+    expect(locked(screen.getByLabelText("Datum"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Ta bort/ }));
+    expect(screen.getByLabelText("Datum")).toBeDefined();
   });
 
   it("Esc without changes closes", async () => {
