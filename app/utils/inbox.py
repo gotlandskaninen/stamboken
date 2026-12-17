@@ -1448,6 +1448,7 @@ def photo_waiting(individual_id):
             (InboxDocument.individual == individual_id)
             & (InboxDocument.doc_type == "intyg")
             & InboxDocument.done_at.is_null()
+            & InboxDocument.original_path.is_null(False)  # erased or purged: it can never be copied
             & InboxItem.state.not_in(CLOSED_STATES)
         )
         .exists()
@@ -1670,8 +1671,19 @@ def check_report_photo(item, document, user, outcome, seen_correction=None, seen
     if outcome == "rattat" and from_rabbit_page(item)[1]:
         # #532: saved as the registry stood when the photo came; corrected to the photo, the registry is the paper now
         rabbit = document.individual
-        document.saved_certificate, document.saved_number = rabbit.certificate, rabbit.number.upper()
-        document.save(only=[InboxDocument.saved_certificate, InboxDocument.saved_number])
+        corrected = (rabbit.certificate, rabbit.number.upper())
+        if corrected != (document.saved_certificate, document.saved_number):
+            # An earlier check's badge was of the old numbers: it comes again only with this photo's masking
+            document.saved_certificate, document.saved_number = corrected
+            document.verified_at = document.verified_by = None
+            document.save(
+                only=[
+                    InboxDocument.saved_certificate,
+                    InboxDocument.saved_number,
+                    InboxDocument.verified_at,
+                    InboxDocument.verified_by,
+                ]
+            )
     log_event(item, user, "kontrollerad", document=document.id, outcome=outcome)
 
 

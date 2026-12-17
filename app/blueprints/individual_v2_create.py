@@ -8,6 +8,7 @@ See ADR-0007 for blueprint conventions.
 import logging
 from functools import wraps
 
+import utils.data_access as da
 import utils.inbox as inbox
 from extensions import limiter
 from flask import Blueprint, jsonify, request
@@ -128,7 +129,8 @@ def upload_rabbit_certificate_photo(number):
         return refusal
     request.max_content_length = MAX_FILE_REQUEST  # before the body is read: one photo
     individual = Individual.get_or_none((Individual.number == number) & not_voided())
-    if individual is None:
+    # One answer for a rabbit that does not exist and one the user may not see, as its GET gives
+    if individual is None or da.get_individual(number, current_user.uuid) is None:
         return problem(404, "Not Found", "Kaninen finns inte.")
     herd = inbox.photo_herd(current_user, individual)
     if herd is None:

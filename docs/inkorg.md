@@ -584,14 +584,15 @@ Multipart med `file` (en bild eller en PDF med en sida), `individual_id` (kanine
 bra. Anteckningen sparas som `transcription.anteckning`, maskas och gallras som avskriftens. Svar **201**
 `{"item_id": 12, "document_id": 31}`. **400**: ingen fil, fler än en sida, inget `individual_id`, varken kryss eller anteckning
 (`field: "attested"`), eller för lång anteckning (`field: "note"`). **403**: ingen roll i kaninens besättningar.
-**404**: kaninen finns inte eller är ångrad. **409**: numret gäller en annan kanin än `individual_id` (omnumrerad
+**404**: kaninen finns inte, är ångrad eller hör till en genbank anroparen inte ser (samma svar). **409**: numret gäller en annan kanin än `individual_id` (omnumrerad
 sedan sidan laddades), kaninen saknar pappersintyg eller har ett digitalt intyg,
 pappersintyget är redan kontrollerat, eller ett foto av det väntar redan på kön (ett dokument för kaninen som
-inte är klart, i en post som inte är stängd). Det prövas under kaninens lås, så av två samtidiga foton blir ett
+inte är klart och har kvar sitt original, i en post som inte är stängd). Det prövas under kaninens lås, så av två samtidiga foton blir ett
 409. Annars som `…/intygsfoto` ovan: 413, 415, 422 och 429.
 
 Dokumentet sparas med kaninens intygsnummer och individnummer som de stod i Stamboken. Rättar handläggaren kaninen
-efter fotot och väljer **Rättat**, sparas kaninens nya nummer på dokumentet, så att märkningen kan ges.
+efter fotot och väljer **Rättat**, sparas kaninens nya nummer på dokumentet, så att märkningen kan ges. Ändras numren
+tas en äldre kontroll bort (`verified_at`), så att märket kommer först med maskningen av det här fotot.
 
 `GET /api/v2/individual/{nummer}` har `paper_certificate_photo`: `"ladda_upp"` när anroparen får skicka ett foto,
 `"vantar"` när ett väntar på kön, annars `null`.

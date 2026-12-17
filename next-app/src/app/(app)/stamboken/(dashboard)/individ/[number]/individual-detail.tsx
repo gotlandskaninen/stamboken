@@ -932,6 +932,7 @@ export function IndividualDetail({
                     }}
                   />
                   <PaperCertificatePhoto
+                    key={individual.id} // a number passed to another rabbit leaves no photo or tick behind
                     individual={individual}
                     isEditing={isEditing}
                   />

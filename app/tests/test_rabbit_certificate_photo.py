@@ -116,6 +116,24 @@ class TestRabbitPhoto(RabbitPhotoTest):
         self.assertEqual(response.get_json()["field"], "individual_id")
         self.assertEqual(self.items(), before)
 
+    def test_a_rabbit_in_a_genebank_the_user_cannot_see_is_not_found(self):
+        """Codex r2: the answer must not tell a hidden genebank's number from one that does not exist."""
+        self.login("owner")  # Gotland only
+        hidden, missing = self.send("M3-2111"), self.send("G1-9999")
+        self.assertEqual((hidden.status_code, missing.status_code), (404, 404))
+        self.assertEqual(hidden.get_json()["detail"], missing.get_json()["detail"])
+
+    def test_a_waiting_photo_whose_original_is_gone_does_not_block_a_new_one(self):
+        """Codex r2: an open item with its original erased can never be copied."""
+        self.login("owner")
+        first = self.send()
+        self.assertEqual(first.status_code, 201, first.get_json())
+        db.InboxDocument.update(original_path=None).where(
+            db.InboxDocument.item == first.get_json()["item_id"]
+        ).execute()
+        self.assertEqual(self.state(), "ladda_upp")
+        self.assertEqual(self.send().status_code, 201)
+
     def test_an_undone_registration_is_not_found(self):
         db.Individual.update(voided=True).where(db.Individual.id == self.individuals[0].id).execute()
         self.login("owner")
@@ -253,3 +271,21 @@ class TestRabbitPhotoInTheQueue(RabbitPhotoTest):
         )
         self.assertEqual(masked.status_code, 200, masked.get_json())
         self.assertIsNotNone(self.client.get("/api/v2/individual/G1-2111").get_json()["paper_certificate_checked"])
+
+    def test_rattat_on_a_reopened_photo_does_not_bring_back_an_old_badge(self):
+        """Codex r2: the badge of an earlier check must not come back with the corrected numbers before the masking."""
+        self.login("owner")
+        response = self.send()
+        self.assertEqual(response.status_code, 201, response.get_json())
+        item_id = response.get_json()["item_id"]
+        (document,) = db.InboxItem.get_by_id(item_id).documents
+        earlier = datetime(2026, 1, 2)  # checked and copied before; reopened, so not done
+        db.InboxDocument.update(
+            public_path="inkorg/kopia/x.jpg", verified_at=earlier, verified_by=self.manager.id
+        ).where(db.InboxDocument.id == document.id).execute()
+        db.Individual.update(certificate="120").where(db.Individual.id == self.individuals[0].id).execute()
+        self.login("man")
+        self.assertEqual(self.post(f"/{item_id}/ta").status_code, 200)
+        checked = self.post(f"/{item_id}/dokument/{document.id}/kontrollerad", outcome="rattat")
+        self.assertEqual(checked.status_code, 200, checked.get_json())
+        self.assertIsNone(self.client.get("/api/v2/individual/G1-2111").get_json()["paper_certificate_checked"])
