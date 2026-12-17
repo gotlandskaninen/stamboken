@@ -127,6 +127,9 @@ def renumber_explanation_route():
         if found is None:
             return problem(404, "Not Found", "Kullen finns inte.")
         litter, mating = (found, None) if found.birth_date is not None else (None, found)
+        if litter is not None:  # a born litter is explained by its own birth date
+            birth_date = litter.birth_date
+            year = birth_date.year
     try:  # by id, or by number as the registration form names them
         mother, father = (
             getattr(litter_parent(args.get(k), herd.genebank_id), "id", None) for k in ("mother", "father")

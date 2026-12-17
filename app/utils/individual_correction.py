@@ -174,9 +174,17 @@ def _answer(user, rabbit, kind, position):
     litter = rabbit.breeding
     if litter is None or litter.birth_date is None:
         _refuse(409, "no_litter", "Kaninen ligger inte i en född kull. Det rättas med Fel kull.")
-    if litter.litter_number is None:
-        _refuse(409, "no_litter_number", "Kullen saknar kullnummer. Ge kullen ett nummer under Kullar och parningar.")
     herd = litter.breeding_herd_id
+    about = {
+        "id": litter.id,
+        "herd": herd.herd,
+        "litter_number": litter.litter_number,
+        "birth_date": litter.birth_date.isoformat(),
+        "year": litter.birth_date.year,
+    }
+    if litter.litter_number is None:  # the litter rides along: the dialog explains the renumber that numbers it
+        text = "Kullen saknar kullnummer. Ge kullen ett nummer under Kullar och parningar."
+        _refuse(409, "no_litter_number", text, litter=about)
     own = _litter_position(rabbit.number, herd.herd, litter)
     if kind == "place" and own is None:
         _refuse(409, "number_off_litter", "Numret hör inte till kullen. Välj Numret följer inte kullen.")
@@ -189,13 +197,7 @@ def _answer(user, rabbit, kind, position):
     answer = {
         "kind": kind,
         "rabbit": {"id": rabbit.id, "number": rabbit.number, "name": rabbit.name},
-        "litter": {
-            "id": litter.id,
-            "herd": herd.herd,
-            "litter_number": litter.litter_number,
-            "birth_date": litter.birth_date.isoformat(),
-            "year": litter.birth_date.year,
-        },
+        "litter": about,
         "places": found,
         "suggested": None,
     }

@@ -133,7 +133,7 @@ class TestExplanation(ExplanationTest):
     def test_a_litter_without_a_number_leads_straight_to_numrera_om(self):
         """T11: kullen utan nummer länkar direkt till Numrera om."""
         unnumbered = self._litter(date(2025, 4, 12), None, mother=self.mother, father=self.father)
-        answer = self._explain(breeding_id=unnumbered.id)
+        answer = self._explain(breeding_id=unnumbered.id, birth_date="2026-01-15")  # the litter's own date counts
         self.assertEqual(answer["link"], {"herd": "G1", "year": 2025, "renumber": True})
         self.assertEqual((answer["mother"], answer["father"]), (self.mother.number, self.father.number))
         self.assertEqual(answer["title"], "Kullen ska ha nummer 2, och kullarna efter den får nya nummer")
@@ -154,6 +154,13 @@ class TestExplanation(ExplanationTest):
         helper.add_role("helper", self.genebanks[0].id)
         answer = self._new_litter(self._client("spec"))
         self.assertEqual((answer["manager"], answer["may_renumber"]), (False, False))  # hands the item over
+        self._caretaker("skotare", "skotare")  # a caretaker of G1, as the renumber route lets them
+        self.assertEqual(self._new_litter(self._client("skotare"))["may_renumber"], True)
+        db.Individual.update(voided=False).where(db.Individual.id.in_([kit.id for kit in self.kits])).execute()
+        self.assertEqual(self._new_litter(self._client("skotare"))["may_renumber"], False)
+        other = db.Breeding.create(breeding_herd_id=self.herds[1], birth_date=date(2025, 4, 12), litter_size=3)
+        query = {"herd": "G1", "birth_date": "2025-04-12", "breeding_id": other.id}
+        self.assertEqual(self.manager_client.get(URL, query_string=query).status_code, 404)  # G2's litter
         da.register_user("annan", "pass")
         refused = self._client("annan").get(URL, query_string={"herd": "G1", "birth_date": "2025-04-12"})
         self.assertEqual(refused.status_code, 403)

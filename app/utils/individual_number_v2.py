@@ -779,8 +779,7 @@ def renumber_explanation(
         with DATABASE.atomic():
             own = litter
             if own is None:
-                others = herd_year(herd, year).where(Breeding.id != (mating.id if mating is not None else 0))
-                number = (others.select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1  # as register_birth
+                number = (herd_year(herd, year).select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1
                 fields = {"birth_date": birth_date, "litter_number": number, "litter_size": size or 1}
                 if mating is not None:
                     Breeding.update(**fields).where(Breeding.id == mating.id).execute()
