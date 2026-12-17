@@ -162,13 +162,17 @@ _VALUE_FONT = fitz.TEXT_FONT_BOLD | fitz.TEXT_FONT_ITALIC
 _BOLD_LABEL = "Kaninens individnummer"
 
 
-def _heading_at(spans, i):
-    """The field label or heading that starts at spans[i], over one run or two when it wraps, and its width."""
+def _heading_at(spans, i, seen):
+    """
+    The field label or heading that starts at spans[i], over one run or two when it wraps, and its width. `seen`: the
+    labels read so far; the bold one comes first, so later it is a value.
+    """
     for width in (1, 2):
         run = spans[i : i + width]
         key = _key("".join(text for text, _, _ in run))
         found = _LABELS.get(key) or (_STOP if key in _STOPS else None)
-        if found and (found == _BOLD_LABEL or not any(flags & _VALUE_FONT for _, _, flags in run)):
+        bold_label = found == _BOLD_LABEL and not seen
+        if found and (bold_label or not any(flags & _VALUE_FONT for _, _, flags in run)):
             return found, width
     text, _, flags = spans[i]
     return (_STOP if text.strip().startswith(STOP_PREFIX) and not flags & _VALUE_FONT else None), 1
@@ -179,11 +183,11 @@ def fields_in(spans):
     `read_printed` on the PDF's runs: each field's value is the runs up to the next label or heading, with a newline
     where the PDF broke the line (see `_same`).
     """
-    spans = [(unicodedata.normalize("NFKC", text), starts, flags) for text, starts, flags in spans if text.strip()]
+    spans = [(unicodedata.normalize("NFC", text), starts, flags) for text, starts, flags in spans if text.strip()]
     fields, label, reissued_v1, i = {}, None, False, 0
     while i < len(spans):
         text, starts, _ = spans[i]
-        found, width = _heading_at(spans, i)
+        found, width = _heading_at(spans, i, fields)
         if found is _STOP:
             label = None
         elif found:  # the first time only: what follows a repeated label is no value
@@ -211,6 +215,10 @@ def shown(value):
     return value if value is None else value.replace("\n", " ")
 
 
+# PyMuPDF reads a ligature glyph as its letters, but any other character as printed: "A²" is not "A2".
+_LIGATURES = {code: unicodedata.normalize("NFKC", chr(code)) for code in range(0xFB00, 0xFB07)}
+
+
 def _same(old, new):
     """
     Whether the PDF's `old` prints the register's `new`. Where the PDF broke a line there was a space, or a word too
@@ -218,8 +226,8 @@ def _same(old, new):
     """
     if old is None or new is None:
         return False
-    pattern = r" ?".join(re.escape(line) for line in unicodedata.normalize("NFKC", old).split("\n"))
-    return re.fullmatch(pattern, _text(unicodedata.normalize("NFKC", new))) is not None
+    pattern = r" ?".join(re.escape(line) for line in unicodedata.normalize("NFC", old).split("\n"))
+    return re.fullmatch(pattern, _text(unicodedata.normalize("NFC", new).translate(_LIGATURES))) is not None
 
 
 def _counts(label, old, new, reissued_v1):
@@ -274,14 +282,18 @@ def register_data(individual, user_id):
 
 def correction_version(individual):
     """
-    Changes with each correction and each undo of one: the page sends it back, so a tab from before an undo does not
-    correct again what was undone.
+    Changes with each correction and each undo of one, not with other undos on the rabbit: the page sends it back, so
+    a tab from before an undo does not correct again what was undone.
     """
+    command = db.IndividualCommand
+    corrections = command.select(command.operation_id).where(
+        command.individual == individual.id, command.command == CORRECTED
+    )
     newest = (
-        db.IndividualCommand.select(fn.MAX(db.IndividualCommand.id))
+        command.select(fn.MAX(command.id))
         .where(
-            db.IndividualCommand.individual == individual.id,
-            db.IndividualCommand.command.in_((CORRECTED, "Undo")),
+            command.individual == individual.id,
+            (command.command == CORRECTED) | ((command.command == "Undo") & command.undoes.in_(corrections)),
         )
         .scalar()
     )
@@ -328,6 +340,7 @@ class CorrectionRefused(Exception):
 
 
 CORRECTION_GONE = "Intyget har ändrats efter rättelsen, så rättelsen kan inte ångras. Ladda om sidan."
+PREVIOUS_GONE = "Det tidigare intygets fil saknas, så rättelsen kan inte ångras. Kontakta administratören."
 UNDONE_BY_CORRECTOR = "Ångrad av den som rättade intyget"
 
 
@@ -346,7 +359,33 @@ def open_correction(individual, cert=None):
         .order_by(db.IndividualCommand.id.desc())
     )
     entry = next((entry for entry in entries if entry.after.get("certificate") == cert.id), None)
-    return entry if entry is not None and not _undone(entry) else None
+    if entry is None:
+        return _audited_correction(individual, cert)
+    return None if _undone(entry) else entry
+
+
+def _audited_correction(individual, cert):
+    """
+    A correction from before #593 is only in the audit log ("rattat", #375): the same entry, unsaved, so that it can
+    be undone. None when there is none, or its corrector is no longer a user.
+    """
+    rows = db.AuditLog.select().where(
+        db.AuditLog.table_name == db.DigitalCertificateV2._meta.table_name,
+        db.AuditLog.record_id == str(cert.id),
+        db.AuditLog.operation == "INSERT",
+    )
+    row = next((row for row in rows if (row.new_data or {}).get("action") == "rattat"), None)
+    actor = row and db.User.get_or_none((db.User.username == row.changed_by) | (db.User.email == row.changed_by))
+    if actor is None:
+        return None
+    return db.IndividualCommand(
+        command=CORRECTED,
+        individual=individual,
+        actor=actor.id,
+        created_at=cert.issued_at.astimezone(),  # naive local time, as the row was written
+        before={"certificate": row.new_data["replaces"]},
+        after={"certificate": cert.id},
+    )
 
 
 def own_recent(user, entry):
@@ -354,19 +393,25 @@ def own_recent(user, entry):
     return entry.actor_id == user.id and datetime.now(timezone.utc) - entry.created_at <= UNDO_WINDOW
 
 
-def undo_correction(individual, user, shown, reason):
+def undo_correction(individual, user, shown, version, reason):
     """
     Under the caller's lock on the rabbit: the certificate the correction replaced is current again, and the undo is
-    logged against the correction. `shown` is the token of the certificate the page showed.
+    logged against the correction. `shown` and `version`: the token of the certificate the page showed, and its
+    correction_version, which a correction and its undo in between change.
     """
     cert = current_row(individual)
     if individual.cert_state() != CertState.DIGITAL or cert is None or str(cert.verification_token) != shown:
         raise CorrectionRefused(409, CORRECTION_GONE)
     entry = open_correction(individual, cert)
-    if entry is None:
+    if entry is None or version != correction_version(individual):
         raise CorrectionRefused(409, CORRECTION_GONE)
     note = UNDONE_BY_CORRECTOR if own_recent(user, entry) else require_reason(reason)
-    previous = db.DigitalCertificateV2.get_by_id(entry.before["certificate"])
+    previous = db.DigitalCertificateV2.get_or_none(db.DigitalCertificateV2.id == entry.before["certificate"])
+    if previous is None or previous.individual_id != individual.id or _current_pdf(previous) is None:
+        raise CorrectionRefused(409, PREVIOUS_GONE)  # the working certificate stays current
+    if entry.operation_id is None:  # from the audit log: into the command log, for the undo to name it
+        entry.operation_id, entry.request_id = uuid.uuid4(), uuid.uuid4()
+        entry.save(force_insert=True)
     before = individual.cert_state()
     db.DigitalCertificateV2.reinstate(previous)
     check(before, Event.REINSTATE, individual.cert_state())

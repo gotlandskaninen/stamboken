@@ -109,6 +109,9 @@ class TestReadPrinted(unittest.TestCase):
             "labels as values": {"name": "FAR", "F_name": "Benring", "notes": "Intygas av", "foot_ring": "03"},
             "a note that ends on a label": {"name": "Namn", "notes": "ord " * 40 + "Chipnummer"},
             "the signature line as a note": {"notes": "Intyget är digitalt signerat av någon", "name": "Utfärdat"},
+            # The bold label as a value (Codex round 2), and characters PyMuPDF keeps or splits.
+            "the number's label as a note": {"notes": "Kaninens individnummer"},
+            "a superscript and a ligature": {"foot_ring": "A²", "notes": "ﬁn"},
         }
         for case, changes in cases.items():
             with self.subTest(case=case):
@@ -142,6 +145,13 @@ class TestReadPrinted(unittest.TestCase):
         self.assertEqual(changes_between(read, printed({**BASE, "name": "Sol Vind", **long_word})), [])
         changes = changes_between(read, printed({**BASE, "name": "SolVind", **long_word}))
         self.assertEqual(triples(changes), [("Namn", "Sol Vind", "SolVind")])
+
+    def test_a_superscript_is_not_its_digit(self):
+        """Codex round 2: "A2" on the certificate and "A²" in the register differ."""
+        _, pdf = render(foot_ring="A2")
+        read, _ = read_printed(pdf)
+        changes = changes_between(read, printed({**BASE, "foot_ring": "A²"}))
+        self.assertEqual(triples(changes), [("Benring", "A2", "A²")])
 
     def test_who_attests_and_the_dates_are_not_compared(self):
         _, pdf = render()

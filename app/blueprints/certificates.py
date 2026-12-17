@@ -479,7 +479,9 @@ def undo_certificate_correction(i_number):
                 raise CorrectionRefused(404, "Individual not found")
             if user is None or not user.can_correct_certificate(individual):
                 raise CorrectionRefused(403, "Du har inte behörighet att ångra rättelsen")
-            restored = undo_correction(individual, user, body.get("verification_token"), body.get("reason"))
+            restored = undo_correction(
+                individual, user, body.get("verification_token"), body.get("version"), body.get("reason")
+            )
     except db.Individual.DoesNotExist:
         return problem(404, "Not Found", "Individual not found")
     except CorrectionRefused as exc:

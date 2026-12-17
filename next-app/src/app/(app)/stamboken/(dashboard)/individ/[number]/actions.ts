@@ -295,11 +295,16 @@ export async function correctCertificate(
 export async function undoCertificateCorrection(
   number: string,
   token: string,
+  version: number, // certificate_changes.version: a correction and its undo in between change it
   reason: string | null, // needed unless it is her own correction within 7 days
   expectedMode: Mode,
 ): Promise<ActionResult> {
   const url = `/v2/certificates/correct/${encodeURIComponent(number)}/undo`;
-  const body = { verification_token: token, ...(reason ? { reason } : {}) };
+  const body = {
+    verification_token: token,
+    version,
+    ...(reason ? { reason } : {}),
+  };
   return sexAction(number, "", body, "undoCertificateCorrection", {
     url,
     expectedMode,

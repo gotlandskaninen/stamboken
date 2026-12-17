@@ -17,6 +17,9 @@ import {
 import { confirmLitterCount } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import styles from "./DigitalCertificate.module.css";
 
+/** require_reason's answer (app/utils/herd_tracking.py) when an undo needs a reason the page did not ask for. */
+const REASON_MISSING = "Ange en anledning.";
+
 /** Refusals the count field answers. */
 const COUNT_RULES = ["litter_size6w_required", "litter_size6w_preliminary"];
 /** Refusals only the litter's own page answers. */
@@ -63,7 +66,7 @@ export function DigitalCertificate({
   // The open confirmation of a correction or of its undo, and the reason an undo may need.
   const [step, setStep] = useState<"correct" | "undo" | null>(null);
   const [reason, setReason] = useState("");
-  // The page may be older than the 7 days: a refused undo asks for the reason from then on.
+  // The page may be older than the 7 days: when the server asks for a reason, the form asks for one too.
   const [askReason, setAskReason] = useState(false);
   // A current PDF can outlive its number (ADR-0019, migrate_37_to_38): still show it.
   const certified = !!(individual.digital_certificate || current);
@@ -78,12 +81,12 @@ export function DigitalCertificate({
   const run = (
     action: () => ReturnType<typeof updateCertificate>,
     done: string,
-    onFail?: () => void,
+    onFail?: (error: string) => void,
   ) =>
     startTransition(async () => {
       const result = await action();
       if (!result.success) {
-        onFail?.();
+        onFail?.(result.error);
         return showSnackbar(
           result.error === "unexpected_error"
             ? t("individual.edit.unexpectedError")
@@ -94,6 +97,7 @@ export function DigitalCertificate({
       }
       setStep(null);
       setReason("");
+      setAskReason(false);
       onUpdated?.();
       showSnackbar(t(done), "success");
     });
@@ -417,11 +421,12 @@ export function DigitalCertificate({
                   undoCertificateCorrection(
                     individual.number!,
                     current.verification_token,
+                    compared?.version ?? 0,
                     needsReason ? reason.trim() : null,
                     mode,
                   ),
                 "individual.certificate.undone",
-                () => setAskReason(true),
+                (error) => setAskReason(error === REASON_MISSING),
               );
             }}
           >

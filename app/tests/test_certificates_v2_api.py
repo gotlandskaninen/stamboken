@@ -17,6 +17,7 @@ from urllib.parse import quote
 
 import blueprints.certificates as certificates
 import utils.cert_service_v2 as cert_service_v2
+import utils.certificate_correction as certificate_correction
 import utils.data_access as da
 import utils.database as db
 import utils.settings as settings
@@ -766,9 +767,12 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
             )
         return response, render.call_args.args[0] if render.called else None
 
-    def _undo(self, user, token=None, reason=None):
+    def _undo(self, user, token=None, reason=None, version=None):
+        """The page's undo: the token of the certificate it shows, and the version it was shown with."""
         token = token or str(self._current().verification_token)
-        body = {"verification_token": token, **({"reason": reason} if reason else {})}
+        if version is None:
+            version = (self._page(user).get("certificate_changes") or {}).get("version")
+        body = {"verification_token": token, "version": version, **({"reason": reason} if reason else {})}
         return self._request(user, "post", f"/api/v2/certificates/correct/{self.rabbit.number}/undo", body)
 
     def _logged(self, command):
@@ -980,6 +984,61 @@ class TestCertificateV2Correct(CertV2Mixin, FlaskTest):
         self.assertIsNone(data)
         self.assertEqual(str(self._current().verification_token), self.first)
         self.assertEqual(self._correct(self.manager)[0].status_code, 200)  # the page reloaded
+
+    def test_an_undo_keeps_the_current_certificate_when_the_earlier_file_is_gone(self):
+        """Codex round 2: the replaced certificate's file is lost or not the one signed (409), nothing changes."""
+        corrected = self._correct(self.manager)[0].get_json()["verification_token"]
+        first = db.DigitalCertificateV2.get(db.DigitalCertificateV2.verification_token == self.first)
+        with open(os.path.join("uppladdningar", first.file_path), "ab") as pdf:
+            pdf.write(b"\n%")
+        response = self._undo(self.manager)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], certificate_correction.PREVIOUS_GONE)
+        self.assertEqual(str(self._current().verification_token), corrected)
+        self.assertFalse(self._logged("Undo").exists())
+
+    def test_a_tab_from_before_another_correction_and_its_undo_does_not_undo(self):
+        """Codex round 2: B's token is current again after C and its undo, but the version moved (409)."""
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)  # B
+        b = str(self._current().verification_token)
+        stale = self._page(self.manager)["certificate_changes"]["version"]
+        self._rename("Rättat igen")
+        self.assertEqual(self._correct(self.manager)[0].status_code, 200)  # C
+        self.assertEqual(self._undo(self.manager).status_code, 200)  # B current again
+        response = self._undo(self.manager, version=stale)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], certificate_correction.CORRECTION_GONE)
+        self.assertEqual(str(self._current().verification_token), b)
+        self.assertEqual(self._undo(self.manager).status_code, 200)  # the page reloaded
+
+    def test_another_undo_on_the_rabbit_leaves_the_correction_as_shown(self):
+        """Opus round 2: undoing, say, a death record changes nothing printed, so the page's version still holds."""
+        shown = self._page(self.manager)["certificate_changes"]
+        db.IndividualCommand.create(
+            operation_id=uuid.uuid4(),
+            request_id=uuid.uuid4(),
+            command="Undo",
+            individual=self.rabbit,
+            actor=self.owner.id,
+            undoes=uuid.uuid4(),
+        )
+        self.assertEqual(self._page(self.manager)["certificate_changes"]["version"], shown["version"])
+        self.assertEqual(self._correct(self.manager, shown=shown)[0].status_code, 200)
+
+    def test_a_correction_from_before_the_command_log_is_undone(self):
+        """Codex round 2: a correction made with #375 is only in the audit log; it is undone the same way."""
+        with patch.object(certificates, "log_correction"):
+            self.assertEqual(self._correct(self.manager)[0].status_code, 200)
+        self.assertFalse(self._logged("CorrectCertificate").exists())
+        self.assertEqual(self._page(self.manager)["certificate_correction"]["reason_required"], False)
+        self.assertEqual(self._page(self.admin)["certificate_correction"]["reason_required"], True)
+        response = self._undo(self.manager)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(str(self._current().verification_token), self.first)
+        (logged,) = self._logged("CorrectCertificate")
+        (undo,) = self._logged("Undo")
+        self.assertEqual((logged.actor_id, undo.undoes), (self.manager.id, logged.operation_id))
+        self.assertIsNone(self._page(self.manager)["certificate_correction"])
 
     def test_the_test_environment_neither_shows_nor_corrects(self):
         """Codex round 1: it shows no stored certificate, so not what one says (drift #117 p3)."""

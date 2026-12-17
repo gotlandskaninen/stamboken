@@ -328,6 +328,7 @@ describe("Ångra rättelsen (#593)", () => {
     screen.queryByRole("button", { name });
   const corrected = (reason_required: boolean) => ({
     can_correct_certificate: true,
+    certificate_changes: { changes: [], correctable: false, version: 12 },
     certificate_correction: {
       corrected_at: "2026-12-17T10:00:00+00:00",
       reason_required,
@@ -353,6 +354,7 @@ describe("Ångra rättelsen (#593)", () => {
     expect(undoCertificateCorrection).toHaveBeenCalledWith(
       "G1274-2301",
       TOKEN,
+      12,
       null,
       "prod",
     );
@@ -371,6 +373,7 @@ describe("Ångra rättelsen (#593)", () => {
       expect(undoCertificateCorrection).toHaveBeenCalledWith(
         "G1274-2301",
         TOKEN,
+        12,
         "Fel kanin",
         "prod",
       ),
@@ -395,10 +398,24 @@ describe("Ångra rättelsen (#593)", () => {
       expect(undoCertificateCorrection).toHaveBeenLastCalledWith(
         "G1274-2301",
         TOKEN,
+        12,
         "Fel kanin",
         "prod",
       ),
     );
+  });
+
+  it("ett annat nej frågar inte efter någon anledning", async () => {
+    undoCertificateCorrection.mockResolvedValueOnce({
+      success: false,
+      error:
+        "Intyget har ändrats efter rättelsen, så rättelsen kan inte ångras. Ladda om sidan.",
+    });
+    renderFor(corrected(false));
+    fireEvent.click(button()!);
+    fireEvent.click(button()!);
+    await waitFor(() => expect(showSnackbar).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Anledning")).toBeNull();
   });
 
   it("bara för den som får rätta, och inte i testmiljön", () => {

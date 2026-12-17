@@ -195,6 +195,13 @@ det nya i `after`. Raden innehåller bara id:n.
   `can_correct_certificate`, samma som för att rätta.
 * Bara en rättelse vars intyg fortfarande gäller kan ångras. Ett nyare intyg, ett
   pappersnummer eller en tidigare ångring ger 409.
+* Sidan skickar med `correction_version`, som ändras vid varje rättelse och varje ångring
+  av en rättelse. En flik från före en sådan ändring får 409, både när den rättar och
+  när den ångrar.
+* Saknas filen för det ersatta intyget, eller stämmer dess kontrollsumma inte, nekas
+  ångringen med 409, och det nuvarande intyget fortsätter gälla.
+* En rättelse från före #593 finns bara i audit-loggen (`rattat`). Den ångras på samma
+  sätt, och dess rad `CorrectCertificate` skrivs i samband med ångringen.
 * `Undo` i den generella vägen (`POST /api/v2/individual-commands/<id>/undo`) nekar
   `CorrectCertificate` med 400, eftersom raden inte finns i `UNDOABLE`.
 
