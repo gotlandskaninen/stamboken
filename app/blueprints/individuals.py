@@ -22,6 +22,7 @@ from utils.database import (
     Herd,
     Individual,
     IndividualCommand,
+    snapshot_read,
 )
 from utils.herd_tracking import HerdTrackingError, sold_before_certificate
 from utils.inbox import person_names
@@ -86,6 +87,11 @@ def paginated_individuals():
 @json_login_required
 def get_individual_v2(number):
     """Get individual by number with RFC 9457 errors."""
+    with snapshot_read():  # the access check and every field from one state: the number may pass to another rabbit
+        return _individual_v2(number)
+
+
+def _individual_v2(number):
     user_uuid = session.get("user_id")
     individual = da.get_individual(number, user_uuid)
     if individual is None:

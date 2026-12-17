@@ -4,8 +4,11 @@ isort:skip_file
 """
 
 import os
+from contextlib import closing
 from datetime import date, datetime
 from unittest import mock
+
+import psycopg2
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
@@ -22,6 +25,14 @@ from tests.test_registration_correct import CorrectionTest  # noqa: E402
 from tests.test_roster_numbers import URL, RosterNumbersTest, number  # noqa: E402
 
 F = db.IndividualFormerNumber
+
+
+def committed_elsewhere(sql, params=()):
+    """Run `sql` in another connection and commit: a change that lands while a request reads."""
+    with closing(psycopg2.connect(dbname=db.DATABASE.database, **db.DATABASE.connect_params)) as other:
+        with other.cursor() as cursor:
+            cursor.execute(sql, params)
+        other.commit()
 
 
 def history(rabbit):
@@ -444,20 +455,24 @@ class TestLookup(FormerNumberTest):
         viewer = self._client().get("/api/v2/individual/G1-2621").get_json()  # may not see the Mellerud rabbit
         self.assertEqual(viewer["former_numbers"], [{"number": "G1-2625", "other_rabbit": True, "other_number": None}])
 
-    def test_the_rabbit_page_reads_the_rabbit_it_checked_when_the_number_moves_meanwhile(self):
+    def test_the_rabbit_page_reads_one_state_when_the_number_moves_meanwhile(self):
         hidden = self._kit(None, "M3-2121", herd=self.herds[2])
         self._save(hidden, "M3-2128")  # a former number the Gotland viewer must not see
         checked = da.get_individual
 
         def then_the_number_moves(number, user_uuid=None):
             found = checked(number, user_uuid)
-            self._save(self.kit, "G1-2625")
-            self._save(hidden, "G1-2621")
+            committed_elsewhere(
+                "UPDATE individual SET number = 'G1-2625' WHERE individual_id = %s;"
+                " UPDATE individual SET number = 'G1-2621' WHERE individual_id = %s",
+                (self.kit.id, hidden.id),
+            )
             return found
 
         with mock.patch.object(da, "get_individual", then_the_number_moves):
             page = self._client().get("/api/v2/individual/G1-2621").get_json()
-        self.assertEqual([former["number"] for former in page["former_numbers"]], ["G1-2621"])
+        self.assertEqual((page["id"], page["number"]), (self.kit.id, "G1-2621"))
+        self.assertEqual(page["former_numbers"], [])  # today's number is never a former one
 
     def test_the_check_page_shows_the_number_the_certificate_has(self):
         self._save(self.kit, "G1-2625")  # A -> B
