@@ -315,3 +315,31 @@ export async function decideSexChange(
     expectedMode,
   });
 }
+
+/** Ladda upp intyg on the rabbit's page (#532): the photo of its paper certificate, with the member's tick and
+ *  note, bound to the rabbit for the genebank manager's queue. The page then says that it waits. */
+export async function uploadRabbitCertificatePhoto(
+  number: string,
+  data: FormData,
+  expectedMode: Mode,
+): Promise<{ success: true } | { success: false; error: string }> {
+  try {
+    await fetchApi(`/v2/individual/${encodeURIComponent(number)}/intygsfoto`, {
+      method: "POST",
+      body: data,
+      timeout: 60000,
+      expectedMode,
+    });
+    revalidatePath(`/stamboken/individ/${number}`);
+    return { success: true };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      // Sent from another tab, or the rabbit changed: show the page as it is now
+      if (e.status === 409) revalidatePath(`/stamboken/individ/${number}`);
+      return { success: false, error: e.detail };
+    }
+    // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
+    console.error("uploadRabbitCertificatePhoto failed:", number, e);
+    return { success: false, error: "unexpected_error" };
+  }
+}

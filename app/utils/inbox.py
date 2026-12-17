@@ -1684,6 +1684,7 @@ def registered_rabbit(item):
     return {
         # sent from the page of a rabbit already in Stamboken (#532), not registered from the photo
         "existing": first is not None and first.detail.get("action") == "pappersintyg",
+        "attested": first is not None and first.detail.get("attested") is True,  # the member's tick
         "paper_number": rabbit.number,
         "paper_certificate": rabbit.certificate,
         "name": rabbit.name,

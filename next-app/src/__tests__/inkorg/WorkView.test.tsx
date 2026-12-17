@@ -1522,6 +1522,35 @@ describe("ReportPhotoCheck's buttons", () => {
     expect(screen.queryByText(/Uppfödaren skriver/)).toBeNull();
   });
 
+  it("names the member, not the breeder, for a photo sent from the rabbit's page (#532)", () => {
+    const sent = photoItem();
+    sent.registered = { ...sent.registered, existing: true, attested: true };
+    sent.documents[0] = {
+      ...sent.documents[0],
+      transcription: { anteckning: "Färgen ska vara blå." },
+    };
+    render(view(sent));
+    expect(
+      screen.getByText(/Medlemmen laddade upp fotot av intyget från sidan för/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Medlemmen har kryssat i att raderna i Stamboken/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Medlemmen skriver att något inte stämmer:"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Uppfödaren/)).toBeNull();
+    cleanup();
+    const unticked = photoItem();
+    unticked.registered = {
+      ...unticked.registered,
+      existing: true,
+      attested: false,
+    };
+    render(view(unticked));
+    expect(screen.queryByText(/Medlemmen har kryssat/)).toBeNull();
+  });
+
   it("Kontrollera igen in the masking brings the comparison back for a new outcome", async () => {
     const checkReportPhoto = vi.mocked(actions.checkReportPhoto);
     checkReportPhoto.mockResolvedValue({ ok: true, data: {} });

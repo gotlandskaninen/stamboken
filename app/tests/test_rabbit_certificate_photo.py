@@ -196,6 +196,7 @@ class TestRabbitPhotoInTheQueue(RabbitPhotoTest):
         detail = self.client.get(f"/api/v2/inkorg/{item_id}").get_json()
         self.assertEqual(detail["registered"]["paper_number"], "G1-2111")
         self.assertTrue(detail["registered"]["existing"])  # sent for a rabbit already in Stamboken
+        self.assertTrue(detail["registered"]["attested"])
         self.assertEqual(self.post(f"/{item_id}/ta").status_code, 200)
         checked = self.post(f"/{item_id}/dokument/{document.id}/kontrollerad", outcome="stammer")
         self.assertEqual(checked.status_code, 200, checked.get_json())

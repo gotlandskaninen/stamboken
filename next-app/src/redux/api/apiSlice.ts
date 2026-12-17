@@ -107,6 +107,8 @@ export interface Individual extends LimitedIndividual {
   digital_certificate?: string | null;
   /** When the queue's handler found the paper certificate's photo and the registry in agreement (v2 GET only). */
   paper_certificate_checked?: string | null;
+  /** Ladda upp intyg (#532) for the one who keeps the rabbit or bred it: "vantar" while the queue has a photo. */
+  paper_certificate_photo?: "ladda_upp" | "vantar" | null;
   birth_date: string | null;
   mother: LimitedIndividual | null;
   father: LimitedIndividual | null;

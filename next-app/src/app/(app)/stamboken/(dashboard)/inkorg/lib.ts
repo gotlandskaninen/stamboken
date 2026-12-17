@@ -325,7 +325,14 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
   waits_for_sales?: boolean;
   /** A report photo (kontroll, individual): the rabbit as the member registered it, keyed as CertForm; else null. */
-  registered?: Partial<Record<keyof CertForm, string | number | null>> | null;
+  registered?:
+    | (Partial<Record<keyof CertForm, string | number | null>> & {
+        /** Sent from the page of a rabbit already in Stamboken (#532), not registered from the photo. */
+        existing?: boolean;
+        /** The member ticked that the registry's rows match the paper. */
+        attested?: boolean;
+      })
+    | null;
   /** A sale proposal's round year, or that of the proposal a purchase notice matches. Null for other items. */
   report_year?: number | null;
   /** A sex-change request (ref_type "kon", #368); null for other items. */
