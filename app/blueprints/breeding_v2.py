@@ -167,6 +167,8 @@ def renumber_explanation_route():
         if isinstance(exc, OperationalError) and not _busy(exc):
             raise
         return problem(409, "busy", BUSY)
+    except RosterActionError as exc:  # the litter or mating changed before the year's lock
+        return problem(exc.status, exc.title, exc.detail, **exc.extra)
     return jsonify({"blocked": True, **explanation}), 200
 
 

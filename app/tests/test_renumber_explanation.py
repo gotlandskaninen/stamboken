@@ -6,12 +6,14 @@ isort:skip_file
 import os
 import threading
 from datetime import date
+from unittest import mock
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
 from extensions import limiter  # noqa: E402
+from utils import individual_number_v2  # noqa: E402
 from utils.arsrapport import HELP_LIMIT  # noqa: E402
 from utils.individual_number_v2 import (
     lock_herd_years,  # noqa: E402
@@ -135,6 +137,24 @@ class TestExplanation(ExplanationTest):
         )
         self.assertEqual(birth["status"], "success", birth)
         self.assertEqual(answer["litters"], self._order_after(mating.id))
+
+    def test_a_mating_deleted_before_the_years_lock_is_a_409(self):
+        """Granskning: parningen valdes före årets lås och togs bort innan låset."""
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.mother, father=self.father, breed_date=date(2025, 3, 11)
+        )
+        mating.litter_number = 3  # numbered by a renumber: the year waits for one
+        mating.save()
+        real = individual_number_v2.lock_herd_years
+
+        def deleted_first(*args, **kwargs):
+            db.Breeding.delete().where(db.Breeding.id == mating.id).execute()
+            return real(*args, **kwargs)
+
+        with mock.patch.object(individual_number_v2, "lock_herd_years", side_effect=deleted_first):
+            query = {"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id, "father": self.father.id}
+            response = self.manager_client.get(URL, query_string=query)
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "changed"), response.get_json())
 
     def test_a_litter_without_a_number_leads_straight_to_numrera_om(self):
         """T11: kullen utan nummer länkar direkt till Numrera om."""

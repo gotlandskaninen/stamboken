@@ -756,6 +756,9 @@ def explain_renumber(herd: Herd, year: int, order: dict) -> dict:
     return order
 
 
+_EXPLAINED_CHANGED = "Kullen eller parningen ändrades medan förklaringen räknades. Försök igen."
+
+
 class _RolledBack(Exception):
     """Ends renumber_explanation's savepoint: nothing it wrote is kept."""
 
@@ -782,6 +785,11 @@ def renumber_explanation(
             DATABASE.execute_sql("SET LOCAL lock_timeout = '2s'")
             known = litter if litter is not None else mating
             lock_herd_years({(herd.id, year)}, also=known.id if known is not None else None)
+            if known is not None:  # read before the lock: gone, moved or born meanwhile is the caller's 409
+                now = Breeding.get_or_none(Breeding.id == known.id)
+                if now is None or now.breeding_herd_id_id != herd.id or (now.birth_date is None) != (litter is None):
+                    raise RosterActionError(409, "changed", _EXPLAINED_CHANGED)
+                litter, mating = (now, None) if litter is not None else (None, now)
             own = litter
             if own is None:
                 number = (herd_year(herd, year).select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1
