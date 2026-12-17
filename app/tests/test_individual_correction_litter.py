@@ -17,7 +17,7 @@ import utils.database as db  # noqa: E402
 from peewee import OperationalError  # noqa: E402
 from psycopg2.errors import DeadlockDetected  # noqa: E402
 from utils import individual_correction, number_assets  # noqa: E402
-from utils.data_access import NUMBER_BY_CORRECTION, PARENTS_BY_CORRECTION  # noqa: E402
+from utils.data_access import NUMBER_BY_CORRECTION, PARENTS_BY_CORRECTION, PARENTS_BY_MANAGER  # noqa: E402
 from utils.individual_commands import (  # noqa: E402
     ALIVE_BELOW_KITS,
     MOVE_AFTER_DEATH,
@@ -76,6 +76,9 @@ class TestClosedWays(CorrectionTest):
     def test_the_kullista_refuses_new_parents_on_a_litter_with_rabbits_but_not_on_a_mating(self):
         refused = self.manager_client.patch(f"/api/v2/breeding/{self.litter.id}", json={"father": "G1-2111"})
         self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, PARENTS_BY_CORRECTION))
+        # the owner has no correction in the menu: the genebank manager does it
+        owner = self._client("owner").patch(f"/api/v2/breeding/{self.litter.id}", json={"father": "G1-2111"})
+        self.assertEqual((owner.status_code, owner.get_json()["detail"]), (409, PARENTS_BY_MANAGER))
         self.assertEqual(db.Breeding.get_by_id(self.litter.id).father_id, self.parents[1].id)
         echo = {"mother": "G1-1911", "father": "G2-1711", "birth_notes": "ny"}
         self.assertEqual(self.manager_client.patch(f"/api/v2/breeding/{self.litter.id}", json=echo).status_code, 200)

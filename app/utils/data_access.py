@@ -3848,6 +3848,11 @@ PARENTS_BY_CORRECTION = (
     "Kullen har registrerade kaniner, så mor och far rättas på en av kaninernas sida: "
     "Rätta nummer, kull eller föräldrar i menyn ⋮."
 )
+# the same refusals to a user who may not correct (CorrectionGrant): the genebank manager does it
+NUMBER_BY_MANAGER = "Nummer och kull rättas av genbanksansvarig. Be genbanksansvarig rätta kaninen."
+PARENTS_BY_MANAGER = (
+    "Kullen har registrerade kaniner, så mor och far rättas av genbanksansvarig. Be genbanksansvarig rätta kullen."
+)
 
 
 def reason_problem(message):
@@ -4041,9 +4046,10 @@ def update_breeding(
                 return {"status": "error", "message": "Forbidden"}
             kits = Individual.select().where(Individual.breeding_id == breeding.id).order_by(Individual.id)
             if parents_by_correction and parents_changed and kits.clone().where(not_voided()).exists():
+                corrector = user.is_admin or stored.breeding_herd_id.genebank_id in (user.is_manager or [])
                 return {
                     "status": "error",
-                    "message": PARENTS_BY_CORRECTION,
+                    "message": PARENTS_BY_CORRECTION if corrector else PARENTS_BY_MANAGER,
                     "problem_status": 409,
                     "title": "use_correction",
                 }

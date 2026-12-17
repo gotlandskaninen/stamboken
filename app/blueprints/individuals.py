@@ -34,6 +34,7 @@ from utils.individual_commands import (
     execute,
     own_recent_commands,
 )
+from utils.individual_correction import CorrectionGrant
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
 
 from .common import json_login_required, problem
@@ -462,7 +463,10 @@ def update_individual_v2(number):
             # The number and the litter are the correction's (#484 §6); an echo passes, an unreadable litter is
             # update_individual's 400
             if form.get("number", number) != number or _other_litter(locked_id, form):
-                return problem(409, "use_correction", da.NUMBER_BY_CORRECTION)
+                # one who may not correct is sent to the genebank manager, not to a menu item it lacks
+                user = da.fetch_user_info(user_uuid)
+                corrector = user is not None and CorrectionGrant().roles(user, Individual.get_by_id(locked_id))
+                return problem(409, "use_correction", da.NUMBER_BY_CORRECTION if corrector else da.NUMBER_BY_MANAGER)
 
             # Permission first: the sale and origin checks below would answer a non-editor otherwise.
             user = da.fetch_user_info(user_uuid)
