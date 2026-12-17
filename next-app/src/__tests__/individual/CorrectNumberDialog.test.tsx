@@ -231,6 +231,7 @@ describe("Rätta nummer, kull eller föräldrar", () => {
       position: 2,
     });
     expect(screen.getByRole("button", { name: "Kopiera listan" })).toBeTruthy();
+    expect(screen.getByText(/Det gamla numret går att välja/)).toBeTruthy();
   });
 
   it("on 409 changed saves nothing and shows the new plan", async () => {
@@ -337,5 +338,26 @@ describe("Rätta nummer, kull eller föräldrar", () => {
       expected: "first",
     });
     expect(screen.getByText(/Inget är sparat\./)).toBeTruthy();
+  });
+
+  it("the tattoo receipt says nothing about an old number, since none changed", async () => {
+    user.value = { is_manager: [1] };
+    const line = "Feltatuerad: i örat står G1-2519. Rätt nummer är G1-2511.";
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockResolvedValueOnce(ok({ kind: "tattoo", note: line, expected: "e" }))
+      .mockResolvedValueOnce(
+        ok({ kind: "tattoo", note: line, expected: null }),
+      );
+    openMenu();
+    await openDialog();
+    fireEvent.click(await screen.findByText("Kaninen är feltatuerad"));
+    fireEvent.change(screen.getByLabelText("I örat står"), {
+      target: { value: "G1-2519" },
+    });
+    await screen.findByText(line);
+    fireEvent.click(screen.getByRole("button", { name: "Spara anteckningen" }));
+    await screen.findByText("Anteckningen är sparad");
+    expect(screen.queryByText(/Det gamla numret/)).toBeNull();
   });
 });

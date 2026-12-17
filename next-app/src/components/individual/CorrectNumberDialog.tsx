@@ -390,9 +390,12 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
             </ul>
           </Box>
         )}
-        <Typography variant="body2" color="text.secondary">
-          {t(`${K}receipt.redo`)}
-        </Typography>
+        {receipt.newNumber && (
+          // only a number can be chosen back: the tattoo note changes no number
+          <Typography variant="body2" color="text.secondary">
+            {t(`${K}receipt.redo`)}
+          </Typography>
+        )}
         <Typography variant="body2" role="status">
           {copied &&
             t(`${K}receipt.${copied === "yes" ? "copied" : "copyFailed"}`)}
