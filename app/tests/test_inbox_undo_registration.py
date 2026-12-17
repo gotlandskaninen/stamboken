@@ -295,7 +295,8 @@ class TestInboxRegistration(GrantTest):
         # A number of an older form that stays as it is does not stop another correction.
         db.Individual.update(certificate="SC-7").where(db.Individual.id == rabbit.id).execute()
         shown = self.shown(item, doc)
-        saved = self.act(item, doc, "ratta", individual_id=rabbit.id, shown=shown, values={**shown, "name": "Ny"})
+        values = {**shown, "name": "Ny", "paper_certificate": " SC-7 "}  # as the stored, spaces around
+        saved = self.act(item, doc, "ratta", individual_id=rabbit.id, shown=shown, values=values)
         self.assertEqual(saved.status_code, 200, saved.get_json())
         self.assertEqual(db.Individual.get_by_id(rabbit.id).certificate, "SC-7")
 

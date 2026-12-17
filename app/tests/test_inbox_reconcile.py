@@ -397,6 +397,11 @@ class TestTheNumbersGenebank(ReconcileTest):
         saved = self.post(f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **body)
         self.assertEqual((saved.status_code, saved.get_json()["detail"]), (404, "Kaninen finns inte i Stamboken."))
 
+    def test_a_name_picks_no_genebank_on_an_item_without_one_either(self):
+        db.InboxItem.update(genebank=None).where(db.InboxItem.id == self.queue_item.id).execute()
+        self.login("admin")
+        self.assertEqual(self.texts(self.existing("Mira")), [NOT_SEARCHED])
+
     def test_saving_says_no_more_than_the_table(self):
         # Gotland's manager on Gotland's item: a Mellerud number is refused alike whether its rabbit exists.
         inbox.take(self.queue_item, self.manager, over=False)
@@ -929,6 +934,7 @@ class TestCertificateNumberFormat(ReconcileTest):
             ("G9001-2412", "male", "Ebbe", {"certificate": "FOUNDER-12"}),
         ]
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), rabbits)
+        inbox.take(self.queue_item, self.manager, over=False)
         for number, placeholder in (("G9001-2411", "SAKNAS-G9001"), ("G9001-2412", "FOUNDER-12")):
             with self.subTest(placeholder):
                 typed = {"mode": "pappersintyg", "individual": number, "paper_number": number}
@@ -938,6 +944,11 @@ class TestCertificateNumberFormat(ReconcileTest):
                 self.assertEqual(self.row(answer, "paper_certificate"), ("stammer", "ledigt"))
                 self.assertIn(f"Platshållaren {placeholder} ersätts av intygsnumret.", self.texts(answer))
                 self.assertNotIn("har redan intyg", " ".join(self.texts(answer)))
+                path = f"/{self.queue_item.id}/dokument/{self.document.id}/provspara"
+                trial = self.post(path, action="pappersintyg", **typed, paper_certificate="55001").get_json()
+                self.assertIn(
+                    f"{number} får pappersintyget 55001. Det ersätter platshållaren {placeholder}.", trial["plan"]
+                )
                 answer = self.reconcile(**typed, paper_certificate=placeholder).get_json()
                 self.assertEqual(self.row(answer, "paper_certificate"), ("skiljer", "intyg saknas"))
                 self.assertIn(NOT_A_NUMBER, self.texts(answer, False))

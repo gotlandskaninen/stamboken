@@ -200,10 +200,8 @@ def reconcile(item, document, body, user):
     # reads it; else the item's.
     deciding = "individual" if typed["individual"] else "paper_number"
     shown = numbers[deciding] or typed[deciding]
-    # Only a number picks another genebank than the item's (a name typed there may start with M); an item without one
-    # takes the letter typed, as before.
-    picks = numbers[deciding] or (typed[deciding] if item.genebank_id is None else "")
-    genebank, named = item.genebank_id, _genebank_of_letter({"genbanksnr": picks})
+    # Only a number picks a genebank: a name typed there may start with M.
+    genebank, named = item.genebank_id, _genebank_of_letter({"genbanksnr": numbers[deciding] or ""})
     if genebank is None and (named is None or not can_handle(user, named)):
         rows = {key: empty(key, None) if not typed[key] else {"registry": None, "status": NOTHING} for key in order}
         return {"rows": rows, "checks": [_check(None, NOT_SEARCHED)]}
@@ -604,7 +602,7 @@ def not_worked(item, number, user):
     genebank its letter names, another than the item's: the same whether a rabbit has it, in …/avstamning and …/spara
     alike; or None.
     """
-    shown = _number(number.strip()) if isinstance(number, str) else None
+    shown = _number(number.strip()) if isinstance(number, str) and len(number) <= MAX_TYPED else None
     named = _genebank_of_letter({"genbanksnr": shown}) if shown else None
     if named is None or named == item.genebank_id or can_handle(user, named):
         return None

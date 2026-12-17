@@ -1264,6 +1264,7 @@ def _correct_document(item_id, document_id, *, trial=False):
                 raise inbox.InboxError(400, missing)
             _require_paper(grant.document, values, user)  # the inbox explains a revoked number before registration
             certificate = values.get("paper_certificate")
+            certificate = certificate.strip() if isinstance(certificate, str) else certificate
             stored = Individual.get_or_none(Individual.id == grant.document.individual_id)
             if certificate != (stored and stored.certificate) and (
                 refused := inbox_reconcile.not_a_certificate(certificate)
@@ -1401,6 +1402,8 @@ def _written(body, result, before, grant, user):
             lines = [f"{rabbit.number} har redan intyget {old}. Inget ändras på kaninen, men fotot kopplas till den."]
         elif digital is not None:
             lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}, som ersätter det digitala intyget."]
+        elif inbox_reconcile.placeholder(old):  # the old registry's "no certificate" (#600)
+            lines = [f"{rabbit.number} får pappersintyget {rabbit.certificate}. Det ersätter platshållaren {old}."]
         elif old:
             lines = [f"{rabbit.number} har intyg {old} i Stamboken. Det ersätts av {rabbit.certificate}."]
         else:
