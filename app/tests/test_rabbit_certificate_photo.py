@@ -114,6 +114,13 @@ class TestRabbitPhoto(RabbitPhotoTest):
         response = self.send(individual_id=None)
         self.assertEqual(response.status_code, 400, response.get_json())
         self.assertEqual(response.get_json()["field"], "individual_id")
+        response = self.send(individual_id="9" * 5000)  # Opus r2: past Python's limit for int()
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertEqual(response.get_json()["field"], "individual_id")
+        # Opus r2: the number passed to a rabbit someone else keeps: 409 for the page's rabbit, not "not yours"
+        response = self.send("G2-2011", individual_id=self.individuals[0].id)
+        self.assertEqual(response.status_code, 409, response.get_json())
+        self.assertEqual(response.get_json()["detail"], inbox.RABBIT_RENUMBERED)
         self.assertEqual(self.items(), before)
 
     def test_a_rabbit_in_a_genebank_the_user_cannot_see_is_not_found(self):

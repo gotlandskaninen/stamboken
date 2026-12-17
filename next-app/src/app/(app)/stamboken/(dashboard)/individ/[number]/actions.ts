@@ -333,11 +333,9 @@ export async function uploadRabbitCertificatePhoto(
     revalidatePath(`/stamboken/individ/${number}`);
     return { success: true };
   } catch (e) {
-    if (e instanceof ApiError) {
-      // Sent from another tab, or the rabbit changed: show the page as it is now
-      if (e.status === 409) revalidatePath(`/stamboken/individ/${number}`);
-      return { success: false, error: e.detail };
-    }
+    // A refusal leaves the page as it is: refreshed, it could be the rabbit that has the number now, and the
+    // dialog would go with its text unread. The text says to reload.
+    if (e instanceof ApiError) return { success: false, error: e.detail };
     // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
     console.error("uploadRabbitCertificatePhoto failed:", number, e);
     return { success: false, error: "unexpected_error" };

@@ -132,14 +132,14 @@ def upload_rabbit_certificate_photo(number):
     # One answer for a rabbit that does not exist and one the user may not see, as its GET gives
     if individual is None or da.get_individual(number, current_user.uuid) is None:
         return problem(404, "Not Found", "Kaninen finns inte.")
+    shown = request.form.get("individual_id")  # the rabbit the page showed: a number can pass to another (#490)
+    if not (shown and shown.isascii() and shown.isdecimal() and len(shown) <= 12):
+        return problem(400, "Bad Request", "individual_id saknas.", field="individual_id")
+    if int(shown) != individual.id:  # before the rights: they are the other rabbit's
+        return problem(409, "Conflict", inbox.RABBIT_RENUMBERED)
     herd = inbox.photo_herd(current_user, individual)
     if herd is None:
         return problem(403, "Forbidden", inbox.NOT_YOUR_RABBIT)
-    shown = request.form.get("individual_id")  # the rabbit the page showed: a number can pass to another (#490)
-    if not (shown and shown.isascii() and shown.isdecimal()):
-        return problem(400, "Bad Request", "individual_id saknas.", field="individual_id")
-    if int(shown) != individual.id:
-        return problem(409, "Conflict", inbox.RABBIT_RENUMBERED)
     if (why := inbox.paper_photo_refusal(individual)) is not None:  # before the photo is decoded; again below
         return problem(409, "Conflict", why)
     try:
