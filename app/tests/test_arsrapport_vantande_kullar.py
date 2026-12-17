@@ -986,7 +986,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
 
     def test_refuses_foreign_closed_unrelated_or_bound_items(self):
         for changes in ({"herd": self.seller}, {"genebank": self.mellerud}, {"state": "klar"}, {"ref_data": None}):
-            with self.subTest(changes=changes):
+            with self.subTest(changes=sorted(changes)):  # xdist cannot send a model
                 db.InboxItem.update(**changes).where(db.InboxItem.id == self.item.id).execute()
                 self.assertEqual(self.mothers(), [])
                 self.assertEqual(self.add().status_code, 422)
@@ -1117,7 +1117,7 @@ class TestPendingLitterMigration(DatabaseTest):
             {"mother": mother, "mother_item": item, "birth_date": date(2025, 8, 1)},
             {"mother_item": item},
         ):
-            with self.subTest(changes=changes), self.assertRaises(IntegrityError), db.DB_PROXY.atomic():
+            with self.subTest(changes=sorted(changes)), self.assertRaises(IntegrityError), db.DB_PROXY.atomic():
                 db.PendingLitter.create(**(fields | changes))
         later = db.PendingLitter.create(**(fields | {"birth_date": date(2025, 9, 1)}), mother_item=item)
         photo = db.InboxDocument.create(item=item, mime="image/jpeg", sha256="a" * 64)
