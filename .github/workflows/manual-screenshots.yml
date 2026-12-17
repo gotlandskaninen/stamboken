@@ -1,6 +1,6 @@
 name: Manual screenshots
 
-# Takes every screenshot in the user manual, the handbook and the matrikel guide against the
+# Takes every screenshot in the user manual and the matrikel guide against the
 # seeded CI stack, and uploads the ones whose pixels changed as an artifact. Run it
 # from the Actions tab (Run workflow) before each release tag; a session puts
 # the images in a PR. It also runs on a PR that changes the screenshot specs.
@@ -163,11 +163,6 @@ jobs:
           pnpm exec playwright test --config playwright.manual-screenshots.config.ts --project=manual --update-snapshots=all --reporter=line --output=test-results/manual
         working-directory: next-app
 
-      - name: Take the handbook's screenshots
-        if: ${{ !cancelled() }}
-        run: pnpm exec playwright test --config playwright.manual-screenshots.config.ts --project=handbok --update-snapshots=all --reporter=line --output=test-results/handbok
-        working-directory: next-app
-
       - name: Take the matrikel guide's screenshots
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config playwright.manual-screenshots.config.ts --project=guide --update-snapshots=all --reporter=line --output=test-results/guide
@@ -183,7 +178,7 @@ jobs:
       - name: List changed images
         if: ${{ !cancelled() }}
         run: |
-          dirs=(next-app/public/stamboken/manual next-app/content/handbok next-app/content/matrikel-guide)
+          dirs=(next-app/public/stamboken/manual next-app/content/matrikel-guide)
           mapfile -t changed < <(git -c core.quotePath=false status --porcelain --untracked-files=all -- "${dirs[@]}" | awk '/\.png$/ {print $2}')
           {
             echo "## Skärmbilder som ändrats (${#changed[@]})"
