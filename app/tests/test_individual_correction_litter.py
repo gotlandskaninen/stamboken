@@ -19,6 +19,7 @@ from utils.individual_commands import (  # noqa: E402
     MOVE_AFTER_DEATH,
     MOVE_ALIVE_6W,
     MOVE_FULL,
+    MOVE_ROW_ELSEWHERE,
     MOVE_UNNUMBERED,
     IndividualRefused,
     MoveToLitter,
@@ -206,6 +207,45 @@ class TestMoveToLitter(CorrectionTest):
             ]
             self.assertEqual(births, [(self.herds[0].id, date(2025, 6, 20))], birth_row)
             self.assertEqual(db.Individual.get_by_id(rabbit.id).breeding_id, target.id)
+
+    def test_a_rabbit_without_a_litter_is_linked_to_the_open_row_it_takes(self):
+        """Granskning F2: raden får kaninen, så att ingen annan registreras med samma nummer på den."""
+        target = self._target()
+        row = db.Bunny.create(breeding=target, slot_order=1)
+        rabbit = db.Individual.create(origin_herd=self.herds[0], number="G1-2513")
+        execute(self.manager, rabbit.id, lambda ctx: [MoveToLitter(target.id, row.id)], target_breeding=target.id)
+        taken = db.Bunny.get_by_id(row.id)
+        self.assertEqual((taken.individual_id, taken.fate), (rabbit.id, "registered"))
+
+    def test_a_rabbit_in_a_mating_without_a_birth_gets_the_litters_birth_row(self):
+        """Granskning F4: dit skickar Fel plats en kanin i en parning utan födelsedatum; inget 500-fel."""
+        target = self._target()
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.parents[0], father=self.parents[1], breed_date=date(2025, 4, 1)
+        )
+        for number, birth_row in (("G1-2513", False), ("G1-2514", True)):
+            rabbit = db.Individual.create(origin_herd=self.herds[0], number=number, breeding=mating)
+            if birth_row:
+                ht_row("BIRTH", herd=self.herds[0], individual=rabbit, herd_tracking_date=date(2025, 5, 1))
+            execute(self.manager, rabbit.id, lambda ctx: [MoveToLitter(target.id)], target_breeding=target.id)
+            births = db.HerdTracking.select().where(
+                db.HerdTracking.individual == rabbit.id, db.HerdTracking.kind == "BIRTH", db.ht_not_voided()
+            )
+            born = [(b.herd_id, b.herd_tracking_date) for b in births]
+            self.assertEqual(born, [(self.herds[0].id, target.birth_date)])
+            self.assertEqual(db.Individual.get_by_id(rabbit.id).breeding_id, target.id)
+
+    def test_a_rabbit_whose_row_is_in_a_third_litter_takes_no_row_and_that_row_stays(self):
+        """Granskning F3: raden i en tredje kull öppnas aldrig (den kullen är inte låst); en ledig plats går."""
+        third = self._litter(date(2025, 8, 1), 3)
+        db.Bunny.update(breeding=third).where(db.Bunny.id == self.own_row.id).execute()
+        target = self._target()
+        open_row = db.Bunny.create(breeding=target, slot_order=1)
+        self._refused(target, MOVE_ROW_ELSEWHERE, row=open_row)
+        self._move(target)
+        row = db.Bunny.get_by_id(self.own_row.id)
+        self.assertEqual((row.breeding_id, row.individual_id), (third.id, self.rabbit.id))
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, target.id)
 
     def test_the_old_apps_move_gets_the_same_refusal(self):
         db.Individual.update(death_date=date(2025, 6, 1)).where(db.Individual.id == self.rabbit.id).execute()

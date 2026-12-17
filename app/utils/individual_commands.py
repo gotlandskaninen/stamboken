@@ -1005,6 +1005,10 @@ MOVE_FULL = (
     "parningar först, om kaninen hör till kullen."
 )
 MOVE_NO_PLACE = "Kullen har ingen plats kvar: alla platser är tagna av kaniner som är eller har varit registrerade."
+MOVE_ROW_ELSEWHERE = (
+    "Kaninens rad står i kullistan för en annan kull än den den ligger i, så den kan inte ta en öppen rad. Välj en "
+    "ledig plats."
+)
 MOVE_ALIVE_6W = (
     "Kullen hade {alive} levande vid 6 veckor, och så många finns redan i Stamboken. Rätta antalet under Kullar och "
     "parningar först, om kaninen hör till kullen."
@@ -1062,6 +1066,10 @@ class MoveToLitter(PolicyCommand):
             row = Bunny.get_or_none(Bunny.id == self.row_id)
             if row is None or row.breeding_id != litter.id or row.individual_id is not None or row.fate in DEAD_FATES:
                 raise IndividualRefused(LITTER_CHANGED)
+            # _take_row opens its own row only in the litter it leaves: one in a third litter is not locked, and a
+            # rabbit has one row (unique)
+            if Bunny.select().where((Bunny.individual == rabbit.id) & (Bunny.breeding != rabbit.breeding_id)).exists():
+                raise IndividualRefused(MOVE_ROW_ELSEWHERE)
         kits = kits_in_litter(litter.id) + (self.row_id is None)  # a taken row was a kit already
         born = min(litter.litter_size or HARD_CEILING, HARD_CEILING)
         if kits > born:
@@ -1083,7 +1091,8 @@ class MoveToLitter(PolicyCommand):
 
     def after_save(self, ctx):
         ind, new = ctx.individual, Breeding.get_by_id(self.breeding_id).birth_date
-        if ctx.stored.breeding_id is None:  # a rabbit without a litter (#484): its birth row follows the litter
+        old = ctx.stored.breeding.birth_date if ctx.stored.breeding_id is not None else None
+        if old is None:  # no litter, or a mating without a birth (#484): its birth row follows the litter
             birth = HerdTracking.get_or_none(
                 (HerdTracking.individual == ind.id) & (HerdTracking.kind == "BIRTH") & ht_not_voided()
             )
@@ -1091,14 +1100,12 @@ class MoveToLitter(PolicyCommand):
                 record_herd_tracking(ind, ind.origin_herd, new, "BIRTH", ctx.user)
             elif birth.herd_tracking_date != new:
                 update_birth_date_herd_tracking(ind, ctx.user, new_date=new, old_date=birth.herd_tracking_date)
-            return
-        old = ctx.stored.breeding.birth_date
-        if old != new:
+        elif old != new:
             update_birth_date_herd_tracking(ind, ctx.user, new_date=new, old_date=old)
         if ctx.stored.breeding_id == self.breeding_id:
             return  # no move: the roster keeps its order
         if self.row_id is not None:
-            self._take_row(ind)
+            self._take_row(ctx)
             return
         # The roster row follows the rabbit, last in the new litter: left behind it would hold a place there
         last = Bunny.select(fn.MAX(Bunny.slot_order)).where(Bunny.breeding == self.breeding_id).scalar() or 0
@@ -1107,9 +1114,11 @@ class MoveToLitter(PolicyCommand):
             (Bunny.individual == ind.id) & (Bunny.breeding == ctx.stored.breeding_id)
         ).execute()
 
-    def _take_row(self, ind):
+    def _take_row(self, ctx):
         """The open row it takes; its own row stays open in the litter it left, with its number (#556, #484 §3)."""
-        left = Bunny.update(individual=None, fate="undecided").where(Bunny.individual == ind.id).execute()
+        ind = ctx.individual
+        own = (Bunny.individual == ind.id) & (Bunny.breeding == ctx.stored.breeding_id)  # never a third litter's row
+        left = Bunny.update(individual=None, fate="undecided").where(own).execute()
         Bunny.update(individual=ind.id, fate="registered").where(Bunny.id == self.row_id).execute()
         if left:  # so the place is no former one: the history row this transaction wrote gets no litter
             F = IndividualFormerNumber
