@@ -663,6 +663,91 @@ def inline_png(data, filename="gmail_images20261124_132239.png"):
     return msg
 
 
+class TestReplyToOwnMail(GmailTest):
+    """A reply to the sender's own mail, by its Message-ID, goes on the item that mail made (#578)."""
+
+    def first(self, **kwargs):
+        """The sender's mail that makes an item, and its Message-ID."""
+        msg = message(**kwargs)
+        self.fake.deliver(msg)
+        self.read()
+        return self.items()[-1], msg["Message-ID"]
+
+    def answers(self, item):
+        return [event.detail for event in item.events.where(db.InboxEvent.kind == "svar")]
+
+    def maybe_item(self):
+        return self.items()[-1].events.where(db.InboxEvent.kind == "inkommen").get().detail.get("maybe_item")
+
+    def test_a_reply_to_the_senders_own_mail_goes_on_its_item_as_theirs(self):
+        item, sent = self.first()
+        files = [("b.jpg", JPEG, encoded(photo(seed=3)))]
+        self.fake.deliver(message(subject="Re: Intyg", body="Här är det sista.", files=files, In_Reply_To=sent))
+        self.read()
+        self.assertEqual(self.items(), [item])
+        (answer,) = self.answers(item)
+        self.assertIn("Här är det sista.", answer["text"])
+        self.assertEqual(len(answer["documents"]), 1)
+        self.assertTrue(answer["uploader"])  # the sender's own documents, as in inlasning.klar
+
+    def test_its_message_id_in_references_alone_is_enough(self):
+        item, sent = self.first()
+        later = "<senare@example.org>"
+        self.fake.deliver(message(In_Reply_To=later, References=f"{sent} {later}"))
+        self.read()
+        self.assertEqual(self.items(), [item])
+        self.assertEqual(len(self.answers(item)), 1)
+
+    def test_a_reply_from_another_related_address_is_a_new_item_that_may_be_about_it(self):
+        item, sent = self.first()
+        other = "innehavare@example.net"
+        self.holder(self.herds[0], address=other)  # related to the item's herd, so "(ärende N)" would let it answer
+        db.InboxItem.update(herd=self.herds[0]).where(db.InboxItem.id == item.id).execute()
+        self.fake.deliver(message(sender=other, auth=f"spf=pass smtp.mailfrom={other}", In_Reply_To=sent))
+        self.read()
+        self.assertEqual(len(self.items()), 2)
+        self.assertEqual(self.maybe_item(), item.id)
+        self.assertEqual(self.answers(item), [])
+
+    def test_a_reply_to_a_closed_item_is_a_new_item_that_may_be_about_it(self):
+        item, sent = self.first()
+        db.InboxItem.update(state="skrap", closed_at=inbox.now()).where(db.InboxItem.id == item.id).execute()
+        self.fake.deliver(message(In_Reply_To=sent))
+        self.read()
+        self.assertEqual(len(self.items()), 2)
+        self.assertEqual(self.maybe_item(), item.id)
+        self.assertEqual(self.answers(item), [])
+
+    def test_both_mails_must_be_authenticated(self):
+        for first, reply in ((None, PASS), (PASS, None)):
+            with self.subTest(first=first, reply=reply):
+                item, sent = self.first(auth=first)
+                self.fake.deliver(message(auth=reply, In_Reply_To=sent))
+                self.read()
+                self.assertEqual(self.maybe_item(), item.id)
+                self.assertEqual(self.answers(item), [])
+
+    def test_the_senders_own_item_counts_before_a_later_one_with_the_same_message_id(self):
+        item, sent = self.first()
+        copy = message(sender="annan@example.net", auth="spf=pass smtp.mailfrom=annan@example.net")
+        copy.replace_header("Message-ID", sent)  # the sender writes it: anyone can reuse one
+        self.fake.deliver(copy)
+        self.fake.deliver(message(In_Reply_To=sent))
+        self.read()
+        self.assertEqual(len(self.items()), 2)
+        self.assertEqual(len(self.answers(item)), 1)
+
+    def test_a_missing_or_hostile_message_id_still_makes_an_item(self):
+        missing = message(subject="Utan")
+        del missing["Message-ID"]
+        self.fake.deliver(missing)
+        self.fake.deliver(b"Message-ID: " + b"(" * 5000 + b"\r\n" + message(subject="Djup").as_bytes())
+        self.fake.deliver(b"Message-ID: <" + b"x" * 2000 + b"@example.org>\r\n" + message(subject="Lang").as_bytes())
+        self.read()
+        self.assertEqual(len(self.items()), 3)
+        self.assertIsNone(self.items()[0].message_id_hash)
+
+
 class TestItemsFromMail(GmailTest):
     def documents(self, item):
         return list(item.documents.order_by(db.InboxDocument.id))

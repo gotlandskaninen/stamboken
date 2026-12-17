@@ -125,7 +125,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # has no försäljningsbevis, herd_tracking.no_proof_reason (70), the sender's transcription of a certificate (71), the
 # trigger that keeps the genebanks apart in a litter (72), and a report litter awaiting its mother's transfer,
 # pending_litter (73).
-CURRENT_SCHEMA_VERSION = 73
+CURRENT_SCHEMA_VERSION = 75
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2616,6 +2616,9 @@ class InboxItem(BaseModel):
     sender_authenticated = BooleanField(null=True)
     message = TextField(null=True)
     gmail_message_id = TextField(null=True, unique=True)
+    # sha256 of the mail's own Message-ID: the sender's reply to it goes on the item (#578). Not unique: the sender
+    # writes it.
+    message_id_hash = TextField(null=True, index=True)
     received_at = TimestampTZField(default=_utcnow)
     assigned_to = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+", column_name="assigned_to")
     assigned_at = TimestampTZField(null=True)
@@ -5809,6 +5812,16 @@ def migrate_72_to_73():
         ).execute()
 
 
+def migrate_74_to_75():
+    """inbox_item.message_id_hash: a reply to the sender's own mail goes on the item that mail made (#578)."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql("ALTER TABLE inbox_item ADD COLUMN IF NOT EXISTS message_id_hash TEXT")
+        DATABASE.execute_sql('CREATE INDEX IF NOT EXISTS "inboxitem_message_id_hash" ON "inbox_item" (message_id_hash)')
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=75, comment="inbox_item.message_id_hash", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6353,6 +6366,7 @@ MIGRATIONS = {
     (70, 71): migrate_70_to_71,  # inbox_document.transcription
     (71, 72): migrate_71_to_72,  # genebank rule trigger
     (72, 73): migrate_72_to_73,  # pending_litter
+    (74, 75): migrate_74_to_75,  # inbox_item.message_id_hash
 }
 
 

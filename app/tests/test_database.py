@@ -2228,6 +2228,32 @@ class TestDatabaseMigration(DatabaseTest):
         self.assertIn(("erased_email_hash", True), fresh[3])
         self.assertIn(("email_review_pending", False), fresh[3])
 
+    def test_replay_adds_the_message_id_hash_of_a_mailed_item(self):
+        """A database before #578 gets inbox_item.message_id_hash and its index, as a fresh bootstrap, twice over."""
+        if not isinstance(db.DATABASE, db.PostgresqlDatabase):
+            self.skipTest("column introspection requires PostgreSQL")
+        self.addCleanup(db.check_migrations)
+
+        def shape():
+            columns = {(c.name, c.null) for c in db.DATABASE.get_columns("inbox_item") if c.name == "message_id_hash"}
+            indexes = {(i.name, tuple(i.columns), i.unique) for i in db.DATABASE.get_indexes("inbox_item")}
+            return columns, indexes
+
+        fresh = shape()
+        self.assertEqual(fresh[0], {("message_id_hash", True)})
+        self.assertIn(("inboxitem_message_id_hash", ("message_id_hash",), False), fresh[1])
+        version = self._migration_version("message_id_hash")
+        db.DATABASE.execute_sql("ALTER TABLE inbox_item DROP COLUMN message_id_hash")
+        rewind_migrations(version)
+
+        db.check_migrations()
+
+        self.assertEqual(self._max_schema_version(), db.CURRENT_SCHEMA_VERSION)
+        self.assertEqual(shape(), fresh)
+        rewind_migrations(version)  # idempotent: the column is there already
+        db.check_migrations()
+        self.assertEqual(shape(), fresh)
+
     @staticmethod
     def _migration_version(marker):
         """The version the migration whose source names `marker` stamps: survives renumbering and later migrations."""

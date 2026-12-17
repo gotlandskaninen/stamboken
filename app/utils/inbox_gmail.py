@@ -11,6 +11,7 @@ the inbox. No message can stop the others.
 """
 
 import email
+import hashlib
 import hmac
 import io
 import logging
@@ -63,6 +64,8 @@ RETRY = "retry"  # gmail_processed.kind of a message that failed fewer times: re
 # One of our Message-IDs (utils.mail.message_id), of any environment: <mail-<row>.<16 hex>@<its hostname>>.
 _OUR_ID = re.compile(r"<mail-([0-9]{1,18})\.[0-9a-f]{16}@([A-Za-z0-9.-]+)>")
 _CASE = re.compile(r"\(ärende (\d{1,9})\)$")
+_MSG_ID = re.compile(r"<[^<>\s]{1,995}>")  # any mail's Message-ID, as In-Reply-To and References carry it
+OWN_MAIL = "own_mail"  # _replied_item's "mailed" for a reply to the sender's own mail that made the item (#578)
 # Authentication-Results (RFC 8601) as Gmail writes it: "spf=pass (comment) smtp.mailfrom=<envelope sender>",
 # "dkim=pass header.i=@<signing domain> header.s=… header.b=…".
 _QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"')
@@ -202,7 +205,7 @@ def _goes_on_its_item(raw):
         return False
     sender = _normalize(_no_nul(parseaddr(str(msg.get("From", "")))[1]))
     with DB_PROXY.atomic():
-        item, _, mailed = _replied_item(msg)
+        item, _, mailed = _replied_item(msg, sender)
         return mailed is not None and _reply_sender(msg, sender, item, mailed) is not None
 
 
@@ -360,7 +363,7 @@ def read_message(gmail_id, raw, received_at=None):
                 }
             )
         with DB_PROXY.atomic():
-            replied, answers, mailed = _replied_item(msg)
+            replied, answers, mailed = _replied_item(msg, sender)
             reply_sender = _reply_sender(msg, sender, replied, mailed)
             if reply_sender is not None:
                 _attach_reply(replied, reply_sender, subject, text, stored, skipped, answers=answers)
@@ -379,6 +382,7 @@ def read_message(gmail_id, raw, received_at=None):
                     kind=kind,
                     maybe_item=maybe,
                     verified=verified,
+                    message_id=_raw_header(msg, "Message-ID"),
                 )
                 if stored and verified:  # never a receipt to an address the sender only typed
                     _receipt(item, len(stored))
@@ -561,13 +565,15 @@ def _auto_reply(msg):
     return submitted != "no" or msg.get("X-Autoreply") is not None or precedence == "auto_reply"
 
 
-def _replied_item(msg):
+def _replied_item(msg, sender):
     """
     The item a reply is about, locked, and what it answers: by one of our mails about it in In-Reply-To (its
     Message-ID checked like a bounce's, host and HMAC), {"question": its `fraga` event, or None for a mail that
-    asked nothing}; failing that by "(ärende <id>)" at the end of the subject, {}, which says no more. Last, who
-    that mail of ours went to, (recipient kind, id), or None. This only says which item; whether the sender may
-    answer there is _reply_sender's.
+    asked nothing}; failing that by the sender's own mail that made the item, its Message-ID in In-Reply-To or
+    References (#578), {}; failing that by "(ärende <id>)" at the end of the subject, {}, which says no more. Last,
+    who that mail of ours went to, (recipient kind, id), (OWN_MAIL, item id) for the sender's own mail, or None.
+    This only says which item; whether the sender may answer there is _reply_sender's. Of several items whose mail
+    had that Message-ID (the sender writes it), the sender's own open one counts first.
     """
     item_id, answers, mailed = None, {}, None
     for row_id in _our_mails(msg.get("In-Reply-To")):
@@ -578,10 +584,28 @@ def _replied_item(msg):
             mailed = (row.recipient_kind, row.recipient_id)
             break
     if item_id is None:
+        sent = _MSG_ID.findall(f"{_raw_header(msg, 'In-Reply-To')} {_raw_header(msg, 'References')}")[:100]
+        own = InboxItem.select(InboxItem.id).where(InboxItem.message_id_hash.in_([_digest(i) for i in sent]))
+        item_id = own.order_by(
+            (InboxItem.sender_address == sender).desc(nulls="LAST"),
+            InboxItem.state.not_in(inbox.CLOSED_STATES).desc(),
+            InboxItem.id.desc(),
+        ).scalar()
+        mailed = (OWN_MAIL, item_id) if item_id else None
+    if item_id is None:
         case = _CASE.search(" ".join(str(msg.get("Subject", "")).split()))
         item_id = int(case.group(1)) if case else None
     item = InboxItem.select().where(InboxItem.id == item_id).for_update().first() if item_id else None
     return item, answers, mailed
+
+
+def _raw_header(msg, name):
+    """The header's values as the mail has them: the parsed Message-ID headers can raise on a hostile value."""
+    return " ".join(str(value) for key, value in msg.raw_items() if key.lower() == name.lower())
+
+
+def _digest(message_id):
+    return hashlib.sha256(message_id.encode("utf-8", "surrogateescape")).hexdigest()
 
 
 def _reply_sender(msg, sender, item, mailed=None):
@@ -590,8 +614,13 @@ def _reply_sender(msg, sender, item, mailed=None):
     `uploader`: our mail to the item's sender (sender_recipient), answered by them from that address. An account's,
     a link member's or a mailed item's sender alike: only such an answer's documents are the sender's in Mina inskick,
     the "klar" notice and inlasning.klar (#463). An answer to a question to someone else is never one, even from a
-    shared address.
+    shared address. A reply to the sender's own mail (OWN_MAIL) attaches only from that mail's address, authenticated
+    both times, and then as an answer to our mail to that sender (#578).
     """
+    if mailed is not None and mailed[0] == OWN_MAIL:
+        if item is None or not item.sender_authenticated or not sender or sender != _normalize(item.sender_address):
+            return None
+        mailed = inbox.sender_recipient(item)
     found = _reply_identity(msg, sender, item, mailed)
     if found is None or "uploader" in found or mailed is None:
         return found
@@ -727,14 +756,16 @@ def _new_item(
     kind="meddelande",
     maybe_item=None,
     verified=False,
+    message_id=None,
 ):
     """
     An item of kind mail (with attachments) or meddelande, its herd guessed from the sender; with no match the
     genebank is unknown and every queue worker is told. The files not stored and the case a reply may be about
     are on its "inkommen" event. `verified`: Gmail authenticated the sender (authenticated), the only one any
-    mail about the item goes back to.
+    mail about the item goes back to. `message_id`: the mail's Message-ID header, raw, kept as a hash (_digest).
     """
     member, herd, genebank = _match(sender)
+    own = _MSG_ID.search(str(message_id or ""))
     item = InboxItem.create(
         kind=kind,
         genebank=genebank,
@@ -744,6 +775,7 @@ def _new_item(
         sender_authenticated=verified,
         message=text,
         gmail_message_id=gmail_id,
+        message_id_hash=_digest(own.group(0)) if own else None,
         received_at=received_at or inbox.now(),
     )
     documents = _documents(item, stored)
