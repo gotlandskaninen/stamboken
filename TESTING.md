@@ -153,6 +153,13 @@ skrivas om i samma PR.
 - Gå alltid via nginx på `https://localhost`, aldrig direkt mot `:3000` eller
   `:9090`. Certifikatet är självsignerat, så ignorera certifikatfel
   (`ignoreHTTPSErrors: true` i Playwright).
+- Starta hela stacken med `docker compose up -d`, inte enstaka tjänster. API:t
+  startar utan `s3backend`, men foton, intyg och uppladdningar fallerar då.
+  Kontrollera före genomklickningen att alla tjänster är uppe och friska:
+  `docker compose ps --format '{{.Service}}\t{{.Status}}'` ska visa `database`, `cms-database`,
+  `api`, `next-app`, `nginx`, `redis` och `s3backend`.
+- En tom dev-databas byggs i ordningen i [README.md](README.md#development-setup):
+  `init()`, `up -d`, `flask seed create`, `create_test_users`.
 - Logga in med en testanvändare innan du öppnar skyddade sidor, annars
   skickas du till Google-inloggningen. Testanvändarna skapas av
   bootstrap-skriptet och står i

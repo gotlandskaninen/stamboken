@@ -24,6 +24,21 @@ Två separata system: **Peewee** för `herdbook`-databasen
 5. `check_migrations()` tar ett advisory lock, så samtidiga API-processer är
    redan hanterade. Skriv inga egna lösningar för det.
 
+### Välj nummer
+
+* Ta nästa lediga nummer efter både `main` och de öppna PR:erna. Parallella
+  PR:er har krockat om samma nummer. Lista öppna PR:er som ändrar kedjan och
+  se vilka nummer de tar:
+
+  ```bash
+  gh pr list --repo gotlandskaninen/stamboken --state open --json number,title,files \
+    --jq '.[] | select(any(.files[]; .path == "app/utils/database.py")) | "\(.number) \(.title)"'
+  gh pr diff <nr> --repo gotlandskaninen/stamboken | grep -E "^\+def migrate_"
+  ```
+
+* Skriv numret i PR-texten ("Migration: 74→75"), så att krockar syns innan
+  någon mergar.
+
 ### Merga en branch med migrationer
 
 * Kontrollera att båda sidors kedjor bara har lagts till i slutet:
