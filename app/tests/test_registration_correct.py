@@ -194,6 +194,16 @@ class TestCorrection(CorrectionTest):
         )
         self.assertEqual(litter_values(saved.breeding), before)
 
+    def test_a_rabbits_own_date_shaped_certificate_does_not_block_its_correction(self):
+        """#607: an old date stays as it is (the nightly check finds it); only a new one is refused."""
+        rabbit = self._register()
+        db.Individual.update(certificate="2025-03-08").where(db.Individual.id == rabbit.id).execute()
+        self.assertEqual(self._saved(rabbit, name="Ny").certificate, "2025-03-08")
+        refused = self._correct(rabbit, paper_certificate="2025-03-09")
+        self.assertEqual(
+            (refused.status_code, refused.get_json()["detail"]), (400, "Ser inte ut som ett intygsnummer.")
+        )
+
     def test_name_only_keeps_the_chosen_position_when_the_position_on_the_paper_has_become_free(self):
         litter = self._litter(date(2025, 5, 10), 1)
         sibling = self._register(**self._paper(litter, paper_certificate="SC-2", paper_number="G1-2512"))

@@ -924,7 +924,9 @@ def register_rabbit(
                 400, "Bad Request", "Intygsnumret måste vara text på högst 20 tecken.", field="paper_certificate"
             )
         paper_certificate = paper_certificate.strip() if paper_certificate is not None else None
-        if looks_like_date(paper_certificate):  # #607
+        # a correction resends the rabbit's own, released by then: correction_from has it
+        kept = correcting and paper_certificate == str(correction_from.get("certificate") or "").strip()
+        if looks_like_date(paper_certificate) and not kept:  # #607: a new one; the nightly check finds the old
             raise RosterActionError(400, "Bad Request", NOT_A_CERTIFICATE, field="paper_certificate")
     else:
         paper_certificate = None
