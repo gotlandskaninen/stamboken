@@ -19,7 +19,9 @@ export interface CorrectionPlace {
 export interface CorrectionPlan {
   rabbit: CorrectionPerson & { new_number: string };
   sibling: (CorrectionPerson & { new_number: string }) | null;
-  place: number;
+  place: CorrectionPlace;
+  parents: (number | null)[];
+  rows: string[];
   todo: string[];
   needs_reason: boolean;
   expected: string;

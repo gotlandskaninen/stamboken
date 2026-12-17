@@ -176,7 +176,7 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
     setReasonError(null);
     const r = await call({
       kind,
-      position: plan.place,
+      position: plan.place.position,
       reason: reason.trim() || undefined,
       confirm: true,
       expected: plan.expected,

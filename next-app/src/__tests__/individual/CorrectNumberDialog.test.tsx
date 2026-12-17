@@ -128,10 +128,13 @@ const answer: CorrectionAnswer = {
   places,
   suggested: null,
 };
+// The server's shape, taken from a real preview answer: the plan's place is the whole place
 const plan = (over: Partial<CorrectionPlan> = {}): CorrectionPlan => ({
   rabbit: { id: 1, number: "G1-2511", name: "Vide", new_number: "G1-2512" },
   sibling: { id: 2, number: "G1-2512", name: "Fibbla", new_number: "G1-2511" },
-  place: 2,
+  place: places[1],
+  parents: [null, null],
+  rows: [],
   todo: ["Pappersintyg för Vide: stryk det som är fel."],
   needs_reason: true,
   expected: "abc",
