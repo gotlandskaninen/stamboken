@@ -865,7 +865,9 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
             ).execute()
         target = Breeding.get_by_id(target.id)
         answer["target"]["litter_number"] = target.litter_number
-        released = ReleasedRabbit(id=rabbit.id)
+        # a number of this litter the rabbit already bears is its place there, dealt last: the open rows keep theirs
+        mine = _litter_position(rabbit.number, herd.herd, target)
+        released = ReleasedRabbit(id=rabbit.id, place=(target.id, mine) if mine is not None else None)
         found, order = places(target, rabbit, released)
         state = _get_litter_state(herd.herd, target, released)
         rows = {p: Bunny.get_by_id(b) for b, p in row_positions(target, state, released).items() if p is not None}
@@ -948,8 +950,8 @@ def _move(user, rabbit, family, how, target, position, body, confirm):
 def _row_left_open(rabbit, old):
     """
     Whether the rabbit may take an open row: its own row is then left open in `old` (MoveToLitter._take_row), and
-    must show the rabbit's number there while every open row keeps its own (#556). Read before the rename, with the
-    rabbit released as the move leaves it. A row in a third litter is never opened.
+    must show the rabbit's number there (when it is one of that litter's) while every open row keeps its own (#556).
+    Read before the rename, with the rabbit released as the move leaves it. A row in a third litter is never opened.
     """
     own = Bunny.get_or_none(Bunny.individual == rabbit.id)
     if own is None:
@@ -961,7 +963,7 @@ def _row_left_open(rabbit, old):
     after = row_positions(old, None, ReleasedRabbit(id=rabbit.id))
     place = _litter_position(rabbit.number, old.breeding_herd_id.herd, old)
     kept = all(after.get(row) == position for row, position in row_positions(old).items())
-    return kept and place is not None and after.get(own.id) == place
+    return kept and (place is None or after.get(own.id) == place)
 
 
 def _shown_wrong(kits, after, parents):

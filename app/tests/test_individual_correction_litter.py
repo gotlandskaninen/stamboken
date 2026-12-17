@@ -676,6 +676,45 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual(db.Individual.get_by_id(moved.id).breeding_id, third.id)
         self.assertEqual(row_numbers(db.Breeding.get_by_id(second.id)), before)
 
+    def _bearing_a_place_of_the_target(self, own_row):
+        """Granskning R1: kanin i kull 1 med numret G1-2522, plats 2 i kull 2; där har A plats 1, två rader öppna."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Bunny.create(breeding=target, slot_order=1, individual=self._kit(target, "G1-2521"), fate="registered")
+        rows = [db.Bunny.create(breeding=target, slot_order=slot) for slot in (2, 3)]
+        moved = self._kit(self.first, "G1-2522")
+        if own_row:  # after kull 1's open row, so the open row keeps its number when it is left
+            db.Bunny.create(breeding=self.first, slot_order=1)
+            db.Bunny.create(breeding=self.first, slot_order=2, individual=moved, fate="registered")
+        before = row_numbers(target)
+        self.assertEqual(before, {rows[0].id: "G1-2523", rows[1].id: "G1-2524"})
+        return target, moved, rows, before
+
+    def _keeps_its_place(self, own_row):
+        target, moved, rows, before = self._bearing_a_place_of_the_target(own_row)
+        first = row_numbers(db.Breeding.get_by_id(self.first.id))
+        body = self._family(self.doe, self.buck, "2025-06-20")
+        answer = self._preview(moved, **body)
+        kinds = {p["position"]: (p["kind"], p["choosable"]) for p in answer["places"]}
+        self.assertEqual((kinds[2], kinds[3], kinds[4]), (("free", True), ("row", True), ("row", True)))
+        self.assertEqual(answer["suggested"], 2)
+        self._saved(moved, **body, position=2)
+        rabbit = db.Individual.get_by_id(moved.id)
+        self.assertEqual((rabbit.number, rabbit.breeding_id), ("G1-2522", target.id))
+        self.assertEqual(row_numbers(db.Breeding.get_by_id(target.id)), before)
+        self.assertEqual(row_numbers(db.Breeding.get_by_id(self.first.id)), first)
+
+    def test_a_rabbit_bearing_a_place_of_the_target_keeps_it_and_the_open_rows_keep_theirs(self):
+        self._keeps_its_place(own_row=False)
+
+    def test_with_its_own_row_it_keeps_its_place_too(self):
+        self._keeps_its_place(own_row=True)
+
+    def test_a_rabbit_bearing_a_place_of_the_target_takes_an_open_row_and_the_other_keeps_its_number(self):
+        target, moved, rows, before = self._bearing_a_place_of_the_target(own_row=True)
+        self._saved(moved, **self._family(self.doe, self.buck, "2025-06-20"), position=3)
+        self.assertEqual((self._number(moved), db.Bunny.get_by_id(rows[0].id).individual_id), ("G1-2523", moved.id))
+        self.assertEqual(row_numbers(db.Breeding.get_by_id(target.id)), {rows[1].id: "G1-2524"})
+
 
 class TestWholeLitter(FamilyTest):
     """Hela kullen: mor, far och datum för hela kullen (§4 Hela kullen, T22)."""

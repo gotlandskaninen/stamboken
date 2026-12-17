@@ -1127,7 +1127,9 @@ class MoveToLitter(PolicyCommand):
         if left:  # so the place is no former one: the history row this transaction wrote gets no litter
             F = IndividualFormerNumber
             F.update(breeding_id=None, position=None).where(
-                F.individual == ind.id, F.tx == fn.current_setting("herdbook.former_number_tx", True)
+                F.individual == ind.id,
+                F.tx == fn.current_setting("herdbook.former_number_tx", True),
+                F.breeding_id == ctx.stored.breeding_id,  # a place in the litter it joins stays a former one
             ).execute()
 
 
