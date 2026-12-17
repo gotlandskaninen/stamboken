@@ -13,6 +13,8 @@ from unittest import mock
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import utils.database as db  # noqa: E402
+from peewee import OperationalError  # noqa: E402
+from psycopg2.errors import DeadlockDetected  # noqa: E402
 from utils import individual_correction, number_assets  # noqa: E402
 from utils.data_access import NUMBER_BY_CORRECTION, PARENTS_BY_CORRECTION  # noqa: E402
 from utils.individual_commands import (  # noqa: E402
@@ -503,6 +505,23 @@ class TestWrongLitter(FamilyTest):
         self.assertEqual(self._number(self.rabbit), "G1-2522")
         self.assertEqual(sorted(row_numbers(db.Breeding.get_by_id(self.first.id)).values()), ["G1-2511", *before])
 
+    def test_the_litter_is_read_again_under_the_locks(self):
+        """Granskning F8: antal vid 6 veckor som sparas medan dialogen är öppen skrivs inte över med det gamla."""
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Breeding.update(litter_size6w=None).where(db.Breeding.id == target.id).execute()
+        body = self._family(self.doe, self.buck, "2025-06-20", litter_size6w=4, position=1)
+        plan = self._preview(self.rabbit, **body)["plan"]
+        years = individual_correction.lock_herd_years
+
+        def confirmed_meanwhile(*args, **kwargs):  # ConfirmLitterSize, just before the correction's locks
+            db.Breeding.update(litter_size6w=2).where(db.Breeding.id == target.id).execute()
+            return years(*args, **kwargs)
+
+        with mock.patch.object(individual_correction, "lock_herd_years", side_effect=confirmed_meanwhile):
+            saved = self._post(self.rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        self.assertEqual(db.Breeding.get_by_id(target.id).litter_size6w, 2)
+
     def test_a_rabbit_bearing_another_litters_number_leaves_its_open_rows_their_numbers(self):
         """T12: kaninen bär ett nummer i kull 2; när den flyttar behåller kull 2:s öppna rader sina nummer."""
         second = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
@@ -597,6 +616,26 @@ class TestWholeLitter(FamilyTest):
         missing = self._post(self.rabbit, **body)
         self.assertEqual((missing.status_code, missing.get_json()["field"]), (400, "reason"))
         self.assertEqual(db.Breeding.get_by_id(self.first.id).mother_id, self.parents[0].id)
+
+    def test_a_mother_changed_before_the_locks_answers_changed(self):
+        """Granskning F12: modern som update_breeding låser är den som låstes först, annars 409 changed."""
+        years = individual_correction.lock_herd_years
+
+        def kullista_meanwhile(*args, **kwargs):
+            db.Breeding.update(mother=self.doe).where(db.Breeding.id == self.first.id).execute()
+            return years(*args, **kwargs)
+
+        with mock.patch.object(individual_correction, "lock_herd_years", side_effect=kullista_meanwhile):
+            refused = self._post(self.rabbit, confirm=False, **self._whole(father=self.individuals[0].id))
+        self.assertEqual((refused.status_code, refused.get_json()["title"]), (409, "changed"), refused.get_json())
+
+    def test_a_deadlock_answers_busy(self):
+        """Granskning F12: PostgreSQL:s deadlock-svar blir 409 busy, inte 500."""
+        deadlock = OperationalError("deadlock detected")
+        deadlock.__cause__ = DeadlockDetected("deadlock detected")
+        with mock.patch.object(individual_correction, "_whole", side_effect=deadlock):
+            refused = self._post(self.rabbit, confirm=False, **self._whole(mother=self.doe.id))
+        self.assertEqual((refused.status_code, refused.get_json()["title"]), (409, "busy"))
 
     def test_the_preview_writes_nothing(self):
         before = self._counts()

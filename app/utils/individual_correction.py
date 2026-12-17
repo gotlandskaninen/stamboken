@@ -13,7 +13,7 @@ import uuid
 from datetime import date, timedelta
 
 from peewee import IntegrityError, OperationalError
-from psycopg2.errors import LockNotAvailable
+from psycopg2.errors import DeadlockDetected, LockNotAvailable
 
 from utils import number_assets
 from utils.certificate_lifecycle import CertState
@@ -348,7 +348,8 @@ def _reason(reason, required):
 
 
 def _busy(exc):
-    return any(isinstance(e, LockNotAvailable) for e in (exc, exc.__cause__, exc.__context__))
+    """A lock not had in time (the preview's lock_timeout), or a deadlock PostgreSQL broke: try again."""
+    return any(isinstance(e, (LockNotAvailable, DeadlockDetected)) for e in (exc, exc.__cause__, exc.__context__))
 
 
 @number_assets.finishing
@@ -705,13 +706,28 @@ def _family_correction(user, individual_id, kind, position, body, confirm):
             _refuse(404, "Not Found", "Kaninen finns inte.")
         if not _may_correct(user, rabbit):
             _refuse(403, "Forbidden", FORBIDDEN)
+        locked_ids = _ids(family)
         family = _family(body, rabbit.breeding, rabbit.origin_herd)  # the parents as they are now
-        moved = kind == "litter" and _find(rabbit, family, body.get("litter_id"))[1] != target
-        if rabbit.breeding_id != seen.breeding_id or moved:
+        # The litter found again under the locks, read afresh (a count or number saved meanwhile); another litter,
+        # or another mother than the one locked first (update_breeding locks the litter's own again), is a change
+        now = _find(rabbit, family, body.get("litter_id")) if kind == "litter" else ("whole", rabbit.breeding)
+        mother = rabbit.breeding.mother_id if rabbit.breeding else None
+        if (
+            rabbit.breeding_id != seen.breeding_id
+            or (now[0], _litter_ids(now[1])) != (how, _litter_ids(target))
+            or _ids(family) != locked_ids
+            or mother != (old.mother_id if old else None)
+        ):
             _refuse(409, "changed", CHANGED)
+        how, target = now
         if kind == "parents":
             return _whole(user, rabbit, family, body, confirm)
         return _move(user, rabbit, family, how, target, position, body, confirm)
+
+
+def _litter_ids(found):
+    """The litters _find answered, by id: a model compares by its key alone, a list by its models."""
+    return [litter.id for litter in found] if isinstance(found, list) else getattr(found, "id", None)
 
 
 def _paper_checks(ids, user):
