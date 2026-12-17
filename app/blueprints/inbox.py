@@ -208,10 +208,11 @@ def _each_image(file, room, handle, too_many=None):
     return 1
 
 
-def hold_photo(file, herd, sender, member, held, too_many, recheck=None, **named):
+def hold_photo(file, herd, sender, member, held, too_many, recheck=None, bind=None, **named):
     """
     One certificate photo (an image, or a PDF of one page) stored as a held `kontroll` item of `herd`, for the report's
-    …/foto and the registration dialog's …/intygsfoto; `recheck()` runs in the transaction, before the item is made.
+    …/foto and the registration dialog's …/intygsfoto; `recheck()` runs in the transaction, before the item is made,
+    and `bind(item, document)` after it (the rabbit page's photo, #532).
     Returns (item, documents); a refusal (_Refused, or the problem of `too_many`) removes what was stored.
     """
     encoded, stored = [], []
@@ -227,7 +228,7 @@ def hold_photo(file, herd, sender, member, held, too_many, recheck=None, **named
         with DB_PROXY.atomic():
             if recheck is not None:
                 recheck()
-            return inbox.create_upload(
+            item, documents = inbox.create_upload(
                 sender,
                 herd,
                 None,
@@ -238,6 +239,9 @@ def hold_photo(file, herd, sender, member, held, too_many, recheck=None, **named
                 member=member,  # the person, so an erasure finds a held photo at once
                 **named,
             )
+            if bind is not None:
+                bind(item, documents[0])
+            return item, documents
     except BaseException:
         inbox.remove_files(path for path, _, _ in stored)
         raise

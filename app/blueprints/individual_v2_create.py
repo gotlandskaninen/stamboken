@@ -8,12 +8,14 @@ See ADR-0007 for blueprint conventions.
 import logging
 from functools import wraps
 
+import utils.data_access as da
 import utils.inbox as inbox
 from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, not_voided, snapshot_read
-from utils.individual_commands import mating_elsewhere, open_mating
+from utils.herd_tracking import HerdTrackingError
+from utils.individual_commands import lock_individual_for_edit, mating_elsewhere, open_mating
 from utils.individual_number_v2 import (
     EXISTING_LITTER_BEFORE_NUMBERED,
     HARD_CEILING,
@@ -53,7 +55,7 @@ from utils.registration import (
     require_paper_herd,
     unlisted_individuals,
 )
-from utils.registration_photo import registration_photo
+from utils.registration_photo import rabbit_photo_answer, registration_photo
 from utils.registration_post import posts_of
 
 from .common import json_login_required, problem
@@ -111,6 +113,85 @@ def upload_certificate_photo():
         )
     except _Refused as refused:
         return refused.response
+    return jsonify({"item_id": item.id, "document_id": documents[0].id}), 201
+
+
+@individual_v2_create_bp.route("/v2/individual/<number>/intygsfoto", methods=["POST"])
+@json_login_required
+@limiter.limit("60 per hour", key_func=lambda: str(current_user.id))
+def upload_rabbit_certificate_photo(number):
+    """
+    Ladda upp intyg on the rabbit's page (#532): a photo of a registered rabbit's paper certificate, bound to it at
+    once as the registration dialog's is, for the queue to check (Stämmer or Rättat) and mask: the copy and the badge.
+    """
+    from .inbox import _Refused, certificate_upload_refusal, hold_photo  # inbox imports this module
+
+    if (refusal := certificate_upload_refusal()) is not None:
+        return refusal
+    request.max_content_length = MAX_FILE_REQUEST  # before the body is read: one photo
+    individual = Individual.get_or_none((Individual.number == number) & not_voided())
+    # One answer for a rabbit that does not exist and one the user may not see, as its GET gives
+    if individual is None or da.get_individual(number, current_user.uuid) is None:
+        return problem(404, "Not Found", "Kaninen finns inte.")
+    shown = request.form.get("individual_id")  # the rabbit the page showed: a number can pass to another (#490)
+    if not (shown and shown.isascii() and shown.isdecimal() and len(shown) <= 12):
+        return problem(400, "Bad Request", "individual_id saknas.", field="individual_id")
+    if int(shown) != individual.id:  # before the rights: they are the other rabbit's
+        return problem(409, "Conflict", inbox.RABBIT_RENUMBERED)
+    herd = inbox.photo_herd(current_user, individual)
+    if herd is None:
+        return problem(403, "Forbidden", inbox.NOT_YOUR_RABBIT)
+    if (why := inbox.paper_photo_refusal(individual)) is not None:  # before the photo is decoded; again below
+        return problem(409, "Conflict", why)
+    try:
+        attested, note = rabbit_photo_answer(request.form)
+    except RosterActionError as exc:
+        return _problem(exc)
+    file = request.files.get("file")
+    if file is None or not file.filename:
+        return problem(400, "Bad Request", "Ingen fil bifogad.")
+    locked = {}
+
+    def recheck():
+        # Under the rabbit's lock: of two photos sent at once, the second waits for the first
+        try:
+            lock_individual_for_edit(individual.id)
+        except HerdTrackingError as exc:
+            raise RosterActionError(exc.status, exc.title, exc.detail) from None
+        rabbit = Individual.get_or_none((Individual.id == individual.id) & not_voided())  # read under the lock
+        if rabbit is None:
+            raise RosterActionError(404, "Not Found", "Kaninen finns inte.")
+        if rabbit.number != individual.number:  # renumbered meanwhile: not the rows the page showed
+            raise RosterActionError(409, "Conflict", inbox.RABBIT_RENUMBERED)
+        if inbox.photo_herd(current_user, rabbit) != herd:  # sold or the role ended meanwhile
+            raise RosterActionError(403, "Forbidden", inbox.NOT_YOUR_RABBIT)
+        if (why := inbox.paper_photo_refusal(rabbit)) is not None:
+            raise RosterActionError(409, "Conflict", why)
+        locked["rabbit"] = rabbit
+
+    def bind(item, document):
+        rabbit = locked["rabbit"]
+        document.transcription = note  # saved with the binding: the one who checks the photo reads it there
+        # The paper is checked against the rows the page showed: the rabbit's number, as the badge needs
+        inbox.bind_report_photo(
+            item, document, current_user, rabbit, rabbit.number, attested=attested, action="pappersintyg"
+        )
+
+    try:
+        item, documents = hold_photo(
+            file,
+            herd,
+            current_user,
+            resolve_own_membership(current_user),
+            None,  # bound at once: read and listed as the queue's work from the start
+            lambda: problem(400, "Bad Request", "Ett foto av ett intyg i taget: en bild, eller en PDF med en sida."),
+            recheck=recheck,
+            bind=bind,
+        )
+    except _Refused as refused:
+        return refused.response
+    except RosterActionError as exc:
+        return _problem(exc)
     return jsonify({"item_id": item.id, "document_id": documents[0].id}), 201
 
 

@@ -21,7 +21,7 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
     [kullistan](#föra-kullistan), [registrera unge och utfärda intyg](#registrera-en-unge-och-utfärda-intyg),
     [ångra eller rätta en registrering](#ångra-eller-rätta-en-registrering),
     [kanin utan kull](#lägga-till-en-kanin-utan-registrerad-kull), [pappersintygets nummer](#när-pappret-och-stamboken-har-olika-individnummer),
-    [kullnummer](#när-kullnumren-inte-stämmer), [foto](#ladda-upp-ett-foto), [ladda upp intyg](#ladda-upp-intyg),
+    [kullnummer](#när-kullnumren-inte-stämmer), [foto](#ladda-upp-ett-foto), [pappersintyget för en kanin](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken), [ladda upp intyg](#ladda-upp-intyg),
     [redigera](#redigera-en-kanin), [död](#rapportera-en-kanin-som-död),
     [sälja](#sälja-eller-flytta-en-kanin), [begära en köpt kanin](#begära-en-kanin-du-har-köpt), [provpara](#provpara),
     [besättningsuppgifter](#uppdatera-besättningsuppgifter), [profil](#uppdatera-din-profil),
@@ -773,6 +773,29 @@ texten i rutan och kopierar den själv.
 Bilden skalas ned till högst 1600 pixlar och sparas som JPEG. Tappar du nätet mitt i
 sparas bilden i webbläsaren och laddas upp när nätet är tillbaka.
 
+### Ladda upp pappersintyget för en kanin i Stamboken
+
+Finns kaninen redan i Stamboken med ett pappersintyg kan du skicka ett foto av intyget från
+kaninens sida. Fotot hamnar direkt på rätt kanin. Det kan den som har kaninen och den som
+födde upp den.
+
+1. Öppna kaninens sida och klicka **Ladda upp intyg** under märkena i kortet.
+2. Rutan visar kaninens rader i Stamboken: individnummer, intygsnummer, födelsedatum, kön,
+   namn, färg, mor och far. Jämför dem med pappret.
+3. Klicka **Ta foto av intyget**, eller **Välj en fil** för en bild eller en PDF.
+4. Stämmer raderna med pappret, kryssa i **Raderna stämmer med pappersintyget**. Stämmer något
+   inte, skriv vad som är fel och vad som är rätt under **Stämmer något inte?** Du behöver göra
+   det ena eller det andra.
+5. Klicka **Skicka**. "Fotot är skickat. Genbanksansvarig kontrollerar intyget." visas.
+
+Kan du inte fotografera intyget kan du skicka det med post till genbanksansvarig.
+
+Medan fotot väntar står "Fotot av intyget väntar på kontroll hos genbanksansvarig." i stället
+för knappen. När genbanksansvarig har jämfört fotot med Stamboken och dolt säljarens och
+köparens uppgifter hamnar kopian på kaninen. Stämmer intyget får kaninen märkningen
+**Intyget kontrollerat**, och då försvinner knappen. Har kaninen ett digitalt intyg, eller
+inget intygsnummer, finns ingen knapp.
+
 ### Ladda upp intyg
 
 Har du pappersintyg för kaniner som inte finns i Stamboken än, till exempel köpta
@@ -1301,6 +1324,10 @@ nu G1274-2535." Har en annan kanin numret i dag leder det till den kaninen.
   6 veckor**, också när ett preliminärt tal redan visas. Antalet gäller hela kullen och trycks på intyget. Skriv det och klicka
   **Spara och utfärda intyget**. Är kaninen redan såld finns ingen knapp, för
   intyget skapas före försäljningen. Knappen finns inte i testmiljön.
+- **Ladda upp intyg** – under märkena i kortet, för en kanin med pappersintyg som ännu inte
+  är kontrollerat, om du har kaninen eller födde upp den. Se
+  [Ladda upp pappersintyget för en kanin i Stamboken](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken).
+  Väntar ett foto på kontroll står det där i stället.
 - **Identitet** – färg, ögonfärg, klofärg, bukfärg, päls, hårlag och färganteckning.
   **Tidigare nummer** visar numren kaninen har haft, eftersom ett gammalt intyg kan ha
   ett av dem. Har en annan kanin haft eller har ett av numren står det vid numret, med
@@ -2303,7 +2330,9 @@ bredvid rapportformuläret, se [Årsrapport för en besättning](#årsrapport-f�
   med säljdialogen ifylld. Väntar säljarens egen försäljning står det i stället att du
   godkänner den i årsrapportens statusvy, med länken **Öppna statusvyn**.
 - **Intyget mot registreringen** – uppfödaren har registrerat en kanin från ett foto i
-  årsrapporten. Jämför fotot och tolkningen med det som registrerades och klicka
+  årsrapporten eller i Lägg till kanin, eller en medlem har laddat upp fotot från kaninens
+  sida. Då står det om medlemmen kryssade i att raderna stämmer, och det medlemmen skrev
+  under **Stämmer något inte?** Jämför fotot och tolkningen med det som registrerades och klicka
   **Stämmer**, eller **Rättat** när du har ändrat kaninen så att den stämmer med intyget.
   Därefter visas maskningen av fotot. Med **Kontrollera igen** ändrar du Stämmer eller Rättat
   innan du maskar. När du har bekräftat maskningen hamnar kopian på kaninen och ärendet stängs.

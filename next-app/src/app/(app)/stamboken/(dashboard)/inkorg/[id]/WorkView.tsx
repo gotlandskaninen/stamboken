@@ -127,8 +127,9 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "lage")
     return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.note ? ` (${d.note})` : ""}`;
   if (e.kind === "sparad")
-    // attested (#463): the breeder ticked in the registration dialog that the data matches the paper
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${d.attested ? ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget" : ""}`;
+    // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
+    // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}`;
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "forsaljning")

@@ -539,6 +539,24 @@
       "error": "Kunde inte avgöra ärendet.",
       "female": "hona",
       "male": "hane"
+    },
+    "paperPhoto": {
+      "button": "Ladda upp intyg",
+      "title": "Ladda upp intyg för {{number}}",
+      "intro": "Fotografera pappersintyget och jämför det med raderna här. De står i Stamboken i dag.",
+      "number": "Individnummer",
+      "certificate": "Intygsnummer",
+      "birthDate": "Födelsedatum",
+      "mother": "Mor",
+      "father": "Far",
+      "attested": "Raderna stämmer med pappersintyget",
+      "mismatch": "Stämmer något inte?",
+      "tickOrNote": "Kryssa i att raderna stämmer, eller skriv vad som inte stämmer.",
+      "photoFirst": "Ta ett foto av intyget eller välj en fil.",
+      "send": "Skicka",
+      "sending": "Skickar...",
+      "sent": "Fotot är skickat. Genbanksansvarig kontrollerar intyget.",
+      "waiting": "Fotot av intyget väntar på kontroll hos genbanksansvarig."
     }
   },
   "pedigree": {
