@@ -328,6 +328,22 @@ class TestPlaces(RosterNumbersTest):
         with mock.patch("utils.individual_number_v2.row_positions", then_the_first_is_deleted):
             self.assertEqual(default_position(db.Breeding.get_by_id(litter.id)), 2)
 
+    def test_the_suggestion_and_its_rows_come_from_one_state_when_a_row_is_deleted_meanwhile(self):
+        litter = self._litter(litter_size=3, litter_size6w=3)
+        first, _ = self._rows(litter, ["undecided"] * 2)
+        self._login()
+
+        def then_the_first_is_deleted(*args, **kwargs):
+            held = row_positions(*args, **kwargs)
+            committed_elsewhere("DELETE FROM bunny WHERE bunny_id = %s", (first.id,))
+            return held
+
+        with mock.patch("utils.individual_number_v2.row_positions", then_the_first_is_deleted):
+            response = self.client.get(f"{URL}/suggest-number", query_string={"breeding_id": litter.id})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        answer = response.get_json()
+        self.assertEqual(answer["suggested_position"], answer["rows"][0]["position"])
+
     def test_the_old_apps_next_number_gives_the_place_left_last(self):
         litter = self._litter(litter_size=3, litter_size6w=3)
         rabbit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number=number(1))
