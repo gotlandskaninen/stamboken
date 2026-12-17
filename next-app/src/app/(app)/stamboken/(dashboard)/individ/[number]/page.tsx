@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { MODE_COOKIE, parseMode } from "@/lib/mode";
 import { RequireMode } from "@/lib/mode-context";
 import { fetchApi, ApiError } from "@/lib/api";
@@ -16,53 +16,84 @@ import { IndividualDetail } from "./individual-detail";
 
 export const dynamic = "force-dynamic"; // Never statically generate — user-specific data
 
+/** Where a number leads today (#484): the number of the rabbit that has it, or had it last; null if none or hidden. */
+function lookup(number: string): Promise<string | null> {
+  return fetchApi<{ number: string }>(
+    `/v2/individual/${encodeURIComponent(number)}/lookup`,
+  ).then(
+    (found) => found.number,
+    () => null,
+  );
+}
+
 export default async function IndividualPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ number: string }>;
+  searchParams?: Promise<{ tidigare?: string | string[] }>;
 }) {
   const { number } = await params;
   // Auth is handled by (dashboard)/layout.tsx — requireUser() runs there.
   // v2 GET returns RFC 9457 404 for missing individuals.
   // Use 30s timeout — dev-mode compilation can be slow on first load.
-  let individual: Individual;
+  let individual: Individual | null = null;
   try {
     individual = await fetchApi<Individual>(
       `/v2/individual/${encodeURIComponent(number)}`,
       { timeout: 30000 },
     );
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) notFound();
-    throw e; // 500s, timeouts, etc. → error.tsx boundary
+    if (!(e instanceof ApiError && e.status === 404)) throw e; // 500s, timeouts, etc. → error.tsx boundary
   }
+  if (individual === null) {
+    // An old number, from an old certificate or the short address: on to the rabbit's page. 307, not 308: the
+    // number may pass to another rabbit. Outside the try, which would catch redirect's signal.
+    const now = await lookup(number);
+    if (now === null || now === number) notFound();
+    redirect(
+      `/stamboken/individ/${encodeURIComponent(now)}?tidigare=${encodeURIComponent(number)}`,
+    );
+  }
+  const { tidigare } = (await searchParams) ?? {};
+  const earlier =
+    typeof tidigare === "string" && tidigare !== individual.number
+      ? tidigare
+      : null;
 
   // Pedigree tree — fails gracefully (403/500 → null)
   const pedigreeData = await fetchApi<PedigreeNode>(
     `/individual/${encodeURIComponent(number)}/pedigree?generations=4`,
   ).catch(() => null);
 
-  const [history, auditData, hasPaperCertificate, status] = await Promise.all([
-    // Herd-tracking history (spec 999.5) — voided rows included; the section's
-    // "Visa ångrade" toggle decides what is shown. Fails gracefully (null).
-    fetchApi<HerdTrackingHistory>(
-      `/v2/individual/${encodeURIComponent(number)}/herd-tracking?include_voided=1`,
-    ).catch(() => null),
-    // Audit history — manager/admin only, fails gracefully for non-managers (403 → null)
-    fetchApi<AuditLogResponse>(`/audit-log/individual/${individual.id!}`).catch(
-      () => null,
-    ),
-    // The masked copy of the paper certificate: shown only when the API has one
-    // (404 none, 403 not for this user), asked here so no broken image is rendered.
-    fetchApi(`/v2/individual/${encodeURIComponent(number)}/paper-certificate`, {
-      method: "HEAD",
-    }).then(
-      () => true,
-      () => false,
-    ),
-    fetchApi<RegistrationStatus>(
-      `/v2/individual/${individual.id}/registration`,
-    ).catch(() => null),
-  ]);
+  const [history, auditData, hasPaperCertificate, status, earlierNow] =
+    await Promise.all([
+      // Herd-tracking history (spec 999.5) — voided rows included; the section's
+      // "Visa ångrade" toggle decides what is shown. Fails gracefully (null).
+      fetchApi<HerdTrackingHistory>(
+        `/v2/individual/${encodeURIComponent(number)}/herd-tracking?include_voided=1`,
+      ).catch(() => null),
+      // Audit history — manager/admin only, fails gracefully for non-managers (403 → null)
+      fetchApi<AuditLogResponse>(
+        `/audit-log/individual/${individual.id!}`,
+      ).catch(() => null),
+      // The masked copy of the paper certificate: shown only when the API has one
+      // (404 none, 403 not for this user), asked here so no broken image is rendered.
+      fetchApi(
+        `/v2/individual/${encodeURIComponent(number)}/paper-certificate`,
+        {
+          method: "HEAD",
+        },
+      ).then(
+        () => true,
+        () => false,
+      ),
+      fetchApi<RegistrationStatus>(
+        `/v2/individual/${individual.id}/registration`,
+      ).catch(() => null),
+      // "X är nu Y." only while X still leads here: X may have passed to another rabbit since the redirect
+      earlier ? lookup(earlier) : null,
+    ]);
 
   const mode = parseMode((await cookies()).get(MODE_COOKIE)?.value);
   return (
@@ -79,6 +110,7 @@ export default async function IndividualPage({
           auditEntries={auditData?.data ?? []}
           withoutPhoto={auditData?.without_photo ?? null}
           hasPaperCertificate={hasPaperCertificate}
+          renamedFrom={earlierNow === individual.number ? earlier : null}
           geneticsSlot={
             <Suspense fallback={<GeneticsSkeleton />}>
               <IndividualGenetics number={number} />
