@@ -327,6 +327,7 @@ class TestRights(CorrectionTest):
         self.assertEqual((tiles[2]["kind"], tiles[2]["choosable"]), ("blocked", False))
         self.assertEqual((tiles[3]["kind"], tiles[3]["choosable"]), ("free", True))
         self.assertEqual(self.manager_client.get(f"/api/v2/individual/{lost.id}/nummer").status_code, 404)
+        self.assertEqual(self._post(lost, kind="place", confirm=False).status_code, 404)
 
     def test_a_refusal_takes_no_lock(self):
         """Granskning: 403 före inkorgens, årets och kaninernas lås."""

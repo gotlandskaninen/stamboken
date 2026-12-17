@@ -349,7 +349,7 @@ def _number(user, individual_id, kind, position, body, confirm):
         if not confirm:  # a preview never waits long behind another write
             DATABASE.execute_sql("SET LOCAL lock_timeout = '2s'")
         seen = Individual.get_or_none(Individual.id == individual_id)
-        if seen is None or seen.voided:
+        if seen is None or seen.voided or seen.current_herd is None:  # held nowhere known: not seen (_visible)
             _refuse(404, "Not Found", "Kaninen finns inte.")
         if not _may_correct(user, seen):  # before any lock; asked again under it
             _refuse(403, "Forbidden", FORBIDDEN)
