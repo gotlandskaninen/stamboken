@@ -3,7 +3,7 @@ import path from "node:path";
 import { requireQueueWorker } from "@/lib/inkorg-server";
 import { Masthead } from "@/components/shell/Masthead";
 import { ManualArticle } from "@/components/manual/ManualArticle";
-import styles from "../inskick/inskick.module.css";
+import styles from "./handbok.module.css";
 import { HANDBOK_DIR, HANDBOK_IMAGE_URL } from "./handbok";
 
 export const dynamic = "force-dynamic";
