@@ -3456,6 +3456,8 @@ CHOSEN_NUMBER_TAKEN = "Årets kullnummer har ändrats sedan du valde. Kontroller
 
 def birth_registration_herd(mating, birth_date):
     """Where the open mating can get its birth: its herd, or the herd that bought the pregnant doe from it."""
+    if mating.mother_id is None:  # an old mating without a mother has no holder to check
+        return mating.breeding_herd_id
     buyer = litter_birth_herd(mating.mother, birth_date)
     if buyer is None or buyer == mating.breeding_herd_id:
         return buyer
