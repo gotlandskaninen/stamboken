@@ -46,6 +46,8 @@ interface Args {
   message: (p: CorrectionProblem) => string;
   tileText: (p: CorrectionPlace) => string;
   onBack: () => void;
+  /** Avbryt: the dialog's close, which asks first when something is filled in */
+  onCancel: () => void;
   onSaved: (receipt: FamilyReceipt) => void;
 }
 
@@ -60,6 +62,7 @@ export function useFamilyCorrection({
   message,
   tileText,
   onBack,
+  onCancel,
   onSaved,
 }: Args) {
   const { t } = useTranslation();
@@ -609,6 +612,7 @@ export function useFamilyCorrection({
     );
     foot = (
       <>
+        {text(t(`${C}cancel`), onCancel)}
         {text(t(`${C}back`), () => {
           setPhase(kind === "litter" ? "tiles" : "form");
           setPlan(null);

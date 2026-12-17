@@ -167,15 +167,20 @@ export function RenumberExplanation({
             {l.current_litter_number != null
               ? `Kull ${l.current_litter_number}`
               : "Kullen utan nummer"}
-            , född {l.birth_date}, blir kull {l.suggested_litter_number}:
+            , född {l.birth_date}, blir kull {l.suggested_litter_number}
+            {l.rabbits.length > 0
+              ? ":"
+              : ". Den har inga registrerade kaniner."}
           </p>
-          <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>
-            {l.rabbits.map((r) => (
-              <li key={r.number}>
-                {r.number} blir {r.new_number}
-              </li>
-            ))}
-          </ul>
+          {l.rabbits.length > 0 && (
+            <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>
+              {l.rabbits.map((r) => (
+                <li key={r.number}>
+                  {r.number} blir {r.new_number}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       ))}
       <p style={{ margin: "8px 0" }}>{data.summary}</p>

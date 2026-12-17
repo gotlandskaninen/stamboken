@@ -350,6 +350,7 @@ export function CorrectNumberDialog({
     message,
     tileText,
     onBack: () => setStep("kind"),
+    onCancel: () => requestClose(),
     onSaved: (r) => {
       setReceipt(r);
       setStep("receipt");

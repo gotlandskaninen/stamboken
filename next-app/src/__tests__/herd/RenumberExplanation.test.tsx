@@ -129,9 +129,11 @@ describe("RenumberExplanation", () => {
     expect(
       screen.getByText("Kull 2, född 2026-03-01, blir kull 3:"),
     ).toBeTruthy();
-    expect(
-      screen.getByText("Kullen utan nummer, född 2026-02-12, blir kull 2:"),
-    ).toBeTruthy();
+    // a litter without registered rabbits on one line, no empty list under it
+    const empty = screen.getByText(
+      "Kullen utan nummer, född 2026-02-12, blir kull 2. Den har inga registrerade kaniner.",
+    );
+    expect(empty.nextElementSibling).toBeNull();
     expect(screen.getByText("G1-2621 blir G1-2631")).toBeTruthy();
     expect(
       screen.getByText("1 registrerad kanin får nytt nummer."),

@@ -705,6 +705,13 @@ describe("Fel kull and Hela kullen (#484 step 5)", () => {
       father: "G2-1711",
       birth_date: "2025-02-20",
     });
+    // Escape and Avbryt ask first, as in the other steps (knappar.md)
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByText("Det du har fyllt i sparas inte.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt rätta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(screen.getByText("Det du har fyllt i sparas inte.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt rätta" }));
     fireEvent.change(screen.getByLabelText(/Anledning/), {
       target: { value: "Fel mor" },
     });
