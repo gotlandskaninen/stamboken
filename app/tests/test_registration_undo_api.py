@@ -366,9 +366,15 @@ class TestRoles(UndoTest):
             response = self._undo(self.rabbit, client, **({} if reason is None else {"reason": reason}))
             self.assertEqual(response.status_code, 400, (reason, response.get_json()))
             self.assertFalse(db.Individual.get_by_id(self.rabbit.id).voided)
+        before = db.DATABASE.execute_sql("SELECT coalesce(max(id), 0) FROM audit_log").fetchone()[0]
         self.assertEqual(self._undo(self.rabbit, client, reason="Fel kull").status_code, 200)
         row = db.IndividualCommand.get(db.IndividualCommand.command == "UndoRegistration")
         self.assertEqual(row.reason, "Fel kull")
+        reasons = db.DATABASE.execute_sql(
+            "SELECT DISTINCT reason FROM audit_log WHERE table_name = 'individual' AND record_id = %s AND id > %s",
+            (str(self.rabbit.id), before),
+        ).fetchall()
+        self.assertEqual(reasons, [("Fel kull",)])  # the change history shows it too (#484)
 
     def test_the_manager_needs_a_reason_and_has_no_limit(self):
         self._editor("man")

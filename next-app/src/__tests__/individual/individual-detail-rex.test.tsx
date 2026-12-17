@@ -67,6 +67,7 @@ vi.mock("@/components/individual/HealthSection", () => ({
   HealthSection: () => null,
 }));
 vi.mock("@/components/individual/HerdHistorySection", () => ({
+  HEADING_ID: "herd-history-heading",
   HerdHistorySection: () => null,
 }));
 vi.mock("@/components/individual/NotesSection", () => ({

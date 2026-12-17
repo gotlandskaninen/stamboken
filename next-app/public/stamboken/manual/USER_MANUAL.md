@@ -37,7 +37,7 @@ på skärmen) och slutar med **Skärmarna** (vad varje sida innehåller).
   - Så gör du: [rätta en kanin](#rätta-en-kanin-i-en-annan-besättning),
     [registrera en kanin](#registrera-en-kanin-i-en-annan-besättning),
     [ångra eller rätta som genbanksansvarig eller handläggare](#ångra-eller-rätta-som-genbanksansvarig-eller-handläggare),
-    [korrigera historik](#korrigera-besättningshistorik), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
+    [rätta historiken](#rätta-besättningshistoriken), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
     [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan),
     [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [inkorgen](#arbeta-i-inkorgen)
   - Skärmarna: [Genetik](#genetik), [Registrera kanin](#registrera-kanin), [Adminpanelen för genbanksansvarig](#adminpanelen-för-genbanksansvarig),
@@ -424,6 +424,10 @@ kullnummer, och kullen kan få både nummer 1 och ett högre. Annars väljer Sta
 Väljer du **Papper** som intyg frågar Stamboken inte, för då står numret på pappret.
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
+
+Är du varken ägare eller skötare av besättningen och ändrar födelsedatum på en kull med
+registrerade kaniner, fyller du i **Anledning**. Skriv inga personuppgifter. Anledningen
+visas i ändringshistoriken.
 
 Ändrar du födelsedatumet till ett annat år för en kull som har kullnummer, får kullen
 numret efter årets sista kull och kaninerna får nya individnummer; ska den stå i
@@ -1812,7 +1816,7 @@ vara tilldelat dig. Öppna ärendet och välj det klara intyget. Med **Rätta** 
 du uppgifterna bredvid fotot. Dokumentet ligger kvar på samma kanin.
 Med **Ångra** kan du spara dokumentet på nytt. Var ärendet stängt öppnas det igen.
 
-### Korrigera besättningshistorik
+### Rätta besättningshistoriken
 
 När en flytt registrerats fel eller saknas rättar du historiken på kaninens sida.
 
@@ -1821,11 +1825,13 @@ När en flytt registrerats fel eller saknas rättar du historiken på kaninens s
 2. **Ångra en händelse**: klicka **Ångra** på raden, skriv **Anledning** och bekräfta
    med **Ångra**. Hör raden till en större åtgärd finns **Ångra hela åtgärden**.
    En födelserad kan inte ångras; genbanksbyten ångras bara av administratör.
-3. **Lägg till eller ersätt händelser**: klicka **Korrigera historik**. Kryssa i
+3. **Lägg till eller ersätt händelser**: klicka **Rätta historiken**. Kryssa i
    **Händelser att ångra**, lägg till **Nya händelser (i tidsordning)** med
    **Lägg till händelse** (**Datum**, **Besättning**, **Typ**: Flytt, Korrigering,
-   Årsrapport, Född, och **Anteckning**), skriv **Anledning** om något ångras och
-   klicka **Spara korrigering**. Bekräftelsen "Historiken är korrigerad." visas.
+   Årsrapport, Född, och **Anteckning**), skriv **Anledning** (obligatorisk när något ångras) och
+   klicka **Spara**. En ny händelse tar du bort med **Ta bort**. Saknas något visar
+   dialogen det vid fältet. Bekräftelsen "Historiken är rättad." visas.
+   Klick utanför dialogen stänger den inte; **Esc** frågar först om du vill slänga ändringarna.
    En ny händelse av typen Flytt till GX1 eller MX1 frågar efter köparen med samma fält
    som när du säljer (**Köparens namn**, **Ort**, **Postadress** och de två rutorna).
    Ångrar du samtidigt en försäljning till samma besättning följer köparen med, och då
@@ -1841,6 +1847,11 @@ vem som gjorde den och vilka fält som ändrades (gammalt värde överstruket, n
 värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
 som gallras efter 13 månader.
+
+Ändras kullens mor, far eller födelsedatum visas det också i kaninens historik, märkt
+**Kullen**, så länge kaninen fanns i kullen. En post har **Anledning:** under sig när
+den som ändrade angav en. Anledningen gallras efter 13 månader. En post märkt **Kullen**
+har inga knappar för Ångra och Återställ.
 
 - **Ångra** på en post tar tillbaka just de fält som ändrades då. Bekräfta i rutan
   "Ångra ändring?".

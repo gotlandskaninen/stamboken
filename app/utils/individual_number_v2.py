@@ -25,6 +25,7 @@ from utils.database import (
     Herd,
     Individual,
     IndividualCommand,
+    audit_reason,
     current_holder_row,
     lock_individuals,
     not_voided,
@@ -946,7 +947,7 @@ def renumber_litters(
         changes = _compute_changes()
         return {"changes": changes, "affected_individuals": _affected_live(changes)}
 
-    with DATABASE.atomic():
+    with DATABASE.atomic(), audit_reason("Numrera om"):
         # Lock ALL litters for this herd/year first (deterministic order), then
         # recompute the change set under the lock.
         lock_herd_year(herd, year)
@@ -1004,7 +1005,7 @@ def set_litter_number(
         IndividualRenumberNotAllowed: renumber gate (see ``allow_individual_changes``).
         IndividualNumberConflict: a target number is held outside the change set.
     """
-    with DATABASE.atomic():
+    with DATABASE.atomic(), audit_reason("Ändrat kullnummer"):
         breeding = lock_litter(breeding_id)  # the year first: the range below reads its other litters
         if herd_id is not None and breeding.breeding_herd_id_id != herd_id:  # moved before the caller's check held
             raise RosterActionError(409, "Conflict", "Kullen ändrades samtidigt. Försök igen.")

@@ -42,6 +42,7 @@ from utils.database import (
     YearlyReportSubmission,
     ht_not_voided,
     lock_individuals,
+    set_audit_reason,
 )
 from utils.herd_tracking import (
     CONTACT_MANAGER,
@@ -373,6 +374,7 @@ def _locked_registration(user, individual_id, command, shown_number, reason, gra
         if not editor:
             _refuse(403, "window_closed", TOO_OLD)
         note = require_reason(reason)
+        set_audit_reason(note)  # the rabbit's change history shows it too (#484)
     block = undo_block(individual, posts, shown_number)
     if block is not None:
         _refuse(409, *block)

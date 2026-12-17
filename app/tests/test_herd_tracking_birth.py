@@ -174,13 +174,15 @@ class TestBreedingEditIsAtomic(DatabaseTest):
         self.assertEqual(fresh.birth_date, date(2026, 2, 1))
 
     def test_v2_breeding_herd_change_refused_on_second_kit_is_409_and_atomic(self):
-        response = self.client.patch(f"/api/v2/breeding/{self.breeding.id}", json={"breeding_herd": "G2"})
+        body = {"breeding_herd": "G2", "reason": "Fel"}
+        response = self.client.patch(f"/api/v2/breeding/{self.breeding.id}", json=body)
         self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
         self.assertTrue(response.get_json()["rows"])
         self._assert_nothing_changed()
 
     def test_v2_birth_date_change_refused_on_second_kit_is_409_and_atomic(self):
-        response = self.client.patch(f"/api/v2/breeding/{self.breeding.id}", json={"birth_date": "2026-07-01"})
+        body = {"birth_date": "2026-07-01", "reason": "Rättelse"}
+        response = self.client.patch(f"/api/v2/breeding/{self.breeding.id}", json=body)
         self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
         self._assert_nothing_changed()
 
