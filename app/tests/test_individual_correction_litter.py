@@ -413,6 +413,25 @@ class TestWrongLitter(FamilyTest):
         self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-07-27", litter_size=2), position=1)
         self.assertEqual(self._number(self.rabbit), "G1-2531")
 
+    def test_the_rabbits_own_litter_too_close_is_named_as_its_own(self):
+        """Granskning F17: kullen för nära är kaninens egen, inte "en annan kull" hos modern."""
+        for father in (self.individuals[0], self.buck):
+            body = self._family(self.parents[0], father, "2025-05-20", litter_size=2)
+            refused = self._refused(body, 409, "near_own_litter")
+            self.assertTrue(refused["detail"].startswith("Kaninens kull, född 2025-05-10, har G2-1711 som far."))
+            self.assertNotIn("use_date", refused)
+
+    def test_a_neighbour_born_the_same_day_is_named_so(self):
+        """Granskning F21: förklaringen säger "född samma dag", inte samma datum som om kullen låg mellan dem."""
+        self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        self._kit(self.first, "G1-2512")
+        body = self._family(self.doe, self.individuals[0], "2025-05-10", litter_size=3)
+        why = self._refused(body, 409, "renumber_needed")["explanation"]["why"]
+        self.assertTrue(
+            why.startswith("Kullen föddes 2025-05-10, mellan kull 1 (född samma dag) och kull 2 (född 2025-06-20)."),
+            why,
+        )
+
     def test_a_sold_mother_is_found_where_she_stood_on_the_birth_date_and_one_bought_after_is_refused(self):
         ht_row("TRANSFER", herd=self.herds[1], individual=self.doe, herd_tracking_date=date(2025, 9, 1))
         self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-08-01", litter_size=2), position=1)
@@ -760,6 +779,18 @@ class TestWholeLitter(FamilyTest):
         numbers = [self._number(kit) for kit in (self.rabbit, self.sibling, mellerud)]
         self.assertEqual(numbers, ["G1-2511", "G1-2512", "G1-2513"])
         self.assertEqual(db.Breeding.get_by_id(self.first.id).mother_id, self.parents[0].id)
+
+    def test_the_todo_names_the_old_number_only_when_numbers_change(self):
+        """Granskning F16: ungarnas intyg visar det gamla numret bara när numret ändras; nya föräldrar, eller inget."""
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0], birth_date=date(2026, 5, 1), litter_number=1, mother=self.rabbit
+        )
+        db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2611", certificate="12345")
+        todo = " ".join(self._preview(self.rabbit, **self._whole(father=self.individuals[0].id))["plan"]["todo"])
+        self.assertIn("G1-2511 har ungarna G1-2611. Deras intyg visar de gamla mor- eller farföräldrarna.", todo)
+        self.assertNotIn("det gamla numret", todo)
+        todo = " ".join(self._preview(self.rabbit, **self._whole(birth_date="2025-05-12"))["plan"]["todo"])
+        self.assertNotIn("G1-2611", todo)
 
     def test_a_new_birth_date_alone_unchecks_every_paper_of_the_litter(self):
         """Granskning F14: bara datumet ändras, och pappren visar det gamla."""

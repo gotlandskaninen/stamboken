@@ -850,8 +850,13 @@ def _explanation(user, herd, own, order, taken):
     numbered = herd_year(herd, year).where(Breeding.litter_number.is_null(False), Breeding.id != own.id)
     before = [lit for lit in numbered if _born(lit) < _born(own)]
     after = [lit for lit in numbered if _born(lit) > _born(own)]
+
+    def named(lit):  # a neighbour born the same day comes before or after by its row (_born)
+        born = _born(lit)[0]
+        return f"kull {lit.litter_number} (född {'samma dag' if born == own.birth_date else born.isoformat()})"
+
     near = [
-        f"kull {lit.litter_number} (född {_born(lit)[0].isoformat()})"
+        named(lit)
         for lit in (max(before, key=_born, default=None), min(after, key=_born, default=None))
         if lit is not None
     ]

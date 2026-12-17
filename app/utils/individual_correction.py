@@ -191,8 +191,15 @@ def places(litter, rabbit, released=NO_RELEASE):
     return found, order
 
 
-def _todo(rabbits, origin):
-    """What is left to do after the correction (§4 Intyg): no certificate is changed here."""
+OLD_ON_CERTIFICATE = {"number": "det gamla numret", "parents": "de gamla föräldrarna", "date": "det gamla datumet"}
+OLD_ON_KITS = {"number": "det gamla numret", "parents": "de gamla mor- eller farföräldrarna"}
+
+
+def _todo(rabbits, origin, what="number"):
+    """
+    What is left to do after the correction (§4 Intyg): no certificate is changed here. `what` the certificates show
+    wrong: the number, or (Hela kullen with the numbers kept) the parents or the birth date.
+    """
     lines = []
     for rabbit in rabbits:
         label = _label(rabbit)
@@ -204,8 +211,8 @@ def _todo(rabbits, origin):
             )
         elif held["digital"]:
             lines.append(
-                f"Digitalt intyg för {label}: tryck Rätta intyget på kaninens sida. Till dess visar intyget det "
-                "gamla numret."
+                f"Digitalt intyg för {label}: tryck Rätta intyget på kaninens sida. Till dess visar intyget "
+                f"{OLD_ON_CERTIFICATE[what]}."
             )
         if held["paper"]:
             lines.append(f"Pappersintyg för {label}: stryk det som är fel och skriv det rätta bredvid.")
@@ -217,8 +224,8 @@ def _todo(rabbits, origin):
             .join(Breeding, on=(Individual.breeding == Breeding.id))
             .where(parent, not_voided(), certified())
         )
-        if numbers := sorted(kit.number for kit in kits):
-            lines.append(f"{label} har ungarna {', '.join(numbers)}. Deras intyg visar det gamla numret.")
+        if what in OLD_ON_KITS and (numbers := sorted(kit.number for kit in kits)):
+            lines.append(f"{label} har ungarna {', '.join(numbers)}. Deras intyg visar {OLD_ON_KITS[what]}.")
     return lines
 
 
@@ -519,8 +526,12 @@ OTHER_HERD = (
 BOTH_PARENTS = "Kullen finns inte i Stamboken. Välj både mor och far, så skapas den."
 NEAR_SAME = "Samma föräldrar har en kull född {date}. Det är troligen den kullen: två kullar så nära varandra går inte."
 NEAR_OTHER = (
-    "Modern har en annan kull född {date}, med {father} som far. Två kullar så nära varandra går inte. Gäller felet "
-    "hela den kullen? Rätta den då med Hela kullen har fel uppgifter, från en av kaninerna i den."
+    "Modern har en annan kull född {date}, med {father}. Två kullar så nära varandra går inte. Gäller felet hela den "
+    "kullen? Rätta den då med Hela kullen har fel uppgifter, från en av kaninerna i den."
+)
+NEAR_OWN = (
+    "Kaninens kull, född {date}, har {father}. Två kullar så nära varandra går inte. Gäller felet hela kullen? Rätta "
+    "den då med Hela kullen har fel uppgifter."
 )
 CHOOSE = "Flera kullar har de föräldrarna och det datumet. Välj en av dem."
 NO_SIZE = "Skriv hur många ungar som föddes."
@@ -651,9 +662,11 @@ def _find(rabbit, family, chosen):
     )
     if (near := min(close, key=lambda litter: abs((litter.birth_date - born).days), default=None)) is not None:
         day = near.birth_date.isoformat()
+        named = f"{near.father.number} som far" if near.father_id else "okänd far"
+        if near.id == rabbit.breeding_id:  # its own litter: the whole litter's date or father, from here
+            _refuse(409, "near_own_litter", NEAR_OWN.format(date=day, father=named))
         if near.father_id == father:
             _refuse(409, "near_litter", NEAR_SAME.format(date=day), use_date=day)
-        named = near.father.number if near.father_id else "okänd"
         _refuse(409, "near_other_father", NEAR_OTHER.format(date=day, father=named), litter=_about(near))
     mating = open_mating(herd, mother, father, born)
     return ("mating", mating) if mating is not None else ("new", None)
@@ -948,6 +961,13 @@ def _row_left_open(rabbit, old):
     return kept and place is not None and after.get(own.id) == place
 
 
+def _shown_wrong(kits, after, parents):
+    """What the kits' certificates show wrong after Hela kullen: their numbers, else their parents, else the date."""
+    if any(after[kit.id] != kit.number for kit in kits):
+        return "number"
+    return "parents" if parents else "date"
+
+
 def _order_kept(user, litter, born):
     """
     Hela kullen's new date, saved in the transaction: the year it is born in keeps its litters in birth order (one
@@ -1021,7 +1041,7 @@ def _whole(user, rabbit, family, body, confirm):
             "litter_number": Breeding.get_by_id(litter.id).litter_number,
             "parents": [mother, father],
             "warnings": [str(w) for w in result.get("warnings", [])],
-            "todo": _todo(kits, litter.breeding_herd_id),
+            "todo": _todo(kits, litter.breeding_herd_id, _shown_wrong(kits, after, changed)),
             "needs_reason": needs_reason,
         }
         plan["expected"] = _hash({**answer, **plan})
