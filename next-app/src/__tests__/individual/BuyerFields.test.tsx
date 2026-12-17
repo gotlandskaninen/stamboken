@@ -279,11 +279,11 @@ describe("a buyer who is a member without a herd (#507)", () => {
       screen.queryByRole("radio", { name: "Medlem utan besättning" }),
     ).toBeNull();
     rerender(view({ genebankId: 1, reader: true }));
-    expect(screen.getByLabelText(/Sök medlem/)).toBeTruthy();
+    expect(screen.getByLabelText(/Namn eller medlemsnummer/)).toBeTruthy();
     expect(screen.queryByLabelText("Medlemsnummer")).toBeNull();
     rerender(view({ genebankId: 1, reader: false }));
     expect(screen.getByLabelText("Medlemsnummer")).toBeTruthy();
     expect(screen.getByLabelText("Efternamn")).toBeTruthy();
-    expect(screen.queryByLabelText(/Sök medlem/)).toBeNull();
+    expect(screen.queryByLabelText(/Namn eller medlemsnummer/)).toBeNull();
   });
 });

@@ -947,7 +947,7 @@ flyttar utan att säljas.
    - Är köparen medlem i föreningen men har ingen besättning i kaninens genbank väljer du
      **Medlem utan besättning** under **Köparen är**, oavsett år. Matrikelläsare
      (administratör, matrikeladministratör och genbanksansvarig) söker medlemmen i
-     **Sök medlem (namn eller medlemsnummer)**. Alla andra fyller i **Medlemsnummer** och
+     **Namn eller medlemsnummer**. Alla andra fyller i **Medlemsnummer** och
      **Efternamn** och klickar **Hitta medlemmen**; då visas bara förnamn och initial, och
      bor flera med samma efternamn i hushållet väljer du rätt person. Hittas ingen står
      "Ingen medlem hittades med de uppgifterna." Medlemmen får inte ha en besättning i
@@ -2115,14 +2115,14 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    inte kryssa i att intyget stämmer.
 5. Visar intyget en försäljning registrerar du den innan du bekräftar maskningen: öppna
    **Visar intyget en försäljning?** och fyll i **Individnummer**, **Köparens besättning**
-   eller **Köparen är utanför föreningen** (sparas på GX1 eller MX1) och **Säljdatum**.
-   Är köparen utanför föreningen fyller du i köparen med samma fält som när du säljer,
+   eller **Köparen har ingen besättning i genbanken** (sparas på GX1 eller MX1) och **Säljdatum**.
+   Har köparen ingen besättning i genbanken fyller du i köparen med samma fält som när du säljer,
    se [Sälja eller flytta en kanin](#sälja-eller-flytta-en-kanin).
    Utan bevis märks ärendet "bevis saknas".
    Har tolkningen läst köparen på fotot står det under **Från fotot**. Klicka **Fyll i från
    fotot**, så läggs köparens besättning in om den finns i Stamboken, annars köparen utanför
    föreningen med namn, postadress och ort, och datumet. Finns besättningen på fotot inte i
-   Stamboken fylls ingen köpare i: välj besättningen eller **Köparen är utanför föreningen**.
+   Stamboken fylls ingen köpare i: välj besättningen eller **Köparen har ingen besättning i genbanken**.
    E-posten fylls bara i för en försäljning till och med 2027, så att föreningen kan mejla
    köparen. Telefon och köparens kryss fylls aldrig i. Jämför med fotot innan du sparar.
    Från 2028 väljer du själv hur köparen registreras. Saknas beviset för en försäljning från

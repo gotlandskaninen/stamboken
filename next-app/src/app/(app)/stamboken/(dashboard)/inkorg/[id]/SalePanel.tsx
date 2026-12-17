@@ -102,10 +102,6 @@ export function SalePanel({
   const year = saleYear(form.date); // the buyer's choice follows it (#273)
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  // "Beviset visar en kanin till" (#507): the second rabbit of a done proof, with the first sale's herd and date.
-  const [more, setMore] = useState<string | null>(null);
-  const [moreError, setMoreError] = useState<string | null>(null);
-  const [moreSaved, setMoreSaved] = useState(false);
   const [pending, start] = useTransition();
   const set = (changes: Partial<SaleForm>) =>
     setForm((f) => ({ ...f, ...changes }));
@@ -216,29 +212,6 @@ export function SalePanel({
         ? { buyer: buyerPayload(buyer, year, false, !proof) }
         : {};
 
-  const addRabbit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const first = doc.first_sale;
-    if (!first || more === null) return;
-    start(async () => {
-      setMoreError(null);
-      const res = await registerSale(
-        itemId,
-        doc.id,
-        {
-          individual: more.trim().toUpperCase(),
-          herd: first.herd,
-          date: first.date,
-        },
-        env,
-      );
-      if (res.ok) {
-        setMoreSaved(true);
-        onDone(res.data.document);
-      } else setMoreError(res.problem.detail);
-    });
-  };
-
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     start(async () => {
@@ -276,13 +249,6 @@ export function SalePanel({
   // Saved: the sale and its buyer are in Stamboken, the one place for them; nothing here can send it again.
   if (saved || doc.herd_tracking_id != null) {
     const second = doc.second_individual;
-    const canAddOne =
-      proof &&
-      canSave &&
-      !moreSaved &&
-      doc.herd_tracking_id != null &&
-      doc.second_herd_tracking_id == null &&
-      !!doc.first_sale;
     return (
       <div className={styles.card}>
         <h2 className={styles.cardTitle}>Försäljning</h2>
@@ -295,49 +261,8 @@ export function SalePanel({
             {second ? `, ${second}` : ""}
           </p>
         )}
-        {moreSaved && (
-          <p role="status" className={styles.muted}>
-            Den andra kaninen är sparad.
-          </p>
-        )}
-        {canAddOne && more === null && (
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={() => setMore("")}
-          >
-            Beviset visar en kanin till
-          </button>
-        )}
-        {canAddOne && more !== null && (
-          <form onSubmit={addRabbit}>
-            <p className={styles.muted}>
-              Sparas med samma köpare och datum som den första kaninen.
-            </p>
-            <div className={styles.fields}>
-              <TextField
-                label="Individnummer, kanin 2"
-                value={more}
-                onChange={(e) => setMore(e.target.value)}
-                size="small"
-                required
-              />
-            </div>
-            {moreError && (
-              <p role="alert" className={styles.error}>
-                {moreError}
-              </p>
-            )}
-            <div className={styles.submitRow}>
-              <button
-                type="submit"
-                className="sb-btn"
-                disabled={pending || !more.trim()}
-              >
-                {pending ? "Sparar…" : "Spara kaninen"}
-              </button>
-            </div>
-          </form>
+        {proof && canSave && (
+          <OneMoreRabbit itemId={itemId} doc={doc} onDone={onDone} />
         )}
       </div>
     );
@@ -373,7 +298,8 @@ export function SalePanel({
           {choose && (
             <p role="status">
               Köparens besättning på fotot finns inte i genbanken. Välj
-              besättningen, eller kryssa i Köparen är utanför föreningen.
+              besättningen, eller kryssa i Köparen har ingen besättning i
+              genbanken.
             </p>
           )}
         </div>
@@ -436,7 +362,7 @@ export function SalePanel({
                 onChange={(e) => set({ outside: e.target.checked })}
               />
             }
-            label="Köparen är utanför föreningen"
+            label="Köparen har ingen besättning i genbanken"
           />
         </div>
         <div className={styles.wide}>
@@ -547,5 +473,102 @@ export function SalePanel({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * "Beviset visar en kanin till" (#507): the second rabbit of a done proof with one, saved with the first sale's
+ * herd and date (the server copies its buyer). Shown in the panel and in the done document's view.
+ */
+export function OneMoreRabbit({
+  itemId,
+  doc,
+  onDone,
+}: {
+  itemId: number;
+  doc: InboxDocument;
+  onDone: (document: InboxDocument) => void;
+}) {
+  const env = useMode();
+  const [more, setMore] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [moreSaved, setMoreSaved] = useState(false);
+  const [pending, start] = useTransition();
+  const addRabbit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const first = doc.first_sale;
+    if (!first || more === null) return;
+    start(async () => {
+      setMoreError(null);
+      const res = await registerSale(
+        itemId,
+        doc.id,
+        {
+          individual: more.trim().toUpperCase(),
+          herd: first.herd,
+          date: first.date,
+        },
+        env,
+      );
+      if (res.ok) {
+        setMoreSaved(true);
+        onDone(res.data.document);
+      } else setMoreError(res.problem.detail);
+    });
+  };
+
+  const canAddOne =
+    !moreSaved &&
+    doc.doc_type === "bevis" &&
+    doc.herd_tracking_id != null &&
+    doc.second_herd_tracking_id == null &&
+    !!doc.first_sale;
+  return (
+    <>
+      {moreSaved && (
+        <p role="status" className={styles.muted}>
+          Den andra kaninen är sparad.
+        </p>
+      )}
+      {canAddOne && more === null && (
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          onClick={() => setMore("")}
+        >
+          Beviset visar en kanin till
+        </button>
+      )}
+      {canAddOne && more !== null && (
+        <form onSubmit={addRabbit}>
+          <p className={styles.muted}>
+            Sparas med samma köpare och datum som den första kaninen.
+          </p>
+          <div className={styles.fields}>
+            <TextField
+              label="Individnummer, kanin 2"
+              value={more}
+              onChange={(e) => setMore(e.target.value)}
+              size="small"
+              required
+            />
+          </div>
+          {moreError && (
+            <p role="alert" className={styles.error}>
+              {moreError}
+            </p>
+          )}
+          <div className={styles.submitRow}>
+            <button
+              type="submit"
+              className="sb-btn"
+              disabled={pending || !more.trim()}
+            >
+              {pending ? "Sparar…" : "Spara kaninen"}
+            </button>
+          </div>
+        </form>
+      )}
+    </>
   );
 }

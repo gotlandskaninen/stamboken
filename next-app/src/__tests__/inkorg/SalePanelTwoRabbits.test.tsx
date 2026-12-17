@@ -172,7 +172,9 @@ describe("Beviset visar en kanin till (#507)", () => {
 describe("a buyer who is a member without a herd (#507)", () => {
   const chooseMember = () => {
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     fireEvent.click(
       screen.getByRole("radio", { name: "Medlem utan besättning" }),
@@ -243,7 +245,9 @@ describe("a buyer who is a member without a herd (#507)", () => {
     expect(save().disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Välj G9002" }));
     expect(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     ).not.toBeChecked();
     expect(screen.getByLabelText(/Köparens besättning/)).toHaveValue("G9002");
   });
@@ -258,7 +262,7 @@ describe("a buyer who is a member without a herd (#507)", () => {
     panel(doc, { memberLookup: { genebankId: 1, reader: true } });
     chooseMember();
     expect(screen.queryByLabelText("Medlemsnummer")).toBeNull();
-    fireEvent.change(screen.getByLabelText(/Sök medlem/), {
+    fireEvent.change(screen.getByLabelText(/Namn eller medlemsnummer/), {
       target: { value: "Anna" },
     });
     await waitFor(() =>
@@ -305,7 +309,9 @@ describe("a buyer who is a member without a herd (#507)", () => {
   it("is not offered without a lookup (no signed-in user)", () => {
     panel(doc);
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
     expect(
       screen.queryByRole("radio", { name: "Medlem utan besättning" }),
@@ -328,7 +334,9 @@ describe("buyers already registered (#507)", () => {
       },
     );
     fireEvent.click(
-      screen.getByRole("checkbox", { name: "Köparen är utanför föreningen" }),
+      screen.getByRole("checkbox", {
+        name: "Köparen har ingen besättning i genbanken",
+      }),
     );
   };
   const settle = () => new Promise((r) => setTimeout(r, 450));
@@ -388,7 +396,7 @@ describe("buyers already registered (#507)", () => {
       ),
     ).toBeVisible();
     expect(save().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(/Sök medlem/), {
+    fireEvent.change(screen.getByLabelText(/Namn eller medlemsnummer/), {
       target: { value: "Anna" },
     });
     fireEvent.click(await screen.findByText("Anna Testsson (1)"));
