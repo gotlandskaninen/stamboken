@@ -852,6 +852,7 @@
     "litterRangeFrom": "{{low}} eller högre, så att årets kullar står i födelseordning.",
     "litterRangeOnly": "Bara {{low}}, så att årets kullar står i födelseordning.",
     "litterRangeNone": "Årets kullar står inte i födelseordning. Numrera om dem under Kullar och parningar först.",
+    "litterRangeBetween": "Inget kullnummer passar: kullen är född mellan kull {{before}} och kull {{after}}, och deras nummer följer varandra. Kullen kan få ett nummer först när årets kullar numreras om med den här kullen med, och det går inte att göra i Stamboken än.",
     "litterPreview": "Kaninen får numret {{number}}.",
     "litterRabbitsMove_one": "En registrerad kanin i kullen får nytt individnummer. Uppdatera dess intyg.",
     "litterRabbitsMove_other": "{{count}} registrerade kaniner i kullen får nya individnummer. Uppdatera deras intyg.",

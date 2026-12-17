@@ -118,4 +118,37 @@ describe("LitterNumberUnlockDialog", () => {
       screen.queryByRole("button", { name: "Ändra kullnumret" }),
     ).toBeNull();
   });
+
+  it("says why no number fits an unnumbered litter with rabbits born between two numbered ones, with no dead-end button", async () => {
+    vi.mocked(getLitterNumber).mockResolvedValue(
+      info({ litter_number: null, low: 2, high: 1, registered: 1 }),
+    );
+    show();
+    expect(
+      await screen.findByText(
+        "Inget kullnummer passar: kullen är född mellan kull 1 och kull 2, och deras nummer följer varandra. Kullen kan få ett nummer först när årets kullar numreras om med den här kullen med, och det går inte att göra i Stamboken än.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Kullnummer")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Ändra kullnumret" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Stäng" })).toBeTruthy();
+  });
+
+  it("sends a year out of order to Numrera om, with no dead-end button", async () => {
+    vi.mocked(getLitterNumber).mockResolvedValue(
+      info({ litter_number: 4, low: 3, high: 1, registered: 1 }),
+    );
+    show();
+    expect(
+      await screen.findByText(
+        "Årets kullar står inte i födelseordning. Numrera om dem under Kullar och parningar först.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Kullnummer")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Ändra kullnumret" }),
+    ).toBeNull();
+  });
 });
