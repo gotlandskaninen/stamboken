@@ -395,7 +395,10 @@ class TestPreview(CorrectionTest):
 
     def _number_locks(self):
         return db.DATABASE.execute_sql(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = %s", (number_assets._LOCK_NS,)
+            # this worker's database only: parallel workers share the server and its pg_locks
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = %s"
+            " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+            (number_assets._LOCK_NS,),
         ).fetchone()[0]
 
     def test_the_preview_is_the_save_rolled_back_for_every_case(self):
