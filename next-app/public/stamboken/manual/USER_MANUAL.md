@@ -424,6 +424,7 @@ kullnummer, och kullen kan få både nummer 1 och ett högre. Annars väljer Sta
 Väljer du **Papper** som intyg frågar Stamboken inte, för då står numret på pappret.
 
 När en unge i kullen har fått intyg kan bara genbanksansvarig ändra kullens föräldrar och födelsedatum. Antal födda och anteckningar kan du fortfarande ändra själv.
+Har kullen registrerade kaniner ändras mor och far inte här: be genbanksansvarig rätta kullen.
 
 Är du varken ägare eller skötare av besättningen och ändrar födelsedatum på en kull med
 registrerade kaniner, fyller du i **Anledning**. Skriv inga personuppgifter. Anledningen
@@ -1964,9 +1965,12 @@ står det under **Gör nu så här**; en kull som skapades av misstag tar du bor
    rättelsen går ändå att spara. Det gäller också ett gammalt datum som redan var fel. Ger
    rättelsen däremot kullen ett datum före en förälders födelse, eller en förälder som är
    född efter kullen eller parningen, sparas inget, och dialogen listar vad som är fel.
+   Inget sparas heller om det nya datumet eller den nya modern ger modern två kullar
+   närmare än 26 dagar; dialogen säger vilken den andra kullen är.
 3. Skriv **Anledning** och klicka **Rätta hela kullen**.
 
-Hamnar kullen med det nya datumet i fel ordning bland årets kullar sparas inget. Dialogen
+Hamnar kullen med det nya datumet i fel ordning bland årets kullar sparas inget. Var året
+redan i oordning hindrar det inte rättelsen, så länge den inte rubbar ordningen mer. Dialogen
 visar vilka kaniner som får nya nummer när årets kullar numreras om, och knappen **Öppna
 Kullar och parningar** öppnar kullen. Ändra födelsedatum där, välj [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
 för året och kom sedan tillbaka till kaninen om mor eller far också ska rättas. Saknar
