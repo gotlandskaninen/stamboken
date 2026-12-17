@@ -94,11 +94,8 @@ export function RenumberExplanation({
   inbox = false,
   tillbaka,
   fallback = null,
-  then = "Kom tillbaka hit och registrera kaninen.",
 }: {
   litter: RenumberLitterRef;
-  /** The last step, after the renumber */
-  then?: string;
   /** A genebank helper registering through an inbox item */
   inbox?: boolean;
   /** Where Kullar och parningar returns to; the page the user is on when absent */
@@ -197,7 +194,7 @@ export function RenumberExplanation({
                 </li>
               </>
             )}
-            <li>{then}</li>
+            <li>Kom tillbaka hit och registrera kaninen.</li>
           </ol>
           {/* A full load: the page may be the one under this dialog, which a client navigation would leave open */}
           <a

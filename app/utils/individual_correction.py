@@ -194,7 +194,7 @@ def _answer(user, rabbit, kind, position):
         "year": litter.birth_date.year,
     }
     if litter.litter_number is None:  # the litter rides along: the dialog explains the renumber that numbers it
-        text = "Kullen saknar kullnummer. Ge kullen ett nummer under Kullar och parningar."
+        text = "Kullen saknar kullnummer. Ge kullen ett nummer först, så rättar du kaninen sedan."
         _refuse(409, "no_litter_number", text, litter=about)
     own = _litter_position(rabbit.number, herd.herd, litter)
     if kind == "place" and own is None:

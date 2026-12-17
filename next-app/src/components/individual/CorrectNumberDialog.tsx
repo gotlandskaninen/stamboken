@@ -27,7 +27,7 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
-import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
+import { LitterNumberUnlockDialog } from "@/components/herd/LitterNumberUnlockDialog";
 import { correctIndividualNumber } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import type {
   CorrectionAnswer,
@@ -71,6 +71,9 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
   const [probeError, setProbeError] = useState<string | null>(null);
   // A litter without a number (§4 punkt 5): never numbered here, the renumber is explained
   const [unnumbered, setUnnumbered] = useState<CorrectionLitter | null>(null);
+  const [numbering, setNumbering] = useState(false);
+  // a new probe once the litter has its number
+  const [probeRound, setProbeRound] = useState(0);
   const [pos, setPos] = useState<number | null>(null);
   const [plan, setPlan] = useState<CorrectionPlan | null>(null);
   const [reason, setReason] = useState("");
@@ -114,7 +117,7 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [probeRound]);
 
   // The tattoo note, as the server will write it
   useEffect(() => {
@@ -417,25 +420,39 @@ export function CorrectNumberDialog({ onClose, rabbit }: Props) {
         </Typography>
         {probing && <Typography>…</Typography>}
         {unnumbered ? (
-          <RenumberExplanation
-            litter={{
-              herd: unnumbered.herd,
-              birthDate: unnumbered.birth_date,
-              breedingId: unnumbered.id,
-            }}
-            tillbaka={`individ:${rabbit.id}`}
-            then={t(`${K}order.then`)}
-            fallback={
-              <Alert severity="info">
-                {probeError}{" "}
-                <NextLink href={orderHref(unnumbered)}>
-                  {t(`${K}order.open`, { herd: unnumbered.herd })}
-                </NextLink>
-              </Alert>
+          // §4 punkt 5: the litter gets its own number first (#490's dialog); Numrera om skips a litter
+          // without a number that has rabbits
+          <Alert
+            severity="info"
+            action={
+              <Button
+                variant="contained"
+                size="small"
+                onClick={() => setNumbering(true)}
+              >
+                {t(`${K}giveNumber`)}
+              </Button>
             }
-          />
+          >
+            {probeError}
+          </Alert>
         ) : (
           probeError && <Alert severity="error">{probeError}</Alert>
+        )}
+        {numbering && unnumbered && (
+          <LitterNumberUnlockDialog
+            breedingId={unnumbered.id}
+            prefix={`${unnumbered.herd}-${String(unnumbered.year).slice(2)}`}
+            position={null}
+            onClose={() => setNumbering(false)}
+            onChanged={() => {
+              setNumbering(false);
+              setUnnumbered(null);
+              setProbeError(null);
+              setProbing(true);
+              setProbeRound((n) => n + 1);
+            }}
+          />
         )}
         {!probing && (
           <List disablePadding>

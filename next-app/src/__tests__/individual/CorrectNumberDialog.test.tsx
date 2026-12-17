@@ -15,9 +15,10 @@ import type {
   CorrectionPlan,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/correction-types";
 
-const { correct, explain, user } = vi.hoisted(() => ({
+const { correct, explain, litterNumber, user } = vi.hoisted(() => ({
   correct: vi.fn(),
   explain: vi.fn(),
+  litterNumber: { get: vi.fn(), change: vi.fn() },
   user: { value: {} as Record<string, unknown> },
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/individ/[number]/actions", () => ({
@@ -40,6 +41,8 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
     .mockResolvedValue({ success: true, data: {} }),
   getRenumberExplanation: explain,
   askRegistrationHelp: vi.fn(),
+  getLitterNumber: litterNumber.get,
+  changeLitterNumber: litterNumber.change,
 }));
 vi.mock("@/components/audit/AuditTimeline", () => ({ default: () => null }));
 vi.mock("@/components/herd/IndividualCard", () => ({
@@ -254,45 +257,55 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     expect(screen.getByRole("button", { name: "Byt nummer" })).toBeTruthy();
   });
 
-  it("explains the renumber for a litter without a number, and never numbers it here", async () => {
+  it("gives a litter without a number its own number first, then corrects", async () => {
     user.value = { is_manager: [1] };
-    correct.mockResolvedValue(
-      problem("no_litter_number", {
-        litter: { ...litter, litter_number: null },
-      }),
-    );
-    explain.mockResolvedValue({
+    correct
+      .mockResolvedValueOnce(
+        problem("no_litter_number", {
+          litter: { ...litter, litter_number: null },
+        }),
+      )
+      .mockResolvedValueOnce(ok(answer));
+    litterNumber.get.mockResolvedValue({
       success: true,
       data: {
-        blocked: true,
-        title: "Kullen ska ha nummer 1, och kullarna efter den får nya nummer",
-        why: "Kullen föddes 2025-02-20, före kull 1 (född 2025-03-01).",
-        litters: [],
-        summary: "Ingen registrerad kanin får nytt nummer.",
-        taken: [],
-        mother: null,
-        father: null,
-        manager: true,
-        may_renumber: true,
-        link: { herd: "G1", year: 2025, renumber: true },
+        litter_number: null,
+        low: 1,
+        high: 3,
+        registered: 1,
+        renumbered: 0,
+        may_change: true,
       },
+    });
+    litterNumber.change.mockResolvedValue({
+      success: true,
+      data: { litter_number: 2 },
     });
     openMenu();
     await openDialog();
-    await screen.findByText(
-      "Kullen ska ha nummer 1, och kullarna efter den får nya nummer",
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ge kullen ett nummer" }),
     );
-    expect(explain).toHaveBeenCalledWith(
-      expect.objectContaining({ herd: "G1", breedingId: 5 }),
-    );
-    expect(screen.getByText("Kom tillbaka hit och rätta numret.")).toBeTruthy();
-    const open = screen.getByRole("link", {
-      name: "Öppna Kullar och parningar för G1",
+    await screen.findByText("Lås upp kullnumret?");
+    expect(litterNumber.get).toHaveBeenCalledWith(5);
+    fireEvent.change(await screen.findByLabelText(/Kullnummer/), {
+      target: { value: "2" },
     });
-    expect(open.getAttribute("href")).toBe(
-      "/stamboken/min-besattning?herd=G1&tab=breeding&numrera_om=2025&tillbaka=individ%3A1",
+    fireEvent.click(screen.getByRole("button", { name: /Ändra kullnumret/ }));
+    // the probe again: now the places of the numbered litter
+    await waitFor(() => expect(correct).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: /Fel plats i kullen/ })
+          .getAttribute("aria-disabled"),
+      ).not.toBe("true"),
     );
-    expect(correct).toHaveBeenCalledTimes(1); // only the probe: nothing is saved
+    expect(litterNumber.change.mock.calls[0].slice(0, 2)).toEqual([5, 2]);
+    expect(
+      screen.queryByRole("button", { name: "Ge kullen ett nummer" }),
+    ).toBeNull();
+    expect(explain).not.toHaveBeenCalled();
   });
 
   it("saves the tattoo note it showed, and shows the new line when the number changed", async () => {

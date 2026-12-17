@@ -390,9 +390,9 @@
       "order": {
         "title": "Kullen har fel kullnummer",
         "intro": "Kullnumren rättas för hela året. Öppna Kullar och parningar och tryck Numrera om vid årtalet. Då får alla årets kullar nummer i födelseordning.",
-        "open": "Öppna Kullar och parningar för {{herd}}",
-        "then": "Kom tillbaka hit och rätta numret."
+        "open": "Öppna Kullar och parningar för {{herd}}"
       },
+      "giveNumber": "Ge kullen ett nummer",
       "quit": {
         "message": "Det du har fyllt i sparas inte.",
         "leave": "Stäng utan att spara",
