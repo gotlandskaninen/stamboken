@@ -701,7 +701,12 @@ def change_state(item_id):
 
     def change(item):
         inbox.change_state(
-            item, current_user, body.get("state"), note=body.get("note"), duplicate_of=body.get("duplicate_of")
+            item,
+            current_user,
+            body.get("state"),
+            note=body.get("note"),
+            duplicate_of=body.get("duplicate_of"),
+            without_sale=body.get("without_sale") is True,
         )
 
     return _locked(item_id, _then_item(change))
@@ -1348,10 +1353,11 @@ def _lock_timeout(exc):
 
 
 # What Spara leaves the document waiting for (docs/inkorg.md, "Spara det intyget visar").
-AFTER_SAVE = (
-    "Efter Spara stannar du på intyget: gör kopian till kaninen, och registrera försäljningen om intyget visar en."
+AFTER_SAVE_SOLD = (
+    "Efter Spara visas fotot igen: dölj säljare och köpare och bekräfta maskningen, så läggs en kopia av intyget på "
+    "kaninens sida."
 )
-AFTER_SAVE_SOLD = "Efter Spara stannar du på intyget: gör kopian till kaninen."
+AFTER_SAVE = f"{AFTER_SAVE_SOLD} Visar intyget en försäljning registrerar du den också där."
 
 
 # [Next.js] What Spara would write, in words: the save itself, run and rolled back (Jonas 2026-11-30: "vad är det

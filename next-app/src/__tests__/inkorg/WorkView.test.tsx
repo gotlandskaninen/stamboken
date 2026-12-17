@@ -345,7 +345,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
     ]);
   });
 
-  it("says what the item waits for, under Läge, and offers no Klar", () => {
+  it("says what the item waits for, under Läge, and offers Klar only without the sale, after a question", async () => {
     render(
       view(
         item({
@@ -364,6 +364,56 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Klar" })).toBeNull();
+    actions.changeState.mockResolvedValue({ ok: true, data: item() });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Klar utan försäljning" }),
+    );
+    expect(actions.changeState).not.toHaveBeenCalled(); // asked first
+    expect(
+      screen.getByText(
+        "G9002-2501 står kvar i G9002. Ärendet blir klart utan att försäljningen till G9001 registreras.",
+      ),
+    ).toBeInTheDocument();
+    const confirm = screen.getAllByRole("button", {
+      name: "Klar utan försäljning",
+    });
+    fireEvent.click(confirm[confirm.length - 1]);
+    await waitFor(() =>
+      expect(actions.changeState).toHaveBeenCalledWith(12, "klar", "prod", {
+        without_sale: true,
+      }),
+    );
+  });
+
+  it("closed without the sale on purpose: the history says so, and no line asks for it", () => {
+    render(
+      view(
+        item({
+          state: "klar",
+          closed_at: "2026-11-15T08:00:00+00:00",
+          documents: [
+            doc({ id: 31, status: "klar", individual: "G9002-2501" }),
+          ],
+          sale_missing: { document: 31, number: "G9002-2501", herd: "G9002" },
+          events: [
+            {
+              id: 1,
+              at: "2026-11-15T08:00:00+00:00",
+              kind: "lage",
+              user: me,
+              detail: { from: "tagen", to: "klar", without_sale: "G9002-2501" },
+            },
+          ],
+        }),
+        boss,
+      ),
+    );
+    expect(screen.queryByText(/står i G9002/)).toBeNull();
+    expect(
+      screen.getByText(
+        /Nytt läge: Tagen → Klar, utan försäljning av G9002-2501/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("on an item closed without the sale, says to open it again; not on Skräp", () => {

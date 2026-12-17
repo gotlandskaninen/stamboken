@@ -2205,7 +2205,9 @@ administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se h
    in får besked. Står en köpt kanin fortfarande hos säljaren blir ärendet inte klart: under
    **Läge** står till exempel "G9002-2512 står i G9002. Registrera försäljningen till G9001 innan
    ärendet blir klart." Registrera försäljningen i rutan **Köpt kanin** under maskningen, eller
-   skicka en försäljningsbegäran. Raden **Kanin** (eller **Kaniner**) visar varje kanin som
+   skicka en försäljningsbegäran. Ska ingen försäljning registreras, till exempel för att en
+   begäran drogs tillbaka när köpet inte blev av, klickar du **Klar utan försäljning** och
+   bekräftar. Historiken visar att ärendet blev klart utan försäljning. Raden **Kanin** (eller **Kaniner**) visar varje kanin som
    ärendets dokument har lagts in på, med länk, också när ärendet är stängt. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
    handläggare med **Klar** (**Besvarat** för typen Meddelande) när det är besvarat.
 

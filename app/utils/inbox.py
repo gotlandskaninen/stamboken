@@ -800,11 +800,13 @@ def not_a_sex_request(item):
         raise InboxError(409, DECIDED_ELSEWHERE[item.ref_type])
 
 
-def change_state(item, user, state, *, note=None, duplicate_of=None):
+def change_state(item, user, state, *, note=None, duplicate_of=None, without_sale=False):
     """
     POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM), or one of
     the queue's own (no ref_type) with none left, as when an answered sale request made the last one done while the
-    item waited for something else (#374). Another feature's item closes by its own decision.
+    item waited for something else (#374). Another feature's item closes by its own decision. "Klar utan försäljning"
+    (`without_sale`) closes it although a bought rabbit lacks its sale (#602), as the handler decided: a request
+    withdrawn, a rabbit not bought after all.
     """
     not_a_sex_request(item)
     documents = item.documents.where(InboxDocument.done_at.is_null(True)) if item.ref_type is None else item.documents
@@ -844,7 +846,9 @@ def change_state(item, user, state, *, note=None, duplicate_of=None):
         raise InboxError(409, SALES_WAITING)
     if state == "klar" and (missing := sale_missing(item)):  # Skräp and Dubblett say nothing was bought
         _, rabbit, holder = missing
-        raise InboxError(409, SALE_MISSING.format(number=rabbit.number, holder=holder.herd, herd=item.herd.herd))
+        if without_sale is not True:
+            raise InboxError(409, SALE_MISSING.format(number=rabbit.number, holder=holder.herd, herd=item.herd.herd))
+        detail["without_sale"] = rabbit.number
     item.duplicate_of = None
     if state == "dubblett":
         other = InboxItem.get_or_none(InboxItem.id == duplicate_of) if isinstance(duplicate_of, int) else None

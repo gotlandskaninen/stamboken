@@ -126,7 +126,8 @@ bort.
 och som postens besättning aldrig har haft, är ett köp. Posten blir inte `klar`, varken av sig själv eller
 med `…/lage`, förrän försäljningen till postens besättning är registrerad från intyget (`…/overlat`, eller
 `…/spara` med `sale`) eller en försäljningsbegäran från det har fått svar. `skrap` och `dubblett` går som
-förut. En kanin som har lämnat postens besättning är såld vidare, inte köpt, och håller inte posten.
+förut, och handläggaren kan välja "Klar utan försäljning" (`…/lage` med `without_sale`), till exempel när en
+begäran har dragits tillbaka för att köpet inte blev av. En kanin som har lämnat postens besättning är såld vidare, inte köpt, och håller inte posten.
 Ett avfärdat intyg håller den inte heller. `GET /api/v2/inkorg/{id}` ger `sale_missing`
 (`{"document": 31, "number": "G2-2501", "herd": "G2"}`, annars `null`) till den som arbetar i postens
 genbank, och knappen Klar visas inte då.
@@ -804,6 +805,7 @@ besättningen inte får väljas (se ovan).
 | `state` | `tagen`, `vantar_foralder`, `hos_genbanksansvarig`, `ofullstandig`, `dubblett`, `skrap`, eller `klar` för ett meddelande eller en post där inget dokument återstår |
 | `note` | text, högst 2000 tecken; krävs för `ofullstandig`, valfri annars; sparas i händelsen |
 | `duplicate_of` | krävs för `dubblett`: id för den andra posten |
+| `without_sale` | `true` med `klar`: "Klar utan försäljning", posten blir klar fast en köpt kanin saknar sin försäljning (#602). Händelsen `lage` får `without_sale` med kaninens nummer. Bara `true` räknas. |
 
 Reglerna står i [Lägen](#lägen). Vid `hos_genbanksansvarig` tas handläggaren bort och
 genbanksansvariga i postens genbank får notisen `lamnad`. Vid `ofullstandig` köas mejlet
@@ -1127,7 +1129,7 @@ byggs om.
     "Kaninen registreras som G1-2512 med pappersintyg 1234.",
     "En ny kull skapas, kull 1 år 2025 i G1: mor G1-1911, far G2-1711, född 2025-05-10. Parningsdatum blir 2025-04-09.",
     "Kullen har sedan 5 födda och 4 levande efter 6 veckor.",
-    "Efter Spara stannar du på intyget: gör kopian till kaninen, och registrera försäljningen om intyget visar en."
+    "Efter Spara visas fotot igen: dölj säljare och köpare och bekräfta maskningen, så läggs en kopia av intyget på kaninens sida. Visar intyget en försäljning registrerar du den också där."
   ],
   "refused": false
 }

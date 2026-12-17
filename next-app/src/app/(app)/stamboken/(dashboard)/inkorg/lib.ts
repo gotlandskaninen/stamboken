@@ -596,6 +596,7 @@ export type ItemAction =
   | "dubblett"
   | "skrap"
   | "klar"
+  | "klar_utan_forsaljning"
   | "oppna";
 
 export const ACTION_LABEL: Record<ItemAction, string> = {
@@ -609,6 +610,7 @@ export const ACTION_LABEL: Record<ItemAction, string> = {
   dubblett: "Dubblett",
   skrap: "Skräp",
   klar: "Klar",
+  klar_utan_forsaljning: "Klar utan försäljning",
   oppna: "Öppna igen",
 };
 
@@ -677,10 +679,10 @@ export function itemActions(
     mine &&
     HELD_STATES.includes(item.state) &&
     count !== undefined &&
-    count - done === 0 &&
-    !item.sale_missing // #602: not before the bought rabbit's sale
+    count - done === 0
   )
-    actions.push("klar");
+    // #602: a bought rabbit without its sale: Klar only as the handler's own decision
+    actions.push(item.sale_missing ? "klar_utan_forsaljning" : "klar");
   if (CLOSED_STATES.includes(item.state) && boss) actions.push("oppna");
   return actions;
 }

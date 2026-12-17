@@ -9,6 +9,7 @@ from datetime import date
 
 import utils.database as db
 import utils.inbox as inbox
+from blueprints.inbox import AFTER_SAVE_SOLD as COPY
 
 from tests.ht_helpers import ht_row
 from tests.test_inbox_provspara import TrialTest
@@ -80,7 +81,7 @@ class TestTheSaleComesWithTheRabbit(BuyerTest):
             plan[-2:],
             [
                 f"Försäljningen till G1 registreras med datum {SALE_DATE}.",
-                "Efter Spara stannar du på intyget: gör kopian till kaninen.",
+                COPY,
             ],
         )
         self.assertIsNone(self.rabbit())
@@ -158,6 +159,20 @@ class TestTheItemWaitsForTheSale(BuyerTest):
         saved = self.save(sale={"date": SALE_DATE})
         self.assertEqual(saved.status_code, 400, saved.get_json())
         self.assertIsNone(self.rabbit())
+
+    def test_klar_utan_forsaljning_closes_it_and_says_so(self):
+        self.save()
+        self.masked()
+        closed = self.post(f"/{self.queue_item.id}/lage", state="klar", without_sale=True)
+        self.assertEqual(closed.status_code, 200, closed.get_json())
+        item = db.InboxItem.get_by_id(self.queue_item.id)
+        self.assertEqual(item.state, "klar")
+        last = item.events.order_by(db.InboxEvent.id.desc()).first()
+        self.assertEqual((last.kind, last.detail), ("lage", {"from": "tagen", "to": "klar", "without_sale": NUMBER}))
+        self.assertEqual(self.rabbit().current_herd.herd, "G9001")  # nothing sold
+        # only a true true: a string is not the handler's choice
+        db.InboxItem.update(state="tagen", closed_at=None).where(db.InboxItem.id == item.id).execute()
+        self.assertEqual(self.post(f"/{item.id}/lage", state="klar", without_sale="ja").status_code, 409)
 
     def test_a_dismissed_document_does_not_wait(self):
         db.InboxDocument.update(done_at=inbox.now()).where(db.InboxDocument.id == self.document.id).execute()

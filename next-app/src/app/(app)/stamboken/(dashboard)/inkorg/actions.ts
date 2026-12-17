@@ -177,10 +177,11 @@ export async function changeState(
   id: number,
   state: string,
   env: Mode,
-  extra: { note?: string; duplicate_of?: number } = {},
+  extra: { note?: string; duplicate_of?: number; without_sale?: true } = {},
 ) {
   if (!isId(id) || !STATES.includes(state)) return refused("Okänt läge.");
   const body: Record<string, unknown> = { state };
+  if (extra.without_sale === true) body.without_sale = true;
   if (typeof extra.note === "string") body.note = extra.note;
   if (extra.duplicate_of !== undefined) {
     if (!isId(extra.duplicate_of))

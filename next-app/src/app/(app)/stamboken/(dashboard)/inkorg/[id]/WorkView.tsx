@@ -125,7 +125,7 @@ function eventText(e: InboxEvent): string {
   const d = (e.detail ?? {}) as Record<string, string>;
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
-    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.note ? ` (${d.note})` : ""}`;
+    return `${label}: ${STATE_LABEL[d.from as ItemState] ?? d.from} → ${STATE_LABEL[d.to as ItemState] ?? d.to}${d.without_sale ? `, utan försäljning av ${d.without_sale}` : ""}${d.note ? ` (${d.note})` : ""}`;
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
@@ -209,6 +209,7 @@ const ASK: Partial<Record<ItemAction, string>> = {
   ofullstandig: "Vad saknas?",
   dubblett: "Dubblett av ärende nummer",
   skrap: "",
+  klar_utan_forsaljning: "",
 };
 
 export function WorkView({
@@ -259,6 +260,10 @@ export function WorkView({
   // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
   const requesting = saving || (editable && !!item.waits_for_sales);
   const allActions = noRole ? [] : itemActions(item, user);
+  // #602: "Klar utan försäljning" was the handler's decision: the closed item does not ask for the sale again
+  const closedWithoutSale =
+    item.state === "klar" &&
+    !!item.events.filter((e) => e.kind === "lage").at(-1)?.detail?.without_sale;
   const rabbits = [
     ...new Set(
       item.documents.flatMap((d) => (d.individual ? [d.individual] : [])),
@@ -602,6 +607,8 @@ export function WorkView({
         return run(() =>
           changeState(id, "dubblett", mode, { duplicate_of: Number(answer) }),
         );
+      case "klar_utan_forsaljning":
+        return run(() => changeState(id, "klar", mode, { without_sale: true }));
       default:
         return run(() => changeState(id, action, mode));
     }
@@ -677,7 +684,8 @@ export function WorkView({
             <dd>{STATE_LABEL[item.state] ?? item.state}</dd>
             {item.sale_missing &&
               item.state !== "skrap" &&
-              item.state !== "dubblett" && (
+              item.state !== "dubblett" &&
+              !closedWithoutSale && (
                 // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
                 <dd className={styles.saleMissing}>
                   {item.sale_missing.number} står i {item.sale_missing.herd}.{" "}
@@ -804,7 +812,9 @@ export function WorkView({
                         </label>
                       ) : (
                         <p className={styles.muted}>
-                          Ärendet stängs utan att något sparas.
+                          {a === "klar_utan_forsaljning" && item.sale_missing
+                            ? `${item.sale_missing.number} står kvar i ${item.sale_missing.herd}. Ärendet blir klart utan att försäljningen till ${item.herd} registreras.`
+                            : "Ärendet stängs utan att något sparas."}
                         </p>
                       )}
                       <div className={styles.row}>

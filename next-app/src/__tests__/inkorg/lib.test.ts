@@ -235,9 +235,11 @@ describe("klar for an item without documents", () => {
     };
     const missing = { document: 1, number: "G9001-2511", herd: "G9001" };
     expect(itemActions(done, helper)).toContain("klar");
-    expect(
-      itemActions({ ...done, sale_missing: missing }, helper),
-    ).not.toContain("klar");
+    // only as the handler's own decision, with its own name
+    const waiting = itemActions({ ...done, sale_missing: missing }, helper);
+    expect(waiting).not.toContain("klar");
+    expect(waiting).toContain("klar_utan_forsaljning");
+    expect(itemActions(done, helper)).not.toContain("klar_utan_forsaljning");
     // Skräp and Dubblett are a decision that nothing was bought
     expect(itemActions({ ...done, sale_missing: missing }, helper)).toContain(
       "skrap",
