@@ -5,20 +5,27 @@ the note. One way in, POST /api/v2/individual/<id>/correction. The preview is th
 two never say different things; Spara sends the hash of the plan it showed (`expected`).
 """
 
+import contextlib
 import hashlib
 import json
 import logging
 import uuid
+from datetime import date, timedelta
 
-from peewee import OperationalError
+from peewee import IntegrityError, OperationalError
 from psycopg2.errors import LockNotAvailable
 
 from utils import number_assets
 from utils.certificate_lifecycle import CertState
-from utils.data_access import _visible
+from utils.data_access import MIN_DAYS_BETWEEN_LITTERS, _visible, update_breeding, validate_parent_roles
 from utils.database import DB_PROXY as DATABASE
 from utils.database import (
+    GENEBANK_MIXED_CODE,
     Breeding,
+    Bunny,
+    GenebankMixed,
+    Herd,
+    InboxDocument,
     Individual,
     IndividualCommand,
     IndividualFormerNumber,
@@ -28,11 +35,27 @@ from utils.database import (
     not_voided,
     set_audit_reason,
 )
+from utils.genebank_rule import genebank_refusal
 from utils.herd_tracking import HerdTrackingError, require_reason
-from utils.inbox import lock_item, registration_items
-from utils.individual_commands import EditDescription, IndividualRefused, certified, execute, state_for
+from utils.inbox import lock_item, note_registration_undone, registration_items
+from utils.individual_commands import (
+    MOVE_UNNUMBERED,
+    EditDescription,
+    IndividualRefused,
+    MoveToLitter,
+    RegisterLitter,
+    certified,
+    execute,
+    lock_mother_litters,
+    open_mating,
+    state_for,
+)
 from utils.individual_number_v2 import (
+    DEAD_FATES,
+    LITTER_SIZE6W_ABOVE_BORN,
+    NO_RELEASE,
     IndividualNumberConflict,
+    ReleasedRabbit,
     RosterActionError,
     _apply_changes,
     _certificates,
@@ -40,16 +63,22 @@ from utils.individual_number_v2 import (
     _get_litter_state,
     _held_elsewhere,
     _litter_position,
+    birth_litter_number,
+    check_litter_order,
     dealing_order,
+    default_position,
     litter_year,
     lock_herd_years,
+    new_litter_number,
     parse_number,
+    registration_blocked,
+    renumber_explanation,
     row_numbers,
     row_positions,
 )
 from utils.individual_policy import Role, allowed
 
-KINDS = ("place", "follow", "tattoo")
+KINDS = ("place", "follow", "tattoo", "litter", "parents")
 CORRECTED = "Kaninen är rättad av genbanksansvarig."
 FORBIDDEN = "Bara genbanksansvarig i kaninens genbank och administratören kan rätta kaninens nummer."
 CHANGED = "Kaninen eller kullen ändrades medan du höll på. Här är det som gäller nu. Kontrollera och spara igen."
@@ -66,8 +95,12 @@ class CorrectionGrant:
     """
     Role.CORRECTOR on a rabbit (individual_commands.Grant): for an admin, and for a manager of the rabbit's origin
     genebank, also when it is sold (#484 §4 Behörighet). Asked under the rabbit's lock; nobody else gets it, the
-    owner and the caretaker neither.
+    owner and the caretaker neither. `mark`: the command log rows get the correction's mark (CORRECTED); `reason`:
+    they get the correction's reason (#484 T5).
     """
+
+    def __init__(self, mark=False, reason=None):
+        self.mark, self.reason = mark, reason
 
     def roles(self, user, individual):
         corrects = user.is_admin or individual.origin_herd.genebank_id in (user.is_manager or [])
@@ -77,7 +110,12 @@ class CorrectionGrant:
         return frozenset()
 
     def record(self, ctx):
-        return None
+        C = IndividualCommand
+        changes = {C.after: C.after.concat({"correction": True})} if self.mark else {}
+        if self.reason:
+            changes[C.reason] = self.reason
+        if changes:
+            C.update(changes).where(C.request_id == ctx.request_id).execute()
 
 
 def _refuse(status, title, detail, **extra):
@@ -112,14 +150,15 @@ def _former_holder(litter_id, position, rabbit):
     }
 
 
-def places(litter, rabbit):
+def places(litter, rabbit, released=NO_RELEASE):
     """
     The litter's places 1–9 and what holds each (§3's table): the rabbit's own, a sibling's, a row of the kullista
     without a rabbit, a number a voided rabbit or one in another litter holds (blocked), a former place, or free.
+    `released`: a rabbit moving in, whose own number is no other's place.
     """
     herd = litter.breeding_herd_id.herd
-    state = _get_litter_state(herd, litter)
-    rows = {p for p in row_positions(litter, state).values() if p is not None}
+    state = _get_litter_state(herd, litter, released)
+    rows = {p for p in row_positions(litter, state, released).values() if p is not None}
     left = former_positions(litter.id)
     siblings = {}
     for kit in Individual.select().where(Individual.breeding == litter.id, not_voided()):
@@ -143,7 +182,7 @@ def places(litter, rabbit):
         else:
             place["kind"] = "free"
         found.append(place)
-    order = dealing_order(litter, state)
+    order = dealing_order(litter, state, released)
     return found, order
 
 
@@ -288,7 +327,7 @@ def _sibling_at(rabbit, position):
     return None
 
 
-def _log(user, change):
+def _log(user, change, reason=None):
     """One RenameIndividual row per rabbit, marked as a correction: Registreringen answers CORRECTED after it."""
     request_id = uuid.uuid4()
     for moved in change["individuals"]:
@@ -300,6 +339,7 @@ def _log(user, change):
             actor=user.id,
             before={"number": moved["old_number"]},
             after={"number": moved["new_number"], "correction": True},
+            reason=reason,
         )
 
 
@@ -332,9 +372,23 @@ def correct(user, individual_id, body, *, confirm):
     try:
         if kind == "tattoo":
             return _tattoo(user, individual_id, body, confirm)
+        if kind in ("litter", "parents"):
+            return _family_correction(user, individual_id, kind, position, body, confirm)
         return _number(user, individual_id, kind, position, body, confirm)
     except _Preview as preview:
         return preview.args[0]
+    except IndividualRefused as exc:  # the commands' own refusals: nothing is written
+        envelope = exc.envelope
+        if envelope.get("code") == GENEBANK_MIXED_CODE:
+            _refuse(409, "Conflict", envelope["message"], code=GENEBANK_MIXED_CODE)
+        _refuse(409, "refused", str(exc), **({"code": envelope["code"]} if "code" in envelope else {}))
+    except HerdTrackingError as exc:
+        _refuse(exc.status, exc.title, exc.detail)
+    except GenebankMixed as exc:
+        _refuse(409, "Conflict", str(exc), code=GENEBANK_MIXED_CODE)
+    except IntegrityError as exc:  # a litter written meanwhile with the same parents and date, or number
+        logging.warning("Correction of %s refused: %s", individual_id, exc)
+        _refuse(409, "changed", CHANGED)
     except number_assets.AssetMoveError:
         logging.exception("Correction of %s rolled back: a certificate/photo could not be staged", individual_id)
         _refuse(503, "Service Unavailable", ASSETS_NOT_MOVED)
@@ -447,3 +501,448 @@ def corrected_since(individual_id, post_id):
         )
         .exists()
     )
+
+
+# --- Fel kull and Hela kullen (#484 step 5) ---------------------------------------------------------------------
+
+PARENT_UNKNOWN = {"mother": "Välj mor i listan.", "father": "Välj far i listan."}
+NO_DATE = "Skriv födelsedatum som ÅÅÅÅ-MM-DD."
+FUTURE = "Datumet ligger i framtiden."
+ALREADY_THERE = "{name} ligger redan i den kullen."
+OTHER_HERD = (
+    "Kullen finns i besättning {herd}, men kaninen är född i {own}. Det är ett byte av ursprungsbesättning, som "
+    "inte görs här."
+)
+BOTH_PARENTS = "Kullen finns inte i Stamboken. Välj både mor och far, så skapas den."
+NEAR_SAME = "Samma föräldrar har en kull född {date}. Det är troligen den kullen: två kullar så nära varandra går inte."
+NEAR_OTHER = (
+    "Modern har en annan kull född {date}, med {father} som far. Två kullar så nära varandra går inte. Gäller felet "
+    "hela den kullen? Rätta den då med Hela kullen har fel uppgifter, från en av kaninerna i den."
+)
+CHOOSE = "Flera kullar har de föräldrarna och det datumet. Välj en av dem."
+NO_SIZE = "Skriv hur många ungar som föddes."
+NO_SIZE6W = "Kullen saknar antal vid 6 veckor. Skriv hur många som levde vid 6 veckor."
+NOTHING_CHANGED = "Inget är ändrat än. Ändra mor, far eller datum."
+TWIN = (
+    "Kull {number} har redan de föräldrarna och det datumet. Är det samma kull? Flytta då kaninerna dit en i taget, "
+    "med Kaninen ligger i fel kull."
+)
+LEFT_EMPTY = (
+    "Kullen som kaninen lämnar, född {date}, har inga kaniner kvar. Skapades den av misstag kan du ta bort den under "
+    "Kullar och parningar."
+)
+
+
+def _person(rabbit):
+    return {"id": rabbit.id, "number": rabbit.number, "name": rabbit.name} if rabbit is not None else None
+
+
+def _about(litter):
+    if litter is None:
+        return None
+    born = litter.birth_date
+    return {
+        "id": litter.id,
+        "herd": litter.breeding_herd_id.herd,
+        "litter_number": litter.litter_number,
+        "birth_date": born.isoformat() if born else None,
+        "year": born.year if born else None,
+    }
+
+
+def _count(body, key, message, *, low=1, high=None):
+    value = body.get(key)
+    if value is None:
+        return None
+    if type(value) is not int or value < low or (high is not None and value > high):
+        _refuse(400, "Bad Request", message, field=key)
+    return value
+
+
+def _family(body, litter, herd):
+    """
+    Mother, father and birth date as the body names them, parents by id (null: unknown); a key left out is the
+    rabbit's litter's own. The parents are read and checked: not voided, not of the other genebank, of their sex.
+    """
+    family = {}
+    for role in ("mother", "father"):
+        value = body[role] if role in body else (getattr(litter, f"{role}_id") if litter else None)
+        if value is not None and type(value) is not int:
+            _refuse(400, "Bad Request", PARENT_UNKNOWN[role], field=role)
+        row = Individual.get_or_none(Individual.id == value) if value is not None else None
+        if value is not None and (row is None or row.voided):
+            _refuse(422, "Unprocessable Entity", PARENT_UNKNOWN[role], field=role)
+        family[role] = row
+    born = body.get("birth_date", litter.birth_date.isoformat() if litter and litter.birth_date else None)
+    try:
+        family["birth_date"] = date.fromisoformat(born) if isinstance(born, str) else None
+    except ValueError:
+        family["birth_date"] = None
+    if family["birth_date"] is None:
+        _refuse(400, "Bad Request", NO_DATE, field="birth_date")
+    if family["birth_date"] > date.today():
+        _refuse(400, "Bad Request", FUTURE, field="birth_date")
+    if text := genebank_refusal(herd, family["mother"], family["father"]):
+        _refuse(409, "Conflict", text, code=GENEBANK_MIXED_CODE)
+    if errors := validate_parent_roles(family["mother"], family["father"]):
+        _refuse(422, "Unprocessable Entity", errors[0])
+    return family
+
+
+def _ids(family):
+    return tuple(getattr(family[role], "id", None) for role in ("mother", "father"))
+
+
+def _same(family):
+    mother, father = _ids(family)
+
+    def named(field, value):
+        return field == value if value is not None else field.is_null()
+
+    return (
+        named(Breeding.mother, mother) & named(Breeding.father, father) & (Breeding.birth_date == family["birth_date"])
+    )
+
+
+def _find(rabbit, family, chosen):
+    """
+    Hitta kullen (§4), in the rabbit's origin herd: ("existing", litter), ("mating", the open mating that gets the
+    birth), ("new", None), or ("choose", litters) when more than one fits and none is chosen. Refuses the litter the
+    rabbit is in, one in another herd, a litter that needs both parents, and a mother's other litter too close.
+    """
+    herd = rabbit.origin_herd
+    found = list(Breeding.select().where(_same(family), Breeding.breeding_herd_id == herd).order_by(Breeding.id))
+    if len(found) > 1:
+        if (pick := next((litter for litter in found if litter.id == chosen), None)) is None:
+            return "choose", found
+        found = [pick]
+    if found:
+        if found[0].id == rabbit.breeding_id:
+            _refuse(409, "same_litter", ALREADY_THERE.format(name=_label(rabbit)))
+        return "existing", found[0]
+    others = Breeding.select().join(Herd, on=(Breeding.breeding_herd_id == Herd.id))
+    elsewhere = others.where(_same(family), Herd.genebank == herd.genebank_id).first()
+    if elsewhere is not None:
+        _refuse(409, "other_herd", OTHER_HERD.format(herd=elsewhere.breeding_herd_id.herd, own=herd.herd))
+    mother, father = _ids(family)
+    if mother is None or father is None:
+        _refuse(409, "parents_needed", BOTH_PARENTS)
+    born, window = family["birth_date"], timedelta(days=MIN_DAYS_BETWEEN_LITTERS - 1)
+    close = Breeding.select().where(
+        (Breeding.mother == mother) & Breeding.birth_date.between(born - window, born + window)
+    )
+    if (near := min(close, key=lambda litter: abs((litter.birth_date - born).days), default=None)) is not None:
+        day = near.birth_date.isoformat()
+        if near.father_id == father:
+            _refuse(409, "near_litter", NEAR_SAME.format(date=day), use_date=day)
+        named = near.father.number if near.father_id else "okänd"
+        _refuse(409, "near_other_father", NEAR_OTHER.format(date=day, father=named), litter=_about(near))
+    mating = open_mating(herd, mother, father, born)
+    return ("mating", mating) if mating is not None else ("new", None)
+
+
+def _renumber_needed(user, herd, how, target, family, size):
+    """§4 punkt 5: the litter needs a number that is taken; explained as Numrera om would change it, nothing written."""
+    born = family["birth_date"]
+    if how == "existing":
+        if target.litter_number is not None or not registration_blocked(herd.herd, born.year, target):
+            return
+    elif check_litter_order(herd, born.year, allow_gaps=True)["consistent"] and (
+        birth_litter_number(herd, born, lock=False, mating=target) is not None
+    ):
+        return
+    mother, father = _ids(family)
+    explanation = renumber_explanation(
+        user,
+        herd,
+        born,
+        litter=target if how == "existing" else None,
+        mating=target if how == "mating" else None,
+        mother_id=mother,
+        father_id=father,
+        size=size,
+    )
+    _refuse(409, "renumber_needed", explanation["title"], explanation=explanation)
+
+
+def _family_correction(user, individual_id, kind, position, body, confirm):
+    """
+    Fel kull (`litter`): the rabbit to the litter its mother, father and birth date name, found, given to the open
+    mating or created, with a place there. Hela kullen (`parents`): the rabbit's litter gets that mother, father and
+    birth date. Lock order (§4): the inbox items, the mothers' litters, the herds' years and the litter rows, then
+    the rabbits; the plan is read again under them and saved only as it was shown (`expected`).
+    """
+    with DATABASE.atomic():
+        if not confirm:  # a preview never waits long behind another write
+            DATABASE.execute_sql("SET LOCAL lock_timeout = '2s'")
+        seen = Individual.get_or_none(Individual.id == individual_id)
+        if seen is None or seen.voided or seen.current_herd is None:  # held nowhere known: not seen (_visible)
+            _refuse(404, "Not Found", "Kaninen finns inte.")
+        if not _may_correct(user, seen):  # before any lock; asked again under it
+            _refuse(403, "Forbidden", FORBIDDEN)
+        old = seen.breeding
+        if kind == "parents" and (old is None or old.birth_date is None):
+            _refuse(409, "no_litter", "Kaninen ligger inte i en född kull. Det rättas med Fel kull.")
+        family = _family(body, old, seen.origin_herd)
+        how, target = _find(seen, family, body.get("litter_id")) if kind == "litter" else ("whole", old)
+        kits = [k.id for k in Individual.select().where(Individual.breeding == old.id)] if kind == "parents" else []
+        rabbits = {seen.id, *kits}
+        for item_id in sorted(set().union(*(registration_items(i) for i in rabbits))):
+            lock_item(item_id)
+        new_parents = set(_ids(family)) - {None}
+        for mother_id in sorted({m for m in (old.mother_id if old else None, _ids(family)[0]) if m}):
+            lock_mother_litters(mother_id)
+        one = target if how in ("existing", "mating") else None  # "choose": nothing is written
+        rows = {litter.id for litter in (old, one) if litter is not None}
+        if family["mother"] is not None:
+            rows |= {family["mother"].breeding_id} - {None}  # RegisterLitter runs on her: her litter, then her
+        home = old.breeding_herd_id_id if kind == "parents" else seen.origin_herd_id  # where the litter will be
+        years = {(home, family["birth_date"].year)}
+        years |= {(litter.breeding_herd_id_id, litter_year(litter)) for litter in (old, one) if litter is not None}
+        lock_herd_years({y for y in years if y[1] is not None}, also=sorted(rows))
+        lock_individuals(rabbits | new_parents | ({old.mother_id, old.father_id} - {None} if old else set()))
+        rabbit, user = Individual.get_by_id(individual_id), User.get_by_id(user.id)
+        if rabbit.voided:
+            _refuse(404, "Not Found", "Kaninen finns inte.")
+        if not _may_correct(user, rabbit):
+            _refuse(403, "Forbidden", FORBIDDEN)
+        family = _family(body, rabbit.breeding, rabbit.origin_herd)  # the parents as they are now
+        moved = kind == "litter" and _find(rabbit, family, body.get("litter_id"))[1] != target
+        if rabbit.breeding_id != seen.breeding_id or moved:
+            _refuse(409, "changed", CHANGED)
+        if kind == "parents":
+            return _whole(user, rabbit, family, body, confirm)
+        return _move(user, rabbit, family, how, target, position, body, confirm)
+
+
+def _paper_checks(ids, user):
+    """A paper marked as checked shows the old parents now: the mark goes, as in #556 (_invalidate_paper_checks)."""
+    for kit_id in ids:
+        InboxDocument.update(verified_at=None, verified_by=None).where(
+            InboxDocument.individual == kit_id, InboxDocument.doc_type == "intyg"
+        ).execute()
+        note_registration_undone(kit_id, user, "kanin_rattad")
+
+
+def _run(confirm):
+    """The save, or in the preview the same writes with no file copied (number_assets' trial)."""
+    return contextlib.nullcontext() if confirm else number_assets.trial()
+
+
+def _guard():
+    """The genebank rule's deferred check now: the preview never reaches the commit (#484 §4)."""
+    DATABASE.execute_sql("SET CONSTRAINTS genebank_guard_ins, genebank_guard_upd IMMEDIATE")
+
+
+def _family_of(family):
+    return {
+        "mother": _person(family["mother"]),
+        "father": _person(family["father"]),
+        "birth_date": family["birth_date"].isoformat(),
+    }
+
+
+def _move(user, rabbit, family, how, target, position, body, confirm):
+    """Fel kull, under _family_correction's locks: the litter given its birth or created, then the place there."""
+    herd, old, born = rabbit.origin_herd, rabbit.breeding, family["birth_date"]
+    answer = {"kind": "litter", "rabbit": _person(rabbit), "litter": _about(old), "family": _family_of(family)}
+    answer["how"] = how
+    if how == "choose":
+        answer["litters"] = [
+            {
+                **_about(litter),
+                "kits": Individual.select().where(Individual.breeding == litter.id, not_voided()).count(),
+            }
+            for litter in target
+        ]
+        if confirm:
+            _refuse(422, "choose", CHOOSE, field="litter_id", answer=answer)
+        raise _Preview(answer)
+    if how == "existing" and target.litter_number is None and not_numbered_alone(target):
+        _refuse(409, "no_litter_number", MOVE_UNNUMBERED, litter=_about(target))
+    creating = how in ("new", "mating")
+    size = _count(body, "litter_size", NO_SIZE) if creating else None
+    size6w = _count(body, "litter_size6w", LITTER_SIZE6W_ABOVE_BORN, low=0, high=size or 9)
+    _renumber_needed(user, herd, how, target, family, size)
+    missing = ["litter_size"] if creating and size is None else []
+    if how == "existing" and target.litter_size6w is None and size6w is None:
+        missing.append("litter_size6w")
+    answer["target"] = {
+        "id": target.id if how == "existing" else None,
+        "litter_number": target.litter_number if how == "existing" else None,
+        "birth_date": born.isoformat(),
+        "litter_size": target.litter_size if how == "existing" else size,
+        "kits": Individual.select().where(Individual.breeding == target.id, not_voided()).count()
+        if how == "existing"
+        else 0,
+        "mating_date": target.breed_date.isoformat() if how == "mating" else None,
+    }
+    if missing:
+        answer["missing"] = missing
+        if confirm:
+            _refuse(422, "missing", NO_SIZE if creating and size is None else NO_SIZE6W, field=missing[0])
+        raise _Preview(answer)
+    needs_reason = rabbit.current_herd.id not in user.effective_herd_ids()
+    note = _reason(body.get("reason"), confirm and needs_reason)
+    set_audit_reason(note)
+    with _run(confirm):
+        if creating:
+            mother, father = family["mother"], family["father"]
+            mating = target.id if how == "mating" else None
+            command = RegisterLitter(father.id, born, size, size6w, herd.herd, born.year, mating)
+            execute(
+                user,
+                mother.id,
+                lambda ctx: [command],
+                lock_also=(father.id,),
+                target_breeding=mating,
+                litter_birth_date=born,
+                grant=CorrectionGrant(reason=note),
+            )
+            target = Breeding.get(
+                Breeding.mother == mother.id, Breeding.father == father.id, Breeding.birth_date == born
+            )
+        if target.litter_number is None:  # one that fits: _renumber_needed said so under the year's lock
+            number = new_litter_number(herd, born, lock=False, exclude=target.id)
+            Breeding.update(litter_number=number).where(Breeding.id == target.id).execute()
+        if how == "existing" and target.litter_size6w is None:  # the dialog asked for it (§4)
+            Breeding.update(litter_size6w=size6w, litter_size6w_preliminary=False).where(
+                Breeding.id == target.id
+            ).execute()
+        target = Breeding.get_by_id(target.id)
+        answer["target"]["litter_number"] = target.litter_number
+        released = ReleasedRabbit(id=rabbit.id)
+        found, order = places(target, rabbit, released)
+        state = _get_litter_state(herd.herd, target, released)
+        rows = {p: Bunny.get_by_id(b) for b, p in row_positions(target, state, released).items() if p is not None}
+        for place in found:
+            open_row = place["kind"] == "row" and rows[place["position"]].fate not in DEAD_FATES
+            place["choosable"] = place["kind"] in ("free", "former") or open_row
+        free = [p["position"] for p in found if p["choosable"]]
+        wanted = default_position(target, state, released)
+        answer["places"] = found
+        answer["suggested"] = wanted if wanted in free else next((p for p in order if p in free), None)
+        if position is None:
+            raise _Preview(answer)
+        place = next((p for p in found if p["position"] == position), None)
+        if place is None or not place["choosable"]:
+            _refuse(422, "place_not_choosable", _not_choosable(place, "follow"), field="position")
+        row = rows.get(position) if place["kind"] == "row" else None
+        others = Individual.select().where(Individual.breeding == old.id, Individual.id != rabbit.id, not_voided())
+        todo = _todo([rabbit], rabbit.origin_herd)
+        if old is not None and not others.exists():
+            todo.append(LEFT_EMPTY.format(date=old.birth_date.isoformat() if old.birth_date else "okänt"))
+        plan = {
+            "rabbit": {**_person(rabbit), "new_number": place["number"]},
+            "place": place,
+            "row": row is not None,
+            "parents": [getattr(family[role], "id", None) for role in ("mother", "father")],
+            "todo": todo,
+            "needs_reason": needs_reason,
+        }
+        plan["expected"] = _hash({**answer, **plan})
+        answer["plan"] = plan
+        if confirm and body.get("expected") != plan["expected"]:
+            _refuse(409, "changed", CHANGED, answer=answer)
+        if rabbit.number != place["number"]:  # the number of its new place first, then the litter (§4)
+            change = {
+                "breeding_id": old.id if old is not None else None,
+                "old_litter_number": None,
+                "new_litter_number": None,
+                "individuals": [
+                    {
+                        "individual_id": rabbit.id,
+                        "old_number": rabbit.number,
+                        "new_number": place["number"],
+                        "voided": False,
+                        "has_digital_certificate": rabbit.digital_certificate is not None,
+                        "has_paper_certificate": rabbit.certificate is not None,
+                    }
+                ],
+            }
+            try:
+                _check_number_conflicts([change])
+            except IndividualNumberConflict:
+                _refuse(409, "changed", CHANGED, answer=answer)
+            _apply_changes([change])
+            _log(user, change, note)
+        command = MoveToLitter(target.id, row.id if row is not None else None)
+        grant = CorrectionGrant(mark=True, reason=note)
+        execute(user, rabbit.id, lambda ctx: [command], target_breeding=target.id, grant=grant)
+        if old is None or _ids(family) != (old.mother_id, old.father_id):
+            _paper_checks([rabbit.id], user)
+        _guard()
+    if not confirm:
+        raise _Preview(answer)
+    return answer
+
+
+def not_numbered_alone(litter):
+    """A litter without a number that has registered rabbits: the kullista gives it one first (§4 MoveToLitter)."""
+    return Individual.select().where(Individual.breeding == litter.id, not_voided()).exists()
+
+
+def _whole(user, rabbit, family, body, confirm):
+    """
+    Hela kullen, under _family_correction's locks: the litter's mother, father and birth date through
+    update_breeding, with the parents by id (null: unknown). Its warnings for old dates are shown and the correction
+    saves; a new year gives the litter its next number there and every rabbit a new number, as the kullista does.
+    """
+    litter = rabbit.breeding
+    mother, father = _ids(family)
+    born = family["birth_date"]
+    if (mother, father, born) == (litter.mother_id, litter.father_id, litter.birth_date):
+        _refuse(409, "nothing_changed", NOTHING_CHANGED)
+    twin = Breeding.select().where(
+        _same(family), Breeding.id != litter.id, Breeding.breeding_herd_id == litter.breeding_herd_id
+    )
+    if (other := twin.first()) is not None:
+        _refuse(409, "twin", TWIN.format(number=other.litter_number or "utan nummer"))
+    kits = list(Individual.select().where(Individual.breeding == litter.id, not_voided()).order_by(Individual.id))
+    needs_reason = any(kit.current_herd.id not in user.effective_herd_ids() for kit in kits)
+    answer = {"kind": "parents", "rabbit": _person(rabbit), "litter": _about(litter), "family": _family_of(family)}
+    note = _reason(body.get("reason"), confirm and needs_reason)
+    set_audit_reason(note)
+    with _run(confirm):
+        form = {"id": litter.id, **({"birth_date": born.isoformat()} if born != litter.birth_date else {})}
+        if note:
+            form["reason"] = note
+        changed = {role: value for role, value in (("mother", mother), ("father", father))}
+        changed = {role: value for role, value in changed.items() if value != getattr(litter, f"{role}_id")}
+        result = update_breeding(form, user.uuid, check_birth_herd=True, parents=changed)
+        if result.get("status") == "error":
+            extra = {"code": result["code"]} if "code" in result else {}
+            _refuse(result.get("problem_status", 409), result.get("title", "refused"), result["message"], **extra)
+        after = {kit.id: Individual.get_by_id(kit.id).number for kit in kits}
+        plan = {
+            "kits": [{**_person(kit), "new_number": after[kit.id]} for kit in kits],
+            "litter_number": Breeding.get_by_id(litter.id).litter_number,
+            "parents": [mother, father],
+            "warnings": [str(w) for w in result.get("warnings", [])],
+            "todo": _todo(kits, litter.breeding_herd_id),
+            "needs_reason": needs_reason,
+        }
+        plan["expected"] = _hash({**answer, **plan})
+        answer["plan"] = plan
+        if confirm and body.get("expected") != plan["expected"]:
+            _refuse(409, "changed", CHANGED, answer=answer)
+        request_id = uuid.uuid4()
+        old = {"mother": litter.mother_id, "father": litter.father_id, "birth_date": litter.birth_date.isoformat()}
+        for kit in kits:  # Registreringen answers CORRECTED for every rabbit of the litter (§4)
+            IndividualCommand.create(
+                operation_id=uuid.uuid4(),
+                request_id=request_id,
+                command="CorrectLitter",
+                individual=kit.id,
+                actor=user.id,
+                before={**old, "number": kit.number},
+                after={"mother": mother, "father": father, "birth_date": born.isoformat(), "number": after[kit.id]}
+                | {"correction": True},
+                reason=note,
+            )
+        if changed:
+            _paper_checks([kit.id for kit in kits], user)
+        _guard()
+    if not confirm:
+        raise _Preview(answer)
+    return answer

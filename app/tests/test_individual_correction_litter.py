@@ -4,11 +4,16 @@ isort:skip_file
 """
 
 import os
+import tempfile
+import threading
 from datetime import date
+from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import utils.database as db  # noqa: E402
+from utils import individual_correction, number_assets  # noqa: E402
 from utils.data_access import NUMBER_BY_CORRECTION, PARENTS_BY_CORRECTION  # noqa: E402
 from utils.individual_commands import (  # noqa: E402
     MOVE_AFTER_DEATH,
@@ -19,9 +24,13 @@ from utils.individual_commands import (  # noqa: E402
     MoveToLitter,
     execute,
 )
+from utils.individual_correction import corrected_since  # noqa: E402
+from utils.individual_number_v2 import row_numbers  # noqa: E402
 
+from tests.database_test import _USE_POSTGRES  # noqa: E402
 from tests.ht_helpers import ht_row  # noqa: E402
-from tests.test_individual_correction import CorrectionTest  # noqa: E402
+from tests.test_individual_correction import REASON, CorrectionTest  # noqa: E402
+from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 
 
 def _audit_of(table, record_id, field):
@@ -207,3 +216,385 @@ class TestMoveToLitter(CorrectionTest):
         text = MOVE_AFTER_DEATH.format(born="20 juni 2025", death="1 juni 2025")
         self.assertEqual(response.get_json(), {"status": "error", "message": text})
         self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, self.source.id)
+
+
+class FamilyTest(CorrectionTest):
+    """A doe and a buck of G1's genebank, and the rabbit G1-2511 in kull 1 2025 of them (mother parents[0])."""
+
+    def setUp(self):
+        super().setUp()
+        db.Individual.update(sex="female").where(db.Individual.id == self.parents[0].id).execute()
+        db.Individual.update(sex="male").where(db.Individual.id == self.parents[1].id).execute()
+        self.doe = db.Individual.create(origin_herd=self.herds[0], number="G1-2011", sex="female")
+        ht_row("BIRTH", herd=self.herds[0], individual=self.doe, herd_tracking_date=date(2020, 2, 1))
+        self.buck = self.parents[1]
+        self.first = self._litter(date(2025, 5, 10), 1, mother=self.parents[0], father=self.buck)
+        self.rabbit = self._kit(self.first, "G1-2511")
+
+    def _family(self, mother, father, born, **body):
+        return {
+            "kind": "litter",
+            "mother": getattr(mother, "id", mother),
+            "father": getattr(father, "id", father),
+            "birth_date": born,
+            **body,
+        }
+
+    def _counts(self):
+        return (
+            db.Breeding.select().count(),
+            db.IndividualCommand.select().count(),
+            db.IndividualFormerNumber.select().count(),
+            sorted(db.Individual.select(db.Individual.id, db.Individual.number, db.Individual.breeding).tuples()),
+        )
+
+    def _refused(self, body, status, title, rabbit=None):
+        before = self._counts()
+        response = self._post(rabbit or self.rabbit, confirm=False, **body)
+        self.assertEqual((response.status_code, response.get_json().get("title")), (status, title), response.get_json())
+        self.assertEqual(self._counts(), before)
+        return response.get_json()
+
+
+class TestWrongLitter(FamilyTest):
+    """Fel kull: Hitta kullen (§4, T11) and the move (T12, T14)."""
+
+    def test_an_existing_litter_is_found_and_the_rabbit_moves_with_a_new_number(self):
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        body = self._family(self.doe, self.buck, "2025-06-20")
+        answer = self._preview(self.rabbit, **body)
+        self.assertEqual((answer["how"], answer["target"]["id"], answer["suggested"]), ("existing", target.id, 1))
+        self.assertEqual(answer["places"][0]["number"], "G1-2521")
+        plan = self._saved(self.rabbit, **body, position=1)["plan"]
+        self.assertEqual(plan["rabbit"]["new_number"], "G1-2521")
+        rabbit = db.Individual.get_by_id(self.rabbit.id)
+        self.assertEqual((rabbit.number, rabbit.breeding_id), ("G1-2521", target.id))
+        births = db.HerdTracking.select().where(
+            db.HerdTracking.individual == rabbit.id, db.HerdTracking.kind == "BIRTH", db.ht_not_voided()
+        )
+        self.assertEqual([b.herd_tracking_date for b in births], [date(2025, 6, 20)])
+        logged = db.IndividualCommand.select().where(db.IndividualCommand.individual == rabbit.id)
+        self.assertEqual(
+            sorted((c.command, c.after.get("correction")) for c in logged),
+            [
+                ("MoveToLitter", True),
+                ("RenameIndividual", True),
+            ],
+        )
+        self.assertTrue(corrected_since(rabbit.id, 0))
+        # the litter it left is kept, and the receipt says it is empty
+        self.assertTrue(db.Breeding.select().where(db.Breeding.id == self.first.id).exists())
+        self.assertIn("har inga kaniner kvar", plan["todo"][-1])
+
+    def test_a_mating_gets_the_birth_and_its_number(self):
+        self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.doe, father=self.buck, breed_date=date(2025, 7, 10)
+        )
+        body = self._family(self.doe, self.buck, "2025-08-10")
+        missing = self._preview(self.rabbit, **body)
+        self.assertEqual((missing["how"], missing["missing"]), ("mating", ["litter_size"]))
+        self._saved(self.rabbit, **body, litter_size=4, position=1)
+        litter = db.Breeding.get_by_id(mating.id)
+        self.assertEqual((litter.birth_date, litter.litter_number, litter.litter_size), (date(2025, 8, 10), 3, 4))
+        self.assertEqual(self._number(self.rabbit), "G1-2531")
+
+    def test_an_open_mating_with_a_litter_number_keeps_it(self):
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0],
+            mother=self.doe,
+            father=self.buck,
+            breed_date=date(2025, 7, 10),
+            litter_number=4,
+        )
+        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-08-10", litter_size=3), position=2)
+        litter = db.Breeding.get_by_id(mating.id)
+        self.assertEqual((litter.birth_date, litter.litter_number), (date(2025, 8, 10), 4))
+        self.assertEqual(self._number(self.rabbit), "G1-2542")
+
+    def test_a_new_litter_is_created_in_a_gap_and_as_the_first_of_a_year_without_renumbering(self):
+        self._litter(date(2025, 8, 20), 3, mother=self.parents[0], father=self.buck)  # 1 and 3: 2 is free
+        body = self._family(self.doe, self.buck, "2025-06-20", litter_size=3)
+        self._saved(self.rabbit, **body, position=2)
+        created = db.Breeding.get(db.Breeding.mother == self.doe.id, db.Breeding.birth_date == date(2025, 6, 20))
+        self.assertEqual((created.litter_number, created.litter_size6w_preliminary), (2, True))
+        self.assertEqual(self._number(self.rabbit), "G1-2522")
+        # a year whose first litter is number 2: one born before it is litter 1
+        later = self._kit(self._litter(date(2026, 5, 10), 2, mother=self.parents[0], father=self.buck), "G1-2621")
+        self._saved(later, **self._family(self.doe, self.buck, "2026-03-01", litter_size=2), position=1)
+        self.assertEqual(self._number(later), "G1-2611")
+
+    def test_a_number_that_is_taken_gives_the_renumber_and_writes_nothing(self):
+        """Punkt 5: förklaringen med samma lista som Numrera om, och inget sparat."""
+        self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        self._kit(self.first, "G1-2512")
+        body = self._family(self.doe, self.buck, "2025-05-20", litter_size=3)
+        explanation = self._refused(body, 409, "renumber_needed")["explanation"]
+        self.assertEqual(explanation["title"], "Kullen ska ha nummer 2, och kullarna efter den får nya nummer")
+        self.assertEqual(
+            [(c["current_litter_number"], c["suggested_litter_number"]) for c in explanation["litters"]], [(2, 3)]
+        )
+        self.assertEqual(explanation["link"]["mother"], self.doe.id)
+
+    def test_a_mothers_other_litter_too_close_is_refused_and_day_26_is_not(self):
+        near = self._litter(date(2025, 7, 1), 2, mother=self.doe, father=self.buck)
+        same = self._refused(self._family(self.doe, self.buck, "2025-07-26", litter_size=2), 409, "near_litter")
+        self.assertEqual(same["use_date"], "2025-07-01")
+        other = self._refused(
+            self._family(self.doe, self.individuals[0], "2025-06-06", litter_size=2), 409, "near_other_father"
+        )
+        self.assertEqual(other["litter"]["id"], near.id)
+        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-07-27", litter_size=2), position=1)
+        self.assertEqual(self._number(self.rabbit), "G1-2531")
+
+    def test_a_sold_mother_is_found_where_she_stood_on_the_birth_date_and_one_bought_after_is_refused(self):
+        ht_row("TRANSFER", herd=self.herds[1], individual=self.doe, herd_tracking_date=date(2025, 9, 1))
+        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-08-01", litter_size=2), position=1)
+        self.assertEqual(self._number(self.rabbit), "G1-2521")
+        bought = db.Individual.create(origin_herd=self.herds[1], number="G2-2019", sex="female")
+        ht_row("BIRTH", herd=self.herds[1], individual=bought, herd_tracking_date=date(2020, 2, 1))
+        ht_row("TRANSFER", herd=self.herds[0], individual=bought, herd_tracking_date=date(2025, 9, 1))
+        refused = self._refused(self._family(bought, self.buck, "2025-08-01", litter_size=2), 409, "refused")
+        self.assertIn("Modern stod inte i G1", refused["detail"])
+
+    def test_an_unknown_mother_with_two_litters_asks_which(self):
+        litters = [self._litter(date(2025, 7, 1), n, father=self.buck) for n in (2, 3)]
+        body = self._family(None, self.buck, "2025-07-01")
+        answer = self._preview(self.rabbit, **body)
+        found = [litter["id"] for litter in answer["litters"]]
+        self.assertEqual((answer["how"], found), ("choose", [litter.id for litter in litters]))
+        self._saved(self.rabbit, **body, litter_id=litters[1].id, position=1)
+        self.assertEqual(self._number(self.rabbit), "G1-2531")
+
+    def test_the_litter_in_another_herd_is_a_change_of_origin_and_refused(self):
+        db.Breeding.create(
+            breeding_herd_id=self.herds[1],
+            birth_date=date(2025, 7, 1),
+            litter_number=1,
+            mother=self.doe,
+            father=self.buck,
+        )
+        refused = self._refused(self._family(self.doe, self.buck, "2025-07-01"), 409, "other_herd")
+        self.assertIn("besättning G2", refused["detail"])
+
+    def test_the_litter_it_is_in_is_refused(self):
+        self._refused(self._family(self.parents[0], self.buck, "2025-05-10"), 409, "same_litter")
+
+    def test_a_reason_is_needed_for_a_rabbit_in_another_herd_and_is_on_every_row(self):
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        body = self._family(self.doe, self.buck, "2025-06-20", position=1)
+        plan = self._preview(self.rabbit, **body)["plan"]
+        self.assertTrue(plan["needs_reason"])
+        missing = self._post(self.rabbit, confirm=True, expected=plan["expected"], **body)
+        self.assertEqual((missing.status_code, missing.get_json()["field"]), (400, "reason"))
+        start = db.DATABASE.execute_sql("SELECT coalesce(max(id), 0) FROM audit_log").fetchone()[0]
+        self._saved(self.rabbit, **body)
+        reasons = db.DATABASE.execute_sql("SELECT DISTINCT reason FROM audit_log WHERE id > %s", (start,)).fetchall()
+        self.assertEqual(reasons, [(REASON,)])
+        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).breeding_id, target.id)
+        logged = db.IndividualCommand.select().where(db.IndividualCommand.individual == self.rabbit.id)
+        self.assertEqual({c.reason for c in logged}, {REASON})
+
+    def test_the_preview_is_the_save_rolled_back_for_each_way_to_the_litter(self):
+        """T14: provets expected går att spara, också när kullen skapas; provet lämnar inget och kopierar inget."""
+        self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.doe, father=self.buck, breed_date=date(2025, 7, 10)
+        )
+        cases = [
+            self._family(self.doe, self.buck, "2025-06-20", position=3),
+            self._family(self.doe, self.buck, "2025-08-10", litter_size=4, position=2),
+            self._family(self.parents[0], self.individuals[0], "2025-10-01", litter_size=2, position=1),
+        ]
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"UPLOAD_FOLDER": folder}):
+            Path(folder, "kaniner").mkdir()
+            for body in cases:
+                Path(folder, "kaniner", f"{self._number(self.rabbit)}.jpg").write_bytes(b"photo")
+                before = self._counts()
+                with mock.patch.object(number_assets.shutil, "copyfile") as copyfile:
+                    plan = self._preview(self.rabbit, **body)["plan"]
+                    self.assertEqual(copyfile.call_count, 0, body)
+                self.assertEqual(self._counts(), before, body)
+                saved = self._post(self.rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+                self.assertEqual(saved.status_code, 200, (body, saved.get_json()))
+                self.assertEqual(self._number(self.rabbit), plan["rabbit"]["new_number"])
+
+    def test_over_the_new_year_the_middle_number_may_be_taken(self):
+        """T12: G1-2511 till 2026; G1-2611 bärs av en annan kanin."""
+        self._kit(self._litter(date(2026, 3, 1), 1, mother=self.parents[0], father=self.buck), "G1-2611")
+        target = self._litter(date(2026, 6, 1), 2, mother=self.doe, father=self.buck)
+        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2026-06-01"), position=1)
+        rabbit = db.Individual.get_by_id(self.rabbit.id)
+        self.assertEqual((rabbit.number, rabbit.breeding_id), ("G1-2621", target.id))
+
+    def test_the_row_it_leaves_keeps_its_number_and_the_open_rows_too(self):
+        """T12: kaninen tar en öppen rad; raden den lämnar är öppen och har kvar sitt nummer."""
+        self.first.litter_size = 4
+        self.first.save()
+        db.Bunny.create(breeding=self.first, slot_order=1, individual=self.rabbit, fate="registered")
+        db.Bunny.create(breeding=self.first, slot_order=2)
+        target = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Bunny.create(breeding=target, slot_order=1, fate="died")
+        taken = db.Bunny.create(breeding=target, slot_order=2)
+        before = sorted(row_numbers(self.first).values())
+        answer = self._preview(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"))
+        kinds = {p["position"]: (p["kind"], p["choosable"]) for p in answer["places"]}
+        self.assertEqual((kinds[1], kinds[2]), (("row", False), ("row", True)))
+        self.assertEqual(answer["suggested"], 2)
+        self._saved(self.rabbit, **self._family(self.doe, self.buck, "2025-06-20"), position=2)
+        self.assertEqual(db.Bunny.get_by_id(taken.id).individual_id, self.rabbit.id)
+        self.assertEqual(self._number(self.rabbit), "G1-2522")
+        self.assertEqual(sorted(row_numbers(db.Breeding.get_by_id(self.first.id)).values()), ["G1-2511", *before])
+
+    def test_a_rabbit_bearing_another_litters_number_leaves_its_open_rows_their_numbers(self):
+        """T12: kaninen bär ett nummer i kull 2; när den flyttar behåller kull 2:s öppna rader sina nummer."""
+        second = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        db.Bunny.create(breeding=second, slot_order=1)
+        moved = self._kit(self.first, "G1-2523")  # in kull 1 with a number of kull 2's place 3
+        before = row_numbers(second)
+        third = self._litter(date(2025, 9, 1), 3, mother=self.parents[0], father=self.individuals[0])
+        self._saved(moved, **self._family(self.parents[0], self.individuals[0], "2025-09-01"), position=1)
+        self.assertEqual(db.Individual.get_by_id(moved.id).breeding_id, third.id)
+        self.assertEqual(row_numbers(db.Breeding.get_by_id(second.id)), before)
+
+
+class TestWholeLitter(FamilyTest):
+    """Hela kullen: mor, far och datum för hela kullen (§4 Hela kullen, T22)."""
+
+    def setUp(self):
+        super().setUp()
+        self.sibling = self._kit(self.first, "G1-2512")
+
+    def _whole(self, **body):
+        return {"kind": "parents", **body}
+
+    def test_another_mother_for_the_whole_litter_keeps_the_numbers_and_marks_every_rabbit(self):
+        self._saved(self.rabbit, **self._whole(mother=self.doe.id))
+        litter = db.Breeding.get_by_id(self.first.id)
+        self.assertEqual((litter.mother_id, litter.father_id), (self.doe.id, self.buck.id))
+        self.assertEqual((self._number(self.rabbit), self._number(self.sibling)), ("G1-2511", "G1-2512"))
+        for kit in (self.rabbit, self.sibling):
+            self.assertTrue(corrected_since(kit.id, 0), kit.number)
+            (row,) = db.IndividualCommand.select().where(db.IndividualCommand.individual == kit.id)
+            self.assertEqual((row.command, row.reason, row.after["mother"]), ("CorrectLitter", REASON, self.doe.id))
+
+    def test_null_makes_a_known_father_unknown_and_the_old_app_still_answers_unknown_father(self):
+        """T22: null i den interna parametern gör fadern okänd; gamla appens PATCH /api/breeding svarar som förut."""
+        client = self._client("admin")
+        legacy = client.patch("/api/breeding", json={"id": self.first.id, "father": None})
+        self.assertEqual(legacy.get_json(), {"status": "error", "message": "Unknown father"})
+        self._saved(self.rabbit, **self._whole(father=None))
+        self.assertIsNone(db.Breeding.get_by_id(self.first.id).father_id)
+
+    def test_a_new_date_in_another_year_gives_the_litter_its_next_number_there(self):
+        self._litter(date(2026, 3, 1), 1, mother=self.doe, father=self.individuals[0])
+        plan = self._saved(self.rabbit, **self._whole(birth_date="2026-05-10"))["plan"]
+        self.assertEqual(plan["litter_number"], 2)
+        self.assertEqual([k["new_number"] for k in plan["kits"]], ["G1-2621", "G1-2622"])
+        self.assertEqual((self._number(self.rabbit), self._number(self.sibling)), ("G1-2621", "G1-2622"))
+
+    def test_a_twin_litter_nothing_changed_and_the_other_genebank_are_refused(self):
+        self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        twin = self._refused(self._whole(mother=self.doe.id, birth_date="2025-06-20"), 409, "twin")
+        self.assertIn("Kull 2 har redan de föräldrarna och det datumet", twin["detail"])
+        self._refused(self._whole(), 409, "nothing_changed")
+        other = db.Individual.create(origin_herd=self.herds[2], number="M3-2011", sex="female")
+        self.assertEqual(self._refused(self._whole(mother=other.id), 409, "Conflict")["code"], db.GENEBANK_MIXED_CODE)
+
+    def test_a_reason_is_needed_when_a_rabbit_stands_in_a_herd_the_corrector_does_not_hold(self):
+        plan = self._preview(self.rabbit, **self._whole(mother=self.doe.id))["plan"]
+        self.assertTrue(plan["needs_reason"])
+        body = self._whole(mother=self.doe.id, confirm=True, expected=plan["expected"])
+        missing = self._post(self.rabbit, **body)
+        self.assertEqual((missing.status_code, missing.get_json()["field"]), (400, "reason"))
+        self.assertEqual(db.Breeding.get_by_id(self.first.id).mother_id, self.parents[0].id)
+
+    def test_the_preview_writes_nothing(self):
+        before = self._counts()
+        self._preview(self.rabbit, **self._whole(mother=self.doe.id, birth_date="2026-05-10"))
+        self.assertEqual(self._counts(), before)
+        self.assertEqual(db.Breeding.get_by_id(self.first.id).mother_id, self.parents[0].id)
+
+
+class TestConcurrentFamily(FamilyTest):
+    """T13: the correction holds a mother's litters; the other writer waits and reads the result."""
+
+    def setUp(self):
+        super().setUp()
+        if not _USE_POSTGRES:
+            self.skipTest("locks need PostgreSQL")
+
+    def _race(self, first, second):
+        """`first` (a correction) is held after its mothers' locks until `second` waits on one of them."""
+        holding, results = threading.Event(), {}
+        years = individual_correction.lock_herd_years
+
+        def hold(*args, **kwargs):
+            if threading.current_thread() is ahead and not holding.is_set():
+                holding.set()
+                self.assertTrue(until(lock_waiter, timeout=10), "the second writer never waited")
+            return years(*args, **kwargs)
+
+        def after():
+            self.assertTrue(holding.wait(10))
+            return second()
+
+        ahead = in_thread(results, "first", first)
+        with mock.patch.object(individual_correction, "lock_herd_years", side_effect=hold):
+            done = run_all(ahead, in_thread(results, "second", after))
+        self.assertTrue(done, "the writers hung")
+        return results["first"], results["second"]
+
+    def _correction(self, rabbit, body):
+        plan = self._preview(rabbit, **body)["plan"]
+
+        def save():
+            response = self._post(rabbit, confirm=True, expected=plan["expected"], reason=REASON, **body)
+            return response.status_code, response.get_json()
+
+        return save
+
+    def test_a_litter_created_by_the_correction_and_the_kullista_on_the_same_mother(self):
+        """The kullista gives a litter the doe as mother 4 days after the litter the correction creates: refused."""
+        other = db.Breeding.create(breeding_herd_id=self.herds[0], birth_date=date(2025, 8, 5), father=self.buck)
+        owner = self._client("owner")
+
+        def kullista():
+            response = owner.patch("/api/breeding", json={"id": other.id, "mother": self.doe.number})
+            return response.get_json()
+
+        body = self._family(self.doe, self.buck, "2025-08-01", litter_size=2, position=1)
+        corrected, listed = self._race(self._correction(self.rabbit, body), kullista)
+        self.assertEqual(corrected[0], 200, corrected)
+        self.assertIn("Honan har en kull som föddes 2025-08-01", listed.get("message", ""), listed)
+        self.assertIsNone(db.Breeding.get_by_id(other.id).mother_id)
+        self.assertEqual(self._number(self.rabbit), "G1-2521")
+
+    def test_two_litters_swap_mothers_without_a_deadlock(self):
+        second = self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
+        kit = self._kit(second, "G1-2521")
+        to_doe = self._correction(self.rabbit, {"kind": "parents", "mother": self.doe.id})
+        to_first = self._correction(kit, {"kind": "parents", "mother": self.parents[0].id})
+        one, two = self._race(to_doe, to_first)
+        self.assertEqual((one[0], two[0]), (200, 200), (one, two))
+        mothers = (db.Breeding.get_by_id(self.first.id).mother_id, db.Breeding.get_by_id(second.id).mother_id)
+        self.assertEqual(mothers, (self.doe.id, self.parents[0].id))
+
+    def test_a_parent_correction_and_ratta_registreringen_on_the_same_inbox_item(self):
+        """The correction takes the rabbit's inbox item first; Rätta registreringen waits and finds it corrected."""
+        rabbit = self._register(**self._body(birth_date="2025-09-01", paper_number="G1-2521"))
+        self.assertTrue(db.InboxItem.select().where(db.InboxItem.ref_id == rabbit.id).exists())
+        owner = self._client("owner")
+        shown = self._status(rabbit, owner).get_json()["values"]
+
+        def ratta():
+            body = {"shown": shown, "values": {**shown, "sex": "male"}}
+            response = owner.post(f"/api/v2/individual/{rabbit.id}/correct-registration", json=body)
+            return response.status_code, response.get_json()
+
+        corrected, registration = self._race(
+            self._correction(rabbit, {"kind": "parents", "mother": self.doe.id}), ratta
+        )
+        self.assertEqual(corrected[0], 200, corrected)
+        self.assertEqual((registration[0], registration[1]["title"]), (409, "corrected"), registration)
+        self.assertEqual(db.Individual.get_by_id(rabbit.id).breeding.mother_id, self.doe.id)

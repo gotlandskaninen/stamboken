@@ -3836,7 +3836,9 @@ def reason_problem(message):
 
 
 @number_assets.finishing
-def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_reason=False, parents_by_correction=False):
+def update_breeding(
+    form, user_uuid, *, check_birth_herd=False, require_date_reason=False, parents_by_correction=False, parents=None
+):
     """
     Updates a breeding event with the information in `form` (if the
     given `user` has sufficient permissions).
@@ -3860,6 +3862,8 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_rea
     reason from anyone who is neither owner nor caretaker of the litter's herd (#484).
     `parents_by_correction` (the v2 route only): a changed mother or father on a litter with registered rabbits is
     refused and pointed to the correction (#484 §6); an echoed parent passes.
+    `parents` (the correction's Hela kullen only, #484 §4): {"mother" | "father": id or None} instead of the form's
+    numbers, where None makes a known parent unknown and a role left out stays as it is.
 
     The response will be on the format:
     JSON:  {
@@ -3901,13 +3905,18 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_rea
     # Check if the parents are valid
     # An unknown parent echoed back as null is no change: the litter keeps it unknown (S7, #484).
     old_mother = breeding.mother.number if breeding.mother_id is not None else None
-    if "mother" in form and form["mother"] != old_mother:
+    if parents is not None:  # by id, None for unknown
+        for role, wanted in parents.items():
+            if wanted != getattr(breeding, f"{role}_id"):
+                changes[role] = Individual.get_or_none(Individual.id == wanted) if wanted is not None else None
+                errors += [f"Unknown {role}"] if wanted is not None and changes[role] is None else []
+    elif "mother" in form and form["mother"] != old_mother:
         try:
             changes["mother"] = Individual.get(Individual.number == form["mother"])
         except DoesNotExist:
             errors += ["Unknown mother"]
     old_father = breeding.father.number if breeding.father_id is not None else None
-    if "father" in form and form["father"] != old_father:
+    if parents is None and "father" in form and form["father"] != old_father:
         try:
             changes["father"] = Individual.get(Individual.number == form["father"])
         except DoesNotExist:
@@ -4051,7 +4060,7 @@ def update_breeding(form, user_uuid, *, check_birth_herd=False, require_date_rea
             stored_parents = [p for p in (stored.mother_id, stored.father_id) if p is not None]
             locked += stored_parents
             if parents_changed:
-                locked += [changes[role].id for role in ("mother", "father") if role in changes]
+                locked += [changes[role].id for role in ("mother", "father") if changes.get(role) is not None]
             lock_individuals(locked)
             # This request's changes go onto the locked row; everything else stays as committed.
             for field, value in changes.items():

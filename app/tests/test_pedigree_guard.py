@@ -135,8 +135,11 @@ class TestPedigreeGuard(PedigreeFixture, DatabaseTest):
         # updated_at/litter_number), individual_number_v2.py (Breeding.update of litter_number),
         # pedigree_guard.py (a read-only join in the ancestor query), cli/breeding.py (a read-only
         # join in check-collisions), registration_undo.py (releasing a rabbit only removes its
-        # parentage, a litter gets back dates and counts, and a rabbit that is a parent is refused).
+        # parentage, a litter gets back dates and counts, and a rabbit that is a parent is refused),
+        # individual_correction.py (Breeding.update of litter_number and litter_size6w; its parentage writes go
+        # through update_breeding and MoveToLitter, #484 step 5).
         allowed = {
+            "individual_correction.py",
             "data_access.py",
             "individual_commands.py",
             "database.py",
