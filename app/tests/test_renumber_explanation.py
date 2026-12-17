@@ -4,6 +4,7 @@ isort:skip_file
 """
 
 import os
+import threading
 from datetime import date
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
@@ -11,9 +12,13 @@ os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), 
 import utils.data_access as da  # noqa: E402
 import utils.database as db  # noqa: E402
 from utils.arsrapport import HELP_LIMIT  # noqa: E402
-from utils.individual_number_v2 import renumber_litters  # noqa: E402
+from utils.individual_number_v2 import (
+    lock_herd_years,  # noqa: E402
+    renumber_litters,  # noqa: E402
+)
 
 from tests.ht_helpers import ht_row  # noqa: E402
+from tests.test_purchase_notice import in_thread, run_all, until  # noqa: E402
 from tests.test_registration_undo_api import UndoTest  # noqa: E402
 
 URL = "/api/v2/breeding/renumber-explanation"
@@ -164,6 +169,60 @@ class TestExplanation(ExplanationTest):
         da.register_user("annan", "pass")
         refused = self._client("annan").get(URL, query_string={"herd": "G1", "birth_date": "2025-04-12"})
         self.assertEqual(refused.status_code, 403)
+
+    def test_a_born_litter_named_by_its_parents_is_explained_as_itself(self):
+        """Granskning: kullen finns redan (mor, far, datum); den skapas inte en gång till (500)."""
+        born = self._litter(date(2025, 4, 12), None, mother=self.mother, father=self.father)
+        by_id = self._explain(breeding_id=born.id)
+        by_parents = self._explain(mother=self.mother.id, father=self.father.id, litter_size=4)
+        self.assertEqual(by_parents, by_id)
+        self.assertEqual(by_parents["link"], {"herd": "G1", "year": 2025, "renumber": True})
+        born.breeding_herd_id = self.herds[1]  # the parents' litter in another herd: not this herd's to explain
+        born.save()
+        query = {"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id, "father": self.father.id}
+        self.assertEqual(self.manager_client.get(URL, query_string=query).status_code, 404)
+
+    def test_a_litter_already_numbered_lists_its_own_registered_rabbits(self):
+        """Granskning (Codex): två kullar i oordning, den enda registrerade kaninen i den valda kullen."""
+        db.Individual.update(voided=True).where(db.Individual.id == self.kits[1].id).execute()
+        self.first.birth_date = date(2025, 6, 1)  # kull 1 born after kull 2
+        self.first.save()
+        answer = self._explain(self.client, breeding_id=self.later.id, birth_date="2025-05-10")
+        moved = [(r["number"], r["new_number"]) for c in answer["litters"] for r in c["rabbits"]]
+        self.assertEqual(moved, [("G1-2521", "G1-2511")])
+        self.assertEqual(answer["summary"], "Numren ändras på 1 registrerad kanin i 1 kull.")
+        self.assertEqual(answer["may_renumber"], False)  # the owner: a registered rabbit moves
+
+    def test_the_title_never_says_none(self):
+        """Granskning: en kull utan nummer som Numrera om inte numrerar (den har kaniner) i ett år i oordning."""
+        unnumbered = self._litter(date(2025, 4, 12), None, mother=self.mother, father=self.father)
+        db.Individual.create(origin_herd=self.herds[0], breeding=unnumbered, number="G1-2541")
+        self.first.birth_date = date(2025, 6, 1)
+        self.first.save()
+        answer = self._explain(breeding_id=unnumbered.id)
+        self.assertNotIn("None", answer["title"])
+
+    def test_a_birth_being_saved_makes_the_explanation_busy_not_a_500(self):
+        """Granskning: förklaringens provskrivning tar årets lås som födseln, och väntar kort."""
+        holding, release, results = threading.Event(), threading.Event(), {}
+
+        def hold():
+            with db.DATABASE.atomic():
+                lock_herd_years({(self.herds[0].id, 2025)})
+                holding.set()
+                release.wait(10)
+            return "held"
+
+        holder = in_thread(results, "holder", hold)
+        holder.start()
+        self.assertTrue(until(holding.is_set))
+        response = self.manager_client.get(
+            URL, query_string={"herd": "G1", "birth_date": "2025-04-12", "mother": self.mother.id}
+        )
+        release.set()
+        self.assertTrue(run_all())
+        holder.join(10)
+        self.assertEqual((response.status_code, response.get_json()["title"]), (409, "busy"), response.get_json())
 
     def test_the_link_back_shows_the_number_the_rabbit_has_after_numrera_om(self):
         """T11: "Tillbaka till" visar kaninens nya nummer när Numrera om har ändrat det."""

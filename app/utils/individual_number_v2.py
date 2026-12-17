@@ -777,6 +777,11 @@ def renumber_explanation(
     year = birth_date.year
     try:
         with DATABASE.atomic():
+            # The year's numbers read and the litter written under the birth registration's lock; a GET never
+            # waits long behind a save (lock_timeout: the caller's 409)
+            DATABASE.execute_sql("SET LOCAL lock_timeout = '2s'")
+            known = litter if litter is not None else mating
+            lock_herd_years({(herd.id, year)}, also=known.id if known is not None else None)
             own = litter
             if own is None:
                 number = (herd_year(herd, year).select(fn.MAX(Breeding.litter_number)).scalar() or 0) + 1
@@ -819,7 +824,8 @@ def _explanation(user, herd, own, order, taken):
     year = own.birth_date.year
     mine = next((c for c in order["conflicts"] if c["breeding_id"] == own.id), None)
     number = mine["suggested_litter_number"] if mine else own.litter_number
-    listed = [c for c in order["conflicts"] if c["breeding_id"] != own.id]
+    # its own registered rabbits move too: an existing litter with a number is listed with them
+    listed = [c for c in order["conflicts"] if c["breeding_id"] != own.id or c["rabbits"]]
     numbered = herd_year(herd, year).where(Breeding.litter_number.is_null(False), Breeding.id != own.id)
     before = [lit for lit in numbered if _born(lit) < _born(own)]
     after = [lit for lit in numbered if _born(lit) > _born(own)]
@@ -836,7 +842,9 @@ def _explanation(user, herd, own, order, taken):
     manager = bool(user.is_admin or herd.genebank_id in (user.is_manager or []))
     registered = any(c["rabbits"] for c in order["conflicts"])
     return {
-        "title": f"Kullen ska ha nummer {number}, och kullarna efter den får nya nummer",
+        "title": f"Kullen ska ha nummer {number}, och kullarna efter den får nya nummer"
+        if number is not None
+        else "Årets kullar behöver numreras om",  # a litter the renumber gives no number (_renumbered)
         "why": f"Kullen föddes {own.birth_date.isoformat()}{where}. Kullarna numreras i den "
         "ordning de föddes, så årets kullar måste numreras om.",
         "litters": listed,

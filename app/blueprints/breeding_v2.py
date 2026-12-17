@@ -10,10 +10,11 @@ from datetime import date
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
-from peewee import DoesNotExist, IntegrityError
+from peewee import DoesNotExist, IntegrityError, OperationalError
 from utils.data_access import birth_registration_herd
 from utils.database import Breeding, Herd, Individual, User
 from utils.individual_commands import litter_birth_herd, open_mating, unknown_birth_herd
+from utils.individual_correction import BUSY, _busy
 from utils.individual_number_v2 import (
     MAX_LITTER_NUMBER,
     IndividualNumberConflict,
@@ -136,6 +137,11 @@ def renumber_explanation_route():
         )
     except LookupError:
         return problem(404, "Not Found", "Kaninen finns inte.")
+    if litter is None and mating is None and mother is not None:  # a born litter of the parents, as suggest-number
+        born = Breeding.get_or_none(mother=mother, father=father, birth_date=birth_date)
+        if born is not None and born.breeding_herd_id_id != herd.id:
+            return problem(404, "Not Found", "Kullen finns inte.")
+        litter = born
     if mating is None and litter is None and mother is not None and father is not None:
         mating = open_mating(herd, mother, father, birth_date)
     if litter is not None:
@@ -146,16 +152,21 @@ def renumber_explanation_route():
         )
     if not blocked:
         return jsonify({"blocked": False}), 200
-    explanation = renumber_explanation(
-        user,
-        herd,
-        birth_date,
-        litter=litter,
-        mating=mating,
-        mother_id=mating.mother_id if mating else mother,
-        father_id=mating.father_id if mating else father,
-        size=args.get("litter_size", type=int),
-    )
+    try:
+        explanation = renumber_explanation(
+            user,
+            herd,
+            birth_date,
+            litter=litter,
+            mating=mating,
+            mother_id=mating.mother_id if mating else mother,
+            father_id=mating.father_id if mating else father,
+            size=args.get("litter_size", type=int),
+        )
+    except (IntegrityError, OperationalError) as exc:  # a birth saved meanwhile, or one being saved now
+        if isinstance(exc, OperationalError) and not _busy(exc):
+            raise
+        return problem(409, "busy", BUSY)
     return jsonify({"blocked": True, **explanation}), 200
 
 
