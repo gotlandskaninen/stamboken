@@ -22,6 +22,7 @@ from utils.database import (
     Herd,
     Individual,
     IndividualCommand,
+    snapshot_read,
 )
 from utils.herd_tracking import HerdTrackingError, sold_before_certificate
 from utils.inbox import person_names
@@ -86,6 +87,11 @@ def paginated_individuals():
 @json_login_required
 def get_individual_v2(number):
     """Get individual by number with RFC 9457 errors."""
+    with snapshot_read():  # the access check and every field from one state: the number may pass to another rabbit
+        return _individual_v2(number)
+
+
+def _individual_v2(number):
     user_uuid = session.get("user_id")
     individual = da.get_individual(number, user_uuid)
     if individual is None:
@@ -96,7 +102,7 @@ def get_individual_v2(number):
 
     individual["paper_certificate_checked"] = None
     try:
-        ind = IndividualModel.get(IndividualModel.number == number)
+        ind = IndividualModel.get_by_id(individual["id"])  # the rabbit checked above: the number may have moved
         if ind.updated_at:
             individual["updated_at"] = ind.updated_at.isoformat()
         # The badge everyone who sees the rabbit sees: its paper certificate is in Stamboken, checked against the
@@ -105,9 +111,20 @@ def get_individual_v2(number):
         shown = individual.get("certificate") == ind.certificate and not individual.get("digital_certificate")
         if shown and (checked := checked_at(ind)):
             individual["paper_certificate_checked"] = checked.isoformat()
+        individual["former_numbers"] = da.former_numbers(ind, user_uuid)
     except IndividualModel.DoesNotExist:
         pass
     return jsonify(_with_viewer_rights(individual, user_uuid)), 200
+
+
+# [Next.js] Where an old number leads (#484): the rabbit's number today as data, since fetchApi follows no redirect.
+@individuals_bp.route("/v2/individual/<number>/lookup", methods=["GET"])
+@json_login_required
+def lookup_individual_number(number):
+    found = da.number_lookup(number, session.get("user_id"))
+    if found is None:
+        return problem(404, "Not Found", f"No accessible individual with number {number}")
+    return jsonify({"number": found}), 200
 
 
 _warned_missing = set()  # (genebank, number) already warned about in this process

@@ -12,7 +12,7 @@ import utils.inbox as inbox
 from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
-from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, not_voided
+from utils.database import DATABASE, Breeding, Bunny, Herd, Individual, not_voided, snapshot_read
 from utils.individual_commands import mating_elsewhere, open_mating
 from utils.individual_number_v2 import (
     EXISTING_LITTER_BEFORE_NUMBERED,
@@ -31,6 +31,7 @@ from utils.individual_number_v2 import (
     numbered_by_certificate,
     parse_number,
     registration_closed,
+    released_place,
     row_positions,
     suggest_individual_number,
 )
@@ -217,10 +218,11 @@ def _preview_release(values, may, genebank):
         raise RosterActionError(404, "Not Found", "Kaninen finns inte.")
     posts = posts_of(rabbit.id)
     row = posts[-1].after["row"] if posts else None
-    return ReleasedRabbit(rabbit.id, row["fate"] if row else "undecided")
+    return ReleasedRabbit(rabbit.id, row["fate"] if row else "undecided", released_place(rabbit))
 
 
 @_as_problem
+@snapshot_read()  # no lock is held: the suggestion and the rows it comes with from one state
 def number_suggestion(args, may, genebank=None):
     """
     suggest-number's answer for the query `args`, with `may(herd)` deciding the litter's herd (the report's too) and

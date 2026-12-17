@@ -10,9 +10,10 @@ import {
   Grid,
   MenuItem,
 } from "@mui/material";
+import NextLink from "next/link";
 import { useTranslation } from "react-i18next";
 import { CoatChoice } from "@/components/herd/CoatChoice";
-import type { Individual } from "@/redux/api/apiSlice";
+import type { FormerNumber, Individual } from "@/redux/api/apiSlice";
 import { ColorPicker, colorsFor } from "@/components/herd/ColorPicker";
 import {
   getColors,
@@ -78,6 +79,46 @@ function FieldRow({
       <Typography variant="body2" component="span">
         {displayValue || "—"}
       </Typography>
+    </Box>
+  );
+}
+
+/** "Tidigare nummer" (#484): an old certificate may show one of them. A number another rabbit has or had says so,
+ * with a link only when the reader may see that rabbit. */
+function FormerNumbers({ numbers }: { numbers: FormerNumber[] }) {
+  return (
+    <Box>
+      <Typography
+        variant="caption"
+        component="span"
+        sx={{ color: "text.secondary", mr: 0.5 }}
+      >
+        Tidigare nummer:
+      </Typography>
+      {numbers.map((former, i) => (
+        <Typography key={former.number} variant="body2" component="span">
+          {i > 0 && ", "}
+          {former.number}
+          {former.other_rabbit && (
+            <>
+              {" "}
+              (numret har också använts för en annan kanin
+              {former.other_number && (
+                <>
+                  , som i dag har nummer{" "}
+                  <NextLink
+                    className="sb-link sb-link-tap"
+                    href={`/stamboken/individ/${encodeURIComponent(former.other_number)}`}
+                  >
+                    {former.other_number}
+                  </NextLink>
+                </>
+              )}
+              )
+            </>
+          )}
+        </Typography>
+      ))}
     </Box>
   );
 }
@@ -258,6 +299,11 @@ export function IdentitySection({
               onFieldChange={onFieldChange}
             />
           </Grid>
+          {!isEditing && !!individual.former_numbers?.length && (
+            <Grid size={12}>
+              <FormerNumbers numbers={individual.former_numbers} />
+            </Grid>
+          )}
         </Grid>
       </CardContent>
     </Card>

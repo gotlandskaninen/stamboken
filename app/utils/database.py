@@ -125,8 +125,9 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # has no försäljningsbevis, herd_tracking.no_proof_reason (70), the sender's transcription of a certificate (71), the
 # trigger that keeps the genebanks apart in a litter (72), and a report litter awaiting its mother's transfer,
 # pending_litter (73), also for a mother known only by her purchase photos (74), and why a change was made,
-# audit_log.reason (75) + the hash of a mailed item's Message-ID, inbox_item.message_id_hash (76).
-CURRENT_SCHEMA_VERSION = 76
+# audit_log.reason (75) + the hash of a mailed item's Message-ID, inbox_item.message_id_hash (76) + the numbers a
+# rabbit had, individual_former_number (77).
+CURRENT_SCHEMA_VERSION = 77
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -923,10 +924,15 @@ def next_individual_number(herd, birth_date, breeding_event):
                         }
                     litter_number_list.append(indnumber)
                 litter_number_list.sort()
+                left = former_positions(breeding_event)  # places rabbits left go last, as row_positions deals them
+                prefix = f"{herd}-{str(birth_date.year)[2:4]}{litter_number}"
+                free = set(range(1, min(real_litter_size + 1, 10))).difference(litter_number_list)
+                # a number a rabbit outside the litter carries is taken, as in _get_litter_state
+                numbers = [f"{prefix}{p}" for p in free]
+                carried = Individual.select(Individual.number).where(Individual.number.in_(numbers))
+                free -= {int(n[len(prefix) :]) for (n,) in carried.tuples()}
                 try:
-                    number_in_kull = sorted(
-                        set(range(1, min(real_litter_size + 1, 10))).difference(litter_number_list)
-                    )[0]
+                    number_in_kull = sorted(free, key=dealt_last(left))[0]
                 except IndexError:
                     if litter_size >= real_litter_size and real_litter_size <= 9:
                         return {
@@ -2964,6 +2970,45 @@ class PendingLitter(BaseModel):
         constraints = [SQL(PENDING_LITTER_MOTHER_CHECK)]
 
 
+class IndividualFormerNumber(BaseModel):
+    """
+    A number a rabbit had (#484): one row per rabbit and transaction that changed its number, holding the number it
+    had when the transaction began (FORMER_NUMBER_SQL). `breeding_id` and `position`: the litter and place that number
+    names, which a registration takes last. `tx`: the transaction's token; a txid repeats after a restore into another
+    cluster. `until`: when the number changed. Ordered by id.
+    """
+
+    id = AutoField()
+    individual = ForeignKeyField(Individual, on_delete="CASCADE", backref="+")
+    number = CharField(20, index=True)
+    # No foreign key: its key-share lock on the litter would wait for update_breeding, which waits for this rabbit
+    breeding_id = IntegerField(null=True, index=True)
+    position = SmallIntegerField(null=True)
+    tx = TextField()
+    until = TimestampTZField()
+
+    class Meta:
+        table_name = "individual_former_number"
+        indexes = ((("individual", "tx"), True),)
+
+
+def former_positions(breeding_id) -> list:
+    """
+    The places in the litter that a rabbit had and left (#484), given out last, the last left last: an open row
+    keeps the place it holds when another is left. Only after the commit: in its own transaction a correction counts
+    the places as its preview did, before the rabbit was released.
+    """
+    F = IndividualFormerNumber
+    own = fn.COALESCE(fn.current_setting("herdbook.former_number_tx", True), "")
+    query = F.select(F.position).where(F.breeding_id == breeding_id, F.position.is_null(False), F.tx != own)
+    return [position for (position,) in query.group_by(F.position).order_by(fn.MAX(F.id)).tuples()]
+
+
+def dealt_last(left: list):
+    """Sort key: free positions lowest first, then the places in `left` in its order (former_positions)."""
+    return lambda position: (True, left.index(position)) if position in left else (False, position)
+
+
 class YearlyReportDraft(BaseModel):
     """The server draft of a herd's report: the body without the matrikel and the buyers."""
 
@@ -3086,6 +3131,7 @@ MODELS = [
     *ARSRAPPORT_MODELS,
     SaleRequest,
     PendingLitter,
+    IndividualFormerNumber,
 ]
 
 
@@ -3179,6 +3225,7 @@ def init():
     _create_sale_request_index()  # migrate_63_to_64
     _create_genebank_guard()  # migrate_71_to_72
     _create_pending_mother_trigger()  # migrate_73_to_74
+    _create_former_number_triggers()  # migrate_76_to_77
 
 
 def verify(try_init=True):
@@ -5924,6 +5971,120 @@ def migrate_75_to_76():
         ).execute()
 
 
+# The number history (#484). A rabbit's first number change in a transaction writes the number it had, with the
+# litter and place that number names in parse_number's form: the rabbit's own litter when it is that one, else the
+# only litter with the herd code, year digits and litter number (a herd code is unique only within its genebank, and
+# the origin may already be another genebank's), else no place. A renumbered or moved litter's number is negative
+# while its rabbits' numbers change (_apply_changes): they keep their places, so the old number gets none.
+# At commit (deferred, so the transaction's last number counts) the row goes when the number is back, when the rabbit
+# was released (Ångra registreringen), or when it held a transient ~ or released number. The transaction's token is a
+# transaction-local setting: a savepoint rolled back takes its rows and its token.
+FORMER_NUMBER_SQL = [
+    """
+    CREATE OR REPLACE FUNCTION former_number_func() RETURNS trigger LANGUAGE plpgsql AS $$
+    DECLARE
+        m text[] := regexp_match(btrim(OLD.number), '^([A-Za-z]+[0-9]+)-([0-9]{2})([0-9]+)([0-9])$');
+        tok text := nullif(current_setting('herdbook.former_number_tx', true), '');
+        litter int;
+        genebank int;
+    BEGIN
+        IF tok IS NULL THEN
+            tok := gen_random_uuid()::text;
+            PERFORM set_config('herdbook.former_number_tx', tok, true);
+        END IF;
+        IF m IS NOT NULL AND m[4] <> '0' THEN
+            -- Only in the own litter's genebank: a herd code is unique only within one, and a litter that moves
+            -- (renumbered, or following its kit) no longer shows the identity its rabbits' old numbers name.
+            SELECT h.genebank_id INTO genebank
+            FROM breeding b JOIN herd h ON h.herd_id = b.breeding_herd_id WHERE b.breeding_id = OLD.breeding_id;
+            SELECT CASE WHEN bool_or(b.breeding_id = OLD.breeding_id) THEN OLD.breeding_id
+                        WHEN count(*) = 1 THEN min(b.breeding_id) END
+            INTO litter
+            FROM breeding b JOIN herd h ON h.herd_id = b.breeding_herd_id
+            WHERE upper(h.herd) = upper(m[1]) AND b.litter_number = m[3]::numeric
+              AND to_char(coalesce(b.birth_date, b.breed_date + 30), 'YY') = m[2]
+              AND (genebank IS NULL OR h.genebank_id = genebank);
+        END IF;
+        INSERT INTO individual_former_number (individual_id, number, breeding_id, position, tx, until)
+        VALUES (OLD.individual_id, OLD.number, litter, CASE WHEN litter IS NOT NULL THEN m[4]::int END, tok,
+                clock_timestamp())
+        ON CONFLICT (individual_id, tx) DO NOTHING;
+        RETURN NULL;
+    END
+    $$
+    """,
+    """
+    CREATE OR REPLACE TRIGGER former_number AFTER UPDATE ON individual
+    FOR EACH ROW WHEN (OLD.number IS DISTINCT FROM NEW.number) EXECUTE FUNCTION former_number_func()
+    """,
+    """
+    CREATE OR REPLACE FUNCTION former_number_check() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+        DELETE FROM individual_former_number f USING individual i
+        WHERE f.id = NEW.id AND i.individual_id = f.individual_id
+          AND f.tx = current_setting('herdbook.former_number_tx', true)
+          AND (i.number = f.number OR (i.voided AND i.number = 'VOID-' || i.individual_id)
+               OR starts_with(f.number, '~') OR f.number = 'VOID-' || f.individual_id);
+        RETURN NULL;
+    END
+    $$
+    """,
+    """
+    CREATE CONSTRAINT TRIGGER former_number_check AFTER INSERT ON individual_former_number
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION former_number_check()
+    """,
+]
+
+# The changes audit_log holds (from the move to this server on), one row per rabbit and transaction in audit_log.id
+# order, as the trigger writes them, and without a place: no kullista row changes number when the version is released.
+# A transaction is its txid and start (changed_at): txids repeat after a restore into another cluster. Its token is
+# its first audit id. `until` is the transaction's start, a lower bound: a change that waited on the issue's lock may
+# hide the certificate's number (certificate_number).
+FORMER_NUMBER_BACKFILL_SQL = """
+    INSERT INTO individual_former_number (individual_id, number, tx, until)
+    SELECT c.individual_id, c.first_number, 'audit-' || c.id, c.changed_at
+    FROM (
+        SELECT a.id, a.record_id::int AS individual_id, a.changed_at,
+               first_value(a.old_data ->> 'number') OVER w AS first_number,
+               last_value(a.new_data) OVER w AS last_row,
+               row_number() OVER w AS n
+        FROM audit_log a
+        WHERE a.schema_name = 'public' AND a.table_name = 'individual' AND a.operation = 'UPDATE'
+          AND 'number' = ANY(a.changed_fields)
+        WINDOW w AS (PARTITION BY a.record_id, coalesce(a.transaction_id, -a.id), a.changed_at ORDER BY a.id
+                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+    ) c
+    JOIN individual i ON i.individual_id = c.individual_id
+    WHERE c.n = 1 AND c.first_number IS DISTINCT FROM c.last_row ->> 'number'
+      AND NOT starts_with(c.first_number, '~') AND c.first_number <> 'VOID-' || c.individual_id
+      AND NOT (c.last_row ->> 'number' = 'VOID-' || c.individual_id AND (c.last_row ->> 'voided')::boolean)
+    ORDER BY c.id
+"""
+
+
+def _create_former_number_triggers():
+    """The number history's triggers (#484): migration 76→77 and init(). Idempotent. Skipped on SQLite."""
+    if isinstance(DATABASE, SqliteDatabase):
+        return
+    for statement in FORMER_NUMBER_SQL:
+        if "CONSTRAINT TRIGGER" in statement:  # no OR REPLACE for a constraint trigger
+            statement = f"DO $do$ BEGIN {statement}; EXCEPTION WHEN duplicate_object THEN NULL; END $do$"
+        DATABASE.execute_sql(statement)
+
+
+def migrate_76_to_77():
+    """individual_former_number: the numbers a rabbit had, kept by a trigger and filled from audit_log (#484)."""
+    with DATABASE.atomic():
+        created = "individual_former_number" not in DATABASE.get_tables()
+        DATABASE.create_tables([IndividualFormerNumber], safe=True)
+        _create_former_number_triggers()
+        if created:  # a replay never adds the old changes again under newer ids
+            DATABASE.execute_sql(FORMER_NUMBER_BACKFILL_SQL)
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=77, comment="individual_former_number", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -6471,6 +6632,7 @@ MIGRATIONS = {
     (73, 74): migrate_73_to_74,  # pending litter from purchase photos
     (74, 75): migrate_74_to_75,  # audit_log reason
     (75, 76): migrate_75_to_76,  # inbox_item.message_id_hash
+    (76, 77): migrate_76_to_77,  # individual_former_number
 }
 
 
