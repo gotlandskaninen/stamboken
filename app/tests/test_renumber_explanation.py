@@ -19,7 +19,7 @@ from utils.individual_number_v2 import (
 )
 
 from tests.ht_helpers import ht_row  # noqa: E402
-from tests.test_purchase_notice import in_thread, run_all, until  # noqa: E402
+from tests.test_purchase_notice import in_thread, lock_waiter, run_all, until  # noqa: E402
 from tests.test_registration_undo_api import UndoTest  # noqa: E402
 
 URL = "/api/v2/breeding/renumber-explanation"
@@ -240,6 +240,39 @@ class TestExplanation(ExplanationTest):
         body["parents"] = {**shown, "father": other.number}
         saved = self.manager_client.post(f"/api/v2/breeding/{mating.id}/birth", json=body)
         self.assertEqual(saved.status_code, 200, saved.get_json())
+
+    def test_a_birth_reads_the_parents_after_their_lock(self):
+        """Granskning: modern dör medan födseln väntar på hennes lås; datumregeln ser det."""
+        mating = db.Breeding.create(
+            breeding_herd_id=self.herds[0], mother=self.mother, father=self.father, breed_date=date(2025, 3, 12)
+        )
+        body = {
+            "date": "2025-04-12",
+            "litter_size": 4,
+            "parents": {"mother": self.mother.number, "father": self.father.number},
+        }
+        holding, results = threading.Event(), {}
+
+        def hold():
+            with db.DATABASE.atomic():
+                db.lock_individuals([self.mother.id])
+                holding.set()
+                if not until(lock_waiter, timeout=10):  # the birth waits for the doe
+                    return "no waiter"
+                db.Individual.update(death_date=date(2025, 4, 1)).where(db.Individual.id == self.mother.id).execute()
+            return "died"
+
+        def birth():
+            holding.wait(10)
+            response = self.manager_client.post(f"/api/v2/breeding/{mating.id}/birth", json=body)
+            return response.status_code, response.get_json()
+
+        self.assertTrue(run_all(in_thread(results, "hold", hold), in_thread(results, "birth", birth)))
+        self.assertEqual(results["hold"], "died")
+        status, answer = results["birth"]
+        self.assertEqual(status, 400, answer)
+        self.assertIn("Modern är registrerad som död", answer["detail"])
+        self.assertIsNone(db.Breeding.get_by_id(mating.id).birth_date)
 
     def test_the_link_back_shows_the_number_the_rabbit_has_after_numrera_om(self):
         """T11: "Tillbaka till" visar kaninens nya nummer när Numrera om har ändrat det."""
