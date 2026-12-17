@@ -2093,6 +2093,20 @@ def set_audit_reason(reason):
         DATABASE.execute_sql("SELECT set_config('audit.reason', %s, true)", (reason,))
 
 
+@contextmanager
+def audit_reason(reason):
+    """set_audit_reason for the writes inside only. The reason before comes back after them, so a command run inside
+    a larger transaction (a yearly report) lends its reason to no later write; without a reason the one before stays.
+    No finally: on an error the enclosing atomic() rolls back, and PostgreSQL undoes set_config with it."""
+    if not reason or isinstance(DATABASE, SqliteDatabase):
+        yield
+        return
+    before = DATABASE.execute_sql("SELECT current_setting('audit.reason', true)").fetchone()[0]
+    set_audit_reason(reason)
+    yield
+    DATABASE.execute_sql("SELECT set_config('audit.reason', %s, true)", (before or "",))
+
+
 LIFE_SIGN_KINDS = ("BIRTH", "TRANSFER", "ATTESTATION")  # CORRECTION is not a life sign
 HOLDER_CHANGING_KINDS = ("BIRTH", "TRANSFER", "CORRECTION")
 OUTSIDE_GENEBANK_HERDS = ("GX1", "MX1")  # "sold outside the genebank", one per genebank

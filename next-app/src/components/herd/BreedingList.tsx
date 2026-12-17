@@ -455,7 +455,8 @@ export function BreedingList({
   const handleEditSubmit = async (b: any) => {
     if (!onUpdate) return;
     const fmt = (d: Date | null) => (d ? isoDate(d) : undefined);
-    const reason = editReason.trim();
+    // only while the field shows: a reason typed for a date put back again belongs to no change
+    const reason = needsReason(b) || reasonError ? editReason.trim() : "";
     if (needsReason(b) && !reason) {
       setReasonError(t("breeding.reasonRequired"));
       return;

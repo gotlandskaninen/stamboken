@@ -82,6 +82,29 @@ class TestAuditReason(DatabaseTest):
         db.Herd.update(herd_name="D").where(db.Herd.id == self.g1.id).execute()
         self.assertEqual(_reasons("herd"), ["x", "x", "x", None])
 
+    def test_a_command_lends_its_reason_to_no_later_write_in_the_transaction(self):
+        class Rename(ic.Command):
+            reason = "Stavfel"
+
+            def apply(self, ctx):
+                ctx.individual.name = "Nytt"
+
+        class Plain(ic.Command):
+            def apply(self, ctx):
+                ctx.individual.name = "Annat"
+
+        with db.DATABASE.atomic():  # a yearly report: many commands, one transaction
+            ic.execute(self.admin, self.kit.id, lambda ctx: [Rename()])
+            db.Herd.update(herd_name="A").where(db.Herd.id == self.g1.id).execute()
+        self.assertEqual((_reasons("individual"), _reasons("herd")), (["Stavfel"], [None]))
+        db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")
+        with db.DATABASE.atomic():  # a reason set around the command stays for it and after it
+            db.set_audit_reason("Numrera om")
+            ic.execute(self.admin, self.kit.id, lambda ctx: [Plain()])
+            ic.execute(self.admin, self.kit.id, lambda ctx: [Rename()])
+            db.Herd.update(herd_name="B").where(db.Herd.id == self.g1.id).execute()
+        self.assertEqual((_reasons("individual"), _reasons("herd")), (["Numrera om", "Stavfel"], ["Numrera om"]))
+
     # --- the birth date rule ---
 
     def test_a_manager_who_is_not_owner_needs_a_reason_for_the_date(self):
@@ -117,6 +140,11 @@ class TestAuditReason(DatabaseTest):
         response = self._patch({"breeding_herd": self.herds[1].herd, "reason": "Fel besättning"})
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         self.assertEqual(_reasons("breeding", self.breeding.id), ["Fel besättning"])
+
+    def test_contact_details_in_the_reason_are_refused_at_the_field(self):
+        self._login("man")
+        body = self._patch({"birth_date": "2026-02-03", "reason": "Ring 070-123 45 67"}).get_json()
+        self.assertEqual((body["status"], body["field"], body["detail"]), (400, "reason", da.REASON_PRIVACY))
 
     def test_a_long_reason_is_refused_at_the_field(self):
         self._login("man")
@@ -186,6 +214,45 @@ class TestAuditReason(DatabaseTest):
         self.assertEqual([e["new_data"]["father_id"] for e in moved_in], [self.parents[1].number])  # a number, not id
         self.assertTrue(any(e["table_name"] == "individual" and "reason" in e for e in data))
 
+    def _litter_rows(self, kit):
+        self._login("admin")
+        data = self.client.get(f"/api/audit-log/individual/{kit.id}").get_json()["data"]
+        return [e for e in data if e["table_name"] == "breeding"]
+
+    def _litter(self, birth_date):
+        return db.Breeding.create(
+            breed_date=datetime(2026, 1, 1),
+            birth_date=birth_date,
+            mother=self.parents[0],
+            father=self.parents[1],
+            litter_size=1,
+            breeding_herd_id=self.g1,
+        )
+
+    def test_the_history_starts_at_the_rabbits_registration(self):
+        litter = self._litter(datetime(2026, 3, 1))
+        with db.DATABASE.atomic():
+            db.set_audit_reason("Före")
+            db.Breeding.update(birth_date=date(2026, 3, 2)).where(db.Breeding.id == litter.id).execute()
+        with db.DATABASE.atomic():  # registered, then the litter corrected in the same transaction
+            kit = db.Individual.create(origin_herd=self.g1, breeding=litter, number="G1-2602", sex="male")
+            db.set_audit_reason("Efter")
+            update = db.Breeding.update(birth_date=date(2026, 3, 3), birth_notes="Ny anteckning")
+            update.where(db.Breeding.id == litter.id).execute()
+        rows = [(e["operation"], e["changed_fields"], e["reason"]) for e in self._litter_rows(kit)]
+        self.assertEqual(rows, [("UPDATE", ["birth_date"], "Efter")])  # the notes are not what the row is there for
+
+    def test_a_move_splits_the_litters_changes_in_one_transaction_by_write_order(self):
+        old, new = self.breeding, self._litter(datetime(2026, 2, 10))
+        with db.DATABASE.atomic():  # every row gets the same time
+            db.Breeding.update(father=None).where(db.Breeding.id == new.id).execute()  # before the move: not shown
+            db.Breeding.update(father=None).where(db.Breeding.id == old.id).execute()  # while in it: shown
+            db.Individual.update(breeding=new.id).where(db.Individual.id == self.kit.id).execute()
+            db.Breeding.update(father=self.parents[1]).where(db.Breeding.id == new.id).execute()  # after: shown
+            db.Breeding.update(father=self.parents[1]).where(db.Breeding.id == old.id).execute()  # left: not shown
+        rows = {(e["old_data"]["breeding_id"], e["new_data"]["father_id"]) for e in self._litter_rows(self.kit)}
+        self.assertEqual(rows, {(old.id, None), (new.id, self.parents[1].number)})
+
 
 @unittest.skipUnless(_USE_POSTGRES, "audit_log rules require PostgreSQL")
 class TestPurgeAuditReason(DatabaseTest):
@@ -215,13 +282,20 @@ class TestPurgeAuditReason(DatabaseTest):
 
 @unittest.skipUnless(_USE_POSTGRES, "audit_log rules require PostgreSQL")
 class TestAuditReasonMigration(DatabaseTest):
-    def test_replay_73_to_74_adds_the_column_and_the_trigger_fills_it(self):
+    def test_replay_73_to_74_adds_the_column_and_a_trigger_that_fills_it(self):
         self.addCleanup(db.check_migrations)
+        self.addCleanup(db._create_audit_table_and_triggers)  # first, should the test stop half-way
         db.DATABASE.execute_sql("ALTER TABLE audit_log DROP COLUMN reason")
+        # A trigger function that knows no reason: the migration must replace it, not only add the column.
+        db.DATABASE.execute_sql(
+            "CREATE OR REPLACE FUNCTION audit_trigger_func() RETURNS trigger LANGUAGE plpgsql"
+            " AS $$ BEGIN RETURN NULL; END $$"
+        )
         rewind_migrations(74)
         db.check_migrations()
         self.assertIn("reason", {c.name for c in db.DATABASE.get_columns("audit_log")})
+        db.DATABASE.execute_sql("TRUNCATE audit_log RESTART IDENTITY")
         with db.DATABASE.atomic():
             db.set_audit_reason("y")
             db.Herd.update(herd_name="Z").where(db.Herd.id == self.herds[0].id).execute()
-        self.assertEqual(_reasons("herd")[-1], "y")
+        self.assertEqual(_reasons("herd"), ["y"])

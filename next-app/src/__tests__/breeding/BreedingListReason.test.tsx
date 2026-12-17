@@ -101,6 +101,22 @@ describe("BreedingList: the reason for a changed birth date (#484)", () => {
     expect(screen.queryByLabelText(/breeding.reason/)).toBeNull();
   });
 
+  it("sends no reason typed for a date that was put back", async () => {
+    const onUpdate = setup(["G9"], [{ number: "G1-2601" }]);
+    changeDate();
+    fireEvent.change(screen.getByLabelText(/breeding.reason/), {
+      target: { value: "Skrev fel dag" },
+    });
+    fireEvent.change(screen.getByLabelText("breeding.birthDate"), {
+      target: { value: "2026-03-15" },
+    });
+    expect(screen.queryByLabelText(/breeding.reason/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    expect(onUpdate).toHaveBeenCalledWith(
+      expect.not.objectContaining({ reason: expect.anything() }),
+    );
+  });
+
   it("shows the server's refusal at the reason field", async () => {
     const onUpdate = setup(["G9"], [{ number: "G1-2601" }]);
     onUpdate.mockResolvedValueOnce({

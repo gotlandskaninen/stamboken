@@ -3686,6 +3686,7 @@ def register_birth(form, user_uuid, litter_number=None, *, new_litter=False):
 
 AUDIT_REASON_MAX = 500
 REASON_NEEDED = "Ange en anledning. Andra än ägaren och skötaren anger varför datum eller besättning ändras."
+REASON_PRIVACY = "Skriv inga kontaktuppgifter i anledningen."
 
 
 def reason_problem(message):
@@ -3743,8 +3744,8 @@ def update_breeding(form, user_uuid, require_date_reason=False):
         reason = reason.strip() if isinstance(reason, str) else ""
         try:
             reject_contact_details(reason)
-        except HerdTrackingError as exc:
-            return reason_problem(exc.detail)
+        except HerdTrackingError:
+            return reason_problem(REASON_PRIVACY)
         if len(reason) > AUDIT_REASON_MAX:
             return reason_problem(f"Anledningen får vara högst {AUDIT_REASON_MAX} tecken.")
     # `breeding` is the row as this request found it, read before the lock. Legacy PATCHes the
@@ -4720,24 +4721,25 @@ def set_validated(u_id, validated):
     return {"id": user.id, "validated": bool(user.validated)}
 
 
+LITTER_FIELDS = ("mother_id", "father_id", "birth_date")  # what a litter row in a rabbit's history is there for
+
+
 def _litter_periods(individual_id):
-    """(breeding id, since, until) for each litter the rabbit was in, from its own audit rows; None: no bound."""
+    """(breeding id, after, before) for each litter the rabbit was in: audit ids of its INSERT or its move into the
+    litter, and of its move out. Ids, not times, since one transaction's rows share a time. None: no bound."""
+    own = (AuditLog.table_name == "individual") & (AuditLog.record_id == str(individual_id))
+    created = AuditLog.select(AuditLog.id).where(own & (AuditLog.operation == "INSERT")).order_by(AuditLog.id).scalar()
     moves = list(
-        AuditLog.select(AuditLog.changed_at, AuditLog.old_data, AuditLog.new_data)
-        .where(
-            (AuditLog.table_name == "individual")
-            & (AuditLog.record_id == str(individual_id))
-            & (AuditLog.operation == "UPDATE")
-            & AuditLog.changed_fields.contains("breeding_id")
-        )
-        .order_by(AuditLog.changed_at, AuditLog.id)
+        AuditLog.select(AuditLog.id, AuditLog.old_data, AuditLog.new_data)
+        .where(own & (AuditLog.operation == "UPDATE") & AuditLog.changed_fields.contains("breeding_id"))
+        .order_by(AuditLog.id)
     )
     if not moves:
         now_in = Individual.select(Individual.breeding).where(Individual.id == individual_id).scalar()
-        return [(now_in, None, None)] if now_in is not None else []
-    periods = [(moves[0].old_data.get("breeding_id"), None, moves[0].changed_at)]
+        return [(now_in, created, None)] if now_in is not None else []
+    periods = [(moves[0].old_data.get("breeding_id"), created, moves[0].id)]
     for move, following in zip(moves, [*moves[1:], None], strict=True):
-        periods.append((move.new_data.get("breeding_id"), move.changed_at, following.changed_at if following else None))
+        periods.append((move.new_data.get("breeding_id"), move.id, following.id if following else None))
     return [period for period in periods if period[0] is not None]
 
 
@@ -4747,13 +4749,13 @@ def get_audit_history(table_name, record_id, page=1, per_page=25, changed_by=Non
 
     wanted = (AuditLog.table_name == table_name) & (AuditLog.record_id == str(record_id))
     if table_name == "individual":  # its litters' parents and birth date, while the rabbit was in each (#484)
-        for litter_id, since, until in _litter_periods(int(record_id)):
+        for litter_id, after, before in _litter_periods(int(record_id)):
             litter = (AuditLog.table_name == "breeding") & (AuditLog.record_id == str(litter_id))
-            litter &= AuditLog.changed_fields.contains_any("mother_id", "father_id", "birth_date")
-            if since is not None:
-                litter &= AuditLog.changed_at >= since
-            if until is not None:
-                litter &= AuditLog.changed_at < until
+            litter &= (AuditLog.operation == "UPDATE") & AuditLog.changed_fields.contains_any(*LITTER_FIELDS)
+            if after is not None:
+                litter &= AuditLog.id > after
+            if before is not None:
+                litter &= AuditLog.id < before
             wanted |= litter
     query = AuditLog.select().where(wanted)
 
@@ -4782,7 +4784,11 @@ def get_audit_history(table_name, record_id, page=1, per_page=25, changed_by=Non
                 "id": e.id,
                 "schema_name": e.schema_name,
                 "operation": e.operation,
-                "changed_fields": e.changed_fields,
+                "changed_fields": (
+                    [f for f in e.changed_fields if f in LITTER_FIELDS]
+                    if table_name == "individual" and e.table_name == "breeding"
+                    else e.changed_fields
+                ),
                 "old_data": e.old_data,
                 "new_data": e.new_data,
                 "changed_by": e.changed_by,

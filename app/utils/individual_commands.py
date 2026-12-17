@@ -35,12 +35,12 @@ from utils.database import (
     IndividualCommand,
     User,
     Weight,
+    audit_reason,
     current_holder_row,
     ht_not_voided,
     lock_breedings,
     lock_individuals,
     not_voided,
-    set_audit_reason,
     validate_date,
 )
 from utils.genebank_rule import genebank_mixed, genebank_refusal
@@ -353,25 +353,26 @@ def execute(
                     if stage <= RAW_UNTIL:  # the adapter lets these through raw (today's 500s)
                         exc.individual_stage = stage
                     raise
-        # The audit rows of every write below carry the command's reason (#484).
-        set_audit_reason(next((r.strip() for c in commands if isinstance(r := getattr(c, "reason", None), str)), None))
-        cleared = {}
-        for command in commands:
-            cleared.update(command.pre_write(ctx))
-        if cleared:
-            Individual.update(**cleared).where(Individual.id == individual_id).execute()
-            ctx.individual = Individual.get_by_id(individual_id)
-        ordered = sorted(commands, key=lambda command: command.apply_rank)
-        for command in ordered:
-            command.apply(ctx)
-        ctx.individual.save()
-        for command in ordered:
-            command.after_save(ctx)
-        for command in ordered:
-            command.verify(ctx)
-        _log_changes(ctx, commands, Individual.get_by_id(individual_id))
-        if grant is not None:
-            grant.record(ctx)
+        # The audit rows of every write below carry the command's reason (#484), and only they.
+        reason = next((r.strip() for c in commands if isinstance(r := getattr(c, "reason", None), str)), None)
+        with audit_reason(reason):
+            cleared = {}
+            for command in commands:
+                cleared.update(command.pre_write(ctx))
+            if cleared:
+                Individual.update(**cleared).where(Individual.id == individual_id).execute()
+                ctx.individual = Individual.get_by_id(individual_id)
+            ordered = sorted(commands, key=lambda command: command.apply_rank)
+            for command in ordered:
+                command.apply(ctx)
+            ctx.individual.save()
+            for command in ordered:
+                command.after_save(ctx)
+            for command in ordered:
+                command.verify(ctx)
+            _log_changes(ctx, commands, Individual.get_by_id(individual_id))
+            if grant is not None:
+                grant.record(ctx)
     return ctx.individual
 
 
