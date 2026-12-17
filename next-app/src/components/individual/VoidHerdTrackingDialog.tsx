@@ -35,7 +35,7 @@ export function htErrorMessage(error: string): string {
 }
 
 /** Focus goes back to what opened the dialog; call it where the dialog mounts, as it opens. */
-export function useReturnFocus() {
+export function useReturnFocus(fallbackId?: string) {
   const [opener] = React.useState(() =>
     typeof document === "undefined" ? null : document.activeElement,
   );
@@ -43,8 +43,15 @@ export function useReturnFocus() {
   return () => {
     const a = document.activeElement;
     const lost = !a || a === document.body || !a.isConnected;
-    if (lost && opener instanceof HTMLElement && opener.isConnected)
-      opener.focus();
+    if (!lost) return;
+    // The opener can be gone by now (a button that vanishes with the action): use the fallback.
+    const target =
+      opener instanceof HTMLElement && opener.isConnected
+        ? opener
+        : fallbackId
+          ? document.getElementById(fallbackId)
+          : null;
+    target?.focus();
   };
 }
 
@@ -62,6 +69,8 @@ interface VoidHerdTrackingDialogProps {
   error: string | null;
   // The yearly report's Ångra: what the undo does, in the member's words, instead of the history row
   summary?: React.ReactNode;
+  /** Element id that gets focus when the opener is gone after closing. */
+  returnFocusId?: string;
   onClose: () => void;
   onConfirm: (reason: string, operationId: string) => void;
 }
@@ -95,10 +104,11 @@ function VoidDialogContent({
   busy,
   error,
   summary,
+  returnFocusId,
   onClose,
   onConfirm,
 }: VoidHerdTrackingDialogProps) {
-  const onExited = useReturnFocus();
+  const onExited = useReturnFocus(returnFocusId);
   const [reason, setReason] = React.useState("");
   // One operation per dialog opening: retries and double clicks are idempotent.
   const [operationId] = React.useState(newOperationId);

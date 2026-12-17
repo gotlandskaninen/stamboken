@@ -18,7 +18,7 @@ interface HerdHistorySectionProps {
   onCorrect?: () => void;
 }
 
-const HEADING_ID = "herd-history-heading";
+export const HEADING_ID = "herd-history-heading";
 
 /** Periods by default, the raw event list behind "Visa allt" — in server order, never re-sorted. */
 export function HerdHistorySection({
@@ -34,7 +34,7 @@ export function HerdHistorySection({
   );
 
   const heading = (
-    <h2 id={HEADING_ID} className="sb-h6">
+    <h2 id={HEADING_ID} tabIndex={-1} className="sb-h6">
       Besättningshistorik
     </h2>
   );

@@ -421,6 +421,7 @@ describe("HerdTrackingCorrectionDialog", () => {
     await waitFor(() =>
       expect(screen.queryByText("Släng ändringarna?")).toBeNull(),
     );
+    expect(onClose).not.toHaveBeenCalled();
     expect(reportBox().checked).toBe(true);
     expect(
       (screen.getByLabelText(/^Anledning/) as HTMLTextAreaElement).value,
@@ -435,18 +436,25 @@ describe("HerdTrackingCorrectionDialog", () => {
   });
 
   it("does not send the id of a ticked row that was voided meanwhile", async () => {
-    const view = await openWithVoid();
+    const second = { ...history.rows[0], id: 22, date: "2026-03-01" };
+    const both = { ...history, rows: [history.rows[0], second] };
+    const view = await openWithVoid({ history: both });
     fireEvent.click(reportBox());
+    fireEvent.click(screen.getByLabelText(/2026-03-01 · Årsrapport/));
+    fireEvent.change(screen.getByLabelText(/^Anledning/), {
+      target: { value: "Fel" },
+    });
     view.rerender({
       history: {
-        ...history,
-        rows: [{ ...history.rows[0], voided_at: "2026-02-02T10:00:00+00:00" }],
+        ...both,
+        rows: [
+          { ...history.rows[0], voided_at: "2026-03-02T10:00:00+00:00" },
+          second,
+        ],
       },
     });
     fireEvent.click(screen.getByRole("button", { name: "Spara" }));
-    expect(view).not.toHaveBeenCalled();
-    expect(
-      screen.getByText("Välj en händelse att ångra eller lägg till en ny."),
-    ).toBeDefined();
+    expect(view).toHaveBeenCalledTimes(1);
+    expect(view.mock.calls[0][0].void_ids).toEqual([22]);
   });
 });

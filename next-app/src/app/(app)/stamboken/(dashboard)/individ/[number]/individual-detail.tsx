@@ -48,7 +48,10 @@ import {
   type RegistrationCorrection,
   openRegistrationCorrection,
 } from "@/components/herd/RegisterRabbitDialog";
-import { HerdHistorySection } from "@/components/individual/HerdHistorySection";
+import {
+  HEADING_ID,
+  HerdHistorySection,
+} from "@/components/individual/HerdHistorySection";
 import {
   RegistrationBox,
   type RegistrationStatus,
@@ -1108,6 +1111,7 @@ export function IndividualDetail({
       />
 
       <VoidHerdTrackingDialog
+        returnFocusId={HEADING_ID}
         open={voidTarget !== null}
         row={voidTarget?.row ?? null}
         mode={voidTarget?.mode ?? "void"}

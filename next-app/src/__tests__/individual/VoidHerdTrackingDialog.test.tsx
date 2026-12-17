@@ -184,4 +184,23 @@ describe("VoidHerdTrackingDialog", () => {
     opener.remove();
     other.remove();
   });
+
+  it("onExited falls back to the given element when the opener is gone", () => {
+    let exited: () => void = () => {};
+    const Probe = () => {
+      exited = useReturnFocus("fallback-target");
+      return null;
+    };
+    const opener = document.createElement("button");
+    const fallback = document.createElement("h2");
+    fallback.id = "fallback-target";
+    fallback.tabIndex = -1;
+    document.body.append(opener, fallback);
+    opener.focus();
+    render(<Probe />);
+    opener.remove(); // the button vanishes with the action
+    exited();
+    expect(document.activeElement).toBe(fallback);
+    fallback.remove();
+  });
 });
