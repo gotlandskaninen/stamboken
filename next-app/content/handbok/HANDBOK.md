@@ -1,0 +1,1054 @@
+# Handbok – Stamboken Online
+
+> **Gäller:** nya Stamboken på föreningens webbplats, för genbanksansvariga,
+> genbankshjälpare och administratörer.
+> **Senast kontrollerad mot gränssnittet:** 2026-11-28.
+> Skärmbilderna är tagna i en lokal testmiljö med påhittade kaniner och besättningar.
+
+Handboken fortsätter där [användarmanualen](https://gotlandskaninen.se/stamboken-online/manual)
+slutar. Allt som uppfödare gör står i manualen, och som genbanksansvarig eller
+administratör gör du det också. Här står det som bara du gör. Varje del börjar med
+**Så gör du** (numrerade steg med knapparnas namn som de står på skärmen) och slutar med
+**Skärmarna** (vad varje sida innehåller).
+
+## Innehåll
+
+- [Genbanksansvarig](#genbanksansvarig)
+  - Så gör du: [rätta en kanin](#rätta-en-kanin-i-en-annan-besättning),
+    [registrera en kanin](#registrera-en-kanin-i-en-annan-besättning),
+    [korrigera historik](#korrigera-besättningshistorik), [ändringshistorik](#läsa-och-ångra-i-ändringshistoriken),
+    [kullnummer](#numrera-om-kullar-med-registrerade-kaniner), [genetik](#använda-genetiksidan),
+    [besättningar](#skapa-och-redigera-besättningar-i-din-genbank), [inkorgen](#arbeta-i-inkorgen)
+  - Skärmarna: [Genetik](#genetik), [Registrera kanin](#registrera-kanin), [Adminpanelen för genbanksansvarig](#adminpanelen-för-genbanksansvarig),
+    [Inkorg](#inkorg), [Inkorg – ärende](#inkorg--ärende), [Status för årsrapporten](#status-för-årsrapporten)
+- [Administratör](#administratör)
+  - Så gör du: [hitta användare](#hitta-en-användare), [roller](#ge-eller-ta-bort-en-roll),
+    [lösenord](#återställa-ett-lösenord), [åtkomst](#ge-tillgång-till-riktiga-stamboken),
+    [inaktivera](#inaktivera-eller-aktivera-ett-konto), [radera](#radera-kontots-uppgifter),
+    [ny besättning](#skapa-en-besättning),
+    [ägare](#byta-ägare-på-en-besättning),
+    [avsluta medlemskap](#avsluta-ett-medlemskap), [genbanksansvarig](#utse-genbanksansvarig),
+    [aktivitetslogg](#söka-i-aktivitetsloggen), [massutloggning](#logga-ut-alla-användare)
+  - Skärmarna: [Adminpanel](#adminpanel), [Användare](#användare), [Användare – redigera](#användare--redigera),
+    [Besättningar](#besättningar), [Besättning – redigera](#besättning--redigera), [Ny besättning](#ny-besättning),
+    [Genbanker](#genbanker), [Genbank – redigera](#genbank--redigera), [Utskick](#utskick), [System](#system),
+    [Aktiva användare](#aktiva-användare), [Aktivitetslogg](#aktivitetslogg),
+    [Demosynkronisering](#demosynkronisering), [Anropsgränser](#anropsgränser)
+
+---
+
+## Genbanksansvarig
+
+Som genbanksansvarig har du allt som uppfödare gör, för alla besättningar i din genbank, plus
+rättelser, ändringshistorik, genetiksidan och delar av adminpanelen.
+
+### Rätta en kanin i en annan besättning
+
+1. Sök upp kaninen i **Alla kaniner** och öppna dess sida. Är kaninen inte aktiv,
+   välj **Alla** under **Status** först.
+2. Klicka **Redigera**, ändra och klicka **Spara**.
+
+Samma knappar som uppfödaren har: **Fler åtgärder** ger dig **Rapportera död** och
+**Sälj individ** för alla kaniner i din genbank, även de i GX1/MX1. En kanin i GX1/MX1
+kan du också sälja vidare till GX1/MX1, när en köpare utanför föreningen säljer den till
+en annan. När du säljer till GX1/MX1 är **Postadress** frivillig, till exempel för
+gamla papper utan adress.
+
+### Registrera en kanin i en annan besättning
+
+1. Välj **Administrera → Registrera kanin** i menyn. Administratören och genbankshjälparen har
+   samma val.
+2. Välj **Besättning**. Du ser besättningarna i din genbank.
+3. Fotografera intyget eller välj filer, och klicka **Skicka**. Inskicket blir ditt i
+   [inkorgen](#arbeta-i-inkorgen), och arbetsvyn öppnas. Där registrerar du kaninen
+   från bilden, och en kopia av intyget sparas på kaninen.
+4. Har du inget intyg att fotografera, klicka **Registrera utan foto** och skriv varför, till
+   exempel att kaninen får digitalt intyg. Klicka **Fortsätt till registreringen**. Då öppnas
+   samma dialog som **+ Lägg till kanin** på besättningens sida. Anledningen visas sedan i
+   kaninens **Ändringshistorik** som "Registrerad utan foto", i högst 13 månader. Därefter
+   står bara att anledningen är borttagen. Skriv inga e-postadresser, telefonnummer eller
+   länkar i anledningen; de nekas. Genbankshjälparen har bara fotovägen.
+
+Besättningens sida med fliken **Kaniner** når du också från
+[Besättning – redigera](#besättning--redigera) med **Öppna besättningens sida**.
+
+### Korrigera besättningshistorik
+
+När en flytt registrerats fel eller saknas rättar du historiken på kaninens sida.
+
+1. Öppna kaninens sida och klicka **Visa allt** under **Besättningshistorik**.
+   Kryssrutan **Visa ångrade** visar även ångrade händelser.
+2. **Ångra en händelse**: klicka **Ångra** på raden, skriv **Anledning** och bekräfta
+   med **Ångra**. Hör raden till en större åtgärd finns **Ångra hela åtgärden**.
+   En födelserad kan inte ångras; genbanksbyten ångras bara av administratör.
+3. **Lägg till eller ersätt händelser**: klicka **Korrigera historik**. Kryssa i
+   **Händelser att ångra**, lägg till **Nya händelser (i tidsordning)** med
+   **Lägg till händelse** (**Datum**, **Besättning**, **Typ**: Flytt, Korrigering,
+   Årsrapport, Född, och **Anteckning**), skriv **Anledning** om något ångras och
+   klicka **Spara korrigering**. Bekräftelsen "Historiken är korrigerad." visas.
+   En ny händelse av typen Flytt till GX1 eller MX1 frågar efter köparen med samma fält
+   som när du säljer (**Köparens namn**, **Ort**, **Postadress** och de två rutorna).
+   Ångrar du samtidigt en försäljning till samma besättning följer köparen med, och då
+   frågar dialogen inte.
+
+Skriv aldrig köparens namn eller kontaktuppgifter i anledningen; Stamboken stoppar
+text som innehåller e-postadress eller telefonnummer.
+
+### Läsa och ångra i ändringshistoriken
+
+Längst ned på kaninens sida finns **Ändringshistorik**: varje ändring med tidpunkt,
+vem som gjorde den och vilka fält som ändrades (gammalt värde överstruket, nytt
+värde bredvid). Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
+registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
+som gallras efter 13 månader.
+
+- **Ångra** på en post tar tillbaka just de fält som ändrades då. Bekräfta i rutan
+  "Ångra ändring?".
+- **Återställ** sätter hela posten till läget före ändringen. Bekräfta i rutan
+  "Återställ till före denna ändring?".
+
+Ungarnas ändringar ser du på samma sätt i dialogen **Redigera unge** under
+**Ändringshistorik (N)**.
+
+![Ändringshistorik](individ-andringshistorik-desktop.png)
+
+### Numrera om kullar med registrerade kaniner
+
+En omnumrering som berör registrerade kaniner gör du åt uppfödaren. Uppfödaren skickar
+då ett meddelande som Stamboken har skrivit, oftast till <stamboken@gotlandskaninen.se>,
+till exempel "Kan du numrera om kullarna 2026 i besättning G1274 i födelseordning? Kull 3
+blir 2, kull 4 blir 3."
+
+1. Öppna uppfödarens besättning under **Kullar och parningar** (välj besättningen via
+   **Alla kaniner** eller adressen /stamboken/min-besattning?herd=G1274).
+2. Klicka **Numrera om** vid årtalet. Dialogen visar samma lista som uppfödaren såg och
+   vilka registrerade kaniner som får nya individnummer.
+3. Klicka **Ja, numrera om**. Dialogen står kvar med rubriken **Kullarna 2026 är
+   omnumrerade** och listan över kaninerna under **Gör nu så här:**.
+4. Klicka **Kopiera listan** och skicka den till uppfödaren. Klicka sedan **Klar**.
+
+### Använda genetiksidan
+
+**Genetik** i menyn visar populationsgenetiken för din genbank. Sidan räknar om vid
+första anropet och kan ta upp till en minut.
+
+1. Välj **Genbank** om du ansvarar för flera. Genbanken och fliken står i adressen, så
+   du kan spara en länk till en flik, och webbläsarens bakåtknapp tar dig till fliken du
+   var på innan.
+2. **Översikt** – överst står **Läget**: några korta rader om Ne jämfört med FAO:s gräns
+   50 och målet 100, om inavelsökningen per generation (ΔF) jämfört med FAO:s gräns
+   1 %, och om hur många founderdjur som har bara 1 bärare kvar. Finns det founderdjur
+   utan bärare i beräkningen men med möjliga bärare att leta upp, får de en egen rad. En
+   bock betyder att läget är bra, en varningstriangel att du ska hålla ögonen på det och
+   ett utropstecken att något behöver göras. **Se vilka** går till tabellen
+   Founderdjurens läge. Sedan kommer nyckeltalen **Kaniner i beräkningen** (med datumet
+   som räkningen börjar från), **Effektiv populationsstorlek (Ne)** (målet är minst 50,
+   helst 100), **Effektivt antal founderdjur (FE)** och **Medelsläktskap (MK)**. Det
+   finns ingen gräns för vad som är ett högt medelsläktskap, så kortet visar i stället
+   de två senaste stängda åren under dagens tal; de räknas på varje års kaniner och
+   jämförs med varandra, inte med dagens tal. Sedan kommer diagrammet **Founderdjur med
+   störst andel av generna**, rutan **Inavel** med genomsnittlig inavel (F) och
+   inavelsökning per generation (ΔF), **Genetiska trender** med ett mått i taget och
+   tabellen **Founderdjurens läge**. Tabellen visar först founderdjuren med 1 bärare
+   kvar, sedan de utan bärare som har kaniner att leta efter (kaniner utan dödsdatum som
+   inte är med i beräkningen), sedan 2–3 bärare och Liten andel. Knappen **Visa N till**
+   visar resten: Ok och de utan bärare där det inte finns någon kanin att leta efter.
+   Numren på founderdjuren och bärarna är länkar till kaninernas sidor. Founderdjur är
+   rasens ursprungsdjur, kaniner utan kända föräldrar i stamboken. Korten visar läget i
+   dag; trenden har ett värde per stängd årsrapportering. I trenden för Ne är en ihålig
+   punkt en osäker skattning, från färre än 30 kaniner; för musen över punkten så syns
+   Ne med osäkerheten och antalet kaniner. **Visa som tabell** under diagrammet visar
+   samma värden år för år, också med tangentbord och skärmläsare.
+3. **Avelsprioritet** – kaninerna sorterade efter hur viktiga de är för aveln:
+   **Högsta**, **Hög** eller **Övriga**. Tabellen har **Individnummer** (en länk till
+   kaninens sida), **Namn**, **Besättning** (en länk till besättningens sida, med
+   uppfödarens kontaktuppgifter), **Kön**, **Född**, **Ovanliga gener (0–100)**, **Unika
+   gener** och **Skäl**, som står i sin helhet. Knapparna **Högsta (N)**, **Hög (N)** och
+   **Övriga (N)** slår av och på nivåerna; en bock visar vilka som är på. **Sortera per
+   besättning** samlar varje besättnings kaniner inom varje nivå, så att du ser vilka
+   uppfödare du ska kontakta om kaninerna med högsta prioritet. **Ladda ner CSV** sparar listan med de nivåer som är
+   på och i den ordning som Sortera per besättning ger, med svenska rubriker, i en fil
+   som Excel öppnar. Både att öppna listan och varje nedladdning loggas i
+   aktivitetsloggen: vem, när och vilka kaniner som visades eller fanns i filen. I
+   testmiljön går listan inte att ladda ner. På en smal
+   skärm drar du tabellerna i sidled för att se alla kolumner.
+4. **Parningsförslag** – ange **Max antal par**, **Max inavel (F)** och **Max per hane**
+   och klicka **Beräkna**. Tabellen visar paren med **Förväntad F**, **ΔGD**, **MSI**
+   (1 = utmärkt, 6 = dålig) och **Skäl**.
+
+Panelen **Förklaringar** på varje flik förklarar förkortningarna och vilka kaniner som är
+med i beräkningen. Regeln för vilka kaniner som räknas är preliminär tills styrelsen har
+beslutat. Frågetecknen vid rubrikerna ger samma text som verktygstips; du når
+dem också med tabbtangenten. Står det under Genetiska trender att värdena för Ne räknas
+fram, laddar du om sidan om en stund.
+
+### Skapa och redigera besättningar i din genbank
+
+Via **Administrera** → **Adminpanel** når du **Besättningar i Gotlandskanin** (eller din
+genbank) och **Genbanker**. Här skapar du nya besättningar och rättar
+kontaktuppgifter; stegen är samma som för administratör, se
+[Skapa en besättning](#skapa-en-besättning) och [Besättning – redigera](#besättning--redigera).
+En besättning kan ha flera ägare: huvudmedlemmen i medlemskapet som besättningen hör
+till, och konton med rollen Besättningsägare. Administratören och
+matrikeladministratören kopplar besättningen till ett medlemskap i matrikeln med
+**Koppla besättning**, genbanksansvarig bara i sin egen genbank. Administratören och
+genbanksansvarig kan också skapa en ny besättning där med **Ny besättning**; den
+kopplas direkt. Rollen ger administratören, se
+[Byta ägare på en besättning](#byta-ägare-på-en-besättning).
+
+### Arbeta i inkorgen
+
+Medlemmarna fotograferar sina pappersintyg och bevis och laddar upp fotona eller mejlar
+dem till föreningens Stamboken-adress. Varje uppladdning och varje mejl blir ett ärende i
+**Inkorg**: typen **Uppladdning**, **Mejl** med bilagor och **Meddelande** utan. Ärenden av
+typen **Kontroll** kommer från årsrapporten, till exempel ett anmält köp. Inkorgen är för
+administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela kön.
+
+1. Öppna **Inkorg** i menyn och klicka på ett ärende i listan. Ärendet visas bredvid
+   listan. Klicka **Börja registrera**: då tar du ärendet och kommer till registreringen.
+   Har någon annan ärendet står det **Ta över från** och personens förnamn; klicka det
+   om du ska ta över. I registreringen heter knapparna **Jag tar den** och **Ta över**.
+2. Välj ett dokument i listan till vänster. Vrid fotot med **Vrid vänster** eller
+   **Vrid höger** tills intyget står rätt. Vridningen sparas bara medan du har ärendet och
+   innan kopian finns; den följer också med när du bekräftar maskningen, och kopian görs
+   efter den. Har du vridit fotot utan att ha ärendet börjar du om från den sparade
+   vridningen när du tar det.
+   Är fotot taget snett rätar du upp det med reglaget **Räta upp**, upp till 15 grader åt
+   vardera hållet, eller klickar **Hitta pappret**: då räknar Stamboken ut hur mycket fotot
+   lutar och sätter vinkeln. Ingenting ändras förrän du klickar **Spara vinkeln**; kopian,
+   tolkningen och utsnittet till uppfödaren görs av fotot med den sparade vinkeln. Klicka
+   **Tolka igen** efteråt om fotot ska läsas om. **Nollställ** sätter vinkeln till 0.
+   Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Med musens
+   rullhjul zoomar du in och ut där pekaren står, och på en pekskärm zoomar du med två
+   fingrar. Ange **Typ**
+   (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
+3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
+   pappret i tabellen. Varje rad har kolumnerna **Inläst** (det bildtolkningen läste),
+   **Pappret** (det du skriver av från fotot) och **Registret** (det Stamboken har), och en
+   status i ord som säger vad raden prövades mot:
+   - grön: raden **stämmer med registret**. Eller så **finns** mor, far eller kaninen **i
+     registret**, intygsnumret är **ledigt**, numret **passar kullen** (eller **passar en ny kull**), **kullen finns i
+     registret** eller färgen **finns i färglistan**.
+   - orange: raden **skiljer sig från registret**. Eller så **finns** numret **inte i
+     registret**, det **finns redan i registret**, **används redan**, **numret är redan
+     använt** (av en makulerad kanin) eller **passar inte kullen**. Det gäller också en förälder
+     av fel kön, en färg som inte finns i listan eller stavas annorlunda, och ett intygsnummer
+     som är för långt eller ersätter ett digitalt intyg;
+   - gul: **osäker** (inget ifyllt, men tolkningen läste något där);
+   - grå: **inget att jämföra**.
+
+   Frågetecknet ovanför tabellen förklarar färgerna. Statusen räknas om medan du skriver, och
+   överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Under **Mor**
+   står **Morfar** och **Mormor**, under **Far** **Farfar** och **Farmor**. Dem skriver du av
+   bara för att jämföra; de sparas inte.
+   - **Ny kanin**: Registret visar mor och far med namn och deras föräldrar. Har mor och far en
+     kull född den dagen visas kullens antal. Vid **Individnummer på pappret** står "Stamboken ger"
+     och numret kaninen skulle få. Finns numret redan står **finns redan i registret**. Får
+     du se den kaninen, och är numret skrivet precis som kaninens, står också knappen **Byt till
+     kanin som finns**, som byter läge och fyller i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
+   - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i
+     Stamboken**. Då visar Registret det Stamboken har om kaninen, rad för rad, så att du ser om
+     pappret stämmer med den. Bara de tre numren överst sparas.
+
+   Finns ett nummer du skrivit inte i genbanken står "Menar du:" med de kaniner vars nummer är
+   ett tecken ifrån; klicka en för att fylla i den. På en osäker rad fyller **Ta inläst** i det
+   tolkningen läste, med numret skrivet som i Stamboken (G1 2511 blir G1-2511). Under tabellen
+   står kontrollerna, till exempel "Mor och far finns i Stamboken", "Numret stämmer med kullen"
+   och "Intygsnumret är ledigt". De räknas också om medan du skriver.
+   Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
+   själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
+   födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
+   födda), mor och far. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
+   intyget inte att läsa letar du fram uppgifterna innan kaninen sparas: **Spara och nästa** går
+   inte att klicka förrän allt obligatoriskt är ifyllt, och under knappen står "Kvar att fylla i"
+   med det som fattas. En rad som skiljer sig från registret hindrar inte att du sparar.
+   När allt obligatoriskt är ifyllt står **När du sparar** ovanför knappen. Där står vad Stamboken
+   kommer att göra: Stamboken provar att spara, läser av vad som skulle sparas och ångrar sedan
+   allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
+   eller om en ny kull skapas, och vilka antal kullen får. För ett pappersintyg står det om
+   kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
+   avvisas står skälet där, i orange. Efter sparandet står du kvar på intyget för kopian och
+   försäljningen.
+   Klicka **Spara och nästa**. Ett fel visas vid raden det gäller.
+   Stämmer inte individnumret på pappret med Stambokens öppnas samma ruta som för
+   uppfödaren, se [När pappret och Stamboken har olika individnummer](https://gotlandskaninen.se/stamboken-online/manual#när-pappret-och-stamboken-har-olika-individnummer).
+   Stämmer pappret lämnar du ärendet till genbanksansvarig.
+   Har kaninen redan samma intygsnummer i Stamboken, som de flesta kaniner från det gamla
+   registret, ändras ingenting i registret: fotot kopplas till kaninen så att kopian kan läggas
+   på den. Det får också en genbankshjälpare göra.
+
+   Är bildtolkningen på har Stamboken redan läst fotot. Det som lästes och som registret
+   bekräftar är ifyllt. Rader där tolkningen var osäker, eller där det lästa avviker från
+   registret, är tomma med det som lästes under **Inläst**: skriv av dem från fotot. Jämför alltid
+   varje rad med fotot innan du sparar; inget sparas förrän du klickar **Spara och nästa**. Har du
+   vridit fotot rätt efteråt klickar du **Tolka igen**, så läses det igen några minuter senare.
+   Ett foto som är för litet (under 1000 bildpunkter på kortsidan) tolkas inte av sig självt:
+   be uppfödaren om ett större foto, skriv av fälten, eller klicka **Tolka igen** för att tolka det
+   ändå.
+   Det du har skrivit skrivs aldrig över: har du redan börjat fylla i när tolkningen blir klar
+   står "Bildtolkningen har läst fotot", och först när du klickar **Fyll i det inlästa** läggs
+   det in.
+4. Dölj säljaren och köparen. Kortet har en egen väljare för **Format**, och formatet sparas med
+   kopian. Det nya intyget (formatet **Intyg B (nytt, tomt)**) har inga rutor för säljare och köpare
+   och maskas inte: kortet heter **Kopian på kaninen**, kopian blir hela fotot och du klickar
+   **Bekräfta kopian och nästa**. Syns något annat än intyget på fotot, till exempel ett kuvert,
+   täcker du det med en svart ruta. Alla andra intyg, och ett utan angivet format, maskas så här. Kopian på kaninen är det som syns innanför ramen; fotot
+   utanför är dämpat. Ramen finns redan och behåller intygets övre två tredjedelar, ned till
+   säljaren och köparen. Dra ramens kant eller hörn så att säljarens och köparens uppgifter
+   hamnar utanför, eller välj den och använd piltangenterna (Skift ändrar storleken, Delete
+   tar bort den). Inne i ramen flyttar du fotot som vanligt när det är inzoomat. **Ta bort ramen** tar bort den; utan ram blir hela fotot kopian. Syns något mer innanför ramen täcker du det med
+   en svart ruta: **Lägg till ruta**, och flytta den på samma sätt. Klicka **Bekräfta
+   maskningen och nästa**. Ramen, rutorna och fotots vridning och vinkel skickas tillsammans, så
+   kopian görs som du ser fotot. Vinkeln går inte att ändra här. **Hitta pappret** lägger
+   ramen runt pappret utom dess nedre tredjedel, med fotot vridet som du ser det. Visar intyget ingen säljare eller köpare tar du bort ramen och
+   rutorna, kryssar i **Fotot visar inga säljar- eller köparuppgifter** och klickar
+   **Bekräfta maskningen och nästa**. Har du
+   jämfört intyget med registret och de stämmer, kryssa i **Jag har jämfört intyget med
+   registret och de stämmer** innan du bekräftar. När tolkningen hittade kaninen och alla
+   kontroller gick igenom står "Förslag: stämmer" under rutan, men det är du som avgör och
+   kryssar. Kaninen får då märkningen **Intyget kontrollerat**. Kopian läggs
+   på kaninen som pappersintyg. Därefter går vridning och typ inte att ändra. Blev maskningen
+   fel klickar du **Gör om maskningen** på det klara dokumentet: handläggaren kan det medan
+   ärendet är öppet, genbanksansvarig för kaninens genbank och administratör när som helst.
+   Kopian på kaninen ersätts. Är kaninen i en genbank där du inte är hjälpare lämnar du ärendet
+   till genbanksansvarig. Har kaninen fått ett annat intygsnummer sedan fotot sparades kan du
+   inte kryssa i att intyget stämmer.
+5. Visar intyget en försäljning registrerar du den innan du bekräftar maskningen: öppna
+   **Visar intyget en försäljning?** och fyll i **Individnummer**, **Köparens besättning**
+   eller **Köparen är utanför föreningen** (sparas på GX1 eller MX1) och **Säljdatum**.
+   Är köparen utanför föreningen fyller du i köparen med samma fält som när du säljer,
+   se [Sälja eller flytta en kanin](https://gotlandskaninen.se/stamboken-online/manual#sälja-eller-flytta-en-kanin).
+   Utan bevis märks ärendet "bevis saknas".
+   Har tolkningen läst köparen på fotot står det under **Från fotot**. Klicka **Fyll i från
+   fotot**, så läggs köparens besättning in om den finns i Stamboken, annars köparen utanför
+   föreningen med namn, postadress och ort, och datumet. Finns besättningen på fotot inte i
+   Stamboken fylls ingen köpare i: välj besättningen eller **Köparen är utanför föreningen**.
+   E-posten fylls bara i för en försäljning till och med 2027, så att föreningen kan mejla
+   köparen. Telefon och köparens kryss fylls aldrig i. Jämför med fotot innan du sparar.
+   Från 2028 väljer du själv hur köparen registreras. Saknas beviset för en försäljning från
+   2027 väljer du också **Varför saknas försäljningsbeviset?**.
+   Uppgifterna från fotot tas bort när försäljningen sparas, när dokumentet är klart, avfärdat
+   eller byter typ och när ärendet stängs.
+6. Ett bevis: välj typen **Bevis** och fyll i försäljningen. Beviset blir klart med den.
+7. Ett foto som inte ska sparas: **Avfärda**. **Hoppa över** går till nästa dokument utan
+   att spara.
+8. När alla dokument är klara eller avfärdade blir ärendet klart, och den som skickade
+   in får besked. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
+   handläggare med **Klar** (**Besvarat** för typen Meddelande) när det är besvarat.
+
+Behöver du fråga något, till exempel om en siffra som är svår att läsa, finns tre knappar.
+**Svara avsändaren** mejlar den som skickade in ärendet, också när ärendet saknar besättning.
+**Fråga uppfödaren** mejlar innehavaren av en besättning enligt matrikeln. Besättningen som
+kaninen på intyget kommer från är ifylld, till exempel **Fråga uppfödaren (G1274)**, och du kan
+skriva en annan: hela koden med bokstav, i en genbank där du arbetar. Går uppfödaren inte att
+läsa ut av intyget, eller är det avsändarens egen besättning, skriver du själv besättningen som
+ska få frågan. **Fråga genbanksansvarig** mejlar genbankens andra genbanksansvariga. Formuläret
+visar vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka**. Med
+**Bifoga utsnitt** lägger sig en streckad ram på fotot; dra ramen runt det frågan gäller, så
+följer den delen av fotot med mejlet. Ärendet väntar på svar tills svaret kommer. Frågorna och
+svaren syns överst i ärendet, med vem frågan gick till, om mejlet har skickats och om svaret har
+kommit. När svaret kommer blir ärendet ditt och taget igen, och du får en notis. Ett svar från
+någon annan, eller från en avsändare som inte gick att bekräfta, blir ett eget ärende med raden
+**Gäller kanske** och en länk till ditt ärende.
+
+**Köpt kanin.** Gäller intyget en kanin som redan står i Stamboken hos en annan besättning än
+ärendets, behöver avsändaren en försäljning. Välj då **Köpt kanin** under **Det intyget visar**,
+bredvid **Ny kanin** och **Pappersintyg på en kanin som finns**. Valet är redan gjort när
+Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett digitalt intyg. Där
+står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken inte hittat kaninen,
+skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
+intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
+taget fyller du i **Säljdatum** och klickar **Skicka försäljningsbegäran**. Datumet kan du skriva
+eller klistra in som ÅÅÅÅ-MM-DD. Besättningen som har kaninen får samma fråga som när en köpare själv begär kaninen, se
+[Begära en kanin du har köpt](https://gotlandskaninen.se/stamboken-online/manual#begära-en-kanin-du-har-köpt), och avsändaren får ett mejl om att
+frågan är skickad. Ärendet väntar på svar och stängs när försäljningen är godkänd eller avvisad. Finns
+det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Svaret går till
+avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
+igen. Står kaninen utanför genbanken (GX1/MX1), eller kan säljaren inte få frågan, går begäran
+direkt till genbanksansvarig. Är du själv genbanksansvarig heter knappen då **Registrera
+försäljningen**, och försäljningen registreras direkt utan något nytt ärende i kön. Avsändaren får
+ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler intyg, skickar du
+begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
+är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
+Ett intyg vars begäran är besvarad har statusen **Försäljningen godkänd** eller **Försäljningen
+avvisad**, och ett godkänt intyg kan inte öppnas igen. Ligger en begäran som ärendet har skickat hos
+genbanksansvarig, och är du genbanksansvarig, svarar du direkt i ärendet med **Svara i säljarens
+ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Har ärendet
+skickat en begäran av misstag, till exempel om fel kanin, klickar du **Dra tillbaka begäran**.
+Säljaren får då veta att hen inte behöver göra något. Sedan kan du skicka en ny eller stänga ärendet. Säljaren får en notis i Stamboken när genbanksansvarig har
+registrerat försäljningen. Är alla
+dokument klara men ärendet fortfarande öppet, klickar du **Klar**. Väntar en försäljningsbegäran
+från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när
+begäran är besvarad.
+
+**Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
+dagar, som säljaren inte kan få, som säljaren har avvisat, eller där kaninen har en registrerad
+händelse på säljdatumet eller senare (till exempel säljarens **Finns kvar** den 31 december), blir
+ett ärende i kön med rubriken **Försäljningsbegäran**. Det visar kaninen, köparen, säljaren,
+säljdatumet och varför begäran har kommit hit, och säljarens skäl när säljaren har avvisat den.
+Har säljaren angett ett annat säljdatum än köparen står det också.
+Gäller det en händelse efter säljdatumet rättar du först historiken på kaninens sida. Ärendet tas
+inte som andra ärenden. Är du genbanksansvarig i köparens genbank klickar du **Svara i säljarens
+ställe**. Kontrollera **Säljdatum** och klicka **Godkänn försäljningen**, så registreras
+försäljningen från säljarens besättning till köparens. Stämmer det inte, klicka **Avvisa**, skriv
+ett **Skäl** (köparen får läsa det) och klicka **Avvisa begäran**. Ärendet stängs av sig självt
+när begäran är avgjord, också om säljaren svarar eller köparen eller ärendets handläggare drar
+tillbaka den först.
+
+Har avsändaren flera besättningar och ärendet ingen, väljer du besättning under
+**Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går
+att ändra tills något har sparats genom ärendet.
+
+Går ärendet inte att avsluta väljer du **Väntar på förälder** (ange förälderns
+individnummer; ärendet blir taget igen när föräldern läggs in), **Ofullständig** (skriv
+vad som saknas), **Lämna till genbanksansvarig** (för en korrigering eller ett beslut),
+**Dubblett** (ange numret på det andra ärendet) eller **Skräp**. **Arbeta vidare** tar
+upp ett väntande ärende igen. I ärendet bredvid listan lämnar **Lägg tillbaka** ett
+ärende du har tagit, så att någon annan kan ta det. Genbanksansvarig och administratör kan också **Öppna igen** ett
+stängt ärende och tilldela ärenden:
+
+- ett ärende: i registreringen, under **Tilldela ärende** och numret, välj person och
+  klicka **Tilldela**;
+- alla öppna ärenden i en besättning: i inkorgen, under **Ge en hel besättning till en
+  person**, skriv **Besättning**, välj **Till** och klicka knappen med antalet, till
+  exempel **Tilldela 3 ärenden**.
+
+När du har tagit, tagit över, lagt tillbaka eller tilldelat ett ärende visas en rad längst
+ned med knappen **Ångra**. Klickar du den står det "Ändringen har ångrats."
+
+Sparades en bild i ett mejl inte, till exempel för att filen var för stor, kan du klicka
+**Be avsändaren bifoga bilden** i ärendet bredvid listan och skriva ett **Meddelande till
+avsändaren**. Det går när ärendet är ditt och avsändaren är känd. När du
+klickar **Skicka** blir ärendet Ofullständig, och avsändaren kan svara på mejlet med
+bilden.
+
+En genbankshjälpare sparar bara det en uppfödare får spara: en ny kanin, pappersintyget
+på en kanin som saknar intyg och en försäljning med datum efter kaninens senaste
+händelse. En korrigering lämnar hjälparen till genbanksansvarig.
+
+### Skärmarna – genbanksansvarig
+
+#### Genetik
+
+<!-- route: /stamboken/genetik -->
+
+Rubriken **Genetik** med rullgardinen **Genbank** och flikarna **Översikt**,
+**Avelsprioritet** och **Parningsförslag**. Uppfödare utan ansvar för någon genbank ser
+sidan men får ingen genbank att välja. Se [Använda genetiksidan](#använda-genetiksidan).
+
+![Genetik, översikt](genetik-oversikt-desktop.png)
+
+![Genetik, avelsprioritet](genetik-prioriteringar-desktop.png)
+
+![Genetik, parningsförslag](genetik-parningsforslag-desktop.png)
+
+#### Registrera kanin
+
+<!-- route: /stamboken/registrera -->
+
+Rubriken **Registrera kanin** och fältet **Besättning**. När du har valt besättning visas
+**Fotografera eller ladda upp intyget** med **Ta foto eller välj filer** (som heter
+**Lägg till fler bilder** när en fil är vald) och **Skicka**,
+och under det länken **Registrera utan foto**, som först frågar "Varför finns inget foto av
+intyget?". Sidan finns för genbanksansvarig, genbankshjälpare och administratör;
+genbankshjälparen ser inte **Registrera utan foto**. Se [Registrera en kanin i en annan besättning](#registrera-en-kanin-i-en-annan-besättning).
+
+#### Adminpanelen för genbanksansvarig
+
+Samma panel som administratörens men med färre flikar: **Översikt**, **Besättningar i
+din genbank**, **Genbanker** och **Utskick**. Rollraden lyder "Inloggad som genbanksansvarig ·
+Gotlandskanin". Besättningslistan visar bara besättningarna i dina genbanker. Den har
+sökfältet "Sök besättningsnummer eller namn…" och filtren **Status** och **Ägare**, och
+**Genbank** om du ansvarar för fler än en. På genbankssidan kan du bara ändra **Namn**. Flikarna **Användare** och **System** finns
+bara för administratör.
+
+![Adminpanelen för genbanksansvarig](manager-admin-desktop.png)
+
+![Besättningar för genbanksansvarig](manager-besattningar-desktop.png)
+
+#### Inkorg
+
+<!-- route: /stamboken/inkorg -->
+
+På en bred skärm har sidan tre delar: lägena, listan och det valda ärendet. På en mindre
+skärm ser du listan eller ärendet, och **Tillbaka till listan** går tillbaka. Den som inte
+arbetar i kön får "sidan finns inte".
+
+**Lägena** till vänster, med antal: **Nya** (ingen har tagit ärendet), **Mina** (ärenden
+du har tagit, också de som väntar på svar), **Alla öppna** (allt som inte är klart) och
+**Klara**. **Vad betyder lägena?** förklarar dem. Utan val visas **Alla öppna**. Där
+finns också **Ge en hel besättning till en person** för genbanksansvarig och
+administratör.
+
+**Listan** i mitten. Överst väljer du **Mina genbanker** (ärenden i genbanker där du är
+genbanksansvarig eller hjälpare, och ärenden utan genbank) eller **Alla**. Utan val visas
+**Mina genbanker** för genbanksansvariga och hjälpare och **Alla** för administratörer.
+Sedan **Sök besättning**, **Ordning** (**Äldst först** eller **Nyast först**) och antalet
+ärenden. Valen ligger i adressen, så en lista går att länka. Varje rad visar numret och
+ämnet, avsändaren, besättningen, typen, antalet foton och vem som har ärendet ("Hos" och
+namnet, eller "Ingen har tagit det"). Till höger står läget (till exempel **Ny**,
+**Taget**, **Ditt** eller **Väntar på svar**) och hur länge ärendet har väntat. Märkena
+"kan vara oskarp", "bevis saknas", "står still", "bilden sparades inte" och "har väntat
+länge" visar vad som behöver ses över. Upp- och nedpil flyttar markeringen, och Enter
+öppnar ärendet. Är listan tom står det "Inga ärenden här." med länken **Visa alla öppna**.
+
+**Det valda ärendet** till höger ("Välj ett ärende i listan." tills du väljer): ämnet,
+läget, vem som har det, besättningen och hur länge sedan det kom in. Knapparna
+**Börja registrera**, **Ta över från** och ett namn, **Lägg tillbaka** och **Nästa
+ärende**. Sedan fotona, mejlet, **Nämnda kaniner** (länkar till kaninerna som mejlet
+nämner) och **Om ärendet** med **Skickat av**, **Typ** och **Inkommet**. Länken **Visa
+registrering och historik** öppnar [Inkorg – ärende](#inkorg--ärende). En administratör
+kan klicka på kontonamnen och kommer då till kontot i adminpanelen.
+
+När bildtolkningen är på står det överst hur många foton som väntar på tolkning och när
+den senaste blev klar, och en röd ruta visas om tre foton i rad inte gick att tolka. Har
+mejlen till inkorgen inte lästs in på länge visas också en röd rad, till exempel "Mejlen
+har inte lästs in sedan" och en tid. Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
+
+#### Inkorg – ärende
+
+<!-- route: /stamboken/inkorg/[id] -->
+
+Tre kolumner på en dator, under varandra på en telefon. Till vänster dokumenten med sin
+status (Att lägga in, Väntar på förälder, Inlagt, maskning kvar, Klart eller Avfärdat),
+ärendets läge, handläggare, avsändare och meddelande, knapparna som ärendets läge och din
+roll tillåter, och **Historik**, som är hopfälld tills du öppnar den. I mitten fotot med
+verktygen, varningar som "kan vara oskarp" och "samma bild i ärende 12", och **Typ**,
+**Format**, **Avfärda** och, när bildtolkningen är på, **Tolka igen**. Till höger formuläret för
+dokumentet: intyget, försäljningen eller maskningen. Ett intyg som tolkats har fälten ifyllda och
+färgade efter varifrån värdet kommer, far- och morföräldrarna och kontrollerna under fälten; medan
+fotot tolkas står det "Fotot tolkas". Gäller ärendet en genbank där du inte har rollen står det "Du kan läsa det här ärendet men inte
+spara: du har inte rollen för den här genbanken." överst, och knapparna för att ta, byta läge och
+spara finns inte. Har du inte ärendet står det vem som har det, med **Jag tar
+den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Ett mejlat ärende visar
+avsändarens adress (med "Avsändaren är inte bekräftad" när den inte gick att bekräfta; inget
+mejl skickas då till adressen), **Gäller kanske** när det kan höra till ett annat ärende, och
+**Sparades inte** med namnen på bilagor som inte är foton eller PDF, är större än 25 MB
+eller kom efter de tio första bilderna. På ett klart intyg finns **Gör om maskningen** för dem som
+får. **Svara avsändaren**, **Fråga uppfödaren** och **Fråga genbanksansvarig** finns när ärendet är ditt
+och taget, se [Arbeta i inkorgen](#arbeta-i-inkorgen).
+
+På ett dokument av typen Årsblankett finns **Mata in årsrapporten**, som öppnar blanketten
+bredvid rapportformuläret, se [Årsrapport för en besättning](https://gotlandskaninen.se/stamboken-online/manual#årsrapport-för-en-besättning).
+
+Ärenden av typen Kontroll ser lite annorlunda ut:
+
+- **Anmält köp** – en medlem har anmält ett köp i årsrapporten. Kortet visar **Kanin**,
+  **Säljare**, **Köpare** och **Datum**. **Registrera försäljningen** öppnar kaninens sida
+  med säljdialogen ifylld. Väntar säljarens egen försäljning står det i stället att du
+  godkänner den i årsrapportens statusvy, med länken **Öppna statusvyn**.
+- **Intyget mot registreringen** – uppfödaren har registrerat en kanin från ett foto i
+  årsrapporten. Jämför fotot och tolkningen med det som registrerades och klicka
+  **Stämmer**, eller **Rättat** när du har ändrat kaninen så att den stämmer med intyget.
+  Därefter visas maskningen av fotot. Med **Kontrollera igen** ändrar du Stämmer eller Rättat
+  innan du maskar. När du har bekräftat maskningen hamnar kopian på kaninen och ärendet stängs.
+- En försäljning från länken i inbjudan – ärendet säger "Avgörs i
+  årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller
+  avvisar den, se [Status för årsrapporten](#status-för-årsrapporten).
+
+En administratör kan klicka på kontonamnen i ärendet och kommer då till kontot i
+adminpanelen.
+
+#### Status för årsrapporten
+
+<!-- route: /stamboken/arsrapport/status/[year] -->
+
+Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en genbank; länken
+**Status för genbanken** finns på **Årsrapport** för genbanksansvariga. Överst väljer du
+genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
+blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
+genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
+genbanken visar sidan de tre datumen (**Öppnar**, **Sista dag för stödet**, **Stänger**),
+ifyllda på förhand, och **Aktivera**; datumen gäller alla genbanker. Under datumen står hur många besättningar
+inbjudan går till och hur många som saknar e-post och får blanketten med post, och
+**Skicka provmejl till mig** skickar inbjudan till din egen adress. I provmejlet finns länken
+`/rapport#prov`, som bara visar att länken fungerar; den riktiga länken skapas först i det
+riktiga mejlet. Inbjudningarna skickas klockan 07 på rundans första dag, med registerutdraget
+som PDF. Därefter står aktiveringen på en rad, med dagen då inbjudningarna skickades, och
+**Ändra datum** öppnar datumen igen. Aktivera, ändra datum och provmejl kan bara
+genbanksansvarig och administratör; hjälpare ser bara listan och antalen.
+
+**Länken i inbjudan** är personlig och ser ut som `/rapport#` följt av en kod. Medlemmen öppnar
+den utan att logga in, och länken gäller bara den besättningen till rundans sista dag. Koden
+står efter `#`, så den finns inte i adressen som webbläsaren ber servern om. Sidan tar
+bort koden ur adressfältet och skickar den sedan för att öppna rapporten. Skriv
+aldrig ut en riktig länk i ett ärende eller en rapport. Har medlemmen öppnat länkar för
+flera besättningar visar sidan **Välj besättning**. En länk som inte gäller längre ger
+sidan "Länken gäller inte längre. Har du fått ett nyare mejl från Stamboken? Använd
+länken i det.", och under den, när de finns inlagda, namn och telefonnummer att ringa
+för varje ras.
+
+Under det står filtren med antal: **Att ringa**, **Ej svarat** (aktiva besättningar utan skickad rapport), ett filter för varje läge som har
+besättningar (**Påbörjade**, **Ej rapporterade**, **Ingen e-post**, **Blankett inkommen**,
+**Blankett väntar på svar**, **Inskickade**, **Avslutar**) och **Alla**. Valet ligger i
+adressen. **Att ringa** är påbörjade rapporter från två dagar före sista dag för stödet,
+besättningar vars blankett lämnade ut kaniner som avgör stödet, och besättningar där en
+avvisad försäljning lämnade en sådan kanin för medlemmen att välja igen. Varje rad visar
+besättningen (koden öppnar rapporten), läget, villkoren för stöd (**Hane**, **Hona**,
+**Kull**, **I tid**, med bock eller kryss), flaggor, när rapporten togs emot och åtgärder.
+Flaggorna är **Ingen e-post**, **Preliminärt antal**, till exempel **3 ej angivna** (med
+"(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
+medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring väntar på bekräftelse**, **Kontobyte väntar
+på bekräftelse**, **Kontobyte förföll** (stödet går då till det gamla kontot), **Det var inte
+jag** och **Nytt konto**. **Nytt konto** betyder att huvudmedlemmen har skapat ett konto med
+inloggning med kod sedan rundan öppnade. Genbanksansvarig och administratör kan **Koppla bort
+kontot**; kontot finns kvar, men kopplingen till medlemskapet och dess besättningar tas bort.
+Under läget står
+inbjudans läge: **Inbjudan skickad**, **Inbjudan studsade**, **Inbjudan misslyckades** eller
+**Länken öppnad**. Studsade och misslyckade inbjudningar kommer också under **Att ringa** tills
+besättningen har rapporterat. **Mata in blankett** öppnar inkorgen
+för besättningen, och genbanksansvarig kan välja **I tid** (**Räknas**, **Ja** eller **Nej**)
+på en rad med rapport. Väntar en försäljning från länken finns
+**Försäljningar**. Det öppnar **Försäljningar från** besättningen, där genbanksansvarig
+klickar **Godkänn** eller **Avvisa …**. Avvisar du skriver du en **Orsak** (medlemmen får
+den i ett mejl; skriv inte köparens namn) och väljer om kaninen **Finns kvar 31
+december** eller **Låt medlemmen välja igen**.
+
+**Skicka påminnelse** mejlar en påminnelse till huvudmedlemmen. Knappen finns bara för en
+besättning som har en giltig länk och inte har rapporterat, och raden visar när
+påminnelsen skickades. Stamboken skickar också upp till två påminnelser själv, 11 och 2
+dagar före sista dag för stödet, och efter sista dagen får genbanksansvariga en lista
+över besättningar utan rapport. Saknar en inmatad pappersblankett svar för några kaniner
+får huvudmedlemmen ett mejl med en länk till en sida med bara de kaninerna, om
+besättningen har en giltig länk och e-post. En besättning utan e-post följer du upp på
+annat sätt. **Ny länk** och
+**Skicka påminnelse** visas först när besättningen har fått en länk. **Ny länk** på en
+besättning med e-post frågar
+**Den gamla länken slutar gälla. Skicka en ny länk till huvudmedlemmen?**; svarar du ja
+får huvudmedlemmen ett mejl med en ny länk, och den gamla slutar fungera. Det du eller
+medlemmen redan fyllt i finns kvar, och en medlem som redan rapporterat behöver den nya
+länken för att ändra eller dra tillbaka. Genbanksansvariga ser också huvudmedlemmens telefonnummer på raden, så att de kan ringa;
+hjälpare ser det inte.
+
+## Administratör
+
+Adminpanelen öppnas från **Administrera** → **Adminpanel** och finns bara i riktiga stamboken.
+Flikarna är **Översikt**, **Användare**, **Besättningar**, **Genbanker**, **Utskick** och
+**System**.
+Ändringar sparas när du klickar **Spara** eller slår om ett reglage. Det kommer inget
+bekräftelsemeddelande, utan listan visas igen. Fel visas som en röd ruta högst
+upp på sidan.
+
+### Hitta en användare
+
+1. Klicka fliken **Användare**.
+2. Skriv i sökfältet (kontonummer, användarnamn, e-post eller namn). Listan visar
+   träffarna medan du skriver, och varje ord ska finnas med, i vilken ordning som helst.
+   Rullgardinerna **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs** avgränsar
+   listan direkt.
+3. Klicka användarnamnet för att öppna kontot.
+
+Kolumnen **Status och åtkomst** visar märkena **Webbkurs** (validerad),
+**Riktiga stamboken**, **Google** (kontot har en Google-inloggning) och **Inaktiv**.
+
+### Ge eller ta bort en roll
+
+1. Öppna användaren och gå till kortet **Roller**.
+2. Välj **Roll**: Administratör, Matrikeladministratör, Genbanksansvarig,
+   Genbankshjälpare, Läsrätt eller Besättningsägare. För Genbanksansvarig,
+   Genbankshjälpare och Läsrätt väljer du **Genbank**;
+   för Besättningsägare söker du besättningen i **Besättning**.
+3. Klicka **Lägg till roll**.
+4. Ta bort en roll med **Ta bort** på raden.
+
+Administratör, Matrikeladministratör, Genbanksansvarig och Genbankshjälpare kan bara ges
+till ett konto som loggar in med föreningskontot (Google, en adress som slutar på
+@gotlandskaninen.se). Annars står det "En roll kan bara ges till ett konto som loggar in
+med föreningens Google-konto. Kontot kopplar sitt Google-konto först." Kontot loggar
+sedan bara in med föreningskontot; kod och lösenord fungerar inte för det. Läsrätt och
+Besättningsägare kräver inget föreningskonto. Besättningsägare kräver i stället att
+kontot är kopplat till en person i besättningens medlemskap, se
+[Byta ägare på en besättning](#byta-ägare-på-en-besättning).
+
+Tar du bort din egen administratörsroll frågar Stamboken "Ta bort din
+administratörsroll?" och loggar ut dig ur panelen. Den sista administratörsrollen går
+inte att ta bort.
+
+### Återställa ett lösenord
+
+1. Öppna användaren och klicka **Återställ lösenord** i kortet **Lösenord**.
+2. Det nya lösenordet visas en enda gång. Klicka **Kopiera** och skicka det via en
+   säker kanal, till exempel Signal eller telefon, aldrig sms eller e-post.
+3. Klicka **Klar**.
+
+Högst tio återställningar per timme och administratör.
+
+En medlem kan också logga in med en kod i stället för lösenord, se
+[Logga in med kod](https://gotlandskaninen.se/stamboken-online/manual#logga-in-med-kod). Ett konto med en roll loggar bara in med
+föreningskontot, så där hjälper ett nytt lösenord inte för inloggningen. Lösenordet
+behövs däremot när Google-inloggningen ska bytas, se
+[Användare – redigera](#användare--redigera).
+
+### Ge tillgång till riktiga stamboken
+
+I kortet **Status och åtkomst** på användarens sida:
+
+- **Tillgång till den riktiga stamboken i den nya versionen** – är på för alla aktiva
+  konton, och ett konto som en medlem skapar själv får den direkt. Med tillgång hamnar
+  användaren i riktiga stamboken vid inloggningen och byter till testmiljön i
+  kontomenyn. Utan tillgång hamnar kontot i testmiljön och har inget val **Byt till
+  riktiga stamboken**.
+- **Webbkurs genomförd (validerad)** – i produktion frågar nya Stamboken inte efter den.
+  Gamla Stamboken kräver den, både vid Google-inloggning och för att visa kaninerna
+  efter en lösenordsinloggning, och en redaktör behöver den för hemsidans redigering
+  (`/admin`). Stäng därför inte av den för någon som använder gamla Stamboken eller
+  redigerar hemsidan.
+
+Reglagen sparas direkt.
+
+### Inaktivera eller aktivera ett konto
+
+1. Öppna användaren och slå av **Kontot är aktivt** i kortet **Status och åtkomst**.
+2. Bekräfta "Inaktivera kontot?" med **Inaktivera**. Alla användarens sessioner
+   avslutas.
+
+Aktivera igen med samma reglage och **Aktivera**.
+
+### Radera kontots uppgifter
+
+Gäller ett konto som inte har någon annan roll än läsrätt och inte är kopplat till
+någon person i matrikeln. En person i matrikeln anonymiseras i stället där, och då töms
+kontot också. Ditt eget konto kan du inte radera.
+
+1. Öppna användaren och klicka **Radera kontots uppgifter** i kortet med samma namn.
+2. Bekräfta "Radera kontots uppgifter?" med **Radera**.
+
+Namn, e-post, inloggningar och profilbild raderas, och kontot maskeras i
+ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-*nummer*, eftersom
+andra uppgifter pekar på den, och sidan visar en gul ruta om det.
+
+### Skapa en besättning
+
+1. Klicka fliken **Besättningar** och sedan **Ny besättning**.
+2. Välj **Genbank** och skriv **Besättningsnummer** med enbart siffror; bokstaven G
+   eller M läggs till automatiskt. Numret väljer du själv, vanligen medlemsnumret.
+3. Fyll i **Besättningsnamn**, **Startdatum** och om **Besättningen är aktiv**.
+4. Under **Kontaktperson**: **Namn**, **E-post**, **Mobiltelefon**, **Fast
+   telefonnummer**, **Hemsida** och **Gatuadress**, var och en med **Synlighet**
+   (Inte offentligt, Synligt för inloggade, Synligt för alla).
+5. Klicka **Skapa besättning**.
+
+"Besättningsnumret finns redan. Välj ett annat nummer." betyder att numret är upptaget.
+Koppla sedan ägaren, se nästa avsnitt.
+
+### Byta ägare på en besättning
+
+En besättning kan ha flera ägare: huvudmedlemmen i medlemskapet som besättningen hör
+till, och konton med rollen Besättningsägare. Huvudmedlemmen ändras i matrikeln, och där
+kopplar du också besättningen till ett medlemskap med **Koppla besättning** (eller skapar
+den med **Ny besättning**). Rollen
+Besättningsägare byter du så här:
+
+1. Öppna besättningen under **Besättningar**. Under **Ägare** står nuvarande ägare som
+   länkar.
+2. Klicka ägaren som ska tas bort, och på användarens sida **Ta bort** vid rollen
+   **Besättningsägare G1274**.
+3. Öppna den nya ägaren under **Användare**, välj **Roll** Besättningsägare, sök
+   besättningen i **Besättning** och klicka **Lägg till roll**.
+
+Rollen går bara att ge när besättningen är kopplad till ett aktivt medlemskap och kontot
+är kopplat till en person i det (huvudmedlem, familjemedlem eller skötare). Annars
+står det "Besättningen är inte kopplad till något medlemskap. Koppla den i matrikeln
+innan du ger rollen besättningsägare." eller att kontot först ska kopplas till en
+person i medlemskapet. Båda kopplingarna görs i matrikeln. Roller som redan finns
+ligger kvar.
+
+### Avsluta ett medlemskap
+
+Avsluta medlemskapet bara när hela medlemskapet ska sluta. Slutar en person men andra är kvar
+väljer du **Avsluta** på personens rad i matrikeln; är det huvudmedlemmen, välj först **Gör
+till huvudmedlem** för efterträdaren.
+
+Kaninerna tas om hand först. Medlemskapet avslutas sist.
+
+> **Viktigt:** när medlemskapet är avslutat når medlemmen inte längre besättningen genom
+> medlemskapet och kan inte själv lämna någon årsrapport. Undantaget är ett konto med den
+> äldre rollen **Besättningsägare**, se nedan.
+
+Gör så här för varje aktiv besättning som medlemskapet har, även en utan kaniner.
+
+**En årsrapportsrunda är öppen:**
+
+1. Medlemmen lämnar [årsrapporten](https://gotlandskaninen.se/stamboken-online/manual#årsrapport-för-en-besättning). Hen kryssar **Jag avslutar
+   min besättning**, väljer **Jag vill även avsluta mitt medlemskap** och fyller i döda och
+   sålda kaniner. Bara huvudmedlemmen kan välja vad som händer med medlemskapet. Valet visas
+   inte om medlemskapet har en annan aktiv besättning. Då meddelar huvudmedlemmen sitt besked
+   till genbanksansvarig på annat sätt.
+2. Rapporten stänger varken besättningen eller medlemskapet av sig själv, och inget behöver
+   godkännas för det. Genbanksansvarig ser **Avslutar** och medlemmens val i
+   [Status för årsrapporten](#status-för-årsrapporten).
+3. Genbanksansvarig går igenom besättningen: väntande försäljningar godkänns eller avvisas
+   (får medlemmen välja igen ska det vara klart före nästa steg), och kaniner som är kvar får
+   rätt uppgift. Står det **Kontobyte väntar på bekräftelse** ska huvudmedlemmen bekräfta eller
+   avböja bytet före steg 5; efter avslutet går det inte.
+4. Genbanksansvarig slår av **Besättningen är aktiv** (se
+   [Besättning – redigera](#besättning--redigera)) och meddelar matrikeladministratören att
+   medlemmen vill sluta. Matrikeladministratören ser inte statussidan.
+5. Matrikeladministratören avslutar medlemskapet, se nedan.
+
+**Ingen runda är öppen:** de dödsfall (se
+[Rapportera en kanin som död](https://gotlandskaninen.se/stamboken-online/manual#rapportera-en-kanin-som-död)) och försäljningar som faktiskt
+har skett registreras först, av medlemmen själv eller av genbanksansvarig. Rapportera aldrig en
+levande kanin som död eller såld. Har medlemmen kvar levande kaniner kontrollerar
+genbanksansvarig deras uppgifter. Genbanksansvarig slår sedan av **Besättningen är aktiv** och
+meddelar matrikeladministratören, som avslutar medlemskapet.
+
+**Avsluta i matrikeln** görs av matrikeladministratören (eller administratören). Kontrollera
+först under **Besättningar** överst på medlemskapets sida att ingen besättning är aktiv. Har
+medlemmen ingen besättning börjar du här.
+
+1. Öppna medlemskapet under **Administrera → Matrikel**.
+2. Klicka **Avsluta medlemskap** under **Medlemskap**.
+3. Läs rutan och klicka **Bekräfta**.
+
+Det här händer:
+
+- Medlemskapet blir inaktivt.
+- Alla aktiva personer i medlemskapet avslutas med dagens datum. De kan inte längre logga in
+  med kod.
+- Åtkomsten till besättningen genom medlemskapet dras in, liksom alla åtkomster som personerna
+  har fått. Ett konto med den äldre rollen **Besättningsägare** har kvar den tills
+  administratören tar bort den (se
+  [Byta ägare på en besättning](#byta-ägare-på-en-besättning)) eller personen anonymiseras.
+- Besättningen får ingen kontaktperson ur medlemskapet, och de kontaktuppgifter som hämtades
+  därifrån visas inte längre. Uppgifter som besättningen har egna, också ett eget
+  kontaktnamn, står kvar.
+
+Inget raderas när du bekräftar. Besättningen, kaninerna, personuppgifterna och kontona ligger
+kvar, och besättningen blir inte inaktiv av sig själv. Vill du radera en persons uppgifter
+direkt använder du **Anonymisera**, en person i taget.
+
+**Efter 12 månader anonymiserar Stamboken medlemmen automatiskt.** Tiden räknas från den dag
+den sista personen avslutades. Då händer det här, och det går inte att ångra:
+
+- Alla personers namn ersätts med en platshållare och kontaktuppgifterna tas bort.
+- Personernas konton töms och kan inte längre logga in.
+- Medlemskapets adress, fakturaadress och anteckningar töms. Medlemsnumret står kvar.
+- Besättningens kontaktuppgifter tas bort. Besättningen och kaninerna står kvar.
+
+Det sker **inte** så länge någon av personerna har rollen administratör, matrikeladministratör
+eller genbanksansvarig eller äger en aktiv besättning, eller så länge en av medlemskapets
+besättningar är aktiv. Glöm därför inte att slå av **Besättningen är aktiv**.
+
+Det går inte att ångra: ett avslutat medlemskap öppnas inte igen. Kommer personen tillbaka
+lägger du in ett nytt medlemskap. Den gamla besättningen är fortfarande kopplad till det
+avslutade medlemskapet och går ännu inte att flytta till det nya.
+
+### Utse genbanksansvarig
+
+1. Klicka fliken **Genbanker** och **Redigera** vid genbanken.
+2. Sök användaren i **Ny genbanksansvarig** och klicka **Lägg till genbanksansvarig**.
+3. Ta bort ansvar med **Ta bort ansvar** på raden.
+
+Samma sak går att göra från användarens sida med rollen Genbanksansvarig. Rollen kan
+bara ges till ett konto som loggar in med föreningskontot, se
+[Ge eller ta bort en roll](#ge-eller-ta-bort-en-roll).
+
+### Söka i aktivitetsloggen
+
+1. Klicka fliken **System** och kortet **Aktivitetslogg**.
+2. Filtrera på **Område** (Kaniner, Parningar, Ungar, Besättningar, Användare …),
+   **Postens id**, **Utförd av**, **Från**, **Till** och **Åtgärd** (Skapad, Ändrad,
+   Borttagen, Systemhändelse, Gallring) och klicka **Filtrera**.
+3. Klicka en rad för tabellen **Fält / Före / Efter**. **Visa rådata** visar hela
+   posten före och efter.
+
+Matrikelns ändringar (medlemskap, personer, konton och åtkomster) finns under
+**Matrikeln** överst på sidan. Där filtrerar du på **Åtgärd**, **Utförd av**,
+**Medlemsnummer**, **Från** och **Till**. Uppgifter om en anonymiserad person
+står som [borttagen].
+
+### Logga ut alla användare
+
+Använd detta om du misstänker att någon obehörig kommit åt ett konto.
+
+1. Klicka fliken **System** och kortet **Aktiva användare**.
+2. Klicka **Logga ut alla användare** under **Massutloggning**.
+3. Skriv LOGGA UT ALLA i fältet och klicka **Logga ut alla**. Alla loggas ut, du också,
+   och händelsen loggas som "Massutloggning — alla sessioner".
+
+### Skärmarna – administratör
+
+#### Adminpanel
+
+<!-- route: /stamboken/admin -->
+
+Startsidan med ett kort per avsnitt och antal: **Användare**, **Besättningar**,
+**Genbanker**, **Köpare**, **Utskick** ("Status för utgående e-post, med omförsök och stopp."),
+**Medlemsregister** (leder till matrikeln under /medlem) och **System**.
+Rollraden visar "Inloggad som administratör". Uppfödare som skriver adressen själva
+får "Sidan kunde inte hittas".
+
+![Adminpanel](admin-desktop.png)
+
+#### Användare
+
+<!-- route: /stamboken/admin/anvandare -->
+
+Sökfält, filtren **Roll**, **Konto**, **Riktiga stamboken** och **Webbkurs**, och
+tabellen **Nr** (kontonumret), **Användarnamn**, **Namn**, **E-post**,
+**Roller**, **Status och åtkomst** och **Senast aktiv**. Saknar ett konto med en roll
+namn står det "Namn saknas". Sidstorlek väljs längst ned.
+
+Nya konton skapas inte här. Huvudmedlemmar, familjemedlemmar och skötare skapar
+sitt konto själva med en kod, se
+[Skapa ditt konto första gången](https://gotlandskaninen.se/stamboken-online/manual#skapa-ditt-konto-första-gången). En godkänd
+medlemsansökan lägger in medlemmen i matrikeln men skapar inget konto.
+
+![Användare](admin-anvandare-desktop.png)
+
+#### Användare – redigera
+
+<!-- route: /stamboken/admin/anvandare/[userId] -->
+
+Överst användarnamnet och raden "Konto" med kontonumret, namnet och e-posten. Korten
+**Profil** (**Användarnamn** låst, **Fullständigt namn**, **E-post**, **Spara**),
+**Roller**, **Lösenord**, **Sessioner**, **Status och åtkomst**, **Google-konto länkat**
+(om det finns), **Radera kontots uppgifter** och **Senaste aktivitet** (de tio senaste
+ändringarna användaren gjort). En gul ruta varnar om en annan administratör ändrat kontot
+de senaste fem minuterna. På ett raderat konto visas bara **Status och åtkomst** och
+**Senaste aktivitet**, se [Radera kontots uppgifter](#radera-kontots-uppgifter).
+
+Under **Roller** länkar en Besättningsägare-roll till besättningen och visar **Aktiv**
+eller **Inaktiv**. Kortet **Sessioner** har två knappar:
+
+- **Logga ut överallt** – avslutar kontots alla sessioner, i riktiga stamboken och i
+  testmiljön. Bekräfta i rutan "Logga ut överallt?". Användaren kan logga in igen direkt.
+- **Ta bort Google-inloggningen** – bekräfta i rutan "Ta bort Google-inloggningen?".
+  Kontot loggas ut överallt och kan inte logga in med Google förrän en ny
+  Google-inloggning har kopplats. Har kontot inget lösenord behöver det ett först
+  (**Återställ lösenord**). Har kontot en roll går Google-inloggningen inte att ta bort.
+
+![Användare, redigera](admin-anvandare-detalj-desktop.png)
+
+#### Köpare
+
+<!-- route: /stamboken/admin/kopare -->
+
+Sök köpare utanför föreningen på namn eller ort, kanin, säljarens besättning och
+period, och se vilka kaniner de har köpt, när och av vem. Varje köpare du ser loggas.
+Knappen **Ta bort köparens uppgifter** raderar uppgifterna för den försäljningen, efter
+en bekräftelse. Försäljningen står kvar. Bara administratör och genbanksansvarig ser
+sidan.
+
+#### Besättningar
+
+<!-- route: /stamboken/admin/besattningar -->
+
+Knappen **Ny besättning**, sökfält, filtren **Genbank**, **Status** och **Ägare**, och
+tabellen **Besättning**, **Namn**, **Genbank**, **Ägare**, **Status**. Listan visar
+träffarna medan du skriver. Varje ord ska finnas i besättningsnumret, besättningens namn
+eller kontaktens namn, i vilken ordning som helst. Klicka besättningsnumret för att
+redigera.
+
+![Besättningar](admin-besattningar-desktop.png)
+
+#### Besättning – redigera
+
+<!-- route: /stamboken/admin/besattningar/[herdId] -->
+
+Under namnet står om besättningen är **Aktiv** eller **Inaktiv**. Den gröna knappen
+**Öppna besättningens sida** öppnar besättningens sida med fliken **Kaniner**, där
+**+ Lägg till kanin** finns.
+Kortet **Kontakt för besättningen** med **Redigera**: samma kontaktuppgifter och samma
+redigering som på Min besättning, se
+[Uppdatera besättningsuppgifter](https://gotlandskaninen.se/stamboken-online/manual#uppdatera-besättningsuppgifter). Kortet
+**Besättningen** har **Fast telefonnummer**, **Hemsida**, reglaget **Besättningen är aktiv**
+och **Spara**. **Spara** går att klicka först när något är ändrat, och sidan visar
+"Ändringen är sparad." när det är klart.
+Kortet **Ägare** har länkar till ägarnas användarsidor, och texten "En besättning kan ha flera
+ägare: huvudmedlemmen i medlemskapet som besättningen hör till, och konton med rollen
+Ägare för besättningen. Huvudmedlemmen ändras i matrikeln."
+Besättningsnummer och namn kan inte ändras; en inaktiverad besättning behåller sin
+historik och kan inte tas bort.
+
+![Besättning, redigera](admin-besattning-detalj-desktop.png)
+
+#### Ny besättning
+
+<!-- route: /stamboken/admin/besattningar/ny -->
+
+Formuläret i [Skapa en besättning](#skapa-en-besättning). **Skapa besättning** är grå
+tills genbank och nummer är ifyllda.
+
+![Ny besättning](admin-ny-besattning-desktop.png)
+
+#### Genbanker
+
+<!-- route: /stamboken/admin/genbanker -->
+
+Ett kort per genbank med antal aktiva besättningar och knappen **Redigera**.
+
+![Genbanker](admin-genbanker-desktop.png)
+
+#### Genbank – redigera
+
+<!-- route: /stamboken/admin/genbanker/[gbId] -->
+
+Fältet **Namn** med **Spara**, listan **Genbanksansvariga** med **Ta bort ansvar**,
+sökfältet **Ny genbanksansvarig** och **Lägg till genbanksansvarig**.
+
+![Genbank, redigera](admin-genbank-detalj-desktop.png)
+
+#### Utskick
+
+<!-- route: /stamboken/admin/utskick -->
+
+Status för utgående e-post. Överst står larmen när något är fel ("Reläet tar inte emot
+e-post från servern" och "Kön står still"), **Senaste utskick** och, när utskicken är
+pausade, **Pausad till**. Filtren **Status** (Köad, Skickas, Skickad, Misslyckades,
+Studsade, Spärrad, Loggad, Stoppad), **Typ**, **Från** och **Till** ligger i adressen,
+så en filtrerad lista går att länka. Tabellen visar **Skapad**, **Typ**, **Mottagare**
+(namn, aldrig adress), **Status**, **Försök** och **Senaste fel**, med **Föregående** och
+**Nästa** för fler rader. På en telefon blir varje rad ett kort. **Försök igen** finns
+på misslyckade, studsade och loggade utskick (ett loggat utskick skickades aldrig) och
+**Stoppa** på köade. Har utskicket hunnit
+ändra status visas felet från servern. Admin har dessutom **Visa i Gmail** på skickade och
+studsade utskick: länken öppnar kopian i föreningens brevlåda, som mottagaren fick den, för
+den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks utskick.
+
+#### System
+
+<!-- route: /stamboken/admin/system -->
+
+Korten **Aktiva användare**, **Aktivitetslogg**, **Demosynkronisering** och
+**Anropsgränser**. Undersidorna har raden **Systemsidor** för att hoppa mellan dem.
+
+![System](admin-system-desktop.png)
+
+#### Aktiva användare
+
+<!-- route: /stamboken/admin/system/online -->
+
+Vilka som varit aktiva de senaste **1 min**, **5 min** eller **15 min**; uppdateras
+var 30:e sekund. Under listan **Massutloggning** med knappen **Logga ut alla användare**.
+
+![Aktiva användare](admin-aktiva-anvandare-desktop.png)
+
+#### Aktivitetslogg
+
+<!-- route: /stamboken/admin/system/audit -->
+
+Ändringarna i Stamboken och, under **Matrikeln**, i matrikeln, med filter och
+detaljer per rad, se [Söka i aktivitetsloggen](#söka-i-aktivitetsloggen). Kan loggen inte läsas visas
+"Kunde inte läsa aktivitetsloggen just nu." med **Försök igen**.
+
+![Aktivitetslogg](admin-aktivitetslogg-desktop.png)
+
+#### Demosynkronisering
+
+<!-- route: /stamboken/admin/system/synk -->
+
+Status för nattens kopiering till testmiljön: **Startad**, **Avslutad**, **Resultat**
+och **Synkroniserade användare**. Bara läsning; synkroniseringen startar automatiskt.
+
+![Demosynkronisering](admin-demosynk-desktop.png)
+
+#### Anropsgränser
+
+<!-- route: /stamboken/admin/system/ratelimit -->
+
+Om skyddet mot för många anrop är på, vilken lagring som används och gränserna per
+funktion (inloggning, lösenordsåterställning, redigera kanin med flera). Bara läsning.
+
+![Anropsgränser](admin-anropsgranser-desktop.png)
