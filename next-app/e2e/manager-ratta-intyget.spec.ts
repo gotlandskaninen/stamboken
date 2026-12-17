@@ -7,15 +7,19 @@ import { TEST_USERS } from "../e2e-shared/auth";
 // och ångrar, så specen går att köra om mot samma seed.
 
 const API = process.env.E2E_API_URL ?? "http://localhost:9090";
-const RABBIT = "G1274-2257";
+const RABBIT = process.env.E2E_RATTA_RABBIT ?? "G1274-2257";
 
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
-  const owner = await request.newContext({ baseURL: API });
-  expect(
-    (await owner.post("/api/login", { data: TEST_USERS.owner })).ok(),
-  ).toBeTruthy();
+  // Without the project's storageState: with the manager's cookie the login answers as the manager.
+  const owner = await request.newContext({
+    baseURL: API,
+    storageState: { cookies: [], origins: [] },
+  });
+  const login = await owner.post("/api/login", { data: TEST_USERS.owner });
+  expect(login.ok()).toBeTruthy();
+  expect((await login.json()).username).toBe(TEST_USERS.owner.username);
   const rabbit = await (await owner.get(`/api/v2/individual/${RABBIT}`)).json();
   if (!rabbit.digital_certificate) {
     // the breeder makes the paper certificate digital
