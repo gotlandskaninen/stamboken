@@ -1912,10 +1912,10 @@ sparat." och det som gäller nu; kontrollera och spara igen.
 
 Saknar kaninens kull kullnummer klickar du först **Ge kullen ett nummer**. Dialogen
 **Lås upp kullnumret?** visar vilka nummer som håller årets kullar i födelseordning. När
-kullen har sitt nummer kan du rätta kaninen. Är kullen född mellan två kullar vars nummer
-följer varandra passar inget nummer, och dialogen säger det. En sådan kull får ett nummer
-först när årets kullar numreras om med den kullen med, och det går inte att göra i
-Stamboken än.
+kullen har sitt nummer kan du rätta kaninen. Är kullen född före kull 1, eller mellan två
+kullar vars nummer följer varandra, passar inget nummer, och dialogen säger det. En sådan
+kull får ett nummer först när årets kullar numreras om med den kullen med, och det går
+inte att göra i Stamboken än.
 
 Är kaninen feltatuerad ändras inte numret. Skriv under **I örat står** vad som står i
 örat; **Så här blir anteckningen** visar raden som läggs till i kaninens anteckning.

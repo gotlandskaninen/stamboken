@@ -136,6 +136,21 @@ describe("LitterNumberUnlockDialog", () => {
     expect(screen.getByRole("button", { name: "Stäng" })).toBeTruthy();
   });
 
+  it("says the litter is born before kull 1 when it is the year's first", async () => {
+    vi.mocked(getLitterNumber).mockResolvedValue(
+      info({ litter_number: null, low: 1, high: 0, registered: 1 }),
+    );
+    show();
+    expect(
+      await screen.findByText(
+        "Inget kullnummer passar: kullen är född före kull 1. Kullen kan få ett nummer först när årets kullar numreras om med den här kullen med, och det går inte att göra i Stamboken än.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Ändra kullnumret" }),
+    ).toBeNull();
+  });
+
   it("sends a year out of order to Numrera om, with no dead-end button", async () => {
     vi.mocked(getLitterNumber).mockResolvedValue(
       info({ litter_number: 4, low: 3, high: 1, registered: 1 }),

@@ -133,12 +133,14 @@ export function LitterNumberUnlockDialog({
           )}
           {info?.may_change && none && (
             <Alert severity="info">
-              {between
-                ? t("addRabbit.litterRangeBetween", {
-                    before: info.low - 1,
-                    after: info.low,
-                  })
-                : t("addRabbit.litterRangeNone")}
+              {!between
+                ? t("addRabbit.litterRangeNone")
+                : info.low === 1
+                  ? t("addRabbit.litterRangeFirst", { after: info.low })
+                  : t("addRabbit.litterRangeBetween", {
+                      before: info.low - 1,
+                      after: info.low,
+                    })}
             </Alert>
           )}
           {info?.may_change && !none && (
