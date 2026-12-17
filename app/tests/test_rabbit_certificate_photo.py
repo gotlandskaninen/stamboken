@@ -289,3 +289,46 @@ class TestRabbitPhotoInTheQueue(RabbitPhotoTest):
         checked = self.post(f"/{item_id}/dokument/{document.id}/kontrollerad", outcome="rattat")
         self.assertEqual(checked.status_code, 200, checked.get_json())
         self.assertIsNone(self.client.get("/api/v2/individual/G1-2111").get_json()["paper_certificate_checked"])
+
+    def _taken(self):
+        """The owner's photo of G1-2111, taken by the manager: (item id, document id)."""
+        self.login("owner")
+        response = self.send()
+        self.assertEqual(response.status_code, 201, response.get_json())
+        item_id = response.get_json()["item_id"]
+        (document,) = db.InboxItem.get_by_id(item_id).documents
+        self.login("man")
+        self.assertEqual(self.post(f"/{item_id}/ta").status_code, 200)
+        return item_id, document.id
+
+    def _mask(self, item_id, document_id):
+        return self.post(
+            f"/{item_id}/dokument/{document_id}/maskning",
+            rotation=0,
+            mask_rects=[],
+            no_personal_data=True,
+            matches_registry=True,
+        )
+
+    def test_a_rabbit_renumbered_before_the_check_needs_rattat_for_the_badge(self):
+        item_id, document_id = self._taken()
+        db.Individual.update(number="G1-2113").where(db.Individual.id == self.individuals[0].id).execute()
+        self.assertEqual(
+            self.post(f"/{item_id}/dokument/{document_id}/kontrollerad", outcome="stammer").status_code, 200
+        )
+        refused = self._mask(item_id, document_id)  # Stämmer was a check of the old number
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        self.assertEqual(
+            self.post(f"/{item_id}/dokument/{document_id}/kontrollerad", outcome="rattat").status_code, 200
+        )
+        self.assertEqual(self._mask(item_id, document_id).status_code, 200)
+        self.assertIsNotNone(self.client.get("/api/v2/individual/G1-2113").get_json()["paper_certificate_checked"])
+
+    def test_a_rabbit_sold_before_the_check_still_gets_its_copy_and_badge(self):
+        item_id, document_id = self._taken()
+        self.move(self.individuals[0], self.herds[1])  # sold from G1 to G2 while the photo waits
+        self.assertEqual(
+            self.post(f"/{item_id}/dokument/{document_id}/kontrollerad", outcome="stammer").status_code, 200
+        )
+        self.assertEqual(self._mask(item_id, document_id).status_code, 200)
+        self.assertIsNotNone(self.client.get("/api/v2/individual/G1-2111").get_json()["paper_certificate_checked"])

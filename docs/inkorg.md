@@ -587,8 +587,8 @@ bra. Anteckningen sparas som `transcription.anteckning`, maskas och gallras som 
 **404**: kaninen finns inte, är ångrad eller hör till en genbank anroparen inte ser (samma svar). **409**: numret gäller en annan kanin än `individual_id` (omnumrerad
 sedan sidan laddades), kaninen saknar pappersintyg eller har ett digitalt intyg,
 pappersintyget är redan kontrollerat, eller ett foto av det väntar redan på kön (ett dokument för kaninen som
-inte är klart och har kvar sitt original, i en post som inte är stängd). Det prövas under kaninens lås, så av två samtidiga foton blir ett
-409. Annars som `…/intygsfoto` ovan: 413, 415, 422 och 429.
+inte är klart och har kvar sitt original, i en post som inte är stängd). Kontrollen görs om under kaninens lås innan
+posten skapas. Annars som `…/intygsfoto` ovan: 413, 415, 422 och 429.
 
 Dokumentet sparas med kaninens intygsnummer och individnummer som de stod i Stamboken. Rättar handläggaren kaninen
 efter fotot och väljer **Rättat**, sparas kaninens nya nummer på dokumentet, så att märkningen kan ges. Ändras numren

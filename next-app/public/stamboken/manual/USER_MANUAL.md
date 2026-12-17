@@ -788,6 +788,8 @@ födde upp den.
    det ena eller det andra.
 5. Klicka **Skicka**. "Fotot är skickat. Genbanksansvarig kontrollerar intyget." visas.
 
+Kan du inte fotografera intyget kan du skicka det med post till genbanksansvarig.
+
 Medan fotot väntar står "Fotot av intyget väntar på kontroll hos genbanksansvarig." i stället
 för knappen. När genbanksansvarig har jämfört fotot med Stamboken och dolt säljarens och
 köparens uppgifter hamnar kopian på kaninen. Stämmer intyget får kaninen märkningen
