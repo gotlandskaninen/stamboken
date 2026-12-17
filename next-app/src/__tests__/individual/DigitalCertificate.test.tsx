@@ -377,6 +377,30 @@ describe("Ångra rättelsen (#593)", () => {
     );
   });
 
+  it("en sida från innan 7 dagar gått frågar efter anledningen när servern nekar", async () => {
+    undoCertificateCorrection.mockResolvedValueOnce({
+      success: false,
+      error: "Ange en anledning.",
+    });
+    renderFor(corrected(false));
+    fireEvent.click(button()!);
+    expect(screen.queryByLabelText("Anledning")).toBeNull();
+    fireEvent.click(button()!);
+    const reason = await screen.findByLabelText("Anledning");
+    expect(showSnackbar).toHaveBeenCalledWith("Ange en anledning.", "error");
+    undoCertificateCorrection.mockResolvedValueOnce({ success: true });
+    fireEvent.change(reason, { target: { value: "Fel kanin" } });
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(undoCertificateCorrection).toHaveBeenLastCalledWith(
+        "G1274-2301",
+        TOKEN,
+        "Fel kanin",
+        "prod",
+      ),
+    );
+  });
+
   it("bara för den som får rätta, och inte i testmiljön", () => {
     renderFor({ ...corrected(false), can_correct_certificate: false });
     expect(button()).toBeNull();

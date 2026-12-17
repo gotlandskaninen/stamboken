@@ -63,6 +63,8 @@ export function DigitalCertificate({
   // The open confirmation of a correction or of its undo, and the reason an undo may need.
   const [step, setStep] = useState<"correct" | "undo" | null>(null);
   const [reason, setReason] = useState("");
+  // The page may be older than the 7 days: a refused undo asks for the reason from then on.
+  const [askReason, setAskReason] = useState(false);
   // A current PDF can outlive its number (ADR-0019, migrate_37_to_38): still show it.
   const certified = !!(individual.digital_certificate || current);
   // A blank paper number (legacy stores "") counts as none, as at the API.
@@ -76,10 +78,12 @@ export function DigitalCertificate({
   const run = (
     action: () => ReturnType<typeof updateCertificate>,
     done: string,
+    onFail?: () => void,
   ) =>
     startTransition(async () => {
       const result = await action();
-      if (!result.success)
+      if (!result.success) {
+        onFail?.();
         return showSnackbar(
           result.error === "unexpected_error"
             ? t("individual.edit.unexpectedError")
@@ -87,6 +91,7 @@ export function DigitalCertificate({
               problemText({ detail: result.error }),
           "error",
         );
+      }
       setStep(null);
       setReason("");
       onUpdated?.();
@@ -247,6 +252,7 @@ export function DigitalCertificate({
     !demo;
   const compared = individual.certificate_changes;
   const correction = individual.certificate_correction;
+  const needsReason = !!correction?.reason_required || askReason;
 
   const verify = current && (
     <NextLink
@@ -411,17 +417,18 @@ export function DigitalCertificate({
                   undoCertificateCorrection(
                     individual.number!,
                     current.verification_token,
-                    correction.reason_required ? reason.trim() : null,
+                    needsReason ? reason.trim() : null,
                     mode,
                   ),
                 "individual.certificate.undone",
+                () => setAskReason(true),
               );
             }}
           >
             <p className={styles.note}>
               {t("individual.certificate.undoNote")}
             </p>
-            {correction.reason_required && (
+            {needsReason && (
               <div className={styles.field}>
                 <label className="sb-label" htmlFor={`${fieldId}-reason`}>
                   {t("individual.certificate.reason")}
