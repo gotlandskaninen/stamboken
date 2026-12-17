@@ -848,6 +848,9 @@ def _explanation(user, herd, own, order, taken):
             else "Ingen registrerad kanin får nytt nummer."
         ),
         "taken": taken,
+        # the litter's parents by number, for Få hjälp's item when the registration names the litter by id
+        "mother": own.mother.number if own.mother_id else None,
+        "father": own.father.number if own.father_id else None,
         "manager": manager,
         "may_renumber": manager or (bool(user.owns_herd_of(herd)) and not registered),
         "link": {"herd": herd.herd, "year": year},

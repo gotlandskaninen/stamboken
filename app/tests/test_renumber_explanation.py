@@ -132,9 +132,10 @@ class TestExplanation(ExplanationTest):
 
     def test_a_litter_without_a_number_leads_straight_to_numrera_om(self):
         """T11: kullen utan nummer länkar direkt till Numrera om."""
-        unnumbered = self._litter(date(2025, 4, 12), None)
+        unnumbered = self._litter(date(2025, 4, 12), None, mother=self.mother, father=self.father)
         answer = self._explain(breeding_id=unnumbered.id)
         self.assertEqual(answer["link"], {"herd": "G1", "year": 2025, "renumber": True})
+        self.assertEqual((answer["mother"], answer["father"]), (self.mother.number, self.father.number))
         self.assertEqual(answer["title"], "Kullen ska ha nummer 2, och kullarna efter den får nya nummer")
         self.assertEqual(answer["litters"], self._order_after(unnumbered.id))
 
