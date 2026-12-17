@@ -886,6 +886,25 @@ class TestWholeLitter(FamilyTest):
         self.assertIn("Parningsdatum kan inte vara före moderns födelsedatum.", plan["warnings"])
         self.assertEqual(db.Breeding.get_by_id(self.first.id).father_id, self.individuals[0].id)
 
+    def test_a_date_or_mother_that_puts_two_litters_of_a_doe_within_26_days_is_refused(self):
+        """Granskning R2: update_breeding varnar bara en genbanksansvarig; Hela kullen vägrar, som Fel kull."""
+        near = self._litter(date(2025, 6, 1), 2, mother=self.doe, father=self.individuals[0])
+        refused = self._refused(self._whole(mother=self.doe.id), 409, "near_other_litter")  # 22 days before it
+        self.assertEqual(refused["litter"]["id"], near.id)
+        self.assertIn(f"{self.individuals[0].number} som far", refused["detail"])
+        # the doe's own litter, 52 days before the other, moved to 21 days before it; the year stays in order
+        db.Breeding.update(mother=self.doe).where(db.Breeding.id == self.first.id).execute()
+        db.Breeding.update(birth_date=date(2025, 7, 1)).where(db.Breeding.id == near.id).execute()
+        refused = self._refused(self._whole(birth_date="2025-06-10"), 409, "near_other_litter")
+        self.assertEqual(refused["litter"]["id"], near.id)
+
+    def test_an_old_near_litter_the_correction_does_not_cause_stays_a_warning(self):
+        """R2: en ny far gör inte kullarna närmare; varningen om den gamla kullen står kvar."""
+        db.Breeding.update(mother=self.doe).where(db.Breeding.id == self.first.id).execute()
+        self._litter(date(2025, 5, 20), 2, mother=self.doe, father=self.individuals[0])
+        self._saved(self.rabbit, **self._whole(father=self.individuals[0].id))
+        self.assertEqual(db.Breeding.get_by_id(self.first.id).father_id, self.individuals[0].id)
+
     def test_a_twin_litter_nothing_changed_and_the_other_genebank_are_refused(self):
         self._litter(date(2025, 6, 20), 2, mother=self.doe, father=self.buck)
         twin = self._refused(self._whole(mother=self.doe.id, birth_date="2025-06-20"), 409, "twin")

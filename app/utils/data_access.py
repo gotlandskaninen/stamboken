@@ -255,6 +255,18 @@ class ParentBirthMessage(str):
         return message
 
 
+class NearLitterMessage(str):
+    """
+    The mother's other `litter` born closer than MIN_DAYS_BETWEEN_LITTERS: a warning to a manager here, never true, so
+    Hela kullen refuses the one its new date or mother causes, as Fel kull does (#484).
+    """
+
+    def __new__(cls, text, litter):
+        message = super().__new__(cls, text)
+        message.litter = litter
+        return message
+
+
 def validate_breeding_dates(
     breed_date=None,
     birth_date=None,
@@ -379,8 +391,11 @@ def validate_breeding_dates(
         if close_litter:
             too_close = _to_date(close_litter.birth_date)
             errors.append(
-                f"Honan har en kull som föddes {birth_in_herd(close_litter)}. "
-                f"Kullar av samma hona måste födas med minst {MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum."
+                NearLitterMessage(
+                    f"Honan har en kull som föddes {birth_in_herd(close_litter)}. "
+                    f"Kullar av samma hona måste födas med minst {MIN_DAYS_BETWEEN_LITTERS} dagars mellanrum.",
+                    close_litter,
+                )
             )
 
     # Gestation window. Too short from a mating on the birth day of the litter too close is left out: that litter

@@ -19,6 +19,7 @@ from utils import number_assets
 from utils.certificate_lifecycle import CertState
 from utils.data_access import (
     MIN_DAYS_BETWEEN_LITTERS,
+    NearLitterMessage,
     ParentBirthMessage,
     _visible,
     update_breeding,
@@ -1043,6 +1044,12 @@ def _whole(user, rabbit, family, body, confirm):
         ]
         if impossible := [str(w) for w in caused]:
             _refuse(422, "Unprocessable Entity", " ".join(impossible), errors=impossible)
+        # two litters of one doe closer than 26 days, by this new date or mother: never true, as in Fel kull (§4)
+        near = next((w.litter for w in result.get("warnings", []) if isinstance(w, NearLitterMessage)), None)
+        if near is not None and ("birth_date" in form or "mother" in changed):
+            named = f"{near.father.number} som far" if near.father_id else "okänd far"
+            text = NEAR_OTHER.format(date=near.birth_date.isoformat(), father=named)
+            _refuse(409, "near_other_litter", text, litter=_about(near))
         if born != litter.birth_date:
             _order_kept(user, litter, born)
         after = {kit.id: Individual.get_by_id(kit.id).number for kit in kits}
