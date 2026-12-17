@@ -201,7 +201,7 @@ def _replies_in_spam(gmail, history_id, full):
 def _goes_on_its_item(raw):
     """Would read_message put the mail on an item as a reply? Our mail in its In-Reply-To, by headers only."""
     msg = BytesHeaderParser(policy=policy.default).parsebytes(raw)
-    if next(_our_mails(msg.get("In-Reply-To")), None) is None:  # nor a lock on the item a subject names
+    if next(_our_mails(_raw_header(msg, "In-Reply-To")), None) is None:  # nor a lock on the item a subject names
         return False
     sender = _normalize(_no_nul(parseaddr(str(msg.get("From", "")))[1]))
     with DB_PROXY.atomic():
@@ -348,7 +348,7 @@ def read_message(gmail_id, raw, received_at=None):
         with DB_PROXY.atomic():
             _processed(gmail_id, "ignored")
         return None
-    replied_to = _hosts(msg.get("In-Reply-To"), msg.get("References"))
+    replied_to = _hosts(_raw_header(msg, "In-Reply-To"), _raw_header(msg, "References"))
     if replied_to and here not in replied_to:
         return DEMO
     text, linked_image = _body(msg)
@@ -577,7 +577,7 @@ def _replied_item(msg, sender):
     that Message-ID (the sender writes it), the sender's own authenticated open one counts first.
     """
     item_id, answers, mailed = None, {}, None
-    for row_id in _our_mails(msg.get("In-Reply-To")):
+    for row_id in _our_mails(_raw_header(msg, "In-Reply-To")):
         row = MailMessage.get_or_none(MailMessage.id == row_id)
         if row is not None and row.ref_type == "inbox_item":
             item_id = row.ref_id
@@ -607,7 +607,7 @@ def _replied_item(msg, sender):
 
 
 def _raw_header(msg, name):
-    """The header's values as the mail has them: the parsed Message-ID headers can raise on a hostile value."""
+    """The header's values as the mail has them: parsing a Message-ID header raises on deep comments."""
     return " ".join(str(value) for key, value in msg.raw_items() if key.lower() == name.lower())
 
 

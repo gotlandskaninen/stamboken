@@ -749,6 +749,13 @@ class TestReplyToOwnMail(GmailTest):
         self.assertEqual(len(self.items()), 3)
         self.assertEqual(len(self.answers(item)), 1)
 
+    def test_a_hostile_in_reply_to_or_references_still_makes_an_item(self):
+        for name in (b"In-Reply-To", b"References"):
+            self.fake.deliver(name + b": " + b"(" * 5000 + b"\r\n" + message(subject=name.decode()).as_bytes())
+        self.read()
+        self.assertEqual(len(self.items()), 2)
+        self.assertIsNone(self.sync().last_error)
+
     def test_a_missing_or_hostile_message_id_still_makes_an_item(self):
         missing = message(subject="Utan")
         del missing["Message-ID"]
